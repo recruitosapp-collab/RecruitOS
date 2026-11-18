@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
+import { validateFinanceWorkspace } from './financeValidation.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || 4174)
@@ -662,15 +663,19 @@ const server = createServer(async (request, response) => {
         const input = await bodyOf(request, 10_000_000)
         if (!input.workspace || typeof input.workspace !== 'object' || Array.isArray(input.workspace)) return send(response, 400, { error: 'Workspace data is invalid.' })
         let denied = false
+        let financeError = ''
         let auditEvents = []
         await queueWrite('workspace', async () => {
           const current = await readStore(workspaceFile)
           const merged = mergeWorkspaceForRole(input.workspace, current, actor)
           if (!merged) { denied = true; return }
+          financeError = validateFinanceWorkspace(merged, current)
+          if (financeError) return
           await writeStore(workspaceFile, merged)
           auditEvents = workspaceAuditDiff(current, merged, actor)
         })
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
+        if (financeError) return send(response, 400, { error: financeError })
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true })
       }

@@ -45,6 +45,20 @@ test('API stores uploads privately and includes them in authorized reads and bac
     assert.equal(setup.status, 201)
     cookie = setup.headers.get('set-cookie').split(';', 1)[0]
 
+    const validInvoice = { id: 'invoice-api-test', invoice: 'INV-API-001', client: 'Test Client', amount: 1080, status: 'Sent', candidateIds: ['candidate-1'], lineItems: [{ candidateId: 'candidate-1', amount: 1000 }], subtotal: 1000, taxRate: 18, gstAmount: 180, tdsRate: 10, tdsAmount: 100, adjustments: [] }
+    const workspace = { clients: [], requirements: [], candidates: [], interviews: [], workspaceData: { Agreements: [], Placements: [], Invoices: [validInvoice], Collections: [], Recruiters: [], Vendors: [] } }
+    const savedWorkspace = await fetch(`${origin}/api/workspace`, { method: 'PUT', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ workspace }) })
+    assert.equal(savedWorkspace.status, 200, await savedWorkspace.text())
+    const invalidInvoice = { ...validInvoice, amount: 1075 }
+    const invalidWorkspace = { ...workspace, workspaceData: { ...workspace.workspaceData, Invoices: [invalidInvoice] } }
+    const rejectedTotals = await fetch(`${origin}/api/workspace`, { method: 'PUT', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ workspace: invalidWorkspace }) })
+    assert.equal(rejectedTotals.status, 400)
+    assert.match((await rejectedTotals.json()).error, /do not reconcile/)
+    const overpaidWorkspace = { ...workspace, workspaceData: { ...workspace.workspaceData, Collections: [{ id: 'receipt-api-test', invoiceId: validInvoice.id, invoice: validInvoice.invoice, received: 1100 }] } }
+    const rejectedReceipt = await fetch(`${origin}/api/workspace`, { method: 'PUT', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ workspace: overpaidWorkspace }) })
+    assert.equal(rejectedReceipt.status, 400)
+    assert.match((await rejectedReceipt.json()).error, /Receipts exceed/)
+
     const migratedResponse = await fetch(`${origin}/api/documents`, { headers: { Cookie: cookie } })
     const migratedDocuments = (await migratedResponse.json()).documents
     assert.equal(migratedDocuments.find((item) => item.id === 'legacy-private-storage-test').fileData, legacyDataUrl)

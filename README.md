@@ -32,4 +32,4 @@ This build is for local development and a single local workspace. Documents are 
 
 - `npm run build` creates a production front-end build in `dist/`.
 - `npm run lint` runs the configured Oxlint checks.
-- `npm test` runs the local encrypted-document storage checks.
+- `npm test` runs isolated storage and finance API validation checks.
