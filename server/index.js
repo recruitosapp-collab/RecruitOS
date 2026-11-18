@@ -162,6 +162,31 @@ function documentAllowed(document, user, action = 'read') {
   return Boolean(module && roleCan(user, module, action))
 }
 
+const candidateRetentionFields = ['retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason']
+
+function preserveCandidateRetentionFields(document, existing, actor) {
+  if (document.type !== 'Candidate CV' || actor.isOwner) return document
+  const safe = { ...document }
+  for (const field of candidateRetentionFields) {
+    if (existing && Object.hasOwn(existing, field)) safe[field] = existing[field]
+    else delete safe[field]
+  }
+  return safe
+}
+
+function candidateForDocument(document, candidates = []) {
+  const linkedIds = [
+    document.relatedRecordType === 'Candidates' ? document.relatedRecordId : null,
+    document.candidateId,
+    ...(Array.isArray(document.candidateIds) ? document.candidateIds : []),
+  ].filter((id) => id != null).map(String)
+  const idMatches = candidates.filter((candidate) => linkedIds.includes(String(candidate.id)))
+  if (linkedIds.length) return idMatches.length === 1 ? idMatches[0] : null
+  const candidateNames = new Set([document.candidate, document.relatedTo].filter(Boolean).map((name) => String(name).trim().toLowerCase()))
+  const nameMatches = candidates.filter((candidate) => candidateNames.has(String(candidate.name || '').trim().toLowerCase()))
+  return nameMatches.length === 1 ? nameMatches[0] : null
+}
+
 async function backupSnapshot() {
   return {
     schemaVersion: 'recruitos-backup-v1',
@@ -273,7 +298,7 @@ function documentAuditDiff(before = [], after = [], actor) {
   const events = []
   for (const [id, document] of newById) {
     const previous = oldById.get(id)
-    const safeFields = ['type', 'relatedRecordType', 'relatedRecordId', 'clientId', 'candidateId', 'vendorId', 'retentionStatus', 'retentionReviewAt', 'retentionReason']
+    const safeFields = ['type', 'relatedRecordType', 'relatedRecordId', 'clientId', 'candidateId', 'vendorId', 'retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason']
     if (!previous) events.push(auditEvent(actor, 'uploaded_or_created', 'Document', id, safeFields.filter((key) => document[key] != null)))
     else {
       const changed = safeFields.filter((key) => JSON.stringify(previous[key]) !== JSON.stringify(document[key]))
@@ -624,14 +649,18 @@ const server = createServer(async (request, response) => {
         await queueWrite('documents', async () => {
           const current = await readStore(documentsFile)
           if (current === null) {
-            const allowed = input.documents.filter((document) => documentAllowed(document, actor, 'write'))
+            const allowed = input.documents.filter((document) => documentAllowed(document, actor, 'write')).map((document) => preserveCandidateRetentionFields(document, null, actor))
             await writeStore(documentsFile, allowed)
             auditEvents = documentAuditDiff([], allowed, actor)
           } else {
-            const preserved = current.filter((document) => !documentAllowed(document, actor, 'write'))
-            const allowed = input.documents.filter((document) => documentAllowed(document, actor, 'write'))
-            await writeStore(documentsFile, [...allowed, ...preserved])
-            auditEvents = documentAuditDiff(current.filter((document) => documentAllowed(document, actor, 'write')), allowed, actor)
+            const preserved = current.filter((document) => !documentAllowed(document, actor, 'write') || (document.type === 'Candidate CV' && !actor.isOwner))
+            const existingById = new Map(current.filter((document) => document?.id != null).map((document) => [String(document.id), document]))
+            const allowed = input.documents.filter((document) => documentAllowed(document, actor, 'write')).map((document) => preserveCandidateRetentionFields(document, existingById.get(String(document.id)), actor))
+            const allowedIds = new Set(allowed.filter((document) => document?.id != null).map((document) => String(document.id)))
+            const retained = preserved.filter((document) => !documentAllowed(document, actor, 'write') || !allowedIds.has(String(document.id)))
+            const nextDocuments = [...allowed, ...retained]
+            await writeStore(documentsFile, nextDocuments)
+            auditEvents = documentAuditDiff(current, nextDocuments, actor)
           }
         })
         await persistAuditEvents(auditEvents)
@@ -645,30 +674,78 @@ const server = createServer(async (request, response) => {
         if (!documentAllowed(document, actor, 'write')) return send(response, 403, { error: 'This role cannot manage this document type.' })
         if (typeof document.fileData === 'string' && document.fileData.length > 22_000_000) return send(response, 413, { error: 'Uploaded file exceeds the 15 MB limit.' })
         let auditEvents = []
+        let deniedRetention = false
         await queueWrite('documents', async () => {
           const current = await readStore(documentsFile) || []
-          const next = [document, ...current.filter((item) => item.id !== document.id)]
+          const existing = current.find((item) => String(item.id) === String(document.id))
+          if (document.type === 'Candidate CV' && !actor.isOwner && candidateRetentionFields.some((field) => JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null))) {
+            deniedRetention = true
+            return
+          }
+          const safeDocument = preserveCandidateRetentionFields(document, existing, actor)
+          const next = [safeDocument, ...current.filter((item) => String(item.id) !== String(document.id))]
           await writeStore(documentsFile, next)
           auditEvents = documentAuditDiff(current, next, actor)
         })
+        if (deniedRetention) return send(response, 403, { error: 'Only the workspace owner can update candidate CV retention reviews.' })
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true })
+      }
+      const retentionRoute = url.pathname.match(/^\/api\/documents\/([^/]+)\/retention$/)
+      if (retentionRoute && request.method === 'PATCH') {
+        const input = await bodyOf(request)
+        if (!['Reviewed', 'Review Required'].includes(input.status)) return send(response, 400, { error: 'Choose a valid candidate CV review status.' })
+        if (input.status === 'Reviewed' && !actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can complete a candidate CV review.' })
+        if (input.status === 'Review Required' && !roleCan(actor, 'Candidates', 'write')) return send(response, 403, { error: 'This role cannot manage candidate CV retention.' })
+        const id = decodeURIComponent(retentionRoute[1])
+        let updated = null
+        let auditEvents = []
+        await queueWrite('documents', async () => {
+          const current = await readStore(documentsFile) || []
+          const target = current.find((item) => String(item.id) === id)
+          if (!target || target.type !== 'Candidate CV' || !documentAllowed(target, actor, 'write')) return
+          const at = new Date().toISOString()
+          updated = { ...target, retentionStatus: input.status, retentionReviewAt: at, retentionReviewBy: input.status === 'Reviewed' ? actor.id : null, retentionReason: input.status === 'Reviewed' ? 'Owner completed review' : input.reason === 'Candidate consent withdrawn' ? 'Candidate consent withdrawn' : 'Review reopened' }
+          const next = current.map((item) => String(item.id) === id ? updated : item)
+          await writeStore(documentsFile, next)
+          auditEvents = documentAuditDiff(current, next, actor)
+        })
+        if (!updated) return send(response, 404, { error: 'Candidate CV not found.' })
+        await persistAuditEvents(auditEvents)
+        return send(response, 200, { document: updated })
       }
       const documentRoute = url.pathname.match(/^\/api\/documents\/([^/]+)$/)
       if (documentRoute && request.method === 'DELETE') {
         if (!publicUser(actor).permissions.canEdit) return send(response, 403, { error: 'This role has read-only access.' })
         const id = decodeURIComponent(documentRoute[1])
         let denied = false
+        let deniedStatus = 0
+        let denialMessage = ''
+        let notFound = false
         let auditEvents = []
         await queueWrite('documents', async () => {
           const current = await readStore(documentsFile) || []
           const target = current.find((document) => String(document.id) === id)
-          if (target && !documentAllowed(target, actor, 'write')) { denied = true; return }
+          if (!target) { notFound = true; return }
+          if (!documentAllowed(target, actor, 'write')) { denied = true; return }
+          if (target.type === 'Candidate CV') {
+            if (!actor.isOwner) { denied = true; denialMessage = 'Only the workspace owner can delete candidate CVs.'; return }
+            const workspace = await readStore(workspaceFile) || {}
+            const candidate = candidateForDocument(target, workspace.candidates || [])
+            if (!candidate) { deniedStatus = 409; denialMessage = 'Link this CV to one candidate before deletion.'; return }
+            const today = new Date().toISOString().slice(0, 10)
+            if (!candidate.retentionUntil) { deniedStatus = 409; denialMessage = 'Set the candidate retention review date before deleting this CV.'; return }
+            if (candidate.retentionUntil > today) { deniedStatus = 409; denialMessage = 'The candidate retention review date has not been reached.'; return }
+            const reviewer = users.find((user) => user.id === target.retentionReviewBy && user.isOwner && user.active)
+            if (target.retentionStatus !== 'Reviewed' || !reviewer) { deniedStatus = 409; denialMessage = 'An active workspace owner must review this CV before deletion.'; return }
+          }
           const next = current.filter((document) => String(document.id) !== id)
           await writeStore(documentsFile, next)
           auditEvents = documentAuditDiff(current, next, actor)
         })
-        if (denied) return send(response, 403, { error: 'This role cannot delete this document type.' })
+        if (notFound) return send(response, 404, { error: 'Document not found.' })
+        if (denied) return send(response, 403, { error: denialMessage || 'This role cannot delete this document type.' })
+        if (deniedStatus) return send(response, deniedStatus, { error: denialMessage })
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true })
       }

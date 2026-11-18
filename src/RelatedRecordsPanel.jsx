@@ -50,7 +50,7 @@ export default function RelatedRecordsPanel({ kind, owner, workspaceData, setWor
   }), [documents, isClient, owner.id, ownerName, agreements, invoices, placements])
   const vendorAgreements = relatedDocuments.filter((doc) => doc.type === 'Vendor Agreement')
   const vendorInvoices = relatedDocuments.filter((doc) => doc.type === 'Invoice' && doc.relatedRecordType === 'Vendors')
-  const docAction = (recordType, record, type) => <InlineDocumentActions documents={documents} setDocuments={setDocuments} settings={settings} documentsReady={documentsReady} type={type} contextType={recordType} record={record} clients={clients} candidates={candidates} placements={workspaceData.Placements || []} />
+  const docAction = (recordType, record, type) => <InlineDocumentActions documents={documents} setDocuments={setDocuments} settings={settings} documentsReady={documentsReady} type={type} contextType={recordType} record={record} clients={clients} candidates={candidates} placements={workspaceData.Placements || []} user={user} />
   const createVendorPayout = (event) => {
     event.preventDefault()
     if (!setWorkspaceData) return

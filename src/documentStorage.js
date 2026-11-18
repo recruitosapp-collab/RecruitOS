@@ -49,3 +49,13 @@ export async function removeDocument(id) {
   const response = await fetch(`/api/documents/${encodeURIComponent(id)}`, { method: 'DELETE', credentials: 'same-origin' })
   if (!response.ok) throw new Error((await response.json()).error || 'Could not delete document.')
 }
+
+export async function updateDocumentRetention(id, status, reason = '') {
+  const response = await fetch('/api/documents/' + encodeURIComponent(id) + '/retention', {
+    method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status, reason }),
+  })
+  const result = await response.json()
+  if (!response.ok) throw new Error(result.error || 'Could not update the CV retention review.')
+  return result.document
+}
