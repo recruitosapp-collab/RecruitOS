@@ -221,10 +221,3 @@ function Documents({ documents, setDocuments, settings = {}, documentsReady = tr
 }
 
 export default Documents
-
-
-
-
-
-
-\n
