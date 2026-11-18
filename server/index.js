@@ -5,9 +5,10 @@ import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
+import { cloudPersistenceEnabled, readCloudStore, writeCloudStore } from './cloudStore.js'
 
 const scrypt = promisify(scryptCallback)
-const port = Number(process.env.RECRUITOS_API_PORT || 4174)
+const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
 const dataFile = resolve(process.env.RECRUITOS_DATA_FILE || 'data/users.json')
 const workspaceFile = resolve(dirname(dataFile), 'workspace.json')
 const documentsFile = resolve(dirname(dataFile), 'documents.json')
@@ -38,11 +39,11 @@ const defaultRoles = [
   { id: 'viewer', name: 'Viewer', description: 'Read-only access to permitted workspace modules.', modules: allModules.filter((module) => module !== 'Settings'), canEdit: false, canManageTeam: false, builtIn: true },
 ]
 
-await mkdir(dirname(dataFile), { recursive: true })
-let users = await readFile(dataFile, 'utf8').then(JSON.parse).catch((error) => {
-  if (error.code === 'ENOENT') return []
-  throw error
-})
+if (!cloudPersistenceEnabled) await mkdir(dirname(dataFile), { recursive: true })
+if (process.env.NODE_ENV === 'production' && !process.env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY) {
+  throw new Error('Production requires RECRUITOS_DOCUMENT_ENCRYPTION_KEY.')
+}
+let users = await readStore(dataFile) ?? []
 if (!Array.isArray(users)) throw new Error('RecruitOS user store is invalid.')
 
 const persistedSessions = await readStore(sessionsFile)
@@ -282,12 +283,14 @@ function validManager(managerId, targetUserId = null) {
 }
 
 async function persistUsers() {
+  if (cloudPersistenceEnabled) return writeCloudStore(dataFile, users)
   const temp = `${dataFile}.tmp`
   await writeFile(temp, JSON.stringify(users, null, 2), { mode: 0o600 })
   await rename(temp, dataFile)
 }
 
 async function readStore(file) {
+  if (cloudPersistenceEnabled) return readCloudStore(file)
   return readFile(file, 'utf8').then(JSON.parse).catch((error) => {
     if (error.code === 'ENOENT') return null
     throw error
@@ -295,6 +298,7 @@ async function readStore(file) {
 }
 
 async function writeStore(file, value) {
+  if (cloudPersistenceEnabled) return writeCloudStore(file, value)
   const temp = `${file}.tmp`
   await writeFile(temp, JSON.stringify(value), { mode: 0o600 })
   await rename(temp, file)
@@ -387,6 +391,16 @@ const server = createServer(async (request, response) => {
     if (request.method === 'POST' && url.pathname === '/api/auth/setup') {
       if (users.length) return send(response, 409, { error: 'Workspace admin is already set up.' })
       const input = await bodyOf(request)
+      if (process.env.NODE_ENV === 'production') {
+        const expectedSetupToken = process.env.RECRUITOS_SETUP_TOKEN || ''
+        const providedSetupToken = String(input.setupToken || '')
+        if (!expectedSetupToken) return send(response, 503, { error: 'Owner setup is not configured. Contact the workspace administrator.' })
+        const expectedBytes = Buffer.from(expectedSetupToken)
+        const providedBytes = Buffer.from(providedSetupToken)
+        if (expectedBytes.length !== providedBytes.length || !timingSafeEqual(expectedBytes, providedBytes)) {
+          return send(response, 403, { error: 'The owner setup code is invalid.' })
+        }
+      }
       const name = String(input.name || '').trim().slice(0, 100)
       const email = String(input.email || '').trim().toLowerCase().slice(0, 254)
       const password = String(input.password || '')
@@ -820,4 +834,5 @@ const server = createServer(async (request, response) => {
   }
 })
 
-server.listen(port, '127.0.0.1', () => console.log(`RecruitOS local API listening on http://127.0.0.1:${port}`))
+const host = process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'
+server.listen(port, host, () => console.log(`RecruitOS API listening on port ${port}`))

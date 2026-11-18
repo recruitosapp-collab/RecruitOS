@@ -12,6 +12,14 @@ Estimates assume one developer working full time, the existing React/Node app, t
 - [ ] Cloudflare front end can reach a production API. The deployed site currently receives HTML where it expects API JSON.
 - [ ] Render API service exists. The RecruitOS Render workspace currently has no service.
 
+## Implementation progress
+
+- [x] Added a tenant-scoped, server-only Supabase persistence bridge and deployed its initial schema to the empty RecruitOS project. No local workspace records were copied.
+- [x] Added a private Supabase Storage bucket for AES-256-GCM encrypted document blobs; the production encryption key is supplied only as a Render secret.
+- [x] Added production-only owner setup-code validation and a Render Blueprint for a manually approved pilot service.
+- [ ] Finish normalized agency membership/data tables and Supabase Auth. The current JSONB bridge is an interim single-agency pilot store, not the final SaaS schema.
+- [ ] Push and review the API changes, create the Render service, enter its server-only Supabase key, and test the API before wiring Cloudflare.
+
 ## Private online pilot — estimated 12–20 working days
 
 | Done | Work | Estimate | Completion check |
