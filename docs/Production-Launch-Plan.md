@@ -75,4 +75,3 @@ Gate: owner can create the first account safely; production smoke tests pass; ba
 - No external services created or modified.
 - No DNS changes or public deployment.
 - No local data or secrets copied to GitHub, Render, Cloudflare, or Supabase.
-
