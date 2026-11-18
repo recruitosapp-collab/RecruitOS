@@ -10,7 +10,7 @@ Status: preparation only. No production services or user data have been changed.
 - The API listens on 127.0.0.1, and production has no configured static-file hosting, database, object storage, bootstrap secret, or health/readiness policy.
 - The local data directory contains saved workspace files. It must stay out of Git and must not be uploaded during staging setup.
 - Render account access is available, but its workspace currently has no services.
-- Supabase project access could not be verified from this session. Cloudflare's active connector still reports the Primary account, although a separate RecruitOS account is shown as connected in account settings.
+- Supabase project RecruitOS is verified as ACTIVE_HEALTHY in Mumbai and linked to recruitosapp-collab/RecruitOS. The production branch currently has no migrations or public tables. Cloudflare's active connector still reports the Primary account, although a separate RecruitOS account is shown as connected in account settings.
 
 ## Recommended deployment shape
 
@@ -65,7 +65,7 @@ Gate: owner can create the first account safely; production smoke tests pass; ba
 ## Current blockers before a safe online deployment
 
 1. The application still uses local-file persistence and process-local session state, so deploying the current build would risk data loss or inconsistent sessions.
-2. The intended Supabase project has not been confirmed healthy/visible to this session.
+2. Supabase is healthy but has no schema yet. Build and validate the app migration before applying any schema to this production project.
 3. Cloudflare's active connector identity does not yet match the RecruitOS account; DNS cannot be safely configured until that is resolved.
 4. The local data directory contains private records. It will remain local unless a separate data migration is explicitly authorized.
 5. Any paid provider plan must be reviewed before provisioning.
@@ -75,3 +75,4 @@ Gate: owner can create the first account safely; production smoke tests pass; ba
 - No external services created or modified.
 - No DNS changes or public deployment.
 - No local data or secrets copied to GitHub, Render, Cloudflare, or Supabase.
+
