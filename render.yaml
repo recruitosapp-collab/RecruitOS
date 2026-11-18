@@ -7,7 +7,7 @@ services:
     buildCommand: npm ci
     startCommand: npm run api
     healthCheckPath: /api/health
-    autoDeployTrigger: off
+    autoDeployTrigger: 'off'
     envVars:
       - key: NODE_ENV
         value: production
