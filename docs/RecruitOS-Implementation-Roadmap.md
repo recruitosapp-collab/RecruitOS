@@ -1,0 +1,66 @@
+# RecruitOS Implementation Roadmap
+
+Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambiguity by prioritizing the explicit MVP and foundation before advanced intelligence. The PRD's “AI Phase 1” starter tools are staged after the core CRUD and privacy foundations; AI work remains review-first.
+
+## Phase 0 — Product and architecture foundation
+
+- [x] Save PRD and prepare database, UI/UX and delivery blueprints.
+- [ ] Finalize agency tenancy, data model and migration plan. The local release now has shared server-side agency defaults with owner-only edits and role-filtered reads, plus a versioned owner-only JSON export/import with payload validation, safe rollback, preserved user accounts/sessions and a required pre-restore safety download; a signed-in restore drill and production migration remain.
+- [ ] Replace local JSON persistence with a production relational database and private file storage.
+- [ ] Add tenant isolation, persistent secure sessions and audit events. Sessions persist across restarts using SHA-256 token digests, expire after eight hours, are revoked on user deactivation/removal, and use `Secure` cookies in production. Append-only audit events now cover workspace record changes, linked document create/update/delete and user/role administration, with owner-only audit history in Settings; tenant scoping remains.
+- [x] Owner-managed role definitions, editable permission sets and reporting hierarchy.
+- Acceptance: two agency fixtures cannot read/write one another; owner can configure role and reporting tree; critical operations are auditable.
+
+## Phase 1 — Core workspace (MVP)
+
+- [x] Dashboard metrics from saved records, pipeline counts, invoice balances and date filters (Today, week, month, quarter, year, custom, all time). New agencies now start with empty records rather than demo seed data, and recent activity is derived from saved workspace changes.
+- [x] Dashboard KPI cards link to their corresponding registers (role-aware).
+- [x] Client CRM directory, secondary contacts, activity history, lead conversion, linked registers and next-follow-up dates.
+- [x] In-app due follow-up reminders, editable staged lead pipeline (including conversion to client) and downloadable client/lead activity CSV.
+- [x] Agreement submission/approval actions with an audit history and an in-app due-renewal queue.
+- [x] Agreement term version snapshots and visible renewal date warnings.
+- [x] Requirements with client/recruiter/account-manager links, skills, experience/salary bounds, billing terms, TAT and candidate pipeline. Candidate submissions carry per-requirement stages/history and advance requirement statuses; open roles approaching or past their target/TAT deadline now appear in a due queue.
+- [ ] Resume file lifecycle, detailed work/education history and consent withdrawal/retention controls. Work/education entries, consent status/date, dated consent withdrawal, audit activity and due-retention review count are captured; candidate rows support ID-linked CV create/upload/view/edit/delete, consent withdrawal automatically flags linked CVs for review, and owners can mark/reopen review with field-name-only audit events. Controlled deletion policy and managed private file lifecycle remain.
+- [x] Candidate consent status/date, potential duplicate warning and profile activity history.
+- [x] Candidate-to-requirement submissions with per-role stage updates, history and linked candidate lists.
+- [ ] Interviews, feedback, reminders and rescheduling. Scheduling, outcome capture, due follow-up queue, candidate/requirement linking, change history, reschedule action and candidate/submission stage updates are implemented; external reminder delivery remains outside the local-only app scope.
+- [ ] Offers, placements and replacement guarantees. Offer stages, candidate/client/recruiter/vendor IDs, compensation/fee, guarantee period and due alerts are implemented; accepted/joined placements update candidate and submission stages when the user can edit Candidates. Placement records now capture an offer-document checklist and replacement case status/notes; replacement case tracking is integrated into joined placement records with guarantee dates, claim reasons, requested resolutions and resolution notes, protected by existing placement permissions; offer document completion workflow and end-to-end signed-in verification remain.
+- Acceptance: an end-to-end test workflow can move from lead → agreement → requirement → candidate submission → interview → offer/joining → placement and read the same links after sign-in from another device.
+
+## Phase 2 — Finance and reporting
+
+- [ ] Agreement-based invoice terms, editable numbering, GST/TDS, approval and final PDF compliance. Active client agreements link to invoices and supply fixed/percentage placement fees; auto numbering, multi-candidate lines, GST/TDS calculation, invoice approval and document PDF generation are implemented. Retained/staffing billing models, agreement-specific fee validation and final tax-document review remain.
+- [x] Multi-candidate invoice selection, candidate-wise fee line items, automatic total and compact expandable row details.
+- [ ] Credit/debit notes, ageing reports and collection follow-ups. Notes are linked per invoice with editable reasons/amounts, generated references, approval history and Draft → Pending Approval → Approved → Issued transitions; issued gross adjustments update invoice totals, dashboard/ageing balances and receipt caps. Linked credit/debit document templates are available. Overdue balances are grouped into 0–30/31–60/61–90/90+ day buckets with owner and follow-up queue. Tax validation, statutory note numbering/content, refund execution and full accounting reconciliation remain.
+- [x] Invoice-linked receipts with partial allocation, overpayment protection and automatic invoice/receipt status reconciliation.
+- [x] Client/recruiter/vendor performance breakdowns linked to source registers; requirement closure, candidate-to-placement conversion and average time-to-hire are included where dated linked records exist; report totals and detail tables export together to CSV.
+- [x] Report period filters (week, month, quarter, year, custom, all time) on dated interviews, placements, invoices and receipts.
+- [x] Downloadable CSV export for the current business performance report.
+- Acceptance: invoice totals and balances reconcile to allocations; report values match source registers.
+
+## Phase 3 — Workforce and vendor operations
+
+- [ ] Recruiter targets, assignments, incentives and productivity reporting. Monthly placement targets, requirement/candidate/placement recruiter links, assigned-candidate and submission counts, period-based joined/fee/incentive summaries, recruiter-linked incentive drafts/approvals/payments and paid-vs-estimated reporting are implemented; broader productivity measures remain.
+- [ ] Vendor profiles, agreements, submissions, placements, commission, invoices and payouts. Vendor-linked candidate sourcing, agreements, placement attribution, payout drafts/approval/payment tracking, and vendor invoice uploads with reference/amount are implemented. Payouts link to invoice document IDs, enforce the remaining bill balance, and show paid/balance amounts; tax treatment and full accounting reconciliation remain.
+- Acceptance: recruiter/vendor attribution flows through to placement and revenue reports.
+
+## Phase 4 — AI and workflow assistance
+
+- [ ] Resume parsing, JD generation, candidate matching and email drafting. A local-only Ollama module now offers pasted-text CV parsing, JD/email drafts and anonymized candidate matching; generation is editable, saved JDs include model/time provenance and AI task/model use is audited without storing prompt contents. Running a local model, extracting text from uploaded CV files and signed-in workflow verification remain.
+- [ ] Later: interview summary, agreement/invoice extraction, business assistant, forecasts and collection risk.
+- Acceptance: every result is traceable, editable and user-approved before consequential actions. No paid API or external provider is enabled without explicit approval.
+
+## Phase 5 — Reliability, compliance and release
+
+- [ ] Private document storage, encryption in transit/at rest, backup/restore drill and operational error logging. Owner-only export now includes workspace data, files, settings, role definitions, audit history and a credential-free user directory; restore validates data and downloads a safety copy first. Signed-in restore drill, private encrypted asset storage and production logging remain.
+- [ ] DPDP consent/retention workflows and GST invoice validation.
+- [ ] Search/indexing, pagination, responsive/accessibility review and release checklist. Shared registers, client/lead, requirement, candidate, interview and document lists now page 25 records at a time; search/indexing and accessibility/release review remain.
+- Acceptance: restore a backup; export an agency dataset; verify expired/disabled users and role changes take effect; document retention and consent actions are auditable.
+
+## Out of scope until separately approved
+
+Paid services or subscriptions, external account changes, WhatsApp/email/calendar/payment/e-sign integrations, payroll, mobile apps, automatic messages, and production deployment. Pricing and SaaS commercial assumptions require customer validation rather than code implementation.
+
+## Working rule
+
+Continue through the roadmap without asking for another “next” prompt. Stop only for a decision that cannot safely be inferred, a needed credential/permission, an external/paid action, or a genuine blocker. Consolidate related edits and run existing build/lint checks at useful milestones to conserve usage.

@@ -1,0 +1,122 @@
+import { useMemo, useState } from 'react'
+import { InlineDocumentActions } from './Documents'
+
+const currentTimestamp = () => new Date().toISOString()
+
+const tabsFor = (kind) => kind === 'client'
+  ? ['Overview', 'Contacts', 'Activity', 'Requirements', 'Agreements', 'Invoices', 'Placements', 'Documents']
+  : ['Overview', 'Agreements', 'Candidate submissions', 'Placements', 'Vendor invoices', 'Payouts', 'Documents']
+
+function RelatedTable({ columns, rows, renderActions, empty }) {
+  return rows.length ? <div className="table-wrap related-table-wrap"><table className="related-record-table"><thead><tr>{columns.map((column) => <th key={column.key}>{column.label}</th>)}{renderActions && <th>ACTIONS</th>}</tr></thead><tbody>{rows.map((record) => <tr key={record.id}>{columns.map((column) => <td key={column.key}>{column.render ? column.render(record) : record[column.key] || '—'}</td>)}{renderActions && <td>{renderActions(record)}</td>}</tr>)}</tbody></table></div> : <div className="related-empty">{empty}</div>
+}
+
+
+function ClientContacts({ owner, onAdd }) {
+  const [contact, setContact] = useState({ name: '', title: '', email: '', phone: '' })
+  const contacts = [...(owner.contact ? [{ id: 'primary', name: owner.contact, title: 'Primary contact', email: owner.email, phone: owner.phone }] : []), ...(owner.contacts || [])]
+  const save = (event) => {
+    event.preventDefault()
+    if (!contact.name.trim()) return
+    onAdd?.(owner.id, { ...contact, id: `${Date.now()}`, name: contact.name.trim() })
+    setContact({ name: '', title: '', email: '', phone: '' })
+  }
+  return <div className="client-contacts"><div className="related-subheading"><strong>Client contacts</strong><span>{contacts.length} people linked to {owner.company}</span></div>{contacts.length ? <div className="client-contact-list">{contacts.map((person) => <article key={person.id}><div><strong>{person.name}</strong><small>{person.title || 'Contact'}{person.id === 'primary' ? ' · Primary' : ''}</small></div><span>{person.email || 'No email'}<small>{person.phone || 'No phone'}</small></span></article>)}</div> : <div className="related-empty">No contact details yet.</div>}<form className="client-contact-form" onSubmit={save}><strong>Add contact</strong><input aria-label="Contact name" placeholder="Full name" value={contact.name} onChange={(event) => setContact({ ...contact, name: event.target.value })} required /><input aria-label="Contact title" placeholder="Job title" value={contact.title} onChange={(event) => setContact({ ...contact, title: event.target.value })} /><input aria-label="Contact email" type="email" placeholder="Work email" value={contact.email} onChange={(event) => setContact({ ...contact, email: event.target.value })} /><input aria-label="Contact phone" type="tel" placeholder="Phone" value={contact.phone} onChange={(event) => setContact({ ...contact, phone: event.target.value })} /><button className="secondary-button" type="submit">Add contact</button></form></div>
+}
+export default function RelatedRecordsPanel({ kind, owner, workspaceData, setWorkspaceData, user, requirements = [], clients = [], candidates = [], documents = [], setDocuments, settings = {}, documentsReady = true, initialTab = 'Overview', onEdit, onConvert, onAddContact }) {
+  const [tab, setTab] = useState(initialTab)
+  const [payoutForm, setPayoutForm] = useState(null)
+  const [payoutError, setPayoutError] = useState('')
+  const isClient = kind === 'client'
+  const ownerName = isClient ? owner.company : owner.name
+  const ownerMatch = (record) => record.clientId === owner.id || record.client === ownerName
+  const agreements = (workspaceData.Agreements || []).filter(ownerMatch)
+  const invoices = (workspaceData.Invoices || []).filter(ownerMatch)
+  const placements = (workspaceData.Placements || []).filter((record) => isClient ? ownerMatch(record) : (record.vendorId && String(record.vendorId) === String(owner.id)) || record.vendor === ownerName)
+  const vendorCandidates = candidates.filter((person) => (person.vendorId && String(person.vendorId) === String(owner.id)) || person.vendorName === ownerName)
+  const vendorPayouts = owner.payouts || []
+  const vendorInvoicePaid = (invoice) => vendorPayouts.filter((item) => String(item.vendorInvoiceId || '') === String(invoice.id) && item.status === 'Paid').reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+  const relatedRequirements = requirements.filter(ownerMatch)
+  const relatedDocuments = useMemo(() => documents.filter((doc) => {
+    if (isClient) {
+      if (doc.clientId && String(doc.clientId) === String(owner.id)) return true
+      if (doc.relatedTo === ownerName) return true
+      if (doc.relatedRecordType === 'Agreements' && agreements.some((item) => item.id === doc.relatedRecordId)) return true
+      if (doc.relatedRecordType === 'Invoices' && invoices.some((item) => item.id === doc.relatedRecordId)) return true
+      if (doc.relatedRecordType === 'Placements' && placements.some((item) => item.id === doc.relatedRecordId)) return true
+      return false
+    }
+    return (doc.vendorId && String(doc.vendorId) === String(owner.id)) || (doc.relatedRecordType === 'Vendors' && doc.relatedRecordId === owner.id) || doc.relatedTo === ownerName
+  }), [documents, isClient, owner.id, ownerName, agreements, invoices, placements])
+  const vendorAgreements = relatedDocuments.filter((doc) => doc.type === 'Vendor Agreement')
+  const vendorInvoices = relatedDocuments.filter((doc) => doc.type === 'Invoice' && doc.relatedRecordType === 'Vendors')
+  const docAction = (recordType, record, type) => <InlineDocumentActions documents={documents} setDocuments={setDocuments} settings={settings} documentsReady={documentsReady} type={type} contextType={recordType} record={record} clients={clients} candidates={candidates} placements={workspaceData.Placements || []} />
+  const createVendorPayout = (event) => {
+    event.preventDefault()
+    if (!setWorkspaceData) return
+    const placement = placements.find((item) => String(item.id) === String(payoutForm.placementId))
+    if (!placement) return
+    const commissionCap = (Number(placement.fee) || 0) * (Number(owner.commissionRate) || 0) / 100
+    const alreadyRecorded = vendorPayouts.filter((item) => String(item.placementId) === String(placement.id)).reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+    if (Number(owner.commissionRate) > 0 && Number(payoutForm.amount) + alreadyRecorded > commissionCap + 0.005) { setPayoutError(`Payouts for this placement cannot exceed the estimated commission balance of ₹${Math.max(0, commissionCap - alreadyRecorded).toLocaleString('en-IN')}.`); return }
+    const vendorInvoice = vendorInvoices.find((doc) => String(doc.id) === String(payoutForm.vendorInvoiceId))
+    const alreadyReconciled = vendorPayouts.filter((item) => String(item.vendorInvoiceId || '') === String(payoutForm.vendorInvoiceId || '') && item.status !== 'Cancelled').reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+    if (vendorInvoice && Number(vendorInvoice.amount) > 0 && Number(payoutForm.amount) + alreadyReconciled > Number(vendorInvoice.amount) + 0.005) { setPayoutError(`This payout would exceed the linked vendor invoice balance of ₹${Math.max(0, Number(vendorInvoice.amount) - alreadyReconciled).toLocaleString('en-IN')}.`); return }
+    const at = currentTimestamp()
+    const payout = { id: 'VPO-' + at, payoutNumber: `VPO-${at.slice(0, 4)}-${at.replace(/\D/g, '').slice(0, 14)}`, placementId: placement.id, candidateId: placement.candidateId || null, candidate: placement.candidate, client: placement.client, role: placement.role, amount: Number(payoutForm.amount) || 0, dueDate: payoutForm.dueDate, vendorInvoiceId: vendorInvoice?.id || null, vendorInvoice: vendorInvoice?.reference || vendorInvoice?.title || payoutForm.vendorInvoice.trim(), note: payoutForm.note.trim(), status: 'Draft', createdAt: at, history: [{ status: 'Draft', at, by: user?.name || '' }] }
+    setWorkspaceData((data) => ({ ...data, Vendors: (data.Vendors || []).map((vendor) => vendor.id === owner.id ? { ...vendor, payouts: [...(vendor.payouts || []), payout] } : vendor) }))
+    setPayoutForm(null)
+    setPayoutError('')
+  }
+  const transitionVendorPayout = (payout, status) => {
+    if (!setWorkspaceData) return
+    const at = currentTimestamp()
+    setWorkspaceData((data) => ({ ...data, Vendors: (data.Vendors || []).map((vendor) => vendor.id === owner.id ? { ...vendor, payouts: (vendor.payouts || []).map((item) => item.id === payout.id ? { ...item, status, paidAt: status === 'Paid' ? at : item.paidAt || '', history: [...(item.history || []), { status, at, by: user?.name || '' }] } : item) } : vendor) }))
+  }
+
+  const content = () => {
+    if (tab === 'Overview') return <div className="related-overview-grid">
+      <div><span>Agreements</span><strong>{isClient ? agreements.length : vendorAgreements.length}</strong></div>
+      <div><span>Invoices</span><strong>{isClient ? invoices.length : '—'}</strong></div>
+      <div><span>Placements</span><strong>{placements.length}</strong></div>
+      <div><span>Documents</span><strong>{relatedDocuments.length}</strong></div>
+      <p>{isClient ? `${owner.contact || 'No primary contact'} · ${owner.email || 'No email on file'} · ${owner.city || 'Location not set'}` : `${owner.contact || 'No primary contact'} · ${owner.email || 'No email on file'} · ${owner.specialty || 'Specialty not set'}`}</p>
+      {isClient && <p>{owner.ownerName ? `Owner: ${owner.ownerName} · ` : 'Owner unassigned · '}{owner.companySize || 'Company size not set'}{owner.gstin ? ' · GSTIN ' + owner.gstin : ''}</p>}
+      {isClient && owner.billingAddress && <p>Billing address: {owner.billingAddress}</p>}
+      {isClient && <div className="related-overview-actions"><button className="text-button" onClick={() => onEdit?.(owner)}>Edit client details</button>{owner.status === 'Lead' && <button className="text-button" onClick={() => onConvert?.(owner.id)}>Convert to client</button>}</div>}
+    </div>
+    if (tab === 'Contacts' && isClient) return <ClientContacts owner={owner} onAdd={onAddContact} />
+    if (tab === 'Activity' && isClient) return owner.activities?.length ? <div className="client-activity-list">{owner.activities.map((activity) => <article key={activity.id}><span className="client-activity-dot">•</span><div><strong>{activity.action}</strong><p>{activity.details || 'Client record updated.'}</p><time>{activity.at ? new Date(activity.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Date not recorded'}</time></div></article>)}</div> : <div className="related-empty">Client activity will appear here as your team updates this record.</div>
+    if (tab === 'Requirements') return <RelatedTable columns={[
+      { key: 'role', label: 'ROLE' }, { key: 'location', label: 'LOCATION' }, { key: 'openings', label: 'OPENINGS' }, { key: 'status', label: 'STATUS' },
+    ]} rows={relatedRequirements} empty="No requirements linked to this client yet." />
+    if (tab === 'Agreements' && isClient) return <RelatedTable columns={[
+      { key: 'agreement', label: 'AGREEMENT' }, { key: 'type', label: 'TYPE' }, { key: 'startDate', label: 'START' }, { key: 'endDate', label: 'RENEWAL' }, { key: 'status', label: 'STATUS' },
+    ]} rows={agreements} renderActions={(record) => docAction('Agreements', record, 'Client Agreement')} empty="No client agreements yet. Use Create or Upload in the Agreements register." />
+    if (tab === 'Agreements') return <>
+      <div className="related-subheading"><strong>Vendor agreements</strong><span>Signed files and drafts linked to this vendor</span>{docAction('Vendors', owner, 'Vendor Agreement')}</div>
+      {vendorAgreements.length ? vendorAgreements.map((doc) => <details className="related-document-preview" key={doc.id}><summary>{doc.title}<span>{doc.fileName || doc.type}</span></summary>{doc.fileData ? <button className="text-button" onClick={() => { const link = document.createElement('a'); link.href = doc.fileData; link.download = doc.fileName || doc.title; link.click() }}>Download signed file</button> : <pre>{doc.content}</pre>}</details>) : <div className="related-empty">No vendor agreement uploaded yet.</div>}
+    </>
+    if (tab === 'Vendor invoices' && !isClient) return <><div className="related-subheading"><strong>Vendor invoices</strong><span>Upload or create bills for this vendor; files stay linked to its record.</span>{docAction('Vendors', owner, 'Invoice')}</div>{vendorInvoices.length ? vendorInvoices.map((doc) => <details className="related-document-preview" key={doc.id}><summary>{doc.title}<span>{doc.reference || doc.fileName || doc.type}{Number(doc.amount) > 0 ? ` · Bill ₹${Number(doc.amount).toLocaleString('en-IN')} · Paid ₹${vendorInvoicePaid(doc).toLocaleString('en-IN')} · Balance ₹${Math.max(0, Number(doc.amount) - vendorInvoicePaid(doc)).toLocaleString('en-IN')}` : ''}</span></summary>{doc.fileData ? <button className="text-button" onClick={() => { const link = document.createElement('a'); link.href = doc.fileData; link.download = doc.fileName || doc.title; link.click() }}>Download vendor invoice</button> : <pre>{doc.content}</pre>}</details>) : <div className="related-empty">No vendor invoice files linked yet.</div>}</>
+    if (tab === 'Candidate submissions' && !isClient) return <RelatedTable columns={[
+      { key: 'name', label: 'CANDIDATE', render: (person) => <><strong>{person.name}</strong><small>{person.recordCode || person.email || ''}</small></> },
+      { key: 'role', label: 'TARGET ROLE' }, { key: 'source', label: 'SOURCE' }, { key: 'status', label: 'STATUS' },
+    ]} rows={vendorCandidates} empty="No candidates have been linked to this vendor yet. Add the vendor as the source partner on a candidate profile." />
+    if (tab === 'Payouts' && !isClient) return <div className="vendor-payouts"><div className="related-subheading"><div><strong>Vendor payouts</strong><span>Track approved partner commission against a joined placement.</span></div>{user?.permissions?.canEdit !== false && <button className="secondary-button" onClick={() => { setPayoutError(''); setPayoutForm({ placementId: '', amount: '', dueDate: '', vendorInvoiceId: '', vendorInvoice: '', note: '' }) }}>＋ Record payout</button>}</div>{vendorPayouts.length ? <div className="table-wrap related-table-wrap"><table className="related-record-table"><thead><tr><th>PAYOUT</th><th>PLACEMENT</th><th>AMOUNT</th><th>DUE</th><th>STATUS</th><th>VENDOR INVOICE</th><th>ACTIONS</th></tr></thead><tbody>{vendorPayouts.map((payout) => <tr key={payout.id}><td>{payout.payoutNumber}</td><td>{payout.candidate} · {payout.role}</td><td>₹{(Number(payout.amount) || 0).toLocaleString('en-IN')}</td><td>{payout.dueDate || '—'}</td><td>{payout.status}{payout.paidAt && <small>{new Date(payout.paidAt).toLocaleDateString('en-IN')}</small>}</td><td>{payout.vendorInvoice || '—'}</td><td><div className="register-row-actions">{user?.permissions?.canEdit !== false && payout.status === 'Draft' && <button className="text-button" onClick={() => transitionVendorPayout(payout, 'Pending Approval')}>Request approval</button>}{user?.permissions?.canEdit !== false && payout.status === 'Pending Approval' && <button className="text-button" onClick={() => transitionVendorPayout(payout, 'Approved')}>Approve</button>}{user?.permissions?.canEdit !== false && payout.status === 'Approved' && <button className="text-button" onClick={() => transitionVendorPayout(payout, 'Paid')}>Mark paid</button>}</div></td></tr>)}</tbody></table></div> : <div className="related-empty">No payouts recorded for this vendor yet.</div>}{payoutForm && <div className="crm-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPayoutForm(null) }}><section className="crm-modal" role="dialog" aria-modal="true" aria-labelledby="vendor-payout-title"><div className="related-subheading"><div><strong id="vendor-payout-title">Record vendor payout</strong><span>Select a joined placement; commission is prefilled from the vendor rate.</span></div><button className="crm-row-action" onClick={() => setPayoutForm(null)}>×</button></div><form onSubmit={createVendorPayout}><div className="crm-form-grid">{payoutError && <div role="alert" className="document-error form-wide">{payoutError}</div>}<label className="form-wide">Joined placement<select required value={payoutForm.placementId} onChange={(event) => { const placement = placements.find((item) => String(item.id) === event.target.value); const amount = (Number(placement?.fee) || 0) * (Number(owner.commissionRate) || 0) / 100; setPayoutForm({ ...payoutForm, placementId: event.target.value, amount: amount ? amount.toFixed(2) : '' }) }}><option value="">Select placement</option>{placements.filter((item) => item.status === 'Joined').map((item) => <option key={item.id} value={item.id}>{item.candidate} · {item.role} · ₹{(Number(item.fee) || 0).toLocaleString('en-IN')}</option>)}</select></label><label>Payout amount (₹)<input required type="number" min="0.01" step="0.01" value={payoutForm.amount} onChange={(event) => setPayoutForm({ ...payoutForm, amount: event.target.value })} /></label><label>Due date<input type="date" value={payoutForm.dueDate} onChange={(event) => setPayoutForm({ ...payoutForm, dueDate: event.target.value })} /></label><label>Linked vendor invoice<select value={payoutForm.vendorInvoiceId} onChange={(event) => { const doc = vendorInvoices.find((item) => String(item.id) === event.target.value); setPayoutForm({ ...payoutForm, vendorInvoiceId: event.target.value, vendorInvoice: doc?.reference || doc?.title || '' }) }}><option value="">Use manual reference</option>{vendorInvoices.map((doc) => <option key={doc.id} value={doc.id}>{doc.reference || doc.title}{Number(doc.amount) > 0 ? ` · ₹${Number(doc.amount).toLocaleString('en-IN')}` : ''}</option>)}</select></label>{!payoutForm.vendorInvoiceId && <label>Manual vendor invoice reference<input value={payoutForm.vendorInvoice} onChange={(event) => setPayoutForm({ ...payoutForm, vendorInvoice: event.target.value })} /></label>}<label>Note<input value={payoutForm.note} onChange={(event) => setPayoutForm({ ...payoutForm, note: event.target.value })} /></label></div><div className="crm-form-actions"><button type="button" className="secondary-button" onClick={() => setPayoutForm(null)}>Cancel</button><button className="primary-button">Save draft payout</button></div></form></section></div>}</div>
+    if (tab === 'Invoices') return <RelatedTable columns={[
+      { key: 'invoice', label: 'INVOICE' }, { key: 'issued', label: 'ISSUED' }, { key: 'dueDate', label: 'DUE DATE' }, { key: 'amount', label: 'AMOUNT', render: (row) => `₹${(Number(row.amount) || 0).toLocaleString('en-IN')}` }, { key: 'status', label: 'STATUS' },
+    ]} rows={invoices} renderActions={(record) => docAction('Invoices', record, 'Invoice')} empty="No invoices sent to this client yet." />
+    if (tab === 'Placements') return <RelatedTable columns={[
+      { key: 'candidate', label: 'CANDIDATE' }, { key: 'role', label: 'ROLE' }, { key: 'joiningDate', label: 'JOINING DATE' }, { key: 'fee', label: 'FEE', render: (row) => `₹${(Number(row.fee) || 0).toLocaleString('en-IN')}` }, { key: 'status', label: 'STATUS' },
+    ]} rows={placements} renderActions={(record) => docAction('Placements', record, 'Placement Offer Letter')} empty={`No placements linked to this ${isClient ? 'client' : 'vendor'} yet.`} />
+    return relatedDocuments.length ? <div className="related-documents-list">{relatedDocuments.map((doc) => <details className="related-document-preview" key={doc.id}><summary>{doc.title}<span>{doc.type} · {doc.fileName || 'Created document'}</span></summary>{doc.fileData ? <button className="text-button" onClick={() => { const link = document.createElement('a'); link.href = doc.fileData; link.download = doc.fileName || doc.title; link.click() }}>Download original</button> : <pre>{doc.content}</pre>}</details>)}</div> : <div className="related-empty">No documents linked to this {isClient ? 'client' : 'vendor'} yet.</div>
+  }
+
+  return <section className="related-records-panel" aria-label={`${ownerName} related records`}>
+    <nav className="related-record-tabs" aria-label="Related record tabs">{tabsFor(kind).map((name) => {
+      const count = name === 'Agreements' ? (isClient ? agreements.length : vendorAgreements.length) : name === 'Invoices' ? invoices.length : name === 'Vendor invoices' ? vendorInvoices.length : name === 'Placements' ? placements.length : name === 'Payouts' ? vendorPayouts.length : name === 'Candidate submissions' ? vendorCandidates.length : name === 'Requirements' ? relatedRequirements.length : name === 'Contacts' ? (owner.contacts || []).length + (owner.contact ? 1 : 0) : name === 'Activity' ? (owner.activities || []).length : name === 'Documents' ? relatedDocuments.length : null
+      return <button key={name} className={tab === name ? 'active' : ''} aria-current={tab === name ? 'page' : undefined} onClick={() => setTab(name)}>{name}{count !== null && <small>{count}</small>}</button>
+    })}</nav>
+    <div className="related-record-tab-content">{content()}</div>
+  </section>
+}

@@ -1,0 +1,561 @@
+import ClientsCRM from './ClientsCRM'
+import Requirements from './Requirements'
+import Candidates from './Candidates'
+import Interviews from './Interviews'
+import WorkspaceModules from './WorkspaceModules'
+import Documents from './Documents'
+import AIAssistant from './AIAssistant'
+import { nextRecordCode } from './recordIds'
+import AuthGate from './AuthGate'
+
+import { useEffect, useState } from 'react'
+import { readDocuments } from './documentStorage'
+import { readWorkspace, readWorkspaceSettings, writeWorkspace } from './workspaceStorage'
+import { invoiceAdjustedTotal } from './invoiceTotals'
+import './App.css'
+
+const menuGroups = [
+  {
+    title: 'WORKSPACE',
+    items: [
+      ['Dashboard', '▦'],
+      ['AI Assistant', '✧'],
+      ['Clients', '▣'],
+      ['Leads & CRM', '◈'],
+      ['Agreements', '▤'],
+      ['Requirements', '▧'],
+      ['Candidates', '♙'],
+      ['Interviews', '◷'],
+      ['Placements', '✓'],
+    ],
+  },
+  {
+    title: 'BUSINESS OPERATIONS',
+    items: [
+      ['Invoices', '▤'],
+      ['Documents', '▧'],
+      ['Collections', '₹'],
+      ['Recruiters', '♟'],
+      ['Vendors', '♧'],
+      ['Reports', '▥'],
+    ],
+  },
+  {
+    title: 'PREFERENCES',
+    items: [['Settings', '⚙']],
+  },
+]
+
+const dateInputValue = (date) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
+
+const defaultWorkspaceSettings = { workspace: 'My Workspace', legalName: '', businessAddress: '', gstin: '', bankDetails: '', paymentTerms: 'Payment due within 30 days of invoice date.', timezone: 'Asia/Kolkata', fiscalYear: 'April – March', currency: 'INR (₹)', notifications: 'Daily summary', followUpReminder: '2 days before' }
+
+function App() {
+  const [authState, setAuthState] = useState({ status: 'loading', user: null, setupRequired: false, error: '' })
+  const [authRetry, setAuthRetry] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    const loadSession = async () => {
+      try {
+        const setupResponse = await fetch('/api/auth/setup-status', { credentials: 'same-origin' })
+        const setup = await setupResponse.json()
+        if (!setupResponse.ok) throw new Error(setup.error || 'Could not reach RecruitOS API.')
+        if (setup.setupRequired) {
+          if (!cancelled) setAuthState({ status: 'setup', user: null, setupRequired: true, error: '' })
+          return
+        }
+        const sessionResponse = await fetch('/api/auth/session', { credentials: 'same-origin' })
+        if (sessionResponse.ok) {
+          const result = await sessionResponse.json()
+          if (!cancelled) setAuthState({ status: 'authenticated', user: result.user, setupRequired: false, error: '' })
+        } else if (!cancelled) setAuthState({ status: 'login', user: null, setupRequired: false, error: '' })
+      } catch (error) {
+        if (!cancelled) setAuthState({ status: 'offline', user: null, setupRequired: false, error: error.message || 'Start the local API with npm run api.' })
+      }
+    }
+    loadSession()
+    return () => { cancelled = true }
+  }, [authRetry])
+
+  if (authState.status === 'loading') return <main className="auth-screen"><div className="auth-card">Loading workspace…</div></main>
+  if (authState.status === 'offline') return <main className="auth-screen"><section className="auth-card"><div className="auth-brand"><span className="brand-mark">R</span><div><strong>RecruitOS</strong><small>Recruitment workspace</small></div></div><h1>Workspace API unavailable</h1><p>{authState.error}</p><button className="primary-button" onClick={() => setAuthRetry((value) => value + 1)}>Try again</button></section></main>
+  if (authState.status === 'login' || authState.status === 'setup') return <AuthGate setupRequired={authState.status === 'setup'} onAuthenticated={(user) => setAuthState({ status: 'authenticated', user, setupRequired: false, error: '' })} />
+  return <WorkspaceApp user={authState.user} onLogout={async () => { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {}); setAuthState({ status: 'login', user: null, setupRequired: false, error: '' }) }} />
+}
+
+function WorkspaceApp({ user, onLogout }) {
+  const accessiblePages = user.permissions?.modules || ['Dashboard']
+  const canAccessPage = (page) => accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))
+  const [activePage, setActivePage] = useState(() => {
+    try {
+      const savedPage = localStorage.getItem('recruitos-active-page')
+      const availablePages = menuGroups.flatMap((group) => group.items.map(([label]) => label))
+      return availablePages.includes(savedPage) && canAccessPage(savedPage) ? savedPage : 'Dashboard'
+    } catch {
+      return 'Dashboard'
+    }
+  })
+  const [search, setSearch] = useState('')
+  const [dashboardPeriod, setDashboardPeriod] = useState('This month')
+  const [dashboardNow] = useState(() => new Date())
+  const [customDashboardStart, setCustomDashboardStart] = useState(() => dateInputValue(dashboardNow))
+  const [customDashboardEnd, setCustomDashboardEnd] = useState(() => dateInputValue(dashboardNow))
+  const [requirements, setRequirements] = useState([])
+  const [candidates, setCandidates] = useState([])
+  const [selectedCandidate, setSelectedCandidate] = useState(null)
+  const [interviews, setInterviews] = useState([])
+  const [workspaceData, setWorkspaceData] = useState({ Agreements: [], Placements: [], Invoices: [], Collections: [], Recruiters: [], Vendors: [] })
+  const [documents, setDocuments] = useState([])
+  const [documentsReady, setDocumentsReady] = useState(false)
+  const [workspaceReady, setWorkspaceReady] = useState(false)
+  const [workspaceSettings, setWorkspaceSettings] = useState(defaultWorkspaceSettings)
+
+  useEffect(() => {
+    try { localStorage.setItem('recruitos-active-page', activePage) } catch {}
+  }, [activePage])
+
+const [clients, setClients] = useState([])
+
+const [showClientForm, setShowClientForm] = useState(false)
+const [editingClient, setEditingClient] = useState(null)
+const [clientSearch, setClientSearch] = useState('')
+const [clientFilter, setClientFilter] = useState('All')
+const [clientForm, setClientForm] = useState({
+  company: '',
+  industry: '',
+  companySize: '',
+  gstin: '',
+  billingAddress: '',
+  ownerId: '',
+  ownerName: '',
+  contact: '',
+  email: '',
+  phone: '',
+  city: '',
+  status: 'Lead',
+  source: 'Website',
+  followUp: '',
+  notes: '',
+})
+
+const [selectedClient, setSelectedClient] = useState(null)
+
+  useEffect(() => {
+    Promise.allSettled([readDocuments(), readWorkspace(), readWorkspaceSettings()]).then(([documentsResult, workspaceResult, settingsResult]) => {
+      if (documentsResult.status === 'fulfilled') setDocuments(documentsResult.value)
+      else console.error('Could not load saved RecruitOS documents.', documentsResult.reason)
+
+      if (workspaceResult.status === 'fulfilled') {
+        const savedWorkspace = workspaceResult.value
+        if (savedWorkspace) {
+          if (Array.isArray(savedWorkspace.clients)) setClients(savedWorkspace.clients)
+          if (Array.isArray(savedWorkspace.requirements)) setRequirements(savedWorkspace.requirements)
+          if (Array.isArray(savedWorkspace.candidates)) setCandidates(savedWorkspace.candidates)
+          if (Array.isArray(savedWorkspace.interviews)) setInterviews(savedWorkspace.interviews)
+          if (savedWorkspace.workspaceData && typeof savedWorkspace.workspaceData === 'object') setWorkspaceData(savedWorkspace.workspaceData)
+        }
+        setWorkspaceReady(true)
+      } else console.error('Could not load the saved RecruitOS workspace.', workspaceResult.reason)
+      if (settingsResult.status === 'fulfilled') setWorkspaceSettings({ ...defaultWorkspaceSettings, ...settingsResult.value })
+      else console.error('Could not load shared agency defaults.', settingsResult.reason)
+    }).finally(() => setDocumentsReady(true))
+  }, [])
+
+  useEffect(() => {
+    if (!workspaceReady || user.permissions?.canEdit === false) return
+    writeWorkspace({ clients, requirements, candidates, interviews, workspaceData }).catch((error) => {
+      console.error('Could not save the RecruitOS workspace.', error)
+    })
+  }, [workspaceReady, user.permissions?.canEdit, clients, requirements, candidates, interviews, workspaceData])
+
+const updateClientField = (event) => {
+  const { name, value } = event.target
+  const owner = name === 'ownerId' ? (workspaceData.Recruiters || []).find((person) => String(person.id) === String(value)) : null
+  setClientForm((previous) => ({ ...previous, [name]: value, ...(name === 'ownerId' ? { ownerName: owner?.name || '' } : {}) }))
+}
+
+const openClientForm = (client = null) => {
+  setEditingClient(client)
+  setClientForm(client || {
+    recordCode: nextRecordCode(clients, 'CLT'),
+    company: '',
+    industry: '',
+    companySize: '',
+    gstin: '',
+    billingAddress: '',
+    ownerId: '',
+    ownerName: '',
+    contact: '',
+    email: '',
+    phone: '',
+    city: '',
+    status: 'Lead',
+    source: 'Website',
+    followUp: '',
+    notes: '',
+  })
+  setShowClientForm(true)
+}
+
+const saveClient = (event) => {
+  event.preventDefault()
+  const owner = (workspaceData.Recruiters || []).find((person) => String(person.id) === String(clientForm.ownerId) || person.name === clientForm.ownerName)
+  const clientRecord = { ...clientForm, ownerId: owner?.id || null, ownerName: owner?.name || '' }
+  const activity = { id: 'ACT-' + Date.now(), action: editingClient ? 'Client details updated' : clientForm.status === 'Lead' ? 'Lead created' : 'Client created', details: clientForm.followUp ? 'Next follow-up: ' + clientForm.followUp : clientForm.notes || '', at: new Date().toISOString() }
+
+  if (editingClient) {
+    setClients((previous) =>
+      previous.map((client) =>
+        client.id === editingClient.id
+          ? { ...clientRecord, id: client.id, recordCode: client.recordCode || clientForm.recordCode, activities: [activity, ...(client.activities || [])] }
+          : client
+      )
+    )
+  } else {
+    setClients((previous) => [
+      { ...clientRecord, id: Date.now(), recordCode: clientRecord.recordCode || nextRecordCode(previous, 'CLT'), activities: [activity] },
+      ...previous,
+    ])
+  }
+
+  setShowClientForm(false)
+  setEditingClient(null)
+}
+
+const convertToClient = (id) => {
+  setClients((previous) =>
+    previous.map((client) =>
+      client.id === id ? { ...client, status: 'Active', leadStage: 'Converted', activities: [{ id: 'ACT-' + Date.now(), action: 'Lead converted to client', details: '', at: new Date().toISOString() }, ...(client.activities || [])] } : client
+    )
+  )
+}
+
+
+  const dashboardBounds = (() => {
+    const now = dashboardNow
+    const start = new Date(now.getFullYear(), now.getMonth(), 1)
+    if (dashboardPeriod === 'Today') start.setHours(0, 0, 0, 0)
+    else if (dashboardPeriod === 'This week') {
+      start.setDate(now.getDate() - ((now.getDay() + 6) % 7))
+      start.setHours(0, 0, 0, 0)
+    } else if (dashboardPeriod === 'This quarter') start.setMonth(Math.floor(now.getMonth() / 3) * 3, 1)
+    else if (dashboardPeriod === 'This year') start.setMonth(0, 1)
+    else if (dashboardPeriod === 'Custom range') {
+      const customStart = new Date(customDashboardStart + 'T00:00:00')
+      const customEnd = new Date(customDashboardEnd + 'T00:00:00')
+      customEnd.setDate(customEnd.getDate() + 1)
+      return { start: customStart, end: customEnd }
+    } else if (dashboardPeriod === 'All time') return null
+    return { start, end: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) }
+  })()
+  const inDashboardPeriod = (value) => {
+    if (!dashboardBounds) return true
+    if (!value) return false
+    const date = new Date(value + 'T00:00:00')
+    return !Number.isNaN(date.getTime()) && date >= dashboardBounds.start && date < dashboardBounds.end
+  }
+  const invoices = workspaceData.Invoices || []
+  const collections = workspaceData.Collections || []
+  const placements = workspaceData.Placements || []
+  const activeRequirements = requirements.filter((item) => ['Active', 'In Progress', 'Candidates Submitted', 'Interview', 'Offer'].includes(item.status))
+  const candidateStages = ['Sourced', 'Screening', 'Shortlisted', 'Interview', 'Offered']
+  const pipelineRows = candidateStages.map((name, index) => {
+    const value = candidates.filter((candidate) => candidate.status === name).length
+    const colors = ['pipeline-blue', 'pipeline-purple', 'pipeline-green', 'pipeline-orange', 'pipeline-pink']
+    return [name === 'Screening' ? 'Screened' : name === 'Interview' ? 'Interviewed' : name, value, colors[index], (candidates.length ? Math.round(value / candidates.length * 100) : 0) + '%']
+  })
+  const amount = (value) => Number(value) || 0
+  const money = (value) => '₹' + amount(value).toLocaleString('en-IN', { maximumFractionDigits: 0 })
+  const invoiceBalance = (invoice) => {
+    const collected = collections.filter((row) => row.invoice === invoice.invoice).reduce((sum, row) => sum + amount(row.received), 0)
+    return Math.max(0, invoiceAdjustedTotal(invoice) - collected)
+  }
+  const outstanding = invoices.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0)
+  const overdueInvoices = invoices.filter((invoice) => invoice.status === 'Overdue' || (invoiceBalance(invoice) > 0 && invoice.dueDate && new Date(invoice.dueDate + 'T23:59:59') < dashboardNow))
+  const totalReceived = collections.reduce((sum, row) => sum + amount(row.received), 0)
+  const recentActivities = [
+    ...clients.flatMap((client) => (client.activities || []).map((item) => ({ id: item.id, title: item.action || 'Client updated', detail: [client.company, item.details].filter(Boolean).join(' · '), at: item.at, icon: '▣' }))),
+    ...candidates.flatMap((candidate) => (candidate.activities || []).map((item) => ({ id: item.id, title: item.action || 'Candidate updated', detail: [candidate.name, item.details].filter(Boolean).join(' · '), at: item.at, icon: '♙' }))),
+    ...invoices.flatMap((invoice) => (invoice.approvalHistory || []).map((item) => ({ id: `${invoice.id}-${item.at}`, title: `Invoice ${String(item.status || 'updated').toLowerCase()}`, detail: `${invoice.invoice} · ${invoice.client}`, at: item.at, icon: '₹' }))),
+    ...(workspaceData.Agreements || []).flatMap((agreement) => (agreement.approvalHistory || []).map((item) => ({ id: `${agreement.id}-${item.at}`, title: `Agreement ${String(item.status || 'updated').toLowerCase()}`, detail: `${agreement.agreement} · ${agreement.client}`, at: item.at, icon: '▤' }))),
+  ].filter((item) => item.at).sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 5)
+  const dashboardStats = [
+    { label: 'Total Clients', page: 'Clients', value: clients.length.toLocaleString('en-IN'), change: clients.filter((client) => client.status === 'Active').length + ' active', icon: '▣', tone: 'blue' },
+    { label: 'Active Requirements', page: 'Requirements', value: activeRequirements.length.toLocaleString('en-IN'), change: requirements.length + ' total roles', icon: '▧', tone: 'purple' },
+    { label: 'Candidate Profiles', page: 'Candidates', value: candidates.length.toLocaleString('en-IN'), change: candidates.filter((candidate) => candidate.status === 'Interview').length + ' at interview', icon: '♙', tone: 'green' },
+    { label: 'Interviews Scheduled', page: 'Interviews', value: interviews.filter((item) => item.status !== 'Completed' && inDashboardPeriod(item.date)).length.toLocaleString('en-IN'), change: dashboardPeriod, icon: '◷', tone: 'orange' },
+    { label: 'Joined Placements', page: 'Placements', value: placements.filter((item) => item.status === 'Joined' && inDashboardPeriod(item.joiningDate)).length.toLocaleString('en-IN'), change: dashboardPeriod, icon: '✓', tone: 'green' },
+    { label: 'Invoice Value', page: 'Invoices', value: money(invoices.reduce((sum, invoice) => sum + invoiceAdjustedTotal(invoice), 0)), change: invoices.length + ' invoices recorded', icon: '₹', tone: 'blue' },
+    { label: 'Active Vendors', page: 'Vendors', value: (workspaceData.Vendors || []).filter((vendor) => vendor.status === 'Active').length.toLocaleString('en-IN'), change: (workspaceData.Vendors || []).length + ' vendors', icon: '♧', tone: 'purple' },
+    { label: 'Active Recruiters', page: 'Recruiters', value: (workspaceData.Recruiters || []).filter((recruiter) => recruiter.status === 'Active').length.toLocaleString('en-IN'), change: (workspaceData.Recruiters || []).length + ' team members', icon: '♟', tone: 'orange' },
+  ]
+  const pageDescriptions = {
+    Dashboard: 'Here is what is happening with your recruitment business today.',
+    'AI Assistant': 'Create reviewable recruitment drafts using an optional local model on this computer.',
+    Clients: 'Manage client companies, contacts and business relationships.',
+    'Leads & CRM': 'Track prospects, follow-ups and your sales pipeline.',
+    Agreements: 'Manage client agreements, contracts and renewals.',
+    Requirements: 'Manage open jobs, hiring priorities and recruiter assignments.',
+    Candidates: 'Manage candidate profiles, resumes and ownership.',
+    Interviews: 'Schedule interviews and manage feedback.',
+    Placements: 'Track offers, joining dates and replacement guarantees.',
+    Invoices: 'Create and manage client invoices.',
+    Documents: 'Create and organize agreements, job descriptions, CVs, offer letters and invoices.',
+    Collections: 'Track payments, outstanding balances and follow-ups.',
+    Recruiters: 'Manage your internal recruitment team and performance.',
+    Vendors: 'Manage vendor partners, submissions, commissions and payouts.',
+    Reports: 'View business performance and operational reports.',
+    Settings: 'Manage workspace settings, users and permissions.',
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-mark">R</div>
+          <div>
+            <div className="brand-name">RecruitOS</div>
+            <div className="brand-caption">RECRUITMENT OPERATING SYSTEM</div>
+          </div>
+        </div>
+
+        <div className="workspace-switch">
+          <div className="workspace-avatar">R</div>
+          <div className="workspace-info">
+          <strong>{workspaceSettings.workspace || 'My Workspace'}</strong>
+            <span>Agency workspace</span>
+          </div>
+          <span className="workspace-arrow">⌄</span>
+        </div>
+
+        <nav className="navigation">
+          {menuGroups.map((group) => {
+            const visibleItems = group.items.filter(([label]) => canAccessPage(label))
+            if (!visibleItems.length) return null
+            return (
+            <div className="nav-group" key={group.title}>
+              <div className="nav-heading">{group.title}</div>
+              {visibleItems.map(([label, icon]) => (
+                <button
+                  key={label}
+                  className={`nav-item ${activePage === label ? 'active' : ''}`}
+                  onClick={() => setActivePage(label)}
+                >
+                  <span className="nav-icon">{icon}</span>
+                  <span>{label}</span>
+                  {label === 'Vendors' && <span className="nav-count">24</span>}
+                </button>
+              ))}
+            </div>
+            )
+          })}
+        </nav>
+
+        <div className="sidebar-bottom">
+          <div className="help-card">
+            <div className="help-icon">?</div>
+            <strong>Need help?</strong>
+            <span>Visit our help centre</span>
+            <button onClick={() => setActivePage('Settings')}>Get support ↗</button>
+          </div>
+          <div className="user-profile">
+            <div className="user-avatar">{user.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</div>
+            <div className="user-info">
+              <strong>{user.name}</strong>
+              <span>{user.role}</span>
+            </div>
+            <button className="user-menu user-logout" onClick={onLogout} aria-label="Sign out" title="Sign out">↪</button>
+          </div>
+        </div>
+      </aside>
+
+      <main className="main-area">
+        <header className="topbar">
+          <div className="breadcrumb">Workspace <span>/</span> <strong>{activePage}</strong></div>
+          <div className="topbar-actions">
+            <label className="search-box">
+              <span>⌕</span>
+              <input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search anything..."
+              />
+              <kbd>⌘ K</kbd>
+            </label>
+            <button className="icon-button" aria-label="Notifications">♧<i /></button>
+            <button className="top-avatar" title={user.email}>{user.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</button>
+          </div>
+        </header>
+
+        <div className={`page-content ${user.permissions?.canEdit === false ? 'role-read-only' : ''}`}>
+          <div className="welcome-row">
+            <div>
+              <div className="eyebrow">{new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(dashboardNow).toUpperCase()}</div>
+              <h1>{activePage === 'Dashboard' ? 'Good evening!' : activePage}</h1>
+              <p>{pageDescriptions[activePage]}</p>
+            </div>
+            <div className="welcome-actions">
+              <button className="secondary-button" onClick={() => window.print()}>↓ Export</button>
+              <button className="primary-button" onClick={() => setActivePage(canAccessPage('Requirements') ? 'Requirements' : canAccessPage('Clients') ? 'Clients' : 'Dashboard')}>＋ Quick action</button>
+            </div>
+          </div>
+
+          <fieldset className="workspace-page-fieldset" disabled={user.permissions?.canEdit === false}>
+          {activePage === 'Dashboard' ? (
+            <>
+              <div className="section-heading">
+                <div>
+                  <h2>Business overview</h2>
+                  <p>Your agency performance at a glance</p>
+                </div>
+                <select aria-label="Date range" className="date-select" value={dashboardPeriod} onChange={(event) => setDashboardPeriod(event.target.value)}>
+                  {['Today', 'This week', 'This month', 'This quarter', 'This year', 'Custom range', 'All time'].map((period) => <option key={period}>{period}</option>)}
+                </select>
+                {dashboardPeriod === 'Custom range' && <div className="dashboard-custom-range"><label>From<input type="date" value={customDashboardStart} onChange={(event) => { const value = event.target.value; setCustomDashboardStart(value); if (value > customDashboardEnd) setCustomDashboardEnd(value) }} /></label><label>To<input type="date" min={customDashboardStart} value={customDashboardEnd} onChange={(event) => setCustomDashboardEnd(event.target.value)} /></label></div>}
+              </div>
+
+              <div className="stats-grid">
+                {dashboardStats.map((stat) => (
+                  <button type="button" className="stat-card stat-card-action" key={stat.label} onClick={() => canAccessPage(stat.page) && setActivePage(stat.page)} disabled={!canAccessPage(stat.page)}>
+                    <div className="stat-top">
+                      <span>{stat.label}</span>
+                      <div className={`stat-icon ${stat.tone}`}>{stat.icon}</div>
+                    </div>
+                    <div className="stat-value">{stat.value}</div>
+                    <div className="stat-change">{stat.change}</div>
+                  </button>
+                ))}
+              </div>
+
+              <div className="middle-grid">
+                <section className="panel">
+                  <div className="panel-heading">
+                    <div>
+                      <h3>Recruitment pipeline</h3>
+                      <p>Candidate progress across active jobs</p>
+                    </div>
+                    <button className="text-button" onClick={() => setActivePage('Candidates')}>View pipeline ↗</button>
+                  </div>
+                  <div className="pipeline-list">
+                    {[
+                      ...pipelineRows,
+
+                    ].map(([name, value, color, width]) => (
+                      <div className="pipeline-row" key={name}>
+                        <div className="pipeline-label"><span>{name}</span><strong>{value}</strong></div>
+                        <div className="progress-track"><div className={`progress-fill ${color}`} style={{ width }} /></div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                <section className="panel finance-panel">
+                  <div className="panel-heading">
+                    <div>
+                      <h3>Financial snapshot</h3>
+                      <p>Current financial position</p>
+                    </div>
+                    <button className="more-button">•••</button>
+                  </div>
+                  <div className="finance-main">
+                    <span>Total outstanding</span>
+                    <strong>{money(outstanding)}</strong>
+                    <small>Across {invoices.filter((invoice) => invoiceBalance(invoice) > 0).length} unpaid invoices</small>
+                  </div>
+                  <div className="finance-divider" />
+                  <div className="finance-row"><span>Total received recorded</span><strong>{money(totalReceived)}</strong></div>
+                  <div className="finance-row"><span>Overdue amount</span><strong className="danger-text">{money(overdueInvoices.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0))}</strong></div>
+                  <button className="finance-link" onClick={() => setActivePage('Collections')}>View collections →</button>
+                </section>
+              </div>
+
+              <div className="bottom-grid">
+                <section className="panel requirements-panel">
+                  <div className="panel-heading">
+                    <div>
+                      <h3>Recent requirements</h3>
+                      <p>Latest updates from your open jobs</p>
+                    </div>
+                    <button className="text-button" onClick={() => setActivePage('Requirements')}>View all →</button>
+                  </div>
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr><th>POSITION</th><th>CLIENT</th><th>LOCATION</th><th>OPENINGS</th><th>STATUS</th></tr>
+                      </thead>
+                      <tbody>
+                        {requirements.filter((item) => `${item.role} ${item.client}`.toLowerCase().includes(search.toLowerCase())).map((item) => (
+                          <tr key={item.role}>
+                            <td><strong>{item.role}</strong><small>{item.priority} priority</small></td>
+                            <td>{item.client}</td>
+                            <td>{item.location}</td>
+                            <td>{item.openings}</td>
+                            <td><span className={`status ${item.status === 'Active' ? 'status-active' : 'status-hold'}`}>{item.status}</span></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+
+                <section className="panel activity-panel">
+                  <div className="panel-heading">
+                    <div>
+                      <h3>Recent activity</h3>
+                      <p>Latest workspace updates</p>
+                    </div>
+                    <button className="more-button">•••</button>
+                  </div>
+                  <div className="activity-list">
+                    {recentActivities.map((activity) => (
+                      <div className="activity-item" key={activity.id || `${activity.title}-${activity.at}`}>
+                        <div className="activity-icon">{activity.icon}</div>
+                        <div className="activity-copy">
+                          <strong>{activity.title}</strong>
+                          <span>{activity.detail}</span>
+                        </div>
+                        <time>{new Date(activity.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</time>
+                      </div>
+                    ))}
+                    {!recentActivities.length && <div className="crm-empty"><strong>No recent activity</strong><span>Updates will appear here as your team works.</span></div>}
+                  </div>
+                </section>
+              </div>
+            </>
+          ) : activePage === 'AI Assistant' ? (
+            <AIAssistant requirements={requirements} candidates={candidates} setDocuments={setDocuments} user={user} />
+          ) : activePage === 'Documents' ? (
+            <Documents documents={documents} setDocuments={setDocuments} settings={workspaceSettings} documentsReady={documentsReady} />
+          ) : ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors', 'Reports', 'Settings'].includes(activePage) ? (
+            <WorkspaceModules activePage={activePage} workspaceData={workspaceData} setWorkspaceData={setWorkspaceData} settings={workspaceSettings} setSettings={setWorkspaceSettings} requirements={requirements} candidates={candidates} setCandidates={setCandidates} clients={clients} interviews={interviews} documents={documents} setDocuments={setDocuments} documentsReady={documentsReady} user={user} />
+          ) : activePage === 'Interviews' ? (
+            <Interviews interviews={interviews} setInterviews={setInterviews} candidates={candidates} setCandidates={setCandidates} requirements={requirements} user={user} />
+          ) : activePage === 'Candidates' ? (
+            <><Candidates candidates={candidates} setCandidates={setCandidates} selectedId={selectedCandidate} setSelectedId={setSelectedCandidate} requirements={requirements} setRequirements={setRequirements} vendors={workspaceData.Vendors || []} recruiters={workspaceData.Recruiters || []} documents={documents} setDocuments={setDocuments} user={user} /><Documents documents={documents} setDocuments={setDocuments} settings={workspaceSettings} documentsReady={documentsReady} allowedTypes={['Candidate CV']} prefillRecords={candidates} embedded /></>
+          ) : activePage === 'Requirements' ? (
+            <><Requirements requirements={requirements} setRequirements={setRequirements} candidates={candidates} recruiters={workspaceData.Recruiters || []} clients={clients} /><Documents documents={documents} setDocuments={setDocuments} settings={workspaceSettings} documentsReady={documentsReady} allowedTypes={['Job Description']} prefillRecords={requirements} embedded /></>
+          ) : activePage === 'Clients' || activePage === 'Leads & CRM' ? (
+  <ClientsCRM activePage={activePage} clients={clients} setClients={setClients} clientSearch={clientSearch} setClientSearch={setClientSearch} clientFilter={clientFilter} setClientFilter={setClientFilter} selectedClient={selectedClient} setSelectedClient={setSelectedClient} showClientForm={showClientForm} setShowClientForm={setShowClientForm} editingClient={editingClient} openClientForm={openClientForm} saveClient={saveClient} clientForm={clientForm} updateClientField={updateClientField} convertToClient={convertToClient} workspaceData={workspaceData} requirements={requirements} candidates={candidates} documents={documents} setDocuments={setDocuments} documentsReady={documentsReady} settings={workspaceSettings} recruiters={workspaceData.Recruiters || []} />
+) : (
+            <section className="module-placeholder panel">
+              <div className="module-placeholder-icon">{activePage === 'Vendors' ? '♧' : '▦'}</div>
+              <h2>{activePage} module</h2>
+              <p>{pageDescriptions[activePage]}</p>
+              <span>This module is planned in the RecruitOS development roadmap.</span>
+              <button className="primary-button" onClick={() => setActivePage('Dashboard')}>Back to dashboard</button>
+            </section>
+          )}
+          </fieldset>
+
+          <footer className="footer">
+            <span>© 2026 RecruitOS. All rights reserved.</span>
+            <span>Recruitment business, organised.</span>
+          </footer>
+        </div>
+      </main>
+    </div>
+  )
+}
+
+export default App

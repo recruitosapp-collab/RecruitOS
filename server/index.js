@@ -1,0 +1,690 @@
+import { createServer } from 'node:http'
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { dirname, resolve } from 'node:path'
+import { promisify } from 'node:util'
+import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
+
+const scrypt = promisify(scryptCallback)
+const port = Number(process.env.RECRUITOS_API_PORT || 4174)
+const dataFile = resolve(process.env.RECRUITOS_DATA_FILE || 'data/users.json')
+const workspaceFile = resolve(dirname(dataFile), 'workspace.json')
+const documentsFile = resolve(dirname(dataFile), 'documents.json')
+const rolesFile = resolve(dirname(dataFile), 'roles.json')
+const sessionsFile = resolve(dirname(dataFile), 'sessions.json')
+const auditFile = resolve(dirname(dataFile), 'audit-events.json')
+const settingsFile = resolve(dirname(dataFile), 'settings.json')
+const sessionTtlMs = 8 * 60 * 60 * 1000
+const sessions = new Map()
+let sessionsQueue = Promise.resolve()
+let auditQueue = Promise.resolve()
+const loginAttempts = new Map()
+const allowedOrigins = new Set((process.env.RECRUITOS_ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173').split(','))
+let workspaceQueue = Promise.resolve()
+let documentsQueue = Promise.resolve()
+const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors']
+const allModules = ['Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Documents', 'Collections', 'Recruiters', 'Vendors', 'Reports', 'AI Assistant', 'Settings']
+const defaultRoles = [
+  { id: 'owner', name: 'Agency Owner', description: 'Agency owner with full workspace control.', modules: allModules, canEdit: true, canManageTeam: true, builtIn: true },
+  { id: 'super-admin', name: 'Super Admin', description: 'Workspace operations and team administration.', modules: allModules, canEdit: true, canManageTeam: true, builtIn: true },
+  { id: 'business-development-manager', name: 'Business Development Manager', description: 'Lead pipeline and client growth.', modules: ['Dashboard', 'Leads & CRM', 'Agreements', 'Reports'], canEdit: true, canManageTeam: false, builtIn: true },
+  { id: 'account-manager', name: 'Account Manager', description: 'Client relationships and active hiring accounts.', modules: ['Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Documents'], canEdit: true, canManageTeam: false, builtIn: true },
+  { id: 'recruitment-manager', name: 'Recruitment Manager', description: 'Recruitment delivery and recruiter workload.', modules: ['Dashboard', 'Leads & CRM', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Documents', 'Recruiters', 'Reports'], canEdit: true, canManageTeam: true, builtIn: true },
+  { id: 'recruiter', name: 'Recruiter', description: 'Assigned roles, candidates and interviews.', modules: ['Dashboard', 'Leads & CRM', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Documents'], canEdit: true, canManageTeam: false, builtIn: true },
+  { id: 'finance-manager', name: 'Finance Manager', description: 'Invoices, collections and finance reports.', modules: ['Dashboard', 'Leads & CRM', 'Agreements', 'Invoices', 'Documents', 'Collections', 'Reports'], canEdit: true, canManageTeam: false, builtIn: true },
+  { id: 'operations-executive', name: 'Operations Executive', description: 'Workspace coordination and operations support.', modules: ['Dashboard', 'Leads & CRM', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Documents', 'Collections', 'Vendors'], canEdit: true, canManageTeam: false, builtIn: true },
+  { id: 'viewer', name: 'Viewer', description: 'Read-only access to permitted workspace modules.', modules: allModules.filter((module) => module !== 'Settings'), canEdit: false, canManageTeam: false, builtIn: true },
+]
+
+await mkdir(dirname(dataFile), { recursive: true })
+let users = await readFile(dataFile, 'utf8').then(JSON.parse).catch((error) => {
+  if (error.code === 'ENOENT') return []
+  throw error
+})
+if (!Array.isArray(users)) throw new Error('RecruitOS user store is invalid.')
+
+const persistedSessions = await readStore(sessionsFile)
+if (Array.isArray(persistedSessions)) {
+  for (const entry of persistedSessions) {
+    if (!Array.isArray(entry) || entry.length !== 2 || !/^[a-f0-9]{64}$/.test(entry[0])) continue
+    const session = entry[1]
+    if (session && Number(session.expiresAt) > Date.now() && users.some((user) => user.id === session.userId && user.active)) sessions.set(entry[0], session)
+  }
+}
+
+const persistedRoles = await readStore(rolesFile)
+let roles = Array.isArray(persistedRoles) ? persistedRoles : defaultRoles
+if (persistedRoles === null) await writeStore(rolesFile, roles)
+let rolesChanged = false
+roles = roles.map((role) => {
+  if (role.builtIn && ['owner', 'super-admin'].includes(role.id) && Array.isArray(role.modules) && !role.modules.includes('AI Assistant')) {
+    rolesChanged = true
+    return { ...role, modules: [...role.modules, 'AI Assistant'] }
+  }
+  return role
+})
+if (rolesChanged) await writeStore(rolesFile, roles)
+if (!Array.isArray(persistedSessions) || sessions.size !== persistedSessions.length) await writeStore(sessionsFile, [...sessions.entries()])
+
+function send(response, status, body, headers = {}) {
+  response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers })
+  response.end(JSON.stringify(body))
+}
+
+async function bodyOf(request, maxBytes = 512_000) {
+  let body = ''
+  for await (const chunk of request) {
+    body += chunk
+    if (body.length > maxBytes) throw Object.assign(new Error('Request is too large.'), { status: 413 })
+  }
+  try { return body ? JSON.parse(body) : {} } catch { throw Object.assign(new Error('Invalid JSON.'), { status: 400 }) }
+}
+
+function cookieOf(request, name) {
+  const part = (request.headers.cookie || '').split(';').map((value) => value.trim()).find((value) => value.startsWith(`${name}=`))
+  return part ? decodeURIComponent(part.slice(name.length + 1)) : ''
+}
+
+const sessionDigest = (token) => createHash('sha256').update(token).digest('hex')
+
+async function persistSessions() {
+  const snapshot = [...sessions.entries()]
+  const next = sessionsQueue.then(() => writeStore(sessionsFile, snapshot))
+  sessionsQueue = next.catch(() => {})
+  return next
+}
+
+async function createSession(user) {
+  const token = randomBytes(32).toString('base64url')
+  sessions.set(sessionDigest(token), { userId: user.id, expiresAt: Date.now() + sessionTtlMs })
+  try { await persistSessions() } catch (error) { sessions.delete(sessionDigest(token)); throw error }
+  return token
+}
+
+function revokeUserSessions(userId) {
+  let changed = false
+  for (const [digest, session] of sessions) {
+    if (session.userId === userId) { sessions.delete(digest); changed = true }
+  }
+  return changed
+}
+
+function roleFor(user) {
+  return roles.find((role) => role.id === user.roleId) || roles.find((role) => role.name === user.role) || roles.find((role) => role.id === 'viewer')
+}
+
+function publicUser(user) {
+  const role = roleFor(user)
+  return {
+    id: user.id, name: user.name, email: user.email, role: role?.name || 'Viewer', roleId: role?.id || 'viewer',
+    isOwner: Boolean(user.isOwner), reportsToId: user.reportsToId || null,
+    permissions: { modules: role?.modules || [], canEdit: Boolean(role?.canEdit), canManageTeam: Boolean(role?.canManageTeam) || Boolean(user.isOwner) },
+  }
+}
+
+const workspaceModuleForField = { clients: 'Leads & CRM', requirements: 'Requirements', candidates: 'Candidates', interviews: 'Interviews' }
+const workspaceModuleForRecord = { Agreements: 'Agreements', Placements: 'Placements', Invoices: 'Invoices', Collections: 'Collections', Recruiters: 'Recruiters', Vendors: 'Vendors' }
+const documentModule = { 'Client Agreement': 'Agreements', 'Vendor Agreement': 'Vendors', 'Job Description': 'Requirements', 'Candidate CV': 'Candidates', 'Placement Offer Letter': 'Placements', Invoice: 'Invoices' }
+
+function roleCan(user, module, action = 'read') {
+  const role = roleFor(user)
+  if (!role?.modules.includes(module)) return false
+  if (action === 'read') return true
+  return Boolean(user.isOwner || role.canEdit)
+}
+
+function workspaceVisibleTo(workspace, user) {
+  if (!workspace) return null
+  return {
+    clients: roleCan(user, workspaceModuleForField.clients) ? workspace.clients || [] : [],
+    requirements: roleCan(user, workspaceModuleForField.requirements) ? workspace.requirements || [] : [],
+    candidates: roleCan(user, workspaceModuleForField.candidates) ? workspace.candidates || [] : [],
+    interviews: roleCan(user, workspaceModuleForField.interviews) ? workspace.interviews || [] : [],
+    workspaceData: Object.fromEntries(workspaceDataFields.map((key) => [key, roleCan(user, workspaceModuleForRecord[key]) ? workspace.workspaceData?.[key] || [] : []])),
+  }
+}
+
+function mergeWorkspaceForRole(input, current, user) {
+  if (!current) return user.isOwner ? input : null
+  if (user.isOwner) return input
+  const merged = { ...current }
+  for (const [key, module] of Object.entries(workspaceModuleForField)) {
+    if (roleCan(user, module, 'write') && Array.isArray(input[key])) merged[key] = input[key]
+  }
+  merged.workspaceData = { ...(current.workspaceData || {}) }
+  for (const [key, module] of Object.entries(workspaceModuleForRecord)) {
+    if (roleCan(user, module, 'write') && Array.isArray(input.workspaceData?.[key])) merged.workspaceData[key] = input.workspaceData[key]
+  }
+  return merged
+}
+
+function documentAllowed(document, user, action = 'read') {
+  const module = document.type === 'Invoice' && document.relatedRecordType === 'Vendors' ? 'Vendors' : documentModule[document.type]
+  return Boolean(module && roleCan(user, module, action))
+}
+
+async function backupSnapshot() {
+  return {
+    schemaVersion: 'recruitos-backup-v1',
+    exportedAt: new Date().toISOString(),
+    workspace: await readStore(workspaceFile) || { clients: [], requirements: [], candidates: [], interviews: [], workspaceData: Object.fromEntries(workspaceDataFields.map((key) => [key, []])) },
+    documents: await readStore(documentsFile) || [],
+    roles,
+    settings: await readStore(settingsFile) || {},
+    auditEvents: await readStore(auditFile) || [],
+    userDirectory: users.map((user) => ({ ...publicUser(user), active: user.active, createdAt: user.createdAt })),
+  }
+}
+
+function validBackupPayload(payload) {
+  if (!payload || payload.schemaVersion !== 'recruitos-backup-v1' || !payload.workspace || typeof payload.workspace !== 'object' || Array.isArray(payload.workspace)) return false
+  if (!['clients', 'requirements', 'candidates', 'interviews'].every((key) => Array.isArray(payload.workspace[key]))) return false
+  if (!payload.workspace.workspaceData || typeof payload.workspace.workspaceData !== 'object' || Array.isArray(payload.workspace.workspaceData)) return false
+  if (!workspaceDataFields.every((key) => Array.isArray(payload.workspace.workspaceData[key]))) return false
+  if (!Array.isArray(payload.documents) || payload.documents.some((document) => !document || (typeof document.id !== 'string' && typeof document.id !== 'number') || typeof document.title !== 'string' || !documentModule[document.type])) return false
+  if (payload.documents.some((document) => typeof document.fileData === 'string' && document.fileData.length > 22_000_000)) return false
+  if (!Array.isArray(payload.roles) || !payload.roles.some((role) => role?.id === 'owner')) return false
+  if (payload.settings !== undefined && (!payload.settings || typeof payload.settings !== 'object' || Array.isArray(payload.settings))) return false
+  const roleIds = new Set()
+  const roleNames = new Set()
+  for (const role of payload.roles) {
+    if (!role || typeof role.id !== 'string' || typeof role.name !== 'string' || !Array.isArray(role.modules) || role.modules.some((module) => !allModules.includes(module))) return false
+    if (roleIds.has(role.id) || roleNames.has(role.name.toLowerCase())) return false
+    roleIds.add(role.id); roleNames.add(role.name.toLowerCase())
+  }
+  return users.every((user) => roleIds.has(user.roleId))
+}
+
+async function restoreStore(file, value) {
+  if (value === null) { await unlink(file).catch((error) => { if (error.code !== 'ENOENT') throw error }); return }
+  await writeStore(file, value)
+}
+
+function userForRequest(request) {
+  const token = cookieOf(request, 'recruitos_session')
+  const digest = token ? sessionDigest(token) : ''
+  const session = sessions.get(digest)
+  if (!session || session.expiresAt <= Date.now()) { if (sessions.delete(digest)) persistSessions().catch((error) => console.error('Could not persist expired session cleanup:', error)); return null }
+  return users.find((candidate) => candidate.id === session.userId && candidate.active) || null
+}
+
+function validManager(managerId, targetUserId = null) {
+  if (!managerId) return true
+  if (managerId === targetUserId) return false
+  let cursor = users.find((user) => user.id === managerId)
+  const seen = new Set()
+  while (cursor) {
+    if (cursor.id === targetUserId || seen.has(cursor.id)) return false
+    seen.add(cursor.id)
+    cursor = users.find((user) => user.id === cursor.reportsToId)
+  }
+  return users.some((user) => user.id === managerId && user.active)
+}
+
+async function persistUsers() {
+  const temp = `${dataFile}.tmp`
+  await writeFile(temp, JSON.stringify(users, null, 2), { mode: 0o600 })
+  await rename(temp, dataFile)
+}
+
+async function readStore(file) {
+  return readFile(file, 'utf8').then(JSON.parse).catch((error) => {
+    if (error.code === 'ENOENT') return null
+    throw error
+  })
+}
+
+async function writeStore(file, value) {
+  const temp = `${file}.tmp`
+  await writeFile(temp, JSON.stringify(value), { mode: 0o600 })
+  await rename(temp, file)
+}
+
+function auditEvent(actor, action, entityType, entityId, changedFields = []) {
+  return { id: randomUUID(), actorId: actor?.id || null, actorName: actor?.name || 'System', action, entityType, entityId: String(entityId || ''), changedFields: [...new Set(changedFields)], at: new Date().toISOString() }
+}
+
+function workspaceAuditDiff(before, after, actor) {
+  if (!before) return [auditEvent(actor, 'initialized', 'Workspace', 'main', Object.keys(after || {}))]
+  const events = []
+  const collections = [
+    ...[['clients', 'Client'], ['requirements', 'Requirement'], ['candidates', 'Candidate'], ['interviews', 'Interview']].map(([key, label]) => [key, label, before[key], after?.[key]]),
+    ...[['Agreements', 'Agreement'], ['Placements', 'Placement'], ['Invoices', 'Invoice'], ['Collections', 'Collection'], ['Recruiters', 'Recruiter'], ['Vendors', 'Vendor']].map(([key, label]) => [key, label, before.workspaceData?.[key], after?.workspaceData?.[key]]),
+  ]
+  for (const [, label, oldRows, newRows] of collections) {
+    if (!Array.isArray(oldRows) || !Array.isArray(newRows)) continue
+    const oldById = new Map(oldRows.filter((row) => row?.id != null).map((row) => [String(row.id), row]))
+    const newById = new Map(newRows.filter((row) => row?.id != null).map((row) => [String(row.id), row]))
+    for (const [id, record] of newById) {
+      const previous = oldById.get(id)
+      if (!previous) events.push(auditEvent(actor, 'created', label, id, Object.keys(record)))
+      else {
+        const changedFields = [...new Set([...Object.keys(previous), ...Object.keys(record)])].filter((field) => JSON.stringify(previous[field]) !== JSON.stringify(record[field]))
+        if (changedFields.length) events.push(auditEvent(actor, 'updated', label, id, changedFields))
+      }
+    }
+    for (const id of oldById.keys()) if (!newById.has(id)) events.push(auditEvent(actor, 'deleted', label, id))
+  }
+  return events
+}
+
+function documentAuditDiff(before = [], after = [], actor) {
+  const oldById = new Map(before.filter((row) => row?.id != null).map((row) => [String(row.id), row]))
+  const newById = new Map(after.filter((row) => row?.id != null).map((row) => [String(row.id), row]))
+  const events = []
+  for (const [id, document] of newById) {
+    const previous = oldById.get(id)
+    const safeFields = ['type', 'relatedRecordType', 'relatedRecordId', 'clientId', 'candidateId', 'vendorId', 'retentionStatus', 'retentionReviewAt', 'retentionReason']
+    if (!previous) events.push(auditEvent(actor, 'uploaded_or_created', 'Document', id, safeFields.filter((key) => document[key] != null)))
+    else {
+      const changed = safeFields.filter((key) => JSON.stringify(previous[key]) !== JSON.stringify(document[key]))
+      if (changed.length || previous.content !== document.content || previous.fileData !== document.fileData) events.push(auditEvent(actor, 'updated', 'Document', id, [...changed, ...(previous.content !== document.content ? ['content'] : []), ...(previous.fileData !== document.fileData ? ['file'] : [])]))
+    }
+  }
+  for (const [id] of oldById) if (!newById.has(id)) events.push(auditEvent(actor, 'deleted', 'Document', id, ['type', 'relatedRecordType', 'relatedRecordId']))
+  return events
+}
+
+async function persistAuditEvents(events) {
+  if (!events.length) return
+  const next = auditQueue.then(async () => {
+    const current = await readStore(auditFile) || []
+    await writeStore(auditFile, [...current, ...events])
+  })
+  auditQueue = next.catch(() => {})
+  return next
+}
+
+function queueWrite(queueName, operation) {
+  const previous = queueName === 'workspace' ? workspaceQueue : documentsQueue
+  const next = previous.then(operation)
+  if (queueName === 'workspace') workspaceQueue = next.catch(() => {})
+  else documentsQueue = next.catch(() => {})
+  return next
+}
+
+function sessionCookie(token, maxAge) {
+  return `recruitos_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`
+}
+
+const server = createServer(async (request, response) => {
+  const url = new URL(request.url, `http://${request.headers.host || 'localhost'}`)
+  if (!url.pathname.startsWith('/api/')) return send(response, 404, { error: 'Not found.' })
+  if (request.headers.origin && !allowedOrigins.has(request.headers.origin)) return send(response, 403, { error: 'Origin is not allowed.' })
+
+  try {
+    if (request.method === 'GET' && url.pathname === '/api/health') return send(response, 200, { status: 'ok' })
+    if (request.method === 'GET' && url.pathname === '/api/auth/setup-status') return send(response, 200, { setupRequired: users.length === 0 })
+    if (request.method === 'GET' && url.pathname === '/api/audit') {
+      const actor = userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can read the audit log.' })
+      const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 100))
+      const events = await readStore(auditFile) || []
+      return send(response, 200, { events: events.slice(-limit).reverse() })
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/auth/setup') {
+      if (users.length) return send(response, 409, { error: 'Workspace admin is already set up.' })
+      const input = await bodyOf(request)
+      const name = String(input.name || '').trim().slice(0, 100)
+      const email = String(input.email || '').trim().toLowerCase().slice(0, 254)
+      const password = String(input.password || '')
+      if (!name || !/^\S+@\S+\.\S+$/.test(email) || password.length < 12 || password.length > 256) {
+        return send(response, 400, { error: 'Enter a name, valid email, and password of at least 12 characters.' })
+      }
+      const salt = randomBytes(16).toString('hex')
+      const passwordHash = (await scrypt(password, salt, 64)).toString('hex')
+      const user = { id: randomUUID(), name, email, roleId: 'owner', isOwner: true, reportsToId: null, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
+      users.push(user)
+      await persistUsers()
+      await persistAuditEvents([auditEvent(user, 'initialized', 'WorkspaceOwner', user.id, ['account', 'owner_role'])])
+      const token = await createSession(user)
+      return send(response, 201, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(token, sessionTtlMs / 1000) })
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/auth/login') {
+      const key = request.socket.remoteAddress || 'local'
+      const attempt = loginAttempts.get(key) || { count: 0, resetAt: Date.now() + 60_000 }
+      if (attempt.resetAt < Date.now()) { attempt.count = 0; attempt.resetAt = Date.now() + 60_000 }
+      if (attempt.count >= 8) return send(response, 429, { error: 'Too many attempts. Wait one minute and try again.' })
+      const input = await bodyOf(request)
+      const email = String(input.email || '').trim().toLowerCase()
+      const password = String(input.password || '').slice(0, 256)
+      const user = users.find((candidate) => candidate.email === email && candidate.active)
+      const salt = user?.salt || 'recruitos-invalid-user-salt'
+      const actual = await scrypt(password, salt, 64)
+      const expected = Buffer.from(user?.passwordHash || '0'.repeat(128), 'hex')
+      if (!user || !timingSafeEqual(actual, expected)) {
+        attempt.count += 1
+        loginAttempts.set(key, attempt)
+        return send(response, 401, { error: 'Email or password is incorrect.' })
+      }
+      loginAttempts.delete(key)
+      const token = await createSession(user)
+      return send(response, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(token, sessionTtlMs / 1000) })
+    }
+
+    if (request.method === 'GET' && url.pathname === '/api/auth/session') {
+      const user = userForRequest(request)
+      if (!user) return send(response, 401, { error: 'Sign in required.' })
+      return send(response, 200, { user: publicUser(user) })
+    }
+
+    if (url.pathname.startsWith('/api/roles')) {
+      const actor = userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can manage role definitions.' })
+      if (request.method === 'GET' && url.pathname === '/api/roles') return send(response, 200, { roles })
+      if (request.method === 'POST' && url.pathname === '/api/roles') {
+        const input = await bodyOf(request)
+        const name = String(input.name || '').trim().slice(0, 80)
+        const modules = Array.isArray(input.modules) ? [...new Set(input.modules.filter((item) => allModules.includes(item)))] : []
+        if (!name || roles.some((role) => role.name.toLowerCase() === name.toLowerCase())) return send(response, 400, { error: 'Enter a unique role name.' })
+        const role = { id: randomUUID(), name, description: String(input.description || '').trim().slice(0, 240), modules, canEdit: Boolean(input.canEdit), canManageTeam: Boolean(input.canManageTeam), builtIn: false }
+        roles.push(role)
+        await writeStore(rolesFile, roles)
+        await persistAuditEvents([auditEvent(actor, 'created', 'Role', role.id, ['name', 'description', 'modules', 'canEdit', 'canManageTeam'])])
+        return send(response, 201, { role })
+      }
+      const roleMatch = url.pathname.match(/^\/api\/roles\/([\w-]+)$/)
+      if (roleMatch && request.method === 'PATCH') {
+        const role = roles.find((item) => item.id === roleMatch[1])
+        if (!role) return send(response, 404, { error: 'Role not found.' })
+        const previous = { ...role, modules: [...role.modules] }
+        const input = await bodyOf(request)
+        if (input.name !== undefined) {
+          const name = String(input.name).trim().slice(0, 80)
+          if (!name || roles.some((item) => item.id !== role.id && item.name.toLowerCase() === name.toLowerCase())) return send(response, 400, { error: 'Enter a unique role name.' })
+          role.name = name
+        }
+        if (input.description !== undefined) role.description = String(input.description).trim().slice(0, 240)
+        if (input.modules !== undefined) {
+          if (!Array.isArray(input.modules) || input.modules.some((item) => !allModules.includes(item))) return send(response, 400, { error: 'Role includes an unknown module.' })
+          role.modules = [...new Set(input.modules)]
+        }
+        if (input.canEdit !== undefined) role.canEdit = Boolean(input.canEdit)
+        if (input.canManageTeam !== undefined) role.canManageTeam = Boolean(input.canManageTeam)
+        if (role.id === 'owner') { role.modules = allModules; role.canEdit = true; role.canManageTeam = true }
+        await writeStore(rolesFile, roles)
+        const changedFields = ['name', 'description', 'modules', 'canEdit', 'canManageTeam'].filter((field) => JSON.stringify(previous[field]) !== JSON.stringify(role[field]))
+        if (changedFields.length) await persistAuditEvents([auditEvent(actor, 'updated', 'Role', role.id, changedFields)])
+        return send(response, 200, { role })
+      }
+      if (roleMatch && request.method === 'DELETE') {
+        const role = roles.find((item) => item.id === roleMatch[1])
+        if (!role) return send(response, 404, { error: 'Role not found.' })
+        if (role.id === 'owner') return send(response, 400, { error: 'The owner role cannot be removed.' })
+        if (users.some((user) => user.roleId === role.id)) return send(response, 400, { error: 'Reassign team members before removing this role.' })
+        roles = roles.filter((item) => item.id !== role.id)
+        await writeStore(rolesFile, roles)
+        await persistAuditEvents([auditEvent(actor, 'deleted', 'Role', role.id, ['role_definition'])])
+        return send(response, 200, { ok: true })
+      }
+      return send(response, 404, { error: 'Not found.' })
+    }
+
+    if (url.pathname.startsWith('/api/users')) {
+      const actor = userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Your role cannot manage workspace users.' })
+      if (request.method === 'GET' && url.pathname === '/api/users') {
+        return send(response, 200, { users: users.map((user) => ({ ...publicUser(user), active: user.active })), roles: roles.map(({ id, name, modules, canEdit }) => ({ id, name, modules, canEdit })) })
+      }
+      if (request.method === 'POST' && url.pathname === '/api/users') {
+        const input = await bodyOf(request)
+        const name = String(input.name || '').trim().slice(0, 100)
+        const email = String(input.email || '').trim().toLowerCase().slice(0, 254)
+        const password = String(input.password || '')
+        const roleId = String(input.roleId || '')
+        const reportsToId = input.reportsToId ? String(input.reportsToId) : null
+        if (!name || !/^\S+@\S+\.\S+$/.test(email) || password.length < 12 || password.length > 256 || !roles.some((role) => role.id === roleId) || roleId === 'owner' || !validManager(reportsToId)) {
+          return send(response, 400, { error: 'Enter a name, valid email, 12-character password, and valid role.' })
+        }
+        if (users.some((user) => user.email === email)) return send(response, 409, { error: 'That email already has an account.' })
+        const salt = randomBytes(16).toString('hex')
+        const passwordHash = (await scrypt(password, salt, 64)).toString('hex')
+        const user = { id: randomUUID(), name, email, roleId, reportsToId, isOwner: false, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
+        users.push(user)
+        await persistUsers()
+        await persistAuditEvents([auditEvent(actor, 'created', 'User', user.id, ['name', 'email', 'roleId', 'reportsToId'])])
+        return send(response, 201, { user: { ...publicUser(user), active: true } })
+      }
+      const match = url.pathname.match(/^\/api\/users\/([\w-]+)$/)
+      if (match && request.method === 'PATCH') {
+        const target = users.find((user) => user.id === match[1])
+        if (!target) return send(response, 404, { error: 'User not found.' })
+        const previous = { roleId: target.roleId, reportsToId: target.reportsToId || null, active: target.active }
+        const input = await bodyOf(request)
+        if (input.roleId !== undefined) {
+          if (!roles.some((role) => role.id === input.roleId)) return send(response, 400, { error: 'Choose a valid role.' })
+          if (target.isOwner && input.roleId !== 'owner') return send(response, 400, { error: 'The workspace owner cannot be assigned another role.' })
+          if (!target.isOwner && input.roleId === 'owner') return send(response, 400, { error: 'The owner role is reserved for the workspace owner.' })
+          target.roleId = input.roleId
+        }
+        if (input.reportsToId !== undefined) {
+          const reportsToId = input.reportsToId ? String(input.reportsToId) : null
+          if (!validManager(reportsToId, target.id)) return send(response, 400, { error: 'Choose a manager without creating a reporting loop.' })
+          if (target.isOwner && reportsToId) return send(response, 400, { error: 'The workspace owner cannot report to another member.' })
+          target.reportsToId = reportsToId
+        }
+        if (input.active !== undefined) {
+          if (target.id === actor.id && input.active === false) return send(response, 400, { error: 'You cannot deactivate your own account.' })
+          if (target.isOwner && input.active === false) return send(response, 400, { error: 'The workspace owner cannot be deactivated.' })
+          target.active = Boolean(input.active)
+          if (!target.active && revokeUserSessions(target.id)) await persistSessions()
+        }
+        await persistUsers()
+        const changedFields = ['roleId', 'reportsToId', 'active'].filter((field) => previous[field] !== (field === 'reportsToId' ? target[field] || null : target[field]))
+        if (changedFields.length) await persistAuditEvents([auditEvent(actor, 'updated', 'User', target.id, changedFields)])
+        return send(response, 200, { user: { ...publicUser(target), active: target.active } })
+      }
+      if (match && request.method === 'DELETE') {
+        const target = users.find((user) => user.id === match[1])
+        if (!target) return send(response, 404, { error: 'User not found.' })
+        if (target.id === actor.id) return send(response, 400, { error: 'You cannot remove your own account.' })
+        if (target.isOwner) return send(response, 400, { error: 'The workspace owner cannot be removed.' })
+        if (users.some((user) => user.reportsToId === target.id)) return send(response, 400, { error: 'Reassign this member’s direct reports before removing them.' })
+        users = users.filter((user) => user.id !== target.id)
+        if (revokeUserSessions(target.id)) await persistSessions()
+        await persistUsers()
+        await persistAuditEvents([auditEvent(actor, 'deleted', 'User', target.id, ['user_account'])])
+        return send(response, 200, { ok: true })
+      }
+      return send(response, 404, { error: 'Not found.' })
+    }
+
+    if (url.pathname === '/api/backup' || url.pathname === '/api/backup/restore') {
+      const actor = userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can manage backups.' })
+      if (request.method === 'GET' && url.pathname === '/api/backup') {
+        await persistAuditEvents([auditEvent(actor, 'exported', 'Workspace backup', 'main', ['workspace', 'documents', 'settings', 'roles', 'audit_history', 'user_directory'])])
+        return send(response, 200, { backup: await backupSnapshot() })
+      }
+      if (request.method === 'POST' && url.pathname === '/api/backup/restore') {
+        const input = await bodyOf(request, 50_000_000)
+        if (!validBackupPayload(input.backup)) return send(response, 400, { error: 'This backup is invalid, incomplete, or incompatible with the current workspace.' })
+        const previous = { workspace: await readStore(workspaceFile), documents: await readStore(documentsFile), roles, settings: await readStore(settingsFile) }
+        const restoredRoles = input.backup.roles.map((role) => role.id === 'owner' ? { ...role, modules: allModules, canEdit: true, canManageTeam: true } : role)
+        try {
+          await writeStore(workspaceFile, input.backup.workspace)
+          await writeStore(documentsFile, input.backup.documents)
+          roles = restoredRoles
+          await writeStore(rolesFile, roles)
+          if (input.backup.settings) await writeStore(settingsFile, input.backup.settings)
+        } catch (error) {
+          roles = previous.roles
+          await Promise.allSettled([restoreStore(workspaceFile, previous.workspace), restoreStore(documentsFile, previous.documents), writeStore(rolesFile, previous.roles), restoreStore(settingsFile, previous.settings)])
+          throw error
+        }
+        await persistAuditEvents([auditEvent(actor, 'restored', 'Workspace', 'main', ['workspace', 'documents', 'role_definitions'])])
+        return send(response, 200, { ok: true, restoredAt: new Date().toISOString() })
+      }
+      return send(response, 404, { error: 'Not found.' })
+    }
+
+    if (url.pathname === '/api/settings') {
+      const actor = userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      const saved = await readStore(settingsFile) || {}
+      if (request.method === 'GET') {
+        const permittedFields = actor.isOwner
+          ? Object.keys(saved)
+          : roleCan(actor, 'Invoices')
+            ? ['workspace', 'legalName', 'businessAddress', 'gstin', 'bankDetails', 'paymentTerms', 'timezone', 'fiscalYear', 'currency', 'notifications', 'followUpReminder']
+            : ['workspace', 'timezone', 'notifications', 'followUpReminder']
+        return send(response, 200, { settings: Object.fromEntries(permittedFields.filter((key) => key in saved).map((key) => [key, saved[key]])) })
+      }
+      if (request.method === 'PUT') {
+        if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can change agency defaults.' })
+        const input = await bodyOf(request)
+        const next = input.settings
+        const fields = ['workspace', 'legalName', 'businessAddress', 'gstin', 'bankDetails', 'paymentTerms', 'timezone', 'fiscalYear', 'currency', 'notifications', 'followUpReminder']
+        if (!next || typeof next !== 'object' || Array.isArray(next) || fields.some((key) => key in next && (typeof next[key] !== 'string' || next[key].length > 2_000))) return send(response, 400, { error: 'Agency settings are invalid.' })
+        const updated = { ...saved, ...Object.fromEntries(fields.filter((key) => key in next).map((key) => [key, next[key]])) }
+        await writeStore(settingsFile, updated)
+        const changedFields = fields.filter((key) => JSON.stringify(saved[key] ?? null) !== JSON.stringify(updated[key] ?? null))
+        if (changedFields.length) await persistAuditEvents([auditEvent(actor, 'updated', 'Agency settings', 'main', changedFields)])
+        return send(response, 200, { ok: true })
+      }
+      return send(response, 405, { error: 'Method not allowed.' })
+    }
+
+    if (url.pathname.startsWith('/api/ai/')) {
+      const actor = userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!roleCan(actor, 'AI Assistant')) return send(response, 403, { error: 'Ask the workspace owner to enable AI Assistant for your role.' })
+      if (request.method === 'GET' && url.pathname === '/api/ai/models') {
+        try {
+          const responseFromModel = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(4_000) })
+          if (!responseFromModel.ok) return send(response, 503, { error: 'Local AI service is not responding. Start Ollama on this device.' })
+          const result = await responseFromModel.json()
+          return send(response, 200, { models: (Array.isArray(result.models) ? result.models : []).map((model) => model.name).filter(Boolean) })
+        } catch { return send(response, 503, { error: 'Local AI service is unavailable. Install and start Ollama; RecruitOS sends prompts only to this computer.' }) }
+      }
+      if (request.method === 'POST' && url.pathname === '/api/ai/generate') {
+        const input = await bodyOf(request, 300_000)
+        const model = typeof input.model === 'string' ? input.model : ''
+        const task = ['match', 'jd', 'cv', 'email'].includes(input.task) ? input.task : ''
+        const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
+        if (!model || model.length > 200 || !task || !prompt || prompt.length > 250_000) return send(response, 400, { error: 'Choose a model and task, and provide a prompt within the size limit.' })
+        try {
+          const modelListResponse = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(4_000) })
+          if (!modelListResponse.ok) return send(response, 503, { error: 'Local AI service is not responding. Start Ollama on this device.' })
+          const modelList = await modelListResponse.json()
+          const availableModels = (Array.isArray(modelList.models) ? modelList.models : []).map((item) => item.name)
+          if (!availableModels.includes(model)) return send(response, 400, { error: 'That model is not installed in local Ollama.' })
+          const generated = await fetch('http://127.0.0.1:11434/api/chat', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120_000),
+            body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], stream: false }),
+          })
+          if (!generated.ok) return send(response, 502, { error: 'The local model could not generate a response.' })
+          const result = await generated.json()
+          const generatedAt = new Date().toISOString()
+          await persistAuditEvents([auditEvent(actor, 'generated', 'AI draft', task, ['task', 'model', 'local_only'])])
+          return send(response, 200, { content: String(result.message?.content || ''), model, task, generatedAt })
+        } catch (error) {
+          return send(response, error.name === 'TimeoutError' ? 504 : 503, { error: error.name === 'TimeoutError' ? 'The local model took too long. Try a smaller model or shorter prompt.' : 'Local Ollama is unavailable. No remote AI service was contacted.' })
+        }
+      }
+      return send(response, 404, { error: 'AI endpoint not found.' })
+    }
+
+    if (url.pathname === '/api/workspace' || url.pathname.startsWith('/api/documents')) {
+      const actor = userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (url.pathname === '/api/workspace' && request.method === 'GET') {
+        return send(response, 200, { workspace: workspaceVisibleTo(await readStore(workspaceFile), actor) })
+      }
+      if (url.pathname === '/api/workspace' && request.method === 'PUT') {
+        const input = await bodyOf(request, 10_000_000)
+        if (!input.workspace || typeof input.workspace !== 'object' || Array.isArray(input.workspace)) return send(response, 400, { error: 'Workspace data is invalid.' })
+        let denied = false
+        let auditEvents = []
+        await queueWrite('workspace', async () => {
+          const current = await readStore(workspaceFile)
+          const merged = mergeWorkspaceForRole(input.workspace, current, actor)
+          if (!merged) { denied = true; return }
+          await writeStore(workspaceFile, merged)
+          auditEvents = workspaceAuditDiff(current, merged, actor)
+        })
+        if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
+        await persistAuditEvents(auditEvents)
+        return send(response, 200, { ok: true })
+      }
+      if (url.pathname === '/api/documents' && request.method === 'GET') {
+        const documents = await readStore(documentsFile)
+        return send(response, 200, { documents: (documents || []).filter((document) => documentAllowed(document, actor)), initialized: documents !== null })
+      }
+      if (url.pathname === '/api/documents' && request.method === 'PUT') {
+        if (!publicUser(actor).permissions.canEdit) return send(response, 403, { error: 'This role has read-only access.' })
+        const input = await bodyOf(request, 24_000_000)
+        if (!Array.isArray(input.documents)) return send(response, 400, { error: 'Document list is invalid.' })
+        let auditEvents = []
+        await queueWrite('documents', async () => {
+          const current = await readStore(documentsFile)
+          if (current === null) {
+            const allowed = input.documents.filter((document) => documentAllowed(document, actor, 'write'))
+            await writeStore(documentsFile, allowed)
+            auditEvents = documentAuditDiff([], allowed, actor)
+          } else {
+            const preserved = current.filter((document) => !documentAllowed(document, actor, 'write'))
+            const allowed = input.documents.filter((document) => documentAllowed(document, actor, 'write'))
+            await writeStore(documentsFile, [...allowed, ...preserved])
+            auditEvents = documentAuditDiff(current.filter((document) => documentAllowed(document, actor, 'write')), allowed, actor)
+          }
+        })
+        await persistAuditEvents(auditEvents)
+        return send(response, 200, { ok: true })
+      }
+      if (url.pathname === '/api/documents' && request.method === 'POST') {
+        if (!publicUser(actor).permissions.canEdit) return send(response, 403, { error: 'This role has read-only access.' })
+        const input = await bodyOf(request, 24_000_000)
+        const document = input.document
+        if (!document || (typeof document.id !== 'string' && typeof document.id !== 'number') || typeof document.title !== 'string') return send(response, 400, { error: 'Document record is invalid.' })
+        if (!documentAllowed(document, actor, 'write')) return send(response, 403, { error: 'This role cannot manage this document type.' })
+        if (typeof document.fileData === 'string' && document.fileData.length > 22_000_000) return send(response, 413, { error: 'Uploaded file exceeds the 15 MB limit.' })
+        let auditEvents = []
+        await queueWrite('documents', async () => {
+          const current = await readStore(documentsFile) || []
+          const next = [document, ...current.filter((item) => item.id !== document.id)]
+          await writeStore(documentsFile, next)
+          auditEvents = documentAuditDiff(current, next, actor)
+        })
+        await persistAuditEvents(auditEvents)
+        return send(response, 200, { ok: true })
+      }
+      const documentRoute = url.pathname.match(/^\/api\/documents\/([^/]+)$/)
+      if (documentRoute && request.method === 'DELETE') {
+        if (!publicUser(actor).permissions.canEdit) return send(response, 403, { error: 'This role has read-only access.' })
+        const id = decodeURIComponent(documentRoute[1])
+        let denied = false
+        let auditEvents = []
+        await queueWrite('documents', async () => {
+          const current = await readStore(documentsFile) || []
+          const target = current.find((document) => String(document.id) === id)
+          if (target && !documentAllowed(target, actor, 'write')) { denied = true; return }
+          const next = current.filter((document) => String(document.id) !== id)
+          await writeStore(documentsFile, next)
+          auditEvents = documentAuditDiff(current, next, actor)
+        })
+        if (denied) return send(response, 403, { error: 'This role cannot delete this document type.' })
+        await persistAuditEvents(auditEvents)
+        return send(response, 200, { ok: true })
+      }
+      return send(response, 404, { error: 'Not found.' })
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/auth/logout') {
+      const token = cookieOf(request, 'recruitos_session')
+      if (sessions.delete(token ? sessionDigest(token) : '')) await persistSessions()
+      return send(response, 200, { ok: true }, { 'Set-Cookie': sessionCookie('', 0) })
+    }
+    return send(response, 404, { error: 'Not found.' })
+  } catch (error) {
+    console.error('RecruitOS API request failed:', error)
+    return send(response, error.status || 500, { error: error.status ? error.message : 'Request could not be completed.' })
+  }
+})
+
+server.listen(port, '127.0.0.1', () => console.log(`RecruitOS local API listening on http://127.0.0.1:${port}`))

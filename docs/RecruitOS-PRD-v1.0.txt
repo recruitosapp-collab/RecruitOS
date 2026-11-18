@@ -1,0 +1,541 @@
+Rahul, let’s turn this into a proper product document that you can share with Claude, developers, or potential co-founders.
+
+I’ve structured this as a Product Requirements Document (PRD) – Version 1.0, focused on an India-first, all-in-one recruitment agency management SaaS.
+
+PRD v1.0India-firstWeb SaaS
+
+# **PRODUCT REQUIREMENTS DOCUMENT (PRD)**
+
+# **Product: RecruitOS**
+
+**Working tagline:** Complete Operating System for Recruitment Agencies
+
+**Version:** 1.0
+
+**Product Type:** B2B SaaS
+
+**Target Market:** India
+
+**Primary Users:** Recruitment and staffing agencies
+
+# **1. Product Overview**
+
+RecruitOS is an all-in-one SaaS platform designed to help recruitment agencies manage their complete business lifecycle, from acquiring clients and signing agreements to managing recruitment operations, placements, invoicing and payment collections.
+
+Currently, many recruitment agencies rely on Excel, WhatsApp, email and multiple disconnected applications.
+
+RecruitOS aims to consolidate these activities into one centralized platform.
+
+# **2. Problem Statement**
+
+Recruitment agencies face several operational challenges:
+
+- Client information is scattered across spreadsheets.
+- Agreements and commercial terms are difficult to track.
+- Recruitment requirements are not centrally managed.
+- Candidate databases contain duplicates.
+- Recruiter productivity is difficult to measure.
+- Placement and replacement tracking is manual.
+- Invoicing depends on manual calculations.
+- Outstanding payments are not tracked effectively.
+- Management lacks real-time business visibility.
+
+# **3. Product Vision**
+
+Build a centralized business management platform that enables recruitment agencies to manage their entire operations from one dashboard.
+
+**Core promise: From first client meeting to final payment, everything in one platform.**
+
+# **4. Target Users**
+
+**Primary customer segments**
+
+1. Small recruitment agencies (1–10 employees).
+2. Mid-sized agencies (10–50 employees).
+3. Growing recruitment agencies (50–200 employees).
+4. Recruitment consultants and independent recruiters.
+
+**User roles**
+
+- Super Admin
+- Agency Owner
+- Business Development Manager
+- Account Manager
+- Recruitment Manager
+- Recruiter
+- Finance Manager
+- Operations Executive
+
+Each role should have configurable permissions.
+
+# **5. Product Modules & Functional Requirements**
+
+# **Module 1: Dashboard**
+
+Provide a centralized business overview.
+
+Required features:
+
+- Total active clients.
+- New clients acquired.
+- Active agreements.
+- Active job requirements.
+- Total candidate submissions.
+- Interviews scheduled.
+- Placements completed.
+- Revenue generated.
+- Invoices raised.
+- Outstanding payments.
+- Overdue invoices.
+- Recruiter performance.
+
+Dashboard filters:
+
+- Today
+- This week
+- This month
+- Quarterly
+- Custom date range
+
+# **Module 2: Client CRM**
+
+Manage the complete client lifecycle.
+
+Features:
+
+- Add and edit clients.
+- Company information.
+- GSTIN and billing address.
+- Client contacts and decision-makers.
+- Industry and company size.
+- Lead source.
+- Client relationship owner.
+- Sales pipeline.
+- Meeting and call history.
+- Follow-up reminders.
+- Notes and attachments.
+- Client status.
+- Client activity timeline.
+
+Client pipeline:
+
+New Lead → Contacted → Meeting Scheduled → Proposal Sent → Negotiation → Agreement Signed → Active Client → Inactive.
+
+# **Module 3: Agreement & Contract Management**
+
+Manage all client agreements centrally.
+
+Features:
+
+- Create agreement records.
+- Upload signed agreements.
+- MSA management.
+- NDA management.
+- SOW management.
+- Commercial terms.
+- Service fee percentage.
+- Fixed sourcing fee.
+- Payment terms.
+- Replacement guarantee.
+- Notice period.
+- Agreement start and expiry dates.
+- Renewal reminders.
+- Version history.
+- Agreement approval workflow.
+
+Important:
+
+Every client should have configurable commercial terms that can be linked to requirements and invoices.
+
+# **Module 4: Requirement Management**
+
+Manage all client job openings.
+
+Features:
+
+- Create job requirements.
+- Job title and description.
+- Required skills.
+- Experience range.
+- Location.
+- Salary budget.
+- Number of vacancies.
+- Billing terms.
+- Requirement priority.
+- TAT.
+- Assigned recruiter.
+- Account manager.
+- Requirement status.
+- Candidate submission count.
+- Interview count.
+- Closure status.
+
+Requirement pipeline:
+
+Open → In Progress → Candidates Submitted → Interview → Offer → Closed / On Hold / Cancelled.
+
+# **Module 5: Candidate Management (ATS)**
+
+Centralized candidate database.
+
+Features:
+
+- Candidate profile creation.
+- Resume upload.
+- Resume parsing.
+- Contact information.
+- Skills and experience.
+- Current and expected CTC.
+- Notice period.
+- Current location.
+- Preferred location.
+- Employment history.
+- Education details.
+- Candidate tagging.
+- Duplicate detection.
+- Candidate ownership.
+- Search and filters.
+- Candidate activity history.
+
+Candidate pipeline:
+
+Sourced → Screened → Submitted → Shortlisted → Interview → Selected → Offered → Joined / Rejected.
+
+# **Module 6: Interview Management**
+
+Features:
+
+- Schedule interviews.
+- Interview rounds.
+- Interview date and time.
+- Interviewer details.
+- Meeting links.
+- Feedback collection.
+- Interview reminders.
+- Rescheduling.
+- Interview status.
+- Client feedback history.
+
+# **Module 7: Offer & Placement Management**
+
+Features:
+
+- Offer details.
+- Offered CTC.
+- Joining date.
+- Offer acceptance status.
+- Documentation checklist.
+- Joining confirmation.
+- Recruiter attribution.
+- Placement revenue.
+- Replacement guarantee period.
+- Replacement tracking.
+- Candidate joining status.
+
+# **Module 8: Billing & Invoice Management**
+
+One of the most important product modules.
+
+Features:
+
+- Generate invoices.
+- Automatic invoice numbering.
+- Client billing details.
+- GST calculation.
+- Percentage-based service fee.
+- Fixed-fee billing.
+- Monthly staffing billing.
+- One-time placement billing.
+- Invoice approval.
+- Invoice PDF generation.
+- Invoice submission tracking.
+- Partial payments.
+- Credit notes.
+- Debit notes.
+- TDS tracking.
+- Payment due dates.
+
+Invoice status:
+
+Draft → Pending Approval → Approved → Sent → Partially Paid → Paid / Overdue / Cancelled.
+
+Billing should automatically use the relevant client’s agreed commercial terms while allowing authorized manual adjustments.
+
+# **Module 9: Payment & Collection Management**
+
+Features:
+
+- Payment recording.
+- Outstanding balance.
+- Client-wise outstanding.
+- Invoice ageing.
+- Collection reminders.
+- Collection owner.
+- Payment follow-up notes.
+- Payment history.
+- Partial payment allocation.
+- Overdue alerts.
+- Reconciliation.
+
+Ageing categories:
+
+- 0–30 days
+- 31–60 days
+- 61–90 days
+- 90+ days
+
+# **Module 10: Recruiter Management**
+
+Features:
+
+- Recruiter profiles.
+- Team management.
+- Assign requirements.
+- Assign candidates.
+- Recruiter targets.
+- Submissions.
+- Interviews.
+- Placements.
+- Revenue contribution.
+- Incentive calculations.
+- Productivity reports.
+
+# **Module 11: Vendor Management**
+
+Features:
+
+- Vendor registration.
+- Vendor company details.
+- Vendor agreements.
+- Vendor contacts.
+- Candidate submissions.
+- Vendor-wise placements.
+- Vendor commission.
+- Vendor invoices.
+- Vendor payouts.
+- Performance tracking.
+
+# **Module 12: Reports & Analytics**
+
+Business reports:
+
+- Monthly revenue.
+- Client-wise revenue.
+- Recruiter performance.
+- Requirement closure rate.
+- Candidate conversion rate.
+- Time to hire.
+- Placement reports.
+- Invoice reports.
+- Outstanding ageing.
+- Client profitability.
+- Recruiter productivity.
+- Vendor performance.
+
+Reports should support date filters and CSV/Excel export.
+
+# **6. AI Features**
+
+AI should improve productivity without replacing existing workflows.
+
+Phase 1:
+
+- AI resume parsing.
+- AI-generated job descriptions.
+- AI candidate matching.
+- AI email drafting.
+
+Phase 2:
+
+- AI candidate screening assistance.
+- AI interview feedback summaries.
+- AI agreement information extraction.
+- AI invoice data extraction.
+
+Phase 3:
+
+- Natural language business assistant.
+- Recruitment performance insights.
+- Revenue forecasting.
+- Collection risk identification.
+
+AI-generated recommendations must be reviewable by users before any consequential action.
+
+# **7. Notifications & Integrations**
+
+Notifications:
+
+- Agreement expiry.
+- Requirement TAT alerts.
+- Interview reminders.
+- Candidate joining reminders.
+- Invoice due dates.
+- Overdue payments.
+- Follow-up reminders.
+
+Potential integrations:
+
+- WhatsApp Business API.
+- Gmail.
+- Google Calendar.
+- Microsoft Outlook.
+- Digital signature providers.
+- Payment gateways.
+- GST-compliant accounting systems.
+
+# **8. MVP Scope**
+
+The first release should focus on the core business lifecycle.
+
+**Must-have features**
+
+1. Authentication and user management.
+2. Agency dashboard.
+3. Client CRM.
+4. Agreement management.
+5. Requirement management.
+6. Candidate database.
+7. Recruitment pipeline.
+8. Placement tracking.
+9. Invoice generation.
+10. Payment tracking.
+11. Basic reports.
+
+**Future releases**
+
+- Advanced AI.
+- Vendor marketplace.
+- WhatsApp automation.
+- Advanced accounting.
+- Payroll.
+- Mobile applications.
+- Advanced workflow automation.
+
+# **9. Non-Functional Requirements**
+
+Security:
+
+- Secure authentication.
+- Role-based access control.
+- Tenant-level data isolation.
+- Encrypted data transmission.
+- Secure document storage.
+- Audit logs.
+
+Performance:
+
+- Fast dashboard loading.
+- Searchable candidate database.
+- Pagination for large datasets.
+- Responsive web interface.
+
+Reliability:
+
+- Automated backups.
+- Error logging.
+- Recovery mechanisms.
+- Data export.
+
+Compliance:
+
+- DPDP Act considerations.
+- GST invoice requirements.
+- Data retention policies.
+- Candidate consent and privacy management.
+
+# **10. Suggested Navigation Structure**
+
+Main sidebar:
+
+1. Dashboard
+2. Clients
+3. Leads & CRM
+4. Agreements
+5. Requirements
+6. Candidates
+7. Interviews
+8. Placements
+9. Invoices
+10. Collections
+11. Recruiters
+12. Vendors
+13. Reports
+14. Settings
+
+# **11. Business Model**
+
+Subscription-based SaaS.
+
+Proposed initial pricing:
+
+- Starter: ₹999/month
+- Growth: ₹2,499/month
+- Professional: ₹4,999/month
+- Enterprise: Custom pricing
+
+Pricing should be validated through customer interviews.
+
+# **12. Product Success Metrics**
+
+Key metrics:
+
+- Number of registered agencies.
+- Monthly active agencies.
+- Paying customers.
+- Monthly recurring revenue (MRR).
+- Customer retention.
+- Requirements managed.
+- Placements tracked.
+- Invoices generated.
+- Collection tracking adoption.
+- Feature adoption rate.
+
+# **13. Product Development Priorities**
+
+Phase 1: Foundation
+
+Authentication, agency setup, roles and dashboard.
+
+Phase 2: Commercial Management
+
+CRM, clients and agreements.
+
+Phase 3: Recruitment Operations
+
+Requirements, candidates, interviews and placements.
+
+Phase 4: Financial Management
+
+Invoicing, collections and reporting.
+
+Phase 5: Intelligence
+
+AI features, automation and integrations.
+
+# **14. Final Product Direction**
+
+RecruitOS should not become just another Applicant Tracking System.
+
+It should become the operating system for recruitment businesses.
+
+The product should help agency owners answer five important questions at any time:
+
+1. How many clients are we working with?
+2. How many active requirements do we have?
+3. How productive is our recruitment team?
+4. How much revenue have we generated?
+5. How much money are clients yet to pay us?
+
+**Final positioning: One platform. Every client. Every candidate. Every placement. Every payment.**
+
+**My next recommendation**
+
+Before writing code, we should convert this PRD into three development documents:
+
+- Database Schema: Every table, relationship and field.
+- UI/UX Blueprint: Every screen, page and dashboard.
+- Development Roadmap: Step-by-step implementation prompts for Claude.
+
+These will make development much easier and reduce costly architectural mistakes.
+
+One Update: there should be hyrarky system for internal all team with all required roles and roles can be manage and editable by owner

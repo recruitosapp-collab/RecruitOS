@@ -1,0 +1,83 @@
+# RecruitOS Database Schema Blueprint
+
+Status: proposed implementation target derived from PRD v1.0 and the approved owner-managed team hierarchy update.
+
+## Data rules
+
+- Every business table is scoped by `tenant_id`; a user can never read or write another agency's rows.
+- Primary keys use UUIDs. Human-readable client, candidate, vendor, placement and invoice references are unique within an agency.
+- Store money as integer minor units plus an ISO currency code. Store timestamps in UTC and render them in the agency time zone.
+- Keep signed documents and resumes in private object storage; database rows keep metadata, storage keys, checksums, access policy and retention state.
+- Business changes record `created_at`, `updated_at`, `created_by` and `updated_by`. Important changes also create append-only audit events.
+- Use foreign keys and tenant-aware unique constraints. Soft deletion is reserved for records that need retention; never cascade-delete financial or signed agreement history.
+
+## Identity, tenancy and permissions
+
+| Table | Core fields and relationships |
+| --- | --- |
+| `agencies` | `id`, `name`, `legal_name`, GSTIN, billing address, currency, time zone, fiscal year, settings, status. Local prototype persists shared settings server-side; owner writes them while API reads are field-filtered by role. |
+| `users` | `id`, `tenant_id`, name, email, password hash / identity provider subject, status, `role_id`, `reports_to_user_id`, last login |
+| `roles` | `id`, `tenant_id`, name, description, built-in flag, active flag; owner can create, rename and retire custom roles |
+| `role_permissions` | `role_id`, module key, action (`read`, `create`, `update`, `delete`, `approve`, `export`, `manage`), scope (`agency`, `team`, `owned`) |
+| `sessions` | hashed session token, user, expiry, revocation time, device metadata |
+| `audit_events` | tenant, actor, action, entity type/id, changed fields, timestamp, request metadata; append only |
+
+Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and protected against cycles. The owner is an agency-owner capability, not merely a role name; only an owner can manage role definitions and owner succession. Built-in roles are editable by the owner, but the last owner cannot be removed or demoted.
+
+## Commercial CRM
+
+| Table | Core fields and relationships |
+| --- | --- |
+| `clients` | agency, generated client code, company/legal name, industry, size, source, pipeline status, owner, GSTIN, billing address, notes |
+| `client_contacts` | client, name, title, email, phone, decision-maker flag, preferred channel |
+| `client_activities` | client, actor, activity type, timestamp, summary, next follow-up |
+| `agreements` | client, type (MSA/NDA/SOW), status, effective/expiry dates, currency, payment terms, fee model/rate, replacement guarantee, current version |
+| `agreement_versions` | agreement, version number, document asset, terms snapshot, submitted/approved/signed metadata |
+
+## Recruitment operations
+
+| Table | Core fields and relationships |
+| --- | --- |
+| `requirements` | client, agreement, generated code, title, JD, skills, experience bounds, location, salary bounds, openings, priority, TAT, assigned account manager/recruiter, status |
+| `candidates` | generated code, name, contacts, current/preferred location, experience, current/expected CTC, notice period, consent state/date, assigned recruiter, status |
+| `candidate_skills` | candidate, normalized skill, proficiency/years |
+| `candidate_employments` / `candidate_education` | candidate, employer/school, dates, role/degree, details |
+| `candidate_documents` | candidate, private document asset, type, uploaded by, consent/retention metadata |
+| `submissions` | candidate, requirement, client, recruiter/vendor source, submitted time, status, ownership/duplicate decision |
+| `pipeline_events` | submission, from/to stage, actor, timestamp, notes |
+| `interviews` | submission, round, datetime, time zone, interviewer, meeting link, status, feedback and reschedule history |
+| `offers` | submission/placement, offered CTC, currency, decision, dates, status, checklist |
+| `placements` | candidate, requirement, client, recruiter attribution, offered CTC, joining date, fee snapshot, status |
+| `replacement_guarantees` | placement, start/end dates, terms snapshot, claim/status, replacement placement |
+
+## Finance and partner network
+
+| Table | Core fields and relationships |
+| --- | --- |
+| `invoices` | generated editable number, client, agreement, issue/due dates, currency, subtotal/tax/TDS/total/balance, status, approval/sent metadata |
+| `invoice_items` | invoice, candidate/placement/requirement, description, quantity, unit amount, tax rate, agreed-term snapshot, manual adjustment reason |
+| `invoice_adjustments` | invoice, credit/debit type and number, reason, gross amount/tax treatment, date, status/approval events, linked document, issued timestamp and actor; issued amounts recalculate invoice due/credit balances |
+| `payments` | client, reference, date, amount, currency, method, receipt document |
+| `payment_allocations` | payment, invoice, amount; supports partial and split allocation |
+| `collection_followups` | invoice/client, owner, due date, note, outcome, next follow-up |
+| `recruiters` | linked user, specialties, targets, incentive rules and status |
+| `recruiter_incentives` | recruiter, joined placement, amount, due date, draft/approval/payment status, actor/time history |
+| `vendors` | generated code, company/contact, specialty, status, commercial terms |
+| `vendor_agreements` | vendor, document/version, commission split, term and payout conditions |
+| `vendor_submissions` / `vendor_payouts` | vendor-candidate-requirement attribution, placement, commission, linked vendor invoice asset ID/reference, amount, due date and approval/payment state; prototype enforces the linked bill balance |
+
+## Shared services and reporting
+
+`document_assets` stores private file metadata; `notifications` stores event, recipient, channel, scheduled/delivered state; `import_jobs` and `export_jobs` track large transfers; `ai_jobs` stores task, input asset references, model/provider, review state and output provenance. AI results remain drafts until a user accepts them. Reports query indexed operational data and never treat demo seed figures as real totals.
+
+## Critical constraints and indexes
+
+- Unique `(tenant_id, client_code)`, `(tenant_id, candidate_code)`, `(tenant_id, vendor_code)`, `(tenant_id, invoice_number)`.
+- Unique email within an agency; a person's multiple agency memberships belong in a separate membership table if cross-agency users are supported.
+- Index all tenant-scoped lists by status/date/owner and all foreign keys; candidate search gets a dedicated searchable index and duplicate review workflow.
+- Invoice totals, allocated payment balance, and agreement term snapshots are validated transactionally.
+- Consent, retention, access logs, encrypted transport, private-file authorization, backup/restore and export are release gates, not optional polish.
+
+## Current implementation gap
+
+The current RecruitOS prototype stores records in local JSON files behind a local Node API. It is a development persistence layer, not a production relational database. This blueprint is the migration target; do not claim tenant isolation, encrypted-at-rest storage or automated backup until implemented and verified.
