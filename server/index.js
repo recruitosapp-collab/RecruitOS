@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
+import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || 4174)
@@ -13,6 +14,7 @@ const rolesFile = resolve(dirname(dataFile), 'roles.json')
 const sessionsFile = resolve(dirname(dataFile), 'sessions.json')
 const auditFile = resolve(dirname(dataFile), 'audit-events.json')
 const settingsFile = resolve(dirname(dataFile), 'settings.json')
+const privateDocumentsDirectory = resolve(dirname(dataFile), 'private-documents')
 const sessionTtlMs = 8 * 60 * 60 * 1000
 const sessions = new Map()
 let sessionsQueue = Promise.resolve()
@@ -188,11 +190,16 @@ function candidateForDocument(document, candidates = []) {
 }
 
 async function backupSnapshot() {
+  const currentDocuments = await readStore(documentsFile) || []
+  const savedDocuments = await secureDocumentList(currentDocuments)
+  if (currentDocuments.some((document) => typeof document.fileData === 'string')) await writeStore(documentsFile, savedDocuments)
   return {
     schemaVersion: 'recruitos-backup-v1',
     exportedAt: new Date().toISOString(),
     workspace: await readStore(workspaceFile) || { clients: [], requirements: [], candidates: [], interviews: [], workspaceData: Object.fromEntries(workspaceDataFields.map((key) => [key, []])) },
-    documents: await readStore(documentsFile) || [],
+    documents: await Promise.all(savedDocuments.map(async (document) => document.privateFile
+      ? { ...document, fileData: await readPrivateFile(document.privateFileKey || document.id, privateDocumentsDirectory, document.mimeType) }
+      : document)),
     roles,
     settings: await readStore(settingsFile) || {},
     auditEvents: await readStore(auditFile) || [],
@@ -222,6 +229,34 @@ function validBackupPayload(payload) {
 async function restoreStore(file, value) {
   if (value === null) { await unlink(file).catch((error) => { if (error.code !== 'ENOENT') throw error }); return }
   await writeStore(file, value)
+}
+
+async function protectDocumentFile(document, existing = null) {
+  const protectedDocument = { ...document }
+  if (typeof protectedDocument.fileData === 'string') {
+    const fileMetadata = await writePrivateFile(protectedDocument.fileData, privateDocumentsDirectory)
+    delete protectedDocument.fileData
+    Object.assign(protectedDocument, fileMetadata)
+  } else if (existing?.privateFile || protectedDocument.privateFile) {
+    protectedDocument.privateFile = true
+    protectedDocument.privateFileKey = existing?.privateFileKey || protectedDocument.privateFileKey
+  }
+  return protectedDocument
+}
+
+async function secureDocumentList(documents) {
+  return Promise.all(documents.map((document) => protectDocumentFile(document)))
+}
+
+async function hydratePrivateDocuments(documents) {
+  return Promise.all(documents.map(async (document) => document.privateFile
+    ? { ...document, fileData: await readPrivateFile(document.privateFileKey || document.id, privateDocumentsDirectory, document.mimeType) }
+    : document))
+}
+
+async function deleteRemovedDocumentFiles(previous, next) {
+  const retained = new Set(next.filter((document) => document.privateFile).map((document) => String(document.privateFileKey || document.id)))
+  await Promise.all(previous.filter((document) => document.privateFile && !retained.has(String(document.privateFileKey || document.id))).map((document) => deletePrivateFile(document.privateFileKey || document.id, privateDocumentsDirectory)))
 }
 
 function userForRequest(request) {
@@ -302,7 +337,7 @@ function documentAuditDiff(before = [], after = [], actor) {
     if (!previous) events.push(auditEvent(actor, 'uploaded_or_created', 'Document', id, safeFields.filter((key) => document[key] != null)))
     else {
       const changed = safeFields.filter((key) => JSON.stringify(previous[key]) !== JSON.stringify(document[key]))
-      if (changed.length || previous.content !== document.content || previous.fileData !== document.fileData) events.push(auditEvent(actor, 'updated', 'Document', id, [...changed, ...(previous.content !== document.content ? ['content'] : []), ...(previous.fileData !== document.fileData ? ['file'] : [])]))
+      if (changed.length || previous.content !== document.content || previous.fileData !== document.fileData || previous.privateFile !== document.privateFile || previous.fileSize !== document.fileSize) events.push(auditEvent(actor, 'updated', 'Document', id, [...changed, ...(previous.content !== document.content ? ['content'] : []), (previous.fileData !== document.fileData || previous.privateFile !== document.privateFile || previous.fileSize !== document.fileSize) ? ['file'] : []].flat()))
     }
   }
   for (const [id] of oldById) if (!newById.has(id)) events.push(auditEvent(actor, 'deleted', 'Document', id, ['type', 'relatedRecordType', 'relatedRecordId']))
@@ -533,7 +568,8 @@ const server = createServer(async (request, response) => {
         const restoredRoles = input.backup.roles.map((role) => role.id === 'owner' ? { ...role, modules: allModules, canEdit: true, canManageTeam: true } : role)
         try {
           await writeStore(workspaceFile, input.backup.workspace)
-          await writeStore(documentsFile, input.backup.documents)
+          const restoredDocuments = await secureDocumentList(input.backup.documents)
+          await writeStore(documentsFile, restoredDocuments)
           roles = restoredRoles
           await writeStore(rolesFile, roles)
           if (input.backup.settings) await writeStore(settingsFile, input.backup.settings)
@@ -542,6 +578,7 @@ const server = createServer(async (request, response) => {
           await Promise.allSettled([restoreStore(workspaceFile, previous.workspace), restoreStore(documentsFile, previous.documents), writeStore(rolesFile, previous.roles), restoreStore(settingsFile, previous.settings)])
           throw error
         }
+        await deleteRemovedDocumentFiles(previous.documents || [], await readStore(documentsFile) || [])
         await persistAuditEvents([auditEvent(actor, 'restored', 'Workspace', 'main', ['workspace', 'documents', 'role_definitions'])])
         return send(response, 200, { ok: true, restoredAt: new Date().toISOString() })
       }
@@ -638,7 +675,15 @@ const server = createServer(async (request, response) => {
         return send(response, 200, { ok: true })
       }
       if (url.pathname === '/api/documents' && request.method === 'GET') {
-        const documents = await readStore(documentsFile)
+        let documents = null
+        await queueWrite('documents', async () => {
+          documents = await readStore(documentsFile)
+          if (documents !== null) {
+            const secured = await secureDocumentList(documents)
+            if (documents.some((document) => typeof document.fileData === 'string')) await writeStore(documentsFile, secured)
+            documents = await hydratePrivateDocuments(secured)
+          }
+        })
         return send(response, 200, { documents: (documents || []).filter((document) => documentAllowed(document, actor)), initialized: documents !== null })
       }
       if (url.pathname === '/api/documents' && request.method === 'PUT') {
@@ -649,17 +694,21 @@ const server = createServer(async (request, response) => {
         await queueWrite('documents', async () => {
           const current = await readStore(documentsFile)
           if (current === null) {
-            const allowed = input.documents.filter((document) => documentAllowed(document, actor, 'write')).map((document) => preserveCandidateRetentionFields(document, null, actor))
+            const allowed = await Promise.all(input.documents.filter((document) => documentAllowed(document, actor, 'write')).map(async (document) => protectDocumentFile(preserveCandidateRetentionFields(document, null, actor))))
             await writeStore(documentsFile, allowed)
             auditEvents = documentAuditDiff([], allowed, actor)
           } else {
             const preserved = current.filter((document) => !documentAllowed(document, actor, 'write') || (document.type === 'Candidate CV' && !actor.isOwner))
             const existingById = new Map(current.filter((document) => document?.id != null).map((document) => [String(document.id), document]))
-            const allowed = input.documents.filter((document) => documentAllowed(document, actor, 'write')).map((document) => preserveCandidateRetentionFields(document, existingById.get(String(document.id)), actor))
+            const allowed = await Promise.all(input.documents.filter((document) => documentAllowed(document, actor, 'write')).map(async (document) => {
+              const existing = existingById.get(String(document.id))
+              return protectDocumentFile(preserveCandidateRetentionFields(document, existing, actor), existing)
+            }))
             const allowedIds = new Set(allowed.filter((document) => document?.id != null).map((document) => String(document.id)))
             const retained = preserved.filter((document) => !documentAllowed(document, actor, 'write') || !allowedIds.has(String(document.id)))
             const nextDocuments = [...allowed, ...retained]
             await writeStore(documentsFile, nextDocuments)
+            await deleteRemovedDocumentFiles(current, nextDocuments)
             auditEvents = documentAuditDiff(current, nextDocuments, actor)
           }
         })
@@ -682,9 +731,10 @@ const server = createServer(async (request, response) => {
             deniedRetention = true
             return
           }
-          const safeDocument = preserveCandidateRetentionFields(document, existing, actor)
+          const safeDocument = await protectDocumentFile(preserveCandidateRetentionFields(document, existing, actor), existing)
           const next = [safeDocument, ...current.filter((item) => String(item.id) !== String(document.id))]
           await writeStore(documentsFile, next)
+          await deleteRemovedDocumentFiles(current, next)
           auditEvents = documentAuditDiff(current, next, actor)
         })
         if (deniedRetention) return send(response, 403, { error: 'Only the workspace owner can update candidate CV retention reviews.' })
@@ -741,6 +791,7 @@ const server = createServer(async (request, response) => {
           }
           const next = current.filter((document) => String(document.id) !== id)
           await writeStore(documentsFile, next)
+          await deleteRemovedDocumentFiles(current, next)
           auditEvents = documentAuditDiff(current, next, actor)
         })
         if (notFound) return send(response, 404, { error: 'Document not found.' })

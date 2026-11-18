@@ -15,7 +15,7 @@ The API binds to `127.0.0.1:4174`. The Vite development server proxies app reque
 
 ## Local data and documents
 
-The API stores workspace records in `data/` (users, roles, workspace records and document metadata/files). This folder is excluded from Git. Back it up while the API is stopped; restore the folder before starting the API. Do not commit real candidate resumes, client agreements, credentials or workspace exports.
+The API stores workspace records, encrypted document files and the local document key in `data/`. This folder is excluded from Git. Existing inline document files move into the encrypted private store the next time the signed-in document library loads. Back up and restore the whole `data/` folder while the API is stopped; losing the local document key makes encrypted files unreadable. Owner JSON exports are portable backups and contain document contents in readable form, so store them privately. Do not commit real candidate resumes, client agreements, credentials or workspace exports.
 
 ## Project notes
 
@@ -26,9 +26,10 @@ The API stores workspace records in `data/` (users, roles, workspace records and
 
 ## Current deployment boundary
 
-This build is for local development and a single local workspace. It is not production-hardened or multi-agency hosted: records use local JSON storage, sessions are held in API memory, and there is no private cloud file store, database migration, durable audit log, backup automation, or configured AI provider. Do not expose the development server to the public internet. Paid services, external integrations and production deployment require a separate approved implementation.
+This build is for local development and a single local workspace. Documents are encrypted at rest in an authenticated local API file store; the key is local to the workspace data folder. It is not production-hardened or multi-agency hosted: records use local JSON storage, sessions are held in API memory, and there is no cloud key management, relational database migration, HTTPS termination, backup automation, or configured AI provider. Do not expose the development server to the public internet. Paid services, external integrations and production deployment require a separate approved implementation.
 
 ## Existing project checks
 
 - `npm run build` creates a production front-end build in `dist/`.
 - `npm run lint` runs the configured Oxlint checks.
+- `npm test` runs the local encrypted-document storage checks.

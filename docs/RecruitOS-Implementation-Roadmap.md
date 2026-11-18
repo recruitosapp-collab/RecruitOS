@@ -6,7 +6,7 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 
 - [x] Save PRD and prepare database, UI/UX and delivery blueprints.
 - [ ] Finalize agency tenancy, data model and migration plan. The local release now has shared server-side agency defaults with owner-only edits and role-filtered reads, plus a versioned owner-only JSON export/import with payload validation, safe rollback, preserved user accounts/sessions and a required pre-restore safety download; a signed-in restore drill and production migration remain.
-- [ ] Replace local JSON persistence with a production relational database and private file storage.
+- [ ] Replace local JSON persistence with a production relational database and private file storage. Local uploads now live in an AES-256-GCM encrypted API-only file store, with lazy migration from legacy inline JSON files; production database, cloud object storage and external key management remain.
 - [ ] Add tenant isolation, persistent secure sessions and audit events. Sessions persist across restarts using SHA-256 token digests, expire after eight hours, are revoked on user deactivation/removal, and use `Secure` cookies in production. Append-only audit events now cover workspace record changes, linked document create/update/delete and user/role administration, with owner-only audit history in Settings; tenant scoping remains.
 - [x] Owner-managed role definitions, editable permission sets and reporting hierarchy.
 - Acceptance: two agency fixtures cannot read/write one another; owner can configure role and reporting tree; critical operations are auditable.
@@ -52,7 +52,7 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 
 ## Phase 5 — Reliability, compliance and release
 
-- [ ] Private document storage, encryption in transit/at rest, backup/restore drill and operational error logging. Owner-only export now includes workspace data, files, settings, role definitions, audit history and a credential-free user directory; restore validates data and downloads a safety copy first. Signed-in restore drill, private encrypted asset storage and production logging remain.
+- [ ] Private document storage, encryption in transit/at rest, backup/restore drill and operational error logging. Local uploads now use AES-256-GCM encrypted private files, and owner-only export includes portable document contents; restore validates data and downloads a safety copy first. Signed-in restore drill, cloud key management, HTTPS termination, production logging and backup automation remain.
 - [ ] DPDP consent/retention workflows and GST invoice validation.
 - [ ] Search/indexing, pagination, responsive/accessibility review and release checklist. Shared registers, client/lead, requirement, candidate, interview and document lists now page 25 records at a time; search/indexing and accessibility/release review remain.
 - Acceptance: restore a backup; export an agency dataset; verify expired/disabled users and role changes take effect; document retention and consent actions are auditable.
