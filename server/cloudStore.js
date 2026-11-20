@@ -54,3 +54,57 @@ export async function writeCloudStore(filePath, payload) {
     .upsert({ tenant_id: tenantId, store_key: storeKey, payload, updated_at: new Date().toISOString() }, { onConflict: 'tenant_id,store_key' })
   if (error) throw new Error(`Could not save RecruitOS cloud store (${storeKey}): ${error.message}`)
 }
+
+function aiCreditLedgerEntryFromCloud(row) {
+  return {
+    id: row.id,
+    type: row.entry_type,
+    bucket: row.bucket,
+    creditsDelta: row.credits_delta,
+    month: row.month,
+    ...(row.task ? { task: row.task } : {}),
+    idempotencyKey: row.idempotency_key,
+    ...(row.reference_id ? { referenceId: row.reference_id } : {}),
+    ...(row.reason ? { reason: row.reason } : {}),
+    ...(row.actor_id ? { actorId: row.actor_id } : {}),
+    createdAt: row.created_at,
+    ...(row.expires_at ? { expiresAt: row.expires_at } : {}),
+  }
+}
+
+export async function readCloudAiCreditLedger(limit = 10_000) {
+  const { data, error } = await supabase
+    .from('ai_credit_ledger')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .order('created_at', { ascending: true })
+    .limit(limit)
+  if (error) throw new Error(`Could not read RecruitOS AI credit ledger: ${error.message}`)
+  return (data || []).map(aiCreditLedgerEntryFromCloud)
+}
+
+export async function recordCloudAiCreditUsage({ month, task, generationId, includedCredits, priorUsageCredits, enforcementEnabled }) {
+  const { data, error } = await supabase.rpc('recruitos_ai_credit_record_usage', {
+    p_tenant_id: tenantId,
+    p_month: month,
+    p_task: task,
+    p_generation_id: generationId,
+    p_included_credits: includedCredits,
+    p_prior_usage_credits: priorUsageCredits,
+    p_enforcement_enabled: enforcementEnabled === true,
+  })
+  if (error) throw new Error(`Could not atomically record RecruitOS AI credit usage: ${error.message}`)
+  return { ...data, entry: data?.entry ? aiCreditLedgerEntryFromCloud(data.entry) : null }
+}
+
+export async function adjustCloudAiCreditLedger({ creditsDelta, reason, actorId, idempotencyKey }) {
+  const { data, error } = await supabase.rpc('recruitos_ai_credit_adjust', {
+    p_tenant_id: tenantId,
+    p_credits_delta: creditsDelta,
+    p_reason: reason,
+    p_actor_id: actorId || null,
+    p_idempotency_key: idempotencyKey,
+  })
+  if (error) throw new Error(`Could not atomically adjust RecruitOS AI credits: ${error.message}`)
+  return { ...data, entry: data?.entry ? aiCreditLedgerEntryFromCloud(data.entry) : null }
+}
