@@ -8,6 +8,7 @@ import { validateFinanceWorkspace } from './financeValidation.js'
 import { cloudPersistenceEnabled, readCloudStore, writeCloudStore } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
+import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -338,11 +339,24 @@ async function releaseAiCreditReservation(month) {
   return next
 }
 
-async function commitAiCreditUsage(month, task) {
+async function commitAiCreditUsage(month, task, generationId) {
   const next = aiUsageQueue.then(async () => {
     const settings = await readStore(settingsFile) || {}
-    settings.billing = recordAiCreditUsage(settings.billing || {}, task, month)
-    await writeStore(settingsFile, settings)
+    const billing = settings.billing || {}
+    const ledger = normalizeAiCreditLedger(billing.aiCreditLedger || [])
+    const existing = ledger.find((entry) => entry.idempotencyKey === `ai-generation:${generationId}`)
+    if (!existing) {
+      const { entitlements } = resolveWorkspaceEntitlements(settings)
+      const ledgerResult = createAiUsageLedgerEntries({
+        ledger, month, task, generationId, includedCredits: entitlements.includedAiCredits,
+        at: new Date(), idFactory: randomUUID,
+      })
+      settings.billing = {
+        ...recordAiCreditUsage(billing, task, month),
+        aiCreditLedger: ledgerResult.ledger,
+      }
+      await writeStore(settingsFile, settings)
+    }
     const current = aiCreditReservations.get(month) || 0
     if (current <= 1) aiCreditReservations.delete(month)
     else aiCreditReservations.set(month, current - 1)
@@ -678,6 +692,36 @@ const server = createServer(async (request, response) => {
       return send(response, 404, { error: 'Not found.' })
     }
 
+    if (url.pathname === '/api/billing/ai-ledger') {
+      const actor = userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can view or adjust AI credit ledger entries.' })
+      const savedSettings = await readStore(settingsFile) || {}
+      const ledger = normalizeAiCreditLedger(savedSettings.billing?.aiCreditLedger || [])
+      if (request.method === 'GET') {
+        const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 50))
+        const entries = [...ledger].reverse().slice(0, limit)
+        return send(response, 200, { entries, summary: getAiCreditLedgerBalances(ledger, { month: getAiUsageMonth() }), totalEntries: ledger.length })
+      }
+      if (request.method === 'POST') {
+        const input = await bodyOf(request)
+        const creditsDelta = Number(input.creditsDelta)
+        const reason = String(input.reason || '').trim()
+        const idempotencyKey = String(input.idempotencyKey || randomUUID()).trim().slice(0, 128)
+        if (!Number.isInteger(creditsDelta) || creditsDelta === 0 || Math.abs(creditsDelta) > 10_000 || reason.length < 3 || reason.length > 300) {
+          return send(response, 400, { error: 'Enter a whole-number adjustment between -10,000 and 10,000 and a reason between 3 and 300 characters.' })
+        }
+        const adjustment = createAiCreditAdjustment({ creditsDelta, reason, actorId: actor.id, id: randomUUID(), idempotencyKey: `admin-adjustment:${idempotencyKey}` })
+        const appended = appendAiCreditLedgerEntry(ledger, adjustment)
+        if (appended.duplicate) return send(response, 200, { ok: true, duplicate: true, entry: appended.entry, summary: getAiCreditLedgerBalances(ledger, { month: getAiUsageMonth() }) })
+        savedSettings.billing = { ...(savedSettings.billing || {}), aiCreditLedger: appended.ledger }
+        await writeStore(settingsFile, savedSettings)
+        await persistAuditEvents([auditEvent(actor, 'adjusted', 'AI credit ledger', adjustment.id, ['creditsDelta', 'reason'])])
+        return send(response, 201, { ok: true, entry: adjustment, summary: getAiCreditLedgerBalances(appended.ledger, { month: getAiUsageMonth() }) })
+      }
+      return send(response, 405, { error: 'Method not allowed.' })
+    }
+
     if (request.method === 'GET' && url.pathname === '/api/billing/entitlements') {
       const actor = userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
@@ -691,13 +735,15 @@ const server = createServer(async (request, response) => {
       const enforcementEnabled = savedSettings.billing?.enforcementEnabled === true
       const aiCreditLimit = entitlements.includedAiCredits
       const aiCreditsRemaining = aiCreditLimit == null ? null : Math.max(0, Number(aiCreditLimit) - aiUsage.creditsUsed)
+      const ledger = normalizeAiCreditLedger(savedSettings.billing?.aiCreditLedger || [])
+      const aiLedgerSummary = getAiCreditLedgerBalances(ledger, { month: aiUsageMonth })
       return send(response, 200, {
         plan: { id: plan.id, name: plan.name, status: plan.status },
         entitlements,
         access: getFeatureAccess(entitlements),
         limitStatus: getLimitStatus(entitlements, usage),
         usage,
-        aiCredits: { month: aiUsageMonth, used: aiUsage.creditsUsed, limit: aiCreditLimit, remaining: aiCreditsRemaining, byTask: aiUsage.byTask, updatedAt: aiUsage.updatedAt, unit: 'successful_generation' },
+        aiCredits: { month: aiUsageMonth, used: aiUsage.creditsUsed, limit: aiCreditLimit, remaining: aiCreditsRemaining, byTask: aiUsage.byTask, updatedAt: aiUsage.updatedAt, unit: 'successful_generation', ledger: aiLedgerSummary },
         catalogue: { version: planCatalogueVersion, draft: isDraftCatalogue, publicPlans: getPublicDraftPlans() },
         enforcement: { enabled: enforcementEnabled, activeJobs: enforcementEnabled, reason: enforcementEnabled ? 'Workspace SaaS enforcement is enabled.' : 'Draft SaaS entitlements are informational; current workspace features are not blocked.' },
       })
@@ -766,7 +812,7 @@ const server = createServer(async (request, response) => {
           })
           if (!generated.ok) return send(response, 502, { error: 'The local model could not generate a response.' })
           const result = await generated.json()
-          await commitAiCreditUsage(usageMonth, task)
+          await commitAiCreditUsage(usageMonth, task, String(input.idempotencyKey || randomUUID()).slice(0, 128))
           creditCommitted = true
           const generatedAt = new Date().toISOString()
           await persistAuditEvents([auditEvent(actor, 'generated', 'AI draft', task, ['task', 'model', 'local_only', 'ai_credit'])]).catch(() => {})
