@@ -47,7 +47,7 @@ test('first ledger grant migrates prior monthly meter usage and expires included
   assert.equal(expired.balanceByBucket.included, 0)
 })
 test('generation uses unmetered bucket after included credits are exhausted', () => {
-  const ledger = [makeEntry({ id: 'grant', type: 'included_grant', bucket: 'included', creditsDelta: 1, idempotencyKey: 'included-grant:2026-11' })]
+  const ledger = [makeEntry({ id: 'grant', type: 'included_grant', bucket: 'included', creditsDelta: 1, idempotencyKey: 'included-grant:2026-11' }), makeEntry({ id: 'used', type: 'usage', bucket: 'included', creditsDelta: -1, idempotencyKey: 'already-used' })]
   const result = createAiUsageLedgerEntries({ ledger, month: '2026-11', task: 'email', generationId: 'request-2', includedCredits: 1, at: new Date('2026-11-20T00:00:00.000Z'), idFactory: () => 'new-id' })
   assert.equal(result.usageEntry.bucket, 'unmetered')
 })
