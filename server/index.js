@@ -680,7 +680,7 @@ const server = createServer(async (request, response) => {
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can manage backups.' })
       if (request.method === 'GET' && url.pathname === '/api/backup') {
-        await persistAuditEvents([auditEvent(actor, 'exported', 'Workspace backup', 'main', ['workspace', 'documents', 'settings', 'roles', 'audit_history', 'user_directory'])])
+        await persistAuditEvents([auditEvent(actor, 'exported', 'Workspace backup', 'main', ['workspace', 'documents', 'settings', 'roles', 'audit_history', 'user_directory', 'ai_credit_ledger'])])
         return send(response, 200, { backup: await backupSnapshot() })
       }
       if (request.method === 'POST' && url.pathname === '/api/backup/restore') {
@@ -694,8 +694,8 @@ const server = createServer(async (request, response) => {
           await writeStore(documentsFile, restoredDocuments)
           roles = restoredRoles
           await writeStore(rolesFile, roles)
-          if (input.backup.settings) {
-            const restoredSettings = { ...input.backup.settings }
+          if (input.backup.settings || Array.isArray(input.backup.aiCreditLedger)) {
+            const restoredSettings = { ...(input.backup.settings || await readStore(settingsFile) || {}) }
             restoredSettings.billing = { ...(restoredSettings.billing || {}) }
             if (Array.isArray(input.backup.aiCreditLedger)) {
               if (cloudPersistenceEnabled) delete restoredSettings.billing.aiCreditLedger
@@ -712,7 +712,7 @@ const server = createServer(async (request, response) => {
           throw error
         }
         await deleteRemovedDocumentFiles(previous.documents || [], await readStore(documentsFile) || [])
-        await persistAuditEvents([auditEvent(actor, 'restored', 'Workspace', 'main', ['workspace', 'documents', 'role_definitions'])])
+        await persistAuditEvents([auditEvent(actor, 'restored', 'Workspace', 'main', ['workspace', 'documents', 'role_definitions', 'ai_credit_ledger'])])
         return send(response, 200, { ok: true, restoredAt: new Date().toISOString() })
       }
       return send(response, 404, { error: 'Not found.' })
