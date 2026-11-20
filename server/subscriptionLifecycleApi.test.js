@@ -76,7 +76,7 @@ test('subscription API owner can start one no-card trial and switch back to Free
   const paidActivation = { action: 'change_plan', planId: 'professional' }
   const paidResponse = await fetch(baseUrl + '/api/billing/subscription', { method: 'POST', headers: { ...json(paidActivation).headers, Cookie: cookie }, body: JSON.stringify(paidActivation) })
   assert.equal(paidResponse.status, 409)
-  assert.equal((await paidResponse.json()).code, 'CHECKOUT_UNAVAILABLE')
+  assert.equal((await paidResponse.json()).code, 'CHECKOUT_REQUIRED')
 
   const switchPayload = { action: 'switch_to_free' }
   const switchResponse = await fetch(baseUrl + '/api/billing/subscription', { method: 'POST', headers: { ...json(switchPayload).headers, Cookie: cookie }, body: JSON.stringify(switchPayload) })
