@@ -511,6 +511,7 @@ const server = createServer(async (request, response) => {
       const user = { id: randomUUID(), name, email, roleId: 'owner', isOwner: true, reportsToId: null, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
       users.push(user)
       await persistUsers()
+      await syncCurrentTenantMemberships(users)
       await persistAuditEvents([auditEvent(user, 'initialized', 'WorkspaceOwner', user.id, ['account', 'owner_role'])])
       const token = await createSession(user)
       return send(response, 201, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(token, sessionTtlMs / 1000) })
@@ -644,6 +645,7 @@ const server = createServer(async (request, response) => {
         const user = { id: randomUUID(), name, email, roleId, reportsToId, isOwner: false, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
         users.push(user)
         await persistUsers()
+      await syncCurrentTenantMemberships(users)
         await persistAuditEvents([auditEvent(actor, 'created', 'User', user.id, ['name', 'email', 'roleId', 'reportsToId'])])
         return send(response, 201, { user: { ...publicUser(user), active: true } })
       }
@@ -681,6 +683,7 @@ const server = createServer(async (request, response) => {
           if (!target.active && revokeUserSessions(target.id)) await persistSessions()
         }
         await persistUsers()
+      await syncCurrentTenantMemberships(users)
         const changedFields = ['roleId', 'reportsToId', 'active'].filter((field) => previous[field] !== (field === 'reportsToId' ? target[field] || null : target[field]))
         if (changedFields.length) await persistAuditEvents([auditEvent(actor, 'updated', 'User', target.id, changedFields)])
         return send(response, 200, { user: { ...publicUser(target), active: target.active } })
@@ -694,6 +697,7 @@ const server = createServer(async (request, response) => {
         users = users.filter((user) => user.id !== target.id)
         if (revokeUserSessions(target.id)) await persistSessions()
         await persistUsers()
+      await syncCurrentTenantMemberships(users)
         await persistAuditEvents([auditEvent(actor, 'deleted', 'User', target.id, ['user_account'])])
         return send(response, 200, { ok: true })
       }
