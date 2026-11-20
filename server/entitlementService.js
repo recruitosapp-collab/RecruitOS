@@ -40,6 +40,11 @@ const moduleFeatureMap = {
   Settings: null,
 }
 
+export function isModuleEnabled(entitlements, module) {
+  const featureKey = moduleFeatureMap[module]
+  return featureKey === null || featureKey === undefined || hasFeature(entitlements, featureKey)
+}
+
 export function getFeatureAccess(entitlements) {
   return Object.fromEntries(Object.entries(moduleFeatureMap).map(([module, featureKey]) => [
     module,
