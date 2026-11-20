@@ -163,3 +163,13 @@ Supabase security advisor reports the expected informational `RLS Enabled No Pol
 
 ### Next milestone (revised)
 Implement **server-side identity/membership resolution and secure platform-admin bootstrap** before the Super Admin console. Keep current trial and AI-ledger functionality operational during migration. Do not activate payments or enforcement for commercially unapproved draft plans.
+
+
+## Platform Admin Foundation (2026-11-20)
+
+- Platform admin authorization is server-side and based on the authenticated RecruitOS account email matching an active row in `platform_admins`; workspace roles and `isOwner` do not grant platform access.
+- Bootstrap allowlist environment variable: `RECRUITOS_PLATFORM_ADMIN_EMAILS` (comma-separated email addresses). Startup inserts only missing rows; it does not reactivate revoked rows.
+- Current workspace user records are synchronized to `workspace_memberships` at server startup and after user create/update/delete. Removed users are marked suspended.
+- API foundation: `GET /api/platform-admin/status` and owner-protected platform admin `GET /api/platform-admin/workspaces`. Workspace listing returns tenant metadata only and is audited.
+- Platform Admin currently requires Supabase cloud persistence. No cross-tenant data operations, billing changes, plan edits, or payment actions are enabled yet.
+- Before deploying, configure `RECRUITOS_PLATFORM_ADMIN_EMAILS` with the exact email of the intended platform admin account in the API hosting environment. Do not use workspace role labels as a substitute.
