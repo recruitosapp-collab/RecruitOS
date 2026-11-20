@@ -8,6 +8,7 @@ import AIAssistant from './AIAssistant'
 import { nextRecordCode } from './recordIds'
 import AuthGate from './AuthGate'
 import PlatformAdmin from './PlatformAdmin'
+import Billing from './Billing'
 
 import { useEffect, useState } from 'react'
 import { readDocuments } from './documentStorage'
@@ -43,7 +44,7 @@ const menuGroups = [
   },
   {
     title: 'PREFERENCES',
-    items: [['Settings', '⚙']],
+    items: [['Settings', '⚙'], ['Billing', '₹']],
   },
   {
     title: 'PLATFORM',
@@ -92,7 +93,7 @@ function App() {
 function WorkspaceApp({ user, onLogout }) {
   const accessiblePages = user.permissions?.modules || ['Dashboard']
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)
-  const canAccessPage = (page) => page === 'Platform Admin' ? isPlatformAdmin : accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))
+  const canAccessPage = (page) => page === 'Platform Admin' ? isPlatformAdmin : page === 'Billing' ? Boolean(user.isOwner) : accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))
   const [activePage, setActivePage] = useState(() => {
     try {
       const savedPage = localStorage.getItem('recruitos-active-page')
@@ -321,6 +322,7 @@ const convertToClient = (id) => {
     Vendors: 'Manage vendor partners, submissions, commissions and payouts.',
     Reports: 'View business performance and operational reports.',
     Settings: 'Manage workspace settings, users and permissions.',
+    Billing: 'Manage your subscription, plan and secure payments.',
     'Platform Admin': 'Platform-wide workspace registry and administration.',
   }
 
@@ -419,6 +421,8 @@ const convertToClient = (id) => {
           <fieldset className="workspace-page-fieldset" disabled={user.permissions?.canEdit === false && activePage !== 'Platform Admin'}>
           {activePage === 'Platform Admin' ? (
             <PlatformAdmin />
+          ) : activePage === 'Billing' ? (
+            <Billing user={user} />
           ) : activePage === 'Dashboard' ? (
             <>
               <div className="section-heading">
