@@ -936,7 +936,7 @@ const server = createServer(async (request, response) => {
             const appUrl = String(process.env.RECRUITOS_APP_URL || request.headers.origin || [...allowedOrigins][0] || '').replace(/\/$/, '')
             const apiUrl = String(process.env.RECRUITOS_API_URL || '').replace(/\/$/, '')
             if (!appUrl) return { status: 503, body: { error: 'Application return URL is not configured.', code: 'RETURN_URL_NOT_CONFIGURED' } }
-            const returnUrl = `${appUrl}/billing/return?order_id={order_id}`
+            const returnUrl = `${appUrl}/?order_id={order_id}`
             const notifyUrl = apiUrl ? `${apiUrl}/api/billing/cashfree/webhook` : undefined
             let order
             try {
