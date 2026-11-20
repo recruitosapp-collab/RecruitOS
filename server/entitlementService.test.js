@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
+import { getFeatureAccess, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 
 test('workspace defaults to Free entitlements without changing existing settings', () => {
   const settings = { workspace: 'Example' }
@@ -36,4 +36,28 @@ test('workspace overrides merge without mutating draft catalogue', () => {
 test('public catalogue excludes Enterprise custom plan', () => {
   const plans = getPublicDraftPlans()
   assert.deepEqual(plans.map((plan) => plan.id), ['free', 'starter', 'growth', 'professional'])
+})
+
+test('feature access summary maps workspace modules to plan features', () => {
+  const { entitlements } = resolveWorkspaceEntitlements({ billing: { planId: 'free' } })
+  const access = getFeatureAccess(entitlements)
+  assert.equal(access['Leads & CRM'].enabled, true)
+  assert.equal(access.Vendors.enabled, false)
+  assert.equal(access.Documents.enabled, true)
+})
+
+test('limit status reports current, remaining, and whether a new record can be added', () => {
+  const { entitlements } = resolveWorkspaceEntitlements({ billing: { planId: 'free' } })
+  const status = getLimitStatus(entitlements, { seats: 1, activeJobs: 2, storageBytes: 0 })
+  assert.equal(status.seats.withinLimit, true)
+  assert.equal(status.seats.canAdd, false)
+  assert.equal(status.activeJobs.remaining, 1)
+  assert.equal(status.activeJobs.canAdd, true)
+})
+
+test('unlimited limits remain unlimited and invalid usage fails closed', () => {
+  const { entitlements } = resolveWorkspaceEntitlements({ billing: { planId: 'enterprise' } })
+  const status = getLimitStatus(entitlements, { seats: -1 })
+  assert.equal(status.seats.unlimited, true)
+  assert.equal(status.seats.canAdd, false)
 })
