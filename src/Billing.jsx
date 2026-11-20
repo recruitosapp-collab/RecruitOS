@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(value || 0))
 
@@ -29,7 +29,6 @@ export default function Billing({ user }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [checkoutAvailable, setCheckoutAvailable] = useState(false)
-  const [quote, setQuote] = useState(null)
 
   const plans = data?.publicPlans || []
   const selectedPlan = plans.find((plan) => plan.id === planId)
@@ -80,8 +79,7 @@ export default function Billing({ user }) {
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not start checkout.')
-      setQuote(result.quote)
-      await loadCashfreeSdk()
+        await loadCashfreeSdk()
       const cashfree = window.Cashfree({ mode: result.mode === 'production' ? 'production' : 'sandbox' })
       await cashfree.checkout({ paymentSessionId: result.paymentSessionId, redirectTarget: '_self' })
     } catch (error) {
