@@ -20,3 +20,49 @@ export function getPublicDraftPlans() {
     includedAiCredits, features: { ...features }, trialDays, status,
   }))
 }
+
+const moduleFeatureMap = {
+  Dashboard: 'dashboard',
+  'AI Assistant': null,
+  Clients: 'crm',
+  'Leads & CRM': 'crm',
+  Agreements: 'agreements',
+  Requirements: 'requirements',
+  Candidates: 'ats',
+  Interviews: 'interviews',
+  Placements: 'placements',
+  Invoices: 'invoices',
+  Documents: null,
+  Collections: 'collections',
+  Recruiters: 'recruiterManagement',
+  Vendors: 'vendorManagement',
+  Reports: 'reports',
+  Settings: null,
+}
+
+export function getFeatureAccess(entitlements) {
+  return Object.fromEntries(Object.entries(moduleFeatureMap).map(([module, featureKey]) => [
+    module,
+    featureKey === null ? { enabled: true, featureKey: null, level: 'included' } : {
+      enabled: hasFeature(entitlements, featureKey),
+      featureKey,
+      level: entitlements?.features?.[featureKey] ?? false,
+    },
+  ]))
+}
+
+export function getLimitStatus(entitlements, usage = {}) {
+  return Object.fromEntries(Object.entries(entitlements?.limits ?? {}).map(([key, limit]) => {
+    const current = Number(usage[key] ?? 0)
+    const unlimited = limit == null
+    const validUsage = Number.isFinite(current) && current >= 0
+    return [key, {
+      limit,
+      current,
+      remaining: unlimited ? null : Math.max(0, Number(limit) - current),
+      unlimited,
+      withinLimit: validUsage && (unlimited || current <= Number(limit)),
+      canAdd: validUsage && (unlimited || current < Number(limit)),
+    }]
+  }))
+}
