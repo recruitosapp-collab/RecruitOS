@@ -42,7 +42,7 @@ test('AI credit ledger API enforces owner access, validates adjustments, and is 
   child.stderr.on('data', (chunk) => { stderr += chunk.toString() })
   t.after(async () => {
     child.kill('SIGTERM')
-    await new Promise((resolve) => child.once('exit', resolve).setTimeout(resolve, 2_000))
+    await new Promise((resolve) => { child.once('exit', resolve); setTimeout(resolve, 2_000) })
     await rm(directory, { recursive: true, force: true })
   })
   await waitForApi(baseUrl, child)
