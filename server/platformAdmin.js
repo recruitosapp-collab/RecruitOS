@@ -142,3 +142,137 @@ export async function getPlatformWorkspaceDetails(targetTenantId) {
     aiCredits: { totalBalance: Object.values(creditBuckets).reduce((sum, value) => sum + value, 0), buckets: creditBuckets, usedThisMonth: currentMonthUsage, ledgerEntries: (ledger || []).length },
   }
 }
+
+const platformFeatureKeys = new Set([
+  'dashboard', 'crm', 'agreements', 'requirements', 'ats', 'interviews', 'placements',
+  'replacementTracking', 'invoices', 'collections', 'recruiterManagement', 'vendorManagement',
+  'hierarchy', 'rolePermissions', 'reports', 'exports', 'bulkOperations', 'automation',
+])
+const validPlatformPlanIds = new Set(['free', 'starter', 'growth', 'professional', 'enterprise'])
+
+async function targetWorkspaceStore(targetTenantId, storeKey) {
+  const { data, error } = await supabase.from('workspace_stores').select('payload,updated_at')
+    .eq('tenant_id', targetTenantId).eq('store_key', storeKey).maybeSingle()
+  if (error) throw new Error('Could not read target workspace store: ' + error.message)
+  return data || null
+}
+
+async function saveTargetWorkspaceStore(targetTenantId, storeKey, payload) {
+  const { error } = await supabase.from('workspace_stores').upsert({
+    tenant_id: targetTenantId, store_key: storeKey, payload, updated_at: new Date().toISOString(),
+  }, { onConflict: 'tenant_id,store_key' })
+  if (error) throw new Error('Could not save target workspace store: ' + error.message)
+}
+
+export async function getPlatformWorkspaceControls(targetTenantId) {
+  if (!cloudPersistenceEnabled) throw new Error('Platform admin requires cloud persistence.')
+  if (!validTenantId(targetTenantId)) throw new Error('Invalid workspace ID.')
+  const { data, error } = await supabase.from('platform_workspace_controls').select('*').eq('tenant_id', targetTenantId).maybeSingle()
+  if (error) throw new Error('Could not read workspace controls: ' + error.message)
+  return data || { tenant_id: targetTenantId, status: 'active', feature_overrides: {}, reason: null, suspended_at: null, suspended_by_email: null }
+}
+
+export async function updatePlatformWorkspaceControls({ targetTenantId, actorEmail, status, featureOverrides, reason }) {
+  if (!validTenantId(targetTenantId)) throw new Error('Invalid workspace ID.')
+  if (status !== undefined && !['active', 'suspended'].includes(status)) throw new TypeError('Choose active or suspended status.')
+  if (featureOverrides !== undefined) {
+    if (!featureOverrides || typeof featureOverrides !== 'object' || Array.isArray(featureOverrides)
+      || Object.keys(featureOverrides).some((key) => !platformFeatureKeys.has(key))
+      || Object.values(featureOverrides).some((value) => typeof value !== 'boolean' && !['basic', 'limited', 'standard', 'full', 'configurable', 'advanced'].includes(value))) {
+      throw new TypeError('Feature overrides contain an invalid key or value.')
+    }
+  }
+  const cleanReason = reason == null ? null : String(reason).trim().slice(0, 300)
+  if ((status === 'suspended' || (featureOverrides && Object.keys(featureOverrides).length)) && (!cleanReason || cleanReason.length < 3)) {
+    throw new TypeError('A reason of at least 3 characters is required for this control change.')
+  }
+  const prior = await getPlatformWorkspaceControls(targetTenantId)
+  const next = {
+    tenant_id: targetTenantId,
+    status: status ?? prior.status,
+    feature_overrides: featureOverrides ?? prior.feature_overrides ?? {},
+    reason: cleanReason ?? prior.reason ?? null,
+    suspended_at: status === 'suspended' ? (prior.status === 'suspended' ? prior.suspended_at : new Date().toISOString()) : null,
+    suspended_by_email: status === 'suspended' ? String(actorEmail || '').trim().toLowerCase() : null,
+    updated_at: new Date().toISOString(),
+    updated_by_email: String(actorEmail || '').trim().toLowerCase(),
+  }
+  const { error } = await supabase.from('platform_workspace_controls').upsert(next, { onConflict: 'tenant_id' })
+  if (error) throw new Error('Could not update workspace controls: ' + error.message)
+  return next
+}
+
+export async function setPlatformWorkspacePlan({ targetTenantId, planId, actorEmail }) {
+  if (!validTenantId(targetTenantId)) throw new Error('Invalid workspace ID.')
+  if (!validPlatformPlanIds.has(planId)) throw new TypeError('Choose a valid RecruitOS plan.')
+  const store = await targetWorkspaceStore(targetTenantId, 'settings')
+  const settings = store?.payload || {}
+  const billing = settings.billing || {}
+  const now = new Date().toISOString()
+  const priorSubscription = billing.subscription || {}
+  const subscription = planId === 'free'
+    ? switchToFree(priorSubscription, new Date(now))
+    : {
+      ...subscriptionSummary(priorSubscription),
+      status: 'active',
+      planId,
+      billingInterval: null,
+      startedAt: priorSubscription.startedAt || now,
+      currentPeriodStart: now,
+      currentPeriodEnd: null,
+      cancelledAt: null,
+      updatedAt: now,
+    }
+  const nextSettings = { ...settings, billing: { ...billing, planId, subscription } }
+  await saveTargetWorkspaceStore(targetTenantId, 'settings', nextSettings)
+  return { planId, subscriptionStatus: subscription.status, updatedAt: now }
+}
+
+export async function managePlatformWorkspaceTrial({ targetTenantId, action, days, actorEmail }) {
+  if (!validTenantId(targetTenantId)) throw new Error('Invalid workspace ID.')
+  const store = await targetWorkspaceStore(targetTenantId, 'settings')
+  const settings = store?.payload || {}
+  const billing = settings.billing || {}
+  const current = subscriptionSummary(billing.subscription || {})
+  const now = new Date()
+  let subscription
+  if (action === 'end') {
+    if (current.status !== 'trialing') throw new TypeError('Only an active trial can be ended.')
+    subscription = switchToFree(current, now)
+  } else if (action === 'extend') {
+    const extensionDays = Number(days)
+    if (current.status !== 'trialing' || !current.trialEndsAt) throw new TypeError('Only an active trial can be extended.')
+    if (!Number.isInteger(extensionDays) || extensionDays < 1 || extensionDays > 30) throw new TypeError('Trial extension must be 1 to 30 days.')
+    const end = new Date(new Date(current.trialEndsAt).getTime() + extensionDays * 86400000).toISOString()
+    subscription = { ...current, trialEndsAt: end, currentPeriodEnd: end, updatedAt: now.toISOString() }
+  } else throw new TypeError('Choose extend or end.')
+  await saveTargetWorkspaceStore(targetTenantId, 'settings', { ...settings, billing: { ...billing, planId: subscription.planId, subscription } })
+  return { action, trialEndsAt: subscription.trialEndsAt, status: subscription.status, updatedAt: subscription.updatedAt }
+}
+
+export async function adjustPlatformWorkspaceCredits({ targetTenantId, creditsDelta, reason, actorEmail }) {
+  if (!validTenantId(targetTenantId)) throw new Error('Invalid workspace ID.')
+  const delta = Number(creditsDelta)
+  const cleanReason = String(reason || '').trim()
+  if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 10000) throw new TypeError('Credit adjustment must be a non-zero integer between -10,000 and 10,000.')
+  if (cleanReason.length < 3 || cleanReason.length > 300) throw new TypeError('Reason must be between 3 and 300 characters.')
+  const idempotencyKey = 'platform-admin:' + crypto.randomUUID()
+  const { data, error } = await supabase.rpc('recruitos_ai_credit_adjust', {
+    p_tenant_id: targetTenantId,
+    p_credits_delta: delta,
+    p_reason: cleanReason,
+    p_actor_id: String(actorEmail || '').trim().toLowerCase(),
+    p_idempotency_key: idempotencyKey,
+  })
+  if (error) throw new Error('Could not adjust workspace AI credits: ' + error.message)
+  return data
+}
+
+export async function listPlatformWorkspaceAudit(targetTenantId, limit = 100) {
+  if (!validTenantId(targetTenantId)) throw new Error('Invalid workspace ID.')
+  const boundedLimit = Math.min(500, Math.max(1, Number(limit) || 100))
+  const { data, error } = await supabase.from('platform_admin_audit_events').select('*')
+    .eq('target_tenant_id', targetTenantId).order('created_at', { ascending: false }).limit(boundedLimit)
+  if (error) throw new Error('Could not read workspace audit history: ' + error.message)
+  return data || []
+}
