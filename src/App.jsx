@@ -96,6 +96,8 @@ function WorkspaceApp({ user, onLogout }) {
   const canAccessPage = (page) => page === 'Platform Admin' ? isPlatformAdmin : page === 'Billing' ? Boolean(user.isOwner) : accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))
   const [activePage, setActivePage] = useState(() => {
     try {
+      const orderId = new URLSearchParams(window.location.search).get('order_id')
+      if (orderId && user.isOwner) return 'Billing'
       const savedPage = localStorage.getItem('recruitos-active-page')
       const availablePages = menuGroups.flatMap((group) => group.items.map(([label]) => label))
       return availablePages.includes(savedPage) && canAccessPage(savedPage) ? savedPage : 'Dashboard'
