@@ -316,3 +316,23 @@ td small { display: block; color: #a0a9b7; font-size: 8px; margin-top: 3px; }
 .platform-admin-details-grid > div > strong { font-size:12px; }
 .platform-admin-details-grid p { margin:7px 0 0; color:var(--muted, #718096); font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
 @media(max-width:720px){.platform-admin-details .platform-admin-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.platform-admin-details-grid{grid-template-columns:1fr}}
+
+.platform-admin-success{border:1px solid #b9e5cd;background:#f2fbf6;color:#236c48;padding:10px 12px;border-radius:9px;font-size:13px}
+.platform-admin-reason{display:grid;gap:6px;font-size:12px;font-weight:600}
+.platform-admin-reason input,.platform-admin-control input,.platform-admin-control select,.platform-admin-feature-grid select{min-width:0;padding:9px 10px;border:1px solid var(--border,#d9e1eb);border-radius:8px;background:var(--surface,#fff);color:inherit;font:inherit}
+.platform-admin-control-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.platform-admin-control{display:grid;align-content:start;gap:10px;padding:14px;border:1px solid var(--border,#e5eaf0);border-radius:12px;background:var(--surface,#fff)}
+.platform-admin-control h4{margin:0;font-size:14px}
+.platform-admin-control p{margin:0;color:var(--muted,#718096);font-size:12px;line-height:1.45}
+.platform-admin-control label{display:grid;gap:5px;font-size:12px;font-weight:600}
+.platform-admin-control-actions{display:flex;flex-wrap:wrap;gap:8px}
+.platform-admin-features{grid-column:1/-1}
+.platform-admin-feature-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.platform-admin-feature-grid label{display:grid;gap:5px;padding:9px;border:1px solid var(--border,#e5eaf0);border-radius:9px;font-size:11px}
+.platform-admin-audit{grid-column:1/-1}
+.platform-admin-audit-row{display:grid;grid-template-columns:minmax(150px,1fr) minmax(180px,1fr);gap:4px;padding:10px 0;border-bottom:1px solid var(--border,#e5eaf0)}
+.platform-admin-audit-row strong{font-size:12px}
+.platform-admin-audit-row span,.platform-admin-audit-row small{color:var(--muted,#718096);font-size:11px}
+.platform-admin-audit-row small{grid-column:1/-1;overflow-wrap:anywhere}
+@media(max-width:900px){.platform-admin-control-grid{grid-template-columns:1fr}.platform-admin-feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.platform-admin-feature-grid{grid-template-columns:1fr}.platform-admin-audit-row{grid-template-columns:1fr}}
