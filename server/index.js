@@ -762,12 +762,12 @@ const server = createServer(async (request, response) => {
       const { plan, entitlements, planCatalogueVersion, isDraftCatalogue } = resolveWorkspaceEntitlements(savedSettings)
       const activeJobs = countActiveJobs(savedWorkspace.requirements || [])
       const aiUsageMonth = getAiUsageMonth()
-      const aiUsage = normalizeAiMonthlyUsage(savedSettings.billing || {}, aiUsageMonth)
+      const ledger = cloudPersistenceEnabled ? await readCloudAiCreditLedger() : normalizeAiCreditLedger(savedSettings.billing?.aiCreditLedger || [])
+      const aiUsage = cloudPersistenceEnabled ? monthlyAiUsageFromLedger(ledger, aiUsageMonth) : normalizeAiMonthlyUsage(savedSettings.billing || {}, aiUsageMonth)
       const usage = { seats: users.filter((user) => user.active).length, activeJobs, storageBytes: null, aiCredits: aiUsage.creditsUsed }
       const enforcementEnabled = savedSettings.billing?.enforcementEnabled === true
       const aiCreditLimit = entitlements.includedAiCredits
       const aiCreditsRemaining = aiCreditLimit == null ? null : Math.max(0, Number(aiCreditLimit) - aiUsage.creditsUsed)
-      const ledger = normalizeAiCreditLedger(savedSettings.billing?.aiCreditLedger || [])
       const aiLedgerSummary = getAiCreditLedgerBalances(ledger, { month: aiUsageMonth })
       return send(response, 200, {
         plan: { id: plan.id, name: plan.name, status: plan.status },
