@@ -12,7 +12,13 @@ test('payment verification requires matching order, amount, currency, PAID statu
   const pendingPayment = { orderId: 'rc-order', totalInr: 1769 }
   const order = { order_id: 'rc-order', order_amount: 1769, order_currency: 'INR', order_status: 'PAID' }
   const payments = [{ order_id: 'rc-order', payment_status: 'SUCCESS', payment_amount: 1769, payment_currency: 'INR', cf_payment_id: 'cf-123' }]
-  assert.deepEqual(matchVerifiedCashfreePayment({ pendingPayment, order, payments }), { ok: true, paid: true, paymentReference: 'cf-123', paidAt: payments[0].payment_time || assert.anything, orderStatus: 'PAID', paymentStatus: 'SUCCESS' })
+  const verified = matchVerifiedCashfreePayment({ pendingPayment, order, payments })
+  assert.equal(verified.ok, true)
+  assert.equal(verified.paid, true)
+  assert.equal(verified.paymentReference, 'cf-123')
+  assert.equal(verified.orderStatus, 'PAID')
+  assert.equal(verified.paymentStatus, 'SUCCESS')
+  assert.equal(Number.isFinite(new Date(verified.paidAt).getTime()), true)
 })
 
 test('payment verification rejects amount, currency, and order tampering', () => {
