@@ -170,6 +170,7 @@ Implement **server-side identity/membership resolution and secure platform-admin
 - Platform admin authorization is server-side and based on the authenticated RecruitOS account email matching an active row in `platform_admins`; workspace roles and `isOwner` do not grant platform access.
 - Bootstrap allowlist environment variable: `RECRUITOS_PLATFORM_ADMIN_EMAILS` (comma-separated email addresses). Startup inserts only missing rows; it does not reactivate revoked rows.
 - Current workspace user records are synchronized to `workspace_memberships` at server startup and after user create/update/delete. Removed users are marked suspended.
-- API foundation: `GET /api/platform-admin/status` and owner-protected platform admin `GET /api/platform-admin/workspaces`. Workspace listing returns tenant metadata only and is audited.
+- API foundation: `GET /api/platform-admin/status` and platform-admin-protected `GET /api/platform-admin/workspaces`. Workspace listing returns tenant metadata only and is audited.
+- UI foundation: a Platform section appears only for active platform admins and contains a read-only workspace registry with tenant ID, member count, store count, created date, and last update.
 - Platform Admin currently requires Supabase cloud persistence. No cross-tenant data operations, billing changes, plan edits, or payment actions are enabled yet.
 - Before deploying, configure `RECRUITOS_PLATFORM_ADMIN_EMAILS` with the exact email of the intended platform admin account in the API hosting environment. Do not use workspace role labels as a substitute.
