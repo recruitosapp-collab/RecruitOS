@@ -151,7 +151,16 @@ function SettingsPanel({ settings, setSettings, user }) {
       setAiLedgerEntries(result.entries || []); setAiLedgerSummary(result.summary || null); setAiLedgerError('')
     } catch (error) { setAiLedgerError(error.message) }
   }, [user.isOwner])
-  useEffect(() => { loadAiLedger() }, [loadAiLedger])
+  useEffect(() => {
+    if (!user.isOwner) return
+    let active = true
+    fetch('/api/billing/ai-ledger?limit=50', { credentials: 'same-origin' }).then(async (response) => {
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Could not load AI credit ledger.')
+      if (active) { setAiLedgerEntries(result.entries || []); setAiLedgerSummary(result.summary || null); setAiLedgerError('') }
+    }).catch((error) => { if (active) setAiLedgerError(error.message) })
+    return () => { active = false }
+  }, [user.isOwner])
   const adjustAiCredits = async (event) => {
     event.preventDefault(); setAiLedgerBusy(true); setAiLedgerError('')
     try {
