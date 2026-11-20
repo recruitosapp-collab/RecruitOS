@@ -151,7 +151,18 @@ function workspaceVisibleTo(workspace, user, planEnforcement = null) {
 
 function mergeWorkspaceForRole(input, current, user, planEnforcement = null) {
   const planAllows = (module) => planEnforcement?.enabled !== true || isModuleEnabled(planEnforcement.entitlements, module)
-  if (!current) return user.isOwner ? { ...input, ...Object.fromEntries(Object.entries(workspaceModuleForField).filter(([key, module]) => !planAllows(module)).map(([key]) => [key, []])), workspaceData: { ...(input.workspaceData || {}), ...Object.fromEntries(Object.entries(workspaceModuleForRecord).filter(([key, module]) => !planAllows(module)).map(([key]) => [key, []])) } : null
+  if (!current) {
+    if (!user.isOwner) return null
+    const initial = { ...input }
+    for (const [key, module] of Object.entries(workspaceModuleForField)) {
+      if (!planAllows(module)) initial[key] = []
+    }
+    initial.workspaceData = { ...(input.workspaceData || {}) }
+    for (const [key, module] of Object.entries(workspaceModuleForRecord)) {
+      if (!planAllows(module)) initial.workspaceData[key] = []
+    }
+    return initial
+  }
   if (user.isOwner) {
     const merged = { ...current }
     for (const [key, module] of Object.entries(workspaceModuleForField)) if (planAllows(module) && Array.isArray(input[key])) merged[key] = input[key]
