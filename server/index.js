@@ -5,7 +5,7 @@ import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
-import { cloudPersistenceEnabled, readCloudStore, writeCloudStore } from './cloudStore.js'
+import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
@@ -313,12 +313,19 @@ async function persistUsers() {
   await rename(temp, dataFile)
 }
 
+function monthlyAiUsageFromLedger(ledger, month) {
+  const entries = ledger.filter((entry) => entry.month === month && entry.type === 'usage')
+  const creditsUsed = entries.reduce((sum, entry) => sum + Math.abs(entry.creditsDelta), 0)
+  const byTask = entries.reduce((result, entry) => { const task = entry.task || 'other'; result[task] = (result[task] || 0) + Math.abs(entry.creditsDelta); return result }, {})
+  return { month, creditsUsed, byTask, updatedAt: entries.at(-1)?.createdAt || null }
+}
+
 async function reserveAiCredit(month) {
   const next = aiUsageQueue.then(async () => {
     const settings = await readStore(settingsFile) || {}
     const billing = settings.billing || {}
     const { entitlements } = resolveWorkspaceEntitlements(settings)
-    const usage = normalizeAiMonthlyUsage(billing, month)
+    const usage = cloudPersistenceEnabled ? monthlyAiUsageFromLedger(await readCloudAiCreditLedger(), month) : normalizeAiMonthlyUsage(billing, month)
     const reserved = aiCreditReservations.get(month) || 0
     const check = evaluateAiCreditLimit(entitlements.includedAiCredits, usage.creditsUsed, reserved)
     if (billing.enforcementEnabled === true && !check.allowed) return { allowed: false, usage, check, enforced: true }
@@ -341,6 +348,23 @@ async function releaseAiCreditReservation(month) {
 
 async function commitAiCreditUsage(month, task, generationId) {
   const next = aiUsageQueue.then(async () => {
+    if (cloudPersistenceEnabled) {
+      const settings = await readStore(settingsFile) || {}
+      const billing = settings.billing || {}
+      const { entitlements } = resolveWorkspaceEntitlements(settings)
+      const priorUsage = monthlyAiUsageFromLedger(await readCloudAiCreditLedger(), month).creditsUsed
+      const cloudResult = await recordCloudAiCreditUsage({ month, task, generationId, includedCredits: entitlements.includedAiCredits ?? 0, priorUsageCredits: priorUsage, enforcementEnabled: billing.enforcementEnabled === true })
+      if (cloudResult.blocked) return cloudResult
+      const cloudLedger = await readCloudAiCreditLedger()
+      const monthlyUsage = monthlyAiUsageFromLedger(cloudLedger, month)
+      const aiUsageMonthly = { ...(billing.aiUsageMonthly || {}), [month]: monthlyUsage }
+      const oldMonths = Object.keys(aiUsageMonthly).sort()
+      for (const oldMonth of oldMonths.slice(0, Math.max(0, oldMonths.length - 12))) delete aiUsageMonthly[oldMonth]
+      settings.billing = { ...billing, aiUsageMonthly }
+      delete settings.billing.aiCreditLedger
+      await writeStore(settingsFile, settings)
+      return { duplicate: cloudResult.duplicate, entry: cloudResult.entry }
+    }
     const settings = await readStore(settingsFile) || {}
     const billing = settings.billing || {}
     const ledger = normalizeAiCreditLedger(billing.aiCreditLedger || [])
