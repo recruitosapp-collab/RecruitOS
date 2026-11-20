@@ -1,0 +1,39 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
+
+test('workspace defaults to Free entitlements without changing existing settings', () => {
+  const settings = { workspace: 'Example' }
+  const resolved = resolveWorkspaceEntitlements(settings)
+  assert.equal(resolved.plan.id, 'free')
+  assert.equal(resolved.entitlements.limits.seats, 1)
+  assert.equal(resolved.entitlements.includedAiCredits, 50)
+  assert.deepEqual(settings, { workspace: 'Example' })
+})
+
+test('workspace plan selection resolves known draft plan', () => {
+  const resolved = resolveWorkspaceEntitlements({ billing: { planId: 'growth' } })
+  assert.equal(resolved.plan.id, 'growth')
+  assert.equal(resolved.entitlements.limits.activeJobs, 30)
+  assert.equal(resolved.entitlements.features.vendorManagement, 'full')
+})
+
+test('unknown plan falls back safely to Free', () => {
+  const resolved = resolveWorkspaceEntitlements({ billingPlanId: 'invalid-plan' })
+  assert.equal(resolved.plan.id, 'free')
+})
+
+test('workspace overrides merge without mutating draft catalogue', () => {
+  const resolved = resolveWorkspaceEntitlements({
+    billing: { planId: 'starter', entitlementOverrides: { limits: { seats: 4 }, features: { automation: true }, includedAiCredits: 25 } },
+  })
+  assert.equal(resolved.entitlements.limits.seats, 4)
+  assert.equal(resolved.entitlements.features.automation, true)
+  assert.equal(resolved.entitlements.includedAiCredits, 25)
+  assert.equal(resolved.plan.limits.seats, 2)
+})
+
+test('public catalogue excludes Enterprise custom plan', () => {
+  const plans = getPublicDraftPlans()
+  assert.deepEqual(plans.map((plan) => plan.id), ['free', 'starter', 'growth', 'professional'])
+})
