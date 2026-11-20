@@ -175,6 +175,7 @@ async function saveTargetWorkspaceStore(targetTenantId, storeKey, payload) {
 export async function getPlatformWorkspaceControls(targetTenantId) {
   if (!cloudPersistenceEnabled) throw new Error('Platform admin requires cloud persistence.')
   if (!validTenantId(targetTenantId)) throw new Error('Invalid workspace ID.')
+  await ensureTargetWorkspaceExists(targetTenantId)
   const { data, error } = await supabase.from('platform_workspace_controls').select('*').eq('tenant_id', targetTenantId).maybeSingle()
   if (error) throw new Error('Could not read workspace controls: ' + error.message)
   return data || { tenant_id: targetTenantId, status: 'active', feature_overrides: {}, reason: null, suspended_at: null, suspended_by_email: null }
@@ -191,7 +192,7 @@ export async function updatePlatformWorkspaceControls({ targetTenantId, actorEma
     }
   }
   const cleanReason = reason == null ? null : String(reason).trim().slice(0, 300)
-  if ((status === 'suspended' || (featureOverrides && Object.keys(featureOverrides).length)) && (!cleanReason || cleanReason.length < 3)) {
+  if ((status !== undefined || (featureOverrides && Object.keys(featureOverrides).length)) && (!cleanReason || cleanReason.length < 3)) {
     throw new TypeError('A reason of at least 3 characters is required for this control change.')
   }
   const prior = await getPlatformWorkspaceControls(targetTenantId)
@@ -298,6 +299,7 @@ export async function adjustPlatformWorkspaceCredits({ targetTenantId, creditsDe
 
 export async function listPlatformWorkspaceAudit(targetTenantId, limit = 100) {
   if (!validTenantId(targetTenantId)) throw new Error('Invalid workspace ID.')
+  await ensureTargetWorkspaceExists(targetTenantId)
   const boundedLimit = Math.min(500, Math.max(1, Number(limit) || 100))
   const { data, error } = await supabase.from('platform_admin_audit_events').select('*')
     .eq('target_tenant_id', targetTenantId).order('created_at', { ascending: false }).limit(boundedLimit)
