@@ -58,6 +58,16 @@ export function countActiveJobs(requirements = []) {
   return (Array.isArray(requirements) ? requirements : []).filter((item) => !activeJobStatuses.has(item?.status)).length
 }
 
+
+export function evaluateSeatLimit(entitlements, currentActiveSeats, nextActiveSeats) {
+  const limit = entitlements?.limits?.seats ?? null
+  const current = Number(currentActiveSeats)
+  const next = Number(nextActiveSeats)
+  const valid = Number.isFinite(current) && current >= 0 && Number.isFinite(next) && next >= 0
+  const exceeded = valid && limit !== null && Number.isFinite(Number(limit)) && next > Number(limit) && next > current
+  return { allowed: valid && !exceeded, limit, current: valid ? current : null, next: valid ? next : null, added: valid ? Math.max(0, next - current) : null, exceeded }
+}
+
 export function evaluateActiveJobLimit(entitlements, currentRequirements = [], nextRequirements = []) {
   const limit = entitlements?.limits?.activeJobs ?? null
   const current = countActiveJobs(currentRequirements)
