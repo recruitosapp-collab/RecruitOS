@@ -116,11 +116,15 @@ function roleFor(user) {
   return roles.find((role) => role.id === user.roleId) || roles.find((role) => role.name === user.role) || roles.find((role) => role.id === 'viewer')
 }
 
+const platformAdminEmails = new Set((process.env.RECRUITOS_PLATFORM_ADMIN_EMAILS || '').split(',').map((email) => email.trim().toLowerCase()).filter(Boolean))
+function isPlatformAdminEmail(email) { return platformAdminEmails.has(String(email || '').trim().toLowerCase()) }
+
 function publicUser(user) {
   const role = roleFor(user)
+  const isPlatformAdmin = Boolean(user.isPlatformAdmin) || isPlatformAdminEmail(user.email)
   return {
-    id: user.id, name: user.name, email: user.email, role: role?.name || 'Viewer', roleId: role?.id || 'viewer',
-    isOwner: Boolean(user.isOwner), reportsToId: user.reportsToId || null,
+    id: user.id, name: user.name, email: user.email, role: isPlatformAdmin ? 'Platform Admin' : role?.name || 'Viewer', roleId: role?.id || 'viewer',
+    isOwner: Boolean(user.isOwner), isPlatformAdmin, reportsToId: user.reportsToId || null,
     permissions: { modules: role?.modules || [], canEdit: Boolean(role?.canEdit), canManageTeam: Boolean(role?.canManageTeam) || Boolean(user.isOwner) },
   }
 }
@@ -404,12 +408,15 @@ const server = createServer(async (request, response) => {
       const name = String(input.name || '').trim().slice(0, 100)
       const email = String(input.email || '').trim().toLowerCase().slice(0, 254)
       const password = String(input.password || '')
+      if (process.env.NODE_ENV === 'production' && !isPlatformAdminEmail(email)) {
+        return send(response, 403, { error: 'Initial hosted setup is restricted to the configured RecruitOS platform administrator email.' })
+      }
       if (!name || !/^\S+@\S+\.\S+$/.test(email) || password.length < 12 || password.length > 256) {
         return send(response, 400, { error: 'Enter a name, valid email, and password of at least 12 characters.' })
       }
       const salt = randomBytes(16).toString('hex')
       const passwordHash = (await scrypt(password, salt, 64)).toString('hex')
-      const user = { id: randomUUID(), name, email, roleId: 'owner', isOwner: true, reportsToId: null, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
+      const user = { id: randomUUID(), name, email, roleId: 'owner', isOwner: true, isPlatformAdmin: isPlatformAdminEmail(email), reportsToId: null, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
       users.push(user)
       await persistUsers()
       await persistAuditEvents([auditEvent(user, 'initialized', 'WorkspaceOwner', user.id, ['account', 'owner_role'])])
