@@ -34,7 +34,15 @@ export async function syncCurrentTenantMemberships(users) {
   if (!rows.length) return { enabled: true, synced: 0 }
   const { error } = await supabase.from('workspace_memberships').upsert(rows, { onConflict: 'tenant_id,user_id' })
   if (error) throw new Error('Workspace membership sync failed: ' + error.message)
-  return { enabled: true, synced: rows.length }
+  const currentIds = new Set(rows.map((row) => row.user_id))
+  const { data: existing, error: lookupError } = await supabase.from('workspace_memberships').select('user_id').eq('tenant_id', tenantId)
+  if (lookupError) throw new Error('Workspace membership reconciliation failed: ' + lookupError.message)
+  const removedIds = (existing || []).map((row) => row.user_id).filter((id) => !currentIds.has(id))
+  if (removedIds.length) {
+    const { error: suspendError } = await supabase.from('workspace_memberships').update({ status: 'suspended', updated_at: new Date().toISOString() }).eq('tenant_id', tenantId).in('user_id', removedIds)
+    if (suspendError) throw new Error('Could not suspend removed workspace memberships: ' + suspendError.message)
+  }
+  return { enabled: true, synced: rows.length, suspended: removedIds.length }
 }
 
 export async function platformAdminForEmail(email) {
