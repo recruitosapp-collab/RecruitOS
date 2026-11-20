@@ -60,6 +60,8 @@ Feature definitions and enforcement must be made explicit before implementation.
 - No automatic AI top-up purchases. Require explicit workspace owner purchase and clear confirmation.
 
 ## AI credit ledger and provisional consumption
+
+**Initial implementation note (draft):** RecruitOS now records one usage credit for each successful local Ollama generation (`match`, `jd`, `cv`, or `email`) in a UTC calendar-month bucket, with a task breakdown. Failed or timed-out generations are not charged. The Plan & usage screen shows used and remaining included credits. This is an initial meter only—not the final append-only ledger, provider-cost meter, top-up balance, or paid billing cycle. Credit-limit enforcement remains opt-in with the existing workspace billing enforcement switch.
 | AI action | Credits |
 |---|---:|
 | CV parsing | 1 |
