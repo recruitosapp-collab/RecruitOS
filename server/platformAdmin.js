@@ -240,7 +240,7 @@ export async function setPlatformWorkspacePlan({ targetTenantId, planId, actorEm
       cancelledAt: null,
       updatedAt: now,
     }
-  const nextSettings = { ...settings, billing: { ...billing, planId, subscription, platformPlanOverrideReason: cleanReason } }
+  const nextSettings = { ...settings, billing: { ...billing, planId, subscription, platformPlanOverrideReason: cleanReason, platformPlanOverrideByEmail: String(actorEmail || '').trim().toLowerCase() } }
   await saveTargetWorkspaceStore(targetTenantId, 'settings', nextSettings)
   return { planId, subscriptionStatus: subscription.status, updatedAt: now }
 }
@@ -266,7 +266,7 @@ export async function managePlatformWorkspaceTrial({ targetTenantId, action, day
     const end = new Date(new Date(current.trialEndsAt).getTime() + extensionDays * 86400000).toISOString()
     subscription = { ...current, trialEndsAt: end, currentPeriodEnd: end, updatedAt: now.toISOString() }
   } else throw new TypeError('Choose extend or end.')
-  await saveTargetWorkspaceStore(targetTenantId, 'settings', { ...settings, billing: { ...billing, planId: subscription.planId, subscription, platformTrialOverrideReason: cleanReason } })
+  await saveTargetWorkspaceStore(targetTenantId, 'settings', { ...settings, billing: { ...billing, planId: subscription.planId, subscription, platformTrialOverrideReason: cleanReason, platformTrialOverrideByEmail: String(actorEmail || '').trim().toLowerCase() } })
   return { action, trialEndsAt: subscription.trialEndsAt, status: subscription.status, updatedAt: subscription.updatedAt }
 }
 
