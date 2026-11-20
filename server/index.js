@@ -486,7 +486,13 @@ const server = createServer(async (request, response) => {
         if (!bypass) return send(response, 423, { error: 'This workspace is suspended by platform administration. Contact support.' })
       }
     } catch (controlError) {
-      if (!String(controlError.message || '').includes('platform_workspace_controls')) console.error('Workspace control check failed:', controlError)
+      const message = String(controlError.message || '')
+      if (message.includes('platform_workspace_controls') && (message.includes('does not exist') || message.includes('schema cache') || message.includes('42P01'))) {
+        console.warn('Platform workspace controls migration is not installed; suspension enforcement is unavailable.')
+      } else {
+        console.error('Workspace control check failed:', controlError)
+        return send(response, 503, { error: 'Workspace control status could not be verified. Try again later.' })
+      }
     }
   }
 
@@ -1204,7 +1210,8 @@ const server = createServer(async (request, response) => {
     return send(response, 404, { error: 'Not found.' })
   } catch (error) {
     console.error('RecruitOS API request failed:', error)
-    return send(response, error.status || 500, { error: error.status ? error.message : 'Request could not be completed.' })
+    const status = error.status || (error instanceof TypeError ? 400 : 500)
+    return send(response, status, { error: status < 500 ? error.message : 'Request could not be completed.' })
   }
 })
 
