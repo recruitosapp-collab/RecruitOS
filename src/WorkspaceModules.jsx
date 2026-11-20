@@ -329,7 +329,7 @@ function SettingsPanel({ settings, setSettings, user }) {
         </>}
       </section>
       {user.isOwner && <section className="billing-ai-ledger">
-        <div className="workspace-module-heading"><div><h3>AI Credits Ledger</h3><p>Append-only credit history. Included monthly credits expire; no payment or top-up system is active.</p></div><button type="button" className="secondary-button" onClick={loadAiLedger}>Refresh ledger</button></div>
+        <div className="workspace-module-heading"><div><h3>AI Credits Ledger</h3><p>Append-only history. Monthly included credits expire; admin adjustments are tracked separately and do not change AI limits. No payment/top-up system is active.</p></div><button type="button" className="secondary-button" onClick={loadAiLedger}>Refresh ledger</button></div>
         {aiLedgerError && <div className="document-error" role="alert">{aiLedgerError}</div>}
         <div className="billing-ledger-balance-grid">
           <div><span>Included balance</span><strong>{aiLedgerSummary?.balanceByBucket?.included ?? 0}</strong></div>
