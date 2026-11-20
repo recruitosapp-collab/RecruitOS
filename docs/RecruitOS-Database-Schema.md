@@ -81,3 +81,31 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 ## Current implementation gap
 
 The current RecruitOS prototype stores records in local JSON files behind a local Node API. It is a development persistence layer, not a production relational database. This blueprint is the migration target; do not claim tenant isolation, encrypted-at-rest storage or automated backup until implemented and verified.
+
+
+## SaaS billing, entitlements and AI credits (proposed target)
+
+These structures are a design target only; the current local JSON prototype does not implement subscriptions or plan enforcement.
+
+| Table | Core fields and relationships |
+| --- | --- |
+| `plans` | plan code/name, description, public/active flags, monthly and annual price, currency, trial duration, seats, active-job limit, storage limit, included monthly AI credits, feature-entitlement JSON/version, created/updated timestamps |
+| `plan_versions` | plan, version, effective date, immutable snapshot of price/limits/features, grandfathering policy |
+| `subscriptions` | tenant, plan/version, status (trialing/active/past_due/grace_period/cancelled/expired/suspended), billing interval, start/end/renewal/paid-through dates, gateway/customer/subscription references, cancellation metadata |
+| `subscription_events` | subscription, event type, actor/source, timestamp, safe metadata, immutable lifecycle history |
+| `tenant_entitlement_overrides` | tenant, override key/value, reason, effective dates, actor, audit reference; supports seats/jobs/storage/credits/features/custom price/trial extension |
+| `usage_meters` | tenant, meter key, period start/end, used amount, limit snapshot, last updated; supports seats, active jobs, storage and AI usage |
+| `ai_credit_ledger` | tenant, user, job/idempotency key, event type (grant/purchase/deduction/refund/adjustment/expiry), credits (+/-), balance snapshot, source plan/top-up, reason, timestamp; append-only |
+| `ai_credit_purchases` | tenant, package, credits, amount, currency, gateway payment reference, status, purchased/remaining credits, expiry policy, invoice reference |
+| `billing_invoices` / `billing_payments` | subscription invoice/receipt, gateway refs, amount/tax/status/due/paid dates, payment attempts and refund linkage |
+| `plan_change_events` | tenant, from/to plan, requested/effective date, proration snapshot, confirmation, actor and audit trail |
+
+### Billing constraints
+- Entitlements are resolved from the active plan/version plus explicit tenant overrides; do not hard-code plan limits throughout modules.
+- Plan versions preserve the commercial terms applied to existing subscriptions.
+- Credit deductions and refunds are transactional and idempotent. A failed AI job refunds its charge; retries cannot double-charge.
+- Monthly included credits and purchased top-ups use separate balances/ledger sources. Top-up expiry policy must be displayed and implemented consistently.
+- Limit overages never delete data. Existing data remains viewable/exportable where authorized; only new restricted operations are blocked.
+- Subscription, invoice, payment, credit, override and plan-change events are auditable.
+- Gateway webhooks require signature verification, idempotency and safe retry handling.
+- Plan deletion should be soft/deactivation only when subscriptions or historical invoices reference it.
