@@ -12,7 +12,7 @@ import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAd
 import { startTrial, switchToFree, subscriptionSummary } from './subscriptionLifecycle.js'
 import { resolveRequestTenant } from './tenantIsolation.js'
 import { tenantId } from './cloudStore.js'
-import { bootstrapPlatformAdmins, syncCurrentTenantMemberships, platformAdminForEmail, listPlatformWorkspaces, writePlatformAdminAudit } from './platformAdmin.js'
+import { bootstrapPlatformAdmins, syncCurrentTenantMemberships, platformAdminForEmail, listPlatformWorkspaces, getPlatformWorkspaceDetails, writePlatformAdminAudit } from './platformAdmin.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -562,6 +562,13 @@ const server = createServer(async (request, response) => {
         const workspaces = await listPlatformWorkspaces()
         await writePlatformAdminAudit({ actorEmail: actor.email, action: 'list_workspaces', entityType: 'Workspace', details: { count: workspaces.length } })
         return send(response, 200, { workspaces })
+      }
+      const detailMatch = url.pathname.match(/^\/api\/platform-admin\/workspaces\/([0-9a-f-]+)\/details$/i)
+      if (request.method === 'GET' && detailMatch) {
+        const details = await getPlatformWorkspaceDetails(detailMatch[1])
+        if (!details) return send(response, 404, { error: 'Workspace not found.' })
+        await writePlatformAdminAudit({ actorEmail: actor.email, action: 'view_workspace_details', entityType: 'Workspace', entityId: detailMatch[1], targetTenantId: detailMatch[1] })
+        return send(response, 200, { details })
       }
       return send(response, 404, { error: 'Not found.' })
     }
