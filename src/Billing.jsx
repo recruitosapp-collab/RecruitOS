@@ -144,5 +144,14 @@ export default function Billing({ user }) {
       <p className="muted-text">Prices shown are draft plan prices. GST is calculated at 18%. Payment is verified server-side before the subscription activates.</p>
       {new URLSearchParams(window.location.search).get('order_id') && <button className="secondary-button" disabled={busy} onClick={verifyAgain}>Verify payment again</button>}
     </section>
+    {data?.billingInvoices?.length > 0 && <section className="panel">
+      <h2>Payment invoices</h2>
+      <div className="billing-invoice-list">
+        {[...data.billingInvoices].reverse().map((invoice) => <div className="billing-invoice-row" key={invoice.id}>
+          <div><strong>{invoice.invoiceNumber || `INV-${String(invoice.id).slice(0, 8)}`}</strong><small>{invoice.planName} · {invoice.billingInterval}</small><small>{invoice.paidAt ? new Date(invoice.paidAt).toLocaleDateString('en-IN') : invoice.issuedAt ? new Date(invoice.issuedAt).toLocaleDateString('en-IN') : ''}</small></div>
+          <div><strong>{money(invoice.totalInr)}</strong><small className="invoice-status">{invoice.status}</small></div>
+        </div>)}
+      </div>
+    </section>}
   </div>
 }
