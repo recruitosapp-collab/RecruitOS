@@ -96,9 +96,9 @@ export default function PlatformAdmin() {
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Platform admin action failed.')
-      setActionMessage(successText || 'Saved successfully.')
       const workspace = workspaces.find((item) => item.id === selectedDetails.workspace.id) || selectedDetails.workspace
       await loadDetails(workspace)
+      setActionMessage(successText || 'Saved successfully.')
       await load()
     } catch (err) { setDetailsError(err.message || 'Platform admin action failed.') }
     finally { setActionBusy(false) }
