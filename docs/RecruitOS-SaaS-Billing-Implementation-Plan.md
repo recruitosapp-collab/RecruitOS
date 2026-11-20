@@ -150,5 +150,16 @@ Repository review of `production-readiness` confirms the current application is 
 5. **Migration and tests:** backward-compatible migration, tenant isolation tests (cross-tenant read/write denial), backups/restore scoped by tenant, and audit actor/tenant attribution.
 6. **Only then implement Super Admin UI/API:** plan catalogue configuration/versioning, workspace list/search, subscription controls, trial extension, feature/limit overrides, AI credit allocation, module toggles and audit views.
 
+### Foundation slice delivered (2026-11-20)
+- [x] Additive Supabase schema: `workspace_memberships`, `platform_admins`, and `platform_admin_audit_events`.
+- [x] All three tables have RLS enabled and browser roles revoked; service_role grants are server-only.
+- [x] Migration applied to connected RecruitOS Supabase project and verified by table inspection.
+- [x] Migration recorded as `20261120095807_recruitos_tenant_admin_foundation`.
+- [ ] App-level membership lookup, tenant authorization and platform-admin bootstrap are not yet wired.
+- [ ] Existing JSON users/workspace records are not yet migrated into memberships; no existing records changed.
+- [ ] Cross-tenant isolation tests and application integration remain required.
+
+Supabase security advisor reports the expected informational `RLS Enabled No Policy` notices for private server-only tables. This is intentional at this stage: browser roles have no table grants and server access uses the service role. Do not add browser policies until an authenticated tenant-scoped authorization design is implemented.
+
 ### Next milestone (revised)
-Implement **tenant/workspace foundation and platform-admin authorization design** before the Super Admin console. Keep current trial and AI-ledger functionality operational during migration. Do not activate payments or enforcement for commercially unapproved draft plans.
+Implement **server-side identity/membership resolution and secure platform-admin bootstrap** before the Super Admin console. Keep current trial and AI-ledger functionality operational during migration. Do not activate payments or enforcement for commercially unapproved draft plans.
