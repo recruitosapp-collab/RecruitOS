@@ -1,0 +1,35 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
+
+test('AI monthly usage uses UTC month buckets and defaults to zero', () => {
+  assert.equal(getAiUsageMonth(new Date('2026-11-30T23:59:59.000Z')), '2026-11')
+  assert.deepEqual(normalizeAiMonthlyUsage({}, '2026-11'), { month: '2026-11', creditsUsed: 0, byTask: {}, updatedAt: null })
+})
+
+test('successful AI usage increments credits and task counters immutably', () => {
+  const billing = { planId: 'free', aiUsageMonthly: { '2026-10': { creditsUsed: 5, byTask: { cv: 4, email: 1 } } } }
+  const next = recordAiCreditUsage(billing, 'cv', '2026-11', new Date('2026-11-20T10:00:00.000Z'))
+  assert.equal(normalizeAiMonthlyUsage(next, '2026-11').creditsUsed, 1)
+  assert.equal(normalizeAiMonthlyUsage(next, '2026-11').byTask.cv, 1)
+  assert.equal(normalizeAiMonthlyUsage(next, '2026-10').creditsUsed, 5)
+  assert.equal(billing.aiUsageMonthly['2026-11'], undefined)
+})
+
+test('AI usage is bounded to twelve monthly buckets', () => {
+  const months = Object.fromEntries(Array.from({ length: 13 }, (_, i) => {
+    const month = `2026-${String(i + 1).padStart(2, '0')}`
+    return [month, { creditsUsed: 1, byTask: {} }]
+  }))
+  const result = recordAiCreditUsage({ aiUsageMonthly: months }, 'jd', '2026-13', new Date('2026-11-20T00:00:00.000Z'))
+  assert.equal(Object.keys(result.aiUsageMonthly).length, 12)
+  assert.equal(result.aiUsageMonthly['2026-01'], undefined)
+})
+
+test('AI credit limit accounts for concurrent reservations and supports unlimited', () => {
+  assert.equal(evaluateAiCreditLimit(50, 49, 0).allowed, true)
+  assert.equal(evaluateAiCreditLimit(50, 49, 1).allowed, false)
+  assert.equal(evaluateAiCreditLimit(50, 50, 0).allowed, false)
+  assert.equal(evaluateAiCreditLimit(null, 500, 2).allowed, true)
+  assert.equal(evaluateAiCreditLimit(50, -1, 0).allowed, false)
+})
