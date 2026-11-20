@@ -33,7 +33,8 @@ create or replace function public.recruitos_ai_credit_record_usage(
   p_task text,
   p_generation_id text,
   p_included_credits integer,
-  p_prior_usage_credits integer default 0
+  p_prior_usage_credits integer default 0,
+  p_enforcement_enabled boolean default false
 )
 returns jsonb
 language plpgsql
@@ -66,7 +67,7 @@ begin
     return jsonb_build_object('duplicate', true, 'entry', to_jsonb(v_entry));
   end if;
 
-  v_grant_expires := (to_date(p_month || '-01', 'YYYY-MM-DD') + interval '1 month')::timestamptz;
+  v_grant_expires := ((to_date(p_month || '-01', 'YYYY-MM-DD') + interval '1 month')::timestamp at time zone 'UTC');
 
   if p_included_credits > 0 then
     insert into public.ai_credit_ledger (tenant_id, entry_type, bucket, credits_delta, month, idempotency_key, reason, expires_at)
@@ -95,6 +96,10 @@ begin
   where tenant_id = p_tenant_id
     and bucket = 'included'
     and (expires_at is null or expires_at > now());
+
+  if p_enforcement_enabled and v_included_balance < 1 then
+    return jsonb_build_object('blocked', true, 'reason', 'AI credits exhausted');
+  end if;
 
   v_bucket := case when v_included_balance >= 1 then 'included' else 'unmetered' end;
 
@@ -147,7 +152,7 @@ begin
 end;
 $$;
 
-revoke execute on function public.recruitos_ai_credit_record_usage(uuid, text, text, text, integer, integer) from public, anon, authenticated;
+revoke execute on function public.recruitos_ai_credit_record_usage(uuid, text, text, text, integer, integer, boolean) from public, anon, authenticated;
 revoke execute on function public.recruitos_ai_credit_adjust(uuid, integer, text, text, text) from public, anon, authenticated;
 grant execute on function public.recruitos_ai_credit_record_usage(uuid, text, text, text, integer, integer) to service_role;
 grant execute on function public.recruitos_ai_credit_adjust(uuid, integer, text, text, text) to service_role;
