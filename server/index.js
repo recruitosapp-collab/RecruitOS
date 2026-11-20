@@ -10,6 +10,7 @@ import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureA
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
 import { startTrial, switchToFree, subscriptionSummary } from './subscriptionLifecycle.js'
+import { bootstrapPlatformAdmins, syncCurrentTenantMemberships, platformAdminForEmail, listPlatformWorkspaces, writePlatformAdminAudit } from './platformAdmin.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -52,6 +53,11 @@ if (process.env.NODE_ENV === 'production' && !process.env.RECRUITOS_DOCUMENT_ENC
 }
 let users = await readStore(dataFile) ?? []
 if (!Array.isArray(users)) throw new Error('RecruitOS user store is invalid.')
+
+const platformBootstrap = await bootstrapPlatformAdmins()
+const membershipSync = await syncCurrentTenantMemberships(users)
+if (platformBootstrap.seeded) console.log(`RecruitOS platform admins bootstrapped: ${platformBootstrap.seeded}`)
+if (membershipSync.synced) console.log(`RecruitOS tenant memberships synchronized: ${membershipSync.synced}`)
 
 const persistedSessions = await readStore(sessionsFile)
 if (Array.isArray(persistedSessions)) {
@@ -536,6 +542,23 @@ const server = createServer(async (request, response) => {
       const user = userForRequest(request)
       if (!user) return send(response, 401, { error: 'Sign in required.' })
       return send(response, 200, { user: publicUser(user) })
+    }
+
+    if (url.pathname.startsWith('/api/platform-admin')) {
+      const actor = userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!cloudPersistenceEnabled) return send(response, 503, { error: 'Platform admin is available only with cloud persistence configured.' })
+      if (request.method === 'GET' && url.pathname === '/api/platform-admin/status') {
+        const isPlatformAdmin = await platformAdminForEmail(actor.email)
+        return send(response, 200, { enabled: true, isPlatformAdmin, email: actor.email })
+      }
+      if (!await platformAdminForEmail(actor.email)) return send(response, 403, { error: 'Platform administrator access is required.' })
+      if (request.method === 'GET' && url.pathname === '/api/platform-admin/workspaces') {
+        const workspaces = await listPlatformWorkspaces()
+        await writePlatformAdminAudit({ actorEmail: actor.email, action: 'list_workspaces', entityType: 'Workspace', details: { count: workspaces.length } })
+        return send(response, 200, { workspaces })
+      }
+      return send(response, 404, { error: 'Not found.' })
     }
 
     if (url.pathname.startsWith('/api/roles')) {
