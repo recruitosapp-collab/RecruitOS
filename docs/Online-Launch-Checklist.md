@@ -55,3 +55,17 @@ External email/WhatsApp/calendar/e-sign/payment integrations and payroll are sep
 5. Continue full-PRD work after the core workflow is stable online.
 
 Never put credentials, service keys, database passwords, candidate CVs, or workspace exports in GitHub or chat. Configure provider secrets in the provider dashboards.
+
+
+## SaaS commercial and billing readiness (not implemented)
+
+- [ ] Validate public pricing and packaging with target agencies; current proposal is Free / Starter / Growth / Professional / Enterprise.
+- [ ] Model real AI-provider costs, storage, hosting, support, gateway fees and gross margin before approving included credits or top-up rates.
+- [ ] Finalize seat, active-job, storage, candidate fair-use and AI-credit definitions; ensure plan limits do not delete data.
+- [ ] Approve 14-day trial policy, downgrade behaviour, renewal/cancellation, grace period, proration, refunds and price-change/grandfathering policy.
+- [ ] Select payment gateway and verify recurring subscription support, webhook signatures/idempotency, GST invoices and refund handling.
+- [ ] Implement Super Admin plan catalogue, plan versions, tenant overrides, subscriptions, entitlement metering and append-only AI credit ledger.
+- [ ] Test trial expiry, payment failure, renewal, upgrade/downgrade, over-limit states, credit refund/replay, and data preservation.
+- [ ] Complete legal/privacy/billing disclosure and DPDP/GST review before public self-service launch.
+
+Reference: `docs/RecruitOS-SaaS-Pricing-and-Billing-Specification.md`. Commercial figures remain proposals pending validation.
