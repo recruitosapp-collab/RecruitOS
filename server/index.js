@@ -6,7 +6,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSa
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
 import { cloudPersistenceEnabled, readCloudStore, writeCloudStore } from './cloudStore.js'
-import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
+import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -137,27 +137,35 @@ function roleCan(user, module, action = 'read') {
   return Boolean(user.isOwner || role.canEdit)
 }
 
-function workspaceVisibleTo(workspace, user) {
+function workspaceVisibleTo(workspace, user, planEnforcement = null) {
   if (!workspace) return null
+  const planAllows = (module) => planEnforcement?.enabled !== true || isModuleEnabled(planEnforcement.entitlements, module)
   return {
-    clients: roleCan(user, workspaceModuleForField.clients) ? workspace.clients || [] : [],
-    requirements: roleCan(user, workspaceModuleForField.requirements) ? workspace.requirements || [] : [],
-    candidates: roleCan(user, workspaceModuleForField.candidates) ? workspace.candidates || [] : [],
-    interviews: roleCan(user, workspaceModuleForField.interviews) ? workspace.interviews || [] : [],
-    workspaceData: Object.fromEntries(workspaceDataFields.map((key) => [key, roleCan(user, workspaceModuleForRecord[key]) ? workspace.workspaceData?.[key] || [] : []])),
+    clients: roleCan(user, workspaceModuleForField.clients) && planAllows(workspaceModuleForField.clients) ? workspace.clients || [] : [],
+    requirements: roleCan(user, workspaceModuleForField.requirements) && planAllows(workspaceModuleForField.requirements) ? workspace.requirements || [] : [],
+    candidates: roleCan(user, workspaceModuleForField.candidates) && planAllows(workspaceModuleForField.candidates) ? workspace.candidates || [] : [],
+    interviews: roleCan(user, workspaceModuleForField.interviews) && planAllows(workspaceModuleForField.interviews) ? workspace.interviews || [] : [],
+    workspaceData: Object.fromEntries(workspaceDataFields.map((key) => [key, roleCan(user, workspaceModuleForRecord[key]) && planAllows(workspaceModuleForRecord[key]) ? workspace.workspaceData?.[key] || [] : []])),
   }
 }
 
-function mergeWorkspaceForRole(input, current, user) {
-  if (!current) return user.isOwner ? input : null
-  if (user.isOwner) return input
+function mergeWorkspaceForRole(input, current, user, planEnforcement = null) {
+  const planAllows = (module) => planEnforcement?.enabled !== true || isModuleEnabled(planEnforcement.entitlements, module)
+  if (!current) return user.isOwner ? { ...input, ...Object.fromEntries(Object.entries(workspaceModuleForField).filter(([key, module]) => !planAllows(module)).map(([key]) => [key, []])), workspaceData: { ...(input.workspaceData || {}), ...Object.fromEntries(Object.entries(workspaceModuleForRecord).filter(([key, module]) => !planAllows(module)).map(([key]) => [key, []])) } : null
+  if (user.isOwner) {
+    const merged = { ...current }
+    for (const [key, module] of Object.entries(workspaceModuleForField)) if (planAllows(module) && Array.isArray(input[key])) merged[key] = input[key]
+    merged.workspaceData = { ...(current.workspaceData || {}) }
+    for (const [key, module] of Object.entries(workspaceModuleForRecord)) if (planAllows(module) && Array.isArray(input.workspaceData?.[key])) merged.workspaceData[key] = input.workspaceData[key]
+    return merged
+  }
   const merged = { ...current }
   for (const [key, module] of Object.entries(workspaceModuleForField)) {
-    if (roleCan(user, module, 'write') && Array.isArray(input[key])) merged[key] = input[key]
+    if (roleCan(user, module, 'write') && planAllows(module) && Array.isArray(input[key])) merged[key] = input[key]
   }
   merged.workspaceData = { ...(current.workspaceData || {}) }
   for (const [key, module] of Object.entries(workspaceModuleForRecord)) {
-    if (roleCan(user, module, 'write') && Array.isArray(input.workspaceData?.[key])) merged.workspaceData[key] = input.workspaceData[key]
+    if (roleCan(user, module, 'write') && planAllows(module) && Array.isArray(input.workspaceData?.[key])) merged.workspaceData[key] = input.workspaceData[key]
   }
   return merged
 }
@@ -708,7 +716,10 @@ const server = createServer(async (request, response) => {
       const actor = userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (url.pathname === '/api/workspace' && request.method === 'GET') {
-        return send(response, 200, { workspace: workspaceVisibleTo(await readStore(workspaceFile), actor) })
+        const billingSettings = await readStore(settingsFile) || {}
+        const { entitlements } = resolveWorkspaceEntitlements(billingSettings)
+        const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements }
+        return send(response, 200, { workspace: workspaceVisibleTo(await readStore(workspaceFile), actor, planEnforcement) })
       }
       if (url.pathname === '/api/workspace' && request.method === 'PUT') {
         const input = await bodyOf(request, 10_000_000)
@@ -719,9 +730,11 @@ const server = createServer(async (request, response) => {
         let auditEvents = []
         await queueWrite('workspace', async () => {
           const current = await readStore(workspaceFile)
-          const merged = mergeWorkspaceForRole(input.workspace, current, actor)
-          if (!merged) { denied = true; return }
           const billingSettings = await readStore(settingsFile) || {}
+          const { entitlements } = resolveWorkspaceEntitlements(billingSettings)
+          const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements }
+          const merged = mergeWorkspaceForRole(input.workspace, current, actor, planEnforcement)
+          if (!merged) { denied = true; return }
           if (billingSettings.billing?.enforcementEnabled === true) {
             const { entitlements } = resolveWorkspaceEntitlements(billingSettings)
             const check = evaluateActiveJobLimit(entitlements, current?.requirements || [], merged.requirements || [])
