@@ -56,7 +56,7 @@ test('platform admin endpoints require login and cloud persistence', async (t) =
 
   const status = await fetch(baseUrl + '/api/platform-admin/status', { headers: { Cookie: cookie } })
   assert.equal(status.status, 503)
-  assert.equal((await status.json()).enabled, undefined)
+  assert.equal((await status.json()).error.includes('cloud persistence'), true)
 
   const workspaceList = await fetch(baseUrl + '/api/platform-admin/workspaces', { headers: { Cookie: cookie } })
   assert.equal(workspaceList.status, 503)
