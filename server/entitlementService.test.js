@@ -64,3 +64,30 @@ test('unlimited limits remain unlimited and invalid usage fails closed', () => {
   assert.equal(status.storageBytes.withinLimit, null)
   assert.equal(status.storageBytes.canAdd, false)
 })
+
+
+test('active job limit blocks only increases beyond the cap', () => {
+  const { entitlements } = resolveWorkspaceEntitlements({ billing: { planId: 'free' } })
+  const current = [{ id: '1', status: 'Open' }, { id: '2', status: 'Open' }, { id: '3', status: 'Open' }]
+  const atLimit = evaluateActiveJobLimit(entitlements, current, current)
+  assert.equal(atLimit.allowed, true)
+  const next = [...current, { id: '4', status: 'Open' }]
+  const over = evaluateActiveJobLimit(entitlements, current, next)
+  assert.equal(over.allowed, false)
+  assert.equal(over.exceeded, true)
+  assert.equal(over.current, 3)
+  assert.equal(over.next, 4)
+})
+
+test('active job limit allows reductions and status changes that reduce active usage', () => {
+  const { entitlements } = resolveWorkspaceEntitlements({ billing: { planId: 'free' } })
+  const current = Array.from({ length: 4 }, (_, index) => ({ id: String(index), status: 'Open' }))
+  const next = current.map((item, index) => index === 0 ? { ...item, status: 'Filled' } : item)
+  assert.equal(evaluateActiveJobLimit(entitlements, current, next).allowed, true)
+})
+
+test('active job limit is unlimited for Enterprise', () => {
+  const { entitlements } = resolveWorkspaceEntitlements({ billing: { planId: 'enterprise' } })
+  const requirements = Array.from({ length: 150 }, (_, index) => ({ id: String(index), status: 'Open' }))
+  assert.equal(evaluateActiveJobLimit(entitlements, requirements, requirements).allowed, true)
+})
