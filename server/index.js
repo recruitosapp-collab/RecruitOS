@@ -6,7 +6,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSa
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
 import { cloudPersistenceEnabled, readCloudStore, writeCloudStore } from './cloudStore.js'
-import { getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
+import { getFeatureAccess, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -608,11 +608,15 @@ const server = createServer(async (request, response) => {
       const savedWorkspace = await readStore(workspaceFile) || {}
       const { plan, entitlements, planCatalogueVersion, isDraftCatalogue } = resolveWorkspaceEntitlements(savedSettings)
       const activeJobs = (savedWorkspace.requirements || []).filter((item) => !['Closed', 'Filled', 'Cancelled', 'On Hold'].includes(item.status)).length
+      const usage = { seats: users.filter((user) => user.active).length, activeJobs, storageBytes: 0 }
       return send(response, 200, {
         plan: { id: plan.id, name: plan.name, status: plan.status },
         entitlements,
-        usage: { seats: users.filter((user) => user.active).length, activeJobs },
+        access: getFeatureAccess(entitlements),
+        limitStatus: getLimitStatus(entitlements, usage),
+        usage,
         catalogue: { version: planCatalogueVersion, draft: isDraftCatalogue, publicPlans: getPublicDraftPlans() },
+        enforcement: { enabled: false, reason: 'Draft SaaS entitlements are informational; current workspace features are not blocked.' },
       })
     }
 
