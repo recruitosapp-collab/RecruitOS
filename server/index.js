@@ -595,15 +595,15 @@ const server = createServer(async (request, response) => {
       const planMatch = url.pathname.match(/^\/api\/platform-admin\/workspaces\/([0-9a-f-]+)\/plan$/i)
       if (request.method === 'PATCH' && planMatch) {
         const input = await bodyOf(request)
-        const result = await setPlatformWorkspacePlan({ targetTenantId: planMatch[1], planId: input.planId, actorEmail: actor.email })
-        await writePlatformAdminAudit({ actorEmail: actor.email, action: 'change_workspace_plan', entityType: 'WorkspacePlan', entityId: planMatch[1], targetTenantId: planMatch[1], details: result })
+        const result = await setPlatformWorkspacePlan({ targetTenantId: planMatch[1], planId: input.planId, actorEmail: actor.email, reason: input.reason })
+        await writePlatformAdminAudit({ actorEmail: actor.email, action: 'change_workspace_plan', entityType: 'WorkspacePlan', entityId: planMatch[1], targetTenantId: planMatch[1], details: { ...result, reason: input.reason } })
         return send(response, 200, { result })
       }
       const trialMatch = url.pathname.match(/^\/api\/platform-admin\/workspaces\/([0-9a-f-]+)\/trial$/i)
       if (request.method === 'PATCH' && trialMatch) {
         const input = await bodyOf(request)
-        const result = await managePlatformWorkspaceTrial({ targetTenantId: trialMatch[1], action: input.action, days: input.days, actorEmail: actor.email })
-        await writePlatformAdminAudit({ actorEmail: actor.email, action: input.action === 'extend' ? 'extend_workspace_trial' : 'end_workspace_trial', entityType: 'WorkspaceTrial', entityId: trialMatch[1], targetTenantId: trialMatch[1], details: result })
+        const result = await managePlatformWorkspaceTrial({ targetTenantId: trialMatch[1], action: input.action, days: input.days, actorEmail: actor.email, reason: input.reason })
+        await writePlatformAdminAudit({ actorEmail: actor.email, action: input.action === 'extend' ? 'extend_workspace_trial' : 'end_workspace_trial', entityType: 'WorkspaceTrial', entityId: trialMatch[1], targetTenantId: trialMatch[1], details: { ...result, reason: input.reason } })
         return send(response, 200, { result })
       }
       const creditsMatch = url.pathname.match(/^\/api\/platform-admin\/workspaces\/([0-9a-f-]+)\/credits$/i)
