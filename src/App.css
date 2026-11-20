@@ -276,3 +276,11 @@ td small { display: block; color: #a0a9b7; font-size: 8px; margin-top: 3px; }
 }
 
 .billing-ai-ledger{display:grid;gap:12px;padding-top:8px}.billing-ledger-balance-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.billing-ledger-balance-grid>div{display:grid;gap:4px;padding:10px;border:1px solid #e7ebf2;border-radius:8px}.billing-ledger-balance-grid span{font-size:10px;color:#7e8a9e}.billing-ledger-balance-grid strong{font-size:16px;color:#2d3b52}.billing-ledger-adjustment{display:grid;grid-template-columns:1fr 2fr auto;align-items:end;gap:10px}.billing-ledger-adjustment label{display:grid;gap:5px;font-size:11px;color:#65738a}.billing-ledger-adjustment input{min-width:0;padding:9px 10px;border:1px solid #dfe5ee;border-radius:7px;font:inherit}.billing-ledger-table-wrap{overflow:auto;border:1px solid #e7ebf2;border-radius:8px}.billing-ledger-table{width:100%;border-collapse:collapse;font-size:11px;min-width:650px}.billing-ledger-table th,.billing-ledger-table td{padding:9px 10px;text-align:left;border-bottom:1px solid #edf0f5}.billing-ledger-table th{background:#f8faff;color:#718098;font-weight:600}.billing-ledger-table td.negative{color:#b44d4d}.billing-ledger-table td.positive{color:#2d8b62}@media(max-width:700px){.billing-ledger-balance-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.billing-ledger-adjustment{grid-template-columns:1fr}.billing-ledger-adjustment button{width:100%}}
+
+.billing-subscription-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:14px 0;padding:14px;border:1px solid var(--border-color,#e5e7eb);border-radius:12px;background:var(--surface-soft,#f8fafc)}
+.billing-trial-notice{display:flex;flex-direction:column;gap:4px;flex:1;min-width:240px}
+.billing-trial-notice strong{font-size:14px}
+.billing-trial-notice span{font-size:12px;color:var(--text-muted,#64748b)}
+.billing-trial-controls{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.billing-trial-controls label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600}
+.billing-trial-controls select{min-width:140px;padding:8px;border:1px solid var(--border-color,#d1d5db);border-radius:8px;background:var(--surface,#fff);color:inherit}
