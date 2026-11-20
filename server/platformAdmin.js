@@ -90,7 +90,7 @@ export async function writePlatformAdminAudit({ actorEmail, action, entityType, 
     actor_email: String(actorEmail || '').trim().toLowerCase(),
     action,
     entity_type: entityType,
-    entity_id: entityId == null ? null : String(entityId),
+    entity_id: entityId == null ? 'platform' : String(entityId),
     target_tenant_id: targetTenantId,
     details,
   })
