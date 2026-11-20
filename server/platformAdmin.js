@@ -23,7 +23,7 @@ export async function bootstrapPlatformAdmins() {
   const emails = normalizeAdminEmails(process.env.RECRUITOS_PLATFORM_ADMIN_EMAILS)
   if (!emails.length) return { enabled: true, seeded: 0 }
   const rows = emails.map((email) => ({ email, status: 'active', created_by_email: 'environment-bootstrap' }))
-  const { error } = await supabase.from('platform_admins').upsert(rows, { onConflict: 'email' })
+  const { error } = await supabase.from('platform_admins').upsert(rows, { onConflict: 'email', ignoreDuplicates: true })
   if (error) throw new Error('Platform admin bootstrap failed: ' + error.message)
   return { enabled: true, seeded: rows.length }
 }
