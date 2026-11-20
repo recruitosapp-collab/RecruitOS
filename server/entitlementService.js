@@ -51,6 +51,21 @@ export function getFeatureAccess(entitlements) {
   ]))
 }
 
+
+const activeJobStatuses = new Set(['Closed', 'Filled', 'Cancelled', 'On Hold'])
+
+export function countActiveJobs(requirements = []) {
+  return (Array.isArray(requirements) ? requirements : []).filter((item) => !activeJobStatuses.has(item?.status)).length
+}
+
+export function evaluateActiveJobLimit(entitlements, currentRequirements = [], nextRequirements = []) {
+  const limit = entitlements?.limits?.activeJobs ?? null
+  const current = countActiveJobs(currentRequirements)
+  const next = countActiveJobs(nextRequirements)
+  const exceeded = limit !== null && Number.isFinite(Number(limit)) && next > Number(limit) && next > current
+  return { allowed: !exceeded, limit, current, next, added: Math.max(0, next - current), exceeded }
+}
+
 export function getLimitStatus(entitlements, usage = {}) {
   return Object.fromEntries(Object.entries(entitlements?.limits ?? {}).map(([key, limit]) => {
     const rawCurrent = usage[key]
