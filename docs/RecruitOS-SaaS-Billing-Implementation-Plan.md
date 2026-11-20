@@ -54,8 +54,8 @@
 **Exit:** domain tests cover idempotency, monthly grants, expiry, bucket balances and adjustments; API concurrency/retry reconciliation and paid top-ups remain pending.
 
 ### WP5 — Trial and subscription lifecycle
-- [x] Trial start/end, no-card trial policy, auto downgrade to Free and no automatic charge (server lifecycle/API foundation implemented; UI pending).
-- [ ] Upgrade/downgrade preview and effective dates (paid checkout remains approval-gated; Free downgrade is immediate).
+- [x] Trial start/end, no-card trial policy, auto downgrade to Free and no automatic charge (14-day trial lifecycle, owner API, expiry downgrade, and workspace UI implemented).
+- [x] Free downgrade is immediate; paid-plan activation remains blocked until checkout is implemented and approved. Upgrade/downgrade preview and paid effective dates remain pending.
 - [ ] Renewal, cancellation, paid-through access and configurable grace period (paid lifecycle pending checkout approval).
 - [ ] Payment failure state and owner notifications (gateway-dependent).
 - [ ] Preserve data and read/export access when limits are exceeded.
@@ -76,7 +76,7 @@
 - [ ] Upgrade/downgrade comparison and confirmation.
 - [x] Show monthly used/remaining included credits and task breakdown in workspace Plan & usage.
 - [x] Owner AI credit ledger history and manual adjustment UI/API; top-up options remain inactive.
-- [ ] Trial countdown, renewal/cancellation and payment-failure notices.
+- [x] Trial countdown, owner start-trial and end-trial/switch-to-Free controls. Renewal/cancellation of paid subscriptions and payment-failure notices remain pending.
 - [ ] Limit reached messaging with no data-loss implications.
 **Exit:** user-visible billing state matches API and ledger.
 
