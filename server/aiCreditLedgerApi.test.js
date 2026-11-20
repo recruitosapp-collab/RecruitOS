@@ -96,5 +96,25 @@ test('AI credit ledger API enforces owner access, validates adjustments, and is 
   assert.equal(finalBody.totalEntries, 1)
   assert.equal(finalBody.summary.balanceByBucket.admin, 25)
 
+  const backupResponse = await fetch(baseUrl + '/api/backup', { headers: { Cookie: ownerCookie } })
+  assert.equal(backupResponse.status, 200)
+  const backupPayload = (await backupResponse.json()).backup
+  assert.equal(Array.isArray(backupPayload.aiCreditLedger), true)
+  assert.equal(backupPayload.aiCreditLedger.length, 1)
+  assert.equal(backupPayload.aiCreditLedger[0].idempotencyKey, 'admin-adjustment:test-adjustment-001')
+
+  const restoreResponse = await fetch(baseUrl + '/api/backup/restore', { method: 'POST', headers: { ...json({ backup: backupPayload }).headers, Cookie: ownerCookie }, body: JSON.stringify({ backup: backupPayload }) })
+  assert.equal(restoreResponse.status, 200, await restoreResponse.text())
+  const restoredLedgerResponse = await fetch(baseUrl + '/api/billing/ai-ledger', { headers: { Cookie: ownerCookie } })
+  assert.equal(restoredLedgerResponse.status, 200)
+  const restoredLedgerBody = await restoredLedgerResponse.json()
+  assert.equal(restoredLedgerBody.totalEntries, 1)
+  assert.equal(restoredLedgerBody.summary.balanceByBucket.admin, 25)
+
+  const malformedBackup = structuredClone(backupPayload)
+  malformedBackup.aiCreditLedger = [{ creditsDelta: 'bad' }]
+  const rejectedBackup = await fetch(baseUrl + '/api/backup/restore', { method: 'POST', headers: { ...json({ backup: malformedBackup }).headers, Cookie: ownerCookie }, body: JSON.stringify({ backup: malformedBackup }) })
+  assert.equal(rejectedBackup.status, 400)
+
   if (child.exitCode !== null) assert.fail(`API process exited: ${stderr}`)
 })
