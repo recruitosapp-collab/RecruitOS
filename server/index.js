@@ -11,7 +11,7 @@ import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluate
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
 import { startTrial, switchToFree, subscriptionSummary } from './subscriptionLifecycle.js'
 import { resolveRequestTenant } from './tenantIsolation.js'
-import { bootstrapPlatformAdmins, syncCurrentTenantMemberships, platformAdminForEmail, listPlatformWorkspaces, getPlatformWorkspaceDetails, writePlatformAdminAudit } from './platformAdmin.js'
+import { bootstrapPlatformAdmins, syncCurrentTenantMemberships, platformAdminForEmail, listPlatformWorkspaces, getPlatformWorkspaceDetails, getPlatformWorkspaceControls, updatePlatformWorkspaceControls, setPlatformWorkspacePlan, managePlatformWorkspaceTrial, adjustPlatformWorkspaceCredits, listPlatformWorkspaceAudit, writePlatformAdminAudit } from './platformAdmin.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -477,6 +477,18 @@ const server = createServer(async (request, response) => {
   if (request.headers.origin && !allowedOrigins.has(request.headers.origin)) return send(response, 403, { error: 'Origin is not allowed.' })
   const tenantContext = resolveRequestTenant(request, tenantId)
   if (tenantContext.error) return send(response, 403, { error: tenantContext.error })
+  if (cloudPersistenceEnabled && !url.pathname.startsWith('/api/platform-admin') && !url.pathname.startsWith('/api/auth') && url.pathname !== '/api/health') {
+    try {
+      const controls = await getPlatformWorkspaceControls(tenantId)
+      if (controls.status === 'suspended') {
+        const currentActor = userForRequest(request)
+        const bypass = currentActor && await platformAdminForEmail(currentActor.email)
+        if (!bypass) return send(response, 423, { error: 'This workspace is suspended by platform administration. Contact support.' })
+      }
+    } catch (controlError) {
+      if (!String(controlError.message || '').includes('platform_workspace_controls')) console.error('Workspace control check failed:', controlError)
+    }
+  }
 
   try {
     if (request.method === 'GET' && url.pathname === '/api/health') return send(response, 200, { status: 'ok' })
@@ -561,6 +573,44 @@ const server = createServer(async (request, response) => {
         const workspaces = await listPlatformWorkspaces()
         await writePlatformAdminAudit({ actorEmail: actor.email, action: 'list_workspaces', entityType: 'Workspace', details: { count: workspaces.length } })
         return send(response, 200, { workspaces })
+      }
+      const controlsMatch = url.pathname.match(/^\/api\/platform-admin\/workspaces\/([0-9a-f-]+)\/controls$/i)
+      if (request.method === 'GET' && controlsMatch) {
+        const controls = await getPlatformWorkspaceControls(controlsMatch[1])
+        await writePlatformAdminAudit({ actorEmail: actor.email, action: 'view_workspace_controls', entityType: 'WorkspaceControls', entityId: controlsMatch[1], targetTenantId: controlsMatch[1] })
+        return send(response, 200, { controls })
+      }
+      if (request.method === 'PATCH' && controlsMatch) {
+        const input = await bodyOf(request)
+        const controls = await updatePlatformWorkspaceControls({ targetTenantId: controlsMatch[1], actorEmail: actor.email, status: input.status, featureOverrides: input.featureOverrides, reason: input.reason })
+        await writePlatformAdminAudit({ actorEmail: actor.email, action: 'update_workspace_controls', entityType: 'WorkspaceControls', entityId: controlsMatch[1], targetTenantId: controlsMatch[1], details: { status: controls.status, featureOverrides: controls.feature_overrides, reason: controls.reason } })
+        return send(response, 200, { controls })
+      }
+      const planMatch = url.pathname.match(/^\/api\/platform-admin\/workspaces\/([0-9a-f-]+)\/plan$/i)
+      if (request.method === 'PATCH' && planMatch) {
+        const input = await bodyOf(request)
+        const result = await setPlatformWorkspacePlan({ targetTenantId: planMatch[1], planId: input.planId, actorEmail: actor.email })
+        await writePlatformAdminAudit({ actorEmail: actor.email, action: 'change_workspace_plan', entityType: 'WorkspacePlan', entityId: planMatch[1], targetTenantId: planMatch[1], details: result })
+        return send(response, 200, { result })
+      }
+      const trialMatch = url.pathname.match(/^\/api\/platform-admin\/workspaces\/([0-9a-f-]+)\/trial$/i)
+      if (request.method === 'PATCH' && trialMatch) {
+        const input = await bodyOf(request)
+        const result = await managePlatformWorkspaceTrial({ targetTenantId: trialMatch[1], action: input.action, days: input.days, actorEmail: actor.email })
+        await writePlatformAdminAudit({ actorEmail: actor.email, action: input.action === 'extend' ? 'extend_workspace_trial' : 'end_workspace_trial', entityType: 'WorkspaceTrial', entityId: trialMatch[1], targetTenantId: trialMatch[1], details: result })
+        return send(response, 200, { result })
+      }
+      const creditsMatch = url.pathname.match(/^\/api\/platform-admin\/workspaces\/([0-9a-f-]+)\/credits$/i)
+      if (request.method === 'POST' && creditsMatch) {
+        const input = await bodyOf(request)
+        const result = await adjustPlatformWorkspaceCredits({ targetTenantId: creditsMatch[1], creditsDelta: input.creditsDelta, reason: input.reason, actorEmail: actor.email })
+        await writePlatformAdminAudit({ actorEmail: actor.email, action: 'adjust_workspace_ai_credits', entityType: 'AiCreditAdjustment', entityId: creditsMatch[1], targetTenantId: creditsMatch[1], details: { creditsDelta: input.creditsDelta, reason: input.reason } })
+        return send(response, 200, { result })
+      }
+      const auditMatch = url.pathname.match(/^\/api\/platform-admin\/workspaces\/([0-9a-f-]+)\/audit$/i)
+      if (request.method === 'GET' && auditMatch) {
+        const events = await listPlatformWorkspaceAudit(auditMatch[1], url.searchParams.get('limit'))
+        return send(response, 200, { events })
       }
       const detailMatch = url.pathname.match(/^\/api\/platform-admin\/workspaces\/([0-9a-f-]+)\/details$/i)
       if (request.method === 'GET' && detailMatch) {
