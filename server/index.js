@@ -745,6 +745,11 @@ const server = createServer(async (request, response) => {
         const task = ['match', 'jd', 'cv', 'email'].includes(input.task) ? input.task : ''
         const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
         if (!model || model.length > 200 || !task || !prompt || prompt.length > 250_000) return send(response, 400, { error: 'Choose a model and task, and provide a prompt within the size limit.' })
+        const usageMonth = getAiUsageMonth()
+        const reservation = await reserveAiCredit(usageMonth)
+        if (!reservation.allowed) {
+          return send(response, 429, { error: 'Monthly AI credits exhausted for this plan.', code: 'AI_CREDITS_EXHAUSTED', limit: reservation.check.limit, used: reservation.check.used, remaining: reservation.check.remaining })
+        }
         try {
           const modelListResponse = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(4_000) })
           if (!modelListResponse.ok) return send(response, 503, { error: 'Local AI service is not responding. Start Ollama on this device.' })
@@ -757,11 +762,15 @@ const server = createServer(async (request, response) => {
           })
           if (!generated.ok) return send(response, 502, { error: 'The local model could not generate a response.' })
           const result = await generated.json()
+          await commitAiCreditUsage(usageMonth, task)
           const generatedAt = new Date().toISOString()
-          await persistAuditEvents([auditEvent(actor, 'generated', 'AI draft', task, ['task', 'model', 'local_only'])])
-          return send(response, 200, { content: String(result.message?.content || ''), model, task, generatedAt })
+          await persistAuditEvents([auditEvent(actor, 'generated', 'AI draft', task, ['task', 'model', 'local_only', 'ai_credit'])])
+          return send(response, 200, { content: String(result.message?.content || ''), model, task, generatedAt, aiCredit: { charged: 1, month: usageMonth } })
         } catch (error) {
           return send(response, error.name === 'TimeoutError' ? 504 : 503, { error: error.name === 'TimeoutError' ? 'The local model took too long. Try a smaller model or shorter prompt.' : 'Local Ollama is unavailable. No remote AI service was contacted.' })
+        } finally {
+          await releaseAiCreditReservation(usageMonth)
+        }
         }
       }
       return send(response, 404, { error: 'AI endpoint not found.' })
