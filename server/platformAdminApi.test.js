@@ -47,6 +47,10 @@ test('platform admin endpoints require login and cloud persistence', async (t) =
   })
   await waitForApi(baseUrl, child)
 
+  const tenantOverride = await fetch(baseUrl + '/api/health', { headers: { 'X-Tenant-Id': 'attacker-selected-tenant' } })
+  assert.equal(tenantOverride.status, 403)
+  assert.equal((await tenantOverride.json()).error, 'Tenant context cannot be changed by the client.')
+
   const unauthenticated = await fetch(baseUrl + '/api/platform-admin/status')
   assert.equal(unauthenticated.status, 401)
 
