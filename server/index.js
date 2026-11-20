@@ -5,7 +5,7 @@ import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
-import { cloudPersistenceEnabled, readCloudStore, writeCloudStore } from './cloudStore.js'
+import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, supabase } from './cloudStore.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -450,6 +450,71 @@ const server = createServer(async (request, response) => {
       const user = userForRequest(request)
       if (!user) return send(response, 401, { error: 'Sign in required.' })
       return send(response, 200, { user: publicUser(user) })
+    }
+
+    // Platform tenant registry: server-only access, allowlisted Platform Admin.
+    if (url.pathname.startsWith('/api/platform/tenants') || url.pathname === '/api/platform/plans') {
+      const actor = userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!actor.isPlatformAdmin && !isPlatformAdminEmail(actor.email)) return send(response, 403, { error: 'Platform Admin access required.' })
+      if (!cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Platform registry requires configured cloud persistence.' })
+
+      if (request.method === 'GET' && url.pathname === '/api/platform/plans') {
+        const { data, error } = await supabase.from('platform_plans').select('*').eq('active', true).order('code')
+        if (error) return send(response, 503, { error: 'Could not load platform plans.' })
+        return send(response, 200, { plans: data || [] })
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/platform/tenants') {
+        const { data, error } = await supabase.from('platform_tenants').select('*').order('created_at', { ascending: false }).limit(500)
+        if (error) return send(response, 503, { error: 'Could not load tenant registry.' })
+        return send(response, 200, { tenants: data || [] })
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/platform/tenants') {
+        const input = await bodyOf(request, 32_000)
+        const name = String(input.name || '').trim().slice(0, 200)
+        const slug = String(input.slug || '').trim().toLowerCase().slice(0, 80)
+        const planCode = String(input.planCode || 'free').trim().toLowerCase()
+        const billingEmail = String(input.billingEmail || '').trim().toLowerCase().slice(0, 254) || null
+        if (!name || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return send(response, 400, { error: 'Provide a tenant name and valid slug (lowercase letters, numbers, hyphens).' })
+        if (billingEmail && !/^\S+@\S+\.\S+$/.test(billingEmail)) return send(response, 400, { error: 'Billing email is invalid.' })
+        const { data: plan, error: planError } = await supabase.from('platform_plans').select('code').eq('code', planCode).eq('active', true).maybeSingle()
+        if (planError || !plan) return send(response, 400, { error: 'Selected plan is not available.' })
+        const { data, error } = await supabase.from('platform_tenants').insert({ name, slug, plan_code: planCode, billing_email: billingEmail, status: 'pending', created_by_platform_admin_email: actor.email }).select('*').single()
+        if (error) return send(response, error.code === '23505' ? 409 : 400, { error: error.code === '23505' ? 'Tenant slug already exists.' : 'Tenant could not be created.' })
+        await supabase.from('platform_audit_events').insert({ actor_email: actor.email, action: 'tenant.created', tenant_id: data.id, details: { slug, plan_code: planCode } })
+        return send(response, 201, { tenant: data })
+      }
+
+      const tenantIdMatch = url.pathname.match(/^\/api\/platform\/tenants\/([0-9a-f-]{36})$/i)
+      if (tenantIdMatch && request.method === 'PATCH') {
+        const input = await bodyOf(request, 32_000)
+        const updates = {}
+        if (input.status !== undefined) {
+          if (!['pending','active','suspended','closed'].includes(input.status)) return send(response, 400, { error: 'Invalid tenant status.' })
+          updates.status = input.status
+        }
+        if (input.planCode !== undefined) {
+          const code = String(input.planCode).trim().toLowerCase()
+          const { data: plan, error: planError } = await supabase.from('platform_plans').select('code').eq('code', code).eq('active', true).maybeSingle()
+          if (planError || !plan) return send(response, 400, { error: 'Selected plan is not available.' })
+          updates.plan_code = code
+        }
+        if (input.billingEmail !== undefined) {
+          const email = String(input.billingEmail || '').trim().toLowerCase()
+          if (email && !/^\S+@\S+\.\S+$/.test(email)) return send(response, 400, { error: 'Billing email is invalid.' })
+          updates.billing_email = email || null
+        }
+        if (!Object.keys(updates).length) return send(response, 400, { error: 'No supported tenant fields provided.' })
+        updates.updated_at = new Date().toISOString()
+        const { data, error } = await supabase.from('platform_tenants').update(updates).eq('id', tenantIdMatch[1]).select('*').maybeSingle()
+        if (error) return send(response, 400, { error: 'Tenant could not be updated.' })
+        if (!data) return send(response, 404, { error: 'Tenant not found.' })
+        await supabase.from('platform_audit_events').insert({ actor_email: actor.email, action: 'tenant.updated', tenant_id: data.id, details: updates })
+        return send(response, 200, { tenant: data })
+      }
+      return send(response, 405, { error: 'Method not allowed.' })
     }
 
     if (url.pathname.startsWith('/api/roles')) {
