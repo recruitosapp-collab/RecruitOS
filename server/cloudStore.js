@@ -108,3 +108,29 @@ export async function adjustCloudAiCreditLedger({ creditsDelta, reason, actorId,
   if (error) throw new Error(`Could not atomically adjust RecruitOS AI credits: ${error.message}`)
   return { ...data, entry: data?.entry ? aiCreditLedgerEntryFromCloud(data.entry) : null }
 }
+
+export async function importCloudAiCreditLedger(entries) {
+  if (!Array.isArray(entries)) throw new Error('AI credit ledger backup must be an array.')
+  const rows = entries.map((entry) => ({
+    tenant_id: tenantId,
+    entry_type: entry.type,
+    bucket: entry.bucket,
+    credits_delta: entry.creditsDelta,
+    month: entry.month,
+    task: entry.task || null,
+    idempotency_key: entry.idempotencyKey,
+    reference_id: entry.referenceId || null,
+    reason: entry.reason || null,
+    actor_id: entry.actorId || null,
+    created_at: entry.createdAt || new Date().toISOString(),
+    expires_at: entry.expiresAt || null,
+  }))
+  for (let offset = 0; offset < rows.length; offset += 500) {
+    const { error } = await supabase.from('ai_credit_ledger').upsert(rows.slice(offset, offset + 500), {
+      onConflict: 'tenant_id,idempotency_key',
+      ignoreDuplicates: true,
+    })
+    if (error) throw new Error(`Could not merge backed-up RecruitOS AI credits: ${error.message}`)
+  }
+  return { imported: rows.length }
+}
