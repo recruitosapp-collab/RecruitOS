@@ -282,7 +282,6 @@ function SettingsPanel({ settings, setSettings, user }) {
           </div>
           <div className="billing-usage-grid">
             {['seats', 'activeJobs', 'storageBytes'].map((key) => {
-              const item = billingInfo.limitStatus?.[key]
               const value = billingInfo.usage?.[key]
               const limit = item?.limit
               const label = key === 'seats' ? 'Team seats' : key === 'activeJobs' ? 'Active jobs' : 'Storage'
