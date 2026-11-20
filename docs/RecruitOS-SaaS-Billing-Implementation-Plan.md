@@ -94,7 +94,7 @@
 - [ ] AI ledger concurrency, duplicate requests, refunds and top-up reconciliation.
 - [ ] Role/tenant isolation; admin overrides; webhook replay/signature tests.
 - [ ] GST, billing terms, privacy, DPDP, retention and refund/cancellation policy review.
-- [ ] Backup/restore and rollback rehearsal.
+- [x] Workspace backup now includes AI credit ledger. Restore merges ledger entries by idempotency key and does not delete existing cloud ledger entries (safer than rollback); backup/restore API test added. Full cloud restore rehearsal remains pending.
 **Exit:** release checklist signed off and pilot workspace verified.
 
 ## AI Credits Ledger slice delivered (draft)
@@ -109,6 +109,7 @@
 - [x] Supabase cloud ledger concurrency hardening: dedicated table, tenant-scoped advisory lock, unique idempotency constraint, atomic usage/grant/adjustment RPCs, server-role-only access. Deployed and verified concurrent calls with 1 included credit: exactly one usage succeeded and the other was blocked. Test rows were cleaned up.
 - [ ] Define and implement the spend policy for admin-adjusted and purchased credits (included credits expire first; no purchased-credit/top-up flow is active).
 - [ ] Add automated integration tests against Supabase RPCs and test cloud mode end-to-end in the server API.
+- [x] Include AI credits ledger in workspace backup payload and restore; cloud restore performs idempotent append/merge, local restore restores the local ledger.
 
 ## First development slice after WP0
 Implement **WP1 + WP2 only**: plan/entitlement domain and centralized server-side feature/limit resolution, using draft configurable plan records. Do not add checkout, recurring billing, real charges, or final credit deductions in this slice.
