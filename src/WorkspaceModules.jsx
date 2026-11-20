@@ -124,6 +124,18 @@ function SettingsPanel({ settings, setSettings, user }) {
   const [backupNotice, setBackupNotice] = useState('')
   const [restoreFile, setRestoreFile] = useState(null)
   const [restoreConfirmed, setRestoreConfirmed] = useState(false)
+  const [billingInfo, setBillingInfo] = useState(null)
+  const [billingLoading, setBillingLoading] = useState(true)
+  const [billingError, setBillingError] = useState('')
+  useEffect(() => {
+    let active = true
+    fetch('/api/billing/entitlements', { credentials: 'same-origin' }).then(async (response) => {
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Could not load plan details.')
+      if (active) setBillingInfo(result)
+    }).catch((error) => { if (active) setBillingError(error.message) }).finally(() => { if (active) setBillingLoading(false) })
+    return () => { active = false }
+  }, [])
   const loadAudit = useCallback(async () => {
     if (!user.isOwner) return
     try {
@@ -261,6 +273,37 @@ function SettingsPanel({ settings, setSettings, user }) {
   return (
     <section className="panel settings-panel">
       <div className="workspace-module-heading"><div><h2>Workspace preferences</h2><p>Set the defaults used across this workspace.</p></div></div>
+      <section className="billing-plan-section">
+        <div className="workspace-module-heading"><div><h2>Plan & usage</h2><p>Current workspace plan, included limits and the proposed SaaS catalogue.</p></div></div>
+        {billingLoading ? <div className="related-empty">Loading plan and usage…</div> : billingError ? <div className="document-error" role="alert">{billingError}</div> : billingInfo && <>
+          <div className="billing-current-plan">
+            <div><span>Current plan</span><strong>{billingInfo.plan?.name || 'Free'}</strong><small>{billingInfo.plan?.status === 'draft' ? 'Draft plan · no payment or subscription is active' : billingInfo.plan?.status || 'Plan status unavailable'}</small></div>
+            <div className="billing-status-pill">{billingInfo.enforcement?.enabled ? 'Enforcement enabled' : 'Informational only'}</div>
+          </div>
+          <div className="billing-usage-grid">
+            {['seats', 'activeJobs', 'storageBytes'].map((key) => {
+              const item = billingInfo.limitStatus?.[key]
+              const value = billingInfo.usage?.[key]
+              const limit = item?.limit
+              const label = key === 'seats' ? 'Team seats' : key === 'activeJobs' ? 'Active jobs' : 'Storage'
+              const currentLabel = key === 'storageBytes' ? 'Usage not measured' : (value ?? '—') + ' used'
+              const limitLabel = limit == null ? 'Unlimited' : key === 'storageBytes' ? (Number(limit) / 1024 ** 3).toFixed(0) + ' GB limit' : 'of ' + limit
+              const percent = key !== 'storageBytes' && limit != null && Number(limit) > 0 ? Math.min(100, (Number(value) || 0) / Number(limit) * 100) : 0
+              return <div className="billing-usage-card" key={key}><span>{label}</span><strong>{currentLabel}</strong><small>{limitLabel}</small>{key !== 'storageBytes' && limit != null && <div className="billing-usage-bar"><i style={{ width: percent + '%' }} /></div>}</div>
+            })}
+            <div className="billing-usage-card"><span>AI credits</span><strong>{billingInfo.entitlements?.includedAiCredits ?? '—'} included / month</strong><small>Consumption tracking is not connected yet.</small></div>
+          </div>
+          <div className="billing-catalogue-heading"><strong>Draft plan catalogue</strong><small>Proposed prices only · checkout is not available</small></div>
+          <div className="billing-plan-catalogue">{(billingInfo.catalogue?.publicPlans || []).map((plan) => <article className={plan.id === billingInfo.plan?.id ? 'billing-plan-card current' : 'billing-plan-card'} key={plan.id}>
+            <div className="billing-plan-card-top"><strong>{plan.name}</strong>{plan.id === billingInfo.plan?.id && <span>Current</span>}</div>
+            <div className="billing-price">{plan.monthlyPriceInr == null ? 'Custom' : plan.monthlyPriceInr === 0 ? 'Free' : '₹' + plan.monthlyPriceInr.toLocaleString('en-IN')}<small>{plan.monthlyPriceInr > 0 ? '/ month' : ''}</small></div>
+            {plan.annualPriceInr > 0 && <small>Annual: ₹{plan.annualPriceInr.toLocaleString('en-IN')}</small>}
+            <div className="billing-plan-details"><span>{plan.limits.seats == null ? 'Unlimited' : plan.limits.seats} seats</span><span>{plan.limits.activeJobs == null ? 'Unlimited' : plan.limits.activeJobs} active jobs</span><span>{plan.limits.storageBytes == null ? 'Custom' : (plan.limits.storageBytes / 1024 ** 3).toFixed(0) + ' GB'} storage</span><span>{plan.includedAiCredits == null ? 'Custom AI credits' : plan.includedAiCredits + ' AI credits / month'}</span></div>
+            <button type="button" className="secondary-button" disabled>{plan.id === billingInfo.plan?.id ? 'Current plan' : 'Upgrade coming soon'}</button>
+          </article>)}</div>
+          <div className="team-access-note">{billingInfo.enforcement?.reason || 'Plan limits are currently informational.'} Plan prices, limits and features are draft configuration—not final commercial terms.</div>
+        </>}
+      </section>
       <div className="settings-grid">
         <label>Workspace name<input name="workspace" value={settings.workspace} onChange={update} /></label>
         <label>Agency legal name<input name="legalName" value={settings.legalName || ''} onChange={update} placeholder="Used in document templates" /></label>
