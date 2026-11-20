@@ -1,7 +1,7 @@
 import { cloudPersistenceEnabled, supabase, tenantId } from './cloudStore.js'
 
 export function normalizeAdminEmails(value = '') {
-  return [...new Set(String(value).split(',').map((email) => email.trim().toLowerCase()).filter((email) => /^\\S+@\\S+\\.\\S+$/.test(email)))]
+  return [...new Set(String(value).split(',').map((email) => email.trim().toLowerCase()).filter((email) => /^\S+@\S+\.\S+$/.test(email)))]
 }
 
 export function membershipRows(users, currentTenantId = tenantId) {
