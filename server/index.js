@@ -10,6 +10,8 @@ import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureA
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
 import { startTrial, switchToFree, subscriptionSummary } from './subscriptionLifecycle.js'
+import { resolveRequestTenant } from './tenantIsolation.js'
+import { tenantId } from './cloudStore.js'
 import { bootstrapPlatformAdmins, syncCurrentTenantMemberships, platformAdminForEmail, listPlatformWorkspaces, writePlatformAdminAudit } from './platformAdmin.js'
 
 const scrypt = promisify(scryptCallback)
@@ -474,6 +476,8 @@ const server = createServer(async (request, response) => {
   const url = new URL(request.url, `http://${request.headers.host || 'localhost'}`)
   if (!url.pathname.startsWith('/api/')) return send(response, 404, { error: 'Not found.' })
   if (request.headers.origin && !allowedOrigins.has(request.headers.origin)) return send(response, 403, { error: 'Origin is not allowed.' })
+  const tenantContext = resolveRequestTenant(request, tenantId)
+  if (tenantContext.error) return send(response, 403, { error: tenantContext.error })
 
   try {
     if (request.method === 'GET' && url.pathname === '/api/health') return send(response, 200, { status: 'ok' })
