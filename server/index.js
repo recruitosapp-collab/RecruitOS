@@ -608,7 +608,7 @@ const server = createServer(async (request, response) => {
       const savedWorkspace = await readStore(workspaceFile) || {}
       const { plan, entitlements, planCatalogueVersion, isDraftCatalogue } = resolveWorkspaceEntitlements(savedSettings)
       const activeJobs = (savedWorkspace.requirements || []).filter((item) => !['Closed', 'Filled', 'Cancelled', 'On Hold'].includes(item.status)).length
-      const usage = { seats: users.filter((user) => user.active).length, activeJobs, storageBytes: 0 }
+      const usage = { seats: users.filter((user) => user.active).length, activeJobs, storageBytes: null }
       return send(response, 200, {
         plan: { id: plan.id, name: plan.name, status: plan.status },
         entitlements,
