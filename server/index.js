@@ -727,20 +727,29 @@ const server = createServer(async (request, response) => {
         const reason = String(input.reason || '').trim()
         const idempotencyKey = String(input.idempotencyKey || randomUUID()).trim().slice(0, 128)
         if (!Number.isInteger(creditsDelta) || creditsDelta === 0 || Math.abs(creditsDelta) > 10_000 || reason.length < 3 || reason.length > 300) return send(response, 400, { error: 'Enter a whole-number adjustment between -10,000 and 10,000 and a reason between 3 and 300 characters.' })
-        const next = aiUsageQueue.then(async () => {
-          const freshSettings = await readStore(settingsFile) || {}
-          const freshLedger = normalizeAiCreditLedger(freshSettings.billing?.aiCreditLedger || [])
-          const adjustment = createAiCreditAdjustment({ creditsDelta, reason, actorId: actor.id, id: randomUUID(), idempotencyKey: 'admin-adjustment:' + idempotencyKey })
-          const appended = appendAiCreditLedgerEntry(freshLedger, adjustment)
-          if (appended.duplicate) return { duplicate: true, entry: appended.entry, ledger: freshLedger }
-          freshSettings.billing = { ...(freshSettings.billing || {}), aiCreditLedger: appended.ledger }
-          await writeStore(settingsFile, freshSettings)
-          return { duplicate: false, entry: adjustment, ledger: appended.ledger }
-        })
-        aiUsageQueue = next.catch(() => {})
-        const result = await next
+        const adjustmentKey = 'admin-adjustment:' + idempotencyKey
+        let result
+        let resultLedger
+        if (cloudPersistenceEnabled) {
+          result = await adjustCloudAiCreditLedger({ creditsDelta, reason, actorId: actor.id, idempotencyKey: adjustmentKey })
+          resultLedger = await readCloudAiCreditLedger()
+        } else {
+          const next = aiUsageQueue.then(async () => {
+            const freshSettings = await readStore(settingsFile) || {}
+            const freshLedger = normalizeAiCreditLedger(freshSettings.billing?.aiCreditLedger || [])
+            const adjustment = createAiCreditAdjustment({ creditsDelta, reason, actorId: actor.id, id: randomUUID(), idempotencyKey: adjustmentKey })
+            const appended = appendAiCreditLedgerEntry(freshLedger, adjustment)
+            if (appended.duplicate) return { duplicate: true, entry: appended.entry, ledger: freshLedger }
+            freshSettings.billing = { ...(freshSettings.billing || {}), aiCreditLedger: appended.ledger }
+            await writeStore(settingsFile, freshSettings)
+            return { duplicate: false, entry: adjustment, ledger: appended.ledger }
+          })
+          aiUsageQueue = next.catch(() => {})
+          result = await next
+          resultLedger = result.ledger
+        }
         if (!result.duplicate) await persistAuditEvents([auditEvent(actor, 'adjusted', 'AI credit ledger', result.entry.id, ['creditsDelta', 'reason'])])
-        return send(response, result.duplicate ? 200 : 201, { ok: true, duplicate: result.duplicate, entry: result.entry, summary: getAiCreditLedgerBalances(result.ledger, { month: getAiUsageMonth() }) })
+        return send(response, result.duplicate ? 200 : 201, { ok: true, duplicate: result.duplicate, entry: result.entry, summary: getAiCreditLedgerBalances(resultLedger, { month: getAiUsageMonth() }) })
       }
       return send(response, 405, { error: 'Method not allowed.' })
     }
