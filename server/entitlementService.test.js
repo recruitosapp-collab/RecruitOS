@@ -57,7 +57,10 @@ test('limit status reports current, remaining, and whether a new record can be a
 
 test('unlimited limits remain unlimited and invalid usage fails closed', () => {
   const { entitlements } = resolveWorkspaceEntitlements({ billing: { planId: 'enterprise' } })
-  const status = getLimitStatus(entitlements, { seats: -1 })
+  const status = getLimitStatus(entitlements, { seats: -1, storageBytes: null })
   assert.equal(status.seats.unlimited, true)
   assert.equal(status.seats.canAdd, false)
+  assert.equal(status.storageBytes.current, null)
+  assert.equal(status.storageBytes.withinLimit, null)
+  assert.equal(status.storageBytes.canAdd, false)
 })
