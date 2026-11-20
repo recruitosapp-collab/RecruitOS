@@ -105,9 +105,9 @@ export default function PlatformAdmin() {
   }
 
   const saveControls = () => runAction('/controls', 'PATCH', { status: controls.status, featureOverrides: featureDraft, reason }, 'Workspace controls updated.')
-  const changePlan = () => runAction('/plan', 'PATCH', { planId }, 'Workspace plan changed.')
-  const extendTrial = () => runAction('/trial', 'PATCH', { action: 'extend', days: Number(trialDays) }, 'Trial extended.')
-  const endTrial = () => runAction('/trial', 'PATCH', { action: 'end' }, 'Trial ended and workspace switched to Free.')
+  const changePlan = () => runAction('/plan', 'PATCH', { planId, reason }, 'Workspace plan changed.')
+  const extendTrial = () => runAction('/trial', 'PATCH', { action: 'extend', days: Number(trialDays), reason }, 'Trial extended.')
+  const endTrial = () => runAction('/trial', 'PATCH', { action: 'end', reason }, 'Trial ended and workspace switched to Free.')
   const adjustCredits = () => runAction('/credits', 'POST', { creditsDelta: Number(creditDelta), reason }, 'AI credits adjusted.')
 
   return (
@@ -146,6 +146,7 @@ export default function PlatformAdmin() {
             <button className="secondary-button" onClick={() => { setSelectedDetails(null); setControls(null) }}>Close</button>
           </div>
           {actionMessage && <div className="platform-admin-success">{actionMessage}</div>}
+          <label className="platform-admin-reason">Administrative reason<input value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Reason for the administrative change (required)" /></label>
           <div className="platform-admin-stats">
             <article className="platform-admin-stat"><span>Plan</span><strong>{selectedDetails.plan.planId}</strong></article>
             <article className="platform-admin-stat"><span>Subscription</span><strong>{selectedDetails.plan.subscriptionStatus}</strong></article>
@@ -194,7 +195,6 @@ export default function PlatformAdmin() {
             <div className="platform-admin-feature-grid">
               {features.map(([key, label]) => <label key={key}>{label}<select value={featureDraft[key] === true ? 'true' : featureDraft[key] === false ? 'false' : 'inherit'} onChange={(event) => setFeatureDraft((current) => { const next = { ...current }; if (event.target.value === 'inherit') delete next[key]; else next[key] = event.target.value === 'true'; return next })}><option value="inherit">Inherit plan</option><option value="true">Enabled</option><option value="false">Disabled</option></select></label>)}
             </div>
-            <label className="platform-admin-reason">Audit reason<input value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Required for control changes" /></label>
             <button className="primary-button" onClick={saveControls} disabled={actionBusy}>Save feature overrides</button>
           </section>
           <section className="platform-admin-control platform-admin-audit">
