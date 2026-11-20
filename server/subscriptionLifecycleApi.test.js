@@ -63,7 +63,7 @@ test('subscription API owner can start one no-card trial and switch back to Free
 
   const startTrialPayload = { action: 'start_trial', planId: 'growth' }
   const trialResponse = await fetch(baseUrl + '/api/billing/subscription', { method: 'POST', headers: { ...json(startTrialPayload).headers, Cookie: cookie }, body: JSON.stringify(startTrialPayload) })
-  assert.equal(trialResponse.status, 201, await trialResponse.text())
+  assert.equal(trialResponse.status, 201)
   const trial = await trialResponse.json()
   assert.equal(trial.subscription.status, 'trialing')
   assert.equal(trial.subscription.planId, 'growth')
