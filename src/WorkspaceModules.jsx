@@ -127,6 +127,12 @@ function SettingsPanel({ settings, setSettings, user }) {
   const [billingInfo, setBillingInfo] = useState(null)
   const [billingLoading, setBillingLoading] = useState(true)
   const [billingError, setBillingError] = useState('')
+  const [aiLedgerEntries, setAiLedgerEntries] = useState([])
+  const [aiLedgerSummary, setAiLedgerSummary] = useState(null)
+  const [aiLedgerError, setAiLedgerError] = useState('')
+  const [aiLedgerBusy, setAiLedgerBusy] = useState(false)
+  const [aiAdjustmentAmount, setAiAdjustmentAmount] = useState('')
+  const [aiAdjustmentReason, setAiAdjustmentReason] = useState('')
   useEffect(() => {
     let active = true
     fetch('/api/billing/entitlements', { credentials: 'same-origin' }).then(async (response) => {
@@ -136,6 +142,25 @@ function SettingsPanel({ settings, setSettings, user }) {
     }).catch((error) => { if (active) setBillingError(error.message) }).finally(() => { if (active) setBillingLoading(false) })
     return () => { active = false }
   }, [])
+  const loadAiLedger = useCallback(async () => {
+    if (!user.isOwner) return
+    try {
+      const response = await fetch('/api/billing/ai-ledger?limit=50', { credentials: 'same-origin' })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Could not load AI credit ledger.')
+      setAiLedgerEntries(result.entries || []); setAiLedgerSummary(result.summary || null); setAiLedgerError('')
+    } catch (error) { setAiLedgerError(error.message) }
+  }, [user.isOwner])
+  useEffect(() => { loadAiLedger() }, [loadAiLedger])
+  const adjustAiCredits = async (event) => {
+    event.preventDefault(); setAiLedgerBusy(true); setAiLedgerError('')
+    try {
+      const response = await fetch('/api/billing/ai-ledger', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ creditsDelta: Number(aiAdjustmentAmount), reason: aiAdjustmentReason, idempotencyKey: crypto.randomUUID() }) })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Could not adjust AI credits.')
+      setAiAdjustmentAmount(''); setAiAdjustmentReason(''); await loadAiLedger()
+    } catch (error) { setAiLedgerError(error.message) } finally { setAiLedgerBusy(false) }
+  }
   const loadAudit = useCallback(async () => {
     if (!user.isOwner) return
     try {
@@ -303,6 +328,25 @@ function SettingsPanel({ settings, setSettings, user }) {
           <div className="team-access-note">{billingInfo.enforcement?.reason || 'Plan limits are currently informational.'} Plan prices, limits and features are draft configuration—not final commercial terms.</div>
         </>}
       </section>
+      {user.isOwner && <section className="billing-ai-ledger">
+        <div className="workspace-module-heading"><div><h3>AI Credits Ledger</h3><p>Append-only credit history. Included monthly credits expire; no payment or top-up system is active.</p></div><button type="button" className="secondary-button" onClick={loadAiLedger}>Refresh ledger</button></div>
+        {aiLedgerError && <div className="document-error" role="alert">{aiLedgerError}</div>}
+        <div className="billing-ledger-balance-grid">
+          <div><span>Included balance</span><strong>{aiLedgerSummary?.balanceByBucket?.included ?? 0}</strong></div>
+          <div><span>Purchased balance</span><strong>{aiLedgerSummary?.balanceByBucket?.purchased ?? 0}</strong></div>
+          <div><span>Admin adjustments</span><strong>{aiLedgerSummary?.balanceByBucket?.admin ?? 0}</strong></div>
+          <div><span>Unmetered usage</span><strong>{aiLedgerSummary?.balanceByBucket?.unmetered ?? 0}</strong></div>
+        </div>
+        <form className="billing-ledger-adjustment" onSubmit={adjustAiCredits}>
+          <label>Adjustment (+ / −)<input type="number" step="1" min="-10000" max="10000" value={aiAdjustmentAmount} onChange={(event) => setAiAdjustmentAmount(event.target.value)} required placeholder="e.g. 25 or -5" /></label>
+          <label>Reason<input value={aiAdjustmentReason} onChange={(event) => setAiAdjustmentReason(event.target.value)} minLength="3" maxLength="300" required placeholder="Required audit reason" /></label>
+          <button className="secondary-button" disabled={aiLedgerBusy}>{aiLedgerBusy ? "Saving…" : "Record adjustment"}</button>
+        </form>
+        <div className="billing-ledger-table-wrap"><table className="billing-ledger-table"><thead><tr><th>Date</th><th>Type</th><th>Bucket</th><th>Credits</th><th>Task / reason</th></tr></thead><tbody>
+          {aiLedgerEntries.map((entry) => <tr key={entry.id}><td>{entry.createdAt ? new Date(entry.createdAt).toLocaleString("en-IN") : "—"}</td><td>{entry.type.replaceAll("_", " ")}</td><td>{entry.bucket}</td><td className={entry.creditsDelta < 0 ? "negative" : "positive"}>{entry.creditsDelta > 0 ? "+" : ""}{entry.creditsDelta}</td><td>{entry.task || entry.reason || "—"}</td></tr>)}
+          {!aiLedgerEntries.length && <tr><td colSpan="5">No ledger entries yet.</td></tr>}
+        </tbody></table></div>
+      </section>}
       <div className="settings-grid">
         <label>Workspace name<input name="workspace" value={settings.workspace} onChange={update} /></label>
         <label>Agency legal name<input name="legalName" value={settings.legalName || ''} onChange={update} placeholder="Used in document templates" /></label>
