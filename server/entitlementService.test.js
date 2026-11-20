@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { evaluateActiveJobLimit, getFeatureAccess, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
+import { evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 
 test('workspace defaults to Free entitlements without changing existing settings', () => {
   const settings = { workspace: 'Example' }
@@ -90,4 +90,26 @@ test('active job limit is unlimited for Enterprise', () => {
   const { entitlements } = resolveWorkspaceEntitlements({ billing: { planId: 'enterprise' } })
   const requirements = Array.from({ length: 150 }, (_, index) => ({ id: String(index), status: 'Open' }))
   assert.equal(evaluateActiveJobLimit(entitlements, requirements, requirements).allowed, true)
+})
+
+
+test('seat limit blocks increases beyond the plan cap', () => {
+  const { entitlements } = resolveWorkspaceEntitlements({ billing: { planId: 'free' } })
+  assert.equal(evaluateSeatLimit(entitlements, 1, 1).allowed, true)
+  const result = evaluateSeatLimit(entitlements, 1, 2)
+  assert.equal(result.allowed, false)
+  assert.equal(result.exceeded, true)
+  assert.equal(result.limit, 1)
+})
+
+test('seat limit allows deactivation and unlimited Enterprise seats', () => {
+  const free = resolveWorkspaceEntitlements({ billing: { planId: 'free' } }).entitlements
+  assert.equal(evaluateSeatLimit(free, 2, 1).allowed, true)
+  const enterprise = resolveWorkspaceEntitlements({ billing: { planId: 'enterprise' } }).entitlements
+  assert.equal(evaluateSeatLimit(enterprise, 20, 21).allowed, true)
+})
+
+test('seat limit helper fails closed for invalid usage', () => {
+  const { entitlements } = resolveWorkspaceEntitlements({ billing: { planId: 'free' } })
+  assert.equal(evaluateSeatLimit(entitlements, 'unknown', 2).allowed, false)
 })
