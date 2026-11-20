@@ -65,5 +65,9 @@ test('platform admin endpoints require login and cloud persistence', async (t) =
   const workspaceList = await fetch(baseUrl + '/api/platform-admin/workspaces', { headers: { Cookie: cookie } })
   assert.equal(workspaceList.status, 503)
   assert.equal((await workspaceList.json()).error.includes('cloud persistence'), true)
+
+  const workspaceDetails = await fetch(baseUrl + '/api/platform-admin/workspaces/00000000-0000-4000-8000-000000000001/details', { headers: { Cookie: cookie } })
+  assert.equal(workspaceDetails.status, 503)
+  assert.equal((await workspaceDetails.json()).error.includes('cloud persistence'), true)
   if (child.exitCode !== null) assert.fail(`API process exited: ${stderr}`)
 })
