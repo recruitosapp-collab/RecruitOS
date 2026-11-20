@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { cloudPersistenceEnabled, supabase, tenantId } from './cloudStore.js'
 import { subscriptionSummary } from './subscriptionLifecycle.js'
 
@@ -199,6 +200,12 @@ export async function updatePlatformWorkspaceControls({ targetTenantId, actorEma
   }
   const { error } = await supabase.from('platform_workspace_controls').upsert(next, { onConflict: 'tenant_id' })
   if (error) throw new Error('Could not update workspace controls: ' + error.message)
+  if (featureOverrides !== undefined) {
+    const store = await targetWorkspaceStore(targetTenantId, 'settings')
+    const settings = store?.payload || {}
+    const billing = settings.billing || {}
+    await saveTargetWorkspaceStore(targetTenantId, 'settings', { ...settings, billing: { ...billing, platformEntitlementOverrides: { ...(billing.platformEntitlementOverrides || {}), features: next.feature_overrides } } })
+  }
   return next
 }
 
@@ -256,7 +263,7 @@ export async function adjustPlatformWorkspaceCredits({ targetTenantId, creditsDe
   const cleanReason = String(reason || '').trim()
   if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 10000) throw new TypeError('Credit adjustment must be a non-zero integer between -10,000 and 10,000.')
   if (cleanReason.length < 3 || cleanReason.length > 300) throw new TypeError('Reason must be between 3 and 300 characters.')
-  const idempotencyKey = 'platform-admin:' + crypto.randomUUID()
+  const idempotencyKey = 'platform-admin:' + randomUUID()
   const { data, error } = await supabase.rpc('recruitos_ai_credit_adjust', {
     p_tenant_id: targetTenantId,
     p_credits_delta: delta,
