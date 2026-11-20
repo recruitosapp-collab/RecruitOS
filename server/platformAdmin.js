@@ -110,7 +110,6 @@ export async function getPlatformWorkspaceDetails(targetTenantId) {
   const storeMap = new Map((stores || []).map((row) => [row.store_key, row.payload]))
   const settings = storeMap.get('settings') || {}
   const workspace = storeMap.get('workspace') || {}
-  const users = Array.isArray(storeMap.get('users')) ? storeMap.get('users') : []
   const rawSubscription = settings.billing?.subscription || null
   const subscription = rawSubscription ? subscriptionSummary(rawSubscription) : null
   const billingPlanId = subscription?.planId || settings.billing?.planId || settings.billingPlanId || 'free'
