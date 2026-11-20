@@ -6,13 +6,24 @@ const iso = (value) => {
 }
 const addPeriod = (date, interval) => {
   const next = new Date(date)
-  if (interval === 'annual') next.setUTCFullYear(next.getUTCFullYear() + 1)
-  else next.setUTCMonth(next.getUTCMonth() + 1)
+  const day = next.getUTCDate()
+  if (interval === 'annual') {
+    const month = next.getUTCMonth()
+    next.setUTCDate(1)
+    next.setUTCFullYear(next.getUTCFullYear() + 1)
+    next.setUTCMonth(month)
+    next.setUTCDate(Math.min(day, new Date(Date.UTC(next.getUTCFullYear(), month + 1, 0)).getUTCDate()))
+  } else {
+    const month = next.getUTCMonth()
+    next.setUTCDate(1)
+    next.setUTCMonth(month + 1)
+    next.setUTCDate(Math.min(day, new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate()))
+  }
   return next
 }
 const validId = (value) => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 200
 
-export function activatePaidSubscription({ planId, billingInterval, now = new Date(), paymentReference, provider = null, graceDays = 7 }) {
+export function activatePaidSubscription({ planId, billingInterval, now = new Date(), paymentReference, provider = null }) {
   const plan = getDraftPlan(planId)
   if (!plan || plan.id === 'free' || plan.id === 'enterprise') return { ok: false, code: 'INVALID_PAID_PLAN', error: 'Select a supported paid plan.' }
   if (!['monthly', 'annual'].includes(billingInterval)) return { ok: false, code: 'INVALID_BILLING_INTERVAL', error: 'Select monthly or annual billing.' }
