@@ -327,7 +327,7 @@ function SettingsPanel({ settings, setSettings, user }) {
         <div className="workspace-module-heading"><div><h2>Plan & usage</h2><p>Current workspace plan, included limits and the proposed SaaS catalogue.</p></div></div>
         {billingLoading ? <div className="related-empty">Loading plan and usage…</div> : billingError ? <div className="document-error" role="alert">{billingError}</div> : billingInfo && <>
           <div className="billing-current-plan">
-            <div><span>Current plan</span><strong>{billingInfo.plan?.name || 'Free'}</strong><small>{billingInfo.plan?.status === 'draft' ? 'Draft plan · no payment or subscription is active' : billingInfo.plan?.status || 'Plan status unavailable'}</small></div>
+            <div><span>Current plan</span><strong>{billingInfo.plan?.name || 'Free'}</strong><small>{billingInfo.subscription?.status === 'trialing' ? '14-day trial · no card or automatic charge' : billingInfo.subscription?.status === 'expired' ? 'Trial ended · Free plan active' : billingInfo.plan?.status === 'draft' ? 'Draft plan · no paid subscription is active' : billingInfo.plan?.status || 'Plan status unavailable'}</small></div>
             <div className="billing-status-pill">{billingInfo.enforcement?.enabled ? 'Enforcement enabled' : 'Informational only'}</div>
           </div>
           <div className="billing-subscription-actions">
