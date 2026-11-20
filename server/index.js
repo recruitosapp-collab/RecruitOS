@@ -6,7 +6,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSa
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
 import { cloudPersistenceEnabled, readCloudStore, writeCloudStore } from './cloudStore.js'
-import { getFeatureAccess, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
+import { countActiveJobs, evaluateActiveJobLimit, getFeatureAccess, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -607,8 +607,9 @@ const server = createServer(async (request, response) => {
       const savedSettings = await readStore(settingsFile) || {}
       const savedWorkspace = await readStore(workspaceFile) || {}
       const { plan, entitlements, planCatalogueVersion, isDraftCatalogue } = resolveWorkspaceEntitlements(savedSettings)
-      const activeJobs = (savedWorkspace.requirements || []).filter((item) => !['Closed', 'Filled', 'Cancelled', 'On Hold'].includes(item.status)).length
+      const activeJobs = countActiveJobs(savedWorkspace.requirements || [])
       const usage = { seats: users.filter((user) => user.active).length, activeJobs, storageBytes: null }
+      const enforcementEnabled = savedSettings.billing?.enforcementEnabled === true
       return send(response, 200, {
         plan: { id: plan.id, name: plan.name, status: plan.status },
         entitlements,
@@ -616,7 +617,7 @@ const server = createServer(async (request, response) => {
         limitStatus: getLimitStatus(entitlements, usage),
         usage,
         catalogue: { version: planCatalogueVersion, draft: isDraftCatalogue, publicPlans: getPublicDraftPlans() },
-        enforcement: { enabled: false, reason: 'Draft SaaS entitlements are informational; current workspace features are not blocked.' },
+        enforcement: { enabled: enforcementEnabled, activeJobs: enforcementEnabled, reason: enforcementEnabled ? 'Workspace SaaS enforcement is enabled.' : 'Draft SaaS entitlements are informational; current workspace features are not blocked.' },
       })
     }
 
@@ -698,17 +699,28 @@ const server = createServer(async (request, response) => {
         if (!input.workspace || typeof input.workspace !== 'object' || Array.isArray(input.workspace)) return send(response, 400, { error: 'Workspace data is invalid.' })
         let denied = false
         let financeError = ''
+        let activeJobLimitError = null
         let auditEvents = []
         await queueWrite('workspace', async () => {
           const current = await readStore(workspaceFile)
           const merged = mergeWorkspaceForRole(input.workspace, current, actor)
           if (!merged) { denied = true; return }
+          const billingSettings = await readStore(settingsFile) || {}
+          if (billingSettings.billing?.enforcementEnabled === true) {
+            const { entitlements } = resolveWorkspaceEntitlements(billingSettings)
+            const check = evaluateActiveJobLimit(entitlements, current?.requirements || [], merged.requirements || [])
+            if (!check.allowed) {
+              activeJobLimitError = { error: 'Active job limit reached for this plan. Close, fill, cancel, or put a job on hold before adding another.', code: 'ACTIVE_JOB_LIMIT', limit: check.limit, current: check.current, requested: check.next }
+              return
+            }
+          }
           financeError = validateFinanceWorkspace(merged, current)
           if (financeError) return
           await writeStore(workspaceFile, merged)
           auditEvents = workspaceAuditDiff(current, merged, actor)
         })
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
+        if (activeJobLimitError) return send(response, 409, activeJobLimitError)
         if (financeError) return send(response, 400, { error: financeError })
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true })
