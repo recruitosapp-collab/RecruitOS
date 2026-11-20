@@ -1,4 +1,4 @@
-import ClientsCRM from './ClientsCRM'
+﻿import ClientsCRM from './ClientsCRM'
 import Requirements from './Requirements'
 import Candidates from './Candidates'
 import Interviews from './Interviews'
@@ -19,37 +19,37 @@ const menuGroups = [
   {
     title: 'WORKSPACE',
     items: [
-      ['Dashboard', '▦'],
-      ['AI Assistant', '✧'],
-      ['Clients', '▣'],
-      ['Leads & CRM', '◈'],
-      ['Agreements', '▤'],
-      ['Requirements', '▧'],
-      ['Candidates', '♙'],
-      ['Interviews', '◷'],
-      ['Placements', '✓'],
+      ['Dashboard', 'â–¦'],
+      ['AI Assistant', 'âœ§'],
+      ['Clients', 'â–£'],
+      ['Leads & CRM', 'â—ˆ'],
+      ['Agreements', 'â–¤'],
+      ['Requirements', 'â–§'],
+      ['Candidates', 'â™™'],
+      ['Interviews', 'â—·'],
+      ['Placements', 'âœ“'],
     ],
   },
   {
     title: 'BUSINESS OPERATIONS',
     items: [
-      ['Invoices', '▤'],
-      ['Documents', '▧'],
-      ['Collections', '₹'],
-      ['Recruiters', '♟'],
-      ['Vendors', '♧'],
-      ['Reports', '▥'],
+      ['Invoices', 'â–¤'],
+      ['Documents', 'â–§'],
+      ['Collections', 'â‚¹'],
+      ['Recruiters', 'â™Ÿ'],
+      ['Vendors', 'â™§'],
+      ['Reports', 'â–¥'],
     ],
   },
   {
     title: 'PREFERENCES',
-    items: [['Settings', '⚙']],
+    items: [['Settings', 'âš™']],
   },
 ]
 
 const dateInputValue = (date) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
 
-const defaultWorkspaceSettings = { workspace: 'My Workspace', legalName: '', businessAddress: '', gstin: '', bankDetails: '', paymentTerms: 'Payment due within 30 days of invoice date.', timezone: 'Asia/Kolkata', fiscalYear: 'April – March', currency: 'INR (₹)', notifications: 'Daily summary', followUpReminder: '2 days before' }
+const defaultWorkspaceSettings = { workspace: 'My Workspace', legalName: '', businessAddress: '', gstin: '', bankDetails: '', paymentTerms: 'Payment due within 30 days of invoice date.', timezone: 'Asia/Kolkata', fiscalYear: 'April â€“ March', currency: 'INR (â‚¹)', notifications: 'Daily summary', followUpReminder: '2 days before' }
 
 function App() {
   const [authState, setAuthState] = useState({ status: 'loading', user: null, setupRequired: false, error: '' })
@@ -79,7 +79,7 @@ function App() {
     return () => { cancelled = true }
   }, [authRetry])
 
-  if (authState.status === 'loading') return <main className="auth-screen"><div className="auth-card">Loading workspace…</div></main>
+  if (authState.status === 'loading') return <main className="auth-screen"><div className="auth-card">Loading workspaceâ€¦</div></main>
   if (authState.status === 'offline') return <main className="auth-screen"><section className="auth-card"><div className="auth-brand"><span className="brand-mark">R</span><div><strong>RecruitOS</strong><small>Recruitment workspace</small></div></div><h1>Workspace API unavailable</h1><p>{authState.error}</p><button className="primary-button" onClick={() => setAuthRetry((value) => value + 1)}>Try again</button></section></main>
   if (authState.status === 'login' || authState.status === 'setup') return <AuthGate setupRequired={authState.status === 'setup'} onAuthenticated={(user) => setAuthState({ status: 'authenticated', user, setupRequired: false, error: '' })} />
   return <WorkspaceApp user={authState.user} onLogout={async () => { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {}); setAuthState({ status: 'login', user: null, setupRequired: false, error: '' }) }} />
@@ -267,7 +267,7 @@ const convertToClient = (id) => {
     return [name === 'Screening' ? 'Screened' : name === 'Interview' ? 'Interviewed' : name, value, colors[index], (candidates.length ? Math.round(value / candidates.length * 100) : 0) + '%']
   })
   const amount = (value) => Number(value) || 0
-  const money = (value) => '₹' + amount(value).toLocaleString('en-IN', { maximumFractionDigits: 0 })
+  const money = (value) => 'â‚¹' + amount(value).toLocaleString('en-IN', { maximumFractionDigits: 0 })
   const invoiceBalance = (invoice) => {
     const collected = collections.filter((row) => row.invoice === invoice.invoice).reduce((sum, row) => sum + amount(row.received), 0)
     return Math.max(0, invoiceAdjustedTotal(invoice) - collected)
@@ -276,20 +276,20 @@ const convertToClient = (id) => {
   const overdueInvoices = invoices.filter((invoice) => invoice.status === 'Overdue' || (invoiceBalance(invoice) > 0 && invoice.dueDate && new Date(invoice.dueDate + 'T23:59:59') < dashboardNow))
   const totalReceived = collections.reduce((sum, row) => sum + amount(row.received), 0)
   const recentActivities = [
-    ...clients.flatMap((client) => (client.activities || []).map((item) => ({ id: item.id, title: item.action || 'Client updated', detail: [client.company, item.details].filter(Boolean).join(' · '), at: item.at, icon: '▣' }))),
-    ...candidates.flatMap((candidate) => (candidate.activities || []).map((item) => ({ id: item.id, title: item.action || 'Candidate updated', detail: [candidate.name, item.details].filter(Boolean).join(' · '), at: item.at, icon: '♙' }))),
-    ...invoices.flatMap((invoice) => (invoice.approvalHistory || []).map((item) => ({ id: `${invoice.id}-${item.at}`, title: `Invoice ${String(item.status || 'updated').toLowerCase()}`, detail: `${invoice.invoice} · ${invoice.client}`, at: item.at, icon: '₹' }))),
-    ...(workspaceData.Agreements || []).flatMap((agreement) => (agreement.approvalHistory || []).map((item) => ({ id: `${agreement.id}-${item.at}`, title: `Agreement ${String(item.status || 'updated').toLowerCase()}`, detail: `${agreement.agreement} · ${agreement.client}`, at: item.at, icon: '▤' }))),
+    ...clients.flatMap((client) => (client.activities || []).map((item) => ({ id: item.id, title: item.action || 'Client updated', detail: [client.company, item.details].filter(Boolean).join(' Â· '), at: item.at, icon: 'â–£' }))),
+    ...candidates.flatMap((candidate) => (candidate.activities || []).map((item) => ({ id: item.id, title: item.action || 'Candidate updated', detail: [candidate.name, item.details].filter(Boolean).join(' Â· '), at: item.at, icon: 'â™™' }))),
+    ...invoices.flatMap((invoice) => (invoice.approvalHistory || []).map((item) => ({ id: `${invoice.id}-${item.at}`, title: `Invoice ${String(item.status || 'updated').toLowerCase()}`, detail: `${invoice.invoice} Â· ${invoice.client}`, at: item.at, icon: 'â‚¹' }))),
+    ...(workspaceData.Agreements || []).flatMap((agreement) => (agreement.approvalHistory || []).map((item) => ({ id: `${agreement.id}-${item.at}`, title: `Agreement ${String(item.status || 'updated').toLowerCase()}`, detail: `${agreement.agreement} Â· ${agreement.client}`, at: item.at, icon: 'â–¤' }))),
   ].filter((item) => item.at).sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 5)
   const dashboardStats = [
-    { label: 'Total Clients', page: 'Clients', value: clients.length.toLocaleString('en-IN'), change: clients.filter((client) => client.status === 'Active').length + ' active', icon: '▣', tone: 'blue' },
-    { label: 'Active Requirements', page: 'Requirements', value: activeRequirements.length.toLocaleString('en-IN'), change: requirements.length + ' total roles', icon: '▧', tone: 'purple' },
-    { label: 'Candidate Profiles', page: 'Candidates', value: candidates.length.toLocaleString('en-IN'), change: candidates.filter((candidate) => candidate.status === 'Interview').length + ' at interview', icon: '♙', tone: 'green' },
-    { label: 'Interviews Scheduled', page: 'Interviews', value: interviews.filter((item) => item.status !== 'Completed' && inDashboardPeriod(item.date)).length.toLocaleString('en-IN'), change: dashboardPeriod, icon: '◷', tone: 'orange' },
-    { label: 'Joined Placements', page: 'Placements', value: placements.filter((item) => item.status === 'Joined' && inDashboardPeriod(item.joiningDate)).length.toLocaleString('en-IN'), change: dashboardPeriod, icon: '✓', tone: 'green' },
-    { label: 'Invoice Value', page: 'Invoices', value: money(invoices.reduce((sum, invoice) => sum + invoiceAdjustedTotal(invoice), 0)), change: invoices.length + ' invoices recorded', icon: '₹', tone: 'blue' },
-    { label: 'Active Vendors', page: 'Vendors', value: (workspaceData.Vendors || []).filter((vendor) => vendor.status === 'Active').length.toLocaleString('en-IN'), change: (workspaceData.Vendors || []).length + ' vendors', icon: '♧', tone: 'purple' },
-    { label: 'Active Recruiters', page: 'Recruiters', value: (workspaceData.Recruiters || []).filter((recruiter) => recruiter.status === 'Active').length.toLocaleString('en-IN'), change: (workspaceData.Recruiters || []).length + ' team members', icon: '♟', tone: 'orange' },
+    { label: 'Total Clients', page: 'Clients', value: clients.length.toLocaleString('en-IN'), change: clients.filter((client) => client.status === 'Active').length + ' active', icon: 'â–£', tone: 'blue' },
+    { label: 'Active Requirements', page: 'Requirements', value: activeRequirements.length.toLocaleString('en-IN'), change: requirements.length + ' total roles', icon: 'â–§', tone: 'purple' },
+    { label: 'Candidate Profiles', page: 'Candidates', value: candidates.length.toLocaleString('en-IN'), change: candidates.filter((candidate) => candidate.status === 'Interview').length + ' at interview', icon: 'â™™', tone: 'green' },
+    { label: 'Interviews Scheduled', page: 'Interviews', value: interviews.filter((item) => item.status !== 'Completed' && inDashboardPeriod(item.date)).length.toLocaleString('en-IN'), change: dashboardPeriod, icon: 'â—·', tone: 'orange' },
+    { label: 'Joined Placements', page: 'Placements', value: placements.filter((item) => item.status === 'Joined' && inDashboardPeriod(item.joiningDate)).length.toLocaleString('en-IN'), change: dashboardPeriod, icon: 'âœ“', tone: 'green' },
+    { label: 'Invoice Value', page: 'Invoices', value: money(invoices.reduce((sum, invoice) => sum + invoiceAdjustedTotal(invoice), 0)), change: invoices.length + ' invoices recorded', icon: 'â‚¹', tone: 'blue' },
+    { label: 'Active Vendors', page: 'Vendors', value: (workspaceData.Vendors || []).filter((vendor) => vendor.status === 'Active').length.toLocaleString('en-IN'), change: (workspaceData.Vendors || []).length + ' vendors', icon: 'â™§', tone: 'purple' },
+    { label: 'Active Recruiters', page: 'Recruiters', value: (workspaceData.Recruiters || []).filter((recruiter) => recruiter.status === 'Active').length.toLocaleString('en-IN'), change: (workspaceData.Recruiters || []).length + ' team members', icon: 'â™Ÿ', tone: 'orange' },
   ]
   const pageDescriptions = {
     Dashboard: 'Here is what is happening with your recruitment business today.',
@@ -307,7 +307,7 @@ const convertToClient = (id) => {
     Recruiters: 'Manage your internal recruitment team and performance.',
     Vendors: 'Manage vendor partners, submissions, commissions and payouts.',
     Reports: 'View business performance and operational reports.',
-    Settings: 'Manage workspace settings, users and permissions.',\n    'Platform Admin': 'Manage RecruitOS SaaS tenants, plans and platform-level controls.',
+    Settings: 'Manage workspace settings, users and permissions.', 'Platform Admin': 'Manage RecruitOS SaaS tenants, plans and platform-level controls.',
   }
 
   return (
@@ -327,7 +327,7 @@ const convertToClient = (id) => {
           <strong>{workspaceSettings.workspace || 'My Workspace'}</strong>
             <span>Agency workspace</span>
           </div>
-          <span className="workspace-arrow">⌄</span>
+          <span className="workspace-arrow">âŒ„</span>
         </div>
 
         <nav className="navigation">
@@ -358,7 +358,7 @@ const convertToClient = (id) => {
             <div className="help-icon">?</div>
             <strong>Need help?</strong>
             <span>Visit our help centre</span>
-            <button onClick={() => setActivePage('Settings')}>Get support ↗</button>
+            <button onClick={() => setActivePage('Settings')}>Get support â†—</button>
           </div>
           <div className="user-profile">
             <div className="user-avatar">{user.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</div>
@@ -366,7 +366,7 @@ const convertToClient = (id) => {
               <strong>{user.name}</strong>
               <span>{user.role}</span>
             </div>
-            <button className="user-menu user-logout" onClick={onLogout} aria-label="Sign out" title="Sign out">↪</button>
+            <button className="user-menu user-logout" onClick={onLogout} aria-label="Sign out" title="Sign out">â†ª</button>
           </div>
         </div>
       </aside>
@@ -376,15 +376,15 @@ const convertToClient = (id) => {
           <div className="breadcrumb">Workspace <span>/</span> <strong>{activePage}</strong></div>
           <div className="topbar-actions">
             <label className="search-box">
-              <span>⌕</span>
+              <span>âŒ•</span>
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search anything..."
               />
-              <kbd>⌘ K</kbd>
+              <kbd>âŒ˜ K</kbd>
             </label>
-            <button className="icon-button" aria-label="Notifications">♧<i /></button>
+            <button className="icon-button" aria-label="Notifications">â™§<i /></button>
             <button className="top-avatar" title={user.email}>{user.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</button>
           </div>
         </header>
@@ -397,8 +397,8 @@ const convertToClient = (id) => {
               <p>{pageDescriptions[activePage]}</p>
             </div>
             <div className="welcome-actions">
-              <button className="secondary-button" onClick={() => window.print()}>↓ Export</button>
-              <button className="primary-button" onClick={() => setActivePage(canAccessPage('Requirements') ? 'Requirements' : canAccessPage('Clients') ? 'Clients' : 'Dashboard')}>＋ Quick action</button>
+              <button className="secondary-button" onClick={() => window.print()}>â†“ Export</button>
+              <button className="primary-button" onClick={() => setActivePage(canAccessPage('Requirements') ? 'Requirements' : canAccessPage('Clients') ? 'Clients' : 'Dashboard')}>ï¼‹ Quick action</button>
             </div>
           </div>
 
@@ -436,7 +436,7 @@ const convertToClient = (id) => {
                       <h3>Recruitment pipeline</h3>
                       <p>Candidate progress across active jobs</p>
                     </div>
-                    <button className="text-button" onClick={() => setActivePage('Candidates')}>View pipeline ↗</button>
+                    <button className="text-button" onClick={() => setActivePage('Candidates')}>View pipeline â†—</button>
                   </div>
                   <div className="pipeline-list">
                     {[
@@ -457,7 +457,7 @@ const convertToClient = (id) => {
                       <h3>Financial snapshot</h3>
                       <p>Current financial position</p>
                     </div>
-                    <button className="more-button">•••</button>
+                    <button className="more-button">â€¢â€¢â€¢</button>
                   </div>
                   <div className="finance-main">
                     <span>Total outstanding</span>
@@ -467,7 +467,7 @@ const convertToClient = (id) => {
                   <div className="finance-divider" />
                   <div className="finance-row"><span>Total received recorded</span><strong>{money(totalReceived)}</strong></div>
                   <div className="finance-row"><span>Overdue amount</span><strong className="danger-text">{money(overdueInvoices.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0))}</strong></div>
-                  <button className="finance-link" onClick={() => setActivePage('Collections')}>View collections →</button>
+                  <button className="finance-link" onClick={() => setActivePage('Collections')}>View collections â†’</button>
                 </section>
               </div>
 
@@ -478,7 +478,7 @@ const convertToClient = (id) => {
                       <h3>Recent requirements</h3>
                       <p>Latest updates from your open jobs</p>
                     </div>
-                    <button className="text-button" onClick={() => setActivePage('Requirements')}>View all →</button>
+                    <button className="text-button" onClick={() => setActivePage('Requirements')}>View all â†’</button>
                   </div>
                   <div className="table-wrap">
                     <table>
@@ -506,7 +506,7 @@ const convertToClient = (id) => {
                       <h3>Recent activity</h3>
                       <p>Latest workspace updates</p>
                     </div>
-                    <button className="more-button">•••</button>
+                    <button className="more-button">â€¢â€¢â€¢</button>
                   </div>
                   <div className="activity-list">
                     {recentActivities.map((activity) => (
@@ -524,7 +524,9 @@ const convertToClient = (id) => {
                 </section>
               </div>
             </>
-          ) : activePage === 'Platform Admin' ? (\n            <PlatformAdmin />\n          ) : activePage === 'AI Assistant' ? (
+          ) : activePage === 'Platform Admin' ? (
+            <PlatformAdmin />
+          ) : activePage === 'AI Assistant' ? (
             <AIAssistant requirements={requirements} candidates={candidates} setDocuments={setDocuments} user={user} />
           ) : activePage === 'Documents' ? (
             <Documents documents={documents} setDocuments={setDocuments} settings={workspaceSettings} documentsReady={documentsReady} prefillRecords={candidates} user={user} />
@@ -540,7 +542,7 @@ const convertToClient = (id) => {
   <ClientsCRM activePage={activePage} clients={clients} setClients={setClients} clientSearch={clientSearch} setClientSearch={setClientSearch} clientFilter={clientFilter} setClientFilter={setClientFilter} selectedClient={selectedClient} setSelectedClient={setSelectedClient} showClientForm={showClientForm} setShowClientForm={setShowClientForm} editingClient={editingClient} openClientForm={openClientForm} saveClient={saveClient} clientForm={clientForm} updateClientField={updateClientField} convertToClient={convertToClient} workspaceData={workspaceData} requirements={requirements} candidates={candidates} documents={documents} setDocuments={setDocuments} documentsReady={documentsReady} settings={workspaceSettings} recruiters={workspaceData.Recruiters || []} />
 ) : (
             <section className="module-placeholder panel">
-              <div className="module-placeholder-icon">{activePage === 'Vendors' ? '♧' : '▦'}</div>
+              <div className="module-placeholder-icon">{activePage === 'Vendors' ? 'â™§' : 'â–¦'}</div>
               <h2>{activePage} module</h2>
               <p>{pageDescriptions[activePage]}</p>
               <span>This module is planned in the RecruitOS development roadmap.</span>
@@ -550,7 +552,7 @@ const convertToClient = (id) => {
           </fieldset>
 
           <footer className="footer">
-            <span>© 2026 RecruitOS. All rights reserved.</span>
+            <span>Â© 2026 RecruitOS. All rights reserved.</span>
             <span>Recruitment business, organised.</span>
           </footer>
         </div>
