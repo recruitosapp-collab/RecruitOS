@@ -154,7 +154,7 @@ $$;
 
 revoke execute on function public.recruitos_ai_credit_record_usage(uuid, text, text, text, integer, integer, boolean) from public, anon, authenticated;
 revoke execute on function public.recruitos_ai_credit_adjust(uuid, integer, text, text, text) from public, anon, authenticated;
-grant execute on function public.recruitos_ai_credit_record_usage(uuid, text, text, text, integer, integer) to service_role;
+grant execute on function public.recruitos_ai_credit_record_usage(uuid, text, text, text, integer, integer, boolean) to service_role;
 grant execute on function public.recruitos_ai_credit_adjust(uuid, integer, text, text, text) to service_role;
 
 comment on table public.ai_credit_ledger is
