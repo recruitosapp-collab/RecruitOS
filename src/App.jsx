@@ -7,6 +7,7 @@ import Documents from './Documents'
 import AIAssistant from './AIAssistant'
 import { nextRecordCode } from './recordIds'
 import AuthGate from './AuthGate'
+import PlatformAdmin from './PlatformAdmin'
 
 import { useEffect, useState } from 'react'
 import { readDocuments } from './documentStorage'
@@ -86,7 +87,7 @@ function App() {
 
 function WorkspaceApp({ user, onLogout }) {
   const accessiblePages = user.permissions?.modules || ['Dashboard']
-  const canAccessPage = (page) => accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))
+  const canAccessPage = (page) => (page === 'Platform Admin' && Boolean(user.isPlatformAdmin)) || accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))
   const [activePage, setActivePage] = useState(() => {
     try {
       const savedPage = localStorage.getItem('recruitos-active-page')
@@ -306,7 +307,7 @@ const convertToClient = (id) => {
     Recruiters: 'Manage your internal recruitment team and performance.',
     Vendors: 'Manage vendor partners, submissions, commissions and payouts.',
     Reports: 'View business performance and operational reports.',
-    Settings: 'Manage workspace settings, users and permissions.',
+    Settings: 'Manage workspace settings, users and permissions.',\n    'Platform Admin': 'Manage RecruitOS SaaS tenants, plans and platform-level controls.',
   }
 
   return (
@@ -523,7 +524,7 @@ const convertToClient = (id) => {
                 </section>
               </div>
             </>
-          ) : activePage === 'AI Assistant' ? (
+          ) : activePage === 'Platform Admin' ? (\n            <PlatformAdmin />\n          ) : activePage === 'AI Assistant' ? (
             <AIAssistant requirements={requirements} candidates={candidates} setDocuments={setDocuments} user={user} />
           ) : activePage === 'Documents' ? (
             <Documents documents={documents} setDocuments={setDocuments} settings={workspaceSettings} documentsReady={documentsReady} prefillRecords={candidates} user={user} />
