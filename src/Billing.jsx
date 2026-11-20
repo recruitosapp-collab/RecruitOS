@@ -66,7 +66,7 @@ export default function Billing({ user }) {
   }, [])
 
   const startCheckout = async () => {
-    if (!/^\\+?[6-9]\\d{9,12}$/.test(phone.trim().replace(/[\\s-]/g, ''))) {
+    if (!/^\+?[6-9]\d{9,12}$/.test(phone.trim().replace(/[\s-]/g, ''))) {
       setMessage('Enter a valid mobile number for Cashfree checkout.')
       return
     }
