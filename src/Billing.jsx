@@ -26,8 +26,9 @@ export default function Billing({ user }) {
   const [planId, setPlanId] = useState('growth')
   const [interval, setIntervalValue] = useState('monthly')
   const [phone, setPhone] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
+  const returnOrderId = new URLSearchParams(window.location.search).get('order_id')
+  const [busy, setBusy] = useState(Boolean(returnOrderId))
+  const [message, setMessage] = useState(returnOrderId ? 'Verifying your payment with Cashfree…' : '')
   const [checkoutAvailable, setCheckoutAvailable] = useState(false)
 
   const plans = data?.publicPlans || []
@@ -45,14 +46,23 @@ export default function Billing({ user }) {
   }
 
   useEffect(() => {
-    loadData().catch((error) => setMessage(error.message))
+    const fetchBillingData = async () => {
+      try {
+        const response = await fetch('/api/billing/subscription', { credentials: 'same-origin' })
+        const result = await response.json()
+        if (!response.ok) throw new Error(result.error || 'Could not load billing details.')
+        setData(result)
+        setCheckoutAvailable(Boolean(result.checkoutAvailable))
+      } catch (error) {
+        setMessage(error.message)
+      }
+    }
+    fetchBillingData()
   }, [])
 
   useEffect(() => {
-    const orderId = new URLSearchParams(window.location.search).get('order_id')
+    const orderId = returnOrderId
     if (!orderId) return
-    setBusy(true)
-    setMessage('Verifying your payment with Cashfree…')
     fetch('/api/billing/subscription', {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'verify_checkout', orderId }),
@@ -63,7 +73,7 @@ export default function Billing({ user }) {
       else setMessage(`Payment is not yet confirmed (status: ${result.paymentStatus || 'pending'}). Please wait a moment and verify again.`)
       await loadData()
     }).catch((error) => setMessage(error.message)).finally(() => setBusy(false))
-  }, [])
+  }, [returnOrderId])
 
   const startCheckout = async () => {
     if (!/^\+?[6-9]\d{9,12}$/.test(phone.trim().replace(/[\s-]/g, ''))) {
