@@ -44,14 +44,14 @@
 **Exit:** usage cannot be bypassed via API and values reconcile with source records.
 
 ### WP4 — AI credit ledger
-- [ ] Append-only ledger for grants, deductions, purchases, refunds, admin adjustments and expirations.
-- [ ] Separate included monthly credits from purchased credits.
+- [x] Append-only ledger foundation for included grants, successful-generation deductions and owner admin adjustments; ledger domain also supports purchase/refund/expiration event types.
+- [x] Ledger buckets separate included, purchased, admin-adjustment and unmetered records; paid purchase/top-up flows remain inactive.
 - [x] Track one draft credit per successful local Ollama generation; failed/timeout requests do not consume credits.
-- [ ] Idempotency keys for each AI task; prevent duplicate deductions.
-- [ ] Refund on failed/aborted eligible tasks; audit reason and linked job.
+- [x] Generation idempotency keys prevent duplicate ledger deductions; frontend sends UUID request keys.
+- [x] Failed/timeout generations do not create ledger deductions; explicit refunds and linked job workflows remain future work.
 - [ ] Bulk estimate + confirmation before execution; no hidden charges.
 - [ ] Configure per-task credit rates; keep draft rates editable until cost validation.
-**Exit:** concurrency, retries, failure refunds and ledger reconciliation tests pass.
+**Exit:** domain tests cover idempotency, monthly grants, expiry, bucket balances and adjustments; API concurrency/retry reconciliation and paid top-ups remain pending.
 
 ### WP5 — Trial and subscription lifecycle
 - [ ] Trial start/end, no-card trial policy, auto downgrade to Free and no automatic charge.
@@ -75,7 +75,7 @@
 - [ ] Usage meters and limit/reset dates.
 - [ ] Upgrade/downgrade comparison and confirmation.
 - [x] Show monthly used/remaining included credits and task breakdown in workspace Plan & usage.
-- [ ] AI credits balance, full usage history and top-up options.
+- [x] Owner AI credit ledger history and manual adjustment UI/API; top-up options remain inactive.
 - [ ] Trial countdown, renewal/cancellation and payment-failure notices.
 - [ ] Limit reached messaging with no data-loss implications.
 **Exit:** user-visible billing state matches API and ledger.
@@ -96,6 +96,13 @@
 - [ ] GST, billing terms, privacy, DPDP, retention and refund/cancellation policy review.
 - [ ] Backup/restore and rollback rehearsal.
 **Exit:** release checklist signed off and pilot workspace verified.
+
+## AI Credits Ledger slice delivered (draft)
+- Append-only ledger stored in the existing workspace billing settings store, compatible with local JSON and Supabase store persistence.
+- Monthly included grants snapshot the current plan allowance and expire at the next UTC month boundary.
+- Successful local Ollama generation records a one-credit deduction with a request idempotency key. Included credits are used first; usage beyond included allowance while enforcement is disabled is recorded as `unmetered`, not a payable overage.
+- Owner-only ledger API: read latest 50 records and append manual positive/negative adjustments with a required reason and audit event.
+- UI displays bucket balances and recent ledger entries. Purchase, refunds, top-up checkout and automatic purchased-credit consumption are not active.
 
 ## First development slice after WP0
 Implement **WP1 + WP2 only**: plan/entitlement domain and centralized server-side feature/limit resolution, using draft configurable plan records. Do not add checkout, recurring billing, real charges, or final credit deductions in this slice.
