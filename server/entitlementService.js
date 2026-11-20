@@ -1,13 +1,21 @@
 import { DRAFT_PLAN_CATALOGUE, getDraftPlan, hasFeature, resolveEntitlements } from './billingPlans.js'
+import { subscriptionSummary } from './subscriptionLifecycle.js'
 
 const DEFAULT_PLAN_ID = 'free'
 
-export function resolveWorkspaceEntitlements(settings = {}) {
-  const planId = settings.billing?.planId || settings.billingPlanId || DEFAULT_PLAN_ID
+export function resolveWorkspaceEntitlements(settings = {}, now = new Date()) {
+  const billing = settings.billing || {}
+  const legacyPlanId = billing.planId || settings.billingPlanId || DEFAULT_PLAN_ID
+  const hasSubscription = billing.subscription && typeof billing.subscription === 'object'
+  const subscription = hasSubscription ? subscriptionSummary(billing.subscription, now) : null
+  const planId = subscription
+    ? subscription.planId
+    : legacyPlanId
   const plan = getDraftPlan(planId) || getDraftPlan(DEFAULT_PLAN_ID)
-  const overrides = settings.billing?.entitlementOverrides || settings.entitlementOverrides || {}
+  const overrides = billing.entitlementOverrides || settings.entitlementOverrides || {}
   return {
     plan,
+    subscription,
     entitlements: resolveEntitlements(plan, overrides),
     planCatalogueVersion: 1,
     isDraftCatalogue: true,
