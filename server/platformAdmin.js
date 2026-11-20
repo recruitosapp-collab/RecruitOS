@@ -1,4 +1,5 @@
 import { cloudPersistenceEnabled, supabase, tenantId } from './cloudStore.js'
+import { subscriptionSummary } from './subscriptionLifecycle.js'
 
 export function normalizeAdminEmails(value = '') {
   return [...new Set(String(value).split(',').map((email) => email.trim().toLowerCase()).filter((email) => /^\S+@\S+\.\S+$/.test(email)))]
@@ -110,7 +111,8 @@ export async function getPlatformWorkspaceDetails(targetTenantId) {
   const settings = storeMap.get('settings') || {}
   const workspace = storeMap.get('workspace') || {}
   const users = Array.isArray(storeMap.get('users')) ? storeMap.get('users') : []
-  const subscription = settings.billing?.subscription || null
+  const rawSubscription = settings.billing?.subscription || null
+  const subscription = rawSubscription ? subscriptionSummary(rawSubscription) : null
   const billingPlanId = subscription?.planId || settings.billing?.planId || settings.billingPlanId || 'free'
   const { data: memberships, error: membersError } = await supabase.from('workspace_memberships').select('role_key,status').eq('tenant_id', targetTenantId)
   if (membersError) throw new Error('Could not read workspace member summary: ' + membersError.message)
