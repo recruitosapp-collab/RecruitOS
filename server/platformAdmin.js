@@ -151,6 +151,13 @@ const platformFeatureKeys = new Set([
 ])
 const validPlatformPlanIds = new Set(['free', 'starter', 'growth', 'professional', 'enterprise'])
 
+async function ensureTargetWorkspaceExists(targetTenantId) {
+  const { data, error } = await supabase.from('agencies').select('id').eq('id', targetTenantId).maybeSingle()
+  if (error) throw new Error('Could not verify target workspace: ' + error.message)
+  if (!data) throw Object.assign(new Error('Workspace not found.'), { status: 404 })
+  return data
+}
+
 async function targetWorkspaceStore(targetTenantId, storeKey) {
   const { data, error } = await supabase.from('workspace_stores').select('payload,updated_at')
     .eq('tenant_id', targetTenantId).eq('store_key', storeKey).maybeSingle()
@@ -211,6 +218,7 @@ export async function updatePlatformWorkspaceControls({ targetTenantId, actorEma
 
 export async function setPlatformWorkspacePlan({ targetTenantId, planId, actorEmail }) {
   if (!validTenantId(targetTenantId)) throw new Error('Invalid workspace ID.')
+  await ensureTargetWorkspaceExists(targetTenantId)
   if (!validPlatformPlanIds.has(planId)) throw new TypeError('Choose a valid RecruitOS plan.')
   const store = await targetWorkspaceStore(targetTenantId, 'settings')
   const settings = store?.payload || {}
@@ -237,6 +245,7 @@ export async function setPlatformWorkspacePlan({ targetTenantId, planId, actorEm
 
 export async function managePlatformWorkspaceTrial({ targetTenantId, action, days, actorEmail }) {
   if (!validTenantId(targetTenantId)) throw new Error('Invalid workspace ID.')
+  await ensureTargetWorkspaceExists(targetTenantId)
   const store = await targetWorkspaceStore(targetTenantId, 'settings')
   const settings = store?.payload || {}
   const billing = settings.billing || {}
@@ -259,10 +268,18 @@ export async function managePlatformWorkspaceTrial({ targetTenantId, action, day
 
 export async function adjustPlatformWorkspaceCredits({ targetTenantId, creditsDelta, reason, actorEmail }) {
   if (!validTenantId(targetTenantId)) throw new Error('Invalid workspace ID.')
+  await ensureTargetWorkspaceExists(targetTenantId)
   const delta = Number(creditsDelta)
   const cleanReason = String(reason || '').trim()
   if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 10000) throw new TypeError('Credit adjustment must be a non-zero integer between -10,000 and 10,000.')
   if (cleanReason.length < 3 || cleanReason.length > 300) throw new TypeError('Reason must be between 3 and 300 characters.')
+  if (delta < 0) {
+    const { data: entries, error: balanceError } = await supabase.from('ai_credit_ledger').select('credits_delta,expires_at').eq('tenant_id', targetTenantId)
+    if (balanceError) throw new Error('Could not verify AI credit balance: ' + balanceError.message)
+    const now = new Date().toISOString()
+    const balance = (entries || []).filter((entry) => !entry.expires_at || entry.expires_at > now).reduce((sum, entry) => sum + (Number(entry.credits_delta) || 0), 0)
+    if (Math.abs(delta) > balance) throw new TypeError('Cannot remove more AI credits than the workspace currently has.')
+  }
   const idempotencyKey = 'platform-admin:' + randomUUID()
   const { data, error } = await supabase.rpc('recruitos_ai_credit_adjust', {
     p_tenant_id: targetTenantId,
