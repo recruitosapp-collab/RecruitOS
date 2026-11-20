@@ -278,11 +278,11 @@ export async function adjustPlatformWorkspaceCredits({ targetTenantId, creditsDe
   if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 10000) throw new TypeError('Credit adjustment must be a non-zero integer between -10,000 and 10,000.')
   if (cleanReason.length < 3 || cleanReason.length > 300) throw new TypeError('Reason must be between 3 and 300 characters.')
   if (delta < 0) {
-    const { data: entries, error: balanceError } = await supabase.from('ai_credit_ledger').select('credits_delta,expires_at').eq('tenant_id', targetTenantId)
+    const { data: entries, error: balanceError } = await supabase.from('ai_credit_ledger').select('bucket,credits_delta,expires_at').eq('tenant_id', targetTenantId)
     if (balanceError) throw new Error('Could not verify AI credit balance: ' + balanceError.message)
     const now = new Date().toISOString()
-    const balance = (entries || []).filter((entry) => !entry.expires_at || entry.expires_at > now).reduce((sum, entry) => sum + (Number(entry.credits_delta) || 0), 0)
-    if (Math.abs(delta) > balance) throw new TypeError('Cannot remove more AI credits than the workspace currently has.')
+    const adminBalance = (entries || []).filter((entry) => entry.bucket === 'admin' && (!entry.expires_at || entry.expires_at > now)).reduce((sum, entry) => sum + (Number(entry.credits_delta) || 0), 0)
+    if (Math.abs(delta) > adminBalance) throw new TypeError('Cannot remove more than the existing platform-admin granted credit balance.')
   }
   const idempotencyKey = 'platform-admin:' + randomUUID()
   const { data, error } = await supabase.rpc('recruitos_ai_credit_adjust', {
