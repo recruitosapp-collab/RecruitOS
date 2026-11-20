@@ -26,7 +26,23 @@ export default function PlatformAdmin() {
     }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    let active = true
+    const fetchWorkspaces = async () => {
+      try {
+        const response = await fetch('/api/platform-admin/workspaces', { credentials: 'same-origin' })
+        const result = await response.json()
+        if (!response.ok) throw new Error(result.error || 'Could not load platform workspaces.')
+        if (active) setWorkspaces(result.workspaces || [])
+      } catch (err) {
+        if (active) setError(err.message || 'Could not load platform workspaces.')
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    fetchWorkspaces()
+    return () => { active = false }
+  }, [])
 
   const currentTenant = workspaces.filter((workspace) => workspace.isCurrentTenant).length
 
