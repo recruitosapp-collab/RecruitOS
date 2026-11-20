@@ -39,13 +39,14 @@
 - [ ] Seat meter (active membership definitions).
 - [ ] Active job/requirement meter (approved statuses).
 - [ ] Storage meter (actual private assets; clarify encrypted-storage accounting).
-- [ ] AI usage meter with period boundaries and usage summaries.
+- [x] Initial AI usage meter: monthly UTC bucket, successful generations counted, task summary shown in Plan & usage. Full provider-cost metering/ledger remains pending.
 - [ ] Alerts at configured thresholds; show used/limit/reset date.
 **Exit:** usage cannot be bypassed via API and values reconcile with source records.
 
 ### WP4 — AI credit ledger
 - [ ] Append-only ledger for grants, deductions, purchases, refunds, admin adjustments and expirations.
 - [ ] Separate included monthly credits from purchased credits.
+- [x] Track one draft credit per successful local Ollama generation; failed/timeout requests do not consume credits.
 - [ ] Idempotency keys for each AI task; prevent duplicate deductions.
 - [ ] Refund on failed/aborted eligible tasks; audit reason and linked job.
 - [ ] Bulk estimate + confirmation before execution; no hidden charges.
@@ -73,7 +74,8 @@
 - [ ] Current plan and subscription status.
 - [ ] Usage meters and limit/reset dates.
 - [ ] Upgrade/downgrade comparison and confirmation.
-- [ ] AI credits balance, usage history and top-up options.
+- [x] Show monthly used/remaining included credits and task breakdown in workspace Plan & usage.
+- [ ] AI credits balance, full usage history and top-up options.
 - [ ] Trial countdown, renewal/cancellation and payment-failure notices.
 - [ ] Limit reached messaging with no data-loss implications.
 **Exit:** user-visible billing state matches API and ledger.
