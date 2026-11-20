@@ -105,8 +105,8 @@
 - UI displays bucket balances and recent ledger entries. Purchase, refunds, top-up checkout and automatic purchased-credit consumption are not active.
 
 ## Remaining AI ledger hardening
-- API integration tests for owner-only access, idempotent adjustment retries and concurrent generation.
-- Reconcile ledger persistence across multiple Supabase server instances (current queue is process-local).
+- [x] Added a spawned-server API integration test covering unauthenticated denial, non-owner denial, owner read, invalid adjustment, idempotent adjustment retry and audit event. Local execution is pending.
+- Reconcile ledger persistence across multiple Supabase server instances (current queue is process-local). Supabase currently upserts the entire settings payload; concurrent writes from separate instances can overwrite one another, so the ledger is not distributed-transaction safe.
 - Add explicit refund workflows and purchased-credit consumption only after top-up/payment policy approval.
 
 ## First development slice after WP0
