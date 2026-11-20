@@ -6,7 +6,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSa
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
 import { cloudPersistenceEnabled, readCloudStore, writeCloudStore } from './cloudStore.js'
-import { countActiveJobs, evaluateActiveJobLimit, getFeatureAccess, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
+import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -517,6 +517,13 @@ const server = createServer(async (request, response) => {
           return send(response, 400, { error: 'Enter a name, valid email, 12-character password, and valid role.' })
         }
         if (users.some((user) => user.email === email)) return send(response, 409, { error: 'That email already has an account.' })
+        const billingSettings = await readStore(settingsFile) || {}
+        if (billingSettings.billing?.enforcementEnabled === true) {
+          const { entitlements } = resolveWorkspaceEntitlements(billingSettings)
+          const activeSeats = users.filter((user) => user.active).length
+          const seatCheck = evaluateSeatLimit(entitlements, activeSeats, activeSeats + 1)
+          if (!seatCheck.allowed) return send(response, 409, { error: 'Seat limit reached for this plan. Upgrade the plan or deactivate an existing member before adding another.', code: 'SEAT_LIMIT', limit: seatCheck.limit, current: seatCheck.current, requested: seatCheck.next })
+        }
         const salt = randomBytes(16).toString('hex')
         const passwordHash = (await scrypt(password, salt, 64)).toString('hex')
         const user = { id: randomUUID(), name, email, roleId, reportsToId, isOwner: false, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
@@ -546,6 +553,15 @@ const server = createServer(async (request, response) => {
         if (input.active !== undefined) {
           if (target.id === actor.id && input.active === false) return send(response, 400, { error: 'You cannot deactivate your own account.' })
           if (target.isOwner && input.active === false) return send(response, 400, { error: 'The workspace owner cannot be deactivated.' })
+          if (input.active === true && !target.active) {
+            const billingSettings = await readStore(settingsFile) || {}
+            if (billingSettings.billing?.enforcementEnabled === true) {
+              const { entitlements } = resolveWorkspaceEntitlements(billingSettings)
+              const activeSeats = users.filter((user) => user.active).length
+              const seatCheck = evaluateSeatLimit(entitlements, activeSeats, activeSeats + 1)
+              if (!seatCheck.allowed) return send(response, 409, { error: 'Seat limit reached for this plan. Upgrade the plan or deactivate an existing member before activating this account.', code: 'SEAT_LIMIT', limit: seatCheck.limit, current: seatCheck.current, requested: seatCheck.next })
+            }
+          }
           target.active = Boolean(input.active)
           if (!target.active && revokeUserSessions(target.id)) await persistSessions()
         }
