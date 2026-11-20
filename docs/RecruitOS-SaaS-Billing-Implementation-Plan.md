@@ -94,7 +94,7 @@
 - [ ] AI ledger concurrency, duplicate requests, refunds and top-up reconciliation.
 - [ ] Role/tenant isolation; admin overrides; webhook replay/signature tests.
 - [ ] GST, billing terms, privacy, DPDP, retention and refund/cancellation policy review.
-- [x] Workspace backup now includes AI credit ledger. Restore merges ledger entries by idempotency key and does not delete existing cloud ledger entries (safer than rollback); backup/restore API test added. Full cloud restore rehearsal remains pending.
+- [x] Workspace backup now includes AI credit ledger. Local restore restores the ledger; cloud restore merges entries by tenant-scoped idempotency key and never deletes existing cloud ledger entries (safer than rollback). API test added; local verification pending. Full cloud restore rehearsal remains pending.
 **Exit:** release checklist signed off and pilot workspace verified.
 
 ## AI Credits Ledger slice delivered (draft)
