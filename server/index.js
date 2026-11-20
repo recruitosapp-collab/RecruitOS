@@ -776,7 +776,6 @@ const server = createServer(async (request, response) => {
         } finally {
           if (!creditCommitted) await releaseAiCreditReservation(usageMonth)
         }
-        }
       }
       return send(response, 404, { error: 'AI endpoint not found.' })
     }
