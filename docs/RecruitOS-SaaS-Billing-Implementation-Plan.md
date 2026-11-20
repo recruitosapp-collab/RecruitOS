@@ -54,10 +54,10 @@
 **Exit:** domain tests cover idempotency, monthly grants, expiry, bucket balances and adjustments; API concurrency/retry reconciliation and paid top-ups remain pending.
 
 ### WP5 — Trial and subscription lifecycle
-- [ ] Trial start/end, no-card trial policy, auto downgrade to Free and no automatic charge.
-- [ ] Upgrade/downgrade preview and effective dates.
-- [ ] Renewal, cancellation, paid-through access and configurable grace period.
-- [ ] Payment failure state and owner notifications.
+- [x] Trial start/end, no-card trial policy, auto downgrade to Free and no automatic charge (server lifecycle/API foundation implemented; UI pending).
+- [ ] Upgrade/downgrade preview and effective dates (paid checkout remains approval-gated; Free downgrade is immediate).
+- [ ] Renewal, cancellation, paid-through access and configurable grace period (paid lifecycle pending checkout approval).
+- [ ] Payment failure state and owner notifications (gateway-dependent).
 - [ ] Preserve data and read/export access when limits are exceeded.
 **Exit:** lifecycle tests cover transitions, data preservation and edge cases.
 
