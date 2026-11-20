@@ -716,7 +716,7 @@ const server = createServer(async (request, response) => {
         const input = await bodyOf(request)
         const creditsDelta = Number(input.creditsDelta)
         const reason = String(input.reason || '').trim()
-        const idempotencyKey = String(input.idempotencyKey || randomUUID()).trim().slice(0, 128)
+        const idempotencyKey = String(input.idempotencyKey || randomUUID()).trim().slice(0, 110)
         if (!Number.isInteger(creditsDelta) || creditsDelta === 0 || Math.abs(creditsDelta) > 10_000 || reason.length < 3 || reason.length > 300) return send(response, 400, { error: 'Enter a whole-number adjustment between -10,000 and 10,000 and a reason between 3 and 300 characters.' })
         const adjustmentKey = 'admin-adjustment:' + idempotencyKey
         let result
