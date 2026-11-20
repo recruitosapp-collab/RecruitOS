@@ -48,7 +48,7 @@
 - [x] Ledger buckets separate included, purchased, admin-adjustment and unmetered records; paid purchase/top-up flows remain inactive.
 - [x] Track one draft credit per successful local Ollama generation; failed/timeout requests do not consume credits.
 - [x] Generation idempotency keys prevent duplicate ledger deductions; frontend sends UUID request keys.
-- [x] Failed/timeout generations do not create ledger deductions; explicit refunds and linked job workflows remain future work.
+- [ ] Refund on failed/aborted eligible tasks, with reason and linked job. Failed/timeout generations currently do not create deductions, so automatic refunds are not needed for this generation path.
 - [ ] Bulk estimate + confirmation before execution; no hidden charges.
 - [ ] Configure per-task credit rates; keep draft rates editable until cost validation.
 **Exit:** domain tests cover idempotency, monthly grants, expiry, bucket balances and adjustments; API concurrency/retry reconciliation and paid top-ups remain pending.
