@@ -7,6 +7,7 @@ import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateF
 import { validateFinanceWorkspace } from './financeValidation.js'
 import { cloudPersistenceEnabled, readCloudStore, writeCloudStore } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
+import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -26,6 +27,8 @@ const loginAttempts = new Map()
 const allowedOrigins = new Set((process.env.RECRUITOS_ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173').split(','))
 let workspaceQueue = Promise.resolve()
 let documentsQueue = Promise.resolve()
+let aiUsageQueue = Promise.resolve()
+const aiCreditReservations = new Map()
 const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors']
 const allModules = ['Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Documents', 'Collections', 'Recruiters', 'Vendors', 'Reports', 'AI Assistant', 'Settings']
 const defaultRoles = [
@@ -307,6 +310,42 @@ async function persistUsers() {
   const temp = `${dataFile}.tmp`
   await writeFile(temp, JSON.stringify(users, null, 2), { mode: 0o600 })
   await rename(temp, dataFile)
+}
+
+async function reserveAiCredit(month) {
+  const next = aiUsageQueue.then(async () => {
+    const settings = await readStore(settingsFile) || {}
+    const billing = settings.billing || {}
+    const { entitlements } = resolveWorkspaceEntitlements(settings)
+    const usage = normalizeAiMonthlyUsage(billing, month)
+    const reserved = aiCreditReservations.get(month) || 0
+    const check = evaluateAiCreditLimit(entitlements.includedAiCredits, usage.creditsUsed, reserved)
+    if (billing.enforcementEnabled === true && !check.allowed) return { allowed: false, usage, check, enforced: true }
+    aiCreditReservations.set(month, reserved + 1)
+    return { allowed: true, usage, check, enforced: billing.enforcementEnabled === true }
+  })
+  aiUsageQueue = next.catch(() => {})
+  return next
+}
+
+async function releaseAiCreditReservation(month) {
+  const next = aiUsageQueue.then(() => {
+    const current = aiCreditReservations.get(month) || 0
+    if (current <= 1) aiCreditReservations.delete(month)
+    else aiCreditReservations.set(month, current - 1)
+  })
+  aiUsageQueue = next.catch(() => {})
+  return next
+}
+
+async function commitAiCreditUsage(month, task) {
+  const next = aiUsageQueue.then(async () => {
+    const settings = await readStore(settingsFile) || {}
+    settings.billing = recordAiCreditUsage(settings.billing || {}, task, month)
+    await writeStore(settingsFile, settings)
+  })
+  aiUsageQueue = next.catch(() => {})
+  return next
 }
 
 async function readStore(file) {
@@ -643,14 +682,19 @@ const server = createServer(async (request, response) => {
       const savedWorkspace = await readStore(workspaceFile) || {}
       const { plan, entitlements, planCatalogueVersion, isDraftCatalogue } = resolveWorkspaceEntitlements(savedSettings)
       const activeJobs = countActiveJobs(savedWorkspace.requirements || [])
-      const usage = { seats: users.filter((user) => user.active).length, activeJobs, storageBytes: null }
+      const aiUsageMonth = getAiUsageMonth()
+      const aiUsage = normalizeAiMonthlyUsage(savedSettings.billing || {}, aiUsageMonth)
+      const usage = { seats: users.filter((user) => user.active).length, activeJobs, storageBytes: null, aiCredits: aiUsage.creditsUsed }
       const enforcementEnabled = savedSettings.billing?.enforcementEnabled === true
+      const aiCreditLimit = entitlements.includedAiCredits
+      const aiCreditsRemaining = aiCreditLimit == null ? null : Math.max(0, Number(aiCreditLimit) - aiUsage.creditsUsed)
       return send(response, 200, {
         plan: { id: plan.id, name: plan.name, status: plan.status },
         entitlements,
         access: getFeatureAccess(entitlements),
         limitStatus: getLimitStatus(entitlements, usage),
         usage,
+        aiCredits: { month: aiUsageMonth, used: aiUsage.creditsUsed, limit: aiCreditLimit, remaining: aiCreditsRemaining, byTask: aiUsage.byTask, updatedAt: aiUsage.updatedAt, unit: 'successful_generation' },
         catalogue: { version: planCatalogueVersion, draft: isDraftCatalogue, publicPlans: getPublicDraftPlans() },
         enforcement: { enabled: enforcementEnabled, activeJobs: enforcementEnabled, reason: enforcementEnabled ? 'Workspace SaaS enforcement is enabled.' : 'Draft SaaS entitlements are informational; current workspace features are not blocked.' },
       })
