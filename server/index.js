@@ -830,6 +830,13 @@ const server = createServer(async (request, response) => {
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       const savedSettings = await readStore(settingsFile) || {}
       const savedWorkspace = await readStore(workspaceFile) || {}
+      const billing = savedSettings.billing || {}
+      const subscription = billing.subscription ? subscriptionSummary(billing.subscription) : { status: 'free', planId: billing.planId || 'free', trialUsed: false, daysRemaining: 0, trialExpired: false }
+      if (subscription.trialExpired && billing.subscription) {
+        savedSettings.billing = { ...billing, subscription, planId: 'free' }
+        await writeStore(settingsFile, savedSettings)
+        await persistAuditEvents([auditEvent(actor, 'expired', 'Subscription', 'workspace', ['status', 'planId'])])
+      }
       const { plan, entitlements, planCatalogueVersion, isDraftCatalogue } = resolveWorkspaceEntitlements(savedSettings)
       const activeJobs = countActiveJobs(savedWorkspace.requirements || [])
       const aiUsageMonth = getAiUsageMonth()
@@ -842,6 +849,7 @@ const server = createServer(async (request, response) => {
       const aiLedgerSummary = getAiCreditLedgerBalances(ledger, { month: aiUsageMonth })
       return send(response, 200, {
         plan: { id: plan.id, name: plan.name, status: plan.status },
+        subscription,
         entitlements,
         access: getFeatureAccess(entitlements),
         limitStatus: getLimitStatus(entitlements, usage),
