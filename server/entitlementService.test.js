@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { startTrial } from './subscriptionLifecycle.js'
 import assert from 'node:assert/strict'
 import { evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 
@@ -121,4 +122,21 @@ test('seat limit allows deactivation and unlimited Enterprise seats', () => {
 test('seat limit helper fails closed for invalid usage', () => {
   const { entitlements } = resolveWorkspaceEntitlements({ billing: { planId: 'free' } })
   assert.equal(evaluateSeatLimit(entitlements, 'unknown', 2).allowed, false)
+})
+
+test('trial subscription resolves paid-feature entitlements while active', () => {
+  const trial = startTrial({}, 'growth', new Date('2026-11-20T10:00:00.000Z')).subscription
+  const resolved = resolveWorkspaceEntitlements({ billing: { subscription: trial, planId: 'growth' } }, new Date('2026-11-25T10:00:00.000Z'))
+  assert.equal(resolved.subscription.status, 'trialing')
+  assert.equal(resolved.plan.id, 'growth')
+  assert.equal(resolved.entitlements.limits.activeJobs, 30)
+})
+
+test('expired trial resolves to Free entitlements without deleting trial history', () => {
+  const trial = startTrial({}, 'professional', new Date('2026-11-01T00:00:00.000Z')).subscription
+  const resolved = resolveWorkspaceEntitlements({ billing: { subscription: trial, planId: 'professional' } }, new Date('2026-11-16T00:00:00.000Z'))
+  assert.equal(resolved.subscription.status, 'expired')
+  assert.equal(resolved.plan.id, 'free')
+  assert.equal(resolved.entitlements.limits.activeJobs, 3)
+  assert.equal(resolved.subscription.trialUsed, true)
 })
