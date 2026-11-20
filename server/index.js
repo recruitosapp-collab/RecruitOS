@@ -6,6 +6,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSa
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
 import { cloudPersistenceEnabled, readCloudStore, writeCloudStore } from './cloudStore.js'
+import { getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -598,6 +599,21 @@ const server = createServer(async (request, response) => {
         return send(response, 200, { ok: true, restoredAt: new Date().toISOString() })
       }
       return send(response, 404, { error: 'Not found.' })
+    }
+
+    if (request.method === 'GET' && url.pathname === '/api/billing/entitlements') {
+      const actor = userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      const savedSettings = await readStore(settingsFile) || {}
+      const savedWorkspace = await readStore(workspaceFile) || {}
+      const { plan, entitlements, planCatalogueVersion, isDraftCatalogue } = resolveWorkspaceEntitlements(savedSettings)
+      const activeJobs = (savedWorkspace.requirements || []).filter((item) => !['Closed', 'Filled', 'Cancelled', 'On Hold'].includes(item.status)).length
+      return send(response, 200, {
+        plan: { id: plan.id, name: plan.name, status: plan.status },
+        entitlements,
+        usage: { seats: users.filter((user) => user.active).length, activeJobs },
+        catalogue: { version: planCatalogueVersion, draft: isDraftCatalogue, publicPlans: getPublicDraftPlans() },
+      })
     }
 
     if (url.pathname === '/api/settings') {
