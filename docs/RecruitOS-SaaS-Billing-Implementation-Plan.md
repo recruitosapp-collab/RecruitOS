@@ -132,3 +132,23 @@ Implement **WP1 + WP2 only**: plan/entitlement domain and centralized server-sid
 - Verify API enforcement independently from UI.
 - Commit only focused changes and report exact files, tests and commit.
 - Stop for explicit decisions, credentials, external/paid actions or unsafe migration steps; otherwise continue to the next planned slice.
+
+
+## Architecture review — Super Admin prerequisites (2026-11-20)
+
+Repository review of `production-readiness` confirms the current application is **single-workspace**, not yet a multi-tenant SaaS platform:
+- Server persistence currently uses one workspace/settings/documents/roles/audit store (local JSON or cloud store keys), and the user directory is scoped to that instance.
+- `user.isOwner` is the primary privileged boundary. The built-in `super-admin` role is a workspace role, not a platform-level identity or authorization capability.
+- Subscription, trial, plan entitlements, AI ledger and audit events currently operate on the current workspace context; APIs do not accept or resolve a workspace/tenant ID.
+- Therefore, a cross-customer Super Admin console cannot safely be implemented by simply exposing current owner endpoints or adding UI controls.
+
+### Required prerequisite work before WP6 console
+1. **Tenant/workspace identity model:** introduce stable workspace IDs and membership relationships; migrate existing single workspace/user data to a default tenant without data loss.
+2. **Tenant-scoped persistence:** scope workspace data, settings, roles, documents, audit events, subscription and AI-credit ledger to workspace ID. Supabase RLS and server queries must enforce isolation.
+3. **Platform admin identity:** create a separate platform-admin authorization boundary (environment/bootstrap-protected first admin, secure promotion process, MFA-ready design); never equate workspace owner or a role named “Super Admin” with platform administrator.
+4. **Authorization helpers:** resolve tenant from authenticated membership; separate platform-admin routes from workspace-owner routes; avoid trusting client-supplied tenant IDs without server authorization.
+5. **Migration and tests:** backward-compatible migration, tenant isolation tests (cross-tenant read/write denial), backups/restore scoped by tenant, and audit actor/tenant attribution.
+6. **Only then implement Super Admin UI/API:** plan catalogue configuration/versioning, workspace list/search, subscription controls, trial extension, feature/limit overrides, AI credit allocation, module toggles and audit views.
+
+### Next milestone (revised)
+Implement **tenant/workspace foundation and platform-admin authorization design** before the Super Admin console. Keep current trial and AI-ledger functionality operational during migration. Do not activate payments or enforcement for commercially unapproved draft plans.
