@@ -5,7 +5,7 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 ## Phase 0 — Product and architecture foundation
 
 - [x] Save PRD and prepare database, UI/UX and delivery blueprints.
-- [ ] Finalize agency tenancy, data model and migration plan. The local release now has shared server-side agency defaults with owner-only edits and role-filtered reads, plus a versioned owner-only JSON export/import with payload validation, safe rollback, preserved user accounts/sessions and a required pre-restore safety download; a signed-in restore drill and production migration remain.
+- [ ] Finalize agency tenancy, data model and migration plan. SaaS account hierarchy design is documented; hosted bootstrap is now restricted to the configured platform-admin email in production, and initial setup UI identifies this as the platform administrator. The existing storage is still single-tenant; isolation migration is not complete. The local release now has shared server-side agency defaults with owner-only edits and role-filtered reads, plus a versioned owner-only JSON export/import with payload validation, safe rollback, preserved user accounts/sessions and a required pre-restore safety download; a signed-in restore drill and production migration remain.
 - [ ] Replace local JSON persistence with a production relational database and private file storage. Local uploads now live in an AES-256-GCM encrypted API-only file store, with lazy migration from legacy inline JSON files; production database, cloud object storage and external key management remain.
 - [ ] Add tenant isolation, persistent secure sessions and audit events. Sessions persist across restarts using SHA-256 token digests, expire after eight hours, are revoked on user deactivation/removal, and use `Secure` cookies in production. Append-only audit events now cover workspace record changes, linked document create/update/delete and user/role administration, with owner-only audit history in Settings; tenant scoping remains.
 - [x] Owner-managed role definitions, editable permission sets and reporting hierarchy.
@@ -64,3 +64,16 @@ Paid services or subscriptions, external account changes, WhatsApp/email/calenda
 ## Working rule
 
 Continue through the roadmap without asking for another “next” prompt. Stop only for a decision that cannot safely be inferred, a needed credential/permission, an external/paid action, or a genuine blocker. Consolidate related edits and run existing build/lint checks at useful milestones to conserve usage.
+
+
+## SaaS account hierarchy and isolation (new foundation gate)
+
+- [x] Define Platform Admin vs Agency/Company Owner vs Team User account responsibilities in `docs/RecruitOS-SaaS-Account-Hierarchy.md`.
+- [x] Production first-user bootstrap requires the email to be listed in `RECRUITOS_PLATFORM_ADMIN_EMAILS` (in addition to the setup token); the initial account is flagged as platform admin and UI labels it accordingly.
+- [ ] Create platform-level tenant/workspace registry, subscriptions/plans/credits and platform-admin console.
+- [ ] Create tenant-scoped membership model: user ↔ tenant ↔ role; Agency Owner must be tenant-scoped and distinct from Platform Admin.
+- [ ] Remove the fixed/default tenant ID; derive tenant context only from authenticated server-side membership and validate all reads/writes against it. Never accept client-supplied tenant IDs as authority.
+- [ ] Migrate workspace stores, users, sessions, documents, audit, settings and billing to tenant-aware tables/storage paths; add RLS and tenant isolation tests.
+- [ ] Preview/staging must use a separate Supabase project or explicit isolated tenant and never bootstrap a customer tenant on production data.
+- Acceptance: test two tenants and platform admin; tenant A cannot read/write tenant B, platform admin access is audited, subscriptions/credits are isolated, and customer owner cannot access platform controls.
+
