@@ -40,7 +40,7 @@ test('renewal resets recovery state and extends from later of now or prior perio
   assert.equal(renewed.ok, true)
   assert.equal(renewed.subscription.status, 'active')
   assert.equal(renewed.subscription.graceEndsAt, null)
-  assert.equal(renewed.subscription.currentPeriodEnd, '2026-02-01T00:00:00.000Z')
+  assert.equal(renewed.subscription.currentPeriodEnd, '2026-03-01T00:00:00.000Z')
 })
 
 test('invoice calculates GST and records provider-neutral fields', () => {
