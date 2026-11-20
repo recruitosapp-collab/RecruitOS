@@ -352,7 +352,7 @@ async function commitAiCreditUsage(month, task, generationId) {
       const settings = await readStore(settingsFile) || {}
       const billing = settings.billing || {}
       const { entitlements } = resolveWorkspaceEntitlements(settings)
-      const priorUsage = monthlyAiUsageFromLedger(await readCloudAiCreditLedger(), month).creditsUsed
+      const priorUsage = normalizeAiMonthlyUsage(billing, month).creditsUsed
       const cloudResult = await recordCloudAiCreditUsage({ month, task, generationId, includedCredits: entitlements.includedAiCredits ?? 0, priorUsageCredits: priorUsage, enforcementEnabled: billing.enforcementEnabled === true })
       if (cloudResult.blocked) return cloudResult
       const cloudLedger = await readCloudAiCreditLedger()
