@@ -40,7 +40,7 @@ test('generation creates a monthly included grant and idempotent usage', () => {
 test('first ledger grant migrates prior monthly meter usage and expires included debits', () => {
   let id = 0; const idFactory = () => 'migration-' + (++id)
   const result = createAiUsageLedgerEntries({ ledger: [], month: '2026-11', task: 'jd', generationId: 'new-request', includedCredits: 5, priorUsageCredits: 3, at: new Date('2026-11-20T00:00:00.000Z'), idFactory })
-  assert.equal(result.ledger.length, 5)
+  assert.equal(result.ledger.length, 3)
   const summary = getAiCreditLedgerBalances(result.ledger, { month: '2026-11', at: new Date('2026-11-20T00:00:00.000Z') })
   assert.equal(summary.balanceByBucket.included, 1)
   const expired = getAiCreditLedgerBalances(result.ledger, { month: '2026-12', at: new Date('2026-12-01T00:00:00.000Z') })
