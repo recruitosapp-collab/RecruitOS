@@ -900,7 +900,7 @@ const server = createServer(async (request, response) => {
           await persistAuditEvents([auditEvent(actor, 'expired', 'Subscription', 'workspace', ['status', 'planId'])])
         }
         const { plan, entitlements } = resolveWorkspaceEntitlements(saved)
-        return send(response, 200, { subscription: summary, plan: { id: plan.id, name: plan.name }, entitlements, publicPlans: getPublicDraftPlans(), trialPolicy: { days: 14, noCardRequired: true, automaticDowngrade: 'free', autoCharge: false } })
+        return send(response, 200, { subscription: summary, plan: { id: plan.id, name: plan.name }, entitlements, publicPlans: getPublicDraftPlans(), checkoutAvailable: cashfreeConfig().enabled, checkoutMode: cashfreeConfig().mode, trialPolicy: { days: 14, noCardRequired: true, automaticDowngrade: 'free', autoCharge: false } })
       }
       if (request.method === 'POST') {
         const input = await bodyOf(request)
