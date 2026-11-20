@@ -1,4 +1,4 @@
-import { DRAFT_PLAN_CATALOGUE, getDraftPlan, resolveEntitlements } from './billingPlans.js'
+import { DRAFT_PLAN_CATALOGUE, getDraftPlan, hasFeature, resolveEntitlements } from './billingPlans.js'
 
 const DEFAULT_PLAN_ID = 'free'
 
@@ -53,15 +53,16 @@ export function getFeatureAccess(entitlements) {
 
 export function getLimitStatus(entitlements, usage = {}) {
   return Object.fromEntries(Object.entries(entitlements?.limits ?? {}).map(([key, limit]) => {
-    const current = Number(usage[key] ?? 0)
+    const rawCurrent = usage[key]
+    const current = rawCurrent == null ? null : Number(rawCurrent)
     const unlimited = limit == null
-    const validUsage = Number.isFinite(current) && current >= 0
+    const validUsage = current !== null && Number.isFinite(current) && current >= 0
     return [key, {
       limit,
       current,
-      remaining: unlimited ? null : Math.max(0, Number(limit) - current),
+      remaining: !validUsage || unlimited ? null : Math.max(0, Number(limit) - current),
       unlimited,
-      withinLimit: validUsage && (unlimited || current <= Number(limit)),
+      withinLimit: !validUsage ? null : unlimited || current <= Number(limit),
       canAdd: validUsage && (unlimited || current < Number(limit)),
     }]
   }))
