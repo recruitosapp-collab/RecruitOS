@@ -1,0 +1,118 @@
+# RecruitOS SaaS Billing — Implementation Execution Plan
+
+**Status:** Planning baseline; commercial values remain provisional  
+**Branch:** `production-readiness`  
+**Related source:** `RecruitOS-SaaS-Pricing-and-Billing-Specification.md`
+
+## Guiding decisions
+- Do not hard-code plan names, prices, limits, features or AI credit rates in UI/module logic.
+- Keep billing/entitlement rules centralized and server-authoritative.
+- Pricing and top-up rates are configurable and are not considered approved until validation.
+- Billing implementation must not disrupt the current local-only mode.
+- No payment gateway or paid external service until provider and commercial terms are explicitly approved.
+- Limit enforcement must preserve existing customer data; no automatic deletion on downgrade or overage.
+
+## Work packages and order
+
+### WP0 — Commercial validation and definitions (gate)
+- [ ] Validate target agency willingness-to-pay and plan packaging.
+- [ ] Model hosting, DB, storage, support, AI provider/model, payment gateway and taxes.
+- [ ] Confirm exact definitions: active job statuses, seat counting, storage counting, AI-credit actions, credit expiry, grace period, trial and cancellation.
+- [ ] Approve feature matrix and final public prices.
+**Exit:** pricing/limits and credit economics are signed off; until then values remain editable configuration.
+
+### WP1 — Billing domain foundation
+- [ ] Define plan catalogue, immutable plan versions, feature entitlements and tenant overrides.
+- [ ] Define subscription lifecycle state machine and event history.
+- [ ] Add schema migration strategy with rollback and seed data for configurable draft plans.
+- [ ] Ensure local development retains its current storage path; billing schema is isolated.
+**Exit:** domain model and migrations pass schema validation and tests.
+
+### WP2 — Server-side entitlement service
+- [ ] Resolve tenant entitlement from active plan/version + overrides.
+- [ ] Central API for feature checks and limits; never trust client-side plan state.
+- [ ] Support feature flags and safe override expiry.
+- [ ] Add audit events for plan/override changes.
+**Exit:** module routes use centralized entitlement checks and tests cover allowed/denied cases.
+
+### WP3 — Usage metering
+- [ ] Seat meter (active membership definitions).
+- [ ] Active job/requirement meter (approved statuses).
+- [ ] Storage meter (actual private assets; clarify encrypted-storage accounting).
+- [ ] AI usage meter with period boundaries and usage summaries.
+- [ ] Alerts at configured thresholds; show used/limit/reset date.
+**Exit:** usage cannot be bypassed via API and values reconcile with source records.
+
+### WP4 — AI credit ledger
+- [ ] Append-only ledger for grants, deductions, purchases, refunds, admin adjustments and expirations.
+- [ ] Separate included monthly credits from purchased credits.
+- [ ] Idempotency keys for each AI task; prevent duplicate deductions.
+- [ ] Refund on failed/aborted eligible tasks; audit reason and linked job.
+- [ ] Bulk estimate + confirmation before execution; no hidden charges.
+- [ ] Configure per-task credit rates; keep draft rates editable until cost validation.
+**Exit:** concurrency, retries, failure refunds and ledger reconciliation tests pass.
+
+### WP5 — Trial and subscription lifecycle
+- [ ] Trial start/end, no-card trial policy, auto downgrade to Free and no automatic charge.
+- [ ] Upgrade/downgrade preview and effective dates.
+- [ ] Renewal, cancellation, paid-through access and configurable grace period.
+- [ ] Payment failure state and owner notifications.
+- [ ] Preserve data and read/export access when limits are exceeded.
+**Exit:** lifecycle tests cover transitions, data preservation and edge cases.
+
+### WP6 — Super Admin console
+- [ ] Create/edit/deactivate plans; version published commercial terms.
+- [ ] Configure price, billing interval, seats, active jobs, storage, credits, feature entitlements and trial.
+- [ ] Set public/private/signup availability.
+- [ ] Workspace-specific overrides, trial extension, custom price and audit history.
+- [ ] Subscription, usage, AI ledger, billing invoice/payment status views.
+- [ ] Price changes: new customers only / renewal with notice / grandfathering / selected workspaces.
+**Exit:** permissions protect Super Admin controls; all changes are auditable.
+
+### WP7 — Workspace billing and usage UI
+- [ ] Current plan and subscription status.
+- [ ] Usage meters and limit/reset dates.
+- [ ] Upgrade/downgrade comparison and confirmation.
+- [ ] AI credits balance, usage history and top-up options.
+- [ ] Trial countdown, renewal/cancellation and payment-failure notices.
+- [ ] Limit reached messaging with no data-loss implications.
+**Exit:** user-visible billing state matches API and ledger.
+
+### WP8 — Payment gateway (approval-gated)
+- [ ] Select provider after evaluating recurring subscription support, fees, refunds, webhook security and GST invoicing.
+- [ ] Implement server-side checkout and signature verification.
+- [ ] Idempotent webhooks, retry handling and reconciliation.
+- [ ] Billing invoice/receipt, refund and cancellation handling.
+- [ ] Never expose secrets or trust frontend payment success alone.
+**Exit:** sandbox tests and reconciliation pass; provider integration approved.
+
+### WP9 — QA, security and launch
+- [ ] Trial expiry; upgrade/downgrade; cancellation; renewal; payment failure; grace period.
+- [ ] Limit overflow for seats/jobs/storage; verify existing data remains accessible.
+- [ ] AI ledger concurrency, duplicate requests, refunds and top-up reconciliation.
+- [ ] Role/tenant isolation; admin overrides; webhook replay/signature tests.
+- [ ] GST, billing terms, privacy, DPDP, retention and refund/cancellation policy review.
+- [ ] Backup/restore and rollback rehearsal.
+**Exit:** release checklist signed off and pilot workspace verified.
+
+## First development slice after WP0
+Implement **WP1 + WP2 only**: plan/entitlement domain and centralized server-side feature/limit resolution, using draft configurable plan records. Do not add checkout, recurring billing, real charges, or final credit deductions in this slice.
+
+## Suggested milestone commits
+1. `billing: add plan and entitlement domain model`
+2. `billing: enforce centralized feature entitlements`
+3. `billing: add usage meters`
+4. `billing: add idempotent AI credit ledger`
+5. `billing: add trial and subscription lifecycle`
+6. `admin: add plan and workspace override console`
+7. `billing: add workspace usage and subscription UI`
+8. `billing: integrate approved payment gateway`
+9. `release: verify billing and SaaS readiness`
+
+## Working procedure
+- Before each slice, inspect current branch, working tree and existing implementation.
+- Make small related changes; preserve existing local-mode behavior.
+- Run tests, lint and build after meaningful slices.
+- Verify API enforcement independently from UI.
+- Commit only focused changes and report exact files, tests and commit.
+- Stop for explicit decisions, credentials, external/paid actions or unsafe migration steps; otherwise continue to the next planned slice.
