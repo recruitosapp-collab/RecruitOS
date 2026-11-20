@@ -216,10 +216,12 @@ export async function updatePlatformWorkspaceControls({ targetTenantId, actorEma
   return next
 }
 
-export async function setPlatformWorkspacePlan({ targetTenantId, planId, actorEmail }) {
+export async function setPlatformWorkspacePlan({ targetTenantId, planId, actorEmail, reason }) {
   if (!validTenantId(targetTenantId)) throw new Error('Invalid workspace ID.')
   await ensureTargetWorkspaceExists(targetTenantId)
   if (!validPlatformPlanIds.has(planId)) throw new TypeError('Choose a valid RecruitOS plan.')
+  const cleanReason = String(reason || '').trim()
+  if (cleanReason.length < 3 || cleanReason.length > 300) throw new TypeError('Plan change reason must be between 3 and 300 characters.')
   const store = await targetWorkspaceStore(targetTenantId, 'settings')
   const settings = store?.payload || {}
   const billing = settings.billing || {}
@@ -238,18 +240,20 @@ export async function setPlatformWorkspacePlan({ targetTenantId, planId, actorEm
       cancelledAt: null,
       updatedAt: now,
     }
-  const nextSettings = { ...settings, billing: { ...billing, planId, subscription } }
+  const nextSettings = { ...settings, billing: { ...billing, planId, subscription, platformPlanOverrideReason: cleanReason } }
   await saveTargetWorkspaceStore(targetTenantId, 'settings', nextSettings)
   return { planId, subscriptionStatus: subscription.status, updatedAt: now }
 }
 
-export async function managePlatformWorkspaceTrial({ targetTenantId, action, days, actorEmail }) {
+export async function managePlatformWorkspaceTrial({ targetTenantId, action, days, actorEmail, reason }) {
   if (!validTenantId(targetTenantId)) throw new Error('Invalid workspace ID.')
   await ensureTargetWorkspaceExists(targetTenantId)
   const store = await targetWorkspaceStore(targetTenantId, 'settings')
   const settings = store?.payload || {}
   const billing = settings.billing || {}
   const current = subscriptionSummary(billing.subscription || {})
+  const cleanReason = String(reason || '').trim()
+  if (cleanReason.length < 3 || cleanReason.length > 300) throw new TypeError('Trial management reason must be between 3 and 300 characters.')
   const now = new Date()
   let subscription
   if (action === 'end') {
@@ -262,7 +266,7 @@ export async function managePlatformWorkspaceTrial({ targetTenantId, action, day
     const end = new Date(new Date(current.trialEndsAt).getTime() + extensionDays * 86400000).toISOString()
     subscription = { ...current, trialEndsAt: end, currentPeriodEnd: end, updatedAt: now.toISOString() }
   } else throw new TypeError('Choose extend or end.')
-  await saveTargetWorkspaceStore(targetTenantId, 'settings', { ...settings, billing: { ...billing, planId: subscription.planId, subscription } })
+  await saveTargetWorkspaceStore(targetTenantId, 'settings', { ...settings, billing: { ...billing, planId: subscription.planId, subscription, platformTrialOverrideReason: cleanReason } })
   return { action, trialEndsAt: subscription.trialEndsAt, status: subscription.status, updatedAt: subscription.updatedAt }
 }
 
