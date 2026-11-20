@@ -336,3 +336,5 @@ td small { display: block; color: #a0a9b7; font-size: 8px; margin-top: 3px; }
 .platform-admin-audit-row small{grid-column:1/-1;overflow-wrap:anywhere}
 @media(max-width:900px){.platform-admin-control-grid{grid-template-columns:1fr}.platform-admin-feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.platform-admin-feature-grid{grid-template-columns:1fr}.platform-admin-audit-row{grid-template-columns:1fr}}
+
+.platform-admin .danger-button{border:1px solid #d94b4b;background:#fff;color:#b42323;padding:9px 12px;border-radius:8px;font-weight:600;cursor:pointer}.platform-admin .danger-button:disabled{opacity:.45;cursor:not-allowed}
