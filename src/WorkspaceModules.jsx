@@ -283,7 +283,7 @@ function SettingsPanel({ settings, setSettings, user }) {
           <div className="billing-usage-grid">
             {['seats', 'activeJobs', 'storageBytes'].map((key) => {
               const value = billingInfo.usage?.[key]
-              const limit = item?.limit
+              const limit = billingInfo.entitlements?.limits?.[key]
               const label = key === 'seats' ? 'Team seats' : key === 'activeJobs' ? 'Active jobs' : 'Storage'
               const currentLabel = key === 'storageBytes' ? 'Usage not measured' : (value ?? '—') + ' used'
               const limitLabel = limit == null ? 'Unlimited' : key === 'storageBytes' ? (Number(limit) / 1024 ** 3).toFixed(0) + ' GB limit' : 'of ' + limit
