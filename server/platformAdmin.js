@@ -94,3 +94,50 @@ export async function writePlatformAdminAudit({ actorEmail, action, entityType, 
   })
   if (error) throw new Error('Could not record platform admin audit event: ' + error.message)
 }
+
+const validTenantId = (value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || ''))
+
+export async function getPlatformWorkspaceDetails(targetTenantId) {
+  if (!cloudPersistenceEnabled) throw new Error('Platform admin requires cloud persistence.')
+  if (!validTenantId(targetTenantId)) throw new Error('Invalid workspace ID.')
+  const { data: agency, error: agencyError } = await supabase.from('agencies').select('id,name,created_at,updated_at').eq('id', targetTenantId).maybeSingle()
+  if (agencyError) throw new Error('Could not verify workspace: ' + agencyError.message)
+  if (!agency) return null
+
+  const { data: stores, error: storesError } = await supabase.from('workspace_stores').select('store_key,payload,updated_at').eq('tenant_id', targetTenantId)
+  if (storesError) throw new Error('Could not read workspace summary: ' + storesError.message)
+  const storeMap = new Map((stores || []).map((row) => [row.store_key, row.payload]))
+  const settings = storeMap.get('settings') || {}
+  const workspace = storeMap.get('workspace') || {}
+  const users = Array.isArray(storeMap.get('users')) ? storeMap.get('users') : []
+  const subscription = settings.billing?.subscription || null
+  const billingPlanId = subscription?.planId || settings.billing?.planId || settings.billingPlanId || 'free'
+  const { data: memberships, error: membersError } = await supabase.from('workspace_memberships').select('role_key,status').eq('tenant_id', targetTenantId)
+  if (membersError) throw new Error('Could not read workspace member summary: ' + membersError.message)
+  const activeMemberships = (memberships || []).filter((row) => row.status === 'active')
+  const roleCounts = activeMemberships.reduce((result, row) => {
+    const role = row.role_key || 'unknown'
+    result[role] = (result[role] || 0) + 1
+    return result
+  }, {})
+  const { data: ledger, error: ledgerError } = await supabase.from('ai_credit_ledger').select('entry_type,bucket,credits_delta,month,created_at,expires_at').eq('tenant_id', targetTenantId).order('created_at', { ascending: true }).limit(10000)
+  if (ledgerError) throw new Error('Could not read AI credit summary: ' + ledgerError.message)
+  const now = new Date().toISOString()
+  const validLedger = (ledger || []).filter((entry) => !entry.expires_at || entry.expires_at > now)
+  const creditBuckets = { included: 0, purchased: 0, admin: 0, unmetered: 0 }
+  for (const entry of validLedger) if (Object.hasOwn(creditBuckets, entry.bucket)) creditBuckets[entry.bucket] += Number(entry.credits_delta) || 0
+  const month = now.slice(0, 7)
+  const currentMonthUsage = (ledger || []).filter((entry) => entry.entry_type === 'usage' && entry.month === month).reduce((sum, entry) => sum + Math.abs(Number(entry.credits_delta) || 0), 0)
+  const requirements = Array.isArray(workspace.requirements) ? workspace.requirements : []
+  const candidates = Array.isArray(workspace.candidates) ? workspace.candidates : []
+  const activeJobs = requirements.filter((item) => !['Closed', 'Filled', 'Cancelled', 'On Hold'].includes(item?.status)).length
+  return {
+    workspace: { id: agency.id, name: agency.name, createdAt: agency.created_at, updatedAt: agency.updated_at },
+    plan: { planId: billingPlanId, subscriptionStatus: subscription?.status || 'free', billingInterval: subscription?.billingInterval || null,
+      trialStartedAt: subscription?.trialStartedAt || null, trialEndsAt: subscription?.trialEndsAt || null,
+      trialUsed: Boolean(subscription?.trialUsed || subscription?.trialStartedAt), periodEnd: subscription?.currentPeriodEnd || null },
+    members: { active: activeMemberships.length, suspended: (memberships || []).filter((row) => row.status === 'suspended').length, roleCounts },
+    usage: { activeJobs, candidates: candidates.length, stores: (stores || []).map((row) => row.store_key), lastUpdatedAt: (stores || []).reduce((latest, row) => !latest || row.updated_at > latest ? row.updated_at : latest, null) },
+    aiCredits: { totalBalance: Object.values(creditBuckets).reduce((sum, value) => sum + value, 0), buckets: creditBuckets, usedThisMonth: currentMonthUsage, ledgerEntries: (ledger || []).length },
+  }
+}
