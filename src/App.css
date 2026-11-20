@@ -359,3 +359,10 @@ td small { display: block; color: #a0a9b7; font-size: 8px; margin-top: 3px; }
 .muted-text{color:var(--text-muted,#687386);font-size:.88rem;margin-top:.6rem}
 .billing-page .primary-button,.billing-page .secondary-button{margin-right:.5rem}
 @media(max-width:600px){.billing-current{gap:1rem}.billing-plans-grid{grid-template-columns:1fr}}
+
+.billing-invoice-list{display:grid;gap:.6rem;margin-top:.8rem}
+.billing-invoice-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.85rem;border:1px solid var(--border,#e2e6ec);border-radius:10px}
+.billing-invoice-row>div{display:grid;gap:.25rem}
+.billing-invoice-row>div:last-child{text-align:right}
+.billing-invoice-row small{color:var(--text-muted,#687386)}
+.invoice-status{text-transform:capitalize}
