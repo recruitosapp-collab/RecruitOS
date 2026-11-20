@@ -127,6 +127,9 @@ function SettingsPanel({ settings, setSettings, user }) {
   const [billingInfo, setBillingInfo] = useState(null)
   const [billingLoading, setBillingLoading] = useState(true)
   const [billingError, setBillingError] = useState('')
+  const [subscriptionBusy, setSubscriptionBusy] = useState(false)
+  const [subscriptionError, setSubscriptionError] = useState('')
+  const [trialPlanId, setTrialPlanId] = useState('growth')
   const [aiLedgerEntries, setAiLedgerEntries] = useState([])
   const [aiLedgerSummary, setAiLedgerSummary] = useState(null)
   const [aiLedgerError, setAiLedgerError] = useState('')
@@ -142,6 +145,19 @@ function SettingsPanel({ settings, setSettings, user }) {
     }).catch((error) => { if (active) setBillingError(error.message) }).finally(() => { if (active) setBillingLoading(false) })
     return () => { active = false }
   }, [])
+  const updateSubscription = async (action, planId = '') => {
+    setSubscriptionBusy(true); setSubscriptionError('')
+    try {
+      const response = await fetch('/api/billing/subscription', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, planId }) })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Could not update subscription.')
+      const refreshed = await fetch('/api/billing/entitlements', { credentials: 'same-origin' })
+      const billing = await refreshed.json()
+      if (!refreshed.ok) throw new Error(billing.error || 'Subscription changed, but plan details could not be refreshed.')
+      setBillingInfo(billing)
+      loadAudit()
+    } catch (error) { setSubscriptionError(error.message) } finally { setSubscriptionBusy(false) }
+  }
   const loadAiLedger = useCallback(async () => {
     if (!user.isOwner) return
     try {
@@ -313,6 +329,12 @@ function SettingsPanel({ settings, setSettings, user }) {
           <div className="billing-current-plan">
             <div><span>Current plan</span><strong>{billingInfo.plan?.name || 'Free'}</strong><small>{billingInfo.plan?.status === 'draft' ? 'Draft plan · no payment or subscription is active' : billingInfo.plan?.status || 'Plan status unavailable'}</small></div>
             <div className="billing-status-pill">{billingInfo.enforcement?.enabled ? 'Enforcement enabled' : 'Informational only'}</div>
+          </div>
+          <div className="billing-subscription-actions">
+            {billingInfo.subscription?.status === 'trialing' ? <div className="billing-trial-notice"><strong>Free trial active</strong><span>{billingInfo.subscription.daysRemaining} day{billingInfo.subscription.daysRemaining === 1 ? '' : 's'} remaining · ends {billingInfo.subscription.trialEndsAt ? new Date(billingInfo.subscription.trialEndsAt).toLocaleDateString('en-IN') : 'soon'} · no card and no automatic charge</span></div> : <div className="billing-trial-notice"><strong>{billingInfo.subscription?.status === 'expired' ? 'Trial ended · Free plan active' : 'Try paid features free for 14 days'}</strong><span>No card required. Trial ends automatically and returns to Free; no automatic charge.</span></div>}
+            {user.isOwner && billingInfo.subscription?.status !== 'trialing' && billingInfo.subscription?.trialUsed !== true && billingInfo.plan?.id === 'free' && <div className="billing-trial-controls"><label>Trial plan<select value={trialPlanId} onChange={(event) => setTrialPlanId(event.target.value)} disabled={subscriptionBusy}><option value="starter">Starter</option><option value="growth">Growth</option><option value="professional">Professional</option></select></label><button className="primary-button" onClick={() => updateSubscription('start_trial', trialPlanId)} disabled={subscriptionBusy}>{subscriptionBusy ? 'Starting…' : 'Start 14-day trial'}</button></div>}
+            {user.isOwner && billingInfo.subscription?.status === 'trialing' && <button className="secondary-button" onClick={() => updateSubscription('switch_to_free')} disabled={subscriptionBusy}>{subscriptionBusy ? 'Updating…' : 'End trial & switch to Free'}</button>}
+            {subscriptionError && <div className="document-error" role="alert">{subscriptionError}</div>}
           </div>
           <div className="billing-usage-grid">
             {['seats', 'activeJobs', 'storageBytes'].map((key) => {
