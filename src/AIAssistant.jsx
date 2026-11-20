@@ -89,7 +89,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     if (!model) { setError('Select an installed local model.'); return }
     setBusy(true)
     try {
-      const response = await fetch('/api/ai/generate', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, prompt, task }) })
+      const response = await fetch('/api/ai/generate', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, prompt, task, idempotencyKey: crypto.randomUUID() }) })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'The local model could not complete this draft.')
       setResult(data.content || '')
