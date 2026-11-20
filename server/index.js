@@ -715,7 +715,7 @@ const server = createServer(async (request, response) => {
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can view or adjust AI credit ledger entries.' })
       const savedSettings = await readStore(settingsFile) || {}
-      const ledger = normalizeAiCreditLedger(savedSettings.billing?.aiCreditLedger || [])
+      const ledger = cloudPersistenceEnabled ? await readCloudAiCreditLedger() : normalizeAiCreditLedger(savedSettings.billing?.aiCreditLedger || [])
       if (request.method === 'GET') {
         const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 50))
         const entries = [...ledger].reverse().slice(0, limit)
