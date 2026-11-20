@@ -9,6 +9,7 @@ import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, readCloudAiCr
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
+import { startTrial, switchToFree, subscriptionSummary } from './subscriptionLifecycle.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -29,6 +30,7 @@ const allowedOrigins = new Set((process.env.RECRUITOS_ALLOWED_ORIGINS || 'http:/
 let workspaceQueue = Promise.resolve()
 let documentsQueue = Promise.resolve()
 let aiUsageQueue = Promise.resolve()
+let subscriptionQueue = Promise.resolve()
 const aiCreditReservations = new Map()
 const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors']
 const allModules = ['Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Documents', 'Collections', 'Recruiters', 'Vendors', 'Reports', 'AI Assistant', 'Settings']
@@ -716,6 +718,67 @@ const server = createServer(async (request, response) => {
         return send(response, 200, { ok: true, restoredAt: new Date().toISOString() })
       }
       return send(response, 404, { error: 'Not found.' })
+    }
+
+    if (url.pathname === '/api/billing/subscription') {
+      const actor = userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can manage the subscription.' })
+      if (request.method === 'GET') {
+        const saved = await readStore(settingsFile) || {}
+        const billing = saved.billing || {}
+        const subscription = billing.subscription || { status: 'free', planId: billing.planId || 'free', trialUsed: false }
+        const summary = subscriptionSummary(subscription)
+        if (summary.trialExpired && billing.subscription) {
+          saved.billing = { ...billing, subscription: summary, planId: 'free' }
+          await writeStore(settingsFile, saved)
+          await persistAuditEvents([auditEvent(actor, 'expired', 'Subscription', 'workspace', ['status', 'planId'])])
+        }
+        const { plan, entitlements } = resolveWorkspaceEntitlements(saved)
+        return send(response, 200, { subscription: summary, plan: { id: plan.id, name: plan.name }, entitlements, publicPlans: getPublicDraftPlans(), trialPolicy: { days: 14, noCardRequired: true, automaticDowngrade: 'free', autoCharge: false } })
+      }
+      if (request.method === 'POST') {
+        const input = await bodyOf(request)
+        const action = String(input.action || '')
+        const next = subscriptionQueue.then(async () => {
+          const saved = await readStore(settingsFile) || {}
+          const billing = saved.billing || {}
+          const current = billing.subscription || { status: 'free', planId: billing.planId || 'free', trialUsed: false }
+          let subscriptionResult
+          if (action === 'start_trial') {
+            subscriptionResult = startTrial(current, String(input.planId || 'growth'))
+            if (!subscriptionResult.ok) return { status: 409, body: subscriptionResult }
+            saved.billing = { ...billing, subscription: subscriptionResult.subscription, planId: subscriptionResult.subscription.planId }
+            await writeStore(settingsFile, saved)
+            await persistAuditEvents([auditEvent(actor, 'started', 'Subscription trial', subscriptionResult.subscription.planId, ['status', 'planId', 'trialStartedAt', 'trialEndsAt'])])
+            const { plan, entitlements } = resolveWorkspaceEntitlements(saved)
+            return { status: 201, body: { ok: true, subscription: subscriptionSummary(subscriptionResult.subscription), plan: { id: plan.id, name: plan.name }, entitlements } }
+          }
+          if (action === 'switch_to_free') {
+            const updated = switchToFree(current)
+            saved.billing = { ...billing, subscription: updated, planId: 'free' }
+            await writeStore(settingsFile, saved)
+            await persistAuditEvents([auditEvent(actor, 'changed', 'Subscription', 'workspace', ['status', 'planId'])])
+            return { status: 200, body: { ok: true, subscription: updated, plan: { id: 'free', name: 'Free' } } }
+          }
+          if (action === 'change_plan') {
+            const planId = String(input.planId || '')
+            if (planId === 'free') {
+              const updated = switchToFree(current)
+              saved.billing = { ...billing, subscription: updated, planId: 'free' }
+              await writeStore(settingsFile, saved)
+              await persistAuditEvents([auditEvent(actor, 'changed', 'Subscription', 'workspace', ['status', 'planId'])])
+              return { status: 200, body: { ok: true, subscription: updated, plan: { id: 'free', name: 'Free' } } }
+            }
+            return { status: 409, body: { error: 'Paid plan activation is not available until checkout is implemented and approved.', code: 'CHECKOUT_UNAVAILABLE' } }
+          }
+          return { status: 400, body: { error: 'Unsupported subscription action.' } }
+        })
+        subscriptionQueue = next.catch(() => {})
+        const result = await next
+        return send(response, result.status, result.body)
+      }
+      return send(response, 405, { error: 'Method not allowed.' })
     }
 
     if (url.pathname === '/api/billing/ai-ledger') {
