@@ -12,7 +12,9 @@ export function resolveWorkspaceEntitlements(settings = {}, now = new Date()) {
     ? subscription.planId
     : legacyPlanId
   const plan = getDraftPlan(planId) || getDraftPlan(DEFAULT_PLAN_ID)
-  const overrides = billing.entitlementOverrides || settings.entitlementOverrides || {}
+  const baseOverrides = billing.entitlementOverrides || settings.entitlementOverrides || {}
+  const platformOverrides = billing.platformEntitlementOverrides || {}
+  const overrides = { ...baseOverrides, ...platformOverrides, features: { ...(baseOverrides.features || {}), ...(platformOverrides.features || {}) } }
   return {
     plan,
     subscription,
