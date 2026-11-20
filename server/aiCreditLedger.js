@@ -51,12 +51,13 @@ export function createAiUsageLedgerEntries({ ledger = [], month, task, generatio
     nextLedger = appendAiCreditLedgerEntry(nextLedger, grant).ledger
     const legacyUsed = Math.max(0, Math.floor(Number(priorUsageCredits) || 0))
     const includedLegacy = Math.min(legacyUsed, includedCredits)
-    for (let index = 0; index < includedLegacy; index += 1) {
-      const legacy = { id: idFactory(), type: 'usage', bucket: 'included', creditsDelta: -1, month, task: 'legacy', idempotencyKey: 'legacy-usage:' + month + ':' + (index + 1), reason: 'Migrated prior monthly usage', createdAt: at.toISOString(), expiresAt: grant.expiresAt }
+    if (includedLegacy > 0) {
+      const legacy = { id: idFactory(), type: 'usage', bucket: 'included', creditsDelta: -includedLegacy, month, task: 'legacy', idempotencyKey: 'legacy-usage:' + month, reason: 'Migrated prior monthly usage', createdAt: at.toISOString(), expiresAt: grant.expiresAt }
       nextLedger = appendAiCreditLedgerEntry(nextLedger, legacy).ledger
     }
-    for (let index = includedCredits; index < legacyUsed; index += 1) {
-      const legacy = { id: idFactory(), type: 'usage', bucket: 'unmetered', creditsDelta: -1, month, task: 'legacy', idempotencyKey: 'legacy-overage:' + month + ':' + (index + 1), reason: 'Migrated prior usage beyond included credits', createdAt: at.toISOString() }
+    const legacyOverage = Math.max(0, legacyUsed - includedCredits)
+    if (legacyOverage > 0) {
+      const legacy = { id: idFactory(), type: 'usage', bucket: 'unmetered', creditsDelta: -legacyOverage, month, task: 'legacy', idempotencyKey: 'legacy-overage:' + month, reason: 'Migrated prior usage beyond included credits', createdAt: at.toISOString() }
       nextLedger = appendAiCreditLedgerEntry(nextLedger, legacy).ledger
     }
   }
