@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
+import { evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 
 test('workspace defaults to Free entitlements without changing existing settings', () => {
   const settings = { workspace: 'Example' }
@@ -36,6 +36,15 @@ test('workspace overrides merge without mutating draft catalogue', () => {
 test('public catalogue excludes Enterprise custom plan', () => {
   const plans = getPublicDraftPlans()
   assert.deepEqual(plans.map((plan) => plan.id), ['free', 'starter', 'growth', 'professional'])
+})
+
+test('module plan access treats included modules as enabled and gated modules by entitlement', () => {
+  const free = resolveWorkspaceEntitlements({ billing: { planId: 'free' } }).entitlements
+  assert.equal(isModuleEnabled(free, 'Dashboard'), true)
+  assert.equal(isModuleEnabled(free, 'Documents'), true)
+  assert.equal(isModuleEnabled(free, 'Vendors'), false)
+  const growth = resolveWorkspaceEntitlements({ billing: { planId: 'growth' } }).entitlements
+  assert.equal(isModuleEnabled(growth, 'Vendors'), true)
 })
 
 test('feature access summary maps workspace modules to plan features', () => {
