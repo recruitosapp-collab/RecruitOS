@@ -344,27 +344,21 @@ async function commitAiCreditUsage(month, task, generationId) {
     const settings = await readStore(settingsFile) || {}
     const billing = settings.billing || {}
     const ledger = normalizeAiCreditLedger(billing.aiCreditLedger || [])
-    const existing = ledger.find((entry) => entry.idempotencyKey === `ai-generation:${generationId}`)
-    if (!existing) {
-      const { entitlements } = resolveWorkspaceEntitlements(settings)
-      const ledgerResult = createAiUsageLedgerEntries({
-        ledger, month, task, generationId, includedCredits: entitlements.includedAiCredits,
-        at: new Date(), idFactory: randomUUID,
-      })
-      settings.billing = {
-        ...recordAiCreditUsage(billing, task, month),
-        aiCreditLedger: ledgerResult.ledger,
-      }
-      await writeStore(settingsFile, settings)
-    }
-    const current = aiCreditReservations.get(month) || 0
-    if (current <= 1) aiCreditReservations.delete(month)
-    else aiCreditReservations.set(month, current - 1)
+    const existing = ledger.find((entry) => entry.idempotencyKey === 'ai-generation:' + generationId)
+    if (existing) return { duplicate: true, entry: existing }
+    const { entitlements } = resolveWorkspaceEntitlements(settings)
+    const ledgerResult = createAiUsageLedgerEntries({ ledger, month, task, generationId, includedCredits: entitlements.includedAiCredits, priorUsageCredits: normalizeAiMonthlyUsage(billing, month).creditsUsed, at: new Date(), idFactory: randomUUID })
+    settings.billing = { ...recordAiCreditUsage(billing, task, month), aiCreditLedger: ledgerResult.ledger }
+    await writeStore(settingsFile, settings)
+    return { duplicate: ledgerResult.duplicate, entry: ledgerResult.usageEntry }
   })
   aiUsageQueue = next.catch(() => {})
-  return next
+  const result = await next
+  const current = aiCreditReservations.get(month) || 0
+  if (current <= 1) aiCreditReservations.delete(month)
+  else aiCreditReservations.set(month, current - 1)
+  return result
 }
-
 async function readStore(file) {
   if (cloudPersistenceEnabled) return readCloudStore(file)
   return readFile(file, 'utf8').then(JSON.parse).catch((error) => {
@@ -708,16 +702,21 @@ const server = createServer(async (request, response) => {
         const creditsDelta = Number(input.creditsDelta)
         const reason = String(input.reason || '').trim()
         const idempotencyKey = String(input.idempotencyKey || randomUUID()).trim().slice(0, 128)
-        if (!Number.isInteger(creditsDelta) || creditsDelta === 0 || Math.abs(creditsDelta) > 10_000 || reason.length < 3 || reason.length > 300) {
-          return send(response, 400, { error: 'Enter a whole-number adjustment between -10,000 and 10,000 and a reason between 3 and 300 characters.' })
-        }
-        const adjustment = createAiCreditAdjustment({ creditsDelta, reason, actorId: actor.id, id: randomUUID(), idempotencyKey: `admin-adjustment:${idempotencyKey}` })
-        const appended = appendAiCreditLedgerEntry(ledger, adjustment)
-        if (appended.duplicate) return send(response, 200, { ok: true, duplicate: true, entry: appended.entry, summary: getAiCreditLedgerBalances(ledger, { month: getAiUsageMonth() }) })
-        savedSettings.billing = { ...(savedSettings.billing || {}), aiCreditLedger: appended.ledger }
-        await writeStore(settingsFile, savedSettings)
-        await persistAuditEvents([auditEvent(actor, 'adjusted', 'AI credit ledger', adjustment.id, ['creditsDelta', 'reason'])])
-        return send(response, 201, { ok: true, entry: adjustment, summary: getAiCreditLedgerBalances(appended.ledger, { month: getAiUsageMonth() }) })
+        if (!Number.isInteger(creditsDelta) || creditsDelta === 0 || Math.abs(creditsDelta) > 10_000 || reason.length < 3 || reason.length > 300) return send(response, 400, { error: 'Enter a whole-number adjustment between -10,000 and 10,000 and a reason between 3 and 300 characters.' })
+        const next = aiUsageQueue.then(async () => {
+          const freshSettings = await readStore(settingsFile) || {}
+          const freshLedger = normalizeAiCreditLedger(freshSettings.billing?.aiCreditLedger || [])
+          const adjustment = createAiCreditAdjustment({ creditsDelta, reason, actorId: actor.id, id: randomUUID(), idempotencyKey: 'admin-adjustment:' + idempotencyKey })
+          const appended = appendAiCreditLedgerEntry(freshLedger, adjustment)
+          if (appended.duplicate) return { duplicate: true, entry: appended.entry, ledger: freshLedger }
+          freshSettings.billing = { ...(freshSettings.billing || {}), aiCreditLedger: appended.ledger }
+          await writeStore(settingsFile, freshSettings)
+          return { duplicate: false, entry: adjustment, ledger: appended.ledger }
+        })
+        aiUsageQueue = next.catch(() => {})
+        const result = await next
+        if (!result.duplicate) await persistAuditEvents([auditEvent(actor, 'adjusted', 'AI credit ledger', result.entry.id, ['creditsDelta', 'reason'])])
+        return send(response, result.duplicate ? 200 : 201, { ok: true, duplicate: result.duplicate, entry: result.entry, summary: getAiCreditLedgerBalances(result.ledger, { month: getAiUsageMonth() }) })
       }
       return send(response, 405, { error: 'Method not allowed.' })
     }
@@ -812,11 +811,11 @@ const server = createServer(async (request, response) => {
           })
           if (!generated.ok) return send(response, 502, { error: 'The local model could not generate a response.' })
           const result = await generated.json()
-          await commitAiCreditUsage(usageMonth, task, String(input.idempotencyKey || randomUUID()).slice(0, 128))
+          const usageCommit = await commitAiCreditUsage(usageMonth, task, String(input.idempotencyKey || randomUUID()).slice(0, 128))
           creditCommitted = true
           const generatedAt = new Date().toISOString()
           await persistAuditEvents([auditEvent(actor, 'generated', 'AI draft', task, ['task', 'model', 'local_only', 'ai_credit'])]).catch(() => {})
-          return send(response, 200, { content: String(result.message?.content || ''), model, task, generatedAt, aiCredit: { charged: 1, month: usageMonth } })
+          return send(response, 200, { content: String(result.message?.content || ''), model, task, generatedAt, aiCredit: { charged: usageCommit.duplicate ? 0 : 1, duplicate: usageCommit.duplicate, month: usageMonth } })
         } catch (error) {
           return send(response, error.name === 'TimeoutError' ? 504 : 503, { error: error.name === 'TimeoutError' ? 'The local model took too long. Try a smaller model or shorter prompt.' : 'Local Ollama is unavailable. No remote AI service was contacted.' })
         } finally {
