@@ -99,10 +99,15 @@
 
 ## AI Credits Ledger slice delivered (draft)
 - Append-only ledger stored in the existing workspace billing settings store, compatible with local JSON and Supabase store persistence.
-- Monthly included grants snapshot the current plan allowance and expire at the next UTC month boundary.
+- Monthly included grants snapshot the current plan allowance and expire at the next UTC month boundary. On the first ledger grant for a month, the prior monthly meter count is backfilled into included/unmetered history so the new ledger does not reset the apparent balance.
 - Successful local Ollama generation records a one-credit deduction with a request idempotency key. Included credits are used first; usage beyond included allowance while enforcement is disabled is recorded as `unmetered`, not a payable overage.
 - Owner-only ledger API: read latest 50 records and append manual positive/negative adjustments with a required reason and audit event.
 - UI displays bucket balances and recent ledger entries. Purchase, refunds, top-up checkout and automatic purchased-credit consumption are not active.
+
+## Remaining AI ledger hardening
+- API integration tests for owner-only access, idempotent adjustment retries and concurrent generation.
+- Reconcile ledger persistence across multiple Supabase server instances (current queue is process-local).
+- Add explicit refund workflows and purchased-credit consumption only after top-up/payment policy approval.
 
 ## First development slice after WP0
 Implement **WP1 + WP2 only**: plan/entitlement domain and centralized server-side feature/limit resolution, using draft configurable plan records. Do not add checkout, recurring billing, real charges, or final credit deductions in this slice.
