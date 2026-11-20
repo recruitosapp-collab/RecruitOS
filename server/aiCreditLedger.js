@@ -42,24 +42,34 @@ export function createIncludedGrant({ month, credits, id, idempotencyKey, at = n
     reason: 'Monthly plan included credits', createdAt: at.toISOString(), expiresAt }
 }
 
-export function createAiUsageLedgerEntries({ ledger = [], month, task, generationId, includedCredits, at = new Date(), idFactory }) {
+export function createAiUsageLedgerEntries({ ledger = [], month, task, generationId, includedCredits, priorUsageCredits = 0, at = new Date(), idFactory }) {
   let nextLedger = normalizeAiCreditLedger(ledger)
-  const grantKey = `included-grant:${month}`
-  if (Number.isInteger(includedCredits) && includedCredits > 0 && !nextLedger.some((entry) => entry.idempotencyKey === grantKey)) {
+  const grantKey = 'included-grant:' + month
+  const hasGrant = nextLedger.some((entry) => entry.idempotencyKey === grantKey)
+  if (Number.isInteger(includedCredits) && includedCredits > 0 && !hasGrant) {
     const grant = createIncludedGrant({ month, credits: includedCredits, id: idFactory(), idempotencyKey: grantKey, at })
     nextLedger = appendAiCreditLedgerEntry(nextLedger, grant).ledger
+    const legacyUsed = Math.max(0, Math.floor(Number(priorUsageCredits) || 0))
+    const includedLegacy = Math.min(legacyUsed, includedCredits)
+    for (let index = 0; index < includedLegacy; index += 1) {
+      const legacy = { id: idFactory(), type: 'usage', bucket: 'included', creditsDelta: -1, month, task: 'legacy', idempotencyKey: 'legacy-usage:' + month + ':' + (index + 1), reason: 'Migrated prior monthly usage', createdAt: at.toISOString(), expiresAt: grant.expiresAt }
+      nextLedger = appendAiCreditLedgerEntry(nextLedger, legacy).ledger
+    }
+    for (let index = includedCredits; index < legacyUsed; index += 1) {
+      const legacy = { id: idFactory(), type: 'usage', bucket: 'unmetered', creditsDelta: -1, month, task: 'legacy', idempotencyKey: 'legacy-overage:' + month + ':' + (index + 1), reason: 'Migrated prior usage beyond included credits', createdAt: at.toISOString() }
+      nextLedger = appendAiCreditLedgerEntry(nextLedger, legacy).ledger
+    }
   }
-  const usageKey = `ai-generation:${generationId}`
+  const usageKey = 'ai-generation:' + generationId
   const existingUsage = nextLedger.find((entry) => entry.idempotencyKey === usageKey)
   if (existingUsage) return { ledger: nextLedger, usageEntry: existingUsage, duplicate: true }
   const balance = getAiCreditLedgerBalances(nextLedger, { month, at }).balanceByBucket.included
   const bucket = balance >= 1 ? 'included' : 'unmetered'
-  const entry = { id: idFactory(), type: 'usage', bucket, creditsDelta: -1, month, task, idempotencyKey: usageKey,
-    referenceId: generationId, reason: 'Successful local AI generation', createdAt: at.toISOString() }
+  const grant = nextLedger.find((entry) => entry.idempotencyKey === grantKey)
+  const entry = { id: idFactory(), type: 'usage', bucket, creditsDelta: -1, month, task, idempotencyKey: usageKey, referenceId: generationId, reason: 'Successful local AI generation', createdAt: at.toISOString(), ...(bucket === 'included' && grant?.expiresAt ? { expiresAt: grant.expiresAt } : {}) }
   const appended = appendAiCreditLedgerEntry(nextLedger, entry)
   return { ledger: appended.ledger, usageEntry: appended.entry, duplicate: appended.duplicate }
 }
-
 export function createAiCreditAdjustment({ creditsDelta, reason, actorId, id, idempotencyKey, at = new Date() }) {
   if (!Number.isInteger(creditsDelta) || creditsDelta === 0 || Math.abs(creditsDelta) > 10_000) throw new TypeError('Adjustment must be a non-zero integer between -10,000 and 10,000.')
   const cleanReason = String(reason || '').trim()
