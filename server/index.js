@@ -5,7 +5,7 @@ import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
-import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger } from './cloudStore.js'
+import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
@@ -219,6 +219,10 @@ async function backupSnapshot() {
   const currentDocuments = await readStore(documentsFile) || []
   const savedDocuments = await secureDocumentList(currentDocuments)
   if (currentDocuments.some((document) => typeof document.fileData === 'string')) await writeStore(documentsFile, savedDocuments)
+  const settings = await readStore(settingsFile) || {}
+  const aiCreditLedger = cloudPersistenceEnabled
+    ? await readCloudAiCreditLedger()
+    : normalizeAiCreditLedger(settings.billing?.aiCreditLedger || [])
   return {
     schemaVersion: 'recruitos-backup-v1',
     exportedAt: new Date().toISOString(),
@@ -227,7 +231,8 @@ async function backupSnapshot() {
       ? { ...document, fileData: await readPrivateFile(document.privateFileKey || document.id, privateDocumentsDirectory, document.mimeType) }
       : document)),
     roles,
-    settings: await readStore(settingsFile) || {},
+    settings,
+    aiCreditLedger,
     auditEvents: await readStore(auditFile) || [],
     userDirectory: users.map((user) => ({ ...publicUser(user), active: user.active, createdAt: user.createdAt })),
   }
@@ -242,6 +247,7 @@ function validBackupPayload(payload) {
   if (payload.documents.some((document) => typeof document.fileData === 'string' && document.fileData.length > 22_000_000)) return false
   if (!Array.isArray(payload.roles) || !payload.roles.some((role) => role?.id === 'owner')) return false
   if (payload.settings !== undefined && (!payload.settings || typeof payload.settings !== 'object' || Array.isArray(payload.settings))) return false
+  if (payload.aiCreditLedger !== undefined && (!Array.isArray(payload.aiCreditLedger) || payload.aiCreditLedger.some((entry) => !entry || typeof entry.idempotencyKey !== 'string' || typeof entry.type !== 'string' || typeof entry.bucket !== 'string' || !Number.isInteger(entry.creditsDelta) || typeof entry.month !== 'string'))) return false
   const roleIds = new Set()
   const roleNames = new Set()
   for (const role of payload.roles) {
@@ -688,7 +694,18 @@ const server = createServer(async (request, response) => {
           await writeStore(documentsFile, restoredDocuments)
           roles = restoredRoles
           await writeStore(rolesFile, roles)
-          if (input.backup.settings) await writeStore(settingsFile, input.backup.settings)
+          if (input.backup.settings) {
+            const restoredSettings = { ...input.backup.settings }
+            restoredSettings.billing = { ...(restoredSettings.billing || {}) }
+            if (Array.isArray(input.backup.aiCreditLedger)) {
+              if (cloudPersistenceEnabled) delete restoredSettings.billing.aiCreditLedger
+              else restoredSettings.billing.aiCreditLedger = normalizeAiCreditLedger(input.backup.aiCreditLedger)
+            }
+            await writeStore(settingsFile, restoredSettings)
+          }
+          if (Array.isArray(input.backup.aiCreditLedger)) {
+            if (cloudPersistenceEnabled) await importCloudAiCreditLedger(input.backup.aiCreditLedger)
+          }
         } catch (error) {
           roles = previous.roles
           await Promise.allSettled([restoreStore(workspaceFile, previous.workspace), restoreStore(documentsFile, previous.documents), writeStore(rolesFile, previous.roles), restoreStore(settingsFile, previous.settings)])
