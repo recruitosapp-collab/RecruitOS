@@ -190,6 +190,11 @@ async function persistPlatformAuditEvent(actor, action, tenantId, details = {}) 
   })
 }
 
+async function refundAiReservation(tenantId, reservationId, appUserId) {
+  if (!tenantId || !reservationId || !cloudPersistenceEnabled || !supabase) return
+  await supabase.rpc('recruitos_refund_ai_credits', { p_tenant_id: tenantId, p_reservation_id: reservationId, p_app_user_id: appUserId })
+}
+
 function publicUser(user) {
   const role = roleFor(user)
   const isPlatformAdmin = Boolean(user.isPlatformAdmin) || isPlatformAdminEmail(user.email)
@@ -1072,22 +1077,37 @@ const coreRequestHandler = async (request, response) => {
         const task = ['match', 'jd', 'cv', 'email'].includes(input.task) ? input.task : ''
         const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
         if (!model || model.length > 200 || !task || !prompt || prompt.length > 250_000) return send(response, 400, { error: 'Choose a model and task, and provide a prompt within the size limit.' })
+        const tenantId = currentTenantId()
+        const aiCreditCost = ({ match: 3, cv: 2, jd: 1, email: 1 })[task]
+        let creditReservationId = null
+        let creditsRemaining = null
+        if (tenantId && cloudPersistenceEnabled && supabase) {
+          const { data: reservation, error: creditError } = await supabase.rpc('recruitos_consume_ai_credits', {
+            p_tenant_id: tenantId, p_app_user_id: actor.id, p_credit_cost: aiCreditCost, p_task: task, p_model: model,
+          })
+          if (creditError) return send(response, 503, { error: 'AI credit reservation could not be completed. Retry later.' })
+          const creditResult = reservation?.[0]
+          if (!creditResult?.ok) return send(response, 402, { error: creditResult?.error_code === 'credits_exhausted' ? 'Monthly AI credits are exhausted. Upgrade the plan or wait for the next billing period.' : 'AI usage is not available for this workspace subscription.' })
+          creditReservationId = creditResult.reservation_id
+          creditsRemaining = creditResult.remaining
+        }
         try {
           const modelListResponse = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(4_000) })
-          if (!modelListResponse.ok) return send(response, 503, { error: 'Local AI service is not responding. Start Ollama on this device.' })
+          if (!modelListResponse.ok) { await refundAiReservation(tenantId, creditReservationId, actor.id); return send(response, 503, { error: 'Local AI service is not responding. Start Ollama on this device.' }) }
           const modelList = await modelListResponse.json()
           const availableModels = (Array.isArray(modelList.models) ? modelList.models : []).map((item) => item.name)
-          if (!availableModels.includes(model)) return send(response, 400, { error: 'That model is not installed in local Ollama.' })
+          if (!availableModels.includes(model)) { await refundAiReservation(tenantId, creditReservationId, actor.id); return send(response, 400, { error: 'That model is not installed in local Ollama.' }) }
           const generated = await fetch('http://127.0.0.1:11434/api/chat', {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120_000),
             body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], stream: false }),
           })
-          if (!generated.ok) return send(response, 502, { error: 'The local model could not generate a response.' })
+          if (!generated.ok) { await refundAiReservation(tenantId, creditReservationId, actor.id); return send(response, 502, { error: 'The local model could not generate a response.' }) }
           const result = await generated.json()
           const generatedAt = new Date().toISOString()
           await persistAuditEvents([auditEvent(actor, 'generated', 'AI draft', task, ['task', 'model', 'local_only'])])
-          return send(response, 200, { content: String(result.message?.content || ''), model, task, generatedAt })
+          return send(response, 200, { content: String(result.message?.content || ''), model, task, generatedAt, creditsUsed: tenantId ? aiCreditCost : 0, creditsRemaining })
         } catch (error) {
+          await refundAiReservation(tenantId, creditReservationId, actor.id).catch(() => {})
           return send(response, error.name === 'TimeoutError' ? 504 : 503, { error: error.name === 'TimeoutError' ? 'The local model took too long. Try a smaller model or shorter prompt.' : 'Local Ollama is unavailable. No remote AI service was contacted.' })
         }
       }
