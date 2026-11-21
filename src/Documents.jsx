@@ -80,11 +80,12 @@ function prefillLabel(record) {
   return [record.invoice, record.company, record.client, record.candidate, record.name, record.role, record.position].filter(Boolean).join('  |  ')
 }
 
-function normalizeCandidateFileKey(value) {
-  return String(value || '').replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+function normalizeCandidateFileKey(value, stripExtension = false) {
+  const raw = String(value || '')
+  return (stripExtension ? raw.replace(/\.[^.]+$/, '') : raw).toLowerCase().replace(/[^a-z0-9]/g, '')
 }
 function candidateForCvFilename(fileName, candidates = []) {
-  const fileKey = normalizeCandidateFileKey(fileName)
+  const fileKey = normalizeCandidateFileKey(fileName, true)
   if (!fileKey) return null
   const matches = candidates.filter((candidate) => [candidate.name, candidate.recordCode].some((value) => normalizeCandidateFileKey(value) === fileKey))
   return matches.length === 1 ? matches[0] : null
