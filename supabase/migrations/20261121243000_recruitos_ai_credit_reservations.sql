@@ -1,4 +1,7 @@
 -- Atomic monthly AI credit reservation and idempotent compensation.
+create index if not exists platform_credit_ledger_tenant_type_created_idx
+  on public.platform_credit_ledger(tenant_id,credit_type,created_at desc);
+
 create unique index if not exists platform_credit_ledger_ai_refund_idempotency_idx
   on public.platform_credit_ledger(tenant_id,reference_type,reference_id)
   where credit_type='ai' and reason='ai_refund' and reference_type='reservation';
