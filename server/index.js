@@ -455,7 +455,18 @@ const coreRequestHandler = async (request, response) => {
 
     if (request.method === 'POST' && url.pathname === '/api/auth/login') {
       const tenantId = tenantIdFromRequest(request)
-      if (!tenantId) return send(response, 400, { error: 'Select a workspace to sign in.' })
+      if (!tenantId) {
+        const input = await bodyOf(request)
+        const email = String(input.email || '').trim().toLowerCase()
+        const password = String(input.password || '').slice(0, 256)
+        const user = users.find((candidate) => candidate.email === email && candidate.active && (candidate.isPlatformAdmin || isPlatformAdminEmail(candidate.email)))
+        const salt = user?.salt || 'recruitos-invalid-user-salt'
+        const actual = await scrypt(password, salt, 64)
+        const expected = Buffer.from(user?.passwordHash || '0'.repeat(128), 'hex')
+        if (!user || !timingSafeEqual(actual, expected)) return send(response, 401, { error: 'Email or password is incorrect.' })
+        const token = await createSession(user)
+        return send(response, 200, { user: publicUser(user), platformAdminSession: true }, { 'Set-Cookie': sessionCookie(token, sessionTtlMs / 1000) })
+      }
       return withTenantAuthContext(request, tenantId, async () => {
         const key = request.socket.remoteAddress || 'local'
         const attempt = loginAttempts.get(key) || { count: 0, resetAt: Date.now() + 60_000 }
@@ -483,7 +494,11 @@ const coreRequestHandler = async (request, response) => {
 
     if (request.method === 'GET' && url.pathname === '/api/auth/session') {
       const tenantId = tenantIdFromRequest(request)
-      if (!tenantId) return send(response, 400, { error: 'Select a workspace to validate your session.' })
+      if (!tenantId) {
+        const user = userForRequest(request)
+        if (!user || !(user.isPlatformAdmin || isPlatformAdminEmail(user.email))) return send(response, 401, { error: 'Platform Admin sign-in required.' })
+        return send(response, 200, { user: publicUser(user), platformAdminSession: true })
+      }
       return withTenantAuthContext(request, tenantId, async () => {
         const user = userForRequest(request)
         if (!user) return send(response, 401, { error: 'Sign in required.' })
@@ -553,8 +568,8 @@ const coreRequestHandler = async (request, response) => {
             await persistUsers()
             return send(response, membershipError.code === '23505' ? 409 : 503, { error: 'Owner membership could not be created; provisioning was rolled back.' })
           }
-          const { error: activateError } = await supabase.from('platform_tenants').update({ status: 'active', updated_at: new Date().toISOString() }).eq('id', tenantId).eq('status', 'pending')
-          if (activateError) {
+          const { data: activatedTenant, error: activateError } = await supabase.from('platform_tenants').update({ status: 'active', updated_at: new Date().toISOString() }).eq('id', tenantId).eq('status', 'pending').select('id,status').maybeSingle()
+          if (activateError || !activatedTenant || activatedTenant.status !== 'active') {
             await supabase.from('platform_tenant_memberships').delete().eq('tenant_id', tenantId).eq('app_user_id', owner.id)
             users.splice(users.findIndex((user) => user.id === owner.id), 1)
             await persistUsers()
@@ -975,7 +990,13 @@ const coreRequestHandler = async (request, response) => {
 
     if (request.method === 'POST' && url.pathname === '/api/auth/logout') {
       const tenantId = tenantIdFromRequest(request)
-      if (!tenantId) return send(response, 400, { error: 'Select a workspace to sign out.' })
+      if (!tenantId) {
+        const token = cookieOf(request, 'recruitos_session')
+        const session = sessions.get(token ? sessionDigest(token) : '')
+        const user = session ? users.find((candidate) => candidate.id === session.userId && candidate.active) : null
+        if (user && (user.isPlatformAdmin || isPlatformAdminEmail(user.email)) && sessions.delete(sessionDigest(token))) await persistSessions()
+        return send(response, 200, { ok: true, platformAdminSession: true }, { 'Set-Cookie': sessionCookie('', 0) })
+      }
       return withTenantAuthContext(request, tenantId, async () => {
         const token = cookieOf(request, 'recruitos_session')
         if (sessions.delete(token ? sessionDigest(token) : '')) await persistSessions()
