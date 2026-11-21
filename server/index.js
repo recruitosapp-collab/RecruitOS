@@ -14,7 +14,7 @@ import { resolveTenantMembership } from './tenantAccess.js'
 import { enqueueTenantQueue as enqueueTenantQueueOperation } from './tenantQueue.js'
 import { createSession as createSessionOperation, revokeUserSessions as revokeUserSessionsOperation, resolveSessionUser, revokeSession } from './sessionLifecycle.js'
 import { sendInvitationEmail } from './invitationEmail.js'
-import { cashfreeConfiguration, createCashfreeOrder, verifyCashfreeWebhook, parseCashfreePaymentWebhook, cashfreePayloadHash } from './cashfreePayments.js'
+import { cashfreeConfiguration, createCashfreeOrder, fetchCashfreeOrderPayments, verifyCashfreeWebhook, parseCashfreePaymentWebhook, cashfreePayloadHash } from './cashfreePayments.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -868,11 +868,41 @@ const coreRequestHandler = async (request, response) => {
     }
 
     // Platform tenant registry: server-only access, allowlisted Platform Admin.
-    if (url.pathname.startsWith('/api/platform/tenants') || url.pathname === '/api/platform/plans' || url.pathname.startsWith('/api/platform/plans/') || url.pathname === '/api/platform/audit' || url.pathname === '/api/platform/usage' || url.pathname === '/api/platform/payments' || url.pathname === '/api/platform/payment-events' || url.pathname === '/api/platform/subscription-change-requests' || url.pathname.startsWith('/api/platform/subscription-change-requests/')) {
+    if (url.pathname.startsWith('/api/platform/tenants') || url.pathname === '/api/platform/plans' || url.pathname.startsWith('/api/platform/plans/') || url.pathname === '/api/platform/audit' || url.pathname === '/api/platform/usage' || url.pathname.startsWith('/api/platform/payments') || url.pathname === '/api/platform/payment-events' || url.pathname === '/api/platform/subscription-change-requests' || url.pathname.startsWith('/api/platform/subscription-change-requests/')) {
       const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!actor.isPlatformAdmin && !isPlatformAdminEmail(actor.email)) return send(response, 403, { error: 'Platform Admin access required.' })
       if (!cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Platform registry requires configured cloud persistence.' })
+
+      const paymentReconcileMatch = url.pathname.match(/^\\/api\\/platform\\/payments\\/([0-9a-f-]{36})\\/reconcile$/i)
+      if (paymentReconcileMatch && request.method === 'POST') {
+        const { data: payment, error: paymentError } = await supabase.from('platform_subscription_payments')
+          .select('id,tenant_id,plan_code,billing_interval,amount_inr,currency,order_id,status,provider_payment_status')
+          .eq('id', paymentReconcileMatch[1]).maybeSingle()
+        if (paymentError) return send(response, 503, { error: 'Payment record could not be loaded.' })
+        if (!payment) return send(response, 404, { error: 'Subscription payment not found.' })
+        if (payment.status === 'success') return send(response, 200, { payment, reconciled: false, reason: 'already_successful' })
+        try {
+          const providerPayments = await fetchCashfreeOrderPayments({ orderId: payment.order_id })
+          const summaries = providerPayments.map((item) => ({ paymentId: item.cf_payment_id == null ? null : String(item.cf_payment_id), status: String(item.payment_status || '').toUpperCase(), amount: Number(item.payment_amount), currency: String(item.payment_currency || 'INR').toUpperCase(), paymentTime: item.payment_time || null }))
+          const successful = providerPayments.find((item) => ['SUCCESS','PAID'].includes(String(item.payment_status || '').toUpperCase()))
+          if (!successful) return send(response, 200, { payment, reconciled: false, providerPayments: summaries })
+          const event = summaries.find((item) => item.paymentId === String(successful.cf_payment_id))
+          const paidAt = successful.payment_time && Number.isFinite(Date.parse(successful.payment_time)) ? new Date(successful.payment_time).toISOString() : null
+          const eventKey = 'cashfree:reconcile:' + String(successful.cf_payment_id)
+          const { data: result, error: rpcError } = await supabase.rpc('recruitos_process_cashfree_payment_event', {
+            p_event_key: eventKey, p_event_type: 'ADMIN_RECONCILIATION', p_order_id: payment.order_id,
+            p_payment_id: String(successful.cf_payment_id), p_payment_status: String(successful.payment_status || '').toUpperCase(),
+            p_amount: Number(successful.payment_amount), p_currency: String(successful.payment_currency || 'INR').toUpperCase(),
+            p_paid_at: paidAt, p_payload_hash: cashfreePayloadHash(JSON.stringify(successful)),
+          })
+          if (rpcError) return send(response, 503, { error: 'Payment reconciliation could not be recorded.' })
+          await persistPlatformAuditEvent(actor, 'payment.reconciled', payment.tenant_id, { payment_id: payment.id, order_id: payment.order_id, provider_payment_id: String(successful.cf_payment_id), result })
+          return send(response, 200, { payment, reconciled: true, providerPayment: event || summaries[0] || null, result })
+        } catch (error) {
+          return send(response, error.code === 'PAYMENT_NOT_CONFIGURED' ? 503 : 502, { error: error.code === 'PAYMENT_NOT_CONFIGURED' ? 'Cashfree credentials are not configured.' : 'Cashfree reconciliation failed.' })
+        }
+      }
 
       if (request.method === 'GET' && url.pathname === '/api/platform/payments') {
         const status = String(url.searchParams.get('status') || 'all')
