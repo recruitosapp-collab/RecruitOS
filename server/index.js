@@ -900,6 +900,28 @@ const coreRequestHandler = async (request, response) => {
         })
       }
 
+      const ownerInviteMatch = url.pathname.match(/^\/api\/platform\/tenants\/([0-9a-f-]{36})\/invite-owner$/i)
+      if (ownerInviteMatch && request.method === 'POST') {
+        const input = await bodyOf(request, 16_000)
+        const email = String(input.email || '').trim().toLowerCase().slice(0, 254)
+        if (!/^\S+@\S+\.\S+$/.test(email)) return send(response, 400, { error: 'Provide a valid owner email.' })
+        const { data: tenant, error: tenantError } = await supabase.from('platform_tenants').select('id,name,status,plan_code').eq('id', ownerInviteMatch[1]).maybeSingle()
+        if (tenantError) return send(response, 503, { error: 'Tenant could not be loaded.' })
+        if (!tenant) return send(response, 404, { error: 'Tenant not found.' })
+        if (!['pending','provisioning'].includes(tenant.status)) return send(response, 409, { error: 'Owner invitation is only available before tenant activation.' })
+        const token = randomBytes(32).toString('base64url')
+        const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+        const { data: createdInvitation, error } = await supabase.rpc('recruitos_create_tenant_invitation', {
+          p_tenant_id: tenant.id, p_email: email, p_role_code: 'owner', p_app_role_id: 'owner',
+          p_token_digest: sessionDigest(token), p_invited_by_app_user_id: actor.id, p_expires_at: expiresAt,
+        })
+        const createdRow = createdInvitation?.[0]
+        const invitation = createdRow ? { ...createdRow, id: createdRow.invitation_id } : null
+        if (error || !invitation) return send(response, error?.code === '23505' ? 409 : error?.code === 'P0001' ? 402 : 503, { error: error?.code === '23505' ? 'A pending invitation already exists for this owner email.' : error?.code === 'P0001' ? 'The plan seat limit does not allow owner invitation.' : 'Owner invitation could not be created.' })
+        await persistPlatformAuditEvent(actor, 'tenant.owner_invited', tenant.id, { email, invitation_id: invitation.id, expires_at: expiresAt })
+        return send(response, 201, { tenant, invitation, token, acceptPath: '/api/team/invitations/accept', delivery: 'manual', message: 'Copy and securely share the owner invitation token. Email delivery is not configured.' })
+      }
+
       const creditTopupMatch = url.pathname.match(/^\/api\/platform\/tenants\/([0-9a-f-]{36})\/credits$/i)
       if (creditTopupMatch && request.method === 'POST') {
         const input = await bodyOf(request, 16_000)
@@ -1033,12 +1055,14 @@ const coreRequestHandler = async (request, response) => {
       const tenantId = invitation.tenant_id
       return withTenantAuthContext(request, tenantId, async () => {
         if (users.some((user) => user.email.toLowerCase() === invitation.email.toLowerCase())) return send(response, 409, { error: 'An account for this email already exists. Sign in and ask the admin to reconcile membership.' })
-        const roleId = roles.some((role) => role.id === invitation.app_role_id && role.id !== 'owner')
-          ? invitation.app_role_id
-          : roles.find((role) => role.id === (invitation.role_code === 'admin' ? 'super-admin' : invitation.role_code === 'recruiter' ? 'recruitment-manager' : 'viewer'))?.id || 'viewer'
+        const roleId = invitation.role_code === 'owner'
+          ? 'owner'
+          : roles.some((role) => role.id === invitation.app_role_id && role.id !== 'owner')
+            ? invitation.app_role_id
+            : roles.find((role) => role.id === (invitation.role_code === 'admin' ? 'super-admin' : invitation.role_code === 'recruiter' ? 'recruitment-manager' : 'viewer'))?.id || 'viewer'
         const salt = randomBytes(16).toString('hex')
         const passwordHash = (await scrypt(password, salt, 64)).toString('hex')
-        const user = { id: randomUUID(), name, email: invitation.email, roleId, isOwner: false, isPlatformAdmin: false, reportsToId: null, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
+        const user = { id: randomUUID(), name, email: invitation.email, roleId, isOwner: invitation.role_code === 'owner', isPlatformAdmin: false, reportsToId: null, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
         users.push(user)
         try { await persistUsers() } catch {
           users.splice(users.findIndex((item) => item.id === user.id), 1)
