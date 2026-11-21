@@ -557,17 +557,29 @@ const coreRequestHandler = async (request, response) => {
         if (!name || !/^\S+@\S+\.\S+$/.test(email) || password.length < 12 || password.length > 256) return send(response, 400, { error: 'Provide owner name, valid email, and a password of at least 12 characters.' })
         return withTenantAuthContext(request, tenantId, async () => {
           if (users.length) return send(response, 409, { error: 'Tenant already has users; owner provisioning is not allowed.' })
+          const { data: reservation, error: reservationError } = await supabase.rpc('recruitos_begin_tenant_owner_provisioning', { p_tenant_id: tenantId })
+          if (reservationError || !reservation) return send(response, reservationError?.code === '55000' ? 409 : 503, { error: 'Tenant provisioning could not be reserved. Refresh tenant status and retry.' })
           const salt = randomBytes(16).toString('hex')
           const passwordHash = (await scrypt(password, salt, 64)).toString('hex')
           const owner = { id: randomUUID(), name, email, roleId: 'owner', isOwner: true, isPlatformAdmin: false, reportsToId: null, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
           users.push(owner)
-          await persistUsers()
+          try {
+            await persistUsers()
+          } catch {
+            users.splice(users.findIndex((user) => user.id === owner.id), 1)
+            try { await persistUsers() } catch {}
+            await supabase.rpc('recruitos_cancel_tenant_owner_provisioning', { p_tenant_id: tenantId })
+            return send(response, 503, { error: 'Owner account could not be saved; provisioning reservation was cancelled.' })
+          }
           const { data: provisionResult, error: provisionError } = await supabase.rpc('recruitos_provision_tenant_owner', { p_tenant_id: tenantId, p_app_user_id: owner.id, p_email: email })
           if (provisionError || !provisionResult?.length || provisionResult[0]?.tenant_status !== 'active') {
             users.splice(users.findIndex((user) => user.id === owner.id), 1)
-            await persistUsers()
+            let userRollbackSucceeded = false
+            try { await persistUsers(); userRollbackSucceeded = true } catch {}
+            const { error: cancelError } = await supabase.rpc('recruitos_cancel_tenant_owner_provisioning', { p_tenant_id: tenantId })
             const isConflict = provisionError?.code === '23505' || provisionError?.code === '55000'
-            return send(response, isConflict ? 409 : 503, { error: 'Owner membership and tenant activation could not be finalized; owner account was rolled back.' })
+            const rollbackWarning = !userRollbackSucceeded || cancelError ? ' Manual recovery may be required.' : ''
+            return send(response, isConflict ? 409 : 503, { error: `Owner membership and tenant activation could not be finalized. Rollback attempted.${rollbackWarning}` })
           }
           await supabase.from('platform_audit_events').insert({ actor_email: actor.email, action: 'tenant.owner_provisioned', tenant_id: tenantId, details: { owner_email: email } })
           const token = await createSession(owner)
