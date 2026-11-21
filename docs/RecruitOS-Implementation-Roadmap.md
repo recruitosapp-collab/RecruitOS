@@ -14,8 +14,9 @@
 - [x] Platform Admin audit and usage-summary endpoints expose tenant/subscription counts, plan distribution, active seats, invitations, and monthly AI credits.
 - [x] Tenant in-app notification inbox, read/unread APIs, team-member/invitation lifecycle notification events, unread badge refresh on workspace startup and window focus.
 - [x] Tenant owners can submit/cancel plan-change requests; Platform Admin can review/approve/reject them. Approval is recorded separately from payment and activation.
-- [x] Tenant request authorization resolves plan, subscription, seat limit, storage limit, and AI credit entitlement metadata;- [x] Tenant request middleware applies consistent security headers to success/error paths and blocks expired/inactive subscription workspaces from normal tenant APIs while leaving subscription/billing recovery endpoints reachable.
- tenant subscription/usage endpoint reports seats, pending invitations, AI usage, storage, active jobs, candidates, limits, and feature entitlements.
+- [x] Tenant request authorization resolves plan, subscription, seat limit, storage limit, and AI credit entitlement metadata.
+- [x] Tenant subscription/usage endpoint reports seats, pending invitations, AI usage, storage, active jobs, candidates, limits, and feature entitlements.
+- [x] Tenant request middleware applies consistent security headers to success/error paths, blocks expired/inactive subscription workspaces from normal tenant APIs while leaving subscription/billing recovery endpoints reachable, and rejects missing tenant context whenever cloud persistence is enabled.
 - [x] AI Suite routes are blocked when the tenant plan/subscription does not include AI.
 - [x] AI generation reserves monthly credits atomically by task (JD/email 1, CV 2, matching 3); failed local model requests attempt an idempotent ledger refund. Monthly usage is aggregated in a server-side RPC and indexed by tenant/type/time. Platform Admin can issue idempotent monthly AI top-ups.
 - [x] Seat limits are enforced for direct team-member creation and invitation creation, with pending invitations reserving seats.

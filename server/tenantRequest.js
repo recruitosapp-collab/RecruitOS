@@ -51,7 +51,9 @@ export function createTenantRequestHandler({ supabase, authenticate, loadTenantA
 
     if (bypass || !isScoped) return handler(request, response)
     if (!requestedTenantId) {
-      if (required) return sendTenantError(response, 400, 'Tenant context is required. Select a workspace and retry.')
+      // Cloud-backed requests must never fall back to the legacy/global tenant store,
+      // even if a deployment accidentally configures required=false.
+      if (required || supabase) return sendTenantError(response, 400, 'Tenant context is required. Select a workspace and retry.')
       return handler(request, response)
     }
 
