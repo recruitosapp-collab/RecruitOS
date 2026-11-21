@@ -38,6 +38,10 @@ export function createTenantRequestHandler({ supabase, authenticate, loadTenantA
         const resolved = await resolveTenantMembership({ supabase, actor, requestedTenantId })
         if (!resolved.ok) return sendTenantError(response, resolved.status, resolved.error)
         if (resolved.tenantId !== requestedTenantId) return sendTenantError(response, 403, 'Tenant membership does not match the selected workspace.')
+        request.tenantEntitlements = resolved.entitlements || null
+        if (pathname.startsWith('/api/ai/') && !resolved.entitlements?.aiSuiteEnabled) {
+          return sendTenantError(response, 403, 'AI Suite is not included in the current plan or subscription. Upgrade the workspace plan to continue.')
+        }
         return handler(request, response)
       })
     })
