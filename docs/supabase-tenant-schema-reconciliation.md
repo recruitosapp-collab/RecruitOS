@@ -33,7 +33,7 @@ Read-only baseline checks:
 
 Do not run the tenant provisioning migration against this schema until its prerequisite registry tables exist.
 
-A draft additive migration has now been added at `supabase/migrations/20261121200000_recruitos_tenant_registry_reconciliation.sql`. It creates the plan/tenant/membership tables, seeds the Free plan, maps agencies by preserving IDs, maps UUID-shaped legacy memberships only, and restricts access to the service role. The following owner-provisioning RPC migration is timestamped after it. This migration has **not** been applied or validated against a staging database; it is a review artifact, not an approved deployment.
+A draft additive migration has now been added at `supabase/migrations/20261121200000_recruitos_tenant_registry_reconciliation.sql`. It creates the plan/tenant/membership tables, seeds the Free plan, maps agencies by preserving IDs, maps UUID-shaped legacy memberships only, and restricts access to the service role. The following owner-provisioning RPC migration is timestamped after it. This migration has **not** been applied or validated against a staging database; it is a review artifact, not an approved deployment. A read-only verification script is also available at `supabase/verification/tenant_registry_reconciliation.sql` to check agency/store/plan/membership mappings, RLS, and grants after staging.
 
 ## Recommended reconciliation
 
