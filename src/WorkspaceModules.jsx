@@ -433,8 +433,8 @@ function SettingsPanel({ settings, setSettings, user }) {
           {inviteNotice && <p role="status" style={{color:'#067647',overflowWrap:'anywhere'}}>{inviteNotice}</p>}
           {inviteShareLink && <div className="invite-share-actions"><code>{inviteShareLink}</code><button type="button" className="secondary-button" onClick={async () => { try { await navigator.clipboard.writeText(inviteShareLink); setInviteNotice('Invitation acceptance link copied. Share it securely with the invited member.') } catch { setTeamError('Clipboard access was blocked. Copy the invitation link manually from the field above.') } }}>Copy acceptance link</button></div>}
           <form onSubmit={sendTeamInvitation} style={{display:'flex',gap:12,flexWrap:'wrap',alignItems:'end'}}>
-            <label>Email<input type="email" required value={inviteEmail} onChange={event=>setInviteEmail(event.target.value)} placeholder="colleague@agency.com" /></label>
-            <label>Role<select value={inviteRoleId} onChange={event=>setInviteRoleId(event.target.value)}><option value="">Choose role</option>{roles.filter(role=>role.id!=='owner').map(role=><option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
+            <label>Email<input type="email" required value={inviteEmail} onChange={event=>{setInviteEmail(event.target.value);setInviteShareLink('')}} placeholder="colleague@agency.com" /></label>
+            <label>Role<select value={inviteRoleId} onChange={event=>{setInviteRoleId(event.target.value);setInviteShareLink('')}}><option value="">Choose role</option>{roles.filter(role=>role.id!=='owner').map(role=><option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
             <button className="primary-button" type="submit" disabled={inviteBusy||!inviteEmail||!roles.some(role=>role.id===inviteRoleId&&role.id!=='owner')}>{inviteBusy?'Sending…':'Send invitation'}</button>
           </form>
           <div className="table-wrap" style={{marginTop:14}}><table><thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Expires</th><th>Action</th></tr></thead><tbody>
