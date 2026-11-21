@@ -27,19 +27,22 @@ test('API stores uploads privately and includes them in authorized reads and bac
   const child = spawn(process.execPath, [resolve('server/index.js')], {
     cwd: process.cwd(),
     env: { ...process.env, RECRUITOS_API_PORT: String(port), RECRUITOS_DATA_FILE: join(directory, 'data', 'users.json') },
-    stdio: 'ignore',
+    stdio: ['ignore', 'pipe', 'pipe'],
   })
+  let childOutput = ''
+  child.stdout.on('data', (chunk) => { childOutput += chunk.toString() })
+  child.stderr.on('data', (chunk) => { childOutput += chunk.toString() })
   let cookie = ''
 
   try {
     let ready = false
     for (let attempt = 0; attempt < 60; attempt += 1) {
-      if (child.exitCode !== null) throw new Error(`Test API exited with code ${child.exitCode}.`)
+      if (child.exitCode !== null) throw new Error(`Test API exited with code ${child.exitCode}.\n${childOutput}`)
       try { ready = (await fetch(`${origin}/api/health`)).ok } catch {}
       if (ready) break
       await delay(100)
     }
-    assert.equal(ready, true, 'temporary API did not become healthy')
+    assert.equal(ready, true, `temporary API did not become healthy.\n${childOutput}`)
 
     const setup = await fetch(`${origin}/api/auth/setup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Storage Test Owner', email: 'storage-test@example.invalid', password: 'temporary-test-password-123' }) })
     assert.equal(setup.status, 201)
