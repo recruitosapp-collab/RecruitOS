@@ -623,6 +623,47 @@ const coreRequestHandler = async (request, response) => {
       })
     }
 
+    if (url.pathname === '/api/subscription/change-requests' || url.pathname.startsWith('/api/subscription/change-requests/')) {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      const tenantId = currentTenantId()
+      if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Plan change requests require cloud tenant context.' })
+      if (request.method === 'GET' && url.pathname === '/api/subscription/change-requests') {
+        if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Only workspace owners and team admins can view plan change requests.' })
+        const { data, error } = await supabase.from('platform_subscription_change_requests').select('*')
+          .eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(100)
+        if (error) return send(response, 503, { error: 'Plan change requests could not be loaded.' })
+        return send(response, 200, { requests: data || [] })
+      }
+      if (request.method === 'POST' && url.pathname === '/api/subscription/change-requests') {
+        if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can request a plan change.' })
+        const input = await bodyOf(request, 16_000)
+        const requestedPlanCode = String(input.planCode || '').trim().toLowerCase()
+        const billingInterval = String(input.billingInterval || 'monthly')
+        const message = String(input.message || '').trim().slice(0, 500)
+        if (!['monthly','annual'].includes(billingInterval)) return send(response, 400, { error: 'Billing interval must be monthly or annual.' })
+        const { data, error } = await supabase.rpc('recruitos_create_subscription_change_request', {
+          p_tenant_id: tenantId, p_requester_app_user_id: actor.id, p_requested_plan_code: requestedPlanCode, p_billing_interval: billingInterval, p_message: message,
+        })
+        if (error) return send(response, error.code === '23505' ? 409 : 400, { error: error.code === '23505' ? 'A pending plan-change request already exists.' : 'Plan change request could not be submitted.' })
+        await persistPlatformAuditEvent(actor, 'subscription.change_requested', tenantId, { requested_plan_code: requestedPlanCode, billing_interval: billingInterval, request_id: data?.id })
+        return send(response, 201, { request: data, message: 'Request submitted. Billing and plan activation require Platform Admin review.' })
+      }
+      const requestMatch = url.pathname.match(/^\/api\/subscription\/change-requests\/([0-9a-f-]{36})$/i)
+      if (requestMatch && request.method === 'DELETE') {
+        if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can cancel a plan change request.' })
+        const { data, error } = await supabase.from('platform_subscription_change_requests')
+          .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+          .eq('tenant_id', tenantId).eq('id', requestMatch[1]).eq('status', 'pending')
+          .select('id').maybeSingle()
+        if (error) return send(response, 503, { error: 'Plan change request could not be cancelled.' })
+        if (!data) return send(response, 404, { error: 'Pending request not found.' })
+        await persistPlatformAuditEvent(actor, 'subscription.change_cancelled', tenantId, { request_id: data.id })
+        return send(response, 200, { ok: true })
+      }
+      return send(response, 405, { error: 'Method not allowed.' })
+    }
+
     if (request.method === 'GET' && url.pathname === '/api/subscription') {
       const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
@@ -671,7 +712,7 @@ const coreRequestHandler = async (request, response) => {
     }
 
     // Platform tenant registry: server-only access, allowlisted Platform Admin.
-    if (url.pathname.startsWith('/api/platform/tenants') || url.pathname === '/api/platform/plans' || url.pathname.startsWith('/api/platform/plans/') || url.pathname === '/api/platform/audit' || url.pathname === '/api/platform/usage') {
+    if (url.pathname.startsWith('/api/platform/tenants') || url.pathname === '/api/platform/plans' || url.pathname.startsWith('/api/platform/plans/') || url.pathname === '/api/platform/audit' || url.pathname === '/api/platform/usage' || url.pathname === '/api/platform/subscription-change-requests' || url.pathname.startsWith('/api/platform/subscription-change-requests/')) {
       const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!actor.isPlatformAdmin && !isPlatformAdminEmail(actor.email)) return send(response, 403, { error: 'Platform Admin access required.' })
@@ -727,6 +768,31 @@ const coreRequestHandler = async (request, response) => {
         if (error) return send(response, error.code === 'P0002' ? 404 : error.code === 'P0001' ? 409 : 400, { error: error.code === 'P0002' ? 'Plan not found.' : error.code === 'P0001' ? 'Plan change conflicts with active tenant usage.' : 'Plan could not be updated.' })
         await persistPlatformAuditEvent(actor, 'plan.updated', null, { code: planMatch[1], changes: input }, 'PlatformPlan', planMatch[1])
         return send(response, 200, { plan: data })
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/platform/subscription-change-requests') {
+        const status = String(url.searchParams.get('status') || 'pending')
+        if (!['pending','approved','rejected','cancelled','all'].includes(status)) return send(response, 400, { error: 'Invalid request status.' })
+        let query = supabase.from('platform_subscription_change_requests').select('*').order('created_at', { ascending: false }).limit(200)
+        if (status !== 'all') query = query.eq('status', status)
+        const { data, error } = await query
+        if (error) return send(response, 503, { error: 'Subscription change requests could not be loaded.' })
+        return send(response, 200, { requests: data || [] })
+      }
+
+      const changeRequestMatch = url.pathname.match(/^\/api\/platform\/subscription-change-requests\/([0-9a-f-]{36})$/i)
+      if (changeRequestMatch && request.method === 'PATCH') {
+        const input = await bodyOf(request, 16_000)
+        const status = String(input.status || '')
+        if (!['approved','rejected'].includes(status)) return send(response, 400, { error: 'Review status must be approved or rejected.' })
+        const adminNotes = String(input.adminNotes || '').trim().slice(0, 1000)
+        const { data, error } = await supabase.from('platform_subscription_change_requests')
+          .update({ status, admin_notes: adminNotes, reviewed_by_platform_admin_email: actor.email, reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+          .eq('id', changeRequestMatch[1]).eq('status', 'pending').select('*').maybeSingle()
+        if (error) return send(response, 503, { error: 'Subscription change request could not be reviewed.' })
+        if (!data) return send(response, 404, { error: 'Pending subscription change request not found.' })
+        await persistPlatformAuditEvent(actor, 'subscription.change_reviewed', data.tenant_id, { request_id: data.id, status, requested_plan_code: data.requested_plan_code, billing_interval: data.billing_interval, admin_notes: adminNotes })
+        return send(response, 200, { request: data, message: status === 'approved' ? 'Request approved. Plan activation and billing must be completed separately.' : 'Request rejected.' })
       }
 
       if (request.method === 'GET' && url.pathname === '/api/platform/audit') {
