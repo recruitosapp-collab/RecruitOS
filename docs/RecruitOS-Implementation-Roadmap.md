@@ -10,6 +10,7 @@
 - [x] Tenant creation atomically creates a 14-day trial subscription through a service-role RPC.
 - [x] Tenant request authorization resolves plan, subscription, seat limit, storage limit, and AI credit entitlement metadata; tenant subscription/usage endpoint reports seats, pending invitations, AI usage, limits, and feature entitlements.
 - [x] AI Suite routes are blocked when the tenant plan/subscription does not include AI.
+- [x] AI generation reserves monthly credits atomically by task (JD/email 1, CV 2, matching 3); failed local model requests attempt an idempotent ledger refund.
 - [x] Seat limits are enforced for direct team-member creation and invitation creation, with pending invitations reserving seats.
 - [ ] Invitation email delivery and frontend invitation acceptance/team-management UI.
 - [ ] Real database concurrency/idempotency, migration and multi-instance validation. Draft migrations are not applied.
