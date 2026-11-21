@@ -20,7 +20,8 @@
 - [x] Seat limits are enforced for direct team-member creation and invitation creation, with pending invitations reserving seats.
 - [x] Tenant storage quota is checked before encrypted document writes and backup restore; storage usage is exposed through the subscription/usage endpoint.
 - [x] Vendor management, advanced finance, and team-hierarchy entitlements gate workspace data, documents, backup restore, and member reporting assignments.
-- [ ] Invitation email delivery and frontend invitation acceptance/team-management UI.
+- [x] Optional Resend invitation email delivery for tenant owners and team members; sends token only by email when delivery succeeds, returns token for manual delivery on provider/configuration failure. Email configuration documented.
+- [ ] Frontend invitation acceptance/team-management UI and acceptance UX polish.
 - [ ] Real database concurrency/idempotency, migration and multi-instance validation. Draft migrations are not applied.
 - [ ] Subscription renewal, payment lifecycle/webhooks, plan upgrades/downgrades, storage enforcement, and credit consumption remain.
 
