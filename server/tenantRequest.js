@@ -14,7 +14,16 @@ export function isTenantScopedPath(pathname) {
 }
 
 function sendTenantError(response, status, error) {
-  response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+  response.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    ...(process.env.NODE_ENV === 'production' ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' } : {}),
+  })
   return response.end(JSON.stringify({ error }))
 }
 
@@ -28,6 +37,10 @@ export function createTenantRequestHandler({ supabase, authenticate, loadTenantA
     response.setHeader('X-Request-Id', requestId)
     response.setHeader('X-Content-Type-Options', 'nosniff')
     response.setHeader('Referrer-Policy', 'no-referrer')
+    response.setHeader('X-Frame-Options', 'DENY')
+    response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+    response.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+    if (process.env.NODE_ENV === 'production') response.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
     response.setHeader('Cache-Control', 'no-store')
     response.on('finish', () => console.info(JSON.stringify({ type: 'api_request', requestId, method: request.method, path: pathname, status: response.statusCode, durationMs: Date.now() - startedAt })))
     const requestedTenantId = request.headers[tenantHeader]
@@ -50,6 +63,11 @@ export function createTenantRequestHandler({ supabase, authenticate, loadTenantA
         if (!resolved.ok) return sendTenantError(response, resolved.status, resolved.error)
         if (resolved.tenantId !== requestedTenantId) return sendTenantError(response, 403, 'Tenant membership does not match the selected workspace.')
         request.tenantEntitlements = resolved.entitlements || null
+        // Keep billing/subscription APIs reachable so an expired or suspended workspace can recover.
+        const billingRecoveryPath = pathname === '/api/subscription' || pathname.startsWith('/api/subscription/')
+        if (!billingRecoveryPath && resolved.entitlements?.workspaceAccessEnabled === false) {
+          return sendTenantError(response, 402, 'Workspace access is paused because the subscription is inactive or expired. Open Billing to renew or change the plan.')
+        }
         if (pathname.startsWith('/api/ai/') && !resolved.entitlements?.aiSuiteEnabled) {
           return sendTenantError(response, 403, 'AI Suite is not included in the current plan or subscription. Upgrade the workspace plan to continue.')
         }
