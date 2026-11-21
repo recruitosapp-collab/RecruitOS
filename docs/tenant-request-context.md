@@ -30,6 +30,7 @@ Set `RECRUITOS_REQUIRE_TENANT_CONTEXT=true` to reject requests to scoped APIs wh
 ## Remaining limitations
 
 - Provisioning uses a durable tenant status reservation to prevent parallel owner-provision attempts. Membership + tenant activation are atomic in Supabase through a row-locked RPC. The tenant-local user-store write is outside that DB transaction and is compensated on failure; stuck `provisioning` recovery, idempotency, and cross-instance failure handling still need a tested recovery workflow before production.
+- Session, audit, workspace, and document persistence queues are now keyed by tenant context; queue race/isolation behavior still needs dedicated tests.
 - Invitations, acceptance, membership lifecycle management, tenant deletion, and owner recovery are not yet implemented.
 - Platform Admin global identity/session model remains legacy and requires a dedicated review.
 - Local-file compatibility and legacy configured-tenant fallbacks remain; multi-tenant production must use cloud persistence and eliminate unsafe global fallbacks.
