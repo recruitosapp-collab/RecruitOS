@@ -26,6 +26,8 @@ export default function PlatformAdmin() {
   const [ownerInviteEmails, setOwnerInviteEmails] = useState({})
   const [ownerInviteBusy, setOwnerInviteBusy] = useState('')
   const [ownerInviteNotice, setOwnerInviteNotice] = useState('')
+  const [creditTopupValues, setCreditTopupValues] = useState({})
+  const [creditTopupBusy, setCreditTopupBusy] = useState('')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -151,6 +153,21 @@ export default function PlatformAdmin() {
     finally { setBusy(false) }
   }
 
+  async function topupTenantCredits(tenant) {
+    const credits = Number(creditTopupValues[tenant.id])
+    if (!Number.isInteger(credits) || credits < 1 || credits > 1000000) return
+    setCreditTopupBusy(tenant.id); setError(''); setNotice('')
+    try {
+      const response = await fetch('/api/platform/tenants/' + tenant.id + '/credits', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ credits, reason: 'Platform Admin top-up from tenant registry' }) })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error || 'AI credit top-up failed.')
+      setNotice(credits.toLocaleString('en-IN') + ' AI credits added to ' + tenant.name + '.')
+      setCreditTopupValues(previous => ({ ...previous, [tenant.id]: '' }))
+      await load()
+    } catch (e) { setError(e.message || 'AI credit top-up failed.') }
+    finally { setCreditTopupBusy('') }
+  }
+
   async function inviteTenantOwner(tenant) {
     const email = String(ownerInviteEmails[tenant.id] || '').trim()
     if (!email) return
@@ -195,9 +212,9 @@ export default function PlatformAdmin() {
       <label>Plan<select value={form.planCode} onChange={e=>setForm({...form,planCode:e.target.value})}>{(plans.filter(p=>p.active).length?plans.filter(p=>p.active):planOptions.map(code=>({code,name:code,active:true}))).map(p=><option key={p.code} value={p.code}>{p.name} ({p.code})</option>)}</select></label>
       <button className="primary-button" type="submit" disabled={busy||loading}>Create tenant (pending)</button>
     </form>
-    <div className="table-wrap"><table><thead><tr><th>Tenant</th><th>Slug</th><th>Plan</th><th>Status</th><th>Billing</th><th>Created</th><th>Owner onboarding</th></tr></thead><tbody>
-      {tenants.map(t=><tr key={t.id}><td><strong>{t.name}</strong><small style={{display:'block',opacity:.65}}>{t.id}</small></td><td>{t.slug}</td><td><select value={t.plan_code} disabled={busy} onChange={e=>changeTenant(t,{planCode:e.target.value})}>{(plans.length?plans:planOptions.map(code=>({code,name:code}))).map(p=><option key={p.code} value={p.code}>{p.name}</option>)}</select></td><td><select value={t.status} disabled={busy} onChange={e=>changeTenant(t,{status:e.target.value})}><option value="pending">Pending</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="closed">Closed</option></select></td><td>{t.billing_email||'—'}</td><td>{new Date(t.created_at).toLocaleDateString('en-IN')}</td><td>{['pending','provisioning'].includes(t.status)?<div style={{display:'flex',gap:6,flexWrap:'wrap'}}><input type="email" value={ownerInviteEmails[t.id]||''} onChange={e=>setOwnerInviteEmails(previous=>({...previous,[t.id]:e.target.value}))} placeholder="owner email"/><button className="secondary-button" disabled={ownerInviteBusy===t.id||!ownerInviteEmails[t.id]} onClick={()=>inviteTenantOwner(t)}>{ownerInviteBusy===t.id?'Sending…':'Invite owner'}</button></div>:'Owner onboarded'}</td></tr>)}
-      {!loading&&!tenants.length&&<tr><td colSpan="7">No tenants registered yet.</td></tr>}
+    <div className="table-wrap"><table><thead><tr><th>Tenant</th><th>Slug</th><th>Plan</th><th>Status</th><th>Billing</th><th>Created</th><th>Owner onboarding</th><th>AI credits</th></tr></thead><tbody>
+      {tenants.map(t=><tr key={t.id}><td><strong>{t.name}</strong><small style={{display:'block',opacity:.65}}>{t.id}</small></td><td>{t.slug}</td><td><select value={t.plan_code} disabled={busy} onChange={e=>changeTenant(t,{planCode:e.target.value})}>{(plans.length?plans:planOptions.map(code=>({code,name:code}))).map(p=><option key={p.code} value={p.code}>{p.name}</option>)}</select></td><td><select value={t.status} disabled={busy} onChange={e=>changeTenant(t,{status:e.target.value})}><option value="pending">Pending</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="closed">Closed</option></select></td><td>{t.billing_email||'—'}</td><td>{new Date(t.created_at).toLocaleDateString('en-IN')}</td><td>{['pending','provisioning'].includes(t.status)?<div style={{display:'flex',gap:6,flexWrap:'wrap'}}><input type="email" value={ownerInviteEmails[t.id]||''} onChange={e=>setOwnerInviteEmails(previous=>({...previous,[t.id]:e.target.value}))} placeholder="owner email"/><button className="secondary-button" disabled={ownerInviteBusy===t.id||!ownerInviteEmails[t.id]} onClick={()=>inviteTenantOwner(t)}>{ownerInviteBusy===t.id?'Sending…':'Invite owner'}</button></div>:'Owner onboarded'}</td><td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><input type="number" min="1" max="1000000" value={creditTopupValues[t.id]||''} onChange={e=>setCreditTopupValues(previous=>({...previous,[t.id]:e.target.value}))} placeholder="credits"/><button className="secondary-button" disabled={creditTopupBusy===t.id||!creditTopupValues[t.id]} onClick={()=>topupTenantCredits(t)}>{creditTopupBusy===t.id?'Adding…':'Top-up'}</button></div></td></tr>)}
+      {!loading&&!tenants.length&&<tr><td colSpan="8">No tenants registered yet.</td></tr>}
     </tbody></table></div>
     {loading&&<p>Loading platform registry…</p>}
     <section style={{marginTop:32}}>
