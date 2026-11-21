@@ -6,7 +6,7 @@ Target: connected Supabase project `RecruitOS`
 
 ## Verified live baseline
 
-The current project schema is the agency/workspace model, not the registry model expected by the tenant-isolation branch.
+The current project schema is the agency/workspace model, not the registry model expected by the tenant-isolation branch. Supabase migration history records `20261120095807_recruitos_tenant_admin_foundation` as applied, but read-only inspection still shows that the tenant registry, membership, and plan tables are absent. The corresponding SQL source was not found in the current branch path, so the migration's exact intended effects need source reconciliation rather than assumptions.
 
 Existing tables:
 - `agencies`
@@ -17,7 +17,7 @@ Existing tables:
 - `platform_workspace_controls`
 - `ai_credit_ledger`
 
-Missing tables required by the branch:
+Missing tables required by the branch (despite the applied foundation migration history entry):
 - `platform_tenants`
 - `platform_tenant_memberships`
 - `platform_plans`
@@ -62,7 +62,7 @@ After staging migration:
 
 ## Current blockers
 
-- The live schema does not match the tenant API's expected table names.
+- Migration history contains a foundation migration record, but expected registry tables are absent; inspect/reconcile the migration source and live schema drift.
 - The foundation migration source/sequence must be reconciled before the atomic owner provisioning migration can be applied.
 - No staging Supabase branch is currently available.
 - Cross-instance auth/session cache consistency is not solved.
