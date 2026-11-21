@@ -35,6 +35,27 @@ const auditQueues = new Map()
 const legacyLoginAttempts = new Map()
 legacyAuthState.loginAttempts = legacyLoginAttempts
 const loginAttempts = createTenantAuthStateProxy('loginAttempts', legacyAuthState)
+const platformAuthAttempts = new Map()
+const platformAuthAttemptLimit = 8
+const platformAuthWindowMs = 60_000
+function platformAuthAttemptState(request) {
+  const key = request.socket.remoteAddress || 'local'
+  const current = platformAuthAttempts.get(key)
+  if (current && current.resetAt <= Date.now()) platformAuthAttempts.delete(key)
+  const attempt = platformAuthAttempts.get(key) || { count: 0, resetAt: Date.now() + platformAuthWindowMs }
+  if (attempt.count >= platformAuthAttemptLimit) return { blocked: true, retryAfter: Math.max(1, Math.ceil((attempt.resetAt - Date.now()) / 1000)) }
+  return { blocked: false, key, attempt }
+}
+function recordPlatformAuthFailure(request) {
+  const state = platformAuthAttemptState(request)
+  if (state.blocked) return state
+  state.attempt.count += 1
+  platformAuthAttempts.set(state.key, state.attempt)
+  return { blocked: state.attempt.count >= platformAuthAttemptLimit, retryAfter: Math.max(1, Math.ceil((state.attempt.resetAt - Date.now()) / 1000)) }
+}
+function clearPlatformAuthAttempts(request) {
+  platformAuthAttempts.delete(request.socket.remoteAddress || 'local')
+}
 const allowedOrigins = new Set((process.env.RECRUITOS_ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173').split(','))
 const workspaceQueues = new Map()
 const documentsQueues = new Map()
@@ -602,6 +623,8 @@ const coreRequestHandler = async (request, response) => {
     }
 
     if (request.method === 'POST' && url.pathname === '/api/auth/setup') {
+      const authAttempt = platformAuthAttemptState(request)
+      if (authAttempt.blocked) return send(response, 429, { error: 'Too many setup attempts. Wait before trying again.' }, { 'Retry-After': String(authAttempt.retryAfter) })
       if (tenantIdFromRequest(request)) return send(response, 403, { error: 'Tenant owner provisioning must be performed by a Platform Admin through the tenant provisioning endpoint.' })
       if (users.length) return send(response, 409, { error: 'Workspace admin is already set up.' })
       const input = await bodyOf(request)
@@ -612,6 +635,7 @@ const coreRequestHandler = async (request, response) => {
         const expectedBytes = Buffer.from(expectedSetupToken)
         const providedBytes = Buffer.from(providedSetupToken)
         if (expectedBytes.length !== providedBytes.length || !timingSafeEqual(expectedBytes, providedBytes)) {
+          recordPlatformAuthFailure(request)
           return send(response, 403, { error: 'The owner setup code is invalid.' })
         }
       }
@@ -627,6 +651,7 @@ const coreRequestHandler = async (request, response) => {
       const salt = randomBytes(16).toString('hex')
       const passwordHash = (await scrypt(password, salt, 64)).toString('hex')
       const user = { id: randomUUID(), name, email, roleId: 'owner', isOwner: true, isPlatformAdmin: isPlatformAdminEmail(email), reportsToId: null, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
+      clearPlatformAuthAttempts(request)
       users.push(user)
       await persistUsers()
       await persistAuditEvents([auditEvent(user, 'initialized', 'WorkspaceOwner', user.id, ['account', 'owner_role'])])
@@ -637,6 +662,8 @@ const coreRequestHandler = async (request, response) => {
     if (request.method === 'POST' && url.pathname === '/api/auth/login') {
       const tenantId = tenantIdFromRequest(request)
       if (!tenantId) {
+        const authAttempt = platformAuthAttemptState(request)
+        if (authAttempt.blocked) return send(response, 429, { error: 'Too many sign-in attempts. Wait before trying again.' }, { 'Retry-After': String(authAttempt.retryAfter) })
         const input = await bodyOf(request)
         const email = String(input.email || '').trim().toLowerCase()
         const password = String(input.password || '').slice(0, 256)
@@ -644,7 +671,8 @@ const coreRequestHandler = async (request, response) => {
         const salt = user?.salt || 'recruitos-invalid-user-salt'
         const actual = await scrypt(password, salt, 64)
         const expected = Buffer.from(user?.passwordHash || '0'.repeat(128), 'hex')
-        if (!user || !timingSafeEqual(actual, expected)) return send(response, 401, { error: 'Email or password is incorrect.' })
+        if (!user || !timingSafeEqual(actual, expected)) {\n          recordPlatformAuthFailure(request)\n          return send(response, 401, { error: 'Email or password is incorrect.' })\n        }
+        clearPlatformAuthAttempts(request)
         const token = await createSession(user)
         return send(response, 200, { user: publicUser(user), platformAdminSession: true }, { 'Set-Cookie': sessionCookie(token, sessionTtlMs / 1000) })
       }
