@@ -211,6 +211,18 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
     URL.revokeObjectURL(url)
   }
 
+  const exportCandidatesCsv = () => {
+    const columns = ['recordCode','name','role','email','phone','location','experience','skills','status','source','recruiter','consentStatus','consentDate','retentionUntil']
+    const quote = value => '"' + String(Array.isArray(value) ? value.join('; ') : value ?? '').replace(/"/g, '""') + '"'
+    const rows = [columns, ...filtered.map(person => columns.map(column => person[column]))]
+    const csv = rows.map(row => row.map(quote).join(',')).join('\\n')
+    const blob = new Blob(['\\uFEFF', csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url; link.download = 'RecruitOS-candidates-' + new Date().toISOString().slice(0,10) + '.csv'; link.click()
+    URL.revokeObjectURL(url)
+  }
+
   const openForm = (person = null) => {
     setEditing(person)
     setForm(person ? { ...blankCandidate, ...person, recruiterId: person.recruiterId || recruiters.find((item) => item.name === person.recruiter)?.id || '', workHistoryText: (person.workHistory || []).join('\n'), educationText: (person.education || []).join('\n') } : { ...blankCandidate, recordCode: nextRecordCode(candidates, 'CND') })
@@ -263,7 +275,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
         <section className="panel candidate-directory">
           <div className="candidate-heading">
             <div><h2>Candidate directory</h2><p>Profiles and progress across your talent pipeline.</p></div>
-            <div className="candidate-actions"><button className="secondary-button" onClick={downloadCsvTemplate}>↓ CSV template</button><button className="secondary-button" onClick={() => csvInputRef.current?.click()}>↑ Import CSV</button><input ref={csvInputRef} type="file" accept=".csv,text/csv" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) openCsvImport(file); event.target.value = '' }} /><button className="primary-button" onClick={() => openForm()}>＋ Add candidate</button></div>
+            <div className="candidate-actions"><button className="secondary-button" onClick={exportCandidatesCsv}>↓ Export CSV</button><button className="secondary-button" onClick={downloadCsvTemplate}>↓ CSV template</button><button className="secondary-button" onClick={() => csvInputRef.current?.click()}>↑ Import CSV</button><input ref={csvInputRef} type="file" accept=".csv,text/csv" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) openCsvImport(file); event.target.value = '' }} /><button className="primary-button" onClick={() => openForm()}>＋ Add candidate</button></div>
           </div>
           <div className="candidate-filters">
             <label className="candidate-search"><span>⌕</span><input value={search} onChange={(event) => { setPage(1); setSearch(event.target.value) }} placeholder="Search name, role, skills or location" /></label>
