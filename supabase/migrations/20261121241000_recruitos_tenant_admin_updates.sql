@@ -18,6 +18,8 @@ declare
   v_active_seats integer;
   v_pending_invites integer;
 begin
+  select * into v_tenant from public.platform_tenants where id=p_tenant_id for update;
+  if not found then raise exception 'tenant not found' using errcode = 'P0002'; end if;
   if p_status is not null and p_status not in ('pending','provisioning','active','suspended','closed') then
     raise exception 'invalid tenant status' using errcode = '22023';
   end if;
