@@ -632,7 +632,7 @@ const coreRequestHandler = async (request, response) => {
     }
 
     // Platform tenant registry: server-only access, allowlisted Platform Admin.
-    if (url.pathname.startsWith('/api/platform/tenants') || url.pathname === '/api/platform/plans' || url.pathname.startsWith('/api/platform/plans/') || url.pathname === '/api/platform/audit') {
+    if (url.pathname.startsWith('/api/platform/tenants') || url.pathname === '/api/platform/plans' || url.pathname.startsWith('/api/platform/plans/') || url.pathname === '/api/platform/audit' || url.pathname === '/api/platform/usage') {
       const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!actor.isPlatformAdmin && !isPlatformAdminEmail(actor.email)) return send(response, 403, { error: 'Platform Admin access required.' })
@@ -691,6 +691,12 @@ const coreRequestHandler = async (request, response) => {
         const { data, error } = await query
         if (error) return send(response, 503, { error: 'Platform audit history could not be loaded.' })
         return send(response, 200, { events: data || [] })
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/platform/usage') {
+        const { data, error } = await supabase.rpc('recruitos_platform_usage_summary')
+        if (error) return send(response, 503, { error: 'Platform usage summary could not be loaded.' })
+        return send(response, 200, { summary: data || {} })
       }
 
       if (request.method === 'GET' && url.pathname === '/api/platform/tenants') {
