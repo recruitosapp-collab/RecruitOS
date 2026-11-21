@@ -48,6 +48,7 @@ test('tenant request context is set only after membership validation', async () 
   const wrapped = createTenantRequestHandler({
     supabase: mockDb(memberships),
     authenticate: req => req.actor,
+    loadTenantAuthState: async tenantId => ({ users: [{ tenantId }], roles: [{ tenantId }], sessions: new Map(), loginAttempts: new Map() }),
     handler: async req => { await new Promise(resolve => setTimeout(resolve, req.actor.id === actorA.id ? 15 : 1)); contexts.push({ tenantId: currentTenantId(), state: currentTenantAuthState() }); return req.actor?.id },
   })
   const results = await Promise.all([
@@ -55,7 +56,10 @@ test('tenant request context is set only after membership validation', async () 
     wrapped(request('/api/workspace', tenantB, actorB), responseMock()),
   ])
   assert.deepEqual(results, [actorA.id, actorB.id])
-  assert.deepEqual(contexts.map(item => item.tenantId).sort(), [tenantA, tenantB].sort())\n  assert.notEqual(contexts[0].state, contexts[1].state)\n  assert.deepEqual(contexts.map(item => item.state.users.map(u => u.tenantId)).sort(), [tenantA, tenantB].sort())\n  assert.deepEqual(contexts.map(item => item.state.roles.map(r => r.tenantId)).sort(), [tenantA, tenantB].sort())
+  assert.deepEqual(contexts.map(item => item.tenantId).sort(), [tenantA, tenantB].sort())
+  assert.notEqual(contexts[0].state, contexts[1].state)
+  assert.deepEqual(contexts.map(item => item.state.users.map(u => u.tenantId)).sort(), [tenantA, tenantB].sort())
+  assert.deepEqual(contexts.map(item => item.state.roles.map(r => r.tenantId)).sort(), [tenantA, tenantB].sort())
   assert.equal(currentTenantId(), null)
 })
 
@@ -74,7 +78,15 @@ test('blocks cross-tenant membership spoofing', async () => {
   assert.match(res.body, /Active tenant membership/)
 })
 
-test('tenant context is required by default for scoped endpoints', async () => {\n  const wrapped = createTenantRequestHandler({ supabase: mockDb({}), authenticate: () => actorA, handler: () => assert.fail('handler should not run') })\n  const res = responseMock()\n  await wrapped({ url: '/api/workspace', headers: { host: 'test' } }, res)\n  assert.equal(res.statusCode, 400)\n  assert.match(res.body, /Tenant context is required/)\n})\n\ntest('required mode rejects missing tenant context on scoped endpoints', async () => {
+test('tenant context is required by default for scoped endpoints', async () => {
+  const wrapped = createTenantRequestHandler({ supabase: mockDb({}), authenticate: () => actorA, handler: () => assert.fail('handler should not run') })
+  const res = responseMock()
+  await wrapped({ url: '/api/workspace', headers: { host: 'test' } }, res)
+  assert.equal(res.statusCode, 400)
+  assert.match(res.body, /Tenant context is required/)
+})
+
+test('required mode rejects missing tenant context on scoped endpoints', async () => {
   const wrapped = createTenantRequestHandler({ supabase: mockDb({}), authenticate: () => actorA, required: true, handler: () => assert.fail('handler should not run') })
   const res = responseMock()
   await wrapped({ url: '/api/workspace', headers: { host: 'test' } }, res)
