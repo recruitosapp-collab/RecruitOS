@@ -569,6 +569,46 @@ const coreRequestHandler = async (request, response) => {
       })
     }
 
+    if (request.method === 'GET' && url.pathname === '/api/subscription') {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      const tenantId = currentTenantId()
+      if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Subscription details require cloud tenant context.' })
+      const { data: tenant, error: tenantError } = await supabase.from('platform_tenants')
+        .select('id,name,slug,status,plan_code,billing_email,created_at').eq('id', tenantId).maybeSingle()
+      if (tenantError || !tenant) return send(response, 503, { error: 'Tenant subscription details could not be loaded.' })
+      const { data: plan, error: planError } = await supabase.from('platform_plans')
+        .select('code,name,active,seat_limit,storage_limit_bytes,monthly_ai_credits,features').eq('code', tenant.plan_code).maybeSingle()
+      if (planError || !plan) return send(response, 503, { error: 'Tenant plan details could not be loaded.' })
+      const { data: subscriptionRows, error: subscriptionError } = await supabase.from('platform_subscriptions')
+        .select('id,plan_code,status,billing_interval,starts_at,ends_at,provider,created_at')
+        .eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(1)
+      if (subscriptionError) return send(response, 503, { error: 'Subscription record could not be loaded.' })
+      const subscription = subscriptionRows?.[0] || null
+      const monthStart = new Date()
+      monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0)
+      const { data: creditRows, error: creditError } = await supabase.from('platform_credit_ledger')
+        .select('delta,created_at,credit_type').eq('tenant_id', tenantId).eq('credit_type', 'ai').gte('created_at', monthStart.toISOString())
+      if (creditError) return send(response, 503, { error: 'AI credit usage could not be loaded.' })
+      const monthlyNet = (creditRows || []).reduce((sum, row) => sum + Number(row.delta || 0), 0)
+      const creditsSpent = Math.max(0, -(creditRows || []).reduce((sum, row) => sum + Number(row.delta || 0), 0))
+      const creditsRemaining = Math.max(0, Number(plan.monthly_ai_credits || 0) + monthlyNet)
+      const { count: activeSeats, error: seatsError } = await supabase.from('platform_tenant_memberships')
+        .select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'active')
+      if (seatsError) return send(response, 503, { error: 'Seat usage could not be loaded.' })
+      const { count: pendingInvitations, error: invitationsError } = await supabase.from('platform_tenant_invitations')
+        .select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'pending')
+      if (invitationsError) return send(response, 503, { error: 'Pending invitations could not be loaded.' })
+      return send(response, 200, {
+        tenant, plan, subscription,
+        usage: {
+          seats: { used: activeSeats || 0, pendingInvitations: pendingInvitations || 0, limit: plan.seat_limit, available: plan.seat_limit == null ? null : Math.max(0, plan.seat_limit - (activeSeats || 0) - (pendingInvitations || 0)) },
+          ai: { monthlyLimit: plan.monthly_ai_credits, spent: creditsSpent, remaining: creditsRemaining, periodStart: monthStart.toISOString() },
+        },
+        entitlements: { features: plan.features || {}, aiSuiteEnabled: Boolean(plan.features?.ai_suite) && (!subscription || ['trial','active','past_due'].includes(subscription.status)) },
+      })
+    }
+
     // Platform tenant registry: server-only access, allowlisted Platform Admin.
     if (url.pathname.startsWith('/api/platform/tenants') || url.pathname === '/api/platform/plans') {
       const actor = await userForRequest(request)
