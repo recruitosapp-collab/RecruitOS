@@ -694,6 +694,99 @@ const coreRequestHandler = async (request, response) => {
       return send(response, 405, { error: 'Method not allowed.' })
     }
 
+    if (url.pathname === '/api/team/invitations' || url.pathname.startsWith('/api/team/invitations/')) {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Only workspace owners and team admins can manage invitations.' })
+      const tenantId = currentTenantId()
+      if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Tenant invitations require cloud persistence.' })
+
+      if (request.method === 'GET' && url.pathname === '/api/team/invitations') {
+        const { data, error } = await supabase.from('platform_tenant_invitations')
+          .select('id,email,role_code,app_role_id,status,expires_at,accepted_at,created_at')
+          .eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(200)
+        if (error) return send(response, 503, { error: 'Invitations could not be loaded.' })
+        return send(response, 200, { invitations: data || [] })
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/team/invitations') {
+        const input = await bodyOf(request, 16_000)
+        const email = String(input.email || '').trim().toLowerCase().slice(0, 254)
+        const roleId = String(input.roleId || '')
+        const selectedRole = roles.find((role) => role.id === roleId)
+        if (!/^\S+@\S+\.\S+$/.test(email) || !selectedRole || selectedRole.id === 'owner') return send(response, 400, { error: 'Provide a valid email and non-owner role.' })
+        if (users.some((user) => user.email.toLowerCase() === email)) return send(response, 409, { error: 'This email already belongs to a workspace member.' })
+        const roleCode = selectedRole.canManageTeam ? 'admin' : selectedRole.modules.some((module) => ['Candidates','Requirements','Interviews'].includes(module)) ? 'recruiter' : 'viewer'
+        const token = randomBytes(32).toString('base64url')
+        const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+        const { data, error } = await supabase.from('platform_tenant_invitations').insert({
+          tenant_id: tenantId, email, role_code: roleCode, app_role_id: roleId,
+          token_digest: sessionDigest(token), invited_by_app_user_id: actor.id, expires_at: expiresAt,
+        }).select('id,email,role_code,app_role_id,status,expires_at,created_at').single()
+        if (error) return send(response, error.code === '23505' ? 409 : 503, { error: error.code === '23505' ? 'A pending invitation already exists for this email.' : 'Invitation could not be created.' })
+        await persistAuditEvents([auditEvent(actor, 'created', 'Team invitation', data.id, ['email','role_code','app_role_id','expires_at'])])
+        return send(response, 201, { invitation: data, token, acceptPath: '/api/team/invitations/accept', delivery: 'manual', message: 'Copy and securely share the invitation token. Email delivery is not configured.' })
+      }
+
+      const invitationMatch = url.pathname.match(/^\/api\/team\/invitations\/([0-9a-f-]{36})$/i)
+      if (invitationMatch && request.method === 'DELETE') {
+        const { data, error } = await supabase.from('platform_tenant_invitations')
+          .update({ status: 'revoked', updated_at: new Date().toISOString() })
+          .eq('tenant_id', tenantId).eq('id', invitationMatch[1]).eq('status', 'pending')
+          .select('id,email').maybeSingle()
+        if (error) return send(response, 503, { error: 'Invitation could not be revoked.' })
+        if (!data) return send(response, 404, { error: 'Pending invitation not found.' })
+        await persistAuditEvents([auditEvent(actor, 'revoked', 'Team invitation', data.id, ['status'])])
+        return send(response, 200, { ok: true })
+      }
+      return send(response, 405, { error: 'Method not allowed.' })
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/team/invitations/accept') {
+      const input = await bodyOf(request, 16_000)
+      const token = String(input.token || '').trim()
+      const name = String(input.name || '').trim().slice(0, 100)
+      const password = String(input.password || '')
+      if (token.length < 32 || !name || password.length < 12 || password.length > 256) return send(response, 400, { error: 'Provide a valid invitation token, name, and password of at least 12 characters.' })
+      const digest = sessionDigest(token)
+      const { data: invitation, error: invitationError } = await supabase.from('platform_tenant_invitations')
+        .select('*').eq('token_digest', digest).maybeSingle()
+      if (invitationError) return send(response, 503, { error: 'Invitation could not be verified.' })
+      if (!invitation || invitation.status !== 'pending') return send(response, 404, { error: 'Invitation is invalid, already used, or revoked.' })
+      if (new Date(invitation.expires_at).getTime() <= Date.now()) {
+        await supabase.from('platform_tenant_invitations').update({ status: 'expired', updated_at: new Date().toISOString() }).eq('id', invitation.id).eq('status', 'pending')
+        return send(response, 410, { error: 'Invitation has expired. Ask the workspace admin for a new invitation.' })
+      }
+      const tenantId = invitation.tenant_id
+      return withTenantAuthContext(request, tenantId, async () => {
+        if (users.some((user) => user.email.toLowerCase() === invitation.email.toLowerCase())) return send(response, 409, { error: 'An account for this email already exists. Sign in and ask the admin to reconcile membership.' })
+        const roleId = roles.some((role) => role.id === invitation.app_role_id && role.id !== 'owner')
+          ? invitation.app_role_id
+          : roles.find((role) => role.id === (invitation.role_code === 'admin' ? 'super-admin' : invitation.role_code === 'recruiter' ? 'recruitment-manager' : 'viewer'))?.id || 'viewer'
+        const salt = randomBytes(16).toString('hex')
+        const passwordHash = (await scrypt(password, salt, 64)).toString('hex')
+        const user = { id: randomUUID(), name, email: invitation.email, roleId, isOwner: false, isPlatformAdmin: false, reportsToId: null, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
+        users.push(user)
+        try { await persistUsers() } catch {
+          users.splice(users.findIndex((item) => item.id === user.id), 1)
+          try { await persistUsers() } catch {}
+          return send(response, 503, { error: 'Account could not be saved. Please retry.' })
+        }
+        const { data: accepted, error: acceptError } = await supabase.rpc('recruitos_accept_tenant_invitation', {
+          p_invitation_id: invitation.id, p_token_digest: digest, p_app_user_id: user.id, p_email: user.email,
+        })
+        if (acceptError || !accepted?.length) {
+          users.splice(users.findIndex((item) => item.id === user.id), 1)
+          let rollbackOk = false
+          try { await persistUsers(); rollbackOk = true } catch {}
+          return send(response, acceptError?.code === '23505' ? 409 : 503, { error: rollbackOk ? 'Invitation acceptance failed; account creation was rolled back.' : 'Invitation acceptance failed and account rollback needs administrator recovery.' })
+        }
+        await persistAuditEvents([auditEvent(user, 'accepted', 'Team invitation', invitation.id, ['membership'])])
+        const sessionToken = await createSession(user)
+        return send(response, 201, { tenantId, user: publicUser(user), membership: accepted[0] }, { 'Set-Cookie': sessionCookie(sessionToken, sessionTtlMs / 1000) })
+      })
+    }
+
     if (url.pathname.startsWith('/api/roles')) {
       const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
