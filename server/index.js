@@ -8,7 +8,7 @@ import { validateFinanceWorkspace } from './financeValidation.js'
 import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, supabase } from './cloudStore.js'
 import { createTenantRequestHandler } from './tenantRequest.js'
 import { createTenantAuthStateProxy, replaceTenantAuthStateValue } from './tenantAuthState.js'
-import { runWithTenant } from './tenantContext.js'
+import { currentTenantId, runWithTenant } from './tenantContext.js'
 import { runWithTenantAuthState } from './tenantAuthState.js'
 import { resolveTenantMembership } from './tenantAccess.js'
 
@@ -26,14 +26,14 @@ const sessionTtlMs = 8 * 60 * 60 * 1000
 const legacySessions = new Map()
 const legacyAuthState = { users: null, sessions: legacySessions, roles: null, loginAttempts: null }
 const sessions = createTenantAuthStateProxy('sessions', legacyAuthState)
-let sessionsQueue = Promise.resolve()
-let auditQueue = Promise.resolve()
+const sessionsQueues = new Map()
+const auditQueues = new Map()
 const legacyLoginAttempts = new Map()
 legacyAuthState.loginAttempts = legacyLoginAttempts
 const loginAttempts = createTenantAuthStateProxy('loginAttempts', legacyAuthState)
 const allowedOrigins = new Set((process.env.RECRUITOS_ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173').split(','))
-let workspaceQueue = Promise.resolve()
-let documentsQueue = Promise.resolve()
+const workspaceQueues = new Map()
+const documentsQueues = new Map()
 const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors']
 const allModules = ['Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Documents', 'Collections', 'Recruiters', 'Vendors', 'Reports', 'AI Assistant', 'Settings']
 const defaultRoles = [
@@ -103,11 +103,25 @@ function cookieOf(request, name) {
 
 const sessionDigest = (token) => createHash('sha256').update(token).digest('hex')
 
+function tenantQueueKey() {
+  return currentTenantId() || process.env.RECRUITOS_TENANT_ID || 'legacy-default'
+}
+
+function enqueueTenantQueue(queueMap, operation) {
+  const key = tenantQueueKey()
+  const previous = queueMap.get(key) || Promise.resolve()
+  const next = previous.then(operation)
+  const settled = next.catch(() => {})
+  queueMap.set(key, settled)
+  settled.then(() => {
+    if (queueMap.get(key) === settled) queueMap.delete(key)
+  })
+  return next
+}
+
 async function persistSessions() {
   const snapshot = [...sessions.entries()]
-  const next = sessionsQueue.then(() => writeStore(sessionsFile, snapshot))
-  sessionsQueue = next.catch(() => {})
-  return next
+  return enqueueTenantQueue(sessionsQueues, () => writeStore(sessionsFile, snapshot))
 }
 
 async function createSession(user) {
@@ -368,20 +382,15 @@ function documentAuditDiff(before = [], after = [], actor) {
 
 async function persistAuditEvents(events) {
   if (!events.length) return
-  const next = auditQueue.then(async () => {
+  return enqueueTenantQueue(auditQueues, async () => {
     const current = await readStore(auditFile) || []
     await writeStore(auditFile, [...current, ...events])
   })
-  auditQueue = next.catch(() => {})
-  return next
 }
 
 function queueWrite(queueName, operation) {
-  const previous = queueName === 'workspace' ? workspaceQueue : documentsQueue
-  const next = previous.then(operation)
-  if (queueName === 'workspace') workspaceQueue = next.catch(() => {})
-  else documentsQueue = next.catch(() => {})
-  return next
+  const queueMap = queueName === 'workspace' ? workspaceQueues : documentsQueues
+  return enqueueTenantQueue(queueMap, operation)
 }
 
 function sessionCookie(token, maxAge) {
