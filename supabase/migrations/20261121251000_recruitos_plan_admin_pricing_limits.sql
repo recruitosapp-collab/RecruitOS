@@ -42,7 +42,7 @@ begin
   select * into v_plan from public.platform_plans where code=p_code for update;
   if not found then raise exception 'plan not found' using errcode='P0002'; end if;
 
-  if not p_active and exists (select 1 from public.platform_tenants where plan_code=p_code and status in ('active','pending','provisioning')) then
+  if not p_active and exists (select 1 from public.platform_tenants where plan_code=p_code and status in ('active','pending','provisioning','suspended')) then
     raise exception 'cannot deactivate a plan assigned to active tenants' using errcode='P0001';
   end if;
 
