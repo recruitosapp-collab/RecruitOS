@@ -126,3 +126,6 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - [ ] Tenant-scoped storage migration and cross-tenant isolation tests remain a release blocker. Private object paths now use the active tenant context; API responses also apply baseline security headers (nosniff, frame denial, strict referrer policy, restrictive permissions policy, same-origin resource policy, and production HSTS); JSON workspace-store migration, RLS review, and final tests remain.
 
 - [x] Initial setup screen now only requests the owner setup code when the backend reports production setup requires it; local/test setup does not prompt for an unnecessary code.
+
+- [x] Setup-status response exposes whether a production owner setup code is required; authentication UI consumes this flag so non-production setup is not prompted for an unused secret.
+- [x] Preview worker blocks API calls unless an isolated preview API origin is explicitly configured; production API routing is reserved for the production hostname.
