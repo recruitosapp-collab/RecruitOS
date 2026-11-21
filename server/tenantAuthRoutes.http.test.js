@@ -24,7 +24,7 @@ async function unusedPort() {
 
 function createSupabaseMock(seedRows = []) {
   const rows = new Map()
-  for (const row of seedRows) rows.set(rowKey(row), row)
+  for (const row of seedRows) { row.__table = row.store_key ? 'workspace_stores' : row.app_user_id ? 'platform_tenant_memberships' : 'platform_tenants'; rows.set(rowKey(row), row) }
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, 'http://mock-supabase')
     if (!url.pathname.startsWith('/rest/v1/')) {
@@ -47,6 +47,7 @@ function createSupabaseMock(seedRows = []) {
       let body = ''
       for await (const chunk of request) body += chunk
       const row = JSON.parse(body)
+      row.__table = table
       rows.set(rowKey(row), row)
       response.writeHead(204).end()
       return
@@ -124,7 +125,7 @@ test('tenant login, session, cross-tenant replay and logout use actual API route
       headers: { 'Content-Type': 'application/json', 'x-recruitos-tenant-id': tenantA },
       body: JSON.stringify({ email: tenantUser.email, password }),
     })
-    assert.equal(login.status, 200, await login.text().catch(() => ''))
+    assert.equal(login.status, 200)
     const loginBody = await login.json()
     assert.equal(loginBody.tenantId, tenantA)
     assert.equal(loginBody.user.id, appUserId)
