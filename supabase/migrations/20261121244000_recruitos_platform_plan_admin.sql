@@ -30,12 +30,12 @@ begin
   select * into v_plan from public.platform_plans where code=p_code for update;
   if not found then raise exception 'plan not found' using errcode='P0002'; end if;
 
-  if not p_active and exists (select 1 from public.platform_tenants where plan_code=p_code and status='active') then
+  if not p_active and exists (select 1 from public.platform_tenants where plan_code=p_code and status in ('active','pending','provisioning')) then
     raise exception 'cannot deactivate a plan assigned to active tenants' using errcode='P0001';
   end if;
 
   if p_seat_limit is not null then
-    for v_tenant in select id from public.platform_tenants where plan_code=p_code and status in ('active','pending','provisioning') loop
+    for v_tenant in select id from public.platform_tenants where plan_code=p_code and status in ('active','pending','provisioning') for update loop
       select count(*) into v_active_seats from public.platform_tenant_memberships where tenant_id=v_tenant.id and status='active';
       select count(*) into v_pending_invites from public.platform_tenant_invitations where tenant_id=v_tenant.id and status='pending' and expires_at>now();
       if v_active_seats+v_pending_invites > p_seat_limit then
