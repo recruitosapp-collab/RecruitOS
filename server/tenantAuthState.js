@@ -3,6 +3,16 @@ import { isValidTenantId } from './tenantContext.js'
 
 const tenantAuthState = new AsyncLocalStorage()
 const stateByTenant = new Map()
+const authStateQueues = new Map()
+
+function serializeTenantAuthState(tenantId, operation) {
+  const previous = authStateQueues.get(tenantId) || Promise.resolve()
+  const current = previous.catch(() => {}).then(operation)
+  authStateQueues.set(tenantId, current)
+  return current.finally(() => {
+    if (authStateQueues.get(tenantId) === current) authStateQueues.delete(tenantId)
+  })
+}
 
 function makeState(seed = {}) {
   return {
@@ -23,10 +33,21 @@ export function getTenantAuthState(tenantId, seed) {
   return stateByTenant.get(tenantId)
 }
 
-export function runWithTenantAuthState(tenantId, seed, callback) {
+export function runWithTenantAuthState(tenantId, seedOrLoader, callback) {
   if (typeof callback !== 'function') throw new TypeError('Tenant auth callback must be a function.')
-  const state = getTenantAuthState(tenantId, seed)
-  return tenantAuthState.run(Object.freeze({ tenantId, state }), callback)
+  if (!isValidTenantId(tenantId)) throw new TypeError('A valid tenant UUID is required.')
+  return serializeTenantAuthState(tenantId, async () => {
+    const seed = typeof seedOrLoader === 'function' ? await seedOrLoader() : seedOrLoader
+    const existed = stateByTenant.has(tenantId)
+    const state = getTenantAuthState(tenantId, seed)
+    if (existed && seed) {
+      state.users = Array.isArray(seed.users) ? seed.users : []
+      state.sessions = seed.sessions instanceof Map ? seed.sessions : new Map()
+      state.roles = Array.isArray(seed.roles) ? seed.roles : []
+      state.loginAttempts = seed.loginAttempts instanceof Map ? seed.loginAttempts : new Map()
+    }
+    return tenantAuthState.run(Object.freeze({ tenantId, state }), callback)
+  })
 }
 
 export function currentTenantAuthState() {
@@ -42,6 +63,7 @@ export function clearTenantAuthState(tenantId) {
 
 export function clearAllTenantAuthStateForTests() {
   stateByTenant.clear()
+  authStateQueues.clear()
 }
 
 
