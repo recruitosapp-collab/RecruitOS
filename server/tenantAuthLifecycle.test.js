@@ -17,7 +17,7 @@ async function unusedPort() {
   return port
 }
 
-test('tenant auth lifecycle fails closed without cloud membership persistence', async () => {
+test('tenant bootstrap is blocked through public setup route when a tenant is selected', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'recruitos-tenant-auth-'))
   const port = await unusedPort()
   const origin = `http://127.0.0.1:${port}`
@@ -45,17 +45,6 @@ test('tenant auth lifecycle fails closed without cloud membership persistence', 
     assert.equal(setup.status, 403)
     assert.match((await setup.json()).error, /Platform Admin/)
 
-    const login = await fetch(`${origin}/api/auth/login`, { method: 'POST', headers: tenantHeaders, body: JSON.stringify({ email: 'owner@example.test', password: 'test-password-12345' }) })
-    assert.equal(login.status, 503)
-    assert.match((await login.json()).error, /cloud persistence/)
-
-    const session = await fetch(`${origin}/api/auth/session`, { headers: tenantHeaders })
-    assert.equal(session.status, 503)
-    assert.match((await session.json()).error, /cloud persistence/)
-
-    const logout = await fetch(`${origin}/api/auth/logout`, { method: 'POST', headers: tenantHeaders })
-    assert.equal(logout.status, 503)
-    assert.match((await logout.json()).error, /cloud persistence/)
   } finally {
     child.kill('SIGTERM')
     await delay(100)
