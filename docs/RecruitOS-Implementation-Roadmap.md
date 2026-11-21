@@ -23,7 +23,8 @@
 - [x] Optional Resend invitation email delivery for tenant owners and team members; sends token only by email when delivery succeeds, returns token for manual delivery on provider/configuration failure. Email configuration documented.
 - [ ] Frontend invitation acceptance/team-management UI and acceptance UX polish.
 - [ ] Real database concurrency/idempotency, migration and multi-instance validation. Draft migrations are not applied.
-- [ ] Subscription renewal, payment lifecycle/webhooks, plan upgrades/downgrades, storage enforcement, and credit consumption remain.
+- [x] Cashfree monthly/annual subscription checkout API, payment history API, signature-verified webhook endpoint, and idempotent payment-to-subscription activation RPC/migration implemented in draft.
+- [ ] Frontend checkout/return experience, sandbox credential configuration, migration application in isolated staging, payment retries/renewals, refunds, proration, and billing lifecycle validation remain. Storage enforcement and credit-consumption reconciliation also need final review.
 
 
 Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambiguity by prioritizing the explicit MVP and foundation before advanced intelligence. The PRD's “AI Phase 1” starter tools are staged after the core CRUD and privacy foundations; AI work remains review-first.
