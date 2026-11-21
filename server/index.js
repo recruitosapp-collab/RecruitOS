@@ -606,7 +606,7 @@ const coreRequestHandler = async (request, response) => {
       if (subscriptionError) return send(response, 503, { error: 'Subscription record could not be loaded.' })
       const subscription = subscriptionRows?.[0] || null
       const monthStart = new Date()
-      monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0)
+      monthStart.setUTCDate(1); monthStart.setUTCHours(0, 0, 0, 0)
       const { data: creditsSpentResult, error: creditError } = await supabase.rpc('recruitos_get_ai_monthly_usage', { p_tenant_id: tenantId })
       if (creditError) return send(response, 503, { error: 'AI credit usage could not be loaded.' })
       const creditsSpent = Number(creditsSpentResult || 0)
