@@ -1034,7 +1034,7 @@ const coreRequestHandler = async (request, response) => {
         const input = await bodyOf(request, 50_000_000)
         if (!validBackupPayload(input.backup)) return send(response, 400, { error: 'This backup is invalid, incomplete, or incompatible with the current workspace.' })
         const storageLimit = request.tenantEntitlements?.storageLimitBytes
-        if (Number.isInteger(storageLimit) && storageLimit > 0 && documentsStorageBytes(input.backup.documents) > storageLimit) return send(response, 402, { error: 'Backup restore exceeds workspace storage quota. Upgrade the plan or remove files from the backup.' })
+        if (Number.isFinite(Number(storageLimit)) && Number(storageLimit) > 0 && documentsStorageBytes(input.backup.documents) > storageLimit) return send(response, 402, { error: 'Backup restore exceeds workspace storage quota. Upgrade the plan or remove files from the backup.' })
         const previous = { workspace: await readStore(workspaceFile), documents: await readStore(documentsFile), roles, settings: await readStore(settingsFile) }
         const restoredRoles = input.backup.roles.map((role) => role.id === 'owner' ? { ...role, modules: allModules, canEdit: true, canManageTeam: true } : role)
         try {
@@ -1187,7 +1187,7 @@ const coreRequestHandler = async (request, response) => {
           const storageLimit = request.tenantEntitlements?.storageLimitBytes
           if (current === null) {
             const rawAllowed = input.documents.filter((document) => documentAllowed(document, actor, 'write')).map((document) => preserveCandidateRetentionFields(document, null, actor))
-            if (Number.isInteger(storageLimit) && storageLimit > 0 && documentsStorageBytes(rawAllowed) > storageLimit) { storageExceeded = true; return }
+            if (Number.isFinite(Number(storageLimit)) && Number(storageLimit) > 0 && documentsStorageBytes(rawAllowed) > storageLimit) { storageExceeded = true; return }
             const allowed = await Promise.all(rawAllowed.map(async (document) => protectDocumentFile(document)))
             await writeStore(documentsFile, allowed)
             auditEvents = documentAuditDiff([], allowed, actor)
@@ -1202,7 +1202,7 @@ const coreRequestHandler = async (request, response) => {
             })
             const rawIds = new Set(rawAllowed.filter((document) => document?.id != null).map((document) => String(document.id)))
             const retained = preserved.filter((document) => !documentAllowed(document, actor, 'write') || !rawIds.has(String(document.id)))
-            if (Number.isInteger(storageLimit) && storageLimit > 0 && documentsStorageBytes([...rawAllowed, ...retained]) > storageLimit) { storageExceeded = true; return }
+            if (Number.isFinite(Number(storageLimit)) && Number(storageLimit) > 0 && documentsStorageBytes([...rawAllowed, ...retained]) > storageLimit) { storageExceeded = true; return }
             const allowed = await Promise.all(rawAllowed.map(async (document) => {
               const existing = existingById.get(String(document.id))
               return protectDocumentFile(document, existing)
@@ -1239,7 +1239,7 @@ const coreRequestHandler = async (request, response) => {
           if (safeInput.fileSize == null && existing?.fileSize != null) safeInput.fileSize = existing.fileSize
           const nextRaw = [safeInput, ...current.filter((item) => String(item.id) !== String(document.id))]
           const storageLimit = request.tenantEntitlements?.storageLimitBytes
-          if (Number.isInteger(storageLimit) && storageLimit > 0 && documentsStorageBytes(nextRaw) > storageLimit) { storageExceeded = true; return }
+          if (Number.isFinite(Number(storageLimit)) && Number(storageLimit) > 0 && documentsStorageBytes(nextRaw) > storageLimit) { storageExceeded = true; return }
           const safeDocument = await protectDocumentFile(safeInput, existing)
           const next = [safeDocument, ...current.filter((item) => String(item.id) !== String(document.id))]
           await writeStore(documentsFile, next)
