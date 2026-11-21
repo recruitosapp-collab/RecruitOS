@@ -868,11 +868,51 @@ const coreRequestHandler = async (request, response) => {
     }
 
     // Platform tenant registry: server-only access, allowlisted Platform Admin.
-    if (url.pathname.startsWith('/api/platform/tenants') || url.pathname === '/api/platform/plans' || url.pathname.startsWith('/api/platform/plans/') || url.pathname === '/api/platform/audit' || url.pathname === '/api/platform/usage' || url.pathname === '/api/platform/subscription-change-requests' || url.pathname.startsWith('/api/platform/subscription-change-requests/')) {
+    if (url.pathname.startsWith('/api/platform/tenants') || url.pathname === '/api/platform/plans' || url.pathname.startsWith('/api/platform/plans/') || url.pathname === '/api/platform/audit' || url.pathname === '/api/platform/usage' || url.pathname === '/api/platform/payments' || url.pathname === '/api/platform/payment-events' || url.pathname === '/api/platform/subscription-change-requests' || url.pathname.startsWith('/api/platform/subscription-change-requests/')) {
       const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!actor.isPlatformAdmin && !isPlatformAdminEmail(actor.email)) return send(response, 403, { error: 'Platform Admin access required.' })
       if (!cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Platform registry requires configured cloud persistence.' })
+
+      if (request.method === 'GET' && url.pathname === '/api/platform/payments') {
+        const status = String(url.searchParams.get('status') || 'all')
+        const tenantIdFilter = String(url.searchParams.get('tenantId') || '').trim()
+        if (!['all','pending','success','failed','expired'].includes(status)) return send(response, 400, { error: 'Invalid payment status filter.' })
+        if (tenantIdFilter && !/^[0-9a-f-]{36}$/i.test(tenantIdFilter)) return send(response, 400, { error: 'Tenant ID must be a valid UUID.' })
+        let query = supabase.from('platform_subscription_payments')
+          .select('id,tenant_id,plan_code,billing_interval,amount_inr,currency,order_id,provider_order_id,status,provider_payment_status,provider_payment_id,created_at,paid_at,failure_reason,activated_subscription_id')
+          .order('created_at', { ascending: false }).limit(500)
+        if (status !== 'all') query = query.eq('status', status)
+        if (tenantIdFilter) query = query.eq('tenant_id', tenantIdFilter)
+        const { data, error } = await query
+        if (error) return send(response, 503, { error: 'Subscription payments could not be loaded. Apply the payment migration first.' })
+        const tenantIds = [...new Set((data || []).map((payment) => payment.tenant_id).filter(Boolean))]
+        const { data: tenants, error: tenantsError } = tenantIds.length ? await supabase.from('platform_tenants').select('id,name,slug').in('id', tenantIds) : { data: [], error: null }
+        if (tenantsError) return send(response, 503, { error: 'Payment tenant details could not be loaded.' })
+        const tenantMap = new Map((tenants || []).map((tenant) => [tenant.id, tenant]))
+        return send(response, 200, { payments: (data || []).map((payment) => ({ ...payment, tenant: tenantMap.get(payment.tenant_id) || null })) })
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/platform/payment-events') {
+        const outcome = String(url.searchParams.get('outcome') || 'all')
+        const tenantIdFilter = String(url.searchParams.get('tenantId') || '').trim()
+        if (!['all','received','processed','duplicate_payment','unmatched','rejected','failed'].includes(outcome)) return send(response, 400, { error: 'Invalid payment-event outcome filter.' })
+        if (tenantIdFilter && !/^[0-9a-f-]{36}$/i.test(tenantIdFilter)) return send(response, 400, { error: 'Tenant ID must be a valid UUID.' })
+        let query = supabase.from('platform_cashfree_webhook_events')
+          .select('event_key,event_type,order_id,payload_hash,outcome,received_at,processed_at,details')
+          .order('received_at', { ascending: false }).limit(500)
+        if (outcome !== 'all') query = query.eq('outcome', outcome)
+        if (tenantIdFilter) {
+          const { data: payments, error: paymentError } = await supabase.from('platform_subscription_payments').select('order_id').eq('tenant_id', tenantIdFilter)
+          if (paymentError) return send(response, 503, { error: 'Tenant payment orders could not be loaded.' })
+          const orderIds = (payments || []).map((payment) => payment.order_id)
+          if (!orderIds.length) return send(response, 200, { events: [] })
+          query = query.in('order_id', orderIds)
+        }
+        const { data, error } = await query
+        if (error) return send(response, 503, { error: 'Payment webhook events could not be loaded. Apply the payment migration first.' })
+        return send(response, 200, { events: data || [] })
+      }
 
       if (request.method === 'GET' && url.pathname === '/api/platform/plans') {
         const includeInactive = url.searchParams.get('includeInactive') === 'true'
