@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState } from 'react'\nimport { readApiResponse, apiErrorMessage } from './apiResponse'
 
 export default function AuthGate({ setupRequired, onAuthenticated }) {
   const [error, setError] = useState('')
@@ -12,8 +12,8 @@ export default function AuthGate({ setupRequired, onAuthenticated }) {
     try {
       if (!setupRequired && fields.workspaceSlug.trim()) {
         const lookup = await fetch('/api/tenant/resolve?slug=' + encodeURIComponent(fields.workspaceSlug.trim().toLowerCase()), { credentials: 'same-origin' })
-        const tenantResult = await lookup.json().catch(() => ({}))
-        if (!lookup.ok) throw new Error(tenantResult.error || 'Workspace could not be found.')
+        const tenantResult = await readApiResponse(lookup)
+        if (!lookup.ok) throw new Error(apiErrorMessage(lookup, tenantResult, 'Workspace could not be found.'))
         localStorage.setItem('recruitos-tenant-id', tenantResult.tenant.id)
       } else if (!setupRequired) {
         localStorage.removeItem('recruitos-tenant-id')
@@ -22,9 +22,9 @@ export default function AuthGate({ setupRequired, onAuthenticated }) {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
         body: JSON.stringify(fields),
       })
-      const result = await response.json().catch(() => null)
-      if (!result) throw new Error('RecruitOS API did not return a valid response. Check the backend connection.')
-      if (!response.ok) throw new Error(result.error || 'Could not sign in.')
+      const result = await readApiResponse(response)
+      if (!response.ok) throw new Error(apiErrorMessage(response, result, 'Could not sign in.'))
+      
       onAuthenticated(result.user)
     } catch (requestError) {
       setError(requestError.message || 'RecruitOS API is unavailable. Start it with npm run api.')

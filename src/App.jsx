@@ -6,7 +6,7 @@ import WorkspaceModules from './WorkspaceModules'
 import Documents from './Documents'
 import AIAssistant from './AIAssistant'
 import { nextRecordCode } from './recordIds'
-import AuthGate from './AuthGate'
+import AuthGate from './AuthGate'\nimport { readApiResponse, apiErrorMessage } from './apiResponse'
 import PlatformAdmin from './PlatformAdmin'
 import InvitationAccept from './InvitationAccept'
 import BillingReturn from './BillingReturn'
@@ -63,17 +63,17 @@ function App() {
       if (['/invite/accept','/billing/return'].includes(window.location.pathname)) return
       try {
         const setupResponse = await fetch('/api/auth/setup-status', { credentials: 'same-origin' })
-        const setup = await setupResponse.json()
-        if (!setupResponse.ok) throw new Error(setup.error || 'Could not reach RecruitOS API.')
+        const setup = await readApiResponse(setupResponse)
+        if (!setupResponse.ok) throw new Error(apiErrorMessage(setupResponse, setup, 'Could not reach RecruitOS API.'))
         if (setup.setupRequired) {
           if (!cancelled) setAuthState({ status: 'setup', user: null, setupRequired: true, error: '' })
           return
         }
         const sessionResponse = await fetch('/api/auth/session', { credentials: 'same-origin' })
         if (sessionResponse.ok) {
-          const result = await sessionResponse.json()
+          const result = await readApiResponse(sessionResponse)
           if (!cancelled) setAuthState({ status: 'authenticated', user: result.user, setupRequired: false, error: '' })
-        } else if (!cancelled) setAuthState({ status: 'login', user: null, setupRequired: false, error: '' })
+        } else if (sessionResponse.status === 429) {\n          const result = await readApiResponse(sessionResponse)\n          if (!cancelled) setAuthState({ status: 'offline', user: null, setupRequired: false, error: apiErrorMessage(sessionResponse, result, 'API temporarily unavailable.') })\n        } else if (!cancelled) setAuthState({ status: 'login', user: null, setupRequired: false, error: '' })
       } catch (error) {
         if (!cancelled) setAuthState({ status: 'offline', user: null, setupRequired: false, error: error.message || 'Start the local API with npm run api.' })
       }
