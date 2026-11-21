@@ -10,8 +10,8 @@ export default {
       try {
         const upstreamRequest = new Request(upstreamUrl, request);
         const upstreamResponse = await fetch(upstreamRequest);
-        const contentType = upstreamResponse.headers.get('content-type') || '';
-        if (contentType.includes('application/json')) return upstreamResponse;
+        const upstreamBody = await upstreamResponse.clone().text().catch(() => '');
+        try { JSON.parse(upstreamBody); return upstreamResponse; } catch {}
         const retryAfter = upstreamResponse.headers.get('retry-after');
         const status = upstreamResponse.ok ? 502 : upstreamResponse.status;
         const error = upstreamResponse.status === 429
