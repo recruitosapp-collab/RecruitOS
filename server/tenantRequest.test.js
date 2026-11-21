@@ -39,7 +39,7 @@ test('identifies only tenant data API paths', () => {
   assert.equal(isTenantScopedPath('/api/platform/tenants'), false)
 })
 
-test('tenant request context is set only after membership validation', async () => {
+test('tenant request context and auth state are isolated concurrently', async () => {
   const memberships = {
     [actorA.id]: { [tenantA]: { tenant_id: tenantA, app_user_id: actorA.id, role_code: 'owner', status: 'active' } },
     [actorB.id]: { [tenantB]: { tenant_id: tenantB, app_user_id: actorB.id, role_code: 'recruiter', status: 'active' } },
@@ -47,8 +47,16 @@ test('tenant request context is set only after membership validation', async () 
   const contexts = []
   const wrapped = createTenantRequestHandler({
     supabase: mockDb(memberships),
-    authenticate: req => req.actor,
-    loadTenantAuthState: async tenantId => ({ users: [{ tenantId }], roles: [{ tenantId }], sessions: new Map(), loginAttempts: new Map() }),
+    authenticate: req => {
+      const state = currentTenantAuthState()
+      return state.users.find(user => user.id === req.actor?.id) || null
+    },
+    loadTenantAuthState: async tenantId => ({
+      users: [{ ... (tenantId === tenantA ? actorA : actorB), tenantId }],
+      roles: [{ tenantId }],
+      sessions: new Map(),
+      loginAttempts: new Map(),
+    }),
     handler: async req => { await new Promise(resolve => setTimeout(resolve, req.actor.id === actorA.id ? 15 : 1)); contexts.push({ tenantId: currentTenantId(), state: currentTenantAuthState() }); return req.actor?.id },
   })
   const results = await Promise.all([
@@ -61,6 +69,25 @@ test('tenant request context is set only after membership validation', async () 
   assert.deepEqual(contexts.flatMap(item => item.state.users.map(u => u.tenantId)).sort(), [tenantA, tenantB].sort())
   assert.deepEqual(contexts.flatMap(item => item.state.roles.map(r => r.tenantId)).sort(), [tenantA, tenantB].sort())
   assert.equal(currentTenantId(), null)
+})
+
+test('authentication resolves only from selected tenant state before membership validation', async () => {
+  const memberships = {
+    [actorA.id]: { [tenantA]: { tenant_id: tenantA, app_user_id: actorA.id, role_code: 'owner', status: 'active' } },
+  }
+  let authStateLoaded = false
+  const wrapped = createTenantRequestHandler({
+    supabase: mockDb(memberships),
+    loadTenantAuthState: async tenantId => { authStateLoaded = true; return { users: [actorA], sessions: new Map(), roles: [], loginAttempts: new Map() } },
+    authenticate: req => {
+      assert.equal(authStateLoaded, true)
+      return currentTenantAuthState().users.find(user => user.id === req.actor?.id) || null
+    },
+    handler: () => 'ok',
+  })
+  const response = responseMock()
+  await wrapped(request('/api/workspace', tenantA, actorA), response)
+  assert.equal(response.statusCode, 200)
 })
 
 test('blocks cross-tenant membership spoofing', async () => {
