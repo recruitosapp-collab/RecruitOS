@@ -35,24 +35,6 @@ const auditQueues = new Map()
 const legacyLoginAttempts = new Map()
 legacyAuthState.loginAttempts = legacyLoginAttempts
 const loginAttempts = createTenantAuthStateProxy('loginAttempts', legacyAuthState)
-const tenantResolveRateLimits = new Map()
-const tenantResolveLimit = 30
-const tenantResolveWindowMs = 60_000
-function consumeTenantResolveRateLimit(request) {
-  const key = request.socket.remoteAddress || 'local'
-  const now = Date.now()
-  const current = tenantResolveRateLimits.get(key)
-  if (current && current.resetAt <= now) tenantResolveRateLimits.delete(key)
-  if (tenantResolveRateLimits.size > 2000) {
-    for (const [rateKey, value] of tenantResolveRateLimits) if (value.resetAt <= now) tenantResolveRateLimits.delete(rateKey)
-    while (tenantResolveRateLimits.size > 2000) tenantResolveRateLimits.delete(tenantResolveRateLimits.keys().next().value)
-  }
-  const rate = tenantResolveRateLimits.get(key) || { count: 0, resetAt: now + tenantResolveWindowMs }
-  if (rate.count >= tenantResolveLimit) return { blocked: true, retryAfter: Math.max(1, Math.ceil((rate.resetAt - now) / 1000)) }
-  rate.count += 1
-  tenantResolveRateLimits.set(key, rate)
-  return { blocked: false }
-}
 const platformAuthAttempts = new Map()
 const platformAuthAttemptLimit = 8
 const platformAuthWindowMs = 60_000
@@ -625,8 +607,6 @@ const coreRequestHandler = async (request, response) => {
       return send(response, 200, { ok: true, result: data })
     }
     if (request.method === 'GET' && url.pathname === '/api/tenant/resolve') {
-      const rateLimit = consumeTenantResolveRateLimit(request)
-      if (rateLimit.blocked) return send(response, 429, { error: 'Too many workspace lookups. Wait before trying again.' }, { 'Retry-After': String(rateLimit.retryAfter) })
       const slug = String(url.searchParams.get('slug') || '').trim().toLowerCase()
       if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return send(response, 400, { error: 'Enter a valid workspace slug.' })
       if (!cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Workspace lookup requires cloud tenant registry.' })
