@@ -8,9 +8,9 @@ window.fetch = (input, init = {}) => {
   const url = typeof input === 'string' ? input : input?.url || ''
   if (!url.startsWith('/api/')) return nativeFetch(input, init)
   return nativeFetch(input, init).then(async (response) => {
-    const contentType = response.headers.get('content-type') || ''
-    if (contentType.includes('application/json') || [204, 205, 304].includes(response.status)) return response
+    if ([204, 205, 304].includes(response.status)) return response
     const body = await response.clone().text().catch(() => '')
+    try { JSON.parse(body); return response } catch {}
     const retryAfter = response.headers.get('retry-after')
     const error = response.status === 429
       ? `RecruitOS API is temporarily rate-limited. ${retryAfter ? `Retry in ${retryAfter} seconds.` : 'Please wait and retry.'}`
