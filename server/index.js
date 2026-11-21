@@ -1033,7 +1033,7 @@ const coreRequestHandler = async (request, response) => {
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Your role cannot manage workspace users.' })
       if (request.method === 'GET' && url.pathname === '/api/users') {
-        return send(response, 200, { users: users.map((user) => ({ ...publicUser(user), active: user.active })), roles: roles.map(({ id, name, modules, canEdit }) => ({ id, name, modules, canEdit })) })
+        return send(response, 200, { users: users.map((user) => ({ ...publicUser(user), reportsToId: planFeatureEnabled(request.tenantEntitlements, 'team_hierarchy') ? user.reportsToId || null : null, active: user.active })), roles: roles.map(({ id, name, modules, canEdit }) => ({ id, name, modules, canEdit })) })
       }
       if (request.method === 'POST' && url.pathname === '/api/users') {
         const input = await bodyOf(request)
