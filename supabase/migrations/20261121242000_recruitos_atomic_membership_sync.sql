@@ -16,6 +16,7 @@ declare
   v_plan public.platform_plans%rowtype;
   v_existing public.platform_tenant_memberships%rowtype;
   v_active_count integer;
+  v_pending_invites integer;
 begin
   select * into v_tenant from public.platform_tenants where id=p_tenant_id for update;
   if not found then raise exception 'tenant not found' using errcode='P0002'; end if;
@@ -33,7 +34,8 @@ begin
 
   if p_status='active' and (v_existing.id is null or v_existing.status <> 'active') and v_plan.seat_limit is not null then
     select count(*) into v_active_count from public.platform_tenant_memberships where tenant_id=p_tenant_id and status='active';
-    if v_active_count >= v_plan.seat_limit then raise exception 'tenant seat limit reached' using errcode='P0001'; end if;
+    select count(*) into v_pending_invites from public.platform_tenant_invitations where tenant_id=p_tenant_id and status='pending' and expires_at>now();
+    if v_active_count + v_pending_invites >= v_plan.seat_limit then raise exception 'tenant seat limit reached' using errcode='P0001'; end if;
   end if;
 
   insert into public.platform_tenant_memberships(tenant_id,app_user_id,email,role_code,status)
