@@ -378,6 +378,8 @@ const convertToClient = (id) => {
   const chooseGlobalSearchResult = (result) => {
     if (!result) return
     setActivePage(result.page)
+    if (result.page === 'Candidates') setSelectedCandidate(result.record.id)
+    if (result.page === 'Clients') setSelectedClient(result.record)
     setSearch('')
     setSelectedSearchIndex(0)
   }
