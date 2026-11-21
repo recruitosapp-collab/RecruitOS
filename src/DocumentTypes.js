@@ -4,6 +4,7 @@ export const documentTypes = [
   'Job Description',
   'Interview Summary',
   'AI Extraction',
+  'Email Draft',
   'Candidate CV',
   'Placement Offer Letter',
   'Invoice',
