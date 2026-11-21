@@ -25,7 +25,8 @@ as $$
       'pending_invitations', (select count(*) from public.platform_tenant_invitations where status='pending' and expires_at>now())
     ),
     'ai', jsonb_build_object(
-      'credits_used_this_month', (select greatest(0,-coalesce(sum(delta),0))::integer from public.platform_credit_ledger where credit_type='ai' and created_at>=date_trunc('month',now()))
+      'credits_used_this_month', (select greatest(0,-coalesce(sum(delta),0))::integer from public.platform_credit_ledger where credit_type='ai' and reason in ('ai_usage','ai_refund') and created_at>=date_trunc('month',now())),
+      'credits_topups_this_month', (select coalesce(sum(delta),0)::integer from public.platform_credit_ledger where credit_type='ai' and reason='top_up' and created_at>=date_trunc('month',now()))
     ),
     'plans', (select coalesce(jsonb_agg(jsonb_build_object('code',p.code,'name',p.name,'active',p.active,'tenants',coalesce(t.tenant_count,0)) order by p.code),'[]'::jsonb)
       from public.platform_plans p
