@@ -899,6 +899,25 @@ const coreRequestHandler = async (request, response) => {
         })
       }
 
+      const creditTopupMatch = url.pathname.match(/^\/api\/platform\/tenants\/([0-9a-f-]{36})\/credits$/i)
+      if (creditTopupMatch && request.method === 'POST') {
+        const input = await bodyOf(request, 16_000)
+        const amount = Number(input.credits)
+        const reason = String(input.reason || 'Platform Admin credit top-up').trim().slice(0, 200)
+        const referenceId = String(input.referenceId || randomUUID()).slice(0, 100)
+        if (!Number.isInteger(amount) || amount < 1 || amount > 1_000_000) return send(response, 400, { error: 'Top-up credits must be an integer between 1 and 1,000,000.' })
+        const { data: tenant, error: tenantError } = await supabase.from('platform_tenants').select('id,status').eq('id', creditTopupMatch[1]).maybeSingle()
+        if (tenantError) return send(response, 503, { error: 'Tenant could not be loaded.' })
+        if (!tenant) return send(response, 404, { error: 'Tenant not found.' })
+        const { data, error } = await supabase.from('platform_credit_ledger').insert({
+          tenant_id: tenant.id, credit_type: 'ai', delta: amount, reason: 'top_up',
+          reference_type: 'top_up', reference_id: referenceId, actor_platform_admin_email: actor.email,
+        }).select('*').single()
+        if (error) return send(response, 503, { error: 'AI credit top-up could not be recorded.' })
+        await persistPlatformAuditEvent(actor, 'tenant.ai_credit_topup', tenant.id, { credits: amount, reference_id: referenceId, reason })
+        return send(response, 201, { ledgerEntry: data, creditsAdded: amount })
+      }
+
       const tenantIdMatch = url.pathname.match(/^\/api\/platform\/tenants\/([0-9a-f-]{36})$/i)
       if (tenantIdMatch && request.method === 'PATCH') {
         const input = await bodyOf(request, 32_000)
