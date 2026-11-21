@@ -23,7 +23,7 @@
 - [x] Optional Resend invitation email delivery for tenant owners and team members; sends token only by email when delivery succeeds, returns token for manual delivery on provider/configuration failure. Email configuration documented.
 - [ ] Frontend invitation acceptance/team-management UI and acceptance UX polish.
 - [ ] Real database concurrency/idempotency, migration and multi-instance validation. Draft migrations are not applied.
-- [x] Cashfree monthly/annual subscription checkout API, payment history API, signature-verified webhook endpoint, and idempotent payment-to-subscription activation RPC/migration implemented in draft.
+- [x] Cashfree monthly/annual subscription checkout API, payment history API, signature-verified webhook endpoint, and idempotent payment-to-subscription activation RPC/migration implemented in draft. Checkout checks target-plan seat, active-job, candidate, and storage usage before creating an order; paid activation is immediate, with no proration.
 - [ ] Frontend checkout/return experience, sandbox credential configuration, migration application in isolated staging, payment retries/renewals, refunds, proration, and billing lifecycle validation remain. Storage enforcement and credit-consumption reconciliation also need final review.
 
 
