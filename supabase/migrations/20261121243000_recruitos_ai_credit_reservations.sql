@@ -1,4 +1,4 @@
--- Atomic monthly AI credit reservation and idempotent compensation.
+-- Atomic monthly AI credit reservations, monthly top-ups, and idempotent refunds.
 create index if not exists platform_credit_ledger_tenant_type_created_idx
   on public.platform_credit_ledger(tenant_id,credit_type,created_at desc);
 
@@ -27,6 +27,8 @@ declare
   v_plan public.platform_plans%rowtype;
   v_subscription public.platform_subscriptions%rowtype;
   v_used integer;
+  v_topups integer;
+  v_limit integer;
   v_id uuid;
   v_period_start timestamptz;
 begin
@@ -45,45 +47,57 @@ begin
   v_period_start := date_trunc('month',now());
   select greatest(0,-coalesce(sum(delta),0))::integer into v_used
     from public.platform_credit_ledger
-    where tenant_id=p_tenant_id and credit_type='ai' and created_at>=v_period_start;
-  if v_used + p_credit_cost > v_plan.monthly_ai_credits then
-    return query select false,null::uuid,greatest(0,v_plan.monthly_ai_credits-v_used),'credits_exhausted'::text; return;
+    where tenant_id=p_tenant_id and credit_type='ai' and reason in ('ai_usage','ai_refund') and created_at>=v_period_start;
+  select coalesce(sum(delta),0)::integer into v_topups
+    from public.platform_credit_ledger
+    where tenant_id=p_tenant_id and credit_type='ai' and reason='top_up' and created_at>=v_period_start;
+  v_limit := v_plan.monthly_ai_credits + v_topups;
+  if v_used + p_credit_cost > v_limit then
+    return query select false,null::uuid,greatest(0,v_limit-v_used),'credits_exhausted'::text; return;
   end if;
 
   insert into public.platform_credit_ledger(tenant_id,credit_type,delta,reason,reference_type,reference_id,actor_app_user_id)
   values(p_tenant_id,'ai',-p_credit_cost,'ai_usage',p_task,left(coalesce(p_model,''),200),p_app_user_id)
   returning id into v_id;
 
-  return query select true,v_id,greatest(0,v_plan.monthly_ai_credits-v_used-p_credit_cost),null::text;
+  return query select true,v_id,greatest(0,v_limit-v_used-p_credit_cost),null::text;
 end;
 $$;
 
+drop function if exists public.recruitos_get_ai_monthly_usage(uuid);
 create or replace function public.recruitos_get_ai_monthly_usage(p_tenant_id uuid)
-returns integer
-language sql
+returns jsonb
+language plpgsql
 security definer
 set search_path = public
-as $
-  select greatest(0,-coalesce(sum(delta),0))::integer
-  from public.platform_credit_ledger
-  where tenant_id=p_tenant_id and credit_type='ai' and created_at>=date_trunc('month',now());
-$;
+as $$
+declare
+  v_plan public.platform_plans%rowtype;
+  v_used integer;
+  v_topups integer;
+begin
+  select p.* into v_plan from public.platform_tenants t join public.platform_plans p on p.code=t.plan_code where t.id=p_tenant_id and p.active=true;
+  if not found then return jsonb_build_object('spent',0,'topups',0,'remaining',0); end if;
+  select greatest(0,-coalesce(sum(delta),0))::integer into v_used
+    from public.platform_credit_ledger where tenant_id=p_tenant_id and credit_type='ai' and reason in ('ai_usage','ai_refund') and created_at>=date_trunc('month',now());
+  select coalesce(sum(delta),0)::integer into v_topups
+    from public.platform_credit_ledger where tenant_id=p_tenant_id and credit_type='ai' and reason='top_up' and created_at>=date_trunc('month',now());
+  return jsonb_build_object('spent',v_used,'topups',v_topups,'remaining',greatest(0,v_plan.monthly_ai_credits+v_topups-v_used));
+end;
+$$;
 
-revoke all on function public.recruitos_get_ai_monthly_usage(uuid) from public, anon, authenticated;
-grant execute on function public.recruitos_get_ai_monthly_usage(uuid) to service_role;
-
+drop function if exists public.recruitos_admin_topup_ai_credits(uuid,integer,text,text,text);
 create or replace function public.recruitos_admin_topup_ai_credits(
   p_tenant_id uuid,
   p_amount integer,
   p_actor_email text,
-  p_reason text,
   p_reference_id text
 )
 returns public.platform_credit_ledger
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 declare
   v_tenant public.platform_tenants%rowtype;
   v_entry public.platform_credit_ledger%rowtype;
@@ -98,10 +112,7 @@ begin
   returning * into v_entry;
   return v_entry;
 end;
-$;
-
-revoke all on function public.recruitos_admin_topup_ai_credits(uuid,integer,text,text,text) from public, anon, authenticated;
-grant execute on function public.recruitos_admin_topup_ai_credits(uuid,integer,text,text,text) to service_role;
+$$;
 
 create or replace function public.recruitos_refund_ai_credits(
   p_tenant_id uuid,
@@ -132,6 +143,10 @@ end;
 $$;
 
 revoke all on function public.recruitos_consume_ai_credits(uuid,uuid,integer,text,text) from public, anon, authenticated;
+revoke all on function public.recruitos_get_ai_monthly_usage(uuid) from public, anon, authenticated;
+revoke all on function public.recruitos_admin_topup_ai_credits(uuid,integer,text,text) from public, anon, authenticated;
 revoke all on function public.recruitos_refund_ai_credits(uuid,uuid,uuid) from public, anon, authenticated;
 grant execute on function public.recruitos_consume_ai_credits(uuid,uuid,integer,text,text) to service_role;
+grant execute on function public.recruitos_get_ai_monthly_usage(uuid) to service_role;
+grant execute on function public.recruitos_admin_topup_ai_credits(uuid,integer,text,text) to service_role;
 grant execute on function public.recruitos_refund_ai_credits(uuid,uuid,uuid) to service_role;
