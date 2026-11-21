@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { nextRecordCode } from './recordIds'
 
 const emptyForm = {
@@ -31,8 +31,9 @@ const requirementDeadline = (item) => {
   return date.toISOString().slice(0, 10)
 }
 
-function Requirements({ requirements, setRequirements, candidates = [], recruiters = [], clients = [] }) {
+function Requirements({ requirements, setRequirements, candidates = [], recruiters = [], clients = [], searchTerm = '' }) {
   const [search, setSearch] = useState('')
+  useEffect(() => { if (searchTerm) { setSearch(searchTerm); setPage(1) } }, [searchTerm])
   const [statusFilter, setStatusFilter] = useState('All')
   const [priorityFilter, setPriorityFilter] = useState('All')
   const [page, setPage] = useState(1)

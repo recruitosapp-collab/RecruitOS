@@ -103,6 +103,7 @@ function WorkspaceApp({ user, onLogout }) {
     }
   })
   const [search, setSearch] = useState('')
+  const [requirementsSearchTerm, setRequirementsSearchTerm] = useState('')
   const [selectedSearchIndex, setSelectedSearchIndex] = useState(0)
   const [notifications, setNotifications] = useState([])
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0)
@@ -380,6 +381,7 @@ const convertToClient = (id) => {
     setActivePage(result.page)
     if (result.page === 'Candidates') setSelectedCandidate(result.record.id)
     if (result.page === 'Clients') setSelectedClient(result.record)
+    if (result.page === 'Requirements') setRequirementsSearchTerm(result.title)
     setSearch('')
     setSelectedSearchIndex(0)
   }
@@ -655,7 +657,7 @@ const convertToClient = (id) => {
           ) : activePage === 'Candidates' ? (
             <><Candidates candidates={candidates} setCandidates={setCandidates} selectedId={selectedCandidate} setSelectedId={setSelectedCandidate} requirements={requirements} setRequirements={setRequirements} vendors={workspaceData.Vendors || []} recruiters={workspaceData.Recruiters || []} documents={documents} setDocuments={setDocuments} user={user} /><Documents documents={documents} setDocuments={setDocuments} settings={workspaceSettings} documentsReady={documentsReady} allowedTypes={['Candidate CV']} prefillRecords={candidates} user={user} embedded /></>
           ) : activePage === 'Requirements' ? (
-            <><Requirements requirements={requirements} setRequirements={setRequirements} candidates={candidates} recruiters={workspaceData.Recruiters || []} clients={clients} /><Documents documents={documents} setDocuments={setDocuments} settings={workspaceSettings} documentsReady={documentsReady} allowedTypes={['Job Description']} prefillRecords={requirements} user={user} embedded /></>
+            <><Requirements requirements={requirements} setRequirements={setRequirements} candidates={candidates} recruiters={workspaceData.Recruiters || []} clients={clients} searchTerm={requirementsSearchTerm} /><Documents documents={documents} setDocuments={setDocuments} settings={workspaceSettings} documentsReady={documentsReady} allowedTypes={['Job Description']} prefillRecords={requirements} user={user} embedded /></>
           ) : activePage === 'Clients' || activePage === 'Leads & CRM' ? (
   <ClientsCRM activePage={activePage} clients={clients} setClients={setClients} clientSearch={clientSearch} setClientSearch={setClientSearch} clientFilter={clientFilter} setClientFilter={setClientFilter} selectedClient={selectedClient} setSelectedClient={setSelectedClient} showClientForm={showClientForm} setShowClientForm={setShowClientForm} editingClient={editingClient} openClientForm={openClientForm} saveClient={saveClient} clientForm={clientForm} updateClientField={updateClientField} convertToClient={convertToClient} workspaceData={workspaceData} requirements={requirements} candidates={candidates} documents={documents} setDocuments={setDocuments} documentsReady={documentsReady} settings={workspaceSettings} recruiters={workspaceData.Recruiters || []} />
 ) : (
