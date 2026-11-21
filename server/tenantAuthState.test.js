@@ -55,3 +55,15 @@ test('legacy references resolve to tenant-local arrays and maps inside request c
   assert.equal(tenantSeed.users.length, 2)
   assert.equal(tenantSeed.sessions.has('added-session'), true)
 })
+
+
+test('Map auth-state proxies preserve Map methods when resolving through fallback state objects', () => {
+  const fallback = { sessions: new Map([['session-1', { userId: 'user-1' }]]), loginAttempts: new Map([['ip-1', { count: 1 }]]) }
+  const sessions = createTenantAuthStateProxy('sessions', fallback)
+  const loginAttempts = createTenantAuthStateProxy('loginAttempts', fallback)
+  assert.equal(sessions.size, 1)
+  assert.deepEqual([...sessions.entries()], [['session-1', { userId: 'user-1' }]])
+  sessions.set('session-2', { userId: 'user-2' })
+  assert.equal(sessions.get('session-2').userId, 'user-2')
+  assert.equal(loginAttempts.get('ip-1').count, 1)
+})
