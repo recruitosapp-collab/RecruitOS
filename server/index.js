@@ -694,7 +694,7 @@ const coreRequestHandler = async (request, response) => {
       return send(response, 405, { error: 'Method not allowed.' })
     }
 
-    if (url.pathname === '/api/team/invitations' || url.pathname.startsWith('/api/team/invitations/')) {
+    if ((url.pathname === '/api/team/invitations' || url.pathname.startsWith('/api/team/invitations/')) && url.pathname !== '/api/team/invitations/accept') {
       const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Only workspace owners and team admins can manage invitations.' })
