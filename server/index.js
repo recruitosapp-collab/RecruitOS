@@ -806,7 +806,8 @@ const coreRequestHandler = async (request, response) => {
           p_tenant_id: tenantId, p_email: email, p_role_code: roleCode, p_app_role_id: roleId,
           p_token_digest: sessionDigest(token), p_invited_by_app_user_id: actor.id, p_expires_at: expiresAt,
         })
-        const data = createdInvitation?.[0]
+        const createdRow = createdInvitation?.[0]
+        const data = createdRow ? { ...createdRow, id: createdRow.invitation_id } : null
         if (error || !data) return send(response, error?.code === '23505' ? 409 : error?.code === 'P0001' ? 402 : 503, {
           error: error?.code === '23505' ? 'A pending invitation already exists for this email.' : error?.code === 'P0001' ? 'The workspace has reached its plan seat limit.' : 'Invitation could not be created.'
         })
