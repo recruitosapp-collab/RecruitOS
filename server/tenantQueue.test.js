@@ -23,6 +23,7 @@ test('tenant queues serialize operations for the same tenant only', async () => 
 
   releaseA()
   await Promise.all([a1, a2])
+  await yieldImmediate()
   assert.deepEqual(events, ['a1-start', 'b1', 'a1-end', 'a2'])
   assert.equal(queues.size, 0)
 })
