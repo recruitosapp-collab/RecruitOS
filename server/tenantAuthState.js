@@ -4,6 +4,7 @@ import { isValidTenantId } from './tenantContext.js'
 const tenantAuthState = new AsyncLocalStorage()
 const stateByTenant = new Map()
 const activeContextsByTenant = new Map()
+const initializationByTenant = new Map()
 
 function makeState(seed = {}) {
   return {
@@ -34,15 +35,27 @@ export async function runWithTenantAuthState(tenantId, seedOrLoader, callback) {
   try {
     let state = stateByTenant.get(tenantId)
     if (activeCount === 0 || !state) {
-      const seed = typeof seedOrLoader === 'function' ? await seedOrLoader() : seedOrLoader
-      const existed = stateByTenant.has(tenantId)
-      state = getTenantAuthState(tenantId, seed)
-      if (existed && seed) {
-        state.users = Array.isArray(seed.users) ? seed.users : []
-        state.sessions = seed.sessions instanceof Map ? seed.sessions : new Map()
-        state.roles = Array.isArray(seed.roles) ? seed.roles : []
-        state.loginAttempts = seed.loginAttempts instanceof Map ? seed.loginAttempts : new Map()
+      let initialization = initializationByTenant.get(tenantId)
+      if (!initialization) {
+        initialization = (async () => {
+          const seed = typeof seedOrLoader === 'function' ? await seedOrLoader() : seedOrLoader
+          const existed = stateByTenant.has(tenantId)
+          const current = getTenantAuthState(tenantId, seed)
+          if (existed && seed) {
+            current.users = Array.isArray(seed.users) ? seed.users : []
+            current.sessions = seed.sessions instanceof Map ? seed.sessions : new Map()
+            current.roles = Array.isArray(seed.roles) ? seed.roles : []
+            current.loginAttempts = seed.loginAttempts instanceof Map ? seed.loginAttempts : new Map()
+          }
+          return current
+        })()
+        initializationByTenant.set(tenantId, initialization)
       }
+      try { state = await initialization }
+      finally { if (initializationByTenant.get(tenantId) === initialization) initializationByTenant.delete(tenantId) }
+    } else {
+      const initialization = initializationByTenant.get(tenantId)
+      if (initialization) state = await initialization
     }
     return await tenantAuthState.run(Object.freeze({ tenantId, state }), callback)
   } finally {
@@ -65,6 +78,7 @@ export function clearTenantAuthState(tenantId) {
 export function clearAllTenantAuthStateForTests() {
   stateByTenant.clear()
   activeContextsByTenant.clear()
+  initializationByTenant.clear()
 }
 
 
