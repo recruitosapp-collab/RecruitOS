@@ -206,6 +206,14 @@ test('tenant login, session, cross-tenant replay and logout use actual API route
     assert.equal(provisionedSession.status, 200)
     assert.equal((await provisionedSession.json()).user.email, 'owner-b@example.test')
 
+    const replayOwnerBToA = await fetch(apiBase + '/api/auth/session', { headers: { 'x-recruitos-tenant-id': tenantA, cookie: tenantBcookie } })
+    assert.equal(replayOwnerBToA.status, 401)
+
+    const crossTenantLogout = await fetch(apiBase + '/api/auth/logout', { method: 'POST', headers: { 'x-recruitos-tenant-id': tenantA, cookie: tenantBcookie } })
+    assert.equal(crossTenantLogout.status, 200)
+    const ownerBStillValid = await fetch(apiBase + '/api/auth/session', { headers: { 'x-recruitos-tenant-id': tenantB, cookie: tenantBcookie } })
+    assert.equal(ownerBStillValid.status, 200)
+
     const logoutB = await fetch(apiBase + '/api/auth/logout', { method: 'POST', headers: { 'x-recruitos-tenant-id': tenantB, cookie: tenantBcookie } })
     assert.equal(logoutB.status, 200)
     const afterLogoutB = await fetch(apiBase + '/api/auth/session', { headers: { 'x-recruitos-tenant-id': tenantB, cookie: tenantBcookie } })
