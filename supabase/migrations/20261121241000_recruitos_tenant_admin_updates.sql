@@ -14,14 +14,21 @@ as $$
 declare
   v_tenant public.platform_tenants%rowtype;
   v_subscription public.platform_subscriptions%rowtype;
+  v_plan public.platform_plans%rowtype;
+  v_active_seats integer;
+  v_pending_invites integer;
 begin
   if p_status is not null and p_status not in ('pending','provisioning','active','suspended','closed') then
     raise exception 'invalid tenant status' using errcode = '22023';
   end if;
-  if p_plan_code is not null and not exists (
-    select 1 from public.platform_plans where code=p_plan_code and active=true
-  ) then
-    raise exception 'plan is unavailable' using errcode = '22023';
+  if p_plan_code is not null then
+    select * into v_plan from public.platform_plans where code=p_plan_code and active=true;
+    if not found then raise exception 'plan is unavailable' using errcode = '22023'; end if;
+    select count(*) into v_active_seats from public.platform_tenant_memberships where tenant_id=p_tenant_id and status='active';
+    select count(*) into v_pending_invites from public.platform_tenant_invitations where tenant_id=p_tenant_id and status='pending' and expires_at>now();
+    if v_plan.seat_limit is not null and v_active_seats+v_pending_invites > v_plan.seat_limit then
+      raise exception 'new plan seat limit is below current active and reserved seats' using errcode = 'P0001';
+    end if;
   end if;
   if p_billing_email_set and p_billing_email is not null and p_billing_email !~ '^\S+@\S+\.\S+$' then
     raise exception 'invalid billing email' using errcode = '22023';
