@@ -92,7 +92,7 @@ export default function ClientsCRM({
         <section className="panel crm-list-panel">
           <div className="panel-heading crm-heading">
             <div><h3>{isLeads ? 'Lead pipeline' : 'Client directory'}</h3><p>{isLeads ? 'Keep every prospect and next step moving.' : 'Company contacts and relationship history.'}</p></div>
-            <div className="register-row-actions"><button className="secondary-button" onClick={() => downloadActivityCsv(visibleClients, isLeads ? 'RecruitOS-lead-activity.csv' : 'RecruitOS-client-activity.csv')}>↓ Export activity</button><button className="primary-button" onClick={() => openClientForm()}>{isLeads ? '＋ Add lead' : '＋ Add client'}</button></div>
+            <div className="register-row-actions"><button className='secondary-button' onClick={() => downloadDirectoryCsv(visibleClients, isLeads ? 'RecruitOS-leads.csv' : 'RecruitOS-clients.csv')}>↓ Export CSV</button><button className="secondary-button" onClick={() => downloadActivityCsv(visibleClients, isLeads ? 'RecruitOS-lead-activity.csv' : 'RecruitOS-client-activity.csv')}>↓ Export activity</button><button className="primary-button" onClick={() => openClientForm()}>{isLeads ? '＋ Add lead' : '＋ Add client'}</button></div>
           </div>
           {isLeads && <div className="lead-stages">{leadStages.filter((stage) => !['Converted'].includes(stage)).map((stage) => <div key={stage}><span>{stage}</span><strong>{clients.filter((client) => client.status === 'Lead' && (client.leadStage || 'New') === stage).length}</strong></div>)}<div><span>Follow-up scheduled</span><strong>{followUps}</strong></div></div>}
           <div className="crm-toolbar">

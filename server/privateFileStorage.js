@@ -1,10 +1,12 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, randomUUID } from 'node:crypto'
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { cloudPersistenceEnabled, privateDocumentsBucket, supabase, tenantId } from './cloudStore.js'
+import { currentTenantId } from './tenantContext.js'
 
 const MAX_FILE_BYTES = 15 * 1024 * 1024
 const FILE_PREFIX = Buffer.from('RFS1')
+const FILE_PREFIX_V2 = Buffer.from('RFS2')
 
 async function loadKey(directory) {
   if (cloudPersistenceEnabled) {
@@ -44,8 +46,18 @@ function safeFileName(id) {
   return createHash('sha256').update(String(id)).digest('hex') + '.enc'
 }
 
+function storageTenantId() {
+  const activeTenantId = currentTenantId() || tenantId
+  if (!activeTenantId) throw new Error('Tenant context is required for private document storage.')
+  return activeTenantId
+}
+
 function storagePath(id) {
-  return `${tenantId}/${safeFileName(id)}`
+  return `${storageTenantId()}/${safeFileName(id)}`
+}
+
+function tenantEncryptionKey(masterKey, activeTenantId) {
+  return Buffer.from(hkdfSync('sha256', masterKey, Buffer.from(activeTenantId), Buffer.from('RecruitOS-private-document-v2'), 32))
 }
 
 function dataUriParts(value) {
@@ -57,15 +69,19 @@ function dataUriParts(value) {
   return { mimeType, data }
 }
 
-function encrypt(data, key) {
+function encrypt(data, masterKey, activeTenantId) {
+  const key = tenantEncryptionKey(masterKey, activeTenantId)
   const iv = randomBytes(12)
   const cipher = createCipheriv('aes-256-gcm', key, iv)
   const ciphertext = Buffer.concat([cipher.update(data), cipher.final()])
-  return Buffer.concat([FILE_PREFIX, iv, cipher.getAuthTag(), ciphertext])
+  return Buffer.concat([FILE_PREFIX_V2, iv, cipher.getAuthTag(), ciphertext])
 }
 
-function decrypt(payload, key) {
-  if (payload.length < 32 || !payload.subarray(0, 4).equals(FILE_PREFIX)) throw new Error('Private document file is invalid.')
+function decrypt(payload, masterKey, activeTenantId) {
+  if (payload.length < 32) throw new Error('Private document file is invalid.')
+  const prefix = payload.subarray(0, 4)
+  const key = prefix.equals(FILE_PREFIX_V2) ? tenantEncryptionKey(masterKey, activeTenantId) : prefix.equals(FILE_PREFIX) ? masterKey : null
+  if (!key) throw new Error('Private document file is invalid.')
   const decipher = createDecipheriv('aes-256-gcm', key, payload.subarray(4, 16))
   decipher.setAuthTag(payload.subarray(16, 32))
   return Buffer.concat([decipher.update(payload.subarray(32)), decipher.final()])
@@ -74,7 +90,7 @@ function decrypt(payload, key) {
 export async function writePrivateFile(dataUrl, directory) {
   const { mimeType, data } = dataUriParts(dataUrl)
   const key = await loadKey(directory)
-  const payload = encrypt(data, key)
+  const payload = encrypt(data, key, storageTenantId())
   const privateFileKey = randomUUID()
 
   if (cloudPersistenceEnabled) {
@@ -102,7 +118,7 @@ export async function readPrivateFile(id, directory, mimeType = 'application/oct
   } else {
     payload = await readFile(join(directory, safeFileName(id)))
   }
-  const data = decrypt(payload, key)
+  const data = decrypt(payload, key, storageTenantId())
   return `data:${mimeType};base64,${data.toString('base64')}`
 }
 

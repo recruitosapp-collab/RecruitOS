@@ -44,7 +44,7 @@ Estimates assume one developer working full time, the existing React/Node app, t
 - [ ] Complete DPDP retention/consent review, GST validation, searchable lists, accessibility, and responsive-device review.
 - [ ] Recheck recovery, retention, operational logs, and backup automation against the final hosting plans.
 
-External email/WhatsApp/calendar/e-sign/payment integrations and payroll are separate optional scope; timelines depend on provider approvals and may introduce fees.
+Invitation email delivery is now implemented as an optional Resend-backed server feature; configure `RESEND_API_KEY` and `RECRUITOS_EMAIL_FROM` in the hosting environment to enable it. WhatsApp/calendar/e-sign/payment integrations and payroll remain separate optional scope; timelines depend on provider approvals and may introduce fees.
 
 ## Release sequence
 

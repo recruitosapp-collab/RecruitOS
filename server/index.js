@@ -5,7 +5,16 @@ import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
-import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, supabase } from './cloudStore.js'
+import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, supabase, tenantId } from './cloudStore.js'
+import { createTenantRequestHandler } from './tenantRequest.js'
+import { createTenantAuthStateProxy, replaceTenantAuthStateValue } from './tenantAuthState.js'
+import { currentTenantId, runWithTenant } from './tenantContext.js'
+import { runWithTenantAuthState } from './tenantAuthState.js'
+import { resolveTenantMembership } from './tenantAccess.js'
+import { enqueueTenantQueue as enqueueTenantQueueOperation } from './tenantQueue.js'
+import { createSession as createSessionOperation, revokeUserSessions as revokeUserSessionsOperation, resolveSessionUser, revokeSession } from './sessionLifecycle.js'
+import { sendInvitationEmail } from './invitationEmail.js'
+import { cashfreeConfiguration, createCashfreeOrder, fetchCashfreeOrderPayments, verifyCashfreeWebhook, parseCashfreePaymentWebhook, cashfreePayloadHash } from './cashfreePayments.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -18,13 +27,17 @@ const auditFile = resolve(dirname(dataFile), 'audit-events.json')
 const settingsFile = resolve(dirname(dataFile), 'settings.json')
 const privateDocumentsDirectory = resolve(dirname(dataFile), 'private-documents')
 const sessionTtlMs = 8 * 60 * 60 * 1000
-const sessions = new Map()
-let sessionsQueue = Promise.resolve()
-let auditQueue = Promise.resolve()
-const loginAttempts = new Map()
+const legacySessions = new Map()
+const legacyAuthState = { users: null, sessions: legacySessions, roles: null, loginAttempts: null }
+const sessions = createTenantAuthStateProxy('sessions', legacyAuthState)
+const sessionsQueues = new Map()
+const auditQueues = new Map()
+const legacyLoginAttempts = new Map()
+legacyAuthState.loginAttempts = legacyLoginAttempts
+const loginAttempts = createTenantAuthStateProxy('loginAttempts', legacyAuthState)
 const allowedOrigins = new Set((process.env.RECRUITOS_ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173').split(','))
-let workspaceQueue = Promise.resolve()
-let documentsQueue = Promise.resolve()
+const workspaceQueues = new Map()
+const documentsQueues = new Map()
 const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors']
 const allModules = ['Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Documents', 'Collections', 'Recruiters', 'Vendors', 'Reports', 'AI Assistant', 'Settings']
 const defaultRoles = [
@@ -43,8 +56,10 @@ if (!cloudPersistenceEnabled) await mkdir(dirname(dataFile), { recursive: true }
 if (process.env.NODE_ENV === 'production' && !process.env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY) {
   throw new Error('Production requires RECRUITOS_DOCUMENT_ENCRYPTION_KEY.')
 }
-let users = await readStore(dataFile) ?? []
-if (!Array.isArray(users)) throw new Error('RecruitOS user store is invalid.')
+const legacyUsers = await readStore(dataFile) ?? []
+if (!Array.isArray(legacyUsers)) throw new Error('RecruitOS user store is invalid.')
+legacyAuthState.users = legacyUsers
+const users = createTenantAuthStateProxy('users', legacyAuthState)
 
 const persistedSessions = await readStore(sessionsFile)
 if (Array.isArray(persistedSessions)) {
@@ -56,24 +71,36 @@ if (Array.isArray(persistedSessions)) {
 }
 
 const persistedRoles = await readStore(rolesFile)
-let roles = Array.isArray(persistedRoles) ? persistedRoles : defaultRoles
+const legacyRoles = Array.isArray(persistedRoles) ? persistedRoles : defaultRoles
+legacyAuthState.roles = legacyRoles
+const roles = createTenantAuthStateProxy('roles', legacyAuthState)
 if (persistedRoles === null) await writeStore(rolesFile, roles)
 let rolesChanged = false
-roles = roles.map((role) => {
+replaceTenantAuthStateValue('roles', roles.map((role) => {
   if (role.builtIn && ['owner', 'super-admin'].includes(role.id) && Array.isArray(role.modules) && !role.modules.includes('AI Assistant')) {
     rolesChanged = true
     return { ...role, modules: [...role.modules, 'AI Assistant'] }
   }
   return role
-})
+}), legacyAuthState)
 if (rolesChanged) await writeStore(rolesFile, roles)
 if (!Array.isArray(persistedSessions) || sessions.size !== persistedSessions.length) await writeStore(sessionsFile, [...sessions.entries()])
 
 function send(response, status, body, headers = {}) {
-  response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers })
+  const securityHeaders = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    ...(process.env.NODE_ENV === 'production' ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' } : {}),
+    ...headers,
+  }
+  response.writeHead(status, securityHeaders)
   response.end(JSON.stringify(body))
 }
-
 async function bodyOf(request, maxBytes = 512_000) {
   let body = ''
   for await (const chunk of request) {
@@ -83,6 +110,15 @@ async function bodyOf(request, maxBytes = 512_000) {
   try { return body ? JSON.parse(body) : {} } catch { throw Object.assign(new Error('Invalid JSON.'), { status: 400 }) }
 }
 
+async function rawBodyOf(request, maxBytes = 512_000) {
+  let body = ''
+  for await (const chunk of request) {
+    body += chunk.toString('utf8')
+    if (body.length > maxBytes) throw Object.assign(new Error('Request is too large.'), { status: 413 })
+  }
+  return body
+}
+
 function cookieOf(request, name) {
   const part = (request.headers.cookie || '').split(';').map((value) => value.trim()).find((value) => value.startsWith(`${name}=`))
   return part ? decodeURIComponent(part.slice(name.length + 1)) : ''
@@ -90,34 +126,106 @@ function cookieOf(request, name) {
 
 const sessionDigest = (token) => createHash('sha256').update(token).digest('hex')
 
-async function persistSessions() {
-  const snapshot = [...sessions.entries()]
-  const next = sessionsQueue.then(() => writeStore(sessionsFile, snapshot))
-  sessionsQueue = next.catch(() => {})
-  return next
+function tenantQueueKey() {
+  return currentTenantId() || tenantId || 'legacy-default'
+}
+
+function enqueueTenantQueue(queueMap, operation) {
+  return enqueueTenantQueueOperation(queueMap, tenantQueueKey(), operation)
+}
+
+async function persistSessions(digest, session, operation = 'snapshot') {
+  const tenantId = currentTenantId()
+  if (tenantId && cloudPersistenceEnabled && supabase && operation === 'snapshot') return
+  if (tenantId && cloudPersistenceEnabled && supabase && operation !== 'snapshot') {
+    if (operation === 'delete') {
+      const { error } = await supabase.rpc('recruitos_revoke_tenant_session', { p_tenant_id: tenantId, p_token_digest: digest })
+      if (error) throw new Error('Could not revoke durable tenant session.')
+      return
+    }
+    const { error } = await supabase.rpc('recruitos_upsert_tenant_session', {
+      p_tenant_id: tenantId,
+      p_token_digest: digest,
+      p_app_user_id: session.userId,
+      p_expires_at: new Date(session.expiresAt).toISOString(),
+    })
+    if (error) throw new Error('Could not persist durable tenant session.')
+    return
+  }
+  return enqueueTenantQueue(sessionsQueues, () => writeStore(sessionsFile, [...sessions.entries()]))
 }
 
 async function createSession(user) {
-  const token = randomBytes(32).toString('base64url')
-  sessions.set(sessionDigest(token), { userId: user.id, expiresAt: Date.now() + sessionTtlMs })
-  try { await persistSessions() } catch (error) { sessions.delete(sessionDigest(token)); throw error }
-  return token
+  return createSessionOperation({ user, sessions, digestToken: sessionDigest, ttlMs: sessionTtlMs, persist: persistSessions })
 }
 
-function revokeUserSessions(userId) {
-  let changed = false
-  for (const [digest, session] of sessions) {
-    if (session.userId === userId) { sessions.delete(digest); changed = true }
+async function revokeUserSessions(userId) {
+  const result = revokeUserSessionsOperation({ userId, sessions })
+  if (!result.changed) return false
+  const tenantId = currentTenantId()
+  if (tenantId && cloudPersistenceEnabled && supabase) {
+    const { error } = await supabase.rpc('recruitos_revoke_tenant_user_sessions', { p_tenant_id: tenantId, p_app_user_id: userId })
+    if (error) throw new Error('Could not revoke durable tenant user sessions.')
+  } else {
+    await persistSessions()
   }
-  return changed
+  return true
 }
 
 function roleFor(user) {
   return roles.find((role) => role.id === user.roleId) || roles.find((role) => role.name === user.role) || roles.find((role) => role.id === 'viewer')
 }
 
+function platformMembershipRoleFor(user) {
+  if (user?.isOwner || user?.roleId === 'owner') return 'owner'
+  const role = roleFor(user)
+  if (role?.canManageTeam) return 'admin'
+  if (role?.modules?.some((module) => ['Candidates', 'Requirements', 'Interviews'].includes(module))) return 'recruiter'
+  return 'viewer'
+}
+
+async function syncPlatformTenantMembership(user, status = 'active') {
+  const tenantId = currentTenantId()
+  if (!tenantId || !cloudPersistenceEnabled || !supabase) return { ok: true, skipped: true }
+  const { data, error } = await supabase.rpc('recruitos_sync_tenant_membership', {
+    p_tenant_id: tenantId,
+    p_app_user_id: user.id,
+    p_email: String(user.email || '').trim().toLowerCase(),
+    p_role_code: platformMembershipRoleFor(user),
+    p_status: status,
+  })
+  return { ok: !error && Boolean(data?.length), error }
+}
+
 const platformAdminEmails = new Set((process.env.RECRUITOS_PLATFORM_ADMIN_EMAILS || '').split(',').map((email) => email.trim().toLowerCase()).filter(Boolean))
 function isPlatformAdminEmail(email) { return platformAdminEmails.has(String(email || '').trim().toLowerCase()) }
+
+async function createTenantNotification(tenantId, recipientUserId, category, title, message, data = {}) {
+  if (!tenantId || !recipientUserId || !cloudPersistenceEnabled || !supabase) return
+  try {
+    await supabase.rpc('recruitos_create_tenant_notification', {
+      p_tenant_id: tenantId, p_recipient_app_user_id: recipientUserId, p_category: category,
+      p_title: title, p_message: message, p_data: data,
+    })
+  } catch {}
+}
+
+async function persistPlatformAuditEvent(actor, action, tenantId, details = {}, entityType = 'Tenant', entityId = null) {
+  return supabase.from('platform_admin_audit_events').insert({
+    actor_email: actor.email,
+    action,
+    entity_type: entityType,
+    entity_id: entityId == null ? (tenantId == null ? String(details.code || action) : String(tenantId)) : String(entityId),
+    target_tenant_id: tenantId,
+    details,
+  })
+}
+
+async function refundAiReservation(tenantId, reservationId, appUserId) {
+  if (!tenantId || !reservationId || !cloudPersistenceEnabled || !supabase) return
+  const { data, error } = await supabase.rpc('recruitos_refund_ai_credits', { p_tenant_id: tenantId, p_reservation_id: reservationId, p_app_user_id: appUserId })
+  if (error || data !== true) throw new Error('AI credit refund could not be confirmed.')
+}
 
 function publicUser(user) {
   const role = roleFor(user)
@@ -131,7 +239,7 @@ function publicUser(user) {
 
 const workspaceModuleForField = { clients: 'Leads & CRM', requirements: 'Requirements', candidates: 'Candidates', interviews: 'Interviews' }
 const workspaceModuleForRecord = { Agreements: 'Agreements', Placements: 'Placements', Invoices: 'Invoices', Collections: 'Collections', Recruiters: 'Recruiters', Vendors: 'Vendors' }
-const documentModule = { 'Client Agreement': 'Agreements', 'Vendor Agreement': 'Vendors', 'Job Description': 'Requirements', 'Candidate CV': 'Candidates', 'Placement Offer Letter': 'Placements', Invoice: 'Invoices' }
+const documentModule = { 'Client Agreement': 'Agreements', 'Vendor Agreement': 'Vendors', 'Job Description': 'Requirements', 'Interview Summary': 'Interviews', 'AI Extraction': 'Documents', 'Email Draft': 'Documents', 'Match Report': 'Requirements', 'Candidate CV': 'Candidates', 'Placement Offer Letter': 'Placements', Invoice: 'Invoices' }
 
 function roleCan(user, module, action = 'read') {
   const role = roleFor(user)
@@ -140,37 +248,85 @@ function roleCan(user, module, action = 'read') {
   return Boolean(user.isOwner || role.canEdit)
 }
 
-function workspaceVisibleTo(workspace, user) {
+function planFeatureEnabled(entitlements, feature) {
+  return !entitlements || entitlements.features?.[feature] !== false
+}
+
+function workspaceDataFeature(key) {
+  if (key === 'Vendors') return 'vendor_management'
+  if (['Invoices', 'Collections'].includes(key)) return 'advanced_finance'
+  return null
+}
+
+function workspaceVisibleTo(workspace, user, entitlements = null) {
   if (!workspace) return null
   return {
     clients: roleCan(user, workspaceModuleForField.clients) ? workspace.clients || [] : [],
     requirements: roleCan(user, workspaceModuleForField.requirements) ? workspace.requirements || [] : [],
     candidates: roleCan(user, workspaceModuleForField.candidates) ? workspace.candidates || [] : [],
     interviews: roleCan(user, workspaceModuleForField.interviews) ? workspace.interviews || [] : [],
-    workspaceData: Object.fromEntries(workspaceDataFields.map((key) => [key, roleCan(user, workspaceModuleForRecord[key]) ? workspace.workspaceData?.[key] || [] : []])),
+    workspaceData: Object.fromEntries(workspaceDataFields.map((key) => {
+      const feature = workspaceDataFeature(key)
+      return [key, roleCan(user, workspaceModuleForRecord[key]) && (!feature || planFeatureEnabled(entitlements, feature)) ? workspace.workspaceData?.[key] || [] : []]
+    })),
   }
 }
 
-function mergeWorkspaceForRole(input, current, user) {
-  if (!current) return user.isOwner ? input : null
-  if (user.isOwner) return input
-  const merged = { ...current }
-  for (const [key, module] of Object.entries(workspaceModuleForField)) {
-    if (roleCan(user, module, 'write') && Array.isArray(input[key])) merged[key] = input[key]
+function mergeWorkspaceForRole(input, current, user, entitlements = null) {
+  if (!current && !user.isOwner) return null
+  const merged = user.isOwner ? { ...input } : { ...current }
+  if (current && !user.isOwner) {
+    for (const [key, module] of Object.entries(workspaceModuleForField)) {
+      if (roleCan(user, module, 'write') && Array.isArray(input[key])) merged[key] = input[key]
+    }
   }
-  merged.workspaceData = { ...(current.workspaceData || {}) }
-  for (const [key, module] of Object.entries(workspaceModuleForRecord)) {
-    if (roleCan(user, module, 'write') && Array.isArray(input.workspaceData?.[key])) merged.workspaceData[key] = input.workspaceData[key]
+  merged.workspaceData = { ...(current?.workspaceData || {}) }
+  if (user.isOwner) merged.workspaceData = { ...(input.workspaceData || {}) }
+  else {
+    for (const [key, module] of Object.entries(workspaceModuleForRecord)) {
+      if (roleCan(user, module, 'write') && Array.isArray(input.workspaceData?.[key])) merged.workspaceData[key] = input.workspaceData[key]
+    }
+  }
+  for (const key of workspaceDataFields) {
+    const feature = workspaceDataFeature(key)
+    if (feature && !planFeatureEnabled(entitlements, feature)) merged.workspaceData[key] = current?.workspaceData?.[key] || []
   }
   return merged
 }
 
-function documentAllowed(document, user, action = 'read') {
+function documentPlanFeatures(document) {
+  const features = []
+  if (document.type === 'Vendor Agreement' || document.relatedRecordType === 'Vendors') features.push('vendor_management')
+  if (document.type === 'Invoice' || document.relatedRecordType === 'Invoices' || document.relatedRecordType === 'Collections') features.push('advanced_finance')
+  return features
+}
+
+function documentAllowed(document, user, action = 'read', entitlements = null) {
   const module = document.type === 'Invoice' && document.relatedRecordType === 'Vendors' ? 'Vendors' : documentModule[document.type]
-  return Boolean(module && roleCan(user, module, action))
+  const features = documentPlanFeatures(document)
+  return Boolean(module && roleCan(user, module, action) && features.every((feature) => planFeatureEnabled(entitlements, feature)))
 }
 
 const candidateRetentionFields = ['retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason']
+
+function dataUrlFileBytes(value) {
+  if (typeof value !== 'string') return 0
+  const match = /^data:[\w.+-]+\/[\w.+-]+;base64,([A-Za-z0-9+/]*={0,2})$/.exec(value)
+  return match ? Buffer.from(match[1], 'base64').length : 0
+}
+
+function documentStorageBytes(document) {
+  return Math.max(Number(document?.fileSize) || 0, dataUrlFileBytes(document?.fileData))
+}
+
+function documentsStorageBytes(documents) {
+  return (Array.isArray(documents) ? documents : []).reduce((sum, document) => sum + documentStorageBytes(document), 0)
+}
+
+function activeRequirementCount(requirements) {
+  const inactiveStatuses = new Set(['closed', 'cancelled', 'canceled', 'on hold', 'hold', 'filled', 'completed', 'inactive'])
+  return (Array.isArray(requirements) ? requirements : []).filter((requirement) => !inactiveStatuses.has(String(requirement?.status || '').trim().toLowerCase())).length
+}
 
 function preserveCandidateRetentionFields(document, existing, actor) {
   if (document.type !== 'Candidate CV' || actor.isOwner) return document
@@ -246,6 +402,7 @@ async function protectDocumentFile(document, existing = null) {
   } else if (existing?.privateFile || protectedDocument.privateFile) {
     protectedDocument.privateFile = true
     protectedDocument.privateFileKey = existing?.privateFileKey || protectedDocument.privateFileKey
+    if (protectedDocument.fileSize == null && existing?.fileSize != null) protectedDocument.fileSize = existing.fileSize
   }
   return protectedDocument
 }
@@ -265,12 +422,22 @@ async function deleteRemovedDocumentFiles(previous, next) {
   await Promise.all(previous.filter((document) => document.privateFile && !retained.has(String(document.privateFileKey || document.id))).map((document) => deletePrivateFile(document.privateFileKey || document.id, privateDocumentsDirectory)))
 }
 
-function userForRequest(request) {
-  const token = cookieOf(request, 'recruitos_session')
-  const digest = token ? sessionDigest(token) : ''
-  const session = sessions.get(digest)
-  if (!session || session.expiresAt <= Date.now()) { if (sessions.delete(digest)) persistSessions().catch((error) => console.error('Could not persist expired session cleanup:', error)); return null }
-  return users.find((candidate) => candidate.id === session.userId && candidate.active) || null
+async function userForRequest(request) {
+  const tenantId = currentTenantId()
+  const load = tenantId && cloudPersistenceEnabled && supabase
+    ? async (digest) => {
+        if (!digest) return null
+        const { data, error } = await supabase.from('platform_tenant_sessions')
+          .select('app_user_id,expires_at')
+          .eq('tenant_id', tenantId)
+          .eq('token_digest', digest)
+          .gt('expires_at', new Date().toISOString())
+          .maybeSingle()
+        if (error) throw Object.assign(new Error('Tenant session service is unavailable.'), { status: 503 })
+        return data ? { userId: data.app_user_id, expiresAt: new Date(data.expires_at).getTime() } : null
+      }
+    : undefined
+  return resolveSessionUser({ token: cookieOf(request, 'recruitos_session'), sessions, digestToken: sessionDigest, users, persist: persistSessions, load })
 }
 
 function validManager(managerId, targetUserId = null) {
@@ -355,36 +522,78 @@ function documentAuditDiff(before = [], after = [], actor) {
 
 async function persistAuditEvents(events) {
   if (!events.length) return
-  const next = auditQueue.then(async () => {
+  return enqueueTenantQueue(auditQueues, async () => {
     const current = await readStore(auditFile) || []
     await writeStore(auditFile, [...current, ...events])
   })
-  auditQueue = next.catch(() => {})
-  return next
 }
 
 function queueWrite(queueName, operation) {
-  const previous = queueName === 'workspace' ? workspaceQueue : documentsQueue
-  const next = previous.then(operation)
-  if (queueName === 'workspace') workspaceQueue = next.catch(() => {})
-  else documentsQueue = next.catch(() => {})
-  return next
+  const queueMap = queueName === 'workspace' ? workspaceQueues : documentsQueues
+  return enqueueTenantQueue(queueMap, operation)
 }
 
 function sessionCookie(token, maxAge) {
   return `recruitos_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`
 }
 
-const server = createServer(async (request, response) => {
+async function withTenantAuthContext(request, tenantId, callback) {
+  if (!cloudPersistenceEnabled || !supabase) throw Object.assign(new Error('Tenant authentication requires cloud persistence.'), { status: 503 })
+  if (!tenantId) throw Object.assign(new Error('Tenant ID is required.'), { status: 400 })
+  return runWithTenant(tenantId, () => runWithTenantAuthState(tenantId, async () => ({
+    users: await readStore(dataFile) || [],
+    roles: await readStore(rolesFile) || defaultRoles,
+    sessions: new Map((await readStore(sessionsFile) || []).filter((entry) => Array.isArray(entry) && entry.length === 2)),
+    loginAttempts: new Map(),
+  }), callback))
+}
+function tenantIdFromRequest(request) { return String(request.headers['x-recruitos-tenant-id'] || '').trim() }
+
+const coreRequestHandler = async (request, response) => {
   const url = new URL(request.url, `http://${request.headers.host || 'localhost'}`)
   if (!url.pathname.startsWith('/api/')) return send(response, 404, { error: 'Not found.' })
   if (request.headers.origin && !allowedOrigins.has(request.headers.origin)) return send(response, 403, { error: 'Origin is not allowed.' })
 
   try {
+    if (request.method === 'POST' && url.pathname === '/api/webhooks/cashfree') {
+      const config = cashfreeConfiguration()
+      if (!config || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Cashfree webhook verification and cloud persistence are not configured.' })
+      const rawBody = await rawBodyOf(request, 256_000)
+      const signature = request.headers['x-webhook-signature']
+      const timestamp = request.headers['x-webhook-timestamp']
+      if (!verifyCashfreeWebhook({ signature, timestamp, rawBody, secret: config.webhookSecret })) return send(response, 401, { error: 'Invalid Cashfree webhook signature.' })
+      let payload
+      try { payload = JSON.parse(rawBody) } catch { return send(response, 400, { error: 'Invalid webhook JSON.' }) }
+      const event = parseCashfreePaymentWebhook(payload, rawBody)
+      if (!event.orderId || !Number.isFinite(event.amount) || event.amount <= 0 || !event.eventKey) return send(response, 400, { error: 'Cashfree webhook is missing payment details.' })
+      const { data, error } = await supabase.rpc('recruitos_process_cashfree_payment_event', {
+        p_event_key: event.eventKey,
+        p_event_type: event.type,
+        p_order_id: event.orderId,
+        p_payment_id: event.paymentId || null,
+        p_payment_status: event.status,
+        p_amount: event.amount,
+        p_currency: event.currency,
+        p_paid_at: event.paidAt,
+        p_payload_hash: cashfreePayloadHash(rawBody),
+      })
+      if (error) return send(response, 503, { error: 'Cashfree payment event could not be processed.' })
+      return send(response, 200, { ok: true, result: data })
+    }
+    if (request.method === 'GET' && url.pathname === '/api/tenant/resolve') {
+      const slug = String(url.searchParams.get('slug') || '').trim().toLowerCase()
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return send(response, 400, { error: 'Enter a valid workspace slug.' })
+      if (!cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Workspace lookup requires cloud tenant registry.' })
+      const { data, error } = await supabase.from('platform_tenants').select('id,name,slug,status').eq('slug',slug).maybeSingle()
+      if (error) return send(response, 503, { error: 'Workspace lookup is unavailable.' })
+      if (!data || data.status !== 'active') return send(response, 404, { error: 'Workspace not found or not active.' })
+      return send(response, 200, { tenant: { id: data.id, name: data.name, slug: data.slug } })
+    }
+
     if (request.method === 'GET' && url.pathname === '/api/health') return send(response, 200, { status: 'ok' })
-    if (request.method === 'GET' && url.pathname === '/api/auth/setup-status') return send(response, 200, { setupRequired: users.length === 0 })
+    if (request.method === 'GET' && url.pathname === '/api/auth/setup-status') { const tenantId = tenantIdFromRequest(request); if (tenantId) return withTenantAuthContext(request, tenantId, async () => send(response, 200, { setupRequired: users.length === 0, tenantId })); return send(response, 200, { setupRequired: users.length === 0 }) }
     if (request.method === 'GET' && url.pathname === '/api/audit') {
-      const actor = userForRequest(request)
+      const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can read the audit log.' })
       const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 100))
@@ -393,6 +602,7 @@ const server = createServer(async (request, response) => {
     }
 
     if (request.method === 'POST' && url.pathname === '/api/auth/setup') {
+      if (tenantIdFromRequest(request)) return send(response, 403, { error: 'Tenant owner provisioning must be performed by a Platform Admin through the tenant provisioning endpoint.' })
       if (users.length) return send(response, 409, { error: 'Workspace admin is already set up.' })
       const input = await bodyOf(request)
       if (process.env.NODE_ENV === 'production') {
@@ -425,44 +635,484 @@ const server = createServer(async (request, response) => {
     }
 
     if (request.method === 'POST' && url.pathname === '/api/auth/login') {
-      const key = request.socket.remoteAddress || 'local'
-      const attempt = loginAttempts.get(key) || { count: 0, resetAt: Date.now() + 60_000 }
-      if (attempt.resetAt < Date.now()) { attempt.count = 0; attempt.resetAt = Date.now() + 60_000 }
-      if (attempt.count >= 8) return send(response, 429, { error: 'Too many attempts. Wait one minute and try again.' })
-      const input = await bodyOf(request)
-      const email = String(input.email || '').trim().toLowerCase()
-      const password = String(input.password || '').slice(0, 256)
-      const user = users.find((candidate) => candidate.email === email && candidate.active)
-      const salt = user?.salt || 'recruitos-invalid-user-salt'
-      const actual = await scrypt(password, salt, 64)
-      const expected = Buffer.from(user?.passwordHash || '0'.repeat(128), 'hex')
-      if (!user || !timingSafeEqual(actual, expected)) {
-        attempt.count += 1
-        loginAttempts.set(key, attempt)
-        return send(response, 401, { error: 'Email or password is incorrect.' })
+      const tenantId = tenantIdFromRequest(request)
+      if (!tenantId) {
+        const input = await bodyOf(request)
+        const email = String(input.email || '').trim().toLowerCase()
+        const password = String(input.password || '').slice(0, 256)
+        const user = users.find((candidate) => candidate.email === email && candidate.active && (candidate.isPlatformAdmin || isPlatformAdminEmail(candidate.email)))
+        const salt = user?.salt || 'recruitos-invalid-user-salt'
+        const actual = await scrypt(password, salt, 64)
+        const expected = Buffer.from(user?.passwordHash || '0'.repeat(128), 'hex')
+        if (!user || !timingSafeEqual(actual, expected)) return send(response, 401, { error: 'Email or password is incorrect.' })
+        const token = await createSession(user)
+        return send(response, 200, { user: publicUser(user), platformAdminSession: true }, { 'Set-Cookie': sessionCookie(token, sessionTtlMs / 1000) })
       }
-      loginAttempts.delete(key)
-      const token = await createSession(user)
-      return send(response, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(token, sessionTtlMs / 1000) })
+      return withTenantAuthContext(request, tenantId, async () => {
+        const key = request.socket.remoteAddress || 'local'
+        const attempt = loginAttempts.get(key) || { count: 0, resetAt: Date.now() + 60_000 }
+        if (attempt.resetAt < Date.now()) { attempt.count = 0; attempt.resetAt = Date.now() + 60_000 }
+        if (attempt.count >= 8) return send(response, 429, { error: 'Too many attempts. Wait one minute and try again.' })
+        const input = await bodyOf(request)
+        const email = String(input.email || '').trim().toLowerCase()
+        const password = String(input.password || '').slice(0, 256)
+        const user = users.find((candidate) => candidate.email === email && candidate.active)
+        const salt = user?.salt || 'recruitos-invalid-user-salt'
+        const actual = await scrypt(password, salt, 64)
+        const expected = Buffer.from(user?.passwordHash || '0'.repeat(128), 'hex')
+        if (!user || !timingSafeEqual(actual, expected)) {
+          attempt.count += 1
+          loginAttempts.set(key, attempt)
+          return send(response, 401, { error: 'Email or password is incorrect.' })
+        }
+        const membership = await resolveTenantMembership({ supabase, actor: user, requestedTenantId: tenantId })
+        if (!membership.ok) return send(response, membership.status, { error: membership.error })
+        loginAttempts.delete(key)
+        const token = await createSession(user)
+        return send(response, 200, { user: publicUser(user), tenantId, membership: membership.membership }, { 'Set-Cookie': sessionCookie(token, sessionTtlMs / 1000) })
+      })
     }
 
     if (request.method === 'GET' && url.pathname === '/api/auth/session') {
-      const user = userForRequest(request)
-      if (!user) return send(response, 401, { error: 'Sign in required.' })
-      return send(response, 200, { user: publicUser(user) })
+      const tenantId = tenantIdFromRequest(request)
+      if (!tenantId) {
+        const user = await userForRequest(request)
+        if (!user || !(user.isPlatformAdmin || isPlatformAdminEmail(user.email))) return send(response, 401, { error: 'Platform Admin sign-in required.' })
+        return send(response, 200, { user: publicUser(user), platformAdminSession: true })
+      }
+      return withTenantAuthContext(request, tenantId, async () => {
+        const user = await userForRequest(request)
+        if (!user) return send(response, 401, { error: 'Sign in required.' })
+        const membership = await resolveTenantMembership({ supabase, actor: user, requestedTenantId: tenantId })
+        if (!membership.ok) return send(response, membership.status, { error: membership.error })
+        return send(response, 200, { user: publicUser(user), tenantId, membership: membership.membership })
+      })
+    }
+
+    if (url.pathname === '/api/notifications' || url.pathname.startsWith('/api/notifications/')) {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      const tenantId = currentTenantId()
+      if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Notifications require cloud tenant context.' })
+      if (request.method === 'GET' && url.pathname === '/api/notifications') {
+        const { data, error } = await supabase.from('platform_tenant_notifications').select('id,category,title,message,data,read_at,created_at')
+          .eq('tenant_id', tenantId).eq('recipient_app_user_id', actor.id).order('created_at', { ascending: false }).limit(100)
+        if (error) return send(response, 503, { error: 'Notifications could not be loaded.' })
+        const { count: unreadCount, error: unreadError } = await supabase.from('platform_tenant_notifications').select('id', { count: 'exact', head: true })
+          .eq('tenant_id', tenantId).eq('recipient_app_user_id', actor.id).is('read_at', null)
+        if (unreadError) return send(response, 503, { error: 'Unread notification count could not be loaded.' })
+        return send(response, 200, { notifications: data || [], unreadCount: unreadCount || 0 })
+      }
+      if (request.method === 'PATCH' && url.pathname === '/api/notifications/read-all') {
+        const { error } = await supabase.from('platform_tenant_notifications').update({ read_at: new Date().toISOString() })
+          .eq('tenant_id', tenantId).eq('recipient_app_user_id', actor.id).is('read_at', null)
+        if (error) return send(response, 503, { error: 'Notifications could not be marked as read.' })
+        return send(response, 200, { ok: true })
+      }
+      const notificationMatch = url.pathname.match(/^\/api\/notifications\/([0-9a-f-]{36})\/read$/i)
+      if (notificationMatch && request.method === 'PATCH') {
+        const { data, error } = await supabase.from('platform_tenant_notifications').update({ read_at: new Date().toISOString() })
+          .eq('tenant_id', tenantId).eq('recipient_app_user_id', actor.id).eq('id', notificationMatch[1]).is('read_at', null)
+          .select('id').maybeSingle()
+        if (error) return send(response, 503, { error: 'Notification could not be marked as read.' })
+        if (!data) return send(response, 404, { error: 'Unread notification not found.' })
+        return send(response, 200, { ok: true })
+      }
+      return send(response, 405, { error: 'Method not allowed.' })
+    }
+
+    if (url.pathname === '/api/subscription/change-requests' || url.pathname.startsWith('/api/subscription/change-requests/')) {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      const tenantId = currentTenantId()
+      if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Plan change requests require cloud tenant context.' })
+      if (request.method === 'GET' && url.pathname === '/api/subscription/change-requests') {
+        if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Only workspace owners and team admins can view plan change requests.' })
+        const { data, error } = await supabase.from('platform_subscription_change_requests').select('*')
+          .eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(100)
+        if (error) return send(response, 503, { error: 'Plan change requests could not be loaded.' })
+        return send(response, 200, { requests: data || [] })
+      }
+      if (request.method === 'POST' && url.pathname === '/api/subscription/change-requests') {
+        if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can request a plan change.' })
+        const input = await bodyOf(request, 16_000)
+        const requestedPlanCode = String(input.planCode || '').trim().toLowerCase()
+        const billingInterval = String(input.billingInterval || 'monthly')
+        const message = String(input.message || '').trim().slice(0, 500)
+        if (!['monthly','annual'].includes(billingInterval)) return send(response, 400, { error: 'Billing interval must be monthly or annual.' })
+        const { data, error } = await supabase.rpc('recruitos_create_subscription_change_request', {
+          p_tenant_id: tenantId, p_requester_app_user_id: actor.id, p_requested_plan_code: requestedPlanCode, p_billing_interval: billingInterval, p_message: message,
+        })
+        if (error) return send(response, error.code === '23505' ? 409 : 400, { error: error.code === '23505' ? 'A pending plan-change request already exists.' : 'Plan change request could not be submitted.' })
+        await persistPlatformAuditEvent(actor, 'subscription.change_requested', tenantId, { requested_plan_code: requestedPlanCode, billing_interval: billingInterval, request_id: data?.id })
+        return send(response, 201, { request: data, message: 'Request submitted. Billing and plan activation require Platform Admin review.' })
+      }
+      const requestMatch = url.pathname.match(/^\/api\/subscription\/change-requests\/([0-9a-f-]{36})$/i)
+      if (requestMatch && request.method === 'DELETE') {
+        if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can cancel a plan change request.' })
+        const { data, error } = await supabase.from('platform_subscription_change_requests')
+          .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+          .eq('tenant_id', tenantId).eq('id', requestMatch[1]).eq('status', 'pending')
+          .select('id').maybeSingle()
+        if (error) return send(response, 503, { error: 'Plan change request could not be cancelled.' })
+        if (!data) return send(response, 404, { error: 'Pending request not found.' })
+        await persistPlatformAuditEvent(actor, 'subscription.change_cancelled', tenantId, { request_id: data.id })
+        return send(response, 200, { ok: true })
+      }
+      return send(response, 405, { error: 'Method not allowed.' })
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/subscription/checkout') {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can start subscription checkout.' })
+      const tenantId = currentTenantId()
+      if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Subscription checkout requires cloud tenant context.' })
+      const input = await bodyOf(request, 16_000)
+      const planCode = String(input.planCode || '').trim().toLowerCase()
+      const billingInterval = String(input.billingInterval || 'monthly')
+      const phone = String(input.phone || '').replace(/\D/g, '').slice(-10)
+      if (!['monthly','annual'].includes(billingInterval) || !/^\d{10}$/.test(phone)) return send(response, 400, { error: 'Choose a billing interval and provide a valid 10-digit customer phone number.' })
+      const config = cashfreeConfiguration()
+      if (!config) return send(response, 503, { error: 'Cashfree credentials are not configured. Checkout is unavailable.' })
+      const appUrl = String(process.env.RECRUITOS_APP_URL || '').trim().replace(/\/$/, '')
+      if (!appUrl || !/^https?:\/\//i.test(appUrl) || (process.env.NODE_ENV === 'production' && !appUrl.startsWith('https://'))) return send(response, 503, { error: 'RECRUITOS_APP_URL must be configured as the public HTTPS application URL.' })
+      const { data: tenant, error: tenantError } = await supabase.from('platform_tenants').select('id,name,billing_email,status,plan_code').eq('id', tenantId).maybeSingle()
+      if (tenantError || !tenant) return send(response, 503, { error: 'Tenant billing details could not be loaded.' })
+      if (tenant.status !== 'active') return send(response, 403, { error: 'Only active workspaces can start checkout.' })
+      const { data: plan, error: planError } = await supabase.from('platform_plans').select('code,name,monthly_price_inr,annual_price_inr,active,seat_limit,storage_limit_bytes,active_job_limit,candidate_limit').eq('code', planCode).eq('active', true).maybeSingle()
+      if (planError || !plan) return send(response, 400, { error: 'The selected plan is unavailable.' })
+      const amount = billingInterval === 'annual' ? plan.annual_price_inr : plan.monthly_price_inr
+      if (!Number.isFinite(Number(amount)) || Number(amount) <= 0) return send(response, 400, { error: 'The selected plan does not have a configured price for this billing interval.' })
+      const [seatResult, invitationResult, targetWorkspace, targetDocuments] = await Promise.all([
+        supabase.from('platform_tenant_memberships').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'active'),
+        supabase.from('platform_tenant_invitations').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'pending').gt('expires_at', new Date().toISOString()),
+        readStore(workspaceFile),
+        readStore(documentsFile),
+      ])
+      if (seatResult.error || invitationResult.error) return send(response, 503, { error: 'Plan usage could not be checked before checkout.' })
+      const currentSeats = Number(seatResult.count || 0) + Number(invitationResult.count || 0)
+      const activeJobs = activeRequirementCount(targetWorkspace?.requirements)
+      const candidateCount = Array.isArray(targetWorkspace?.candidates) ? targetWorkspace.candidates.length : 0
+      const storageBytes = documentsStorageBytes(targetDocuments || [])
+      if (plan.seat_limit != null && currentSeats > Number(plan.seat_limit)) return send(response, 409, { error: 'The selected plan seat limit is below current active seats and pending invitations.' })
+      if (plan.active_job_limit != null && activeJobs > Number(plan.active_job_limit)) return send(response, 409, { error: 'The selected plan active-job limit is below current usage.' })
+      if (plan.candidate_limit != null && candidateCount > Number(plan.candidate_limit)) return send(response, 409, { error: 'The selected plan candidate limit is below current usage.' })
+      if (plan.storage_limit_bytes != null && storageBytes > Number(plan.storage_limit_bytes)) return send(response, 409, { error: 'The selected plan storage limit is below current usage.' })
+      if (planCode === tenant.plan_code) {
+        const { data: currentSubscription } = await supabase.from('platform_subscriptions').select('status,ends_at').eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(1).maybeSingle()
+        if (currentSubscription?.status === 'active' && currentSubscription.ends_at && new Date(currentSubscription.ends_at).getTime() > Date.now()) return send(response, 409, { error: 'This plan is already active. Renewal checkout will be available closer to expiry.' })
+      }
+      const orderId = 'recruos_' + tenantId.replace(/-/g, '').slice(0, 12) + '_' + randomUUID().replace(/-/g, '').slice(0, 16)
+      const { data: payment, error: paymentError } = await supabase.from('platform_subscription_payments').insert({
+        tenant_id: tenantId, plan_code: planCode, billing_interval: billingInterval, amount_inr: Number(amount), currency: 'INR', order_id: orderId, provider: 'cashfree', status: 'pending', metadata: { phone },
+      }).select('id,tenant_id,plan_code,billing_interval,amount_inr,currency,order_id,status,created_at').single()
+      if (paymentError || !payment) return send(response, 503, { error: 'Payment record could not be created. Apply the subscription payments migration first.' })
+      try {
+        const order = await createCashfreeOrder({
+          orderId, amount: Number(amount), tenantId, customerName: actor.name, customerEmail: tenant.billing_email || actor.email, customerPhone: phone,
+          returnUrl: appUrl + '/billing/return?order_id={order_id}',
+          notifyUrl: process.env.RECRUITOS_CASHFREE_WEBHOOK_URL || undefined,
+        })
+        const { data: updatedPayment, error: updateError } = await supabase.from('platform_subscription_payments').update({
+          provider_order_id: String(order.providerOrderId), payment_session_id: order.paymentSessionId, provider_payment_status: order.orderStatus, updated_at: new Date().toISOString(),
+        }).eq('id', payment.id).select('id,order_id,amount_inr,currency,plan_code,billing_interval,status').single()
+        if (updateError || !updatedPayment) return send(response, 503, { error: 'Cashfree order was created but payment session could not be saved.' })
+        await persistAuditEvents([auditEvent(actor, 'created', 'Subscription payment', payment.id, ['plan_code','billing_interval','amount_inr','order_id'])])
+        return send(response, 201, { payment: updatedPayment, paymentSessionId: order.paymentSessionId, provider: 'cashfree', environment: config.mode, checkoutReady: true })
+      } catch (error) {
+        await supabase.from('platform_subscription_payments').update({ status: 'failed', failure_reason: error.code || 'provider_error', updated_at: new Date().toISOString() }).eq('id', payment.id)
+        return send(response, error.code === 'PAYMENT_NOT_CONFIGURED' ? 503 : 502, { error: error.code === 'PAYMENT_NOT_CONFIGURED' ? 'Cashfree credentials are not configured.' : 'Payment checkout could not be initialized.' })
+      }
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/subscription/payments/reconcile') {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can reconcile a subscription payment.' })
+      const tenantId = currentTenantId()
+      if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Payment reconciliation requires cloud tenant context.' })
+      const input = await bodyOf(request, 8_000)
+      const orderId = String(input.orderId || '').trim()
+      if (!orderId || orderId.length > 100) return send(response, 400, { error: 'Provide a valid payment order ID.' })
+      const { data: payment, error: paymentError } = await supabase.from('platform_subscription_payments')
+        .select('id,tenant_id,plan_code,billing_interval,amount_inr,currency,order_id,status,provider_payment_status,activated_subscription_id')
+        .eq('tenant_id', tenantId).eq('order_id', orderId).maybeSingle()
+      if (paymentError) return send(response, 503, { error: 'Payment record could not be loaded.' })
+      if (!payment) return send(response, 404, { error: 'Payment order not found in this workspace.' })
+      if (payment.status === 'success' && payment.activated_subscription_id) return send(response, 200, { status: 'success', payment, reconciled: false })
+      try {
+        const providerPayments = await fetchCashfreeOrderPayments({ orderId })
+        const successful = providerPayments.find(item => ['SUCCESS','PAID'].includes(String(item.payment_status || '').toUpperCase()))
+        if (!successful) {
+          const latest = providerPayments[0]
+          const { data: updated } = await supabase.from('platform_subscription_payments').update({
+            provider_payment_status: latest?.payment_status || payment.provider_payment_status,
+            status: ['FAILED','CANCELLED'].includes(String(latest?.payment_status || '').toUpperCase()) ? 'failed' : payment.status,
+            updated_at: new Date().toISOString(),
+          }).eq('id', payment.id).select('id,order_id,plan_code,billing_interval,amount_inr,status,provider_payment_status').single()
+          return send(response, 200, { status: updated?.status || payment.status, payment: updated || payment, reconciled: false, providerStatus: latest?.payment_status || 'PENDING' })
+        }
+        const paidAt = successful.payment_time && Number.isFinite(Date.parse(successful.payment_time)) ? new Date(successful.payment_time).toISOString() : null
+        const eventKey = 'cashfree:return:' + String(successful.cf_payment_id) + ':' + randomUUID()
+        const { data: result, error: rpcError } = await supabase.rpc('recruitos_process_cashfree_payment_event', {
+          p_event_key: eventKey, p_event_type: 'CUSTOMER_RETURN_RECONCILIATION', p_order_id: orderId,
+          p_payment_id: String(successful.cf_payment_id), p_payment_status: String(successful.payment_status || '').toUpperCase(),
+          p_amount: Number(successful.payment_amount), p_currency: String(successful.payment_currency || 'INR').toUpperCase(),
+          p_paid_at: paidAt, p_payload_hash: cashfreePayloadHash(JSON.stringify(successful)),
+        })
+        if (rpcError) return send(response, 503, { error: 'Payment activation could not be confirmed.' })
+        const { data: updated } = await supabase.from('platform_subscription_payments').select('id,order_id,plan_code,billing_interval,amount_inr,status,provider_payment_status,activated_subscription_id,paid_at').eq('id',payment.id).single()
+        await persistAuditEvents([auditEvent(actor, 'payment.return_reconciled', 'Subscription payment', payment.id, ['order_id','provider_payment_id','result'])])
+        const activationStatus = result?.outcome === 'activation_blocked' ? 'activation_blocked' : updated?.status || 'success'
+        return send(response, 200, { status: activationStatus, payment: updated || payment, reconciled: true, result })
+      } catch (error) {
+        return send(response, error.code === 'PAYMENT_NOT_CONFIGURED' ? 503 : 502, { error: error.code === 'PAYMENT_NOT_CONFIGURED' ? 'Cashfree credentials are not configured.' : 'Payment status could not be confirmed with Cashfree.' })
+      }
+    }
+
+    if (request.method === 'GET' && url.pathname === '/api/subscription/payments') {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Only workspace owners and team admins can view subscription payments.' })
+      const tenantId = currentTenantId()
+      if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Payment history requires cloud tenant context.' })
+      const { data, error } = await supabase.from('platform_subscription_payments')
+        .select('id,plan_code,billing_interval,amount_inr,currency,order_id,status,provider_payment_status,created_at,paid_at,failure_reason')
+        .eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(100)
+      if (error) return send(response, 503, { error: 'Payment history could not be loaded. Apply the subscription payments migration first.' })
+      return send(response, 200, { payments: data || [] })
+    }
+
+    if (request.method === 'GET' && url.pathname === '/api/subscription/plans') {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!currentTenantId() || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Plan catalog requires cloud tenant context.' })
+      const { data, error } = await supabase.from('platform_plans')
+        .select('code,name,description,active,seat_limit,storage_limit_bytes,active_job_limit,candidate_limit,monthly_ai_credits,monthly_price_inr,annual_price_inr,features')
+        .eq('active', true).order('monthly_price_inr', { ascending: true })
+      if (error) return send(response, 503, { error: 'Plan catalog could not be loaded.' })
+      return send(response, 200, { plans: data || [] })
+    }
+
+    if (request.method === 'GET' && url.pathname === '/api/subscription') {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      const tenantId = currentTenantId()
+      if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Subscription details require cloud tenant context.' })
+      const { data: tenant, error: tenantError } = await supabase.from('platform_tenants')
+        .select('id,name,slug,status,plan_code,billing_email,created_at').eq('id', tenantId).maybeSingle()
+      if (tenantError || !tenant) return send(response, 503, { error: 'Tenant subscription details could not be loaded.' })
+      const { data: plan, error: planError } = await supabase.from('platform_plans')
+        .select('code,name,active,seat_limit,storage_limit_bytes,active_job_limit,candidate_limit,monthly_ai_credits,monthly_price_inr,annual_price_inr,features').eq('code', tenant.plan_code).maybeSingle()
+      if (planError || !plan) return send(response, 503, { error: 'Tenant plan details could not be loaded.' })
+      const { data: subscriptionRows, error: subscriptionError } = await supabase.from('platform_subscriptions')
+        .select('id,plan_code,status,billing_interval,starts_at,ends_at,provider,created_at')
+        .eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(1)
+      if (subscriptionError) return send(response, 503, { error: 'Subscription record could not be loaded.' })
+      const subscription = subscriptionRows?.[0] || null
+      const monthStart = new Date()
+      monthStart.setUTCDate(1); monthStart.setUTCHours(0, 0, 0, 0)
+      const { data: creditUsage, error: creditError } = await supabase.rpc('recruitos_get_ai_monthly_usage', { p_tenant_id: tenantId })
+      if (creditError) return send(response, 503, { error: 'AI credit usage could not be loaded.' })
+      const creditsSpent = Number(creditUsage?.spent || 0)
+      const creditsTopups = Number(creditUsage?.topups || 0)
+      const creditsRemaining = Number(creditUsage?.remaining || 0)
+      const subscriptionExpired = Boolean(subscription?.ends_at && new Date(subscription.ends_at).getTime() <= Date.now())
+      const { count: activeSeats, error: seatsError } = await supabase.from('platform_tenant_memberships')
+        .select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'active')
+      if (seatsError) return send(response, 503, { error: 'Seat usage could not be loaded.' })
+      const { count: pendingInvitations, error: invitationsError } = await supabase.from('platform_tenant_invitations')
+        .select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'pending').gt('expires_at', new Date().toISOString())
+      if (invitationsError) return send(response, 503, { error: 'Pending invitations could not be loaded.' })
+      const storedDocuments = await readStore(documentsFile) || []
+      const storageUsedBytes = documentsStorageBytes(storedDocuments)
+      const currentWorkspace = await readStore(workspaceFile) || {}
+      const activeJobsUsed = activeRequirementCount(currentWorkspace.requirements)
+      const candidatesUsed = Array.isArray(currentWorkspace.candidates) ? currentWorkspace.candidates.length : 0
+      return send(response, 200, {
+        tenant, plan, subscription,
+        usage: {
+          seats: { used: activeSeats || 0, pendingInvitations: pendingInvitations || 0, limit: plan.seat_limit, available: plan.seat_limit == null ? null : Math.max(0, plan.seat_limit - (activeSeats || 0) - (pendingInvitations || 0)) },
+          ai: { monthlyLimit: plan.monthly_ai_credits, topups: creditsTopups, spent: creditsSpent, remaining: creditsRemaining, periodStart: monthStart.toISOString() },
+          storage: { usedBytes: storageUsedBytes, limitBytes: plan.storage_limit_bytes, availableBytes: plan.storage_limit_bytes == null ? null : Math.max(0, plan.storage_limit_bytes - storageUsedBytes) },
+          activeJobs: { used: activeJobsUsed, limit: plan.active_job_limit, available: plan.active_job_limit == null ? null : Math.max(0, plan.active_job_limit - activeJobsUsed) },
+          candidates: { used: candidatesUsed, limit: plan.candidate_limit, available: plan.candidate_limit == null ? null : Math.max(0, plan.candidate_limit - candidatesUsed) },
+        },
+        entitlements: { features: plan.features || {}, aiSuiteEnabled: Boolean(plan.features?.ai_suite) && (!subscription || (['trial','active','past_due'].includes(subscription.status) && !subscriptionExpired)) },
+      })
     }
 
     // Platform tenant registry: server-only access, allowlisted Platform Admin.
-    if (url.pathname.startsWith('/api/platform/tenants') || url.pathname === '/api/platform/plans') {
-      const actor = userForRequest(request)
+    if (url.pathname.startsWith('/api/platform/tenants') || url.pathname === '/api/platform/plans' || url.pathname.startsWith('/api/platform/plans/') || url.pathname === '/api/platform/audit' || url.pathname === '/api/platform/usage' || url.pathname.startsWith('/api/platform/payments') || url.pathname === '/api/platform/payment-events' || url.pathname === '/api/platform/subscription-change-requests' || url.pathname.startsWith('/api/platform/subscription-change-requests/')) {
+      const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!actor.isPlatformAdmin && !isPlatformAdminEmail(actor.email)) return send(response, 403, { error: 'Platform Admin access required.' })
       if (!cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Platform registry requires configured cloud persistence.' })
 
+      const paymentReconcileMatch = url.pathname.match(/^\/api\/platform\/payments\/([0-9a-f-]{36})\/reconcile$/i)
+      if (paymentReconcileMatch && request.method === 'POST') {
+        const { data: payment, error: paymentError } = await supabase.from('platform_subscription_payments')
+          .select('id,tenant_id,plan_code,billing_interval,amount_inr,currency,order_id,status,provider_payment_status,activated_subscription_id')
+          .eq('id', paymentReconcileMatch[1]).maybeSingle()
+        if (paymentError) return send(response, 503, { error: 'Payment record could not be loaded.' })
+        if (!payment) return send(response, 404, { error: 'Subscription payment not found.' })
+        if (payment.status === 'success' && payment.activated_subscription_id) return send(response, 200, { payment, reconciled: false, reason: 'already_successful' })
+        try {
+          const providerPayments = await fetchCashfreeOrderPayments({ orderId: payment.order_id })
+          const summaries = providerPayments.map((item) => ({ paymentId: item.cf_payment_id == null ? null : String(item.cf_payment_id), status: String(item.payment_status || '').toUpperCase(), amount: Number(item.payment_amount), currency: String(item.payment_currency || 'INR').toUpperCase(), paymentTime: item.payment_time || null }))
+          const successful = providerPayments.find((item) => ['SUCCESS','PAID'].includes(String(item.payment_status || '').toUpperCase()))
+          if (!successful) return send(response, 200, { payment, reconciled: false, providerPayments: summaries })
+          const event = summaries.find((item) => item.paymentId === String(successful.cf_payment_id))
+          const paidAt = successful.payment_time && Number.isFinite(Date.parse(successful.payment_time)) ? new Date(successful.payment_time).toISOString() : null
+          const eventKey = 'cashfree:reconcile:' + String(successful.cf_payment_id) + ':' + randomUUID()
+          const { data: result, error: rpcError } = await supabase.rpc('recruitos_process_cashfree_payment_event', {
+            p_event_key: eventKey, p_event_type: 'ADMIN_RECONCILIATION', p_order_id: payment.order_id,
+            p_payment_id: String(successful.cf_payment_id), p_payment_status: String(successful.payment_status || '').toUpperCase(),
+            p_amount: Number(successful.payment_amount), p_currency: String(successful.payment_currency || 'INR').toUpperCase(),
+            p_paid_at: paidAt, p_payload_hash: cashfreePayloadHash(JSON.stringify(successful)),
+          })
+          if (rpcError) return send(response, 503, { error: 'Payment reconciliation could not be recorded.' })
+          await persistPlatformAuditEvent(actor, 'payment.reconciled', payment.tenant_id, { payment_id: payment.id, order_id: payment.order_id, provider_payment_id: String(successful.cf_payment_id), result })
+          return send(response, 200, { payment, reconciled: true, providerPayment: event || summaries[0] || null, result })
+        } catch (error) {
+          return send(response, error.code === 'PAYMENT_NOT_CONFIGURED' ? 503 : 502, { error: error.code === 'PAYMENT_NOT_CONFIGURED' ? 'Cashfree credentials are not configured.' : 'Cashfree reconciliation failed.' })
+        }
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/platform/payments') {
+        const status = String(url.searchParams.get('status') || 'all')
+        const tenantIdFilter = String(url.searchParams.get('tenantId') || '').trim()
+        if (!['all','pending','success','failed','expired'].includes(status)) return send(response, 400, { error: 'Invalid payment status filter.' })
+        if (tenantIdFilter && !/^[0-9a-f-]{36}$/i.test(tenantIdFilter)) return send(response, 400, { error: 'Tenant ID must be a valid UUID.' })
+        let query = supabase.from('platform_subscription_payments')
+          .select('id,tenant_id,plan_code,billing_interval,amount_inr,currency,order_id,provider_order_id,status,provider_payment_status,provider_payment_id,created_at,paid_at,failure_reason,activated_subscription_id')
+          .order('created_at', { ascending: false }).limit(500)
+        if (status !== 'all') query = query.eq('status', status)
+        if (tenantIdFilter) query = query.eq('tenant_id', tenantIdFilter)
+        const { data, error } = await query
+        if (error) return send(response, 503, { error: 'Subscription payments could not be loaded. Apply the payment migration first.' })
+        const tenantIds = [...new Set((data || []).map((payment) => payment.tenant_id).filter(Boolean))]
+        const { data: tenants, error: tenantsError } = tenantIds.length ? await supabase.from('platform_tenants').select('id,name,slug').in('id', tenantIds) : { data: [], error: null }
+        if (tenantsError) return send(response, 503, { error: 'Payment tenant details could not be loaded.' })
+        const tenantMap = new Map((tenants || []).map((tenant) => [tenant.id, tenant]))
+        return send(response, 200, { payments: (data || []).map((payment) => ({ ...payment, tenant: tenantMap.get(payment.tenant_id) || null })) })
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/platform/payment-events') {
+        const outcome = String(url.searchParams.get('outcome') || 'all')
+        const tenantIdFilter = String(url.searchParams.get('tenantId') || '').trim()
+        if (!['all','received','processed','duplicate_payment','unmatched','rejected','failed'].includes(outcome)) return send(response, 400, { error: 'Invalid payment-event outcome filter.' })
+        if (tenantIdFilter && !/^[0-9a-f-]{36}$/i.test(tenantIdFilter)) return send(response, 400, { error: 'Tenant ID must be a valid UUID.' })
+        let query = supabase.from('platform_cashfree_webhook_events')
+          .select('event_key,event_type,order_id,payload_hash,outcome,received_at,processed_at,details')
+          .order('received_at', { ascending: false }).limit(500)
+        if (outcome !== 'all') query = query.eq('outcome', outcome)
+        if (tenantIdFilter) {
+          const { data: payments, error: paymentError } = await supabase.from('platform_subscription_payments').select('order_id').eq('tenant_id', tenantIdFilter)
+          if (paymentError) return send(response, 503, { error: 'Tenant payment orders could not be loaded.' })
+          const orderIds = (payments || []).map((payment) => payment.order_id)
+          if (!orderIds.length) return send(response, 200, { events: [] })
+          query = query.in('order_id', orderIds)
+        }
+        const { data, error } = await query
+        if (error) return send(response, 503, { error: 'Payment webhook events could not be loaded. Apply the payment migration first.' })
+        return send(response, 200, { events: data || [] })
+      }
+
       if (request.method === 'GET' && url.pathname === '/api/platform/plans') {
-        const { data, error } = await supabase.from('platform_plans').select('*').eq('active', true).order('code')
+        const includeInactive = url.searchParams.get('includeInactive') === 'true'
+        let query = supabase.from('platform_plans').select('*').order('code')
+        if (!includeInactive) query = query.eq('active', true)
+        const { data, error } = await query
         if (error) return send(response, 503, { error: 'Could not load platform plans.' })
         return send(response, 200, { plans: data || [] })
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/platform/plans') {
+        const input = await bodyOf(request, 16_000)
+        const code = String(input.code || '').trim().toLowerCase()
+        const name = String(input.name || '').trim().slice(0, 100)
+        const active = input.active === undefined ? true : input.active
+        const seatLimit = input.seatLimit == null ? null : Number(input.seatLimit)
+        const storageLimitBytes = input.storageLimitBytes == null ? null : Number(input.storageLimitBytes)
+        const activeJobLimit = input.activeJobLimit == null ? null : Number(input.activeJobLimit)
+        const candidateLimit = input.candidateLimit == null ? null : Number(input.candidateLimit)
+        const monthlyAiCredits = Number(input.monthlyAiCredits ?? 0)
+        const monthlyPriceInr = input.monthlyPriceInr == null ? null : Number(input.monthlyPriceInr)
+        const annualPriceInr = input.annualPriceInr == null ? null : Number(input.annualPriceInr)
+        const features = input.features && typeof input.features === 'object' && !Array.isArray(input.features) ? input.features : null
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(code) || !name || (seatLimit !== null && (!Number.isInteger(seatLimit) || seatLimit < 1)) || (storageLimitBytes !== null && (!Number.isSafeInteger(storageLimitBytes) || storageLimitBytes < 1)) || (activeJobLimit !== null && (!Number.isInteger(activeJobLimit) || activeJobLimit < 1)) || (candidateLimit !== null && (!Number.isInteger(candidateLimit) || candidateLimit < 1)) || !Number.isInteger(monthlyAiCredits) || monthlyAiCredits < 0 || monthlyAiCredits > 1_000_000 || (monthlyPriceInr !== null && (!Number.isInteger(monthlyPriceInr) || monthlyPriceInr < 0)) || (annualPriceInr !== null && (!Number.isInteger(annualPriceInr) || annualPriceInr < 0)) || (monthlyPriceInr === null && annualPriceInr !== null) || (monthlyPriceInr !== null && annualPriceInr !== null && annualPriceInr > monthlyPriceInr * 12) || typeof active !== 'boolean' || !features || Object.values(features).some((value) => typeof value !== 'boolean')) return send(response, 400, { error: 'Provide a valid plan code, name, active flag, prices, limits, credits, and boolean feature flags.' })
+        const { data, error } = await supabase.from('platform_plans').insert({ code, name, active, seat_limit: seatLimit, storage_limit_bytes: storageLimitBytes, active_job_limit: activeJobLimit, candidate_limit: candidateLimit, monthly_ai_credits: monthlyAiCredits, monthly_price_inr: monthlyPriceInr, annual_price_inr: annualPriceInr, features }).select('*').single()
+        if (error) return send(response, error.code === '23505' ? 409 : 400, { error: error.code === '23505' ? 'Plan code already exists.' : 'Plan could not be created.' })
+        await persistPlatformAuditEvent(actor, 'plan.created', null, { code, name, seat_limit: seatLimit, storage_limit_bytes: storageLimitBytes, monthly_ai_credits: monthlyAiCredits, features }, 'PlatformPlan', code)
+        return send(response, 201, { plan: data })
+      }
+
+      const planMatch = url.pathname.match(/^\/api\/platform\/plans\/([a-z0-9-]+)$/)
+      if (planMatch && request.method === 'PATCH') {
+        const input = await bodyOf(request, 16_000)
+        const { data: current, error: currentError } = await supabase.from('platform_plans').select('*').eq('code', planMatch[1]).maybeSingle()
+        if (currentError) return send(response, 503, { error: 'Plan could not be loaded.' })
+        if (!current) return send(response, 404, { error: 'Plan not found.' })
+        const name = input.name === undefined ? current.name : String(input.name || '').trim().slice(0, 100)
+        if (input.active !== undefined && typeof input.active !== 'boolean') return send(response, 400, { error: 'Plan active flag must be boolean.' })
+        const active = input.active === undefined ? current.active : input.active
+        const seatLimit = input.seatLimit === undefined ? current.seat_limit : input.seatLimit == null ? null : Number(input.seatLimit)
+        const storageLimitBytes = input.storageLimitBytes === undefined ? current.storage_limit_bytes : input.storageLimitBytes == null ? null : Number(input.storageLimitBytes)
+        const activeJobLimit = input.activeJobLimit === undefined ? current.active_job_limit : input.activeJobLimit == null ? null : Number(input.activeJobLimit)
+        const candidateLimit = input.candidateLimit === undefined ? current.candidate_limit : input.candidateLimit == null ? null : Number(input.candidateLimit)
+        const monthlyAiCredits = input.monthlyAiCredits === undefined ? current.monthly_ai_credits : Number(input.monthlyAiCredits)
+        const monthlyPriceInr = input.monthlyPriceInr === undefined ? current.monthly_price_inr : input.monthlyPriceInr == null ? null : Number(input.monthlyPriceInr)
+        const annualPriceInr = input.annualPriceInr === undefined ? current.annual_price_inr : input.annualPriceInr == null ? null : Number(input.annualPriceInr)
+        const features = input.features === undefined ? current.features : input.features
+        if (!name || (seatLimit !== null && (!Number.isInteger(seatLimit) || seatLimit < 1)) || (storageLimitBytes !== null && (!Number.isSafeInteger(storageLimitBytes) || storageLimitBytes < 1)) || (activeJobLimit !== null && (!Number.isInteger(activeJobLimit) || activeJobLimit < 1)) || (candidateLimit !== null && (!Number.isInteger(candidateLimit) || candidateLimit < 1)) || !Number.isInteger(monthlyAiCredits) || monthlyAiCredits < 0 || monthlyAiCredits > 1_000_000 || (monthlyPriceInr !== null && (!Number.isInteger(monthlyPriceInr) || monthlyPriceInr < 0)) || (annualPriceInr !== null && (!Number.isInteger(annualPriceInr) || annualPriceInr < 0)) || (monthlyPriceInr === null && annualPriceInr !== null) || (monthlyPriceInr !== null && annualPriceInr !== null && annualPriceInr > monthlyPriceInr * 12) || !features || typeof features !== 'object' || Array.isArray(features) || Object.values(features).some((value) => typeof value !== 'boolean')) return send(response, 400, { error: 'Plan values are invalid.' })
+        const { data, error } = await supabase.rpc('recruitos_update_platform_plan', { p_code: planMatch[1], p_name: name, p_active: active, p_seat_limit: seatLimit, p_storage_limit_bytes: storageLimitBytes, p_active_job_limit: activeJobLimit, p_candidate_limit: candidateLimit, p_monthly_ai_credits: monthlyAiCredits, p_monthly_price_inr: monthlyPriceInr, p_annual_price_inr: annualPriceInr, p_features: features })
+        if (error) return send(response, error.code === 'P0002' ? 404 : error.code === 'P0001' ? 409 : 400, { error: error.code === 'P0002' ? 'Plan not found.' : error.code === 'P0001' ? 'Plan change conflicts with active tenant usage.' : 'Plan could not be updated.' })
+        await persistPlatformAuditEvent(actor, 'plan.updated', null, { code: planMatch[1], changes: input }, 'PlatformPlan', planMatch[1])
+        return send(response, 200, { plan: data })
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/platform/subscription-change-requests') {
+        const status = String(url.searchParams.get('status') || 'pending')
+        if (!['pending','approved','rejected','cancelled','all'].includes(status)) return send(response, 400, { error: 'Invalid request status.' })
+        let query = supabase.from('platform_subscription_change_requests').select('*').order('created_at', { ascending: false }).limit(200)
+        if (status !== 'all') query = query.eq('status', status)
+        const { data, error } = await query
+        if (error) return send(response, 503, { error: 'Subscription change requests could not be loaded.' })
+        return send(response, 200, { requests: data || [] })
+      }
+
+      const changeRequestMatch = url.pathname.match(/^\/api\/platform\/subscription-change-requests\/([0-9a-f-]{36})$/i)
+      if (changeRequestMatch && request.method === 'PATCH') {
+        const input = await bodyOf(request, 16_000)
+        const status = String(input.status || '')
+        if (!['approved','rejected'].includes(status)) return send(response, 400, { error: 'Review status must be approved or rejected.' })
+        const adminNotes = String(input.adminNotes || '').trim().slice(0, 1000)
+        const { data, error } = await supabase.from('platform_subscription_change_requests')
+          .update({ status, admin_notes: adminNotes, reviewed_by_platform_admin_email: actor.email, reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+          .eq('id', changeRequestMatch[1]).eq('status', 'pending').select('*').maybeSingle()
+        if (error) return send(response, 503, { error: 'Subscription change request could not be reviewed.' })
+        if (!data) return send(response, 404, { error: 'Pending subscription change request not found.' })
+        await persistPlatformAuditEvent(actor, 'subscription.change_reviewed', data.tenant_id, { request_id: data.id, status, requested_plan_code: data.requested_plan_code, billing_interval: data.billing_interval, admin_notes: adminNotes })
+        return send(response, 200, { request: data, message: status === 'approved' ? 'Request approved. Plan activation and billing must be completed separately.' : 'Request rejected.' })
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/platform/audit') {
+        const tenantId = String(url.searchParams.get('tenantId') || '').trim()
+        const action = String(url.searchParams.get('action') || '').trim().slice(0, 100)
+        let query = supabase.from('platform_admin_audit_events').select('*').order('created_at', { ascending: false }).limit(200)
+        if (tenantId) query = query.eq('target_tenant_id', tenantId)
+        if (action) query = query.eq('action', action)
+        const { data, error } = await query
+        if (error) return send(response, 503, { error: 'Platform audit history could not be loaded.' })
+        return send(response, 200, { events: data || [] })
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/platform/usage') {
+        const { data, error } = await supabase.rpc('recruitos_platform_usage_summary')
+        if (error) return send(response, 503, { error: 'Platform usage summary could not be loaded.' })
+        return send(response, 200, { summary: data || {} })
       }
 
       if (request.method === 'GET' && url.pathname === '/api/platform/tenants') {
@@ -481,10 +1131,116 @@ const server = createServer(async (request, response) => {
         if (billingEmail && !/^\S+@\S+\.\S+$/.test(billingEmail)) return send(response, 400, { error: 'Billing email is invalid.' })
         const { data: plan, error: planError } = await supabase.from('platform_plans').select('code').eq('code', planCode).eq('active', true).maybeSingle()
         if (planError || !plan) return send(response, 400, { error: 'Selected plan is not available.' })
-        const { data, error } = await supabase.from('platform_tenants').insert({ name, slug, plan_code: planCode, billing_email: billingEmail, status: 'pending', created_by_platform_admin_email: actor.email }).select('*').single()
-        if (error) return send(response, error.code === '23505' ? 409 : 400, { error: error.code === '23505' ? 'Tenant slug already exists.' : 'Tenant could not be created.' })
-        await supabase.from('platform_audit_events').insert({ actor_email: actor.email, action: 'tenant.created', tenant_id: data.id, details: { slug, plan_code: planCode } })
-        return send(response, 201, { tenant: data })
+        const { data: created, error } = await supabase.rpc('recruitos_create_tenant_with_subscription', {
+          p_name: name, p_slug: slug, p_plan_code: planCode, p_billing_email: billingEmail, p_actor_email: actor.email,
+        })
+        if (error || !created?.length) return send(response, error?.code === '23505' ? 409 : 503, { error: error?.code === '23505' ? 'Tenant slug already exists.' : 'Tenant and trial subscription could not be created.' })
+        const tenantId = created[0].tenant_id
+        const { data, error: loadError } = await supabase.from('platform_tenants').select('*').eq('id', tenantId).single()
+        if (loadError || !data) return send(response, 503, { error: 'Tenant was created but its registry record could not be loaded.' })
+        await persistPlatformAuditEvent(actor, 'tenant.created', tenantId, { slug, plan_code: planCode, subscription_id: created[0].subscription_id, trial_ends_at: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString() })
+        return send(response, 201, { tenant: data, subscription: { id: created[0].subscription_id, status: created[0].subscription_status, trialDays: 14 } })
+      }
+
+      const provisionMatch = url.pathname.match(/^\/api\/platform\/tenants\/([0-9a-f-]{36})\/provision-owner$/i)
+      if (provisionMatch && request.method === 'POST') {
+        const tenantId = provisionMatch[1]
+        const { data: tenant, error: tenantError } = await supabase.from('platform_tenants').select('*').eq('id', tenantId).maybeSingle()
+        if (tenantError) return send(response, 503, { error: 'Tenant could not be loaded.' })
+        if (!tenant) return send(response, 404, { error: 'Tenant not found.' })
+        if (tenant.status !== 'pending') return send(response, 409, { error: 'Only pending tenants can be provisioned.' })
+        const input = await bodyOf(request, 32_000)
+        const name = String(input.name || '').trim().slice(0, 100)
+        const email = String(input.email || '').trim().toLowerCase().slice(0, 254)
+        const password = String(input.password || '')
+        if (!name || !/^\S+@\S+\.\S+$/.test(email) || password.length < 12 || password.length > 256) return send(response, 400, { error: 'Provide owner name, valid email, and a password of at least 12 characters.' })
+        return withTenantAuthContext(request, tenantId, async () => {
+          if (users.length) return send(response, 409, { error: 'Tenant already has users; owner provisioning is not allowed.' })
+          const salt = randomBytes(16).toString('hex')
+          const passwordHash = (await scrypt(password, salt, 64)).toString('hex')
+          const { data: reservation, error: reservationError } = await supabase.rpc('recruitos_begin_tenant_owner_provisioning', { p_tenant_id: tenantId })
+          if (reservationError || !reservation) return send(response, reservationError?.code === '55000' ? 409 : 503, { error: 'Tenant provisioning could not be reserved. Refresh tenant status and retry.' })
+          const owner = { id: randomUUID(), name, email, roleId: 'owner', isOwner: true, isPlatformAdmin: false, reportsToId: null, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
+          users.push(owner)
+          try {
+            await persistUsers()
+          } catch {
+            users.splice(users.findIndex((user) => user.id === owner.id), 1)
+            try { await persistUsers() } catch {}
+            await supabase.rpc('recruitos_cancel_tenant_owner_provisioning', { p_tenant_id: tenantId })
+            return send(response, 503, { error: 'Owner account could not be saved; provisioning reservation was cancelled.' })
+          }
+          const { data: provisionResult, error: provisionError } = await supabase.rpc('recruitos_provision_tenant_owner', { p_tenant_id: tenantId, p_app_user_id: owner.id, p_email: email })
+          if (provisionError || !provisionResult?.length || provisionResult[0]?.tenant_status !== 'active') {
+            users.splice(users.findIndex((user) => user.id === owner.id), 1)
+            let userRollbackSucceeded = false
+            try { await persistUsers(); userRollbackSucceeded = true } catch {}
+            const { error: cancelError } = await supabase.rpc('recruitos_cancel_tenant_owner_provisioning', { p_tenant_id: tenantId })
+            const isConflict = provisionError?.code === '23505' || provisionError?.code === '55000'
+            const rollbackWarning = !userRollbackSucceeded || cancelError ? ' Manual recovery may be required.' : ''
+            return send(response, isConflict ? 409 : 503, { error: `Owner membership and tenant activation could not be finalized. Rollback attempted.${rollbackWarning}` })
+          }
+          await persistPlatformAuditEvent(actor, 'tenant.owner_provisioned', tenantId, { owner_email: email })
+          const token = await createSession(owner)
+          return send(response, 201, { tenantId, user: publicUser(owner), membership: { tenant_id: tenantId, app_user_id: owner.id, role_code: 'owner', status: 'active' } }, { 'Set-Cookie': sessionCookie(token, sessionTtlMs / 1000) })
+        })
+      }
+
+      const cancelProvisionMatch = url.pathname.match(/^\/api\/platform\/tenants\/([0-9a-f-]{36})\/cancel-provisioning$/i)
+      if (cancelProvisionMatch && request.method === 'POST') {
+        const tenantId = cancelProvisionMatch[1]
+        const { data: tenant, error: tenantError } = await supabase.from('platform_tenants').select('id,status').eq('id', tenantId).maybeSingle()
+        if (tenantError) return send(response, 503, { error: 'Tenant could not be loaded.' })
+        if (!tenant) return send(response, 404, { error: 'Tenant not found.' })
+        if (tenant.status !== 'provisioning') return send(response, 409, { error: 'Tenant is not in provisioning state.' })
+        return withTenantAuthContext(request, tenantId, async () => {
+          if (users.length) return send(response, 409, { error: 'Tenant user records exist. Owner-store cleanup must be reviewed before cancelling provisioning.' })
+          const { data: cancelled, error: cancelError } = await supabase.rpc('recruitos_cancel_tenant_owner_provisioning', { p_tenant_id: tenantId })
+          if (cancelError || !cancelled) return send(response, 503, { error: 'Provisioning reservation could not be cancelled.' })
+          await persistPlatformAuditEvent(actor, 'tenant.owner_provisioning_cancelled', tenantId, { recovery: true })
+          return send(response, 200, { tenantId, status: 'pending' })
+        })
+      }
+
+      const ownerInviteMatch = url.pathname.match(/^\/api\/platform\/tenants\/([0-9a-f-]{36})\/invite-owner$/i)
+      if (ownerInviteMatch && request.method === 'POST') {
+        const input = await bodyOf(request, 16_000)
+        const email = String(input.email || '').trim().toLowerCase().slice(0, 254)
+        if (!/^\S+@\S+\.\S+$/.test(email)) return send(response, 400, { error: 'Provide a valid owner email.' })
+        const { data: tenant, error: tenantError } = await supabase.from('platform_tenants').select('id,name,status,plan_code').eq('id', ownerInviteMatch[1]).maybeSingle()
+        if (tenantError) return send(response, 503, { error: 'Tenant could not be loaded.' })
+        if (!tenant) return send(response, 404, { error: 'Tenant not found.' })
+        if (!['pending','provisioning'].includes(tenant.status)) return send(response, 409, { error: 'Owner invitation is only available before tenant activation.' })
+        const token = randomBytes(32).toString('base64url')
+        const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+        const { data: createdInvitation, error } = await supabase.rpc('recruitos_create_tenant_invitation', {
+          p_tenant_id: tenant.id, p_email: email, p_role_code: 'owner', p_app_role_id: 'owner',
+          p_token_digest: sessionDigest(token), p_invited_by_app_user_id: actor.id, p_expires_at: expiresAt,
+        })
+        const createdRow = createdInvitation?.[0]
+        const invitation = createdRow ? { ...createdRow, id: createdRow.invitation_id } : null
+        if (error || !invitation) return send(response, error?.code === '23505' ? 409 : error?.code === 'P0001' ? 402 : 503, { error: error?.code === '23505' ? 'A pending invitation already exists for this owner email.' : error?.code === 'P0001' ? 'The plan seat limit does not allow owner invitation.' : 'Owner invitation could not be created.' })
+        await persistPlatformAuditEvent(actor, 'tenant.owner_invited', tenant.id, { email, invitation_id: invitation.id, expires_at: expiresAt })
+        const emailDelivery = await sendInvitationEmail({ email, tenantName: tenant.name, roleName: 'Agency Owner', token, expiresAt, invitedByName: actor.name })
+        return send(response, 201, { tenant, invitation, ...(emailDelivery.sent ? {} : { token }), acceptPath: '/invite/accept', delivery: emailDelivery.sent ? 'email' : 'manual', message: emailDelivery.sent ? 'Owner invitation email sent.' : 'Invitation created. Copy and securely share the token; email delivery is unavailable.' })
+      }
+
+      const creditTopupMatch = url.pathname.match(/^\/api\/platform\/tenants\/([0-9a-f-]{36})\/credits$/i)
+      if (creditTopupMatch && request.method === 'POST') {
+        const input = await bodyOf(request, 16_000)
+        const amount = Number(input.credits)
+        const reason = String(input.reason || 'Platform Admin credit top-up').trim().slice(0, 200)
+        const referenceId = String(input.referenceId || randomUUID()).slice(0, 100)
+        if (!Number.isInteger(amount) || amount < 1 || amount > 1_000_000) return send(response, 400, { error: 'Top-up credits must be an integer between 1 and 1,000,000.' })
+        const { data: tenant, error: tenantError } = await supabase.from('platform_tenants').select('id,status').eq('id', creditTopupMatch[1]).maybeSingle()
+        if (tenantError) return send(response, 503, { error: 'Tenant could not be loaded.' })
+        if (!tenant) return send(response, 404, { error: 'Tenant not found.' })
+        const { data, error } = await supabase.rpc('recruitos_admin_topup_ai_credits', {
+          p_tenant_id: tenant.id, p_amount: amount, p_actor_email: actor.email, p_reference_id: referenceId,
+        })
+        if (error) return send(response, error.code === '23505' ? 409 : 503, { error: error.code === '23505' ? 'This top-up reference has already been used.' : 'AI credit top-up could not be recorded.' })
+        await persistPlatformAuditEvent(actor, 'tenant.ai_credit_topup', tenant.id, { credits: amount, reference_id: referenceId, reason })
+        return send(response, 201, { ledgerEntry: data, creditsAdded: amount })
       }
 
       const tenantIdMatch = url.pathname.match(/^\/api\/platform\/tenants\/([0-9a-f-]{36})$/i)
@@ -493,6 +1249,11 @@ const server = createServer(async (request, response) => {
         const updates = {}
         if (input.status !== undefined) {
           if (!['pending','active','suspended','closed'].includes(input.status)) return send(response, 400, { error: 'Invalid tenant status.' })
+          if (input.status === 'active') {
+            const { count, error: ownerCheckError } = await supabase.from('platform_tenant_memberships').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantIdMatch[1]).eq('role_code', 'owner').eq('status', 'active')
+            if (ownerCheckError) return send(response, 503, { error: 'Tenant owner status could not be verified.' })
+            if (!count) return send(response, 409, { error: 'A tenant must have an active owner before it can be activated. Send the owner invitation first.' })
+          }
           updates.status = input.status
         }
         if (input.planCode !== undefined) {
@@ -508,17 +1269,134 @@ const server = createServer(async (request, response) => {
         }
         if (!Object.keys(updates).length) return send(response, 400, { error: 'No supported tenant fields provided.' })
         updates.updated_at = new Date().toISOString()
-        const { data, error } = await supabase.from('platform_tenants').update(updates).eq('id', tenantIdMatch[1]).select('*').maybeSingle()
-        if (error) return send(response, 400, { error: 'Tenant could not be updated.' })
-        if (!data) return send(response, 404, { error: 'Tenant not found.' })
-        await supabase.from('platform_audit_events').insert({ actor_email: actor.email, action: 'tenant.updated', tenant_id: data.id, details: updates })
-        return send(response, 200, { tenant: data })
+        const billingEmailSet = Object.hasOwn(updates, 'billing_email')
+        const { data: updateResult, error } = await supabase.rpc('recruitos_update_tenant_admin', {
+          p_tenant_id: tenantIdMatch[1],
+          p_status: updates.status || null,
+          p_plan_code: updates.plan_code || null,
+          p_billing_email: updates.billing_email || null,
+          p_billing_email_set: billingEmailSet,
+        })
+        if (error || !updateResult?.tenant) return send(response, error?.code === 'P0002' ? 404 : 400, { error: error?.code === 'P0002' ? 'Tenant not found.' : 'Tenant could not be updated.' })
+        await persistPlatformAuditEvent(actor, 'tenant.updated', updateResult.tenant.id, { ...updates, subscription: updateResult.subscription ? { id: updateResult.subscription.id, plan_code: updateResult.subscription.plan_code, status: updateResult.subscription.status } : null })
+        return send(response, 200, { tenant: updateResult.tenant, subscription: updateResult.subscription })
       }
       return send(response, 405, { error: 'Method not allowed.' })
     }
 
+    if ((url.pathname === '/api/team/invitations' || url.pathname.startsWith('/api/team/invitations/')) && url.pathname !== '/api/team/invitations/accept') {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Only workspace owners and team admins can manage invitations.' })
+      const tenantId = currentTenantId()
+      if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Tenant invitations require cloud persistence.' })
+
+      if (request.method === 'GET' && url.pathname === '/api/team/invitations') {
+        await supabase.from('platform_tenant_invitations').update({ status: 'expired', updated_at: new Date().toISOString() })
+          .eq('tenant_id', tenantId).eq('status', 'pending').lte('expires_at', new Date().toISOString())
+        const { data, error } = await supabase.from('platform_tenant_invitations')
+          .select('id,email,role_code,app_role_id,status,expires_at,accepted_at,created_at')
+          .eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(200)
+        if (error) return send(response, 503, { error: 'Invitations could not be loaded.' })
+        return send(response, 200, { invitations: data || [] })
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/team/invitations') {
+        const input = await bodyOf(request, 16_000)
+        const email = String(input.email || '').trim().toLowerCase().slice(0, 254)
+        const roleId = String(input.roleId || '')
+        const selectedRole = roles.find((role) => role.id === roleId)
+        if (!/^\S+@\S+\.\S+$/.test(email) || !selectedRole || selectedRole.id === 'owner') return send(response, 400, { error: 'Provide a valid email and non-owner role.' })
+        if (users.some((user) => user.email.toLowerCase() === email)) return send(response, 409, { error: 'This email already belongs to a workspace member.' })
+        const roleCode = selectedRole.canManageTeam ? 'admin' : selectedRole.modules.some((module) => ['Candidates','Requirements','Interviews'].includes(module)) ? 'recruiter' : 'viewer'
+        const seatLimit = request.tenantEntitlements?.seatLimit
+        if (Number.isInteger(seatLimit) && seatLimit > 0) {
+          const { count, error: countError } = await supabase.from('platform_tenant_invitations').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'pending')
+          if (countError) return send(response, 503, { error: 'Pending invitations could not be counted for seat-limit enforcement.' })
+          const activeSeats = users.filter((member) => member.active !== false).length
+          if (activeSeats + (count || 0) >= seatLimit) return send(response, 402, { error: 'The workspace has reached its plan seat limit. Upgrade the plan before inviting another member.' })
+        }
+        const token = randomBytes(32).toString('base64url')
+        const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+        const { data: createdInvitation, error } = await supabase.rpc('recruitos_create_tenant_invitation', {
+          p_tenant_id: tenantId, p_email: email, p_role_code: roleCode, p_app_role_id: roleId,
+          p_token_digest: sessionDigest(token), p_invited_by_app_user_id: actor.id, p_expires_at: expiresAt,
+        })
+        const createdRow = createdInvitation?.[0]
+        const data = createdRow ? { ...createdRow, id: createdRow.invitation_id } : null
+        if (error || !data) return send(response, error?.code === '23505' ? 409 : error?.code === 'P0001' ? 402 : 503, {
+          error: error?.code === '23505' ? 'A pending invitation already exists for this email.' : error?.code === 'P0001' ? 'The workspace has reached its plan seat limit.' : 'Invitation could not be created.'
+        })
+        await persistAuditEvents([auditEvent(actor, 'created', 'Team invitation', data.id, ['email','role_code','app_role_id','expires_at'])])
+        const { data: tenantMeta } = await supabase.from('platform_tenants').select('name').eq('id', tenantId).maybeSingle()
+        const emailDelivery = await sendInvitationEmail({ email, tenantName: tenantMeta?.name || 'RecruitOS workspace', roleName: selectedRole.name, token, expiresAt, invitedByName: actor.name })
+        return send(response, 201, { invitation: data, ...(emailDelivery.sent ? {} : { token }), acceptPath: '/invite/accept', delivery: emailDelivery.sent ? 'email' : 'manual', message: emailDelivery.sent ? 'Invitation email sent.' : 'Invitation created. Copy and securely share the token; email delivery is unavailable.' })
+      }
+
+      const invitationMatch = url.pathname.match(/^\/api\/team\/invitations\/([0-9a-f-]{36})$/i)
+      if (invitationMatch && request.method === 'DELETE') {
+        const { data, error } = await supabase.from('platform_tenant_invitations')
+          .update({ status: 'revoked', updated_at: new Date().toISOString() })
+          .eq('tenant_id', tenantId).eq('id', invitationMatch[1]).eq('status', 'pending')
+          .select('id,email').maybeSingle()
+        if (error) return send(response, 503, { error: 'Invitation could not be revoked.' })
+        if (!data) return send(response, 404, { error: 'Pending invitation not found.' })
+        await persistAuditEvents([auditEvent(actor, 'revoked', 'Team invitation', data.id, ['status'])])
+        return send(response, 200, { ok: true })
+      }
+      return send(response, 405, { error: 'Method not allowed.' })
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/team/invitations/accept') {
+      const input = await bodyOf(request, 16_000)
+      const token = String(input.token || '').trim()
+      const name = String(input.name || '').trim().slice(0, 100)
+      const password = String(input.password || '')
+      if (token.length < 32 || !name || password.length < 12 || password.length > 256) return send(response, 400, { error: 'Provide a valid invitation token, name, and password of at least 12 characters.' })
+      const digest = sessionDigest(token)
+      const { data: invitation, error: invitationError } = await supabase.from('platform_tenant_invitations')
+        .select('*').eq('token_digest', digest).maybeSingle()
+      if (invitationError) return send(response, 503, { error: 'Invitation could not be verified.' })
+      if (!invitation || invitation.status !== 'pending') return send(response, 404, { error: 'Invitation is invalid, already used, or revoked.' })
+      if (new Date(invitation.expires_at).getTime() <= Date.now()) {
+        await supabase.from('platform_tenant_invitations').update({ status: 'expired', updated_at: new Date().toISOString() }).eq('id', invitation.id).eq('status', 'pending')
+        return send(response, 410, { error: 'Invitation has expired. Ask the workspace admin for a new invitation.' })
+      }
+      const tenantId = invitation.tenant_id
+      return withTenantAuthContext(request, tenantId, async () => {
+        if (users.some((user) => user.email.toLowerCase() === invitation.email.toLowerCase())) return send(response, 409, { error: 'An account for this email already exists. Sign in and ask the admin to reconcile membership.' })
+        const roleId = invitation.role_code === 'owner'
+          ? 'owner'
+          : roles.some((role) => role.id === invitation.app_role_id && role.id !== 'owner')
+            ? invitation.app_role_id
+            : roles.find((role) => role.id === (invitation.role_code === 'admin' ? 'super-admin' : invitation.role_code === 'recruiter' ? 'recruitment-manager' : 'viewer'))?.id || 'viewer'
+        const salt = randomBytes(16).toString('hex')
+        const passwordHash = (await scrypt(password, salt, 64)).toString('hex')
+        const user = { id: randomUUID(), name, email: invitation.email, roleId, isOwner: invitation.role_code === 'owner', isPlatformAdmin: false, reportsToId: null, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
+        users.push(user)
+        try { await persistUsers() } catch {
+          users.splice(users.findIndex((item) => item.id === user.id), 1)
+          try { await persistUsers() } catch {}
+          return send(response, 503, { error: 'Account could not be saved. Please retry.' })
+        }
+        const { data: accepted, error: acceptError } = await supabase.rpc('recruitos_accept_tenant_invitation', {
+          p_invitation_id: invitation.id, p_token_digest: digest, p_app_user_id: user.id, p_email: user.email,
+        })
+        if (acceptError || !accepted?.length) {
+          users.splice(users.findIndex((item) => item.id === user.id), 1)
+          let rollbackOk = false
+          try { await persistUsers(); rollbackOk = true } catch {}
+          return send(response, acceptError?.code === '23505' ? 409 : 503, { error: rollbackOk ? 'Invitation acceptance failed; account creation was rolled back.' : 'Invitation acceptance failed and account rollback needs administrator recovery.' })
+        }
+        await persistAuditEvents([auditEvent(user, 'accepted', 'Team invitation', invitation.id, ['membership'])])
+        if (invitation.invited_by_app_user_id && invitation.invited_by_app_user_id !== user.id) await createTenantNotification(tenantId, invitation.invited_by_app_user_id, 'team', 'Invitation accepted', `${user.name} accepted the workspace invitation.`, { invitationId: invitation.id, userId: user.id })
+        const sessionToken = await createSession(user)
+        return send(response, 201, { tenantId, user: publicUser(user), membership: accepted[0] }, { 'Set-Cookie': sessionCookie(sessionToken, sessionTtlMs / 1000) })
+      })
+    }
+
     if (url.pathname.startsWith('/api/roles')) {
-      const actor = userForRequest(request)
+      const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can manage role definitions.' })
       if (request.method === 'GET' && url.pathname === '/api/roles') return send(response, 200, { roles })
@@ -562,7 +1440,7 @@ const server = createServer(async (request, response) => {
         if (!role) return send(response, 404, { error: 'Role not found.' })
         if (role.id === 'owner') return send(response, 400, { error: 'The owner role cannot be removed.' })
         if (users.some((user) => user.roleId === role.id)) return send(response, 400, { error: 'Reassign team members before removing this role.' })
-        roles = roles.filter((item) => item.id !== role.id)
+        replaceTenantAuthStateValue('roles', roles.filter((item) => item.id !== role.id), { users: legacyUsers, sessions: legacySessions, roles: legacyRoles, loginAttempts: legacyLoginAttempts })
         await writeStore(rolesFile, roles)
         await persistAuditEvents([auditEvent(actor, 'deleted', 'Role', role.id, ['role_definition'])])
         return send(response, 200, { ok: true })
@@ -571,11 +1449,11 @@ const server = createServer(async (request, response) => {
     }
 
     if (url.pathname.startsWith('/api/users')) {
-      const actor = userForRequest(request)
+      const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Your role cannot manage workspace users.' })
       if (request.method === 'GET' && url.pathname === '/api/users') {
-        return send(response, 200, { users: users.map((user) => ({ ...publicUser(user), active: user.active })), roles: roles.map(({ id, name, modules, canEdit }) => ({ id, name, modules, canEdit })) })
+        return send(response, 200, { users: users.map((user) => ({ ...publicUser(user), reportsToId: planFeatureEnabled(request.tenantEntitlements, 'team_hierarchy') ? user.reportsToId || null : null, active: user.active })), roles: roles.map(({ id, name, modules, canEdit }) => ({ id, name, modules, canEdit })) })
       }
       if (request.method === 'POST' && url.pathname === '/api/users') {
         const input = await bodyOf(request)
@@ -584,6 +1462,10 @@ const server = createServer(async (request, response) => {
         const password = String(input.password || '')
         const roleId = String(input.roleId || '')
         const reportsToId = input.reportsToId ? String(input.reportsToId) : null
+        if (reportsToId && !planFeatureEnabled(request.tenantEntitlements, 'team_hierarchy')) return send(response, 402, { error: 'Team hierarchy is not included in the current plan.' })
+        const seatLimit = request.tenantEntitlements?.seatLimit
+        const activeSeatCount = users.filter((member) => member.active !== false).length
+        if (Number.isInteger(seatLimit) && seatLimit > 0 && activeSeatCount >= seatLimit) return send(response, 402, { error: 'The workspace has reached its plan seat limit. Upgrade the plan to add another member.' })
         if (!name || !/^\S+@\S+\.\S+$/.test(email) || password.length < 12 || password.length > 256 || !roles.some((role) => role.id === roleId) || roleId === 'owner' || !validManager(reportsToId)) {
           return send(response, 400, { error: 'Enter a name, valid email, 12-character password, and valid role.' })
         }
@@ -593,7 +1475,17 @@ const server = createServer(async (request, response) => {
         const user = { id: randomUUID(), name, email, roleId, reportsToId, isOwner: false, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
         users.push(user)
         await persistUsers()
+        const membershipSync = await syncPlatformTenantMembership(user, 'active')
+        if (!membershipSync.ok) {
+          replaceTenantAuthStateValue('users', users.filter((item) => item.id !== user.id), { users: legacyUsers, sessions: legacySessions, roles: legacyRoles, loginAttempts: legacyLoginAttempts })
+          try { await persistUsers() } catch {}
+          return send(response, 503, { error: 'Team member was not created because tenant membership could not be synchronized. The local user write was rolled back.' })
+        }
         await persistAuditEvents([auditEvent(actor, 'created', 'User', user.id, ['name', 'email', 'roleId', 'reportsToId'])])
+        const tenantId = currentTenantId()
+        for (const recipient of users.filter((member) => member.id !== user.id && publicUser(member).permissions.canManageTeam && member.active !== false)) {
+          await createTenantNotification(tenantId, recipient.id, 'team', 'New team member added', `${user.name} was added to the workspace.`, { userId: user.id })
+        }
         return send(response, 201, { user: { ...publicUser(user), active: true } })
       }
       const match = url.pathname.match(/^\/api\/users\/([\w-]+)$/)
@@ -601,6 +1493,7 @@ const server = createServer(async (request, response) => {
         const target = users.find((user) => user.id === match[1])
         if (!target) return send(response, 404, { error: 'User not found.' })
         const previous = { roleId: target.roleId, reportsToId: target.reportsToId || null, active: target.active }
+        const previousUserSnapshot = { ...target }
         const input = await bodyOf(request)
         if (input.roleId !== undefined) {
           if (!roles.some((role) => role.id === input.roleId)) return send(response, 400, { error: 'Choose a valid role.' })
@@ -610,6 +1503,7 @@ const server = createServer(async (request, response) => {
         }
         if (input.reportsToId !== undefined) {
           const reportsToId = input.reportsToId ? String(input.reportsToId) : null
+          if (reportsToId && reportsToId !== (target.reportsToId || null) && !planFeatureEnabled(request.tenantEntitlements, 'team_hierarchy')) return send(response, 402, { error: 'Team hierarchy is not included in the current plan.' })
           if (!validManager(reportsToId, target.id)) return send(response, 400, { error: 'Choose a manager without creating a reporting loop.' })
           if (target.isOwner && reportsToId) return send(response, 400, { error: 'The workspace owner cannot report to another member.' })
           target.reportsToId = reportsToId
@@ -618,11 +1512,18 @@ const server = createServer(async (request, response) => {
           if (target.id === actor.id && input.active === false) return send(response, 400, { error: 'You cannot deactivate your own account.' })
           if (target.isOwner && input.active === false) return send(response, 400, { error: 'The workspace owner cannot be deactivated.' })
           target.active = Boolean(input.active)
-          if (!target.active && revokeUserSessions(target.id)) await persistSessions()
+          if (!target.active && await revokeUserSessions(target.id)) await persistSessions()
         }
         await persistUsers()
+        const membershipSync = await syncPlatformTenantMembership(target, target.active ? 'active' : 'disabled')
+        if (!membershipSync.ok) {
+          Object.assign(target, previousUserSnapshot)
+          try { await persistUsers() } catch {}
+          return send(response, 503, { error: 'Member changes were not applied because tenant membership could not be synchronized. User data was rolled back.' })
+        }
         const changedFields = ['roleId', 'reportsToId', 'active'].filter((field) => previous[field] !== (field === 'reportsToId' ? target[field] || null : target[field]))
         if (changedFields.length) await persistAuditEvents([auditEvent(actor, 'updated', 'User', target.id, changedFields)])
+        if (changedFields.length && target.active !== false) await createTenantNotification(currentTenantId(), target.id, 'team', 'Your workspace access changed', 'Your role or account status was updated by a workspace administrator.', { changedFields })
         return send(response, 200, { user: { ...publicUser(target), active: target.active } })
       }
       if (match && request.method === 'DELETE') {
@@ -631,9 +1532,18 @@ const server = createServer(async (request, response) => {
         if (target.id === actor.id) return send(response, 400, { error: 'You cannot remove your own account.' })
         if (target.isOwner) return send(response, 400, { error: 'The workspace owner cannot be removed.' })
         if (users.some((user) => user.reportsToId === target.id)) return send(response, 400, { error: 'Reassign this member’s direct reports before removing them.' })
-        users = users.filter((user) => user.id !== target.id)
-        if (revokeUserSessions(target.id)) await persistSessions()
-        await persistUsers()
+        const membershipSync = await syncPlatformTenantMembership(target, 'disabled')
+        if (!membershipSync.ok) return send(response, 503, { error: 'Member could not be removed because tenant membership could not be synchronized.' })
+        replaceTenantAuthStateValue('users', users.filter((user) => user.id !== target.id), { users: legacyUsers, sessions: legacySessions, roles: legacyRoles, loginAttempts: legacyLoginAttempts })
+        if (await revokeUserSessions(target.id)) await persistSessions()
+        try {
+          await persistUsers()
+        } catch (error) {
+          users.push(target)
+          await syncPlatformTenantMembership(target, 'active').catch(() => {})
+          try { await persistUsers() } catch {}
+          throw error
+        }
         await persistAuditEvents([auditEvent(actor, 'deleted', 'User', target.id, ['user_account'])])
         return send(response, 200, { ok: true })
       }
@@ -641,7 +1551,7 @@ const server = createServer(async (request, response) => {
     }
 
     if (url.pathname === '/api/backup' || url.pathname === '/api/backup/restore') {
-      const actor = userForRequest(request)
+      const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can manage backups.' })
       if (request.method === 'GET' && url.pathname === '/api/backup') {
@@ -651,17 +1561,22 @@ const server = createServer(async (request, response) => {
       if (request.method === 'POST' && url.pathname === '/api/backup/restore') {
         const input = await bodyOf(request, 50_000_000)
         if (!validBackupPayload(input.backup)) return send(response, 400, { error: 'This backup is invalid, incomplete, or incompatible with the current workspace.' })
+        const backupData = input.backup.workspace.workspaceData || {}
+        if (!planFeatureEnabled(request.tenantEntitlements, 'vendor_management') && (backupData.Vendors?.length || input.backup.documents.some((document) => document.type === 'Vendor Agreement' || document.relatedRecordType === 'Vendors'))) return send(response, 402, { error: 'Backup contains vendor-management data not included in the current plan.' })
+        if (!planFeatureEnabled(request.tenantEntitlements, 'advanced_finance') && ((backupData.Invoices?.length || backupData.Collections?.length) || input.backup.documents.some((document) => document.type === 'Invoice' || ['Invoices','Collections'].includes(document.relatedRecordType)))) return send(response, 402, { error: 'Backup contains advanced-finance data not included in the current plan.' })
+        const storageLimit = request.tenantEntitlements?.storageLimitBytes
+        if (Number.isFinite(Number(storageLimit)) && Number(storageLimit) > 0 && documentsStorageBytes(input.backup.documents) > storageLimit) return send(response, 402, { error: 'Backup restore exceeds workspace storage quota. Upgrade the plan or remove files from the backup.' })
         const previous = { workspace: await readStore(workspaceFile), documents: await readStore(documentsFile), roles, settings: await readStore(settingsFile) }
         const restoredRoles = input.backup.roles.map((role) => role.id === 'owner' ? { ...role, modules: allModules, canEdit: true, canManageTeam: true } : role)
         try {
           await writeStore(workspaceFile, input.backup.workspace)
           const restoredDocuments = await secureDocumentList(input.backup.documents)
           await writeStore(documentsFile, restoredDocuments)
-          roles = restoredRoles
+          replaceTenantAuthStateValue('roles', restoredRoles, { users: legacyUsers, sessions: legacySessions, roles: legacyRoles, loginAttempts: legacyLoginAttempts })
           await writeStore(rolesFile, roles)
           if (input.backup.settings) await writeStore(settingsFile, input.backup.settings)
         } catch (error) {
-          roles = previous.roles
+          replaceTenantAuthStateValue('roles', previous.roles, { users: legacyUsers, sessions: legacySessions, roles: legacyRoles, loginAttempts: legacyLoginAttempts })
           await Promise.allSettled([restoreStore(workspaceFile, previous.workspace), restoreStore(documentsFile, previous.documents), writeStore(rolesFile, previous.roles), restoreStore(settingsFile, previous.settings)])
           throw error
         }
@@ -673,7 +1588,7 @@ const server = createServer(async (request, response) => {
     }
 
     if (url.pathname === '/api/settings') {
-      const actor = userForRequest(request)
+      const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       const saved = await readStore(settingsFile) || {}
       if (request.method === 'GET') {
@@ -700,67 +1615,170 @@ const server = createServer(async (request, response) => {
     }
 
     if (url.pathname.startsWith('/api/ai/')) {
-      const actor = userForRequest(request)
+      const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!roleCan(actor, 'AI Assistant')) return send(response, 403, { error: 'Ask the workspace owner to enable AI Assistant for your role.' })
       if (request.method === 'GET' && url.pathname === '/api/ai/models') {
+        const models = []
+        const openAiKey = process.env.RECRUITOS_OPENAI_API_KEY?.trim()
+        if (openAiKey) {
+          const configured = String(process.env.RECRUITOS_OPENAI_MODELS || process.env.RECRUITOS_OPENAI_MODEL || 'gpt-4.1-mini').split(',').map(value => value.trim()).filter(Boolean)
+          models.push(...configured.map(model => 'openai:' + model))
+        }
+        let localUnavailable = false
         try {
           const responseFromModel = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(4_000) })
-          if (!responseFromModel.ok) return send(response, 503, { error: 'Local AI service is not responding. Start Ollama on this device.' })
-          const result = await responseFromModel.json()
-          return send(response, 200, { models: (Array.isArray(result.models) ? result.models : []).map((model) => model.name).filter(Boolean) })
-        } catch { return send(response, 503, { error: 'Local AI service is unavailable. Install and start Ollama; RecruitOS sends prompts only to this computer.' }) }
+          if (responseFromModel.ok) {
+            const result = await responseFromModel.json()
+            models.push(...(Array.isArray(result.models) ? result.models : []).map(model => model.name).filter(Boolean))
+          } else localUnavailable = true
+        } catch { localUnavailable = true }
+        return send(response, 200, { models: [...new Set(models)], providers: { openai: Boolean(openAiKey), ollama: !localUnavailable }, localUnavailable })
       }
       if (request.method === 'POST' && url.pathname === '/api/ai/generate') {
         const input = await bodyOf(request, 300_000)
         const model = typeof input.model === 'string' ? input.model : ''
-        const task = ['match', 'jd', 'cv', 'email'].includes(input.task) ? input.task : ''
+        const task = ['match', 'jd', 'cv', 'email', 'interview', 'extract'].includes(input.task) ? input.task : ''
         const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
         if (!model || model.length > 200 || !task || !prompt || prompt.length > 250_000) return send(response, 400, { error: 'Choose a model and task, and provide a prompt within the size limit.' })
+        const tenantId = currentTenantId()
+        const aiCreditCost = ({ match: 3, cv: 2, jd: 1, email: 1, interview: 3, extract: 2 })[task]
+        let creditReservationId = null
+        let creditsRemaining = null
+        if (tenantId && cloudPersistenceEnabled && supabase) {
+          const { data: reservation, error: creditError } = await supabase.rpc('recruitos_consume_ai_credits', {
+            p_tenant_id: tenantId, p_app_user_id: actor.id, p_credit_cost: aiCreditCost, p_task: task, p_model: model,
+          })
+          if (creditError) return send(response, 503, { error: 'AI credit reservation could not be completed. Retry later.' })
+          const creditResult = reservation?.[0]
+          if (!creditResult?.ok) return send(response, 402, { error: creditResult?.error_code === 'credits_exhausted' ? 'Monthly AI credits are exhausted. Upgrade the plan or wait for the next billing period.' : 'AI usage is not available for this workspace subscription.' })
+          creditReservationId = creditResult.reservation_id
+          creditsRemaining = creditResult.remaining
+        }
         try {
+          if (model.startsWith('openai:')) {
+            const openAiKey = process.env.RECRUITOS_OPENAI_API_KEY?.trim()
+            if (!openAiKey) { await refundAiReservation(tenantId, creditReservationId, actor.id); return send(response, 503, { error: 'OpenAI provider is not configured on the server.' }) }
+            const openAiModel = model.slice('openai:'.length).trim()
+            if (!openAiModel || openAiModel.length > 200) { await refundAiReservation(tenantId, creditReservationId, actor.id); return send(response, 400, { error: 'Invalid OpenAI model selection.' }) }
+            const generated = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + openAiKey, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120_000), body: JSON.stringify({ model: openAiModel, messages: [{ role: 'user', content: prompt }], stream: false }) })
+            if (!generated.ok) { await refundAiReservation(tenantId, creditReservationId, actor.id); return send(response, 502, { error: 'The configured OpenAI model could not generate a response.' }) }
+            const result = await generated.json()
+            const generatedAt = new Date().toISOString()
+            const content = String(result.choices?.[0]?.message?.content || '')
+            await persistAuditEvents([auditEvent(actor, 'generated', 'AI draft', task, ['task', 'model', 'provider'])])
+            return send(response, 200, { content, model, task, generatedAt, creditsUsed: tenantId ? aiCreditCost : 0, creditsRemaining })
+          }
           const modelListResponse = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(4_000) })
-          if (!modelListResponse.ok) return send(response, 503, { error: 'Local AI service is not responding. Start Ollama on this device.' })
+          if (!modelListResponse.ok) { await refundAiReservation(tenantId, creditReservationId, actor.id); return send(response, 503, { error: 'Local AI service is not responding. Start Ollama on this device.' }) }
           const modelList = await modelListResponse.json()
           const availableModels = (Array.isArray(modelList.models) ? modelList.models : []).map((item) => item.name)
-          if (!availableModels.includes(model)) return send(response, 400, { error: 'That model is not installed in local Ollama.' })
+          if (!availableModels.includes(model)) { await refundAiReservation(tenantId, creditReservationId, actor.id); return send(response, 400, { error: 'That model is not installed in local Ollama.' }) }
           const generated = await fetch('http://127.0.0.1:11434/api/chat', {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120_000),
             body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], stream: false }),
           })
-          if (!generated.ok) return send(response, 502, { error: 'The local model could not generate a response.' })
+          if (!generated.ok) { await refundAiReservation(tenantId, creditReservationId, actor.id); return send(response, 502, { error: 'The local model could not generate a response.' }) }
           const result = await generated.json()
           const generatedAt = new Date().toISOString()
           await persistAuditEvents([auditEvent(actor, 'generated', 'AI draft', task, ['task', 'model', 'local_only'])])
-          return send(response, 200, { content: String(result.message?.content || ''), model, task, generatedAt })
+          return send(response, 200, { content: String(result.message?.content || ''), model, task, generatedAt, creditsUsed: tenantId ? aiCreditCost : 0, creditsRemaining })
         } catch (error) {
-          return send(response, error.name === 'TimeoutError' ? 504 : 503, { error: error.name === 'TimeoutError' ? 'The local model took too long. Try a smaller model or shorter prompt.' : 'Local Ollama is unavailable. No remote AI service was contacted.' })
+          await refundAiReservation(tenantId, creditReservationId, actor.id).catch(() => {})
+          const providerIsOpenAI = model.startsWith('openai:')
+          return send(response, error.name === 'TimeoutError' ? 504 : 503, { error: error.name === 'TimeoutError' ? (providerIsOpenAI ? 'The cloud AI provider timed out. Try a shorter prompt or another model.' : 'The local model took too long. Try a smaller model or shorter prompt.') : (providerIsOpenAI ? 'The configured OpenAI provider is unavailable.' : 'Local Ollama is unavailable. No remote AI service was contacted.') })
         }
       }
       return send(response, 404, { error: 'AI endpoint not found.' })
     }
 
+    if (request.method === 'POST' && url.pathname === '/api/interviews/reminder') {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!publicUser(actor).permissions.canEdit) return send(response, 403, { error: 'This role cannot send interview reminders.' })
+      if (!process.env.RESEND_API_KEY || !process.env.RECRUITOS_EMAIL_FROM) return send(response, 503, { error: 'Interview email reminders are not configured.' })
+      const input = await bodyOf(request, 8_000)
+      const interviewId = String(input.interviewId || '')
+      const workspace = await readStore(workspaceFile) || {}
+      const interview = (workspace.interviews || []).find(item => String(item.id) === interviewId)
+      if (!interview) return send(response, 404, { error: 'Interview record not found.' })
+      if (!['Scheduled','Awaiting Feedback'].includes(interview.status)) return send(response, 409, { error: 'Only scheduled interviews can receive reminders.' })
+      const candidate = (workspace.candidates || []).find(person => String(person.id) === String(interview.candidateId)) || (workspace.candidates || []).find(person => person.name === interview.candidate)
+      const email = String(candidate?.email || '').trim()
+      if (!/^\S+@\S+\.\S+$/.test(email)) return send(response, 400, { error: 'The linked candidate does not have a valid email address.' })
+      if (candidate?.consentStatus === 'Withdrawn') return send(response, 403, { error: 'Candidate consent is withdrawn; email reminder is blocked.' })
+      const appName = process.env.RECRUITOS_EMAIL_BRAND || 'RecruitOS'
+      const safe = value => String(value || '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))
+      const dateLabel = interview.date ? new Date(interview.date + 'T00:00:00').toLocaleDateString('en-IN',{dateStyle:'full',timeZone:'Asia/Kolkata'}) : 'Date to be confirmed'
+      const timeLabel = interview.time || 'Time to be confirmed'
+      const role = interview.role || 'the role'
+      let meetingUrl = ''
+      try { const parsedMeetingUrl = new URL(String(interview.meetingLink || '')); if (['http:','https:'].includes(parsedMeetingUrl.protocol)) meetingUrl = parsedMeetingUrl.href } catch {}
+      const details = [
+        'Interview reminder',
+        '',
+        'Hello ' + (candidate?.name || interview.candidate || 'Candidate') + ',',
+        '',
+        'This is a reminder for your interview for ' + role + (interview.client ? ' with ' + interview.client : '') + '.',
+        'Date: ' + dateLabel,
+        'Time: ' + timeLabel + ' (India time)',
+        'Type: ' + (interview.type || 'Interview'),
+        interview.interviewer ? 'Interviewer: ' + interview.interviewer : '',
+        meetingUrl ? 'Meeting link: ' + meetingUrl : '',
+        '',
+        'If you need to reschedule, please reply to this email.',
+        'Regards, ' + appName,
+      ].filter(Boolean).join('\n')
+      const html = '<div style="font-family:Arial,sans-serif;line-height:1.6"><h2>Interview reminder</h2><p>Hello ' + safe(candidate?.name || interview.candidate) + ',</p><p>This is a reminder for your interview for <strong>' + safe(role) + '</strong>' + (interview.client ? ' with ' + safe(interview.client) : '') + '.</p><ul><li><strong>Date:</strong> ' + safe(dateLabel) + '</li><li><strong>Time:</strong> ' + safe(timeLabel) + ' (India time)</li><li><strong>Type:</strong> ' + safe(interview.type || 'Interview') + '</li>' + (interview.interviewer ? '<li><strong>Interviewer:</strong> ' + safe(interview.interviewer) + '</li>' : '') + (meetingUrl ? '<li><strong>Meeting link:</strong> <a href="' + safe(meetingUrl) + '">' + safe(meetingUrl) + '</a></li>' : '') + '</ul><p>If you need to reschedule, please reply to this email.</p><p>Regards,<br>' + safe(appName) + '</p></div>'
+      const responseFromMail = await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+process.env.RESEND_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({from:process.env.RECRUITOS_EMAIL_FROM,to:[email],subject:'Interview reminder — '+role,html,text:details}),signal:AbortSignal.timeout(10000)})
+      if (!responseFromMail.ok) return send(response, 502, { error: 'Interview reminder email could not be delivered.' })
+      const at = new Date().toISOString()
+      await queueWrite('workspace', async () => {
+        const current = await readStore(workspaceFile) || {}
+        await writeStore(workspaceFile, { ...current, interviews: (current.interviews || []).map(item => String(item.id) === interviewId ? { ...item, reminderSentAt: at, reminderSentBy: actor.id } : item) })
+      })
+      await persistAuditEvents([auditEvent(actor, 'sent', 'Interview reminder', interviewId, ['recipient','interview_date','interview_time'])])
+      return send(response, 200, { ok: true, sentAt: at, recipient: email })
+    }
+
     if (url.pathname === '/api/workspace' || url.pathname.startsWith('/api/documents')) {
-      const actor = userForRequest(request)
+      const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (url.pathname === '/api/workspace' && request.method === 'GET') {
-        return send(response, 200, { workspace: workspaceVisibleTo(await readStore(workspaceFile), actor) })
+        return send(response, 200, { workspace: workspaceVisibleTo(await readStore(workspaceFile), actor, request.tenantEntitlements) })
       }
       if (url.pathname === '/api/workspace' && request.method === 'PUT') {
         const input = await bodyOf(request, 10_000_000)
         if (!input.workspace || typeof input.workspace !== 'object' || Array.isArray(input.workspace)) return send(response, 400, { error: 'Workspace data is invalid.' })
         let denied = false
         let financeError = ''
+        let planLimitError = ''
         let auditEvents = []
         await queueWrite('workspace', async () => {
           const current = await readStore(workspaceFile)
-          const merged = mergeWorkspaceForRole(input.workspace, current, actor)
+          const merged = mergeWorkspaceForRole(input.workspace, current, actor, request.tenantEntitlements)
           if (!merged) { denied = true; return }
+          const currentActiveJobs = activeRequirementCount(current?.requirements)
+          const nextActiveJobs = activeRequirementCount(merged.requirements)
+          const activeJobLimit = request.tenantEntitlements?.activeJobLimit
+          if (Number.isInteger(activeJobLimit) && activeJobLimit > 0 && nextActiveJobs > activeJobLimit && nextActiveJobs > currentActiveJobs) {
+            planLimitError = 'The workspace has reached its active-job limit. Upgrade the plan or close existing jobs before adding more.'
+            return
+          }
+          const currentCandidates = Array.isArray(current?.candidates) ? current.candidates.length : 0
+          const nextCandidates = Array.isArray(merged.candidates) ? merged.candidates.length : 0
+          const candidateLimit = request.tenantEntitlements?.candidateLimit
+          if (Number.isInteger(candidateLimit) && candidateLimit > 0 && nextCandidates > candidateLimit && nextCandidates > currentCandidates) {
+            planLimitError = 'The workspace has reached its candidate limit. Upgrade the plan or remove duplicates before adding more.'
+            return
+          }
           financeError = validateFinanceWorkspace(merged, current)
           if (financeError) return
           await writeStore(workspaceFile, merged)
           auditEvents = workspaceAuditDiff(current, merged, actor)
         })
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
+        if (planLimitError) return send(response, 402, { error: planLimitError })
         if (financeError) return send(response, 400, { error: financeError })
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true })
@@ -775,34 +1793,47 @@ const server = createServer(async (request, response) => {
             documents = await hydratePrivateDocuments(secured)
           }
         })
-        return send(response, 200, { documents: (documents || []).filter((document) => documentAllowed(document, actor)), initialized: documents !== null })
+        return send(response, 200, { documents: (documents || []).filter((document) => documentAllowed(document, actor, 'read', request.tenantEntitlements)), initialized: documents !== null })
       }
       if (url.pathname === '/api/documents' && request.method === 'PUT') {
         if (!publicUser(actor).permissions.canEdit) return send(response, 403, { error: 'This role has read-only access.' })
         const input = await bodyOf(request, 24_000_000)
         if (!Array.isArray(input.documents)) return send(response, 400, { error: 'Document list is invalid.' })
         let auditEvents = []
+        let storageExceeded = false
         await queueWrite('documents', async () => {
           const current = await readStore(documentsFile)
+          const storageLimit = request.tenantEntitlements?.storageLimitBytes
           if (current === null) {
-            const allowed = await Promise.all(input.documents.filter((document) => documentAllowed(document, actor, 'write')).map(async (document) => protectDocumentFile(preserveCandidateRetentionFields(document, null, actor))))
+            const rawAllowed = input.documents.filter((document) => documentAllowed(document, actor, 'write', request.tenantEntitlements)).map((document) => preserveCandidateRetentionFields(document, null, actor))
+            if (Number.isFinite(Number(storageLimit)) && Number(storageLimit) > 0 && documentsStorageBytes(rawAllowed) > storageLimit) { storageExceeded = true; return }
+            const allowed = await Promise.all(rawAllowed.map(async (document) => protectDocumentFile(document)))
             await writeStore(documentsFile, allowed)
             auditEvents = documentAuditDiff([], allowed, actor)
           } else {
-            const preserved = current.filter((document) => !documentAllowed(document, actor, 'write') || (document.type === 'Candidate CV' && !actor.isOwner))
+            const preserved = current.filter((document) => !documentAllowed(document, actor, 'write', request.tenantEntitlements) || (document.type === 'Candidate CV' && !actor.isOwner))
             const existingById = new Map(current.filter((document) => document?.id != null).map((document) => [String(document.id), document]))
-            const allowed = await Promise.all(input.documents.filter((document) => documentAllowed(document, actor, 'write')).map(async (document) => {
+            const rawAllowed = input.documents.filter((document) => documentAllowed(document, actor, 'write', request.tenantEntitlements)).map((document) => {
               const existing = existingById.get(String(document.id))
-              return protectDocumentFile(preserveCandidateRetentionFields(document, existing, actor), existing)
+              const safe = preserveCandidateRetentionFields(document, existing, actor)
+              if (safe.fileSize == null && existing?.fileSize != null) safe.fileSize = existing.fileSize
+              return safe
+            })
+            const rawIds = new Set(rawAllowed.filter((document) => document?.id != null).map((document) => String(document.id)))
+            const retained = preserved.filter((document) => !documentAllowed(document, actor, 'write', request.tenantEntitlements) || !rawIds.has(String(document.id)))
+            if (Number.isFinite(Number(storageLimit)) && Number(storageLimit) > 0 && documentsStorageBytes([...rawAllowed, ...retained]) > storageLimit) { storageExceeded = true; return }
+            const allowed = await Promise.all(rawAllowed.map(async (document) => {
+              const existing = existingById.get(String(document.id))
+              return protectDocumentFile(document, existing)
             }))
             const allowedIds = new Set(allowed.filter((document) => document?.id != null).map((document) => String(document.id)))
-            const retained = preserved.filter((document) => !documentAllowed(document, actor, 'write') || !allowedIds.has(String(document.id)))
             const nextDocuments = [...allowed, ...retained]
             await writeStore(documentsFile, nextDocuments)
             await deleteRemovedDocumentFiles(current, nextDocuments)
             auditEvents = documentAuditDiff(current, nextDocuments, actor)
           }
         })
+        if (storageExceeded) return send(response, 402, { error: 'Workspace storage quota exceeded. Upgrade the plan or remove unused files.' })
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true })
       }
@@ -811,10 +1842,11 @@ const server = createServer(async (request, response) => {
         const input = await bodyOf(request, 24_000_000)
         const document = input.document
         if (!document || (typeof document.id !== 'string' && typeof document.id !== 'number') || typeof document.title !== 'string') return send(response, 400, { error: 'Document record is invalid.' })
-        if (!documentAllowed(document, actor, 'write')) return send(response, 403, { error: 'This role cannot manage this document type.' })
+        if (!documentAllowed(document, actor, 'write', request.tenantEntitlements)) return send(response, 403, { error: 'This role cannot manage this document type.' })
         if (typeof document.fileData === 'string' && document.fileData.length > 22_000_000) return send(response, 413, { error: 'Uploaded file exceeds the 15 MB limit.' })
         let auditEvents = []
         let deniedRetention = false
+        let storageExceeded = false
         await queueWrite('documents', async () => {
           const current = await readStore(documentsFile) || []
           const existing = current.find((item) => String(item.id) === String(document.id))
@@ -822,13 +1854,19 @@ const server = createServer(async (request, response) => {
             deniedRetention = true
             return
           }
-          const safeDocument = await protectDocumentFile(preserveCandidateRetentionFields(document, existing, actor), existing)
+          const safeInput = preserveCandidateRetentionFields(document, existing, actor)
+          if (safeInput.fileSize == null && existing?.fileSize != null) safeInput.fileSize = existing.fileSize
+          const nextRaw = [safeInput, ...current.filter((item) => String(item.id) !== String(document.id))]
+          const storageLimit = request.tenantEntitlements?.storageLimitBytes
+          if (Number.isFinite(Number(storageLimit)) && Number(storageLimit) > 0 && documentsStorageBytes(nextRaw) > storageLimit) { storageExceeded = true; return }
+          const safeDocument = await protectDocumentFile(safeInput, existing)
           const next = [safeDocument, ...current.filter((item) => String(item.id) !== String(document.id))]
           await writeStore(documentsFile, next)
           await deleteRemovedDocumentFiles(current, next)
           auditEvents = documentAuditDiff(current, next, actor)
         })
         if (deniedRetention) return send(response, 403, { error: 'Only the workspace owner can update candidate CV retention reviews.' })
+        if (storageExceeded) return send(response, 402, { error: 'Workspace storage quota exceeded. Upgrade the plan or remove unused files.' })
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true })
       }
@@ -844,7 +1882,7 @@ const server = createServer(async (request, response) => {
         await queueWrite('documents', async () => {
           const current = await readStore(documentsFile) || []
           const target = current.find((item) => String(item.id) === id)
-          if (!target || target.type !== 'Candidate CV' || !documentAllowed(target, actor, 'write')) return
+          if (!target || target.type !== 'Candidate CV' || !documentAllowed(target, actor, 'write', request.tenantEntitlements)) return
           const at = new Date().toISOString()
           updated = { ...target, retentionStatus: input.status, retentionReviewAt: at, retentionReviewBy: input.status === 'Reviewed' ? actor.id : null, retentionReason: input.status === 'Reviewed' ? 'Owner completed review' : input.reason === 'Candidate consent withdrawn' ? 'Candidate consent withdrawn' : 'Review reopened' }
           const next = current.map((item) => String(item.id) === id ? updated : item)
@@ -868,7 +1906,7 @@ const server = createServer(async (request, response) => {
           const current = await readStore(documentsFile) || []
           const target = current.find((document) => String(document.id) === id)
           if (!target) { notFound = true; return }
-          if (!documentAllowed(target, actor, 'write')) { denied = true; return }
+          if (!documentAllowed(target, actor, 'write', request.tenantEntitlements)) { denied = true; return }
           if (target.type === 'Candidate CV') {
             if (!actor.isOwner) { denied = true; denialMessage = 'Only the workspace owner can delete candidate CVs.'; return }
             const workspace = await readStore(workspaceFile) || {}
@@ -895,16 +1933,38 @@ const server = createServer(async (request, response) => {
     }
 
     if (request.method === 'POST' && url.pathname === '/api/auth/logout') {
-      const token = cookieOf(request, 'recruitos_session')
-      if (sessions.delete(token ? sessionDigest(token) : '')) await persistSessions()
-      return send(response, 200, { ok: true }, { 'Set-Cookie': sessionCookie('', 0) })
+      const tenantId = tenantIdFromRequest(request)
+      if (!tenantId) {
+        const token = cookieOf(request, 'recruitos_session')
+        const user = await userForRequest(request)
+        if (user && (user.isPlatformAdmin || isPlatformAdminEmail(user.email))) await revokeSession({ token, sessions, digestToken: sessionDigest, persist: persistSessions })
+        return send(response, 200, { ok: true, platformAdminSession: true }, { 'Set-Cookie': sessionCookie('', 0) })
+      }
+      return withTenantAuthContext(request, tenantId, async () => {
+        const token = cookieOf(request, 'recruitos_session')
+        await revokeSession({ token, sessions, digestToken: sessionDigest, persist: persistSessions, durable: cloudPersistenceEnabled && Boolean(supabase) })
+        return send(response, 200, { ok: true, tenantId }, { 'Set-Cookie': sessionCookie('', 0) })
+      })
     }
     return send(response, 404, { error: 'Not found.' })
   } catch (error) {
     console.error('RecruitOS API request failed:', error)
     return send(response, error.status || 500, { error: error.status ? error.message : 'Request could not be completed.' })
   }
-})
+}
+
+const server = createServer(createTenantRequestHandler({
+  supabase,
+  authenticate: userForRequest,
+  loadTenantAuthState: async () => ({
+    users: await readStore(dataFile) || [],
+    roles: await readStore(rolesFile) || defaultRoles,
+    sessions: new Map((await readStore(sessionsFile) || []).filter((entry) => Array.isArray(entry) && entry.length === 2)),
+    loginAttempts: new Map(),
+  }),
+  required: process.env.NODE_ENV === 'production' || process.env.RECRUITOS_REQUIRE_TENANT_CONTEXT === 'true',
+  handler: coreRequestHandler,
+}))
 
 const host = process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'
 server.listen(port, host, () => console.log(`RecruitOS API listening on port ${port}`))

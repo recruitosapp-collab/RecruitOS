@@ -6,8 +6,10 @@ import WorkspaceModules from './WorkspaceModules'
 import Documents from './Documents'
 import AIAssistant from './AIAssistant'
 import { nextRecordCode } from './recordIds'
-import AuthGate from './AuthGate'
+import AuthGate from './AuthGate'\nimport { readApiResponse, apiErrorMessage } from './apiResponse'
 import PlatformAdmin from './PlatformAdmin'
+import InvitationAccept from './InvitationAccept'
+import BillingReturn from './BillingReturn'
 
 import { useEffect, useState } from 'react'
 import { readDocuments } from './documentStorage'
@@ -58,19 +60,20 @@ function App() {
   useEffect(() => {
     let cancelled = false
     const loadSession = async () => {
+      if (['/invite/accept','/billing/return'].includes(window.location.pathname)) return
       try {
         const setupResponse = await fetch('/api/auth/setup-status', { credentials: 'same-origin' })
-        const setup = await setupResponse.json()
-        if (!setupResponse.ok) throw new Error(setup.error || 'Could not reach RecruitOS API.')
+        const setup = await readApiResponse(setupResponse)
+        if (!setupResponse.ok) throw new Error(apiErrorMessage(setupResponse, setup, 'Could not reach RecruitOS API.'))
         if (setup.setupRequired) {
           if (!cancelled) setAuthState({ status: 'setup', user: null, setupRequired: true, error: '' })
           return
         }
         const sessionResponse = await fetch('/api/auth/session', { credentials: 'same-origin' })
         if (sessionResponse.ok) {
-          const result = await sessionResponse.json()
+          const result = await readApiResponse(sessionResponse)
           if (!cancelled) setAuthState({ status: 'authenticated', user: result.user, setupRequired: false, error: '' })
-        } else if (!cancelled) setAuthState({ status: 'login', user: null, setupRequired: false, error: '' })
+        } else if (sessionResponse.status === 429) {\n          const result = await readApiResponse(sessionResponse)\n          if (!cancelled) setAuthState({ status: 'offline', user: null, setupRequired: false, error: apiErrorMessage(sessionResponse, result, 'API temporarily unavailable.') })\n        } else if (!cancelled) setAuthState({ status: 'login', user: null, setupRequired: false, error: '' })
       } catch (error) {
         if (!cancelled) setAuthState({ status: 'offline', user: null, setupRequired: false, error: error.message || 'Start the local API with npm run api.' })
       }
@@ -79,10 +82,12 @@ function App() {
     return () => { cancelled = true }
   }, [authRetry])
 
+  if (window.location.pathname === '/invite/accept') return <InvitationAccept />
+  if (window.location.pathname === '/billing/return') return <BillingReturn />
   if (authState.status === 'loading') return <main className="auth-screen"><div className="auth-card">Loading workspaceâ€¦</div></main>
   if (authState.status === 'offline') return <main className="auth-screen"><section className="auth-card"><div className="auth-brand"><span className="brand-mark">R</span><div><strong>RecruitOS</strong><small>Recruitment workspace</small></div></div><h1>Workspace API unavailable</h1><p>{authState.error}</p><button className="primary-button" onClick={() => setAuthRetry((value) => value + 1)}>Try again</button></section></main>
   if (authState.status === 'login' || authState.status === 'setup') return <AuthGate setupRequired={authState.status === 'setup'} onAuthenticated={(user) => setAuthState({ status: 'authenticated', user, setupRequired: false, error: '' })} />
-  return <WorkspaceApp user={authState.user} onLogout={async () => { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {}); setAuthState({ status: 'login', user: null, setupRequired: false, error: '' }) }} />
+  return <WorkspaceApp user={authState.user} onLogout={async () => { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {}); localStorage.removeItem('recruitos-tenant-id'); setAuthState({ status: 'login', user: null, setupRequired: false, error: '' }) }} />
 }
 
 function WorkspaceApp({ user, onLogout }) {
@@ -98,6 +103,14 @@ function WorkspaceApp({ user, onLogout }) {
     }
   })
   const [search, setSearch] = useState('')
+  const [requirementsSearchTerm, setRequirementsSearchTerm] = useState('')
+  const [selectedSearchIndex, setSelectedSearchIndex] = useState(0)
+  const [notifications, setNotifications] = useState([])
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0)
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [notificationsLoading, setNotificationsLoading] = useState(false)
+  const [notificationsError, setNotificationsError] = useState('')
+
   const [dashboardPeriod, setDashboardPeriod] = useState('This month')
   const [dashboardNow] = useState(() => new Date())
   const [customDashboardStart, setCustomDashboardStart] = useState(() => dateInputValue(dashboardNow))
@@ -310,6 +323,89 @@ const convertToClient = (id) => {
     Settings: 'Manage workspace settings, users and permissions.', 'Platform Admin': 'Manage RecruitOS SaaS tenants, plans and platform-level controls.',
   }
 
+  useEffect(() => {
+    loadNotifications()
+    const refreshOnFocus = () => loadNotifications()
+    window.addEventListener('focus', refreshOnFocus)
+    return () => window.removeEventListener('focus', refreshOnFocus)
+  }, [])
+
+  async function loadNotifications() {
+    setNotificationsLoading(true)
+    setNotificationsError('')
+    try {
+      const response = await fetch('/api/notifications', { credentials: 'same-origin' })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error || 'Notifications unavailable.')
+      setNotifications(payload.notifications || [])
+      setUnreadNotificationCount(Number(payload.unreadCount || 0))
+    } catch (error) {
+      setNotificationsError(error.message || 'Notifications unavailable.')
+    } finally {
+      setNotificationsLoading(false)
+    }
+  }
+  async function markNotificationRead(notificationId) {
+    try {
+      const response = await fetch('/api/notifications/' + notificationId + '/read', { method: 'PATCH', credentials: 'same-origin' })
+      if (!response.ok) throw new Error('Could not mark notification as read.')
+      setNotifications(items => items.map(item => item.id === notificationId ? { ...item, read_at: new Date().toISOString() } : item))
+      setUnreadNotificationCount(count => Math.max(0, count - 1))
+    } catch (error) { setNotificationsError(error.message) }
+  }
+  async function markAllNotificationsRead() {
+    try {
+      const response = await fetch('/api/notifications/read-all', { method: 'PATCH', credentials: 'same-origin' })
+      if (!response.ok) throw new Error('Could not mark notifications as read.')
+      setNotifications(items => items.map(item => ({ ...item, read_at: item.read_at || new Date().toISOString() })))
+      setUnreadNotificationCount(0)
+    } catch (error) { setNotificationsError(error.message) }
+  }
+
+  const globalSearchResults = (() => {
+    const query = search.trim().toLowerCase()
+    if (query.length < 2) return []
+    const searchable = [
+      ...clients.map(record => ({ page: 'Clients', type: record.status === 'Lead' ? 'Lead' : 'Client', title: record.company || record.name || 'Untitled client', record })),
+      ...requirements.map(record => ({ page: 'Requirements', type: 'Requirement', title: record.role || record.title || 'Untitled requirement', record })),
+      ...candidates.map(record => ({ page: 'Candidates', type: 'Candidate', title: record.name || 'Unnamed candidate', record })),
+      ...interviews.map(record => ({ page: 'Interviews', type: 'Interview', title: record.candidateName || record.candidate || record.title || 'Interview', record })),
+      ...documents.map(record => ({ page: 'Documents', type: 'Document', title: record.name || record.title || record.fileName || 'Document', record })),
+      ...Object.entries(workspaceData || {}).flatMap(([page, records]) => (Array.isArray(records) ? records.map(record => ({ page, type: page.replace(/s$/, ''), title: record.name || record.company || record.invoice || record.agreement || record.candidate || record.role || 'Record', record })) : [])),
+    ]
+    const matches = searchable.filter(item => canAccessPage(item.page) && JSON.stringify(item.record).toLowerCase().includes(query))
+    return matches.slice(0, 8)
+  })()
+  const chooseGlobalSearchResult = (result) => {
+    if (!result) return
+    setActivePage(result.page)
+    if (result.page === 'Candidates') setSelectedCandidate(result.record.id)
+    if (result.page === 'Clients') setSelectedClient(result.record)
+    if (result.page === 'Requirements') setRequirementsSearchTerm(result.title)
+    setSearch('')
+    setSelectedSearchIndex(0)
+  }
+
+  useEffect(() => { setSelectedSearchIndex(0) }, [search])
+
+  useEffect(() => {
+    const onShortcut = (event) => {
+      const searchIsActive = document.activeElement?.matches('.search-box input') && search.trim().length >= 2
+      if (searchIsActive && globalSearchResults.length) {
+        if (event.key === 'ArrowDown') { event.preventDefault(); setSelectedSearchIndex(index => (index + 1) % globalSearchResults.length); return }
+        if (event.key === 'ArrowUp') { event.preventDefault(); setSelectedSearchIndex(index => (index - 1 + globalSearchResults.length) % globalSearchResults.length); return }
+        if (event.key === 'Enter') { event.preventDefault(); chooseGlobalSearchResult(globalSearchResults[selectedSearchIndex]); return }
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        document.querySelector('.search-box input')?.focus()
+      }
+      if (event.key === 'Escape') setSearch('')
+    }
+    window.addEventListener('keydown', onShortcut)
+    return () => window.removeEventListener('keydown', onShortcut)
+  }, [search, globalSearchResults, selectedSearchIndex])
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -375,16 +471,41 @@ const convertToClient = (id) => {
         <header className="topbar">
           <div className="breadcrumb">Workspace <span>/</span> <strong>{activePage}</strong></div>
           <div className="topbar-actions">
-            <label className="search-box">
-              <span>âŒ•</span>
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search anything..."
-              />
-              <kbd>âŒ˜ K</kbd>
-            </label>
-            <button className="icon-button" aria-label="Notifications">â™§<i /></button>
+            <div className="global-search">
+              <label className="search-box">
+                <span>âŒ•</span>
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search anything..."
+                  aria-label="Search workspace records"
+                  aria-expanded={search.trim().length >= 2}
+                  aria-controls="global-search-results"
+                />
+                <kbd>Ctrl K</kbd>
+              </label>
+              {search.trim().length >= 2 && <div className="global-search-results" id="global-search-results" role="listbox" aria-label="Workspace search results">
+                {globalSearchResults.length ? globalSearchResults.map((result, index) => (
+                  <button type="button" className={`global-search-result ${selectedSearchIndex === index ? 'selected' : ''}`} role="option" aria-selected={selectedSearchIndex === index} key={result.page + '-' + (result.record.id || index)} onMouseEnter={() => setSelectedSearchIndex(index)} onClick={() => chooseGlobalSearchResult(result)}>
+                    <span className="global-search-result-icon">{result.type.slice(0, 1).toUpperCase()}</span>
+                    <span className="global-search-result-main"><strong>{result.title}</strong><small>{result.type} · {result.page}</small></span>
+                  </button>
+                )) : <div className="global-search-empty">No records found for “{search}”.</div>}
+              </div>}
+            </div>
+            <div className="notification-control">
+              <button className="icon-button notification-bell" aria-label={unreadNotificationCount ? 'Notifications, ' + unreadNotificationCount + ' unread' : 'Notifications'} aria-expanded={notificationsOpen} onClick={() => { const opening = !notificationsOpen; setNotificationsOpen(opening); if (opening) loadNotifications() }}>â™§{unreadNotificationCount > 0 && <span className="notification-count">{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>}</button>
+              {notificationsOpen && <div className="notification-panel">
+                <div className="notification-panel-header"><strong>Notifications</strong><button type="button" className="text-button" onClick={markAllNotificationsRead} disabled={!unreadNotificationCount}>Mark all read</button></div>
+                {notificationsError && <div className="notification-error">{notificationsError}</div>}
+                {notificationsLoading ? <div className="notification-empty">Loading notifications…</div> : notifications.length ? <div className="notification-list">
+                  {notifications.map(item => <button type="button" className={'notification-item ' + (item.read_at ? 'read' : 'unread')} key={item.id} onClick={() => { if (!item.read_at) markNotificationRead(item.id); if (item.data?.page && canAccessPage(item.data.page)) setActivePage(item.data.page); setNotificationsOpen(false) }}>
+                    <span className="notification-dot" />
+                    <span><strong>{item.title}</strong><small>{item.message}</small><em>{item.created_at ? new Date(item.created_at).toLocaleString('en-IN') : ''}</em></span>
+                  </button>)}
+                </div> : <div className="notification-empty">You're all caught up.</div>}
+              </div>}
+            </div>
             <button className="top-avatar" title={user.email}>{user.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</button>
           </div>
         </header>
@@ -527,7 +648,7 @@ const convertToClient = (id) => {
           ) : activePage === 'Platform Admin' ? (
             <PlatformAdmin />
           ) : activePage === 'AI Assistant' ? (
-            <AIAssistant requirements={requirements} candidates={candidates} setDocuments={setDocuments} user={user} />
+            <AIAssistant requirements={requirements} candidates={candidates} setCandidates={setCandidates} setSelectedCandidate={setSelectedCandidate} setActivePage={setActivePage} setDocuments={setDocuments} user={user} />
           ) : activePage === 'Documents' ? (
             <Documents documents={documents} setDocuments={setDocuments} settings={workspaceSettings} documentsReady={documentsReady} prefillRecords={candidates} user={user} />
           ) : ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors', 'Reports', 'Settings'].includes(activePage) ? (
@@ -537,7 +658,7 @@ const convertToClient = (id) => {
           ) : activePage === 'Candidates' ? (
             <><Candidates candidates={candidates} setCandidates={setCandidates} selectedId={selectedCandidate} setSelectedId={setSelectedCandidate} requirements={requirements} setRequirements={setRequirements} vendors={workspaceData.Vendors || []} recruiters={workspaceData.Recruiters || []} documents={documents} setDocuments={setDocuments} user={user} /><Documents documents={documents} setDocuments={setDocuments} settings={workspaceSettings} documentsReady={documentsReady} allowedTypes={['Candidate CV']} prefillRecords={candidates} user={user} embedded /></>
           ) : activePage === 'Requirements' ? (
-            <><Requirements requirements={requirements} setRequirements={setRequirements} candidates={candidates} recruiters={workspaceData.Recruiters || []} clients={clients} /><Documents documents={documents} setDocuments={setDocuments} settings={workspaceSettings} documentsReady={documentsReady} allowedTypes={['Job Description']} prefillRecords={requirements} user={user} embedded /></>
+            <><Requirements requirements={requirements} setRequirements={setRequirements} candidates={candidates} recruiters={workspaceData.Recruiters || []} clients={clients} searchTerm={requirementsSearchTerm} /><Documents documents={documents} setDocuments={setDocuments} settings={workspaceSettings} documentsReady={documentsReady} allowedTypes={['Job Description']} prefillRecords={requirements} user={user} embedded /></>
           ) : activePage === 'Clients' || activePage === 'Leads & CRM' ? (
   <ClientsCRM activePage={activePage} clients={clients} setClients={setClients} clientSearch={clientSearch} setClientSearch={setClientSearch} clientFilter={clientFilter} setClientFilter={setClientFilter} selectedClient={selectedClient} setSelectedClient={setSelectedClient} showClientForm={showClientForm} setShowClientForm={setShowClientForm} editingClient={editingClient} openClientForm={openClientForm} saveClient={saveClient} clientForm={clientForm} updateClientField={updateClientField} convertToClient={convertToClient} workspaceData={workspaceData} requirements={requirements} candidates={candidates} documents={documents} setDocuments={setDocuments} documentsReady={documentsReady} settings={workspaceSettings} recruiters={workspaceData.Recruiters || []} />
 ) : (

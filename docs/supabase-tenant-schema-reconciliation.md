@@ -1,0 +1,33 @@
+# RecruitOS tenant schema reconciliation plan
+
+Status: **draft — no live database changes made**  
+Inspection date: 2026-11-21  
+Target: connected Supabase project `RecruitOS`
+
+## Verified live baseline
+The current project schema is the agency/workspace model, not the registry model expected by this branch. Migration history records `20261120095807_recruitos_tenant_admin_foundation` as applied, but read-only inspection still shows expected tenant registry, membership, and plan tables absent. The source SQL for that recorded migration was not found in this branch.
+
+Existing tables: `agencies`, `workspace_memberships`, `workspace_stores`, `platform_admins`, `platform_admin_audit_events`, `platform_workspace_controls`, `ai_credit_ledger`.
+
+Missing expected tables: `platform_tenants`, `platform_tenant_memberships`, `platform_plans`, `platform_audit_events`.
+
+Baseline counts: 1 agency; configured tenant UUID matches agency ID; 2 workspace-store rows; 0 workspace memberships; 1 active platform-admin allowlist record; 0 platform-admin audit events and controls.
+
+## Draft migration sequence (not applied)
+1. `20261121200000_recruitos_saas_platform_foundation.sql` creates the canonical registry, membership, and plans schema.
+2. `20261121200500_recruitos_tenant_registry_reconciliation.sql` adds the compatibility `limits` field to plans, maps agencies preserving UUIDs, maps only UUID-shaped legacy memberships, and converts inactive legacy memberships to the foundation's supported `disabled` state. Email remains nullable for legacy mappings; no synthetic email is created.
+3. `20261121210000_atomic_owner_provisioning.sql` adds the provisioning state and owner RPCs.
+4. `20261121220000_recruitos_tenant_sessions.sql` adds durable session records and RPCs.
+
+All migrations remain review artifacts. No staging database is available; do not apply to production.
+
+## Compatibility fixes identified
+- Removed the duplicate migration timestamp; reconciliation is now ordered at 20:05 after foundation.
+- Reconciliation no longer re-creates foundation tables with incompatible schemas.
+- The legacy membership insert now omits email and maps inactive rows to `disabled`, which is allowed by the foundation schema.
+
+## Verification
+Run `supabase/verification/tenant_registry_reconciliation.sql` after migrations in non-production. It checks mappings, plans, membership mapping, RLS, grants, and durable sessions.
+
+## Required before production
+Review exact live migration history/source, test in staging, preserve agency IDs and workspace payloads, test owner provisioning concurrency and rollback, test cross-tenant auth/session isolation, verify backups/restore, reconcile Platform Admin allowlist, and separately approve any production migration.

@@ -111,6 +111,11 @@ function SettingsPanel({ settings, setSettings, user }) {
   const [memberRoleId, setMemberRoleId] = useState('recruiter')
   const [memberManagerId, setMemberManagerId] = useState('')
   const [team, setTeam] = useState([])
+  const [invitations, setInvitations] = useState([])
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteRoleId, setInviteRoleId] = useState('')
+  const [inviteBusy, setInviteBusy] = useState(false)
+  const [inviteNotice, setInviteNotice] = useState('')
   const [roles, setRoles] = useState([])
   const [teamError, setTeamError] = useState('')
   const [teamBusy, setTeamBusy] = useState(false)
@@ -119,6 +124,19 @@ function SettingsPanel({ settings, setSettings, user }) {
   const [showRoleCreate, setShowRoleCreate] = useState(false)
   const [auditEvents, setAuditEvents] = useState([])
   const [auditError, setAuditError] = useState('')
+  const [billing, setBilling] = useState(null)
+  const [billingPlans, setBillingPlans] = useState([])
+  const [billingPayments, setBillingPayments] = useState([])
+  const [planRequests, setPlanRequests] = useState([])
+  const [planRequestMessage, setPlanRequestMessage] = useState('')
+  const [planRequestBusy, setPlanRequestBusy] = useState(false)
+  const [billingLoading, setBillingLoading] = useState(false)
+  const [billingError, setBillingError] = useState('')
+  const [billingNotice, setBillingNotice] = useState('')
+  const [billingPlanCode, setBillingPlanCode] = useState('')
+  const [billingInterval, setBillingInterval] = useState('monthly')
+  const [billingPhone, setBillingPhone] = useState('')
+  const [billingBusy, setBillingBusy] = useState(false)
   const [backupBusy, setBackupBusy] = useState(false)
   const [backupError, setBackupError] = useState('')
   const [backupNotice, setBackupNotice] = useState('')
@@ -135,11 +153,44 @@ function SettingsPanel({ settings, setSettings, user }) {
     } catch (error) { setAuditError(error.message) }
   }, [user.isOwner])
   useEffect(() => {
+    if (!user.isOwner) return
+    let active = true
+    setBillingLoading(true)
+    Promise.all([
+      fetch('/api/subscription', { credentials: 'same-origin' }),
+      fetch('/api/subscription/plans', { credentials: 'same-origin' }),
+      fetch('/api/subscription/payments', { credentials: 'same-origin' }),
+      fetch('/api/subscription/change-requests', { credentials: 'same-origin' }),
+    ]).then(async ([subscriptionResponse, plansResponse, paymentsResponse, requestsResponse]) => {
+      const subscriptionPayload = await subscriptionResponse.json().catch(() => ({}))
+      const plansPayload = await plansResponse.json().catch(() => ({}))
+      const paymentsPayload = await paymentsResponse.json().catch(() => ({}))
+      const requestsPayload = await requestsResponse.json().catch(() => ({}))
+      if (!subscriptionResponse.ok) throw new Error(subscriptionPayload.error || 'Billing information unavailable.')
+      if (!plansResponse.ok) throw new Error(plansPayload.error || 'Plan catalog unavailable.')
+      if (active) {
+        setBilling(subscriptionPayload)
+        setBillingPlans(plansPayload.plans || [])
+        setBillingPayments(paymentsResponse.ok ? paymentsPayload.payments || [] : [])
+        setPlanRequests(requestsResponse.ok ? requestsPayload.requests || [] : [])
+        setBillingPlanCode(subscriptionPayload.plan?.code || (plansPayload.plans?.[0]?.code || ''))
+        if (!paymentsResponse.ok) setBillingError(paymentsPayload.error || 'Payment history unavailable.')
+      }
+    }).catch(error => { if (active) setBillingError(error.message) })
+      .finally(() => { if (active) setBillingLoading(false) })
+    return () => { active = false }
+  }, [user.isOwner])
+  useEffect(() => {
     let active = true
     fetch('/api/users', { credentials: 'same-origin' }).then(async (response) => {
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not load workspace users.')
       if (active) { setTeam(result.users); setRoles(result.roles || []) }
+    }).catch((error) => { if (active) setTeamError(error.message) })
+    if (user.isOwner) fetch('/api/team/invitations', { credentials: 'same-origin' }).then(async (response) => {
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Could not load invitations.')
+      if (active) setInvitations(result.invitations || [])
     }).catch((error) => { if (active) setTeamError(error.message) })
     if (user.isOwner) fetch('/api/roles', { credentials: 'same-origin' }).then(async (response) => {
       const result = await response.json()
@@ -164,6 +215,54 @@ function SettingsPanel({ settings, setSettings, user }) {
       if (!response.ok) throw new Error(result.error || 'Could not add this account.')
       setTeam((previous) => [...previous, result.user]); setMemberName(''); setMemberEmail(''); setMemberPassword(''); setMemberManagerId(''); loadAudit()
     } catch (error) { setTeamError(error.message) } finally { setTeamBusy(false) }
+  }
+  const submitPlanRequest = async () => {
+    setPlanRequestBusy(true); setBillingError(''); setBillingNotice('')
+    try {
+      const response = await fetch('/api/subscription/change-requests', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ planCode: billingPlanCode, billingInterval, message: planRequestMessage }) })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Plan request could not be submitted.')
+      setBillingNotice(result.message || 'Plan request submitted for review.')
+      setPlanRequestMessage('')
+      const refresh = await fetch('/api/subscription/change-requests', { credentials: 'same-origin' })
+      const refreshed = await refresh.json().catch(() => ({}))
+      if (refresh.ok) setPlanRequests(refreshed.requests || [])
+    } catch (error) { setBillingError(error.message || 'Plan request failed.') }
+    finally { setPlanRequestBusy(false) }
+  }
+  const cancelPlanRequest = async (request) => {
+    setPlanRequestBusy(true); setBillingError('')
+    try {
+      const response = await fetch('/api/subscription/change-requests/' + request.id, { method: 'DELETE', credentials: 'same-origin' })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Request could not be cancelled.')
+      setPlanRequests(previous => previous.map(item => item.id === request.id ? {...item,status:'cancelled'} : item))
+    } catch (error) { setBillingError(error.message || 'Request cancellation failed.') }
+    finally { setPlanRequestBusy(false) }
+  }
+  const sendTeamInvitation = async (event) => {
+    event.preventDefault(); setInviteBusy(true); setTeamError(''); setInviteNotice('')
+    try {
+      const response = await fetch('/api/team/invitations', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: inviteEmail, roleId: inviteRoleId || roles.find((role) => role.id !== 'owner')?.id }) })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Invitation could not be sent.')
+      setInvitations((previous) => [result.invitation, ...previous.filter((item) => item.id !== result.invitation.id)])
+      setInviteEmail('')
+      setInviteNotice(result.delivery === 'email' ? 'Invitation email sent successfully.' : 'Invitation created. Copy this token and share it securely: ' + (result.token || '') + ' · Accept link: ' + window.location.origin + '/invite/accept?token=' + encodeURIComponent(result.token || ''))
+      loadAudit()
+    } catch (error) { setTeamError(error.message || 'Invitation could not be sent.') }
+    finally { setInviteBusy(false) }
+  }
+  const revokeInvitation = async (invitation) => {
+    if (!window.confirm('Revoke invitation for ' + invitation.email + '?')) return
+    setTeamError('')
+    try {
+      const response = await fetch('/api/team/invitations/' + invitation.id, { method: 'DELETE', credentials: 'same-origin' })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Invitation could not be revoked.')
+      setInvitations((previous) => previous.map((item) => item.id === invitation.id ? { ...item, status: 'revoked' } : item))
+      loadAudit()
+    } catch (error) { setTeamError(error.message) }
   }
   const updateMember = async (member, changes) => {
     setTeamError('')
@@ -247,6 +346,10 @@ function SettingsPanel({ settings, setSettings, user }) {
       window.setTimeout(() => window.location.reload(), 500)
     } catch (error) { setBackupError(error instanceof SyntaxError ? 'Choose a valid RecruitOS JSON backup.' : error.message) } finally { setBackupBusy(false) }
   }
+  const selectedBillingPlan = billingPlans.find(plan => plan.code === billingPlanCode)
+  const selectedBillingPrice = selectedBillingPlan ? Number(billingInterval === 'annual' ? selectedBillingPlan.annual_price_inr : selectedBillingPlan.monthly_price_inr) : 0
+  const currentSubscriptionActive = billing?.subscription?.status === 'active' && billing?.subscription?.ends_at && new Date(billing.subscription.ends_at).getTime() > Date.now() && billingPlanCode === billing?.tenant?.plan_code
+
   const hierarchy = []
   const seenMembers = new Set()
   const addReports = (managerId, depth) => team.filter((member) => member.reportsToId === managerId).forEach((member) => {
@@ -260,6 +363,50 @@ function SettingsPanel({ settings, setSettings, user }) {
   team.filter((member) => !seenMembers.has(member.id)).forEach((member) => { hierarchy.push({ member, depth: 0 }); addReports(member.id, 1) })
   return (
     <section className="panel settings-panel">
+      {user.isOwner && <section className="panel" style={{marginBottom:24,padding:20}}>
+        <div className="workspace-module-heading"><div><h2>Plan & Billing</h2><p>Review your subscription, usage and payment history.</p></div></div>
+        {billingLoading && <p>Loading billing information…</p>}
+        {billingError && <p role="alert" style={{color:'#b42318'}}>{billingError}</p>}
+        {billingNotice && <p role="status" style={{color:'#067647'}}>{billingNotice}</p>}
+        {billing && <div className="settings-grid">
+          <div><strong>Current plan</strong><p>{billing.plan?.name || billing.tenant?.plan_code} · {billing.subscription?.status || 'No subscription'}</p></div>
+          <div><strong>Subscription period</strong><p>{billing.subscription?.ends_at ? new Date(billing.subscription.ends_at).toLocaleDateString('en-IN') : '—'}</p></div>
+          <div><strong>Seats</strong><p>{billing.usage?.seats?.used || 0} active · {billing.usage?.seats?.pendingInvitations || 0} pending / {billing.usage?.seats?.limit ?? 'Unlimited'}</p></div>
+          <div><strong>AI credits</strong><p>{billing.usage?.ai?.remaining ?? 0} remaining of {billing.usage?.ai?.monthlyLimit ?? 0}</p></div>
+          <div><strong>Storage</strong><p>{Math.round((billing.usage?.storage?.usedBytes || 0)/1048576)} MB used / {billing.usage?.storage?.limitBytes ? Math.round(billing.usage.storage.limitBytes/1048576)+' MB' : 'Unlimited'}</p></div>
+          <div><strong>Active jobs / candidates</strong><p>{billing.usage?.activeJobs?.used || 0} / {billing.usage?.activeJobs?.limit ?? 'Unlimited'} jobs · {billing.usage?.candidates?.used || 0} / {billing.usage?.candidates?.limit ?? 'Unlimited'} candidates</p></div>
+        </div>}
+        <div style={{display:'flex',gap:12,flexWrap:'wrap',alignItems:'end',marginTop:16}}>
+          <p style={{width:'100%'}}>Selected plan price: {selectedBillingPlan && selectedBillingPrice > 0 ? '₹'+selectedBillingPrice.toLocaleString('en-IN')+(billingInterval==='annual'?' / year':' / month') : 'No checkout price configured for this interval.'}</p>
+          <label>Plan<select value={billingPlanCode} onChange={e=>setBillingPlanCode(e.target.value)} disabled={billingBusy}><option value="">Select plan</option>{billingPlans.map(plan=><option key={plan.code} value={plan.code}>{plan.name} — ₹{Number(plan.monthly_price_inr||0).toLocaleString('en-IN')}/month</option>)}</select></label>
+          <label>Billing<select value={billingInterval} onChange={e=>setBillingInterval(e.target.value)} disabled={billingBusy}><option value="monthly">Monthly</option><option value="annual">Annual</option></select></label>
+          <label>Mobile number<input value={billingPhone} onChange={e=>setBillingPhone(e.target.value.replace(/\D/g,'').slice(-10))} placeholder="10-digit phone" inputMode="numeric" /></label>
+          <button className="primary-button" disabled={billingBusy||billingLoading||!billingPlanCode||billingPhone.length!==10||!selectedBillingPrice||currentSubscriptionActive} onClick={async()=>{
+            setBillingBusy(true);setBillingError('');setBillingNotice('')
+            try {
+              const response=await fetch('/api/subscription/checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({planCode:billingPlanCode,billingInterval,phone:billingPhone})})
+              const result=await response.json()
+              if(!response.ok) throw new Error(result.error||'Checkout could not be started.')
+              if(!window.Cashfree){await new Promise((resolve,reject)=>{const existing=document.querySelector('script[data-cashfree-sdk]');if(existing){existing.addEventListener('load',resolve,{once:true});existing.addEventListener('error',reject,{once:true});return}const script=document.createElement('script');script.src='https://sdk.cashfree.com/js/v3/cashfree.js';script.async=true;script.dataset.cashfreeSdk='true';script.onload=resolve;script.onerror=()=>reject(new Error('Cashfree checkout SDK could not be loaded.'));document.head.appendChild(script)})}
+              if(!window.Cashfree) throw new Error('Cashfree checkout SDK is unavailable.')
+              const cashfree=window.Cashfree({mode:result.environment==='production'?'production':'sandbox'})
+              setBillingNotice('Opening secure Cashfree checkout…')
+              await cashfree.checkout({paymentSessionId:result.paymentSessionId,redirectTarget:'_self'})
+            } catch(error){setBillingError(error.message||'Checkout could not be started.')}
+            finally{setBillingBusy(false)}
+          }}>{billingBusy?'Starting checkout…':currentSubscriptionActive?'Current plan active':'Upgrade / Renew with Cashfree'}</button>
+        </div>
+        <div style={{marginTop:18}}><h3>Request plan change</h3><p>Submit an upgrade/downgrade request for Platform Admin review, or use checkout to pay immediately.</p><label>Message<textarea rows="2" maxLength="500" value={planRequestMessage} onChange={e=>setPlanRequestMessage(e.target.value)} placeholder="Optional details for the admin" /></label><button className="secondary-button" disabled={planRequestBusy||!billingPlanCode} onClick={submitPlanRequest}>Submit plan change request</button>
+          <div className="table-wrap" style={{marginTop:12}}><table><thead><tr><th>Plan</th><th>Billing</th><th>Status</th><th>Requested</th><th>Admin notes</th><th>Action</th></tr></thead><tbody>
+            {planRequests.map(request=><tr key={request.id}><td>{request.requested_plan_code}</td><td>{request.billing_interval}</td><td>{request.status}</td><td>{new Date(request.created_at).toLocaleDateString('en-IN')}</td><td>{request.admin_notes||'—'}</td><td>{request.status==='pending'?<button className="text-button" disabled={planRequestBusy} onClick={()=>cancelPlanRequest(request)}>Cancel</button>:'—'}</td></tr>)}
+            {!planRequests.length&&<tr><td colSpan="6">No plan-change requests.</td></tr>}
+          </tbody></table></div>
+        </div>
+        <div style={{marginTop:18}}><h3>Payment history</h3><div className="table-wrap"><table><thead><tr><th>Date</th><th>Plan</th><th>Amount</th><th>Status</th><th>Order</th></tr></thead><tbody>
+          {billingPayments.map(payment=><tr key={payment.id}><td>{new Date(payment.created_at).toLocaleDateString('en-IN')}</td><td>{payment.plan_code} ({payment.billing_interval})</td><td>{payment.currency} {Number(payment.amount_inr).toLocaleString('en-IN')}</td><td>{payment.status}</td><td><code>{payment.order_id}</code></td></tr>)}
+          {!billingPayments.length&&<tr><td colSpan="5">No payment history yet.</td></tr>}
+        </tbody></table></div></div>
+      </section>}
       <div className="workspace-module-heading"><div><h2>Workspace preferences</h2><p>Set the defaults used across this workspace.</p></div></div>
       <div className="settings-grid">
         <label>Workspace name<input name="workspace" value={settings.workspace} onChange={update} /></label>
@@ -276,8 +423,21 @@ function SettingsPanel({ settings, setSettings, user }) {
       </div>
       <div className="settings-actions"><span>{settingsError || (saved ? 'Agency defaults saved to the shared workspace.' : 'Save these agency defaults for all permitted team members.')}</span><button className="primary-button" onClick={saveSettings}>Save preferences</button></div>
       <section className="team-access-section">
+        <section className="team-access-section" style={{marginBottom:24}}>
+          <div className="workspace-module-heading"><div><h2>Team invitations</h2><p>Invite team members by email. Invitations expire after seven days.</p></div></div>
+          {inviteNotice && <p role="status" style={{color:'#067647',overflowWrap:'anywhere'}}>{inviteNotice}</p>}
+          <form onSubmit={sendTeamInvitation} style={{display:'flex',gap:12,flexWrap:'wrap',alignItems:'end'}}>
+            <label>Email<input type="email" required value={inviteEmail} onChange={event=>setInviteEmail(event.target.value)} placeholder="colleague@agency.com" /></label>
+            <label>Role<select value={inviteRoleId} onChange={event=>setInviteRoleId(event.target.value)}><option value="">Choose role</option>{roles.filter(role=>role.id!=='owner').map(role=><option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
+            <button className="primary-button" type="submit" disabled={inviteBusy||!inviteEmail||!roles.some(role=>role.id===inviteRoleId&&role.id!=='owner')}>{inviteBusy?'Sending…':'Send invitation'}</button>
+          </form>
+          <div className="table-wrap" style={{marginTop:14}}><table><thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Expires</th><th>Action</th></tr></thead><tbody>
+            {invitations.map(invitation=><tr key={invitation.id}><td>{invitation.email}</td><td>{roles.find(role=>role.id===invitation.app_role_id)?.name||invitation.role_code}</td><td>{invitation.status}</td><td>{invitation.expires_at?new Date(invitation.expires_at).toLocaleDateString('en-IN'):'—'}</td><td>{invitation.status==='pending'?<button className="text-button" onClick={()=>revokeInvitation(invitation)}>Revoke</button>:'—'}</td></tr>)}
+            {!invitations.length&&<tr><td colSpan="5">No invitations yet.</td></tr>}
+          </tbody></table></div>
+        </section>
         <div className="workspace-module-heading"><div><h2>Team hierarchy</h2><p>Set each member’s role and reporting manager.</p></div></div>
-        <div className="team-access-note">Accounts are stored by the local API. Set a temporary password and share it directly with the team member; email invitations are not sent. Role and access changes appear after the member refreshes.</div>
+        <div className="team-access-note">Manage active team members below. Invitations are delivered by email when configured, otherwise a token is shown for secure manual sharing. Role and access changes appear after the member refreshes.</div>
         {teamError && <div className="document-error" role="alert">{teamError}</div>}
         <div className="team-access-list">{hierarchy.map(({ member, depth }) => <div className="team-access-row" key={member.id}><div className="team-member-identity" style={{ paddingLeft: depth * 18 }}><strong>{member.name}{member.isOwner ? ' · Owner' : ''}</strong><span>{member.email}</span></div><select aria-label={`Role for ${member.name}`} value={member.roleId} disabled={member.isOwner} onChange={(event) => updateMember(member, { roleId: event.target.value })}>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select><select aria-label={`Manager for ${member.name}`} value={member.reportsToId || ''} disabled={member.isOwner} onChange={(event) => updateMember(member, { reportsToId: event.target.value || null })}><option value="">No manager</option>{team.filter((person) => person.id !== member.id && person.active).map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select><span className="team-access-status">{member.active ? 'Active' : 'Disabled'}</span>{!member.isOwner && <button className="text-button" onClick={() => removeMember(member)}>Remove</button>}</div>)}{!team.length && <small>{teamBusy ? 'Loading team…' : 'No team accounts found.'}</small>}</div>
         <form className="team-access-add" onSubmit={addMember}><input aria-label="Member name" placeholder="Full name" value={memberName} onChange={(event) => setMemberName(event.target.value)} required /><input aria-label="Member email" type="email" placeholder="Work email" value={memberEmail} onChange={(event) => setMemberEmail(event.target.value)} required /><input aria-label="Temporary password" type="password" placeholder="Temporary password (12+ chars)" minLength={12} value={memberPassword} onChange={(event) => setMemberPassword(event.target.value)} required /><select aria-label="Member role" value={memberRoleId} onChange={(event) => setMemberRoleId(event.target.value)}>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select><select aria-label="Reports to" value={memberManagerId} onChange={(event) => setMemberManagerId(event.target.value)}><option value="">No manager</option>{team.filter((person) => person.active).map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select><button className="secondary-button" type="submit" disabled={teamBusy || !roles.length}>Add member</button></form>
@@ -629,6 +789,17 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
     setFormOpen(false)
     setEditing(null)
   }
+  const exportRegisterCsv = () => {
+    const configured = (config.fields || []).map(([key]) => key)
+    const extra = ['recordCode','createdAt','updatedAt','approvedAt','approvedBy','approvalHistory','versions','candidateIds','lineItems','followUpDate','followUpOwner','followUpNote','paymentReference','paymentMethod','invoiceId','documentId','replacementCaseStatus','replacementReason','requestedResolution','resolutionNotes','replacementNotes','replacementReportedAt','replacementClosedAt']
+    const columns = [...new Set([...configured, ...extra].filter(key => rows.some(item => Object.prototype.hasOwnProperty.call(item, key))))]
+    const rowsToExport = [columns, ...filtered.map(item => columns.map(column => {
+      const value = item[column]
+      return Array.isArray(value) || (value && typeof value === 'object') ? JSON.stringify(value) : value
+    }))]
+    downloadCsv('RecruitOS-' + activePage.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + new Date().toISOString().slice(0,10) + '.csv', rowsToExport)
+  }
+
   const updateAgreementApproval = (agreement, nextStatus) => {
     const at = new Date().toISOString()
     const transition = { status: nextStatus, at, by: user?.name || 'Workspace user' }
@@ -678,7 +849,7 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
       {activePage === 'Collections' && <section className="panel collection-ageing"><div className="workspace-module-heading"><div><h2>Overdue invoice ageing</h2><p>Outstanding balances grouped from invoice due dates and recorded receipts.</p></div></div><div className="collection-ageing-grid">{ageingBuckets.map((bucket) => <article key={bucket.label}><span>{bucket.label}</span><strong>₹{bucket.total.toLocaleString('en-IN')}</strong></article>)}</div></section>}
       {collectionFollowUps.length > 0 && <section className="panel crm-follow-up-alerts"><div className="panel-heading"><div><h3>Collection follow-ups due</h3><p>Assigned invoices that need a payment follow-up.</p></div><strong>{collectionFollowUps.length}</strong></div><div className="crm-follow-up-list">{collectionFollowUps.slice(0, 6).map((item) => <article key={item.id}><div><strong>{item.invoice} · {item.client}</strong><small>{item.followUpNote || 'No follow-up note'} · {item.followUpOwner || 'Unassigned'}</small></div><span>{item.followUpDate < localDateString(moduleToday) ? 'Overdue' : 'Due today'} · {item.followUpDate}</span><button className="text-button" onClick={() => openForm(item)}>Update</button></article>)}</div></section>}
       <section className="panel workspace-register">
-        <div className="workspace-module-heading"><div><h2>{config.title}</h2><p>{config.subtitle}</p></div><button className="primary-button" onClick={() => openForm()}>＋ {config.add}</button></div>
+        <div className="workspace-module-heading"><div><h2>{config.title}</h2><p>{config.subtitle}</p></div><div className="workspace-register-actions"><button className="secondary-button" onClick={exportRegisterCsv}>↓ Export CSV</button><button className="primary-button" onClick={() => openForm()}>＋ {config.add}</button></div></div>
         <div className="workspace-module-filters"><label><span>⌕</span><input value={search} onChange={(event) => { setPage(1); setSearch(event.target.value) }} placeholder={config.search} /></label><select aria-label={'Filter ' + activePage + ' by status'} value={filter} onChange={(event) => { setPage(1); setFilter(event.target.value) }}><option>All</option>{statuses.map((status) => <option key={status}>{status}</option>)}</select></div>
         <div className="table-wrap"><table className="workspace-register-table"><thead><tr>{config.columns.map(([, label]) => <th key={label}>{label}</th>)}<th>ACTIONS</th></tr></thead><tbody>{pageRows.map((item) => {
           const ownerKind = activePage === 'Vendors' ? 'vendor' : 'client'
