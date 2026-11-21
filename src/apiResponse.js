@@ -10,7 +10,7 @@ export async function readApiResponse(response) {
 export function apiErrorMessage(response, result, fallback) {
   if (response.status === 429) {
     const retryAfter = response.headers.get('retry-after')
-    return result?.error || `RecruitOS is temporarily rate-limited. ${retryAfter ? `Retry in ${retryAfter} seconds.` : 'Please wait and retry.'}`
+    return `RecruitOS is temporarily rate-limited. ${retryAfter ? `Retry in ${retryAfter} seconds.` : 'Please wait and retry.'}`
   }
   return result?.error || fallback || `API request failed (HTTP ${response.status}).`
 }
