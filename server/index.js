@@ -671,7 +671,10 @@ const coreRequestHandler = async (request, response) => {
         const salt = user?.salt || 'recruitos-invalid-user-salt'
         const actual = await scrypt(password, salt, 64)
         const expected = Buffer.from(user?.passwordHash || '0'.repeat(128), 'hex')
-        if (!user || !timingSafeEqual(actual, expected)) {\n          recordPlatformAuthFailure(request)\n          return send(response, 401, { error: 'Email or password is incorrect.' })\n        }
+        if (!user || !timingSafeEqual(actual, expected)) {
+          recordPlatformAuthFailure(request)
+          return send(response, 401, { error: 'Email or password is incorrect.' })
+        }
         clearPlatformAuthAttempts(request)
         const token = await createSession(user)
         return send(response, 200, { user: publicUser(user), platformAdminSession: true }, { 'Set-Cookie': sessionCookie(token, sessionTtlMs / 1000) })
