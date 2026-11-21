@@ -166,15 +166,14 @@ function platformMembershipRoleFor(user) {
 async function syncPlatformTenantMembership(user, status = 'active') {
   const tenantId = currentTenantId()
   if (!tenantId || !cloudPersistenceEnabled || !supabase) return { ok: true, skipped: true }
-  const { error } = await supabase.from('platform_tenant_memberships').upsert({
-    tenant_id: tenantId,
-    app_user_id: user.id,
-    email: String(user.email || '').trim().toLowerCase(),
-    role_code: platformMembershipRoleFor(user),
-    status,
-    updated_at: new Date().toISOString(),
-  }, { onConflict: 'tenant_id,app_user_id' })
-  return { ok: !error, error }
+  const { data, error } = await supabase.rpc('recruitos_sync_tenant_membership', {
+    p_tenant_id: tenantId,
+    p_app_user_id: user.id,
+    p_email: String(user.email || '').trim().toLowerCase(),
+    p_role_code: platformMembershipRoleFor(user),
+    p_status: status,
+  })
+  return { ok: !error && Boolean(data?.length), error }
 }
 
 const platformAdminEmails = new Set((process.env.RECRUITOS_PLATFORM_ADMIN_EMAILS || '').split(',').map((email) => email.trim().toLowerCase()).filter(Boolean))
