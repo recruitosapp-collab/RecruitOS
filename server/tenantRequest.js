@@ -1,4 +1,5 @@
 import { runWithTenant } from './tenantContext.js'
+import { runWithTenantAuthState } from './tenantAuthState.js'
 import { resolveTenantMembership } from './tenantAccess.js'
 
 const tenantHeader = 'x-recruitos-tenant-id'
@@ -32,6 +33,6 @@ export function createTenantRequestHandler({ supabase, authenticate, required = 
       response.writeHead(resolved.status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
       return response.end(JSON.stringify({ error: resolved.error }))
     }
-    return runWithTenant(resolved.tenantId, () => handler(request, response))
+    return runWithTenant(resolved.tenantId, () => runWithTenantAuthState(resolved.tenantId, undefined, () => handler(request, response)))
   }
 }
