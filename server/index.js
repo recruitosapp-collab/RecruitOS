@@ -179,12 +179,12 @@ async function syncPlatformTenantMembership(user, status = 'active') {
 const platformAdminEmails = new Set((process.env.RECRUITOS_PLATFORM_ADMIN_EMAILS || '').split(',').map((email) => email.trim().toLowerCase()).filter(Boolean))
 function isPlatformAdminEmail(email) { return platformAdminEmails.has(String(email || '').trim().toLowerCase()) }
 
-async function persistPlatformAuditEvent(actor, action, tenantId, details = {}) {
+async function persistPlatformAuditEvent(actor, action, tenantId, details = {}, entityType = 'Tenant', entityId = null) {
   return supabase.from('platform_admin_audit_events').insert({
     actor_email: actor.email,
     action,
-    entity_type: 'Tenant',
-    entity_id: String(tenantId),
+    entity_type: entityType,
+    entity_id: entityId == null ? (tenantId == null ? String(details.code || action) : String(tenantId)) : String(entityId),
     target_tenant_id: tenantId,
     details,
   })
@@ -658,7 +658,7 @@ const coreRequestHandler = async (request, response) => {
         if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(code) || !name || (seatLimit !== null && (!Number.isInteger(seatLimit) || seatLimit < 1)) || (storageLimitBytes !== null && (!Number.isSafeInteger(storageLimitBytes) || storageLimitBytes < 1)) || !Number.isInteger(monthlyAiCredits) || monthlyAiCredits < 0 || monthlyAiCredits > 1_000_000 || !features || Object.values(features).some((value) => typeof value !== 'boolean')) return send(response, 400, { error: 'Provide a valid plan code, name, limits, credits, and boolean feature flags.' })
         const { data, error } = await supabase.from('platform_plans').insert({ code, name, active: true, seat_limit: seatLimit, storage_limit_bytes: storageLimitBytes, monthly_ai_credits: monthlyAiCredits, features }).select('*').single()
         if (error) return send(response, error.code === '23505' ? 409 : 400, { error: error.code === '23505' ? 'Plan code already exists.' : 'Plan could not be created.' })
-        await persistPlatformAuditEvent(actor, 'plan.created', null, { code, name, seat_limit: seatLimit, storage_limit_bytes: storageLimitBytes, monthly_ai_credits: monthlyAiCredits, features })
+        await persistPlatformAuditEvent(actor, 'plan.created', null, { code, name, seat_limit: seatLimit, storage_limit_bytes: storageLimitBytes, monthly_ai_credits: monthlyAiCredits, features }, 'PlatformPlan', code)
         return send(response, 201, { plan: data })
       }
 
@@ -678,7 +678,7 @@ const coreRequestHandler = async (request, response) => {
         if (!name || (seatLimit !== null && (!Number.isInteger(seatLimit) || seatLimit < 1)) || (storageLimitBytes !== null && (!Number.isSafeInteger(storageLimitBytes) || storageLimitBytes < 1)) || !Number.isInteger(monthlyAiCredits) || monthlyAiCredits < 0 || monthlyAiCredits > 1_000_000 || !features || typeof features !== 'object' || Array.isArray(features) || Object.values(features).some((value) => typeof value !== 'boolean')) return send(response, 400, { error: 'Plan values are invalid.' })
         const { data, error } = await supabase.rpc('recruitos_update_platform_plan', { p_code: planMatch[1], p_name: name, p_active: active, p_seat_limit: seatLimit, p_storage_limit_bytes: storageLimitBytes, p_monthly_ai_credits: monthlyAiCredits, p_features: features })
         if (error) return send(response, error.code === 'P0002' ? 404 : error.code === 'P0001' ? 409 : 400, { error: error.code === 'P0002' ? 'Plan not found.' : error.code === 'P0001' ? 'Plan change conflicts with active tenant usage.' : 'Plan could not be updated.' })
-        await persistPlatformAuditEvent(actor, 'plan.updated', null, { code: planMatch[1], changes: input })
+        await persistPlatformAuditEvent(actor, 'plan.updated', null, { code: planMatch[1], changes: input }, 'PlatformPlan', planMatch[1])
         return send(response, 200, { plan: data })
       }
 
