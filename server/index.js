@@ -607,10 +607,9 @@ const coreRequestHandler = async (request, response) => {
       const subscription = subscriptionRows?.[0] || null
       const monthStart = new Date()
       monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0)
-      const { data: creditRows, error: creditError } = await supabase.from('platform_credit_ledger')
-        .select('delta,created_at,credit_type').eq('tenant_id', tenantId).eq('credit_type', 'ai').gte('created_at', monthStart.toISOString())
+      const { data: creditsSpentResult, error: creditError } = await supabase.rpc('recruitos_get_ai_monthly_usage', { p_tenant_id: tenantId })
       if (creditError) return send(response, 503, { error: 'AI credit usage could not be loaded.' })
-      const creditsSpent = Math.max(0, -(creditRows || []).reduce((sum, row) => sum + Number(row.delta || 0), 0))
+      const creditsSpent = Number(creditsSpentResult || 0)
       const creditsRemaining = Math.max(0, Number(plan.monthly_ai_credits || 0) - creditsSpent)
       const subscriptionExpired = Boolean(subscription?.ends_at && new Date(subscription.ends_at).getTime() <= Date.now())
       const { count: activeSeats, error: seatsError } = await supabase.from('platform_tenant_memberships')
