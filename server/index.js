@@ -690,11 +690,17 @@ const coreRequestHandler = async (request, response) => {
         }
         if (!Object.keys(updates).length) return send(response, 400, { error: 'No supported tenant fields provided.' })
         updates.updated_at = new Date().toISOString()
-        const { data, error } = await supabase.from('platform_tenants').update(updates).eq('id', tenantIdMatch[1]).select('*').maybeSingle()
-        if (error) return send(response, 400, { error: 'Tenant could not be updated.' })
-        if (!data) return send(response, 404, { error: 'Tenant not found.' })
-        await persistPlatformAuditEvent(actor, 'tenant.updated', data.id, updates)
-        return send(response, 200, { tenant: data })
+        const billingEmailSet = Object.hasOwn(updates, 'billing_email')
+        const { data: updateResult, error } = await supabase.rpc('recruitos_update_tenant_admin', {
+          p_tenant_id: tenantIdMatch[1],
+          p_status: updates.status || null,
+          p_plan_code: updates.plan_code || null,
+          p_billing_email: updates.billing_email || null,
+          p_billing_email_set: billingEmailSet,
+        })
+        if (error || !updateResult?.tenant) return send(response, error?.code === 'P0002' ? 404 : 400, { error: error?.code === 'P0002' ? 'Tenant not found.' : 'Tenant could not be updated.' })
+        await persistPlatformAuditEvent(actor, 'tenant.updated', updateResult.tenant.id, { ...updates, subscription: updateResult.subscription ? { id: updateResult.subscription.id, plan_code: updateResult.subscription.plan_code, status: updateResult.subscription.status } : null })
+        return send(response, 200, { tenant: updateResult.tenant, subscription: updateResult.subscription })
       }
       return send(response, 405, { error: 'Method not allowed.' })
     }
