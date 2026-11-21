@@ -87,7 +87,7 @@ function App() {
   if (authState.status === 'loading') return <main className="auth-screen"><div className="auth-card">Loading workspaceâ€¦</div></main>
   if (authState.status === 'offline') return <main className="auth-screen"><section className="auth-card"><div className="auth-brand"><span className="brand-mark">R</span><div><strong>RecruitOS</strong><small>Recruitment workspace</small></div></div><h1>Workspace API unavailable</h1><p>{authState.error}</p><button className="primary-button" onClick={() => setAuthRetry((value) => value + 1)}>Try again</button></section></main>
   if (authState.status === 'login' || authState.status === 'setup') return <AuthGate setupRequired={authState.status === 'setup'} onAuthenticated={(user) => setAuthState({ status: 'authenticated', user, setupRequired: false, error: '' })} />
-  return <WorkspaceApp user={authState.user} onLogout={async () => { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {}); setAuthState({ status: 'login', user: null, setupRequired: false, error: '' }) }} />
+  return <WorkspaceApp user={authState.user} onLogout={async () => { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {}); localStorage.removeItem('recruitos-tenant-id'); setAuthState({ status: 'login', user: null, setupRequired: false, error: '' }) }} />
 }
 
 function WorkspaceApp({ user, onLogout }) {
