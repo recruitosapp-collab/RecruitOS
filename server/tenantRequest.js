@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { runWithTenant } from './tenantContext.js'
 import { runWithTenantAuthState } from './tenantAuthState.js'
 import { resolveTenantMembership } from './tenantAccess.js'
@@ -20,7 +21,15 @@ function sendTenantError(response, status, error) {
 export function createTenantRequestHandler({ supabase, authenticate, loadTenantAuthState, required = true, handler }) {
   if (typeof authenticate !== 'function' || typeof handler !== 'function') throw new TypeError('authenticate and handler callbacks are required.')
   return async (request, response) => {
+    const startedAt = Date.now()
     const pathname = new URL(request.url, `http://${request.headers.host || 'localhost'}`).pathname
+    const incomingRequestId = String(request.headers['x-request-id'] || '').trim()
+    const requestId = /^[a-zA-Z0-9._-]{8,80}$/.test(incomingRequestId) ? incomingRequestId : randomUUID()
+    response.setHeader('X-Request-Id', requestId)
+    response.setHeader('X-Content-Type-Options', 'nosniff')
+    response.setHeader('Referrer-Policy', 'no-referrer')
+    response.setHeader('Cache-Control', 'no-store')
+    response.on('finish', () => console.info(JSON.stringify({ type: 'api_request', requestId, method: request.method, path: pathname, status: response.statusCode, durationMs: Date.now() - startedAt })))
     const requestedTenantId = request.headers[tenantHeader]
     const isScoped = isTenantScopedPath(pathname)
     if (requestedTenantId && !tenantUuidPattern.test(String(requestedTenantId).trim())) return sendTenantError(response, 400, 'Tenant ID must be a valid UUID.')
