@@ -4,6 +4,7 @@ const planOptions = ['free', 'starter', 'growth', 'professional']
 
 export default function PlatformAdmin() {
   const [tenants, setTenants] = useState([])
+  const [usageSummary, setUsageSummary] = useState(null)
   const [plans, setPlans] = useState([])
   const [changeRequests, setChangeRequests] = useState([])
   const [requestStatus, setRequestStatus] = useState('pending')
@@ -31,16 +32,19 @@ export default function PlatformAdmin() {
   async function load() {
     setLoading(true); setError('')
     try {
-      const [tenantResponse, planResponse] = await Promise.all([
+      const [tenantResponse, planResponse, usageResponse] = await Promise.all([
         fetch('/api/platform/tenants', { credentials: 'same-origin' }),
         fetch('/api/platform/plans?includeInactive=true', { credentials: 'same-origin' }),
+        fetch('/api/platform/usage', { credentials: 'same-origin' }),
       ])
       const tenantPayload = await tenantResponse.json()
       const planPayload = await planResponse.json()
+      const usagePayload = await usageResponse.json().catch(() => ({}))
       if (!tenantResponse.ok) throw new Error(tenantPayload.error || 'Could not load tenants.')
       if (!planResponse.ok) throw new Error(planPayload.error || 'Could not load plans.')
       setTenants(tenantPayload.tenants || [])
       setPlans(planPayload.plans || [])
+      if (usageResponse.ok) setUsageSummary(usagePayload.summary || null)
     } catch (e) { setError(e.message || 'Platform registry is unavailable.') }
     finally { setLoading(false) }
   }
@@ -162,6 +166,12 @@ export default function PlatformAdmin() {
     {error && <p role="alert" style={{ color: '#b42318' }}>{error}</p>}
     {notice && <p role="status" style={{ color: '#067647' }}>{notice}</p>}
     {ownerInviteNotice && <p role="status" style={{color:'#067647',overflowWrap:'anywhere'}}>{ownerInviteNotice}</p>}
+    {usageSummary && <section style={{marginTop:20}}><div className="workspace-module-heading"><div><h3>Platform Overview</h3><p>Current tenant, subscription, team and AI usage.</p></div></div><div className="workspace-module-summary">
+      <div className="workspace-module-stat panel"><span>Tenants</span><strong>{usageSummary.tenants?.total||0}</strong><small>{usageSummary.tenants?.active||0} active · {usageSummary.tenants?.pending||0} pending</small></div>
+      <div className="workspace-module-stat panel"><span>Subscriptions</span><strong>{usageSummary.subscriptions?.active||0}</strong><small>{usageSummary.subscriptions?.trial||0} trials · {usageSummary.subscriptions?.past_due||0} past due</small></div>
+      <div className="workspace-module-stat panel"><span>Team members</span><strong>{usageSummary.team?.active_members||0}</strong><small>{usageSummary.team?.pending_invitations||0} pending invitations</small></div>
+      <div className="workspace-module-stat panel"><span>AI credits used</span><strong>{(usageSummary.ai?.credits_used_this_month||0).toLocaleString('en-IN')}</strong><small>{(usageSummary.ai?.credits_topups_this_month||0).toLocaleString('en-IN')} top-ups this month</small></div>
+    </div></section>}
     <form onSubmit={createTenant} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12, margin: '18px 0 28px' }}>
       <label>Agency / company name<input required maxLength={200} value={form.name} onChange={e=>setForm({...form,name:e.target.value})} placeholder="Acme Recruitment" /></label>
       <label>Tenant slug<input required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxLength={80} value={form.slug} onChange={e=>setForm({...form,slug:e.target.value})} placeholder="acme-recruitment" /></label>
