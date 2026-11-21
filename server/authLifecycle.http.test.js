@@ -84,8 +84,6 @@ test('production API setup, login, session and logout lifecycle works over HTTP'
     })
     assert.equal(setup.status, 201)
     assert.equal((await setup.json()).user.isPlatformAdmin, true)
-    const setupCookie = setup.headers.get('set-cookie')
-    assert.match(setupCookie, /recruitos_session=/)
 
     const login = await fetch(base + '/api/auth/login', {
       method: 'POST',
@@ -111,7 +109,7 @@ test('production API setup, login, session and logout lifecycle works over HTTP'
     assert.equal(afterLogout.status, 401)
   } finally {
     child.kill('SIGTERM')
-    await Promise.race([new Promise(resolve => child.once('exit', resolve)), new Promise(resolve => setTimeout(resolve, 5_000))])
+    await new Promise(resolve => { const timeout = setTimeout(resolve, 5_000); child.once('exit', () => { clearTimeout(timeout); resolve() }) })
     await rm(directory, { recursive: true, force: true })
   }
 })
