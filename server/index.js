@@ -854,7 +854,8 @@ const coreRequestHandler = async (request, response) => {
         if (rpcError) return send(response, 503, { error: 'Payment activation could not be confirmed.' })
         const { data: updated } = await supabase.from('platform_subscription_payments').select('id,order_id,plan_code,billing_interval,amount_inr,status,provider_payment_status,activated_subscription_id,paid_at').eq('id',payment.id).single()
         await persistAuditEvents([auditEvent(actor, 'payment.return_reconciled', 'Subscription payment', payment.id, ['order_id','provider_payment_id','result'])])
-        return send(response, 200, { status: updated?.status || 'success', payment: updated || payment, reconciled: true, result })
+        const activationStatus = result?.outcome === 'activation_blocked' ? 'activation_blocked' : updated?.status || 'success'
+        return send(response, 200, { status: activationStatus, payment: updated || payment, reconciled: true, result })
       } catch (error) {
         return send(response, error.code === 'PAYMENT_NOT_CONFIGURED' ? 503 : 502, { error: error.code === 'PAYMENT_NOT_CONFIGURED' ? 'Cashfree credentials are not configured.' : 'Payment status could not be confirmed with Cashfree.' })
       }
