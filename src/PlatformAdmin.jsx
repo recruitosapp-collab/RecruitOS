@@ -5,6 +5,12 @@ const planOptions = ['free', 'starter', 'growth', 'professional']
 export default function PlatformAdmin() {
   const [tenants, setTenants] = useState([])
   const [plans, setPlans] = useState([])
+  const [payments, setPayments] = useState([])
+  const [paymentEvents, setPaymentEvents] = useState([])
+  const [paymentStatus, setPaymentStatus] = useState('all')
+  const [eventOutcome, setEventOutcome] = useState('all')
+  const [paymentLoading, setPaymentLoading] = useState(false)
+  const [reconcilingId, setReconcilingId] = useState('')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -28,6 +34,36 @@ export default function PlatformAdmin() {
     finally { setLoading(false) }
   }
   useEffect(() => { load() }, [])
+
+  async function loadPayments() {
+    setPaymentLoading(true)
+    try {
+      const [paymentsResponse, eventsResponse] = await Promise.all([
+        fetch('/api/platform/payments?status=' + encodeURIComponent(paymentStatus), { credentials: 'same-origin' }),
+        fetch('/api/platform/payment-events?outcome=' + encodeURIComponent(eventOutcome), { credentials: 'same-origin' }),
+      ])
+      const paymentPayload = await paymentsResponse.json().catch(() => ({}))
+      const eventPayload = await eventsResponse.json().catch(() => ({}))
+      if (!paymentsResponse.ok) throw new Error(paymentPayload.error || 'Payments could not be loaded.')
+      if (!eventsResponse.ok) throw new Error(eventPayload.error || 'Webhook events could not be loaded.')
+      setPayments(paymentPayload.payments || [])
+      setPaymentEvents(eventPayload.events || [])
+      setError('')
+    } catch (e) { setError(e.message || 'Payment monitoring is unavailable.') }
+    finally { setPaymentLoading(false) }
+  }
+
+  async function reconcilePayment(payment) {
+    setReconcilingId(payment.id); setError(''); setNotice('')
+    try {
+      const response = await fetch('/api/platform/payments/' + payment.id + '/reconcile', { method: 'POST', credentials: 'same-origin' })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error || 'Payment reconciliation failed.')
+      setNotice(payload.reconciled ? 'Payment reconciled against Cashfree for order ' + payment.order_id + '.' : 'No reconciliation action: ' + (payload.reason || 'payment not confirmed') + '.')
+      await loadPayments()
+    } catch (e) { setError(e.message || 'Payment reconciliation failed.') }
+    finally { setReconcilingId('') }
+  }
 
   async function createTenant(event) {
     event.preventDefault(); setBusy(true); setError(''); setNotice('')
@@ -69,5 +105,22 @@ export default function PlatformAdmin() {
       {!loading&&!tenants.length&&<tr><td colSpan="6">No tenants registered yet.</td></tr>}
     </tbody></table></div>
     {loading&&<p>Loading platform registry…</p>}
+    <section style={{marginTop:32}}>
+      <div className="panel-heading"><div><h3>Subscription Payments</h3><p>Monitor tenant payments and reconcile missed Cashfree webhook events.</p></div><button className="secondary-button" onClick={loadPayments} disabled={paymentLoading}>Refresh payments</button></div>
+      <div style={{display:'flex',gap:10,flexWrap:'wrap',margin:'12px 0'}}>
+        <label>Payment status<select value={paymentStatus} onChange={e=>setPaymentStatus(e.target.value)}><option value="all">All</option><option value="pending">Pending</option><option value="success">Success</option><option value="failed">Failed</option><option value="expired">Expired</option></select></label>
+        <label>Webhook outcome<select value={eventOutcome} onChange={e=>setEventOutcome(e.target.value)}><option value="all">All</option><option value="received">Received</option><option value="processed">Processed</option><option value="duplicate_payment">Duplicate payment</option><option value="unmatched">Unmatched</option><option value="rejected">Rejected</option><option value="failed">Failed</option></select></label>
+      </div>
+      <div className="table-wrap"><table><thead><tr><th>Tenant</th><th>Plan</th><th>Amount</th><th>Status</th><th>Order</th><th>Created</th><th>Action</th></tr></thead><tbody>
+        {payments.map(p=><tr key={p.id}><td>{p.tenant?.name||p.tenant_id}</td><td>{p.plan_code} / {p.billing_interval}</td><td>{p.currency} {Number(p.amount_inr).toLocaleString('en-IN')}</td><td>{p.status}{p.provider_payment_status?' · '+p.provider_payment_status:''}</td><td><code>{p.order_id}</code></td><td>{new Date(p.created_at).toLocaleString('en-IN')}</td><td>{p.status==='pending'?<button className="secondary-button" disabled={busy||reconcilingId===p.id} onClick={()=>reconcilePayment(p)}>{reconcilingId===p.id?'Checking…':'Reconcile'}</button>:'—'}</td></tr>)}
+        {!paymentLoading&&!payments.length&&<tr><td colSpan="7">No payment records found.</td></tr>}
+      </tbody></table></div>
+      <h4 style={{marginTop:24}}>Cashfree Webhook Events</h4>
+      <div className="table-wrap"><table><thead><tr><th>Event</th><th>Order</th><th>Outcome</th><th>Received</th><th>Details</th></tr></thead><tbody>
+        {paymentEvents.map(e=><tr key={e.event_key}><td>{e.event_type}</td><td>{e.order_id||'—'}</td><td>{e.outcome}</td><td>{new Date(e.received_at).toLocaleString('en-IN')}</td><td><code>{JSON.stringify(e.details||{})}</code></td></tr>)}
+        {!paymentLoading&&!paymentEvents.length&&<tr><td colSpan="5">No webhook events found.</td></tr>}
+      </tbody></table></div>
+      {paymentLoading&&<p>Loading payment monitoring…</p>}
+    </section>
   </section>
 }
