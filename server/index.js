@@ -179,6 +179,16 @@ async function syncPlatformTenantMembership(user, status = 'active') {
 const platformAdminEmails = new Set((process.env.RECRUITOS_PLATFORM_ADMIN_EMAILS || '').split(',').map((email) => email.trim().toLowerCase()).filter(Boolean))
 function isPlatformAdminEmail(email) { return platformAdminEmails.has(String(email || '').trim().toLowerCase()) }
 
+async function createTenantNotification(tenantId, recipientUserId, category, title, message, data = {}) {
+  if (!tenantId || !recipientUserId || !cloudPersistenceEnabled || !supabase) return
+  try {
+    await supabase.rpc('recruitos_create_tenant_notification', {
+      p_tenant_id: tenantId, p_recipient_app_user_id: recipientUserId, p_category: category,
+      p_title: title, p_message: message, p_data: data,
+    })
+  } catch {}
+}
+
 async function persistPlatformAuditEvent(actor, action, tenantId, details = {}, entityType = 'Tenant', entityId = null) {
   return supabase.from('platform_admin_audit_events').insert({
     actor_email: actor.email,
@@ -621,6 +631,36 @@ const coreRequestHandler = async (request, response) => {
         if (!membership.ok) return send(response, membership.status, { error: membership.error })
         return send(response, 200, { user: publicUser(user), tenantId, membership: membership.membership })
       })
+    }
+
+    if (url.pathname === '/api/notifications' || url.pathname.startsWith('/api/notifications/')) {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      const tenantId = currentTenantId()
+      if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Notifications require cloud tenant context.' })
+      if (request.method === 'GET' && url.pathname === '/api/notifications') {
+        const { data, error } = await supabase.from('platform_tenant_notifications').select('id,category,title,message,data,read_at,created_at')
+          .eq('tenant_id', tenantId).eq('recipient_app_user_id', actor.id).order('created_at', { ascending: false }).limit(100)
+        if (error) return send(response, 503, { error: 'Notifications could not be loaded.' })
+        const notifications = data || []
+        return send(response, 200, { notifications, unreadCount: notifications.filter((item) => !item.read_at).length })
+      }
+      if (request.method === 'PATCH' && url.pathname === '/api/notifications/read-all') {
+        const { error } = await supabase.from('platform_tenant_notifications').update({ read_at: new Date().toISOString() })
+          .eq('tenant_id', tenantId).eq('recipient_app_user_id', actor.id).is('read_at', null)
+        if (error) return send(response, 503, { error: 'Notifications could not be marked as read.' })
+        return send(response, 200, { ok: true })
+      }
+      const notificationMatch = url.pathname.match(/^\/api\/notifications\/([0-9a-f-]{36})\/read$/i)
+      if (notificationMatch && request.method === 'PATCH') {
+        const { data, error } = await supabase.from('platform_tenant_notifications').update({ read_at: new Date().toISOString() })
+          .eq('tenant_id', tenantId).eq('recipient_app_user_id', actor.id).eq('id', notificationMatch[1]).is('read_at', null)
+          .select('id').maybeSingle()
+        if (error) return send(response, 503, { error: 'Notification could not be marked as read.' })
+        if (!data) return send(response, 404, { error: 'Unread notification not found.' })
+        return send(response, 200, { ok: true })
+      }
+      return send(response, 405, { error: 'Method not allowed.' })
     }
 
     if (url.pathname === '/api/subscription/change-requests' || url.pathname.startsWith('/api/subscription/change-requests/')) {
@@ -1171,6 +1211,10 @@ const coreRequestHandler = async (request, response) => {
           return send(response, 503, { error: 'Team member was not created because tenant membership could not be synchronized. The local user write was rolled back.' })
         }
         await persistAuditEvents([auditEvent(actor, 'created', 'User', user.id, ['name', 'email', 'roleId', 'reportsToId'])])
+        const tenantId = currentTenantId()
+        for (const recipient of users.filter((member) => member.id !== user.id && publicUser(member).permissions.canManageTeam && member.active !== false)) {
+          await createTenantNotification(tenantId, recipient.id, 'team', 'New team member added', `${user.name} was added to the workspace.`, { userId: user.id })
+        }
         return send(response, 201, { user: { ...publicUser(user), active: true } })
       }
       const match = url.pathname.match(/^\/api\/users\/([\w-]+)$/)
@@ -1208,6 +1252,7 @@ const coreRequestHandler = async (request, response) => {
         }
         const changedFields = ['roleId', 'reportsToId', 'active'].filter((field) => previous[field] !== (field === 'reportsToId' ? target[field] || null : target[field]))
         if (changedFields.length) await persistAuditEvents([auditEvent(actor, 'updated', 'User', target.id, changedFields)])
+        if (changedFields.length && target.active !== false) await createTenantNotification(currentTenantId(), target.id, 'team', 'Your workspace access changed', 'Your role or account status was updated by a workspace administrator.', { changedFields })
         return send(response, 200, { user: { ...publicUser(target), active: target.active } })
       }
       if (match && request.method === 'DELETE') {
