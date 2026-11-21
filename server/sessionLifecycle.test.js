@@ -94,3 +94,22 @@ test('durable create and revoke pass operation metadata to repository', async ()
   assert.equal(operations[1][0], token)
   assert.equal(operations[1][2], 'delete')
 })
+
+test('durable revocation is attempted when token is absent from local cache', async () => {
+  const sessions = new Map()
+  let deleted = 0
+  const result = await revokeSession({
+    token: 'uncached-token',
+    sessions,
+    digestToken,
+    durable: true,
+    persist: async (digest, session, operation) => {
+      assert.equal(digest, 'uncached-token')
+      assert.equal(session, null)
+      assert.equal(operation, 'delete')
+      deleted += 1
+    },
+  })
+  assert.equal(result, false)
+  assert.equal(deleted, 1)
+})
