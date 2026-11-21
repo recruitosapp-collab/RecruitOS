@@ -229,7 +229,7 @@ function publicUser(user) {
 
 const workspaceModuleForField = { clients: 'Leads & CRM', requirements: 'Requirements', candidates: 'Candidates', interviews: 'Interviews' }
 const workspaceModuleForRecord = { Agreements: 'Agreements', Placements: 'Placements', Invoices: 'Invoices', Collections: 'Collections', Recruiters: 'Recruiters', Vendors: 'Vendors' }
-const documentModule = { 'Client Agreement': 'Agreements', 'Vendor Agreement': 'Vendors', 'Job Description': 'Requirements', 'Interview Summary': 'Interviews', 'AI Extraction': 'Documents', 'Email Draft': 'Documents', 'Candidate CV': 'Candidates', 'Placement Offer Letter': 'Placements', Invoice: 'Invoices' }
+const documentModule = { 'Client Agreement': 'Agreements', 'Vendor Agreement': 'Vendors', 'Job Description': 'Requirements', 'Interview Summary': 'Interviews', 'AI Extraction': 'Documents', 'Email Draft': 'Documents', 'Match Report': 'Requirements', 'Candidate CV': 'Candidates', 'Placement Offer Letter': 'Placements', Invoice: 'Invoices' }
 
 function roleCan(user, module, action = 'read') {
   const role = roleFor(user)
