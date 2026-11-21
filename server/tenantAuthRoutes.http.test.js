@@ -33,7 +33,7 @@ function createSupabaseMock(seedRows = []) {
     }
     const table = url.pathname.slice('/rest/v1/'.length)
     const filters = Object.fromEntries([...url.searchParams.entries()].filter(([key]) => key !== 'select' && key !== 'on_conflict'))
-    const matches = [...rows.values()].filter(row => Object.entries(filters).every(([key, value]) => row[key] === value.replace(/^eq\./, '')))
+    const matches = [...rows.values()].filter(row => row.__table === table && Object.entries(filters).every(([key, value]) => row[key] === value.replace(/^eq\./, '')))
     if (request.method === 'GET') {
       const single = request.headers.accept?.includes('application/vnd.pgrst.object+json')
       if (single && matches.length === 0) {
