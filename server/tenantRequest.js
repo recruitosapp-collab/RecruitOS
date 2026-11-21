@@ -33,6 +33,9 @@ export function createTenantRequestHandler({ supabase, authenticate, loadTenantA
       response.writeHead(resolved.status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
       return response.end(JSON.stringify({ error: resolved.error }))
     }
-    return runWithTenant(resolved.tenantId, async () => {\n      const seed = typeof loadTenantAuthState === 'function' ? await loadTenantAuthState(resolved.tenantId) : undefined\n      return runWithTenantAuthState(resolved.tenantId, seed, () => handler(request, response))\n    })
+    return runWithTenant(resolved.tenantId, async () => {
+      const seed = typeof loadTenantAuthState === 'function' ? await loadTenantAuthState(resolved.tenantId) : undefined
+      return runWithTenantAuthState(resolved.tenantId, seed, () => handler(request, response))
+    })
   }
 }
