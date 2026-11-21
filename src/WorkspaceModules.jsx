@@ -111,6 +111,11 @@ function SettingsPanel({ settings, setSettings, user }) {
   const [memberRoleId, setMemberRoleId] = useState('recruiter')
   const [memberManagerId, setMemberManagerId] = useState('')
   const [team, setTeam] = useState([])
+  const [invitations, setInvitations] = useState([])
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteRoleId, setInviteRoleId] = useState('')
+  const [inviteBusy, setInviteBusy] = useState(false)
+  const [inviteNotice, setInviteNotice] = useState('')
   const [roles, setRoles] = useState([])
   const [teamError, setTeamError] = useState('')
   const [teamBusy, setTeamBusy] = useState(false)
@@ -176,6 +181,11 @@ function SettingsPanel({ settings, setSettings, user }) {
       if (!response.ok) throw new Error(result.error || 'Could not load workspace users.')
       if (active) { setTeam(result.users); setRoles(result.roles || []) }
     }).catch((error) => { if (active) setTeamError(error.message) })
+    if (user.isOwner) fetch('/api/team/invitations', { credentials: 'same-origin' }).then(async (response) => {
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Could not load invitations.')
+      if (active) setInvitations(result.invitations || [])
+    }).catch((error) => { if (active) setTeamError(error.message) })
     if (user.isOwner) fetch('/api/roles', { credentials: 'same-origin' }).then(async (response) => {
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not load roles.')
@@ -199,6 +209,30 @@ function SettingsPanel({ settings, setSettings, user }) {
       if (!response.ok) throw new Error(result.error || 'Could not add this account.')
       setTeam((previous) => [...previous, result.user]); setMemberName(''); setMemberEmail(''); setMemberPassword(''); setMemberManagerId(''); loadAudit()
     } catch (error) { setTeamError(error.message) } finally { setTeamBusy(false) }
+  }
+  const sendTeamInvitation = async (event) => {
+    event.preventDefault(); setInviteBusy(true); setTeamError(''); setInviteNotice('')
+    try {
+      const response = await fetch('/api/team/invitations', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: inviteEmail, roleId: inviteRoleId || roles.find((role) => role.id !== 'owner')?.id }) })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Invitation could not be sent.')
+      setInvitations((previous) => [result.invitation, ...previous.filter((item) => item.id !== result.invitation.id)])
+      setInviteEmail('')
+      setInviteNotice(result.delivery === 'email' ? 'Invitation email sent successfully.' : 'Invitation created. Copy this token and share it securely: ' + (result.token || ''))
+      loadAudit()
+    } catch (error) { setTeamError(error.message || 'Invitation could not be sent.') }
+    finally { setInviteBusy(false) }
+  }
+  const revokeInvitation = async (invitation) => {
+    if (!window.confirm('Revoke invitation for ' + invitation.email + '?')) return
+    setTeamError('')
+    try {
+      const response = await fetch('/api/team/invitations/' + invitation.id, { method: 'DELETE', credentials: 'same-origin' })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Invitation could not be revoked.')
+      setInvitations((previous) => previous.map((item) => item.id === invitation.id ? { ...item, status: 'revoked' } : item))
+      loadAudit()
+    } catch (error) { setTeamError(error.message) }
   }
   const updateMember = async (member, changes) => {
     setTeamError('')
@@ -348,8 +382,21 @@ function SettingsPanel({ settings, setSettings, user }) {
       </div>
       <div className="settings-actions"><span>{settingsError || (saved ? 'Agency defaults saved to the shared workspace.' : 'Save these agency defaults for all permitted team members.')}</span><button className="primary-button" onClick={saveSettings}>Save preferences</button></div>
       <section className="team-access-section">
+        <section className="team-access-section" style={{marginBottom:24}}>
+          <div className="workspace-module-heading"><div><h2>Team invitations</h2><p>Invite team members by email. Invitations expire after seven days.</p></div></div>
+          {inviteNotice && <p role="status" style={{color:'#067647',overflowWrap:'anywhere'}}>{inviteNotice}</p>}
+          <form onSubmit={sendTeamInvitation} style={{display:'flex',gap:12,flexWrap:'wrap',alignItems:'end'}}>
+            <label>Email<input type="email" required value={inviteEmail} onChange={event=>setInviteEmail(event.target.value)} placeholder="colleague@agency.com" /></label>
+            <label>Role<select value={inviteRoleId} onChange={event=>setInviteRoleId(event.target.value)}><option value="">Choose role</option>{roles.filter(role=>role.id!=='owner').map(role=><option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
+            <button className="primary-button" type="submit" disabled={inviteBusy||!inviteEmail||!roles.some(role=>role.id===inviteRoleId&&role.id!=='owner')}>{inviteBusy?'Sending…':'Send invitation'}</button>
+          </form>
+          <div className="table-wrap" style={{marginTop:14}}><table><thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Expires</th><th>Action</th></tr></thead><tbody>
+            {invitations.map(invitation=><tr key={invitation.id}><td>{invitation.email}</td><td>{roles.find(role=>role.id===invitation.app_role_id)?.name||invitation.role_code}</td><td>{invitation.status}</td><td>{invitation.expires_at?new Date(invitation.expires_at).toLocaleDateString('en-IN'):'—'}</td><td>{invitation.status==='pending'?<button className="text-button" onClick={()=>revokeInvitation(invitation)}>Revoke</button>:'—'}</td></tr>)}
+            {!invitations.length&&<tr><td colSpan="5">No invitations yet.</td></tr>}
+          </tbody></table></div>
+        </section>
         <div className="workspace-module-heading"><div><h2>Team hierarchy</h2><p>Set each member’s role and reporting manager.</p></div></div>
-        <div className="team-access-note">Accounts are stored by the local API. Set a temporary password and share it directly with the team member; email invitations are not sent. Role and access changes appear after the member refreshes.</div>
+        <div className="team-access-note">Manage active team members below. Invitations are delivered by email when configured, otherwise a token is shown for secure manual sharing. Role and access changes appear after the member refreshes.</div>
         {teamError && <div className="document-error" role="alert">{teamError}</div>}
         <div className="team-access-list">{hierarchy.map(({ member, depth }) => <div className="team-access-row" key={member.id}><div className="team-member-identity" style={{ paddingLeft: depth * 18 }}><strong>{member.name}{member.isOwner ? ' · Owner' : ''}</strong><span>{member.email}</span></div><select aria-label={`Role for ${member.name}`} value={member.roleId} disabled={member.isOwner} onChange={(event) => updateMember(member, { roleId: event.target.value })}>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select><select aria-label={`Manager for ${member.name}`} value={member.reportsToId || ''} disabled={member.isOwner} onChange={(event) => updateMember(member, { reportsToId: event.target.value || null })}><option value="">No manager</option>{team.filter((person) => person.id !== member.id && person.active).map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select><span className="team-access-status">{member.active ? 'Active' : 'Disabled'}</span>{!member.isOwner && <button className="text-button" onClick={() => removeMember(member)}>Remove</button>}</div>)}{!team.length && <small>{teamBusy ? 'Loading team…' : 'No team accounts found.'}</small>}</div>
         <form className="team-access-add" onSubmit={addMember}><input aria-label="Member name" placeholder="Full name" value={memberName} onChange={(event) => setMemberName(event.target.value)} required /><input aria-label="Member email" type="email" placeholder="Work email" value={memberEmail} onChange={(event) => setMemberEmail(event.target.value)} required /><input aria-label="Temporary password" type="password" placeholder="Temporary password (12+ chars)" minLength={12} value={memberPassword} onChange={(event) => setMemberPassword(event.target.value)} required /><select aria-label="Member role" value={memberRoleId} onChange={(event) => setMemberRoleId(event.target.value)}>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select><select aria-label="Reports to" value={memberManagerId} onChange={(event) => setMemberManagerId(event.target.value)}><option value="">No manager</option>{team.filter((person) => person.active).map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select><button className="secondary-button" type="submit" disabled={teamBusy || !roles.length}>Add member</button></form>
