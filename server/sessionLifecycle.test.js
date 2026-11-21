@@ -44,7 +44,7 @@ test('user-wide session revocation removes only that user sessions', () => {
   assert.deepEqual(revokeUserSessions({ userId: 'not-found', sessions }), { changed: false, revokedDigests: [] })
 })
 
-test('session resolution rejects expired sessions and inactive users', () => {
+test('session resolution rejects expired sessions and inactive users', async () => {
   const sessions = new Map([
     ['expired', { userId: user.id, expiresAt: Date.now() - 1 }],
     ['inactive', { userId: inactiveUser.id, expiresAt: Date.now() + 60_000 }],
