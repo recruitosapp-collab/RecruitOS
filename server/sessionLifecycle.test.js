@@ -37,7 +37,9 @@ test('user-wide session revocation removes only that user sessions', () => {
     ['two', { userId: user.id, expiresAt: Date.now() + 60_000 }],
     ['other', { userId: inactiveUser.id, expiresAt: Date.now() + 60_000 }],
   ])
-  const revoked = revokeUserSessions({ userId: user.id, sessions })\n  assert.equal(revoked.changed, true)\n  assert.equal(revoked.revokedDigests.length, 2)
+  const revoked = revokeUserSessions({ userId: user.id, sessions })
+  assert.equal(revoked.changed, true)
+  assert.equal(revoked.revokedDigests.length, 2)
   assert.deepEqual([...sessions.keys()], ['other'])
   assert.deepEqual(revokeUserSessions({ userId: 'not-found', sessions }), { changed: false, revokedDigests: [] })
 })
