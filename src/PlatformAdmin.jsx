@@ -5,6 +5,10 @@ const planOptions = ['free', 'starter', 'growth', 'professional']
 export default function PlatformAdmin() {
   const [tenants, setTenants] = useState([])
   const [plans, setPlans] = useState([])
+  const [planEditor, setPlanEditor] = useState(null)
+  const [planSaving, setPlanSaving] = useState(false)
+  const [planError, setPlanError] = useState('')
+  const [planNotice, setPlanNotice] = useState('')
   const [payments, setPayments] = useState([])
   const [paymentEvents, setPaymentEvents] = useState([])
   const [paymentStatus, setPaymentStatus] = useState('all')
@@ -25,7 +29,7 @@ export default function PlatformAdmin() {
     try {
       const [tenantResponse, planResponse] = await Promise.all([
         fetch('/api/platform/tenants', { credentials: 'same-origin' }),
-        fetch('/api/platform/plans', { credentials: 'same-origin' }),
+        fetch('/api/platform/plans?includeInactive=true', { credentials: 'same-origin' }),
       ])
       const tenantPayload = await tenantResponse.json()
       const planPayload = await planResponse.json()
@@ -67,6 +71,26 @@ export default function PlatformAdmin() {
       await loadPayments()
     } catch (e) { setError(e.message || 'Payment reconciliation failed.') }
     finally { setReconcilingId('') }
+  }
+
+  const emptyPlan = () => ({ code: '', name: '', active: true, seatLimit: '', storageLimitMB: '', activeJobLimit: '', candidateLimit: '', monthlyAiCredits: 0, monthlyPriceInr: '', annualPriceInr: '', featuresText: '{\n  "agency_os": true,\n  "ai_suite": false\n}' })
+  const editPlan = (plan) => setPlanEditor({ code: plan.code, name: plan.name, active: plan.active, seatLimit: plan.seat_limit ?? '', storageLimitMB: plan.storage_limit_bytes == null ? '' : Math.round(plan.storage_limit_bytes/1048576), activeJobLimit: plan.active_job_limit ?? '', candidateLimit: plan.candidate_limit ?? '', monthlyAiCredits: plan.monthly_ai_credits ?? 0, monthlyPriceInr: plan.monthly_price_inr ?? '', annualPriceInr: plan.annual_price_inr ?? '', featuresText: JSON.stringify(plan.features || {}, null, 2) })
+  const savePlan = async (event) => {
+    event.preventDefault(); setPlanSaving(true); setPlanError(''); setPlanNotice('')
+    try {
+      let features
+      try { features = JSON.parse(planEditor.featuresText) } catch { throw new Error('Features must be valid JSON.') }
+      if (!features || typeof features !== 'object' || Array.isArray(features) || Object.values(features).some(value => typeof value !== 'boolean)) throw new Error('Feature values must be true/false flags in a JSON object.')
+      const payload = { code: planEditor.code, name: planEditor.name, active: Boolean(planEditor.active), seatLimit: planEditor.seatLimit === '' ? null : Number(planEditor.seatLimit), storageLimitBytes: planEditor.storageLimitMB === '' ? null : Number(planEditor.storageLimitMB)*1048576, activeJobLimit: planEditor.activeJobLimit === '' ? null : Number(planEditor.activeJobLimit), candidateLimit: planEditor.candidateLimit === '' ? null : Number(planEditor.candidateLimit), monthlyAiCredits: Number(planEditor.monthlyAiCredits), monthlyPriceInr: planEditor.monthlyPriceInr === '' ? null : Number(planEditor.monthlyPriceInr), annualPriceInr: planEditor.annualPriceInr === '' ? null : Number(planEditor.annualPriceInr), features }
+      const editing = plans.some(plan => plan.code === planEditor.code)
+      const response = await fetch(editing ? '/api/platform/plans/' + encodeURIComponent(planEditor.code) : '/api/platform/plans', { method: editing ? 'PATCH' : 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Plan could not be saved.')
+      setPlanNotice(editing ? 'Plan updated.' : 'Plan created.')
+      setPlanEditor(null)
+      await load()
+    } catch (e) { setPlanError(e.message || 'Plan could not be saved.') }
+    finally { setPlanSaving(false) }
   }
 
   async function createTenant(event) {
@@ -117,7 +141,7 @@ export default function PlatformAdmin() {
       <label>Agency / company name<input required maxLength={200} value={form.name} onChange={e=>setForm({...form,name:e.target.value})} placeholder="Acme Recruitment" /></label>
       <label>Tenant slug<input required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxLength={80} value={form.slug} onChange={e=>setForm({...form,slug:e.target.value})} placeholder="acme-recruitment" /></label>
       <label>Billing email<input type="email" value={form.billingEmail} onChange={e=>setForm({...form,billingEmail:e.target.value})} placeholder="billing@agency.com" /></label>
-      <label>Plan<select value={form.planCode} onChange={e=>setForm({...form,planCode:e.target.value})}>{(plans.length?plans:planOptions.map(code=>({code,name:code}))).map(p=><option key={p.code} value={p.code}>{p.name} ({p.code})</option>)}</select></label>
+      <label>Plan<select value={form.planCode} onChange={e=>setForm({...form,planCode:e.target.value})}>{(plans.filter(p=>p.active).length?plans.filter(p=>p.active):planOptions.map(code=>({code,name:code,active:true}))).map(p=><option key={p.code} value={p.code}>{p.name} ({p.code})</option>)}</select></label>
       <button className="primary-button" type="submit" disabled={busy||loading}>Create tenant (pending)</button>
     </form>
     <div className="table-wrap"><table><thead><tr><th>Tenant</th><th>Slug</th><th>Plan</th><th>Status</th><th>Billing</th><th>Created</th><th>Owner onboarding</th></tr></thead><tbody>
@@ -125,6 +149,32 @@ export default function PlatformAdmin() {
       {!loading&&!tenants.length&&<tr><td colSpan="7">No tenants registered yet.</td></tr>}
     </tbody></table></div>
     {loading&&<p>Loading platform registry…</p>}
+    <section style={{marginTop:32}}>
+      <div className="panel-heading"><div><h3>Plan Catalog & Entitlements</h3><p>Edit prices, quotas and feature flags. Deactivation is restricted when tenants still use a plan.</p></div><button className="primary-button" onClick={()=>setPlanEditor(emptyPlan())}>Add plan</button></div>
+      {planNotice&&<p role="status" style={{color:'#067647'}}>{planNotice}</p>}
+      {planError&&<p role="alert" style={{color:'#b42318'}}>{planError}</p>}
+      <div className="table-wrap"><table><thead><tr><th>Plan</th><th>Monthly</th><th>Annual</th><th>Seats</th><th>Jobs</th><th>Candidates</th><th>AI credits</th><th>Status</th><th>Action</th></tr></thead><tbody>
+        {plans.map(plan=><tr key={plan.code}><td><strong>{plan.name}</strong><small style={{display:'block'}}>{plan.code}</small></td><td>{plan.monthly_price_inr==null?'Custom':'₹'+Number(plan.monthly_price_inr).toLocaleString('en-IN')}</td><td>{plan.annual_price_inr==null?'Custom':'₹'+Number(plan.annual_price_inr).toLocaleString('en-IN')}</td><td>{plan.seat_limit??'Unlimited'}</td><td>{plan.active_job_limit??'Unlimited'}</td><td>{plan.candidate_limit??'Unlimited'}</td><td>{plan.monthly_ai_credits??0}</td><td>{plan.active?'Active':'Inactive'}</td><td><button className="text-button" onClick={()=>editPlan(plan)}>Edit</button></td></tr>)}
+        {!plans.length&&<tr><td colSpan="9">No plans found.</td></tr>}
+      </tbody></table></div>
+      {planEditor&&<form onSubmit={savePlan} className="panel" style={{marginTop:16,padding:16}}>
+        <div className="workspace-module-heading"><div><h3>{plans.some(plan=>plan.code===planEditor.code)?'Edit plan':'Create plan'}</h3></div><button type="button" className="secondary-button" onClick={()=>setPlanEditor(null)}>Close</button></div>
+        <div className="settings-grid">
+          <label>Plan code<input required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" disabled={plans.some(plan=>plan.code===planEditor.code)} value={planEditor.code} onChange={e=>setPlanEditor({...planEditor,code:e.target.value})} /></label>
+          <label>Display name<input required value={planEditor.name} onChange={e=>setPlanEditor({...planEditor,name:e.target.value})} /></label>
+          <label>Monthly price (INR)<input type="number" min="0" step="1" value={planEditor.monthlyPriceInr} onChange={e=>setPlanEditor({...planEditor,monthlyPriceInr:e.target.value})} /></label>
+          <label>Annual price (INR)<input type="number" min="0" step="1" value={planEditor.annualPriceInr} onChange={e=>setPlanEditor({...planEditor,annualPriceInr:e.target.value})} /></label>
+          <label>Seats (blank = unlimited)<input type="number" min="1" value={planEditor.seatLimit} onChange={e=>setPlanEditor({...planEditor,seatLimit:e.target.value})} /></label>
+          <label>Storage MB (blank = unlimited)<input type="number" min="1" value={planEditor.storageLimitMB} onChange={e=>setPlanEditor({...planEditor,storageLimitMB:e.target.value})} /></label>
+          <label>Active jobs (blank = unlimited)<input type="number" min="1" value={planEditor.activeJobLimit} onChange={e=>setPlanEditor({...planEditor,activeJobLimit:e.target.value})} /></label>
+          <label>Candidates (blank = unlimited)<input type="number" min="1" value={planEditor.candidateLimit} onChange={e=>setPlanEditor({...planEditor,candidateLimit:e.target.value})} /></label>
+          <label>Monthly AI credits<input type="number" min="0" value={planEditor.monthlyAiCredits} onChange={e=>setPlanEditor({...planEditor,monthlyAiCredits:e.target.value})} /></label>
+          <label><input type="checkbox" checked={planEditor.active} onChange={e=>setPlanEditor({...planEditor,active:e.target.checked})} /> Active / available for new subscriptions</label>
+        </div>
+        <label style={{display:'block',marginTop:12}}>Feature flags JSON<textarea rows="6" value={planEditor.featuresText} onChange={e=>setPlanEditor({...planEditor,featuresText:e.target.value})} /></label>
+        <button className="primary-button" type="submit" disabled={planSaving}>{planSaving?'Saving…':'Save plan'}</button>
+      </form>}
+    </section>
     <section style={{marginTop:32}}>
       <div className="panel-heading"><div><h3>Subscription Payments</h3><p>Monitor tenant payments and reconcile missed Cashfree webhook events.</p></div><button className="secondary-button" onClick={loadPayments} disabled={paymentLoading}>Refresh payments</button></div>
       <div style={{display:'flex',gap:10,flexWrap:'wrap',margin:'12px 0'}}>
