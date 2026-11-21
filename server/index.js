@@ -625,12 +625,17 @@ const coreRequestHandler = async (request, response) => {
       if (invitationsError) return send(response, 503, { error: 'Pending invitations could not be loaded.' })
       const storedDocuments = await readStore(documentsFile) || []
       const storageUsedBytes = documentsStorageBytes(storedDocuments)
+      const currentWorkspace = await readStore(workspaceFile) || {}
+      const activeJobsUsed = activeRequirementCount(currentWorkspace.requirements)
+      const candidatesUsed = Array.isArray(currentWorkspace.candidates) ? currentWorkspace.candidates.length : 0
       return send(response, 200, {
         tenant, plan, subscription,
         usage: {
           seats: { used: activeSeats || 0, pendingInvitations: pendingInvitations || 0, limit: plan.seat_limit, available: plan.seat_limit == null ? null : Math.max(0, plan.seat_limit - (activeSeats || 0) - (pendingInvitations || 0)) },
           ai: { monthlyLimit: plan.monthly_ai_credits, spent: creditsSpent, remaining: creditsRemaining, periodStart: monthStart.toISOString() },
           storage: { usedBytes: storageUsedBytes, limitBytes: plan.storage_limit_bytes, availableBytes: plan.storage_limit_bytes == null ? null : Math.max(0, plan.storage_limit_bytes - storageUsedBytes) },
+          activeJobs: { used: activeJobsUsed, limit: plan.active_job_limit, available: plan.active_job_limit == null ? null : Math.max(0, plan.active_job_limit - activeJobsUsed) },
+          candidates: { used: candidatesUsed, limit: plan.candidate_limit, available: plan.candidate_limit == null ? null : Math.max(0, plan.candidate_limit - candidatesUsed) },
         },
         entitlements: { features: plan.features || {}, aiSuiteEnabled: Boolean(plan.features?.ai_suite) && (!subscription || (['trial','active','past_due'].includes(subscription.status) && !subscriptionExpired)) },
       })
