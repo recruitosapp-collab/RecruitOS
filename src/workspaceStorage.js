@@ -1,4 +1,4 @@
-const DATABASE = 'recruitos-workspace-data'
+import { readApiResponse, apiErrorMessage } from './apiResponse'\n\nconst DATABASE = 'recruitos-workspace-data'
 const STORE = 'workspace-records'
 const WORKSPACE_KEY = 'main-workspace'
 
@@ -25,12 +25,12 @@ async function putWorkspace(value) {
     method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ workspace: value }),
   })
-  if (!response.ok) throw new Error((await response.json()).error || 'Could not save workspace records.')
+  if (!response.ok) throw new Error(apiErrorMessage(response, await readApiResponse(response), 'Could not save workspace records.'))
 }
 
 export async function readWorkspace() {
   const response = await fetch('/api/workspace', { credentials: 'same-origin' })
-  if (!response.ok) throw new Error((await response.json()).error || 'Could not load workspace records.')
+  if (!response.ok) throw new Error(apiErrorMessage(response, await readApiResponse(response), 'Could not load workspace records.'))
   const result = await response.json()
   if (result.workspace) return result.workspace
   const legacy = await readLegacyWorkspace()
@@ -44,7 +44,7 @@ export async function writeWorkspace(value) {
 
 export async function readWorkspaceSettings() {
   const response = await fetch('/api/settings', { credentials: 'same-origin' })
-  if (!response.ok) throw new Error((await response.json()).error || 'Could not load agency defaults.')
+  if (!response.ok) throw new Error(apiErrorMessage(response, await readApiResponse(response), 'Could not load agency defaults.'))
   const result = await response.json()
   return result.settings || {}
 }
@@ -54,5 +54,5 @@ export async function writeWorkspaceSettings(value) {
     method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ settings: value }),
   })
-  if (!response.ok) throw new Error((await response.json()).error || 'Could not save agency defaults.')
+  if (!response.ok) throw new Error(apiErrorMessage(response, await readApiResponse(response), 'Could not save agency defaults.'))
 }

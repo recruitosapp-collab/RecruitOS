@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState } from 'react'\nimport { readApiResponse, apiErrorMessage } from './apiResponse'
 
 export default function AuthGate({ setupRequired, onAuthenticated }) {
   const [error, setError] = useState('')
@@ -14,9 +14,9 @@ export default function AuthGate({ setupRequired, onAuthenticated }) {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
         body: JSON.stringify(fields),
       })
-      const result = await response.json().catch(() => null)
-      if (!result) throw new Error('RecruitOS API did not return a valid response. Check the backend connection.')
-      if (!response.ok) throw new Error(result.error || 'Could not sign in.')
+      const result = await readApiResponse(response)
+      if (!response.ok) throw new Error(apiErrorMessage(response, result, 'Could not sign in.'))
+      
       onAuthenticated(result.user)
     } catch (requestError) {
       setError(requestError.message || 'RecruitOS API is unavailable. Start it with npm run api.')
