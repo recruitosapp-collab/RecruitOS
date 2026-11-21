@@ -4,7 +4,7 @@ create table if not exists public.platform_tenant_invitations (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references public.platform_tenants(id) on delete restrict,
   email text not null,
-  role_code text not null check (role_code in ('admin','recruiter','viewer')),
+  role_code text not null check (role_code in ('owner','admin','recruiter','viewer')),
   app_role_id text,
   token_digest text not null unique check (token_digest ~ '^[a-f0-9]{64}$'),
   status text not null default 'pending' check (status in ('pending','accepted','revoked','expired')),
@@ -51,10 +51,13 @@ declare
 begin
   select * into v_tenant from public.platform_tenants where id=p_tenant_id for update;
   if not found then raise exception 'tenant not found' using errcode = 'P0002'; end if;
-  if v_tenant.status <> 'active' then raise exception 'tenant is not active' using errcode = '55000'; end if;
+  if (p_role_code='owner' and v_tenant.status not in ('pending','provisioning'))
+    or (p_role_code<>'owner' and v_tenant.status<>'active') then
+    raise exception 'tenant status does not allow this invitation' using errcode = '55000';
+  end if;
   update public.platform_tenant_invitations set status='expired',updated_at=now() where tenant_id=p_tenant_id and status='pending' and expires_at<=now();
   if p_email is null or p_email <> lower(trim(p_email)) or p_email !~ '^\S+@\S+\.\S+$'
-    or p_role_code not in ('admin','recruiter','viewer')
+    or p_role_code not in ('owner','admin','recruiter','viewer')
     or p_token_digest is null or p_token_digest !~ '^[a-f0-9]{64}$'
     or p_expires_at <= now() then
     raise exception 'invalid invitation arguments' using errcode = '22023';
@@ -94,24 +97,31 @@ as $$
 declare
   v_invitation public.platform_tenant_invitations%rowtype;
   v_membership_id uuid;
-  v_tenant_status text;
+  v_tenant public.platform_tenants%rowtype;
 begin
-  select status into v_tenant_status from public.platform_tenants where id = (select tenant_id from public.platform_tenant_invitations where id=p_invitation_id) for update;
-  if v_tenant_status is distinct from 'active' then raise exception 'tenant is not active' using errcode = '55000'; end if;
+  select * into v_tenant from public.platform_tenants
+    where id=(select tenant_id from public.platform_tenant_invitations where id=p_invitation_id)
+    for update;
+  if not found then raise exception 'tenant not found' using errcode = 'P0002'; end if;
+
   select * into v_invitation
   from public.platform_tenant_invitations
   where id = p_invitation_id and token_digest = p_token_digest
   for update;
-
   if not found then raise exception 'invitation not found' using errcode = 'P0002'; end if;
-  select status into v_tenant_status from public.platform_tenants where id = v_invitation.tenant_id;
-  if v_tenant_status is distinct from 'active' then raise exception 'tenant is not active' using errcode = '55000'; end if;
   if v_invitation.status <> 'pending' then raise exception 'invitation is not pending' using errcode = '55000'; end if;
   if v_invitation.expires_at <= now() then
     update public.platform_tenant_invitations set status='expired', updated_at=now() where id=v_invitation.id;
     raise exception 'invitation expired' using errcode = '55000';
   end if;
   if lower(trim(p_email)) <> v_invitation.email then raise exception 'invited email does not match' using errcode = '42501'; end if;
+
+  if v_invitation.role_code='owner' then
+    if v_tenant.status not in ('pending','provisioning') then raise exception 'owner invitation is not valid for tenant status' using errcode = '55000'; end if;
+    update public.platform_tenants set status='active',updated_at=now() where id=v_tenant.id;
+  elsif v_tenant.status <> 'active' then
+    raise exception 'tenant is not active' using errcode = '55000';
+  end if;
 
   insert into public.platform_tenant_memberships
     (tenant_id,app_user_id,email,role_code,status)
