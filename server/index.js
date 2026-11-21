@@ -547,7 +547,7 @@ const coreRequestHandler = async (request, response) => {
   try {
     if (request.method === 'POST' && url.pathname === '/api/webhooks/cashfree') {
       const config = cashfreeConfiguration()
-      if (!config) return send(response, 503, { error: 'Cashfree webhook verification is not configured.' })
+      if (!config || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Cashfree webhook verification and cloud persistence are not configured.' })
       const rawBody = await rawBodyOf(request, 256_000)
       const signature = request.headers['x-webhook-signature']
       const timestamp = request.headers['x-webhook-timestamp']
