@@ -30,6 +30,7 @@ Annual prices provide roughly two months' discount against 12 monthly payments.
 - Job description or email draft: 1 credit
 - CV parsing/analysis: 2 credits
 - Candidate matching: 3 credits
+- Interview summary/scorecard: 3 credits
 
 AI credit reservations are deducted atomically. Failed model requests attempt an idempotent refund. Monthly top-ups are added to the current month's quota and expire at month-end; unused plan credits and top-ups are not carried forward.
 
