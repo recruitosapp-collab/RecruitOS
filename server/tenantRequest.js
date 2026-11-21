@@ -9,7 +9,7 @@ export function isTenantScopedPath(pathname) {
   return tenantScopedPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(prefix.endsWith('/') ? prefix : `${prefix}/`))
 }
 
-export function createTenantRequestHandler({ supabase, authenticate, required = false, handler }) {
+export function createTenantRequestHandler({ supabase, authenticate, required = true, handler }) {
   if (typeof authenticate !== 'function' || typeof handler !== 'function') throw new TypeError('authenticate and handler callbacks are required.')
   return async (request, response) => {
     const pathname = new URL(request.url, `http://${request.headers.host || 'localhost'}`).pathname
