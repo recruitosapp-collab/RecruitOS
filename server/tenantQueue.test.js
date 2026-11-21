@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { setImmediate as yieldImmediate } from 'node:timers/promises'
 import { enqueueTenantQueue } from './tenantQueue.js'
 
 test('tenant queues serialize operations for the same tenant only', async () => {
@@ -32,5 +33,6 @@ test('a rejected tenant operation does not poison its queue', async () => {
   await assert.rejects(rejected, /expected failure/)
   const recovered = await enqueueTenantQueue(queues, 'tenant-a', async () => 'ok')
   assert.equal(recovered, 'ok')
+  await yieldImmediate()
   assert.equal(queues.size, 0)
 })
