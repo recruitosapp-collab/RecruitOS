@@ -1190,7 +1190,9 @@ const coreRequestHandler = async (request, response) => {
             const existingById = new Map(current.filter((document) => document?.id != null).map((document) => [String(document.id), document]))
             const rawAllowed = input.documents.filter((document) => documentAllowed(document, actor, 'write')).map((document) => {
               const existing = existingById.get(String(document.id))
-              return preserveCandidateRetentionFields(document, existing, actor)
+              const safe = preserveCandidateRetentionFields(document, existing, actor)
+              if (safe.fileSize == null && existing?.fileSize != null) safe.fileSize = existing.fileSize
+              return safe
             })
             const rawIds = new Set(rawAllowed.filter((document) => document?.id != null).map((document) => String(document.id)))
             const retained = preserved.filter((document) => !documentAllowed(document, actor, 'write') || !rawIds.has(String(document.id)))
@@ -1228,6 +1230,7 @@ const coreRequestHandler = async (request, response) => {
             return
           }
           const safeInput = preserveCandidateRetentionFields(document, existing, actor)
+          if (safeInput.fileSize == null && existing?.fileSize != null) safeInput.fileSize = existing.fileSize
           const nextRaw = [safeInput, ...current.filter((item) => String(item.id) !== String(document.id))]
           const storageLimit = request.tenantEntitlements?.storageLimitBytes
           if (Number.isInteger(storageLimit) && storageLimit > 0 && documentsStorageBytes(nextRaw) > storageLimit) { storageExceeded = true; return }
