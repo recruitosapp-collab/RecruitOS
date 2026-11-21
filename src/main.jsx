@@ -21,6 +21,9 @@ window.fetch = (input, init = {}) => {
       ? `RecruitOS API is temporarily rate-limited. ${retryAfter ? `Retry in ${retryAfter} seconds.` : 'Please wait and retry.'}`
       : `API returned a non-JSON response (HTTP ${response.status}).`
     const headers = new Headers(response.headers)
+    headers.delete('content-encoding')
+    headers.delete('content-length')
+    headers.delete('transfer-encoding')
     headers.set('content-type', 'application/json; charset=utf-8')
     return new Response(JSON.stringify({ error, detail: body.slice(0, 500) }), {
       status: response.status, statusText: response.statusText, headers,
