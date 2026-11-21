@@ -240,6 +240,9 @@ test('tenant login, session, cross-tenant replay and logout use actual API route
     assert.equal(logoutA.status, 200)
     assert.equal((await logoutA.json()).tenantId, tenantA)
 
+    const platformLogout = await fetch(apiBase + '/api/auth/logout', { method: 'POST', headers: { cookie: platformCookie } })
+    assert.equal(platformLogout.status, 200)
+
     const afterLogoutA = await fetch(apiBase + '/api/auth/session', { headers: { 'x-recruitos-tenant-id': tenantA, cookie } })
     assert.equal(afterLogoutA.status, 401)
     assert.deepEqual(mock.rows.get(`workspace_stores:${tenantA}:sessions`).payload, [])
