@@ -51,6 +51,20 @@ begin
 end;
 $$;
 
+create or replace function public.recruitos_get_ai_monthly_usage(p_tenant_id uuid)
+returns integer
+language sql
+security definer
+set search_path = public
+as $
+  select greatest(0,-coalesce(sum(delta),0))::integer
+  from public.platform_credit_ledger
+  where tenant_id=p_tenant_id and credit_type='ai' and created_at>=date_trunc('month',now());
+$;
+
+revoke all on function public.recruitos_get_ai_monthly_usage(uuid) from public, anon, authenticated;
+grant execute on function public.recruitos_get_ai_monthly_usage(uuid) to service_role;
+
 create or replace function public.recruitos_refund_ai_credits(
   p_tenant_id uuid,
   p_reservation_id uuid,
