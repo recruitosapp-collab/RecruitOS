@@ -36,9 +36,9 @@ begin
   end if;
 
   v_period_start := date_trunc('month',now());
-  select coalesce(sum(-delta),0)::integer into v_used
+  select greatest(0,-coalesce(sum(delta),0))::integer into v_used
     from public.platform_credit_ledger
-    where tenant_id=p_tenant_id and credit_type='ai' and delta<0 and created_at>=v_period_start;
+    where tenant_id=p_tenant_id and credit_type='ai' and created_at>=v_period_start;
   if v_used + p_credit_cost > v_plan.monthly_ai_credits then
     return query select false,null::uuid,greatest(0,v_plan.monthly_ai_credits-v_used),'credits_exhausted'::text; return;
   end if;
