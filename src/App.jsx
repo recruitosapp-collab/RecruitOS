@@ -322,6 +322,13 @@ const convertToClient = (id) => {
     Settings: 'Manage workspace settings, users and permissions.', 'Platform Admin': 'Manage RecruitOS SaaS tenants, plans and platform-level controls.',
   }
 
+  useEffect(() => {
+    loadNotifications()
+    const refreshOnFocus = () => loadNotifications()
+    window.addEventListener('focus', refreshOnFocus)
+    return () => window.removeEventListener('focus', refreshOnFocus)
+  }, [])
+
   async function loadNotifications() {
     setNotificationsLoading(true)
     setNotificationsError('')
