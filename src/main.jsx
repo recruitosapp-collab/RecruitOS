@@ -25,7 +25,7 @@ window.fetch = (input, init = {}) => {
     headers.delete('content-length')
     headers.delete('transfer-encoding')
     headers.set('content-type', 'application/json; charset=utf-8')
-    return new Response(JSON.stringify({ error, detail: body.slice(0, 500) }), {
+    return new Response(JSON.stringify({ error }), {
       status: response.ok ? 502 : response.status, statusText: response.ok ? 'Bad Gateway' : response.statusText, headers,
     })
   })
