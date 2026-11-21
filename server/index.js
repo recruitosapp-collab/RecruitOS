@@ -898,11 +898,11 @@ const coreRequestHandler = async (request, response) => {
       const paymentReconcileMatch = url.pathname.match(/^\/api\/platform\/payments\/([0-9a-f-]{36})\/reconcile$/i)
       if (paymentReconcileMatch && request.method === 'POST') {
         const { data: payment, error: paymentError } = await supabase.from('platform_subscription_payments')
-          .select('id,tenant_id,plan_code,billing_interval,amount_inr,currency,order_id,status,provider_payment_status')
+          .select('id,tenant_id,plan_code,billing_interval,amount_inr,currency,order_id,status,provider_payment_status,activated_subscription_id')
           .eq('id', paymentReconcileMatch[1]).maybeSingle()
         if (paymentError) return send(response, 503, { error: 'Payment record could not be loaded.' })
         if (!payment) return send(response, 404, { error: 'Subscription payment not found.' })
-        if (payment.status === 'success') return send(response, 200, { payment, reconciled: false, reason: 'already_successful' })
+        if (payment.status === 'success' && payment.activated_subscription_id) return send(response, 200, { payment, reconciled: false, reason: 'already_successful' })
         try {
           const providerPayments = await fetchCashfreeOrderPayments({ orderId: payment.order_id })
           const summaries = providerPayments.map((item) => ({ paymentId: item.cf_payment_id == null ? null : String(item.cf_payment_id), status: String(item.payment_status || '').toUpperCase(), amount: Number(item.payment_amount), currency: String(item.payment_currency || 'INR').toUpperCase(), paymentTime: item.payment_time || null }))
@@ -910,7 +910,7 @@ const coreRequestHandler = async (request, response) => {
           if (!successful) return send(response, 200, { payment, reconciled: false, providerPayments: summaries })
           const event = summaries.find((item) => item.paymentId === String(successful.cf_payment_id))
           const paidAt = successful.payment_time && Number.isFinite(Date.parse(successful.payment_time)) ? new Date(successful.payment_time).toISOString() : null
-          const eventKey = 'cashfree:reconcile:' + String(successful.cf_payment_id)
+          const eventKey = 'cashfree:reconcile:' + String(successful.cf_payment_id) + ':' + randomUUID()
           const { data: result, error: rpcError } = await supabase.rpc('recruitos_process_cashfree_payment_event', {
             p_event_key: eventKey, p_event_type: 'ADMIN_RECONCILIATION', p_order_id: payment.order_id,
             p_payment_id: String(successful.cf_payment_id), p_payment_status: String(successful.payment_status || '').toUpperCase(),
