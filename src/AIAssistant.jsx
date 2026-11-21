@@ -134,7 +134,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     setSaved(false)
     let prompt
     try { prompt = buildPrompt() } catch (promptError) { setError(promptError.message); return }
-    if (!model) { setError('Select an installed local model.'); return }
+    if (!model) { setError('Select a configured AI model.'); return }
     setBusy(true)
     try {
       const response = await fetch('/api/ai/generate', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, prompt, task }) })
@@ -167,7 +167,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
       id: `JD-${Date.now()}`, type: 'Job Description', title: `${selectedRequirement.role} — AI draft`,
       content: result, format: 'ai-draft', relatedRecordType: 'Requirements', relatedRecordId: selectedRequirement.id,
       relatedTo: selectedRequirement.client || selectedRequirement.role, createdAt: new Date().toISOString(),
-      aiGenerated: { provider: 'local-ollama', model, task, generatedAt },
+      aiGenerated: { provider: model.startsWith('openai:') ? 'openai' : 'ollama', model, task, generatedAt },
     }
     try { await writeDocument(document); setDocuments((previous) => [document, ...previous]); setSaved(true) }
     catch (saveError) { setError(saveError.message) } finally { setBusy(false) }
