@@ -52,6 +52,7 @@ begin
   select * into v_tenant from public.platform_tenants where id=p_tenant_id for update;
   if not found then raise exception 'tenant not found' using errcode = 'P0002'; end if;
   if v_tenant.status <> 'active' then raise exception 'tenant is not active' using errcode = '55000'; end if;
+  update public.platform_tenant_invitations set status='expired',updated_at=now() where tenant_id=p_tenant_id and status='pending' and expires_at<=now();
   if p_email is null or p_email <> lower(trim(p_email)) or p_email !~ '^\S+@\S+\.\S+$'
     or p_role_code not in ('admin','recruiter','viewer')
     or p_token_digest is null or p_token_digest !~ '^[a-f0-9]{64}$'
@@ -95,6 +96,8 @@ declare
   v_membership_id uuid;
   v_tenant_status text;
 begin
+  select status into v_tenant_status from public.platform_tenants where id = (select tenant_id from public.platform_tenant_invitations where id=p_invitation_id) for update;
+  if v_tenant_status is distinct from 'active' then raise exception 'tenant is not active' using errcode = '55000'; end if;
   select * into v_invitation
   from public.platform_tenant_invitations
   where id = p_invitation_id and token_digest = p_token_digest
