@@ -737,11 +737,14 @@ const coreRequestHandler = async (request, response) => {
         }
         const token = randomBytes(32).toString('base64url')
         const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
-        const { data, error } = await supabase.from('platform_tenant_invitations').insert({
-          tenant_id: tenantId, email, role_code: roleCode, app_role_id: roleId,
-          token_digest: sessionDigest(token), invited_by_app_user_id: actor.id, expires_at: expiresAt,
-        }).select('id,email,role_code,app_role_id,status,expires_at,created_at').single()
-        if (error) return send(response, error.code === '23505' ? 409 : 503, { error: error.code === '23505' ? 'A pending invitation already exists for this email.' : 'Invitation could not be created.' })
+        const { data: createdInvitation, error } = await supabase.rpc('recruitos_create_tenant_invitation', {
+          p_tenant_id: tenantId, p_email: email, p_role_code: roleCode, p_app_role_id: roleId,
+          p_token_digest: sessionDigest(token), p_invited_by_app_user_id: actor.id, p_expires_at: expiresAt,
+        })
+        const data = createdInvitation?.[0]
+        if (error || !data) return send(response, error?.code === '23505' ? 409 : error?.code === 'P0001' ? 402 : 503, {
+          error: error?.code === '23505' ? 'A pending invitation already exists for this email.' : error?.code === 'P0001' ? 'The workspace has reached its plan seat limit.' : 'Invitation could not be created.'
+        })
         await persistAuditEvents([auditEvent(actor, 'created', 'Team invitation', data.id, ['email','role_code','app_role_id','expires_at'])])
         return send(response, 201, { invitation: data, token, acceptPath: '/api/team/invitations/accept', delivery: 'manual', message: 'Copy and securely share the invitation token. Email delivery is not configured.' })
       }
