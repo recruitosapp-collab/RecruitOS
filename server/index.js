@@ -263,6 +263,11 @@ function documentsStorageBytes(documents) {
   return (Array.isArray(documents) ? documents : []).reduce((sum, document) => sum + documentStorageBytes(document), 0)
 }
 
+function activeRequirementCount(requirements) {
+  const inactiveStatuses = new Set(['closed', 'cancelled', 'canceled', 'on hold', 'hold', 'filled', 'completed', 'inactive'])
+  return (Array.isArray(requirements) ? requirements : []).filter((requirement) => !inactiveStatuses.has(String(requirement?.status || '').trim().toLowerCase())).length
+}
+
 function preserveCandidateRetentionFields(document, existing, actor) {
   if (document.type !== 'Candidate CV' || actor.isOwner) return document
   const safe = { ...document }
@@ -1211,17 +1216,33 @@ const coreRequestHandler = async (request, response) => {
         if (!input.workspace || typeof input.workspace !== 'object' || Array.isArray(input.workspace)) return send(response, 400, { error: 'Workspace data is invalid.' })
         let denied = false
         let financeError = ''
+        let planLimitError = ''
         let auditEvents = []
         await queueWrite('workspace', async () => {
           const current = await readStore(workspaceFile)
           const merged = mergeWorkspaceForRole(input.workspace, current, actor)
           if (!merged) { denied = true; return }
+          const currentActiveJobs = activeRequirementCount(current?.requirements)
+          const nextActiveJobs = activeRequirementCount(merged.requirements)
+          const activeJobLimit = request.tenantEntitlements?.activeJobLimit
+          if (Number.isInteger(activeJobLimit) && activeJobLimit > 0 && nextActiveJobs > activeJobLimit && nextActiveJobs > currentActiveJobs) {
+            planLimitError = 'The workspace has reached its active-job limit. Upgrade the plan or close existing jobs before adding more.'
+            return
+          }
+          const currentCandidates = Array.isArray(current?.candidates) ? current.candidates.length : 0
+          const nextCandidates = Array.isArray(merged.candidates) ? merged.candidates.length : 0
+          const candidateLimit = request.tenantEntitlements?.candidateLimit
+          if (Number.isInteger(candidateLimit) && candidateLimit > 0 && nextCandidates > candidateLimit && nextCandidates > currentCandidates) {
+            planLimitError = 'The workspace has reached its candidate limit. Upgrade the plan or remove duplicates before adding more.'
+            return
+          }
           financeError = validateFinanceWorkspace(merged, current)
           if (financeError) return
           await writeStore(workspaceFile, merged)
           auditEvents = workspaceAuditDiff(current, merged, actor)
         })
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
+        if (planLimitError) return send(response, 402, { error: planLimitError })
         if (financeError) return send(response, 400, { error: financeError })
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true })
