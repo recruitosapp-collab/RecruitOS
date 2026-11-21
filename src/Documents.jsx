@@ -241,7 +241,7 @@ function Documents({ documents, setDocuments, settings = {}, documentsReady = tr
         if (duplicate) { results.push({ file: file.name, status: 'Skipped', reason: 'This CV is already linked to the candidate.' }); continue }
         const fileData = await readFileAsDataUrl(file)
         const record = {
-          id: String(Date.now()) + '-' + created.length,
+          id: globalThis.crypto?.randomUUID?.() || ('cv-' + Date.now() + '-' + Math.random().toString(36).slice(2)),
           title: file.name.replace(/\.[^.]+$/, ''),
           type: 'Candidate CV',
           relatedTo: candidate.name,
