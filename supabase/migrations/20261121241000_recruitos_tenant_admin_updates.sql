@@ -23,6 +23,9 @@ begin
   if p_status is not null and p_status not in ('pending','provisioning','active','suspended','closed') then
     raise exception 'invalid tenant status' using errcode = '22023';
   end if;
+  if p_status='active' and p_plan_code is null and not exists (select 1 from public.platform_plans where code=v_tenant.plan_code and active=true) then
+    raise exception 'tenant plan is inactive' using errcode = '55000';
+  end if;
   if p_plan_code is not null then
     select * into v_plan from public.platform_plans where code=p_plan_code and active=true;
     if not found then raise exception 'plan is unavailable' using errcode = '22023'; end if;
