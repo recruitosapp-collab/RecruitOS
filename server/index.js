@@ -816,6 +816,50 @@ const coreRequestHandler = async (request, response) => {
       }
     }
 
+    if (request.method === 'POST' && url.pathname === '/api/subscription/payments/reconcile') {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can reconcile a subscription payment.' })
+      const tenantId = currentTenantId()
+      if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Payment reconciliation requires cloud tenant context.' })
+      const input = await bodyOf(request, 8_000)
+      const orderId = String(input.orderId || '').trim()
+      if (!orderId || orderId.length > 100) return send(response, 400, { error: 'Provide a valid payment order ID.' })
+      const { data: payment, error: paymentError } = await supabase.from('platform_subscription_payments')
+        .select('id,tenant_id,plan_code,billing_interval,amount_inr,currency,order_id,status,provider_payment_status,activated_subscription_id')
+        .eq('tenant_id', tenantId).eq('order_id', orderId).maybeSingle()
+      if (paymentError) return send(response, 503, { error: 'Payment record could not be loaded.' })
+      if (!payment) return send(response, 404, { error: 'Payment order not found in this workspace.' })
+      if (payment.status === 'success' && payment.activated_subscription_id) return send(response, 200, { status: 'success', payment, reconciled: false })
+      try {
+        const providerPayments = await fetchCashfreeOrderPayments({ orderId })
+        const successful = providerPayments.find(item => ['SUCCESS','PAID'].includes(String(item.payment_status || '').toUpperCase()))
+        if (!successful) {
+          const latest = providerPayments[0]
+          const { data: updated } = await supabase.from('platform_subscription_payments').update({
+            provider_payment_status: latest?.payment_status || payment.provider_payment_status,
+            status: ['FAILED','CANCELLED'].includes(String(latest?.payment_status || '').toUpperCase()) ? 'failed' : payment.status,
+            updated_at: new Date().toISOString(),
+          }).eq('id', payment.id).select('id,order_id,plan_code,billing_interval,amount_inr,status,provider_payment_status').single()
+          return send(response, 200, { status: updated?.status || payment.status, payment: updated || payment, reconciled: false, providerStatus: latest?.payment_status || 'PENDING' })
+        }
+        const paidAt = successful.payment_time && Number.isFinite(Date.parse(successful.payment_time)) ? new Date(successful.payment_time).toISOString() : null
+        const eventKey = 'cashfree:return:' + String(successful.cf_payment_id) + ':' + randomUUID()
+        const { data: result, error: rpcError } = await supabase.rpc('recruitos_process_cashfree_payment_event', {
+          p_event_key: eventKey, p_event_type: 'CUSTOMER_RETURN_RECONCILIATION', p_order_id: orderId,
+          p_payment_id: String(successful.cf_payment_id), p_payment_status: String(successful.payment_status || '').toUpperCase(),
+          p_amount: Number(successful.payment_amount), p_currency: String(successful.payment_currency || 'INR').toUpperCase(),
+          p_paid_at: paidAt, p_payload_hash: cashfreePayloadHash(JSON.stringify(successful)),
+        })
+        if (rpcError) return send(response, 503, { error: 'Payment activation could not be confirmed.' })
+        const { data: updated } = await supabase.from('platform_subscription_payments').select('id,order_id,plan_code,billing_interval,amount_inr,status,provider_payment_status,activated_subscription_id,paid_at').eq('id',payment.id).single()
+        await persistAuditEvents([auditEvent(actor, 'payment.return_reconciled', 'Subscription payment', payment.id, ['order_id','provider_payment_id','result'])])
+        return send(response, 200, { status: updated?.status || 'success', payment: updated || payment, reconciled: true, result })
+      } catch (error) {
+        return send(response, error.code === 'PAYMENT_NOT_CONFIGURED' ? 503 : 502, { error: error.code === 'PAYMENT_NOT_CONFIGURED' ? 'Cashfree credentials are not configured.' : 'Payment status could not be confirmed with Cashfree.' })
+      }
+    }
+
     if (request.method === 'GET' && url.pathname === '/api/subscription/payments') {
       const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
