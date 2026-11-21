@@ -6,6 +6,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSa
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
 import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, supabase } from './cloudStore.js'
+import { createTenantRequestHandler } from './tenantRequest.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -375,7 +376,7 @@ function sessionCookie(token, maxAge) {
   return `recruitos_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`
 }
 
-const server = createServer(async (request, response) => {
+const coreRequestHandler = async (request, response) => {
   const url = new URL(request.url, `http://${request.headers.host || 'localhost'}`)
   if (!url.pathname.startsWith('/api/')) return send(response, 404, { error: 'Not found.' })
   if (request.headers.origin && !allowedOrigins.has(request.headers.origin)) return send(response, 403, { error: 'Origin is not allowed.' })
@@ -904,7 +905,14 @@ const server = createServer(async (request, response) => {
     console.error('RecruitOS API request failed:', error)
     return send(response, error.status || 500, { error: error.status ? error.message : 'Request could not be completed.' })
   }
-})
+}
+
+const server = createServer(createTenantRequestHandler({
+  supabase,
+  authenticate: userForRequest,
+  required: process.env.RECRUITOS_REQUIRE_TENANT_CONTEXT === 'true',
+  handler: coreRequestHandler,
+}))
 
 const host = process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'
 server.listen(port, host, () => console.log(`RecruitOS API listening on port ${port}`))
