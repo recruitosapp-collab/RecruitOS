@@ -19,15 +19,24 @@ This prevents scoped endpoint authentication from consulting the legacy global a
 ## Strict mode
 Set `RECRUITOS_REQUIRE_TENANT_CONTEXT=true` to reject requests to scoped APIs when the tenant header is absent. Without this flag, legacy requests without the header continue to use the configured legacy tenant for compatibility.
 
-## Remaining limitations
-This is still a security foundation, not complete production-ready tenant isolation:
-- `/api/auth/setup`, `/api/auth/login`, `/api/auth/session`, and logout are not yet integrated with tenant provisioning and tenant selection.
-- Tenant creation, owner provisioning, invitation/acceptance, and membership creation need an end-to-end lifecycle.
-- Existing startup and local-file persistence compatibility paths remain; multi-tenant production must use tenant-scoped cloud persistence and remove unsafe global fallbacks.
-- Platform admin authentication and its global identity model require a dedicated review.
-- Full API-level cross-tenant tests and cloud persistence tests are still required before enabling strict production onboarding.
+## Authentication lifecycle implemented in this branch
 
-Do not onboard real customers or deploy this branch as complete tenant isolation until the remaining lifecycle and persistence work is implemented and verified.
+- Tenant login requires `x-recruitos-tenant-id`, loads tenant-local auth stores, verifies credentials, and then checks active tenant and membership before creating a tenant-local session.
+- Tenant session validation re-loads the selected tenant's auth state and checks membership/status. Tenant logout only deletes the session digest from the selected tenant's session store.
+- Platform Admin login/session/logout remain in the legacy global auth store when no tenant header is supplied; non-platform-admin credentials are rejected in that mode.
+- Public setup cannot bootstrap a tenant when a tenant header is supplied. Tenant owner provisioning is restricted to Platform Admins via `POST /api/platform/tenants/:tenantId/provision-owner`. This creates the tenant-local owner, active membership, and activates a pending tenant, with rollback of owner/membership on failure.
+- Tenant auth routes fail closed when cloud persistence is unavailable.
+
+## Remaining limitations
+
+- Provisioning writes the tenant user store and membership through separate persistence systems; it has compensating rollback, but not a single database transaction. This needs a transactional RPC/queue or durable provisioning state before production onboarding.
+- Invitations, acceptance, membership lifecycle management, tenant deletion, and owner recovery are not yet implemented.
+- Platform Admin global identity/session model remains legacy and requires a dedicated review.
+- Local-file compatibility and legacy configured-tenant fallbacks remain; multi-tenant production must use cloud persistence and eliminate unsafe global fallbacks.
+- The repository currently lacks an injectable API-server factory, so route-level real HTTP end-to-end tests for login/setup/session/logout/provisioning are not yet available. Unit tests cover tenant middleware, membership resolution, and auth-state isolation; full API lifecycle tests remain a launch blocker.
+- Strict tenant context enforcement and production migration validation still need to be completed before customer onboarding.
+
+Do not merge or deploy this branch as complete tenant isolation or onboard real customers until transactional provisioning, full API lifecycle tests, and remaining persistence/security work are verified.
 
 ## Tests
-Unit tests cover tenant route classification, membership authorization, unauthorized tenant selection, missing tenant context in strict mode, bypass routes, concurrent AsyncLocalStorage isolation, and selected-tenant authentication-state lookup.
+Unit tests cover tenant route classification, membership authorization, unauthorized tenant selection, missing tenant context in strict mode, bypass routes, concurrent AsyncLocalStorage isolation, and selected-tenant authentication-state lookup. These do not yet replace the missing HTTP-level lifecycle tests.
