@@ -18,11 +18,13 @@ function fakeSupabase({ tenants = {}, memberships = {} } = {}) {
       const q = {
         select() { return q },
         eq(key, value) { filters[key] = value; return q },
+        order() { return q },
+        limit() { return Promise.resolve({ data: [{ status: 'trial', ends_at: null, starts_at: null }], error: null }) },
         maybeSingle() {
           if (table === 'platform_tenants') return Promise.resolve({ data: tenants[filters.id] || null, error: null })
           if (table === 'platform_tenant_memberships') return Promise.resolve({ data: memberships[filters.tenant_id]?.[filters.app_user_id] || null, error: null })
           if (table === 'platform_plans') return Promise.resolve({ data: { code: 'free', name: 'Free', active: true, seat_limit: 5, storage_limit_bytes: 1000000, active_job_limit: 10, candidate_limit: 100, monthly_ai_credits: 0, monthly_price_inr: 0, annual_price_inr: 0, features: { ai_suite: false } }, error: null })
-          if (table === 'platform_subscriptions') return { order() { return q }, limit() { return Promise.resolve({ data: [{ status: 'trial', ends_at: null, starts_at: null }], error: null }) } }
+          if (table === 'platform_subscriptions') return q
           throw new Error('Unexpected table: ' + table)
         },
       }
