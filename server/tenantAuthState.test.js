@@ -111,3 +111,19 @@ test('nested same-tenant auth context reuses the active state without deadlockin
   })
   assert.equal(result, 'outer')
 })
+
+test('concurrent first tenant requests wait for durable auth state initialization', async () => {
+  clearAllTenantAuthStateForTests()
+  let loaderCalls = 0
+  const loader = async () => {
+    loaderCalls += 1
+    await new Promise(resolve => setTimeout(resolve, 15))
+    return { users: [{ id: 'loaded-user' }], sessions: new Map(), roles: [], loginAttempts: new Map() }
+  }
+  const outcomes = await Promise.all([
+    runWithTenantAuthState(tenantA, loader, async () => currentTenantAuthState().users[0]?.id),
+    runWithTenantAuthState(tenantA, loader, async () => currentTenantAuthState().users[0]?.id),
+  ])
+  assert.deepEqual(outcomes, ['loaded-user', 'loaded-user'])
+  assert.equal(loaderCalls, 1)
+})
