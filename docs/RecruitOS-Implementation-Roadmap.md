@@ -12,7 +12,7 @@
 - [x] Platform Admin plan catalog supports create, update, activate/deactivate, and safe seat-limit changes; deactivation is blocked while tenants remain assigned.
 - [x] Plan catalog includes Free/Starter/Growth/Professional/Enterprise pricing, annual pricing, active-job/candidate limits, and feature flags; workspace additions enforce job and candidate caps while allowing grandfathered over-limit records. See `docs/RecruitOS-SaaS-Plan-Catalog.md` for the catalog and credit costs.
 - [x] Platform Admin audit and usage-summary endpoints expose tenant/subscription counts, plan distribution, active seats, invitations, and monthly AI credits.
-- [x] Tenant in-app notification inbox, read/unread APIs, and team-member/invitation lifecycle notification events.
+- [x] Tenant in-app notification inbox, read/unread APIs, team-member/invitation lifecycle notification events, unread badge refresh on workspace startup and window focus.
 - [x] Tenant owners can submit/cancel plan-change requests; Platform Admin can review/approve/reject them. Approval is recorded separately from payment and activation.
 - [x] Tenant request authorization resolves plan, subscription, seat limit, storage limit, and AI credit entitlement metadata; tenant subscription/usage endpoint reports seats, pending invitations, AI usage, storage, active jobs, candidates, limits, and feature entitlements.
 - [x] AI Suite routes are blocked when the tenant plan/subscription does not include AI.
