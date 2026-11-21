@@ -155,6 +155,28 @@ function roleFor(user) {
   return roles.find((role) => role.id === user.roleId) || roles.find((role) => role.name === user.role) || roles.find((role) => role.id === 'viewer')
 }
 
+function platformMembershipRoleFor(user) {
+  if (user?.isOwner || user?.roleId === 'owner') return 'owner'
+  const role = roleFor(user)
+  if (role?.canManageTeam) return 'admin'
+  if (role?.modules?.some((module) => ['Candidates', 'Requirements', 'Interviews'].includes(module))) return 'recruiter'
+  return 'viewer'
+}
+
+async function syncPlatformTenantMembership(user, status = 'active') {
+  const tenantId = currentTenantId()
+  if (!tenantId || !cloudPersistenceEnabled || !supabase) return { ok: true, skipped: true }
+  const { error } = await supabase.from('platform_tenant_memberships').upsert({
+    tenant_id: tenantId,
+    app_user_id: user.id,
+    email: String(user.email || '').trim().toLowerCase(),
+    role_code: platformMembershipRoleFor(user),
+    status,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: 'tenant_id,app_user_id' })
+  return { ok: !error, error }
+}
+
 const platformAdminEmails = new Set((process.env.RECRUITOS_PLATFORM_ADMIN_EMAILS || '').split(',').map((email) => email.trim().toLowerCase()).filter(Boolean))
 function isPlatformAdminEmail(email) { return platformAdminEmails.has(String(email || '').trim().toLowerCase()) }
 
@@ -748,6 +770,12 @@ const coreRequestHandler = async (request, response) => {
         const user = { id: randomUUID(), name, email, roleId, reportsToId, isOwner: false, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
         users.push(user)
         await persistUsers()
+        const membershipSync = await syncPlatformTenantMembership(user, 'active')
+        if (!membershipSync.ok) {
+          replaceTenantAuthStateValue('users', users.filter((item) => item.id !== user.id), { users: legacyUsers, sessions: legacySessions, roles: legacyRoles, loginAttempts: legacyLoginAttempts })
+          try { await persistUsers() } catch {}
+          return send(response, 503, { error: 'Team member was not created because tenant membership could not be synchronized. The local user write was rolled back.' })
+        }
         await persistAuditEvents([auditEvent(actor, 'created', 'User', user.id, ['name', 'email', 'roleId', 'reportsToId'])])
         return send(response, 201, { user: { ...publicUser(user), active: true } })
       }
@@ -756,6 +784,7 @@ const coreRequestHandler = async (request, response) => {
         const target = users.find((user) => user.id === match[1])
         if (!target) return send(response, 404, { error: 'User not found.' })
         const previous = { roleId: target.roleId, reportsToId: target.reportsToId || null, active: target.active }
+        const previousUserSnapshot = { ...target }
         const input = await bodyOf(request)
         if (input.roleId !== undefined) {
           if (!roles.some((role) => role.id === input.roleId)) return send(response, 400, { error: 'Choose a valid role.' })
@@ -776,6 +805,12 @@ const coreRequestHandler = async (request, response) => {
           if (!target.active && await revokeUserSessions(target.id)) await persistSessions()
         }
         await persistUsers()
+        const membershipSync = await syncPlatformTenantMembership(target, target.active ? 'active' : 'disabled')
+        if (!membershipSync.ok) {
+          Object.assign(target, previousUserSnapshot)
+          try { await persistUsers() } catch {}
+          return send(response, 503, { error: 'Member changes were not applied because tenant membership could not be synchronized. User data was rolled back.' })
+        }
         const changedFields = ['roleId', 'reportsToId', 'active'].filter((field) => previous[field] !== (field === 'reportsToId' ? target[field] || null : target[field]))
         if (changedFields.length) await persistAuditEvents([auditEvent(actor, 'updated', 'User', target.id, changedFields)])
         return send(response, 200, { user: { ...publicUser(target), active: target.active } })
@@ -786,9 +821,18 @@ const coreRequestHandler = async (request, response) => {
         if (target.id === actor.id) return send(response, 400, { error: 'You cannot remove your own account.' })
         if (target.isOwner) return send(response, 400, { error: 'The workspace owner cannot be removed.' })
         if (users.some((user) => user.reportsToId === target.id)) return send(response, 400, { error: 'Reassign this member’s direct reports before removing them.' })
+        const membershipSync = await syncPlatformTenantMembership(target, 'disabled')
+        if (!membershipSync.ok) return send(response, 503, { error: 'Member could not be removed because tenant membership could not be synchronized.' })
         replaceTenantAuthStateValue('users', users.filter((user) => user.id !== target.id), { users: legacyUsers, sessions: legacySessions, roles: legacyRoles, loginAttempts: legacyLoginAttempts })
         if (await revokeUserSessions(target.id)) await persistSessions()
-        await persistUsers()
+        try {
+          await persistUsers()
+        } catch (error) {
+          users.push(target)
+          await syncPlatformTenantMembership(target, 'active').catch(() => {})
+          try { await persistUsers() } catch {}
+          throw error
+        }
         await persistAuditEvents([auditEvent(actor, 'deleted', 'User', target.id, ['user_account'])])
         return send(response, 200, { ok: true })
       }
