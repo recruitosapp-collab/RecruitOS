@@ -78,7 +78,7 @@ test('tenant auth state refreshes durable seed between requests for the same ten
   assert.equal(refreshed.roles[0].id, 'new-role')
 })
 
-test('same-tenant auth contexts serialize to prevent lost local mutations', async () => {
+test('overlapping same-tenant auth contexts share stable state without blocking', async () => {
   clearAllTenantAuthStateForTests()
   let active = 0
   let maximumActive = 0
@@ -100,8 +100,8 @@ test('same-tenant auth contexts serialize to prevent lost local mutations', asyn
       return id
     }),
   ])
-  assert.deepEqual(results, ['first', 'second'])
-  assert.equal(maximumActive, 1)
+  assert.deepEqual(results, ['first', 'first'])
+  assert.equal(maximumActive, 2)
 })
 
 test('nested same-tenant auth context reuses the active state without deadlocking', async () => {
