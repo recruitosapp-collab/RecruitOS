@@ -251,7 +251,7 @@ const candidateRetentionFields = ['retentionStatus', 'retentionReviewAt', 'reten
 
 function dataUrlFileBytes(value) {
   if (typeof value !== 'string') return 0
-  const match = /^data:[\\w.+-]+\\/[\\w.+-]+;base64,([A-Za-z0-9+/]*={0,2})$/.exec(value)
+  const match = /^data:[\w.+-]+\/[\w.+-]+;base64,([A-Za-z0-9+/]*={0,2})$/.exec(value)
   return match ? Buffer.from(match[1], 'base64').length : 0
 }
 
