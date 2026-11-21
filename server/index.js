@@ -217,34 +217,62 @@ function roleCan(user, module, action = 'read') {
   return Boolean(user.isOwner || role.canEdit)
 }
 
-function workspaceVisibleTo(workspace, user) {
+function planFeatureEnabled(entitlements, feature) {
+  return !entitlements || entitlements.features?.[feature] !== false
+}
+
+function workspaceDataFeature(key) {
+  if (key === 'Vendors') return 'vendor_management'
+  if (['Invoices', 'Collections'].includes(key)) return 'advanced_finance'
+  return null
+}
+
+function workspaceVisibleTo(workspace, user, entitlements = null) {
   if (!workspace) return null
   return {
     clients: roleCan(user, workspaceModuleForField.clients) ? workspace.clients || [] : [],
     requirements: roleCan(user, workspaceModuleForField.requirements) ? workspace.requirements || [] : [],
     candidates: roleCan(user, workspaceModuleForField.candidates) ? workspace.candidates || [] : [],
     interviews: roleCan(user, workspaceModuleForField.interviews) ? workspace.interviews || [] : [],
-    workspaceData: Object.fromEntries(workspaceDataFields.map((key) => [key, roleCan(user, workspaceModuleForRecord[key]) ? workspace.workspaceData?.[key] || [] : []])),
+    workspaceData: Object.fromEntries(workspaceDataFields.map((key) => {
+      const feature = workspaceDataFeature(key)
+      return [key, roleCan(user, workspaceModuleForRecord[key]) && (!feature || planFeatureEnabled(entitlements, feature)) ? workspace.workspaceData?.[key] || [] : []]
+    })),
   }
 }
 
-function mergeWorkspaceForRole(input, current, user) {
-  if (!current) return user.isOwner ? input : null
-  if (user.isOwner) return input
-  const merged = { ...current }
-  for (const [key, module] of Object.entries(workspaceModuleForField)) {
-    if (roleCan(user, module, 'write') && Array.isArray(input[key])) merged[key] = input[key]
+function mergeWorkspaceForRole(input, current, user, entitlements = null) {
+  if (!current && !user.isOwner) return null
+  const merged = user.isOwner ? { ...input } : { ...current }
+  if (current && !user.isOwner) {
+    for (const [key, module] of Object.entries(workspaceModuleForField)) {
+      if (roleCan(user, module, 'write') && Array.isArray(input[key])) merged[key] = input[key]
+    }
   }
-  merged.workspaceData = { ...(current.workspaceData || {}) }
-  for (const [key, module] of Object.entries(workspaceModuleForRecord)) {
-    if (roleCan(user, module, 'write') && Array.isArray(input.workspaceData?.[key])) merged.workspaceData[key] = input.workspaceData[key]
+  merged.workspaceData = { ...(current?.workspaceData || {}) }
+  if (user.isOwner) merged.workspaceData = { ...(input.workspaceData || {}) }
+  else {
+    for (const [key, module] of Object.entries(workspaceModuleForRecord)) {
+      if (roleCan(user, module, 'write') && Array.isArray(input.workspaceData?.[key])) merged.workspaceData[key] = input.workspaceData[key]
+    }
+  }
+  for (const key of workspaceDataFields) {
+    const feature = workspaceDataFeature(key)
+    if (feature && !planFeatureEnabled(entitlements, feature)) merged.workspaceData[key] = current?.workspaceData?.[key] || []
   }
   return merged
 }
 
-function documentAllowed(document, user, action = 'read') {
+function documentPlanFeature(document) {
+  if (document.type === 'Vendor Agreement' || document.relatedRecordType === 'Vendors') return 'vendor_management'
+  if (document.type === 'Invoice' || document.relatedRecordType === 'Invoices' || document.relatedRecordType === 'Collections') return 'advanced_finance'
+  return null
+}
+
+function documentAllowed(document, user, action = 'read', entitlements = null) {
   const module = document.type === 'Invoice' && document.relatedRecordType === 'Vendors' ? 'Vendors' : documentModule[document.type]
-  return Boolean(module && roleCan(user, module, action))
+  const feature = documentPlanFeature(document)
+  return Boolean(module && roleCan(user, module, action) && (!feature || planFeatureEnabled(entitlements, feature)))
 }
 
 const candidateRetentionFields = ['retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason']
@@ -1214,7 +1242,7 @@ const coreRequestHandler = async (request, response) => {
       const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (url.pathname === '/api/workspace' && request.method === 'GET') {
-        return send(response, 200, { workspace: workspaceVisibleTo(await readStore(workspaceFile), actor) })
+        return send(response, 200, { workspace: workspaceVisibleTo(await readStore(workspaceFile), actor, request.tenantEntitlements) })
       }
       if (url.pathname === '/api/workspace' && request.method === 'PUT') {
         const input = await bodyOf(request, 10_000_000)
@@ -1225,7 +1253,7 @@ const coreRequestHandler = async (request, response) => {
         let auditEvents = []
         await queueWrite('workspace', async () => {
           const current = await readStore(workspaceFile)
-          const merged = mergeWorkspaceForRole(input.workspace, current, actor)
+          const merged = mergeWorkspaceForRole(input.workspace, current, actor, request.tenantEntitlements)
           if (!merged) { denied = true; return }
           const currentActiveJobs = activeRequirementCount(current?.requirements)
           const nextActiveJobs = activeRequirementCount(merged.requirements)
@@ -1262,7 +1290,7 @@ const coreRequestHandler = async (request, response) => {
             documents = await hydratePrivateDocuments(secured)
           }
         })
-        return send(response, 200, { documents: (documents || []).filter((document) => documentAllowed(document, actor)), initialized: documents !== null })
+        return send(response, 200, { documents: (documents || []).filter((document) => documentAllowed(document, actor, 'read', request.tenantEntitlements)), initialized: documents !== null })
       }
       if (url.pathname === '/api/documents' && request.method === 'PUT') {
         if (!publicUser(actor).permissions.canEdit) return send(response, 403, { error: 'This role has read-only access.' })
@@ -1274,7 +1302,7 @@ const coreRequestHandler = async (request, response) => {
           const current = await readStore(documentsFile)
           const storageLimit = request.tenantEntitlements?.storageLimitBytes
           if (current === null) {
-            const rawAllowed = input.documents.filter((document) => documentAllowed(document, actor, 'write')).map((document) => preserveCandidateRetentionFields(document, null, actor))
+            const rawAllowed = input.documents.filter((document) => documentAllowed(document, actor, 'write', request.tenantEntitlements)).map((document) => preserveCandidateRetentionFields(document, null, actor))
             if (Number.isFinite(Number(storageLimit)) && Number(storageLimit) > 0 && documentsStorageBytes(rawAllowed) > storageLimit) { storageExceeded = true; return }
             const allowed = await Promise.all(rawAllowed.map(async (document) => protectDocumentFile(document)))
             await writeStore(documentsFile, allowed)
@@ -1351,7 +1379,7 @@ const coreRequestHandler = async (request, response) => {
         await queueWrite('documents', async () => {
           const current = await readStore(documentsFile) || []
           const target = current.find((item) => String(item.id) === id)
-          if (!target || target.type !== 'Candidate CV' || !documentAllowed(target, actor, 'write')) return
+          if (!target || target.type !== 'Candidate CV' || !documentAllowed(target, actor, 'write', request.tenantEntitlements)) return
           const at = new Date().toISOString()
           updated = { ...target, retentionStatus: input.status, retentionReviewAt: at, retentionReviewBy: input.status === 'Reviewed' ? actor.id : null, retentionReason: input.status === 'Reviewed' ? 'Owner completed review' : input.reason === 'Candidate consent withdrawn' ? 'Candidate consent withdrawn' : 'Review reopened' }
           const next = current.map((item) => String(item.id) === id ? updated : item)
