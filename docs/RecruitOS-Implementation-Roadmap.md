@@ -27,7 +27,7 @@
 - [ ] Real database concurrency/idempotency, migration and multi-instance validation. Draft migrations are not applied.
 - [x] Cashfree monthly/annual subscription checkout API, payment history API, signature-verified webhook endpoint, idempotent payment-to-subscription activation RPC/migration, Platform Admin payment/event monitoring, and manual Cashfree order reconciliation implemented in draft. Checkout checks target-plan seat, active-job, candidate, and storage usage before creating an order; paid activation is immediate, with no proration.
 - [x] Tenant Settings billing panel displays plan/usage/payment history, active plan catalog, monthly/annual selection, and launches Cashfree hosted checkout.
-- [ ] Checkout return/status UX, sandbox credential configuration, migration application in isolated staging, payment retries/renewals, refunds, proration, and billing lifecycle validation remain. Storage enforcement and credit-consumption reconciliation also need final review.
+- [ ] Sandbox credential configuration, migration application in isolated staging, payment retries/renewals, refunds, proration, and billing lifecycle validation remain. Storage enforcement and credit-consumption reconciliation also need final review.
 
 
 Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambiguity by prioritizing the explicit MVP and foundation before advanced intelligence. The PRD's “AI Phase 1” starter tools are staged after the core CRUD and privacy foundations; AI work remains review-first.
