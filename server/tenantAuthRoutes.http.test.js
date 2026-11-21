@@ -24,6 +24,7 @@ async function unusedPort() {
 
 function createSupabaseMock(seedRows = []) {
   const rows = new Map()
+  let failProvisionFinalize = false
   for (const row of seedRows) { row.__table = row.store_key ? 'workspace_stores' : row.app_user_id ? 'platform_tenant_memberships' : 'platform_tenants'; rows.set(rowKey(row), row) }
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, 'http://mock-supabase')
@@ -48,6 +49,10 @@ function createSupabaseMock(seedRows = []) {
         return
       }
       if (rpcName === 'recruitos_provision_tenant_owner') {
+        if (failProvisionFinalize) {
+          response.writeHead(500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ code: 'XX000', message: 'simulated finalization failure' }))
+          return
+        }
         if (!tenant || tenant.status !== 'provisioning') {
           response.writeHead(409, { 'Content-Type': 'application/json' }).end(JSON.stringify({ code: '55000', message: 'tenant is not provisioning' }))
           return
@@ -90,7 +95,7 @@ function createSupabaseMock(seedRows = []) {
     }
     response.writeHead(405, { 'Content-Type': 'application/json' }).end(JSON.stringify({ message: 'Unsupported mock request.' }))
   })
-  return { server, rows }
+  return { server, rows, setFailProvisionFinalize(value) { failProvisionFinalize = Boolean(value) } }
 }
 
 function rowKey(row) {
@@ -189,10 +194,22 @@ test('tenant login, session, cross-tenant replay and logout use actual API route
     assert.equal((await platformLogin.json()).platformAdminSession, true)
     const platformCookie = platformLogin.headers.get('set-cookie').split(';')[0]
 
+    const ownerInput = { name: 'Tenant B Owner', email: 'owner-b@example.test', password: 'Tenant-B-owner-password-123!' }
+    mock.setFailProvisionFinalize(true)
+    const failedProvision = await fetch(apiBase + `/api/platform/tenants/${tenantB}/provision-owner`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: platformCookie },
+      body: JSON.stringify(ownerInput),
+    })
+    assert.equal(failedProvision.status, 503)
+    assert.equal(mock.rows.get(`platform_tenants:${tenantB}`).status, 'pending')
+    assert.deepEqual(mock.rows.get(`workspace_stores:${tenantB}:users`).payload, [])
+    mock.setFailProvisionFinalize(false)
+
     const provision = await fetch(apiBase + `/api/platform/tenants/${tenantB}/provision-owner`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', cookie: platformCookie },
-      body: JSON.stringify({ name: 'Tenant B Owner', email: 'owner-b@example.test', password: 'Tenant-B-owner-password-123!' }),
+      body: JSON.stringify(ownerInput),
     })
     assert.equal(provision.status, 201, await provision.clone().text())
     const provisioned = await provision.json()
