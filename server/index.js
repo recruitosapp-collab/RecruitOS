@@ -8,6 +8,9 @@ import { validateFinanceWorkspace } from './financeValidation.js'
 import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, supabase } from './cloudStore.js'
 import { createTenantRequestHandler } from './tenantRequest.js'
 import { createTenantAuthStateProxy, replaceTenantAuthStateValue } from './tenantAuthState.js'
+import { runWithTenant } from './tenantContext.js'
+import { runWithTenantAuthState } from './tenantAuthState.js'
+import { resolveTenantMembership } from './tenantAccess.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -385,6 +388,21 @@ function sessionCookie(token, maxAge) {
   return `recruitos_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`
 }
 
+async function withTenantAuthContext(request, tenantId, callback) {
+  if (!cloudPersistenceEnabled || !supabase) throw Object.assign(new Error('Tenant authentication requires cloud persistence.'), { status: 503 })
+  if (!tenantId) throw Object.assign(new Error('Tenant ID is required.'), { status: 400 })
+  return runWithTenant(tenantId, async () => {
+    const seed = {
+      users: await readStore(dataFile) || [],
+      roles: await readStore(rolesFile) || defaultRoles,
+      sessions: new Map((await readStore(sessionsFile) || []).filter((entry) => Array.isArray(entry) && entry.length === 2)),
+      loginAttempts: new Map(),
+    }
+    return runWithTenantAuthState(tenantId, seed, callback)
+  })
+}
+function tenantIdFromRequest(request) { return String(request.headers['x-recruitos-tenant-id'] || '').trim() }
+
 const coreRequestHandler = async (request, response) => {
   const url = new URL(request.url, `http://${request.headers.host || 'localhost'}`)
   if (!url.pathname.startsWith('/api/')) return send(response, 404, { error: 'Not found.' })
@@ -392,7 +410,7 @@ const coreRequestHandler = async (request, response) => {
 
   try {
     if (request.method === 'GET' && url.pathname === '/api/health') return send(response, 200, { status: 'ok' })
-    if (request.method === 'GET' && url.pathname === '/api/auth/setup-status') return send(response, 200, { setupRequired: users.length === 0 })
+    if (request.method === 'GET' && url.pathname === '/api/auth/setup-status') { const tenantId = tenantIdFromRequest(request); if (tenantId) return withTenantAuthContext(request, tenantId, async () => send(response, 200, { setupRequired: users.length === 0, tenantId })); return send(response, 200, { setupRequired: users.length === 0 }) }
     if (request.method === 'GET' && url.pathname === '/api/audit') {
       const actor = userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
@@ -403,6 +421,7 @@ const coreRequestHandler = async (request, response) => {
     }
 
     if (request.method === 'POST' && url.pathname === '/api/auth/setup') {
+      if (tenantIdFromRequest(request)) return send(response, 403, { error: 'Tenant owner provisioning must be performed by a Platform Admin through the tenant provisioning endpoint.' })
       if (users.length) return send(response, 409, { error: 'Workspace admin is already set up.' })
       const input = await bodyOf(request)
       if (process.env.NODE_ENV === 'production') {
@@ -435,31 +454,43 @@ const coreRequestHandler = async (request, response) => {
     }
 
     if (request.method === 'POST' && url.pathname === '/api/auth/login') {
-      const key = request.socket.remoteAddress || 'local'
-      const attempt = loginAttempts.get(key) || { count: 0, resetAt: Date.now() + 60_000 }
-      if (attempt.resetAt < Date.now()) { attempt.count = 0; attempt.resetAt = Date.now() + 60_000 }
-      if (attempt.count >= 8) return send(response, 429, { error: 'Too many attempts. Wait one minute and try again.' })
-      const input = await bodyOf(request)
-      const email = String(input.email || '').trim().toLowerCase()
-      const password = String(input.password || '').slice(0, 256)
-      const user = users.find((candidate) => candidate.email === email && candidate.active)
-      const salt = user?.salt || 'recruitos-invalid-user-salt'
-      const actual = await scrypt(password, salt, 64)
-      const expected = Buffer.from(user?.passwordHash || '0'.repeat(128), 'hex')
-      if (!user || !timingSafeEqual(actual, expected)) {
-        attempt.count += 1
-        loginAttempts.set(key, attempt)
-        return send(response, 401, { error: 'Email or password is incorrect.' })
-      }
-      loginAttempts.delete(key)
-      const token = await createSession(user)
-      return send(response, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(token, sessionTtlMs / 1000) })
+      const tenantId = tenantIdFromRequest(request)
+      if (!tenantId) return send(response, 400, { error: 'Select a workspace to sign in.' })
+      return withTenantAuthContext(request, tenantId, async () => {
+        const key = request.socket.remoteAddress || 'local'
+        const attempt = loginAttempts.get(key) || { count: 0, resetAt: Date.now() + 60_000 }
+        if (attempt.resetAt < Date.now()) { attempt.count = 0; attempt.resetAt = Date.now() + 60_000 }
+        if (attempt.count >= 8) return send(response, 429, { error: 'Too many attempts. Wait one minute and try again.' })
+        const input = await bodyOf(request)
+        const email = String(input.email || '').trim().toLowerCase()
+        const password = String(input.password || '').slice(0, 256)
+        const user = users.find((candidate) => candidate.email === email && candidate.active)
+        const salt = user?.salt || 'recruitos-invalid-user-salt'
+        const actual = await scrypt(password, salt, 64)
+        const expected = Buffer.from(user?.passwordHash || '0'.repeat(128), 'hex')
+        if (!user || !timingSafeEqual(actual, expected)) {
+          attempt.count += 1
+          loginAttempts.set(key, attempt)
+          return send(response, 401, { error: 'Email or password is incorrect.' })
+        }
+        const membership = await resolveTenantMembership({ supabase, actor: user, requestedTenantId: tenantId })
+        if (!membership.ok) return send(response, membership.status, { error: membership.error })
+        loginAttempts.delete(key)
+        const token = await createSession(user)
+        return send(response, 200, { user: publicUser(user), tenantId, membership: membership.membership }, { 'Set-Cookie': sessionCookie(token, sessionTtlMs / 1000) })
+      })
     }
 
     if (request.method === 'GET' && url.pathname === '/api/auth/session') {
-      const user = userForRequest(request)
-      if (!user) return send(response, 401, { error: 'Sign in required.' })
-      return send(response, 200, { user: publicUser(user) })
+      const tenantId = tenantIdFromRequest(request)
+      if (!tenantId) return send(response, 400, { error: 'Select a workspace to validate your session.' })
+      return withTenantAuthContext(request, tenantId, async () => {
+        const user = userForRequest(request)
+        if (!user) return send(response, 401, { error: 'Sign in required.' })
+        const membership = await resolveTenantMembership({ supabase, actor: user, requestedTenantId: tenantId })
+        if (!membership.ok) return send(response, membership.status, { error: membership.error })
+        return send(response, 200, { user: publicUser(user), tenantId, membership: membership.membership })
+      })
     }
 
     // Platform tenant registry: server-only access, allowlisted Platform Admin.
@@ -495,6 +526,44 @@ const coreRequestHandler = async (request, response) => {
         if (error) return send(response, error.code === '23505' ? 409 : 400, { error: error.code === '23505' ? 'Tenant slug already exists.' : 'Tenant could not be created.' })
         await supabase.from('platform_audit_events').insert({ actor_email: actor.email, action: 'tenant.created', tenant_id: data.id, details: { slug, plan_code: planCode } })
         return send(response, 201, { tenant: data })
+      }
+
+      const provisionMatch = url.pathname.match(/^\\/api\\/platform\\/tenants\\/([0-9a-f-]{36})\\/provision-owner$/i)
+      if (provisionMatch && request.method === 'POST') {
+        const tenantId = provisionMatch[1]
+        const { data: tenant, error: tenantError } = await supabase.from('platform_tenants').select('*').eq('id', tenantId).maybeSingle()
+        if (tenantError) return send(response, 503, { error: 'Tenant could not be loaded.' })
+        if (!tenant) return send(response, 404, { error: 'Tenant not found.' })
+        if (tenant.status !== 'pending') return send(response, 409, { error: 'Only pending tenants can be provisioned.' })
+        const input = await bodyOf(request, 32_000)
+        const name = String(input.name || '').trim().slice(0, 100)
+        const email = String(input.email || '').trim().toLowerCase().slice(0, 254)
+        const password = String(input.password || '')
+        if (!name || !/^\\S+@\\S+\\.\\S+$/.test(email) || password.length < 12 || password.length > 256) return send(response, 400, { error: 'Provide owner name, valid email, and a password of at least 12 characters.' })
+        return withTenantAuthContext(request, tenantId, async () => {
+          if (users.length) return send(response, 409, { error: 'Tenant already has users; owner provisioning is not allowed.' })
+          const salt = randomBytes(16).toString('hex')
+          const passwordHash = (await scrypt(password, salt, 64)).toString('hex')
+          const owner = { id: randomUUID(), name, email, roleId: 'owner', isOwner: true, isPlatformAdmin: false, reportsToId: null, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
+          users.push(owner)
+          await persistUsers()
+          const { error: membershipError } = await supabase.from('platform_tenant_memberships').insert({ tenant_id: tenantId, app_user_id: owner.id, email, role_code: 'owner', status: 'active' })
+          if (membershipError) {
+            users.splice(users.findIndex((user) => user.id === owner.id), 1)
+            await persistUsers()
+            return send(response, membershipError.code === '23505' ? 409 : 503, { error: 'Owner membership could not be created; provisioning was rolled back.' })
+          }
+          const { error: activateError } = await supabase.from('platform_tenants').update({ status: 'active', updated_at: new Date().toISOString() }).eq('id', tenantId).eq('status', 'pending')
+          if (activateError) {
+            await supabase.from('platform_tenant_memberships').delete().eq('tenant_id', tenantId).eq('app_user_id', owner.id)
+            users.splice(users.findIndex((user) => user.id === owner.id), 1)
+            await persistUsers()
+            return send(response, 503, { error: 'Tenant activation failed; provisioning was rolled back.' })
+          }
+          await supabase.from('platform_audit_events').insert({ actor_email: actor.email, action: 'tenant.owner_provisioned', tenant_id: tenantId, details: { owner_email: email } })
+          const token = await createSession(owner)
+          return send(response, 201, { tenantId, user: publicUser(owner), membership: { tenant_id: tenantId, app_user_id: owner.id, role_code: 'owner', status: 'active' } }, { 'Set-Cookie': sessionCookie(token, sessionTtlMs / 1000) })
+        })
       }
 
       const tenantIdMatch = url.pathname.match(/^\/api\/platform\/tenants\/([0-9a-f-]{36})$/i)
@@ -905,9 +974,13 @@ const coreRequestHandler = async (request, response) => {
     }
 
     if (request.method === 'POST' && url.pathname === '/api/auth/logout') {
-      const token = cookieOf(request, 'recruitos_session')
-      if (sessions.delete(token ? sessionDigest(token) : '')) await persistSessions()
-      return send(response, 200, { ok: true }, { 'Set-Cookie': sessionCookie('', 0) })
+      const tenantId = tenantIdFromRequest(request)
+      if (!tenantId) return send(response, 400, { error: 'Select a workspace to sign out.' })
+      return withTenantAuthContext(request, tenantId, async () => {
+        const token = cookieOf(request, 'recruitos_session')
+        if (sessions.delete(token ? sessionDigest(token) : '')) await persistSessions()
+        return send(response, 200, { ok: true, tenantId }, { 'Set-Cookie': sessionCookie('', 0) })
+      })
     }
     return send(response, 404, { error: 'Not found.' })
   } catch (error) {
