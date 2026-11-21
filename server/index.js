@@ -570,6 +570,16 @@ const coreRequestHandler = async (request, response) => {
       if (error) return send(response, 503, { error: 'Cashfree payment event could not be processed.' })
       return send(response, 200, { ok: true, result: data })
     }
+    if (request.method === 'GET' && url.pathname === '/api/tenant/resolve') {
+      const slug = String(url.searchParams.get('slug') || '').trim().toLowerCase()
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return send(response, 400, { error: 'Enter a valid workspace slug.' })
+      if (!cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Workspace lookup requires cloud tenant registry.' })
+      const { data, error } = await supabase.from('platform_tenants').select('id,name,slug,status').eq('slug',slug).maybeSingle()
+      if (error) return send(response, 503, { error: 'Workspace lookup is unavailable.' })
+      if (!data || data.status !== 'active') return send(response, 404, { error: 'Workspace not found or not active.' })
+      return send(response, 200, { tenant: { id: data.id, name: data.name, slug: data.slug } })
+    }
+
     if (request.method === 'GET' && url.pathname === '/api/health') return send(response, 200, { status: 'ok' })
     if (request.method === 'GET' && url.pathname === '/api/auth/setup-status') { const tenantId = tenantIdFromRequest(request); if (tenantId) return withTenantAuthContext(request, tenantId, async () => send(response, 200, { setupRequired: users.length === 0, tenantId })); return send(response, 200, { setupRequired: users.length === 0 }) }
     if (request.method === 'GET' && url.pathname === '/api/audit') {
