@@ -1212,7 +1212,7 @@ const coreRequestHandler = async (request, response) => {
         if (error || !invitation) return send(response, error?.code === '23505' ? 409 : error?.code === 'P0001' ? 402 : 503, { error: error?.code === '23505' ? 'A pending invitation already exists for this owner email.' : error?.code === 'P0001' ? 'The plan seat limit does not allow owner invitation.' : 'Owner invitation could not be created.' })
         await persistPlatformAuditEvent(actor, 'tenant.owner_invited', tenant.id, { email, invitation_id: invitation.id, expires_at: expiresAt })
         const emailDelivery = await sendInvitationEmail({ email, tenantName: tenant.name, roleName: 'Agency Owner', token, expiresAt, invitedByName: actor.name })
-        return send(response, 201, { tenant, invitation, ...(emailDelivery.sent ? {} : { token }), acceptPath: '/api/team/invitations/accept', delivery: emailDelivery.sent ? 'email' : 'manual', message: emailDelivery.sent ? 'Owner invitation email sent.' : 'Invitation created. Copy and securely share the token; email delivery is unavailable.' })
+        return send(response, 201, { tenant, invitation, ...(emailDelivery.sent ? {} : { token }), acceptPath: '/invite/accept', delivery: emailDelivery.sent ? 'email' : 'manual', message: emailDelivery.sent ? 'Owner invitation email sent.' : 'Invitation created. Copy and securely share the token; email delivery is unavailable.' })
       }
 
       const creditTopupMatch = url.pathname.match(/^\/api\/platform\/tenants\/([0-9a-f-]{36})\/credits$/i)
@@ -1320,7 +1320,7 @@ const coreRequestHandler = async (request, response) => {
         await persistAuditEvents([auditEvent(actor, 'created', 'Team invitation', data.id, ['email','role_code','app_role_id','expires_at'])])
         const { data: tenantMeta } = await supabase.from('platform_tenants').select('name').eq('id', tenantId).maybeSingle()
         const emailDelivery = await sendInvitationEmail({ email, tenantName: tenantMeta?.name || 'RecruitOS workspace', roleName: selectedRole.name, token, expiresAt, invitedByName: actor.name })
-        return send(response, 201, { invitation: data, ...(emailDelivery.sent ? {} : { token }), acceptPath: '/api/team/invitations/accept', delivery: emailDelivery.sent ? 'email' : 'manual', message: emailDelivery.sent ? 'Invitation email sent.' : 'Invitation created. Copy and securely share the token; email delivery is unavailable.' })
+        return send(response, 201, { invitation: data, ...(emailDelivery.sent ? {} : { token }), acceptPath: '/invite/accept', delivery: emailDelivery.sent ? 'email' : 'manual', message: emailDelivery.sent ? 'Invitation email sent.' : 'Invitation created. Copy and securely share the token; email delivery is unavailable.' })
       }
 
       const invitationMatch = url.pathname.match(/^\/api\/team\/invitations\/([0-9a-f-]{36})$/i)
