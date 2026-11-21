@@ -6,7 +6,7 @@ import { linkedCandidateForDocument } from './candidateCvRetention'
 const parseCandidateCsv = (text) => {
   const rows = []
   let row = [], cell = '', quoted = false
-  const input = String(text || '').replace(/^\\uFEFF/, '')
+  const input = String(text || '').replace(/^\uFEFF/, '')
   for (let i = 0; i < input.length; i++) {
     const char = input[i]
     if (quoted) {
@@ -15,8 +15,8 @@ const parseCandidateCsv = (text) => {
       else cell += char
     } else if (char === '"') quoted = true
     else if (char === ',') { row.push(cell); cell = '' }
-    else if (char === '\\n' || char === '\\r') {
-      if (char === '\\r' && input[i + 1] === '\\n') i++
+    else if (char === '\n' || char === '\r') {
+      if (char === '\r' && input[i + 1] === '\n') i++
       row.push(cell); cell = ''
       if (row.some(value => value.trim())) rows.push(row)
       row = []
@@ -25,7 +25,7 @@ const parseCandidateCsv = (text) => {
   row.push(cell)
   if (row.some(value => value.trim())) rows.push(row)
   if (rows.length < 2) return { records: [], errors: ['CSV must contain a header row and at least one candidate row.'] }
-  const headers = rows[0].map(value => value.trim().toLowerCase().replace(/[\\s_-]+/g, ''))
+  const headers = rows[0].map(value => value.trim().toLowerCase().replace(/[\s_-]+/g, ''))
   const get = (record, names) => {
     const index = names.map(name => headers.indexOf(name)).find(index => index >= 0)
     return index >= 0 ? String(record[index] || '').trim() : ''
@@ -166,11 +166,11 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
     setImportError('')
     try {
       const parsed = parseCandidateCsv(await file.text())
-      const existingKeys = new Set(candidates.flatMap(person => [person.email && 'e:' + person.email.trim().toLowerCase(), person.phone && 'p:' + person.phone.replace(/\\D/g, '')].filter(Boolean)))
+      const existingKeys = new Set(candidates.flatMap(person => [person.email && 'e:' + person.email.trim().toLowerCase(), person.phone && 'p:' + person.phone.replace(/\D/g, '')].filter(Boolean)))
       const seenInFile = new Set()
       const duplicateRecords = []
       const uniqueRecords = parsed.records.map(record => {
-        const keys = [record.email && 'e:' + record.email.trim().toLowerCase(), record.phone && 'p:' + record.phone.replace(/\\D/g, '')].filter(Boolean)
+        const keys = [record.email && 'e:' + record.email.trim().toLowerCase(), record.phone && 'p:' + record.phone.replace(/\D/g, '')].filter(Boolean)
         const duplicate = keys.some(key => existingKeys.has(key) || seenInFile.has(key))
         keys.forEach(key => seenInFile.add(key))
         if (duplicate) duplicateRecords.push(record)
@@ -188,9 +188,9 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
     if (!importable.length) { setImportError('No new valid candidate records to import.'); return }
     const at = new Date().toISOString()
     setCandidates(previous => {
-      const known = new Set(previous.flatMap(person => [person.email && 'e:' + person.email.trim().toLowerCase(), person.phone && 'p:' + person.phone.replace(/\\D/g, '')].filter(Boolean)))
+      const known = new Set(previous.flatMap(person => [person.email && 'e:' + person.email.trim().toLowerCase(), person.phone && 'p:' + person.phone.replace(/\D/g, '')].filter(Boolean)))
       const accepted = importable.filter(record => {
-        const keys = [record.email && 'e:' + record.email.trim().toLowerCase(), record.phone && 'p:' + record.phone.replace(/\\D/g, '')].filter(Boolean)
+        const keys = [record.email && 'e:' + record.email.trim().toLowerCase(), record.phone && 'p:' + record.phone.replace(/\D/g, '')].filter(Boolean)
         if (keys.some(key => known.has(key))) return false
         keys.forEach(key => known.add(key))
         return true
