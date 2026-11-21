@@ -1558,12 +1558,21 @@ const coreRequestHandler = async (request, response) => {
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!roleCan(actor, 'AI Assistant')) return send(response, 403, { error: 'Ask the workspace owner to enable AI Assistant for your role.' })
       if (request.method === 'GET' && url.pathname === '/api/ai/models') {
+        const models = []
+        const openAiKey = process.env.RECRUITOS_OPENAI_API_KEY?.trim()
+        if (openAiKey) {
+          const configured = String(process.env.RECRUITOS_OPENAI_MODELS || process.env.RECRUITOS_OPENAI_MODEL || 'gpt-4.1-mini').split(',').map(value => value.trim()).filter(Boolean)
+          models.push(...configured.map(model => 'openai:' + model))
+        }
+        let localUnavailable = false
         try {
           const responseFromModel = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(4_000) })
-          if (!responseFromModel.ok) return send(response, 503, { error: 'Local AI service is not responding. Start Ollama on this device.' })
-          const result = await responseFromModel.json()
-          return send(response, 200, { models: (Array.isArray(result.models) ? result.models : []).map((model) => model.name).filter(Boolean) })
-        } catch { return send(response, 503, { error: 'Local AI service is unavailable. Install and start Ollama; RecruitOS sends prompts only to this computer.' }) }
+          if (responseFromModel.ok) {
+            const result = await responseFromModel.json()
+            models.push(...(Array.isArray(result.models) ? result.models : []).map(model => model.name).filter(Boolean))
+          } else localUnavailable = true
+        } catch { localUnavailable = true }
+        return send(response, 200, { models: [...new Set(models)], providers: { openai: Boolean(openAiKey), ollama: !localUnavailable }, localUnavailable })
       }
       if (request.method === 'POST' && url.pathname === '/api/ai/generate') {
         const input = await bodyOf(request, 300_000)
@@ -1586,6 +1595,19 @@ const coreRequestHandler = async (request, response) => {
           creditsRemaining = creditResult.remaining
         }
         try {
+          if (model.startsWith('openai:')) {
+            const openAiKey = process.env.RECRUITOS_OPENAI_API_KEY?.trim()
+            if (!openAiKey) { await refundAiReservation(tenantId, creditReservationId, actor.id); return send(response, 503, { error: 'OpenAI provider is not configured on the server.' }) }
+            const openAiModel = model.slice('openai:'.length).trim()
+            if (!openAiModel || openAiModel.length > 200) { await refundAiReservation(tenantId, creditReservationId, actor.id); return send(response, 400, { error: 'Invalid OpenAI model selection.' }) }
+            const generated = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + openAiKey, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120_000), body: JSON.stringify({ model: openAiModel, messages: [{ role: 'user', content: prompt }], stream: false }) })
+            if (!generated.ok) { await refundAiReservation(tenantId, creditReservationId, actor.id); return send(response, 502, { error: 'The configured OpenAI model could not generate a response.' }) }
+            const result = await generated.json()
+            const generatedAt = new Date().toISOString()
+            const content = String(result.choices?.[0]?.message?.content || '')
+            await persistAuditEvents([auditEvent(actor, 'generated', 'AI draft', task, ['task', 'model', 'provider'])])
+            return send(response, 200, { content, model, task, generatedAt, creditsUsed: tenantId ? aiCreditCost : 0, creditsRemaining })
+          }
           const modelListResponse = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(4_000) })
           if (!modelListResponse.ok) { await refundAiReservation(tenantId, creditReservationId, actor.id); return send(response, 503, { error: 'Local AI service is not responding. Start Ollama on this device.' }) }
           const modelList = await modelListResponse.json()
