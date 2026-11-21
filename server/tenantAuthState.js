@@ -29,20 +29,20 @@ export async function runWithTenantAuthState(tenantId, seedOrLoader, callback) {
   if (!isValidTenantId(tenantId)) throw new TypeError('A valid tenant UUID is required.')
   const activeContext = tenantAuthState.getStore()
   if (activeContext?.tenantId === tenantId) return callback()
-
   const activeCount = activeContextsByTenant.get(tenantId) || 0
   activeContextsByTenant.set(tenantId, activeCount + 1)
   try {
-    // Refresh durable state when this tenant has no in-flight request. Overlapping
-    // requests share the current state rather than replacing arrays/maps mid-handler.
-    const seed = activeCount === 0 ? (typeof seedOrLoader === 'function' ? await seedOrLoader() : seedOrLoader) : undefined
-    const existed = stateByTenant.has(tenantId)
-    const state = getTenantAuthState(tenantId, seed)
-    if (existed && seed) {
-      state.users = Array.isArray(seed.users) ? seed.users : []
-      state.sessions = seed.sessions instanceof Map ? seed.sessions : new Map()
-      state.roles = Array.isArray(seed.roles) ? seed.roles : []
-      state.loginAttempts = seed.loginAttempts instanceof Map ? seed.loginAttempts : new Map()
+    let state = stateByTenant.get(tenantId)
+    if (activeCount === 0 || !state) {
+      const seed = typeof seedOrLoader === 'function' ? await seedOrLoader() : seedOrLoader
+      const existed = stateByTenant.has(tenantId)
+      state = getTenantAuthState(tenantId, seed)
+      if (existed && seed) {
+        state.users = Array.isArray(seed.users) ? seed.users : []
+        state.sessions = seed.sessions instanceof Map ? seed.sessions : new Map()
+        state.roles = Array.isArray(seed.roles) ? seed.roles : []
+        state.loginAttempts = seed.loginAttempts instanceof Map ? seed.loginAttempts : new Map()
+      }
     }
     return await tenantAuthState.run(Object.freeze({ tenantId, state }), callback)
   } finally {
@@ -51,7 +51,6 @@ export async function runWithTenantAuthState(tenantId, seedOrLoader, callback) {
     else activeContextsByTenant.set(tenantId, remaining)
   }
 }
-
 export function currentTenantAuthState() {
   const context = tenantAuthState.getStore()
   if (!context) throw new Error('Tenant auth state is unavailable outside a tenant context.')
