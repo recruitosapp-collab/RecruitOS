@@ -84,6 +84,7 @@ select
   wm.created_at,
   wm.updated_at
 from public.workspace_memberships wm
+join public.platform_tenants pt on pt.id = wm.tenant_id
 where wm.user_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
 on conflict (tenant_id, app_user_id) do nothing;
 
@@ -91,9 +92,9 @@ alter table public.platform_plans enable row level security;
 alter table public.platform_tenants enable row level security;
 alter table public.platform_tenant_memberships enable row level security;
 
-revoke all on public.platform_plans from anon, authenticated;
-revoke all on public.platform_tenants from anon, authenticated;
-revoke all on public.platform_tenant_memberships from anon, authenticated;
+revoke all on public.platform_plans from public, anon, authenticated;
+revoke all on public.platform_tenants from public, anon, authenticated;
+revoke all on public.platform_tenant_memberships from public, anon, authenticated;
 grant all on public.platform_plans to service_role;
 grant all on public.platform_tenants to service_role;
 grant all on public.platform_tenant_memberships to service_role;
