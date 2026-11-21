@@ -132,6 +132,17 @@ function roleFor(user) {
 const platformAdminEmails = new Set((process.env.RECRUITOS_PLATFORM_ADMIN_EMAILS || '').split(',').map((email) => email.trim().toLowerCase()).filter(Boolean))
 function isPlatformAdminEmail(email) { return platformAdminEmails.has(String(email || '').trim().toLowerCase()) }
 
+async function persistPlatformAuditEvent(actor, action, tenantId, details = {}) {
+  return supabase.from('platform_admin_audit_events').insert({
+    actor_email: actor.email,
+    action,
+    entity_type: 'Tenant',
+    entity_id: String(tenantId),
+    target_tenant_id: tenantId,
+    details,
+  })
+}
+
 function publicUser(user) {
   const role = roleFor(user)
   const isPlatformAdmin = Boolean(user.isPlatformAdmin) || isPlatformAdminEmail(user.email)
@@ -527,7 +538,7 @@ const coreRequestHandler = async (request, response) => {
         if (planError || !plan) return send(response, 400, { error: 'Selected plan is not available.' })
         const { data, error } = await supabase.from('platform_tenants').insert({ name, slug, plan_code: planCode, billing_email: billingEmail, status: 'pending', created_by_platform_admin_email: actor.email }).select('*').single()
         if (error) return send(response, error.code === '23505' ? 409 : 400, { error: error.code === '23505' ? 'Tenant slug already exists.' : 'Tenant could not be created.' })
-        await supabase.from('platform_audit_events').insert({ actor_email: actor.email, action: 'tenant.created', tenant_id: data.id, details: { slug, plan_code: planCode } })
+        await persistPlatformAuditEvent(actor, 'tenant.created', data.id, { slug, plan_code: planCode })
         return send(response, 201, { tenant: data })
       }
 
@@ -569,7 +580,7 @@ const coreRequestHandler = async (request, response) => {
             const rollbackWarning = !userRollbackSucceeded || cancelError ? ' Manual recovery may be required.' : ''
             return send(response, isConflict ? 409 : 503, { error: `Owner membership and tenant activation could not be finalized. Rollback attempted.${rollbackWarning}` })
           }
-          await supabase.from('platform_audit_events').insert({ actor_email: actor.email, action: 'tenant.owner_provisioned', tenant_id: tenantId, details: { owner_email: email } })
+          await persistPlatformAuditEvent(actor, 'tenant.owner_provisioned', tenantId, { owner_email: email })
           const token = await createSession(owner)
           return send(response, 201, { tenantId, user: publicUser(owner), membership: { tenant_id: tenantId, app_user_id: owner.id, role_code: 'owner', status: 'active' } }, { 'Set-Cookie': sessionCookie(token, sessionTtlMs / 1000) })
         })
@@ -586,7 +597,7 @@ const coreRequestHandler = async (request, response) => {
           if (users.length) return send(response, 409, { error: 'Tenant user records exist. Owner-store cleanup must be reviewed before cancelling provisioning.' })
           const { data: cancelled, error: cancelError } = await supabase.rpc('recruitos_cancel_tenant_owner_provisioning', { p_tenant_id: tenantId })
           if (cancelError || !cancelled) return send(response, 503, { error: 'Provisioning reservation could not be cancelled.' })
-          await supabase.from('platform_audit_events').insert({ actor_email: actor.email, action: 'tenant.owner_provisioning_cancelled', tenant_id: tenantId, details: { recovery: true } })
+          await persistPlatformAuditEvent(actor, 'tenant.owner_provisioning_cancelled', tenantId, { recovery: true })
           return send(response, 200, { tenantId, status: 'pending' })
         })
       }
@@ -615,7 +626,7 @@ const coreRequestHandler = async (request, response) => {
         const { data, error } = await supabase.from('platform_tenants').update(updates).eq('id', tenantIdMatch[1]).select('*').maybeSingle()
         if (error) return send(response, 400, { error: 'Tenant could not be updated.' })
         if (!data) return send(response, 404, { error: 'Tenant not found.' })
-        await supabase.from('platform_audit_events').insert({ actor_email: actor.email, action: 'tenant.updated', tenant_id: data.id, details: updates })
+        await persistPlatformAuditEvent(actor, 'tenant.updated', data.id, updates)
         return send(response, 200, { tenant: data })
       }
       return send(response, 405, { error: 'Method not allowed.' })
