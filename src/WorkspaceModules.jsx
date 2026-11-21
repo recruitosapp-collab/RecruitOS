@@ -249,7 +249,11 @@ function SettingsPanel({ settings, setSettings, user }) {
       if (!response.ok) throw new Error(result.error || 'Invitation could not be sent.')
       setInvitations((previous) => [result.invitation, ...previous.filter((item) => item.id !== result.invitation.id)])
       setInviteEmail('')
-      if (result.delivery === 'email') setInviteNotice('Invitation email sent successfully.')\n      else {\n        setInviteNotice('Invitation created. Share this secure acceptance link with the invited member.')\n        setInviteShareLink(window.location.origin + '/invite/accept?token=' + encodeURIComponent(result.token || ''))\n      }
+      if (result.delivery === 'email') setInviteNotice('Invitation email sent successfully.')
+      else {
+        setInviteNotice('Invitation created. Share this secure acceptance link with the invited member.')
+        setInviteShareLink(window.location.origin + '/invite/accept?token=' + encodeURIComponent(result.token || ''))
+      }
       loadAudit()
     } catch (error) { setTeamError(error.message || 'Invitation could not be sent.') }
     finally { setInviteBusy(false) }
@@ -426,7 +430,8 @@ function SettingsPanel({ settings, setSettings, user }) {
       <section className="team-access-section">
         <section className="team-access-section" style={{marginBottom:24}}>
           <div className="workspace-module-heading"><div><h2>Team invitations</h2><p>Invite team members by email. Invitations expire after seven days.</p></div></div>
-          {inviteNotice && <p role="status" style={{color:'#067647',overflowWrap:'anywhere'}}>{inviteNotice}</p>}\n          {inviteShareLink && <div className="invite-share-actions"><code>{inviteShareLink}</code><button type="button" className="secondary-button" onClick={async () => { try { await navigator.clipboard.writeText(inviteShareLink); setInviteNotice('Invitation acceptance link copied. Share it securely with the invited member.') } catch { setTeamError('Clipboard access was blocked. Copy the invitation link manually from the field above.') } }}>Copy acceptance link</button></div>}
+          {inviteNotice && <p role="status" style={{color:'#067647',overflowWrap:'anywhere'}}>{inviteNotice}</p>}
+          {inviteShareLink && <div className="invite-share-actions"><code>{inviteShareLink}</code><button type="button" className="secondary-button" onClick={async () => { try { await navigator.clipboard.writeText(inviteShareLink); setInviteNotice('Invitation acceptance link copied. Share it securely with the invited member.') } catch { setTeamError('Clipboard access was blocked. Copy the invitation link manually from the field above.') } }}>Copy acceptance link</button></div>}
           <form onSubmit={sendTeamInvitation} style={{display:'flex',gap:12,flexWrap:'wrap',alignItems:'end'}}>
             <label>Email<input type="email" required value={inviteEmail} onChange={event=>setInviteEmail(event.target.value)} placeholder="colleague@agency.com" /></label>
             <label>Role<select value={inviteRoleId} onChange={event=>setInviteRoleId(event.target.value)}><option value="">Choose role</option>{roles.filter(role=>role.id!=='owner').map(role=><option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
