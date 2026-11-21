@@ -38,23 +38,23 @@ const loginAttempts = createTenantAuthStateProxy('loginAttempts', legacyAuthStat
 const platformAuthAttempts = new Map()
 const platformAuthAttemptLimit = 8
 const platformAuthWindowMs = 60_000
-function platformAuthAttemptState(request) {
-  const key = request.socket.remoteAddress || 'local'
+function platformAuthAttemptState(request, scope = 'login') {
+  const key = (request.socket.remoteAddress || 'local') + ':' + scope
   const current = platformAuthAttempts.get(key)
   if (current && current.resetAt <= Date.now()) platformAuthAttempts.delete(key)
   const attempt = platformAuthAttempts.get(key) || { count: 0, resetAt: Date.now() + platformAuthWindowMs }
   if (attempt.count >= platformAuthAttemptLimit) return { blocked: true, retryAfter: Math.max(1, Math.ceil((attempt.resetAt - Date.now()) / 1000)) }
   return { blocked: false, key, attempt }
 }
-function recordPlatformAuthFailure(request) {
-  const state = platformAuthAttemptState(request)
+function recordPlatformAuthFailure(request, scope = 'login') {
+  const state = platformAuthAttemptState(request, scope)
   if (state.blocked) return state
   state.attempt.count += 1
   platformAuthAttempts.set(state.key, state.attempt)
   return { blocked: state.attempt.count >= platformAuthAttemptLimit, retryAfter: Math.max(1, Math.ceil((state.attempt.resetAt - Date.now()) / 1000)) }
 }
-function clearPlatformAuthAttempts(request) {
-  platformAuthAttempts.delete(request.socket.remoteAddress || 'local')
+function clearPlatformAuthAttempts(request, scope = 'login') {
+  platformAuthAttempts.delete((request.socket.remoteAddress || 'local') + ':' + scope)
 }
 const allowedOrigins = new Set((process.env.RECRUITOS_ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173').split(','))
 const workspaceQueues = new Map()
@@ -623,7 +623,7 @@ const coreRequestHandler = async (request, response) => {
     }
 
     if (request.method === 'POST' && url.pathname === '/api/auth/setup') {
-      const authAttempt = platformAuthAttemptState(request)
+      const authAttempt = platformAuthAttemptState(request, 'setup')
       if (authAttempt.blocked) return send(response, 429, { error: 'Too many setup attempts. Wait before trying again.' }, { 'Retry-After': String(authAttempt.retryAfter) })
       if (tenantIdFromRequest(request)) return send(response, 403, { error: 'Tenant owner provisioning must be performed by a Platform Admin through the tenant provisioning endpoint.' })
       if (users.length) return send(response, 409, { error: 'Workspace admin is already set up.' })
@@ -635,7 +635,7 @@ const coreRequestHandler = async (request, response) => {
         const expectedBytes = Buffer.from(expectedSetupToken)
         const providedBytes = Buffer.from(providedSetupToken)
         if (expectedBytes.length !== providedBytes.length || !timingSafeEqual(expectedBytes, providedBytes)) {
-          recordPlatformAuthFailure(request)
+          recordPlatformAuthFailure(request, 'setup')
           return send(response, 403, { error: 'The owner setup code is invalid.' })
         }
       }
@@ -651,7 +651,7 @@ const coreRequestHandler = async (request, response) => {
       const salt = randomBytes(16).toString('hex')
       const passwordHash = (await scrypt(password, salt, 64)).toString('hex')
       const user = { id: randomUUID(), name, email, roleId: 'owner', isOwner: true, isPlatformAdmin: isPlatformAdminEmail(email), reportsToId: null, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
-      clearPlatformAuthAttempts(request)
+      clearPlatformAuthAttempts(request, 'setup')
       users.push(user)
       await persistUsers()
       await persistAuditEvents([auditEvent(user, 'initialized', 'WorkspaceOwner', user.id, ['account', 'owner_role'])])
