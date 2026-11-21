@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createTenantRequestHandler, isTenantScopedPath } from './tenantRequest.js'
 import { currentTenantId } from './tenantContext.js'
+import { currentTenantAuthState } from './tenantAuthState.js'
 
 const tenantA = '11111111-1111-4111-8111-111111111111'
 const tenantB = '22222222-2222-4222-8222-222222222222'
@@ -47,14 +48,14 @@ test('tenant request context is set only after membership validation', async () 
   const wrapped = createTenantRequestHandler({
     supabase: mockDb(memberships),
     authenticate: req => req.actor,
-    handler: async req => { await new Promise(resolve => setTimeout(resolve, req.actor.id === actorA.id ? 15 : 1)); contexts.push(currentTenantId()); return req.actor?.id },
+    handler: async req => { await new Promise(resolve => setTimeout(resolve, req.actor.id === actorA.id ? 15 : 1)); contexts.push({ tenantId: currentTenantId(), state: currentTenantAuthState() }); return req.actor?.id },
   })
   const results = await Promise.all([
     wrapped(request('/api/workspace', tenantA, actorA), responseMock()),
     wrapped(request('/api/workspace', tenantB, actorB), responseMock()),
   ])
   assert.deepEqual(results, [actorA.id, actorB.id])
-  assert.deepEqual(contexts.sort(), [tenantA, tenantB].sort())
+  assert.deepEqual(contexts.map(item => item.tenantId).sort(), [tenantA, tenantB].sort())\n  assert.notEqual(contexts[0].state, contexts[1].state)\n  assert.deepEqual(contexts.map(item => item.state.users), [[], []])\n  assert.deepEqual(contexts.map(item => item.state.roles), [[], []])
   assert.equal(currentTenantId(), null)
 })
 
