@@ -192,7 +192,8 @@ async function persistPlatformAuditEvent(actor, action, tenantId, details = {}) 
 
 async function refundAiReservation(tenantId, reservationId, appUserId) {
   if (!tenantId || !reservationId || !cloudPersistenceEnabled || !supabase) return
-  await supabase.rpc('recruitos_refund_ai_credits', { p_tenant_id: tenantId, p_reservation_id: reservationId, p_app_user_id: appUserId })
+  const { data, error } = await supabase.rpc('recruitos_refund_ai_credits', { p_tenant_id: tenantId, p_reservation_id: reservationId, p_app_user_id: appUserId })
+  if (error || data !== true) throw new Error('AI credit refund could not be confirmed.')
 }
 
 function publicUser(user) {
