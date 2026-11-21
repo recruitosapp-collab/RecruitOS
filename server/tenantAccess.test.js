@@ -12,11 +12,13 @@ function mockSupabase({ tenant = { id: tenantId, status: 'active', plan_code: 's
       const query = {
         select() { return query },
         eq(key, value) { state.filters[key] = value; return query },
+        order() { return query },
+        limit() { return Promise.resolve({ data: [{ status: 'trial', ends_at: null, starts_at: null }], error: null }) },
         maybeSingle() {
           if (table === 'platform_tenants') return Promise.resolve({ data: tenant, error: tenantError })
           if (table === 'platform_tenant_memberships') return Promise.resolve({ data: membership, error: membershipError })
           if (table === 'platform_plans') return Promise.resolve({ data: { code: 'starter', name: 'Starter', active: true, seat_limit: 5, storage_limit_bytes: 1000000, active_job_limit: 10, candidate_limit: 100, monthly_ai_credits: 100, monthly_price_inr: 0, annual_price_inr: 0, features: { ai_suite: true } }, error: null })
-          if (table === 'platform_subscriptions') return { order() { return query }, limit() { return Promise.resolve({ data: [{ status: 'trial', ends_at: null, starts_at: null }], error: null }) } }
+          if (table === 'platform_subscriptions') return query
           throw new Error('Unexpected table: ' + table)
         },
       }
