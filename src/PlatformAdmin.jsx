@@ -177,7 +177,7 @@ export default function PlatformAdmin() {
       const payload = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(payload.error || 'Owner invitation could not be created.')
       setOwnerInviteEmails(previous => ({ ...previous, [tenant.id]: '' }))
-      setOwnerInviteNotice(payload.delivery === 'email' ? 'Owner invitation email sent to ' + email + '.' : 'Owner invitation token for ' + email + ': ' + payload.token)
+      setOwnerInviteNotice(payload.delivery === 'email' ? 'Owner invitation email sent to ' + email + '.' : 'Owner invitation token for ' + email + ': ' + payload.token + ' · Accept link: ' + window.location.origin + '/invite/accept?token=' + encodeURIComponent(payload.token))
       await load()
     } catch (e) { setError(e.message || 'Owner invitation failed.') }
     finally { setOwnerInviteBusy('') }
