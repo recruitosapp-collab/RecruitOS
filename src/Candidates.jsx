@@ -54,7 +54,7 @@ const parseCandidateCsv = (text) => {
   return { records, errors }
 }
 
-const candidateCsvTemplate = 'name,role,email,phone,location,experience,skills,status,source,recruiter,consentStatus,consentDate,retentionUntil\\nAmit Sharma,Sales Manager,amit@example.com,9876543210,Delhi,5 years,"B2B Sales; CRM",Sourced,LinkedIn,,Not captured,,\\n'
+const candidateCsvTemplate = 'name,role,email,phone,location,experience,skills,status,source,recruiter,consentStatus,consentDate,retentionUntil\nAmit Sharma,Sales Manager,amit@example.com,9876543210,Delhi,5 years,"B2B Sales; CRM",Sourced,LinkedIn,,Not captured,,\n'
 
 const timestampNow = () => Date.now()
 const isoNow = () => new Date().toISOString()
