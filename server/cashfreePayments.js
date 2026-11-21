@@ -89,7 +89,7 @@ export async function fetchCashfreeOrderPayments({ orderId }) {
       'x-client-id': config.clientId,
       'x-client-secret': config.clientSecret,
       'x-api-version': CASHFREE_API_VERSION,
-      'Accept: application/json',
+      Accept: 'application/json',
     },
     signal: AbortSignal.timeout(15_000),
   })
