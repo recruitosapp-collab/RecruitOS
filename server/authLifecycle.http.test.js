@@ -42,6 +42,8 @@ test('production API setup, login, session and logout lifecycle works over HTTP'
       RECRUITOS_DATA_FILE: join(directory, 'users.json'),
       RECRUITOS_PLATFORM_ADMIN_EMAILS: adminEmail,
       RECRUITOS_REQUIRE_TENANT_CONTEXT: 'true',
+      SUPABASE_URL: '',
+      SUPABASE_SECRET_KEY: '',
     },
     stdio: 'ignore',
   })
@@ -94,7 +96,7 @@ test('production API setup, login, session and logout lifecycle works over HTTP'
     assert.equal(afterLogout.status, 401)
   } finally {
     child.kill('SIGTERM')
-    await new Promise(resolve => child.once('exit', resolve).setTimeout?.(5000))
+    await Promise.race([new Promise(resolve => child.once('exit', resolve)), new Promise(resolve => setTimeout(resolve, 5_000))])
     await rm(directory, { recursive: true, force: true })
   }
 })
