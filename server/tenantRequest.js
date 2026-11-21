@@ -3,8 +3,9 @@ import { runWithTenantAuthState } from './tenantAuthState.js'
 import { resolveTenantMembership } from './tenantAccess.js'
 
 const tenantHeader = 'x-recruitos-tenant-id'
-const tenantScopedPrefixes = ['/api/workspace', '/api/documents', '/api/roles', '/api/users', '/api/settings', '/api/audit', '/api/backup', '/api/ai/']
+const tenantScopedPrefixes = ['/api/workspace', '/api/documents', '/api/roles', '/api/users', '/api/settings', '/api/audit', '/api/backup', '/api/team/', '/api/ai/']
 const bypassPrefixes = ['/api/auth/', '/api/platform/', '/api/health']
+const publicInvitationAcceptPath = '/api/team/invitations/accept'
 
 export function isTenantScopedPath(pathname) {
   return tenantScopedPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(prefix.endsWith('/') ? prefix : `${prefix}/`))
@@ -21,7 +22,7 @@ export function createTenantRequestHandler({ supabase, authenticate, loadTenantA
     const pathname = new URL(request.url, `http://${request.headers.host || 'localhost'}`).pathname
     const requestedTenantId = request.headers[tenantHeader]
     const isScoped = isTenantScopedPath(pathname)
-    const bypass = bypassPrefixes.some((prefix) => pathname.startsWith(prefix))
+    const bypass = bypassPrefixes.some((prefix) => pathname.startsWith(prefix)) || pathname === publicInvitationAcceptPath
 
     if (bypass || !isScoped) return handler(request, response)
     if (!requestedTenantId) {
