@@ -471,7 +471,7 @@ const convertToClient = (id) => {
               </div>}
             </div>
             <div className="notification-control">
-              <button className="icon-button" aria-label="Notifications" aria-expanded={notificationsOpen} onClick={() => { const opening = !notificationsOpen; setNotificationsOpen(opening); if (opening) loadNotifications() }}>â™§{unreadNotificationCount > 0 && <i />}</button>
+              <button className="icon-button notification-bell" aria-label={unreadNotificationCount ? 'Notifications, ' + unreadNotificationCount + ' unread' : 'Notifications'} aria-expanded={notificationsOpen} onClick={() => { const opening = !notificationsOpen; setNotificationsOpen(opening); if (opening) loadNotifications() }}>â™§{unreadNotificationCount > 0 && <span className="notification-count">{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>}</button>
               {notificationsOpen && <div className="notification-panel">
                 <div className="notification-panel-header"><strong>Notifications</strong><button type="button" className="text-button" onClick={markAllNotificationsRead} disabled={!unreadNotificationCount}>Mark all read</button></div>
                 {notificationsError && <div className="notification-error">{notificationsError}</div>}
