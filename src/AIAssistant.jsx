@@ -154,6 +154,14 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     } catch (generateError) { setError(generateError.message) } finally { setBusy(false) }
   }
 
+  const saveEmailDraft = async () => {
+    if (!result.trim()) return
+    setBusy(true); setError(''); setSaved(false)
+    const document = { id: 'EMAIL-DRAFT-' + Date.now(), type: 'Email Draft', title: 'AI email draft — ' + (emailRecipient || emailPurpose.slice(0,80)), content: result, format: 'ai-draft', relatedRecordType: '', relatedRecordId: null, relatedTo: emailRecipient, createdAt: new Date().toISOString(), aiGenerated: { provider: model.startsWith('openai:') ? 'openai' : 'ollama', model, task, generatedAt } }
+    try { await writeDocument(document); setDocuments(previous => [document, ...previous]); setSaved(true) }
+    catch (saveError) { setError(saveError.message) } finally { setBusy(false) }
+  }
+
   const saveExtraction = async () => {
     if (!result.trim()) return
     setBusy(true); setError(''); setSaved(false)
@@ -212,6 +220,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     </section>
     {result && <section className="panel ai-result-panel"><div className="workspace-module-heading"><div><h2>Draft result</h2><p>Generated with {model} on {generatedAt ? new Date(generatedAt).toLocaleString('en-IN') : 'the selected provider'}. Edit this text before saving or sharing.</p></div>{saved && <span role="status">Saved.</span>}</div><textarea aria-label="Editable AI draft" rows="18" value={result} onChange={(event) => { setResult(event.target.value); setSaved(false) }} />
       {task === 'cv' && <div className="crm-form-actions"><span>{candidateCreateNotice}</span><button className="secondary-button" disabled={!parsedCv?.name} onClick={createCandidateFromCv}>Create candidate profile from parsed CV</button></div>}{task === 'interview' && <div className="crm-form-actions"><span>Save as a reviewable Interview Summary document.</span><button className="secondary-button" disabled={busy||saved} onClick={saveInterviewSummary}>{busy?'Saving…':saved?'Saved':'Save Interview Summary'}</button></div>}
+      {task === 'email' && <div className="crm-form-actions"><span>Save as a private Email Draft document; this will not send it.</span><button className="secondary-button" disabled={busy||saved} onClick={saveEmailDraft}>{busy?'Saving…':saved?'Saved':'Save email draft'}</button></div>}
       {task === 'extract' && <div className="crm-form-actions"><span>Save this editable extraction as a private AI Extraction document.</span><button className="secondary-button" disabled={busy||saved} onClick={saveExtraction}>{busy?'Saving…':saved?'Saved':'Save extraction'}</button></div>}
       {task === 'jd' && selectedRequirement && canSaveJobDescription && <div className="crm-form-actions"><span>Save links the draft to {selectedRequirement.role}.</span><button className="secondary-button" disabled={busy || saved} onClick={saveJobDescription}>{busy ? 'Saving…' : saved ? 'Saved' : 'Save Job Description'}</button></div>}</section>}
   </div>
