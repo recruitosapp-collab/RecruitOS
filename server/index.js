@@ -113,7 +113,23 @@ function enqueueTenantQueue(queueMap, operation) {
   return enqueueTenantQueueOperation(queueMap, tenantQueueKey(), operation)
 }
 
-async function persistSessions() {
+async function persistSessions(digest, session, operation = 'snapshot') {
+  const tenantId = currentTenantId()
+  if (tenantId && cloudPersistenceEnabled && supabase && operation !== 'snapshot') {
+    if (operation === 'delete') {
+      const { error } = await supabase.rpc('recruitos_revoke_tenant_session', { p_tenant_id: tenantId, p_token_digest: digest })
+      if (error) throw new Error('Could not revoke durable tenant session.')
+      return
+    }
+    const { error } = await supabase.rpc('recruitos_upsert_tenant_session', {
+      p_tenant_id: tenantId,
+      p_token_digest: digest,
+      p_app_user_id: session.userId,
+      p_expires_at: new Date(session.expiresAt).toISOString(),
+    })
+    if (error) throw new Error('Could not persist durable tenant session.')
+    return
+  }
   return enqueueTenantQueue(sessionsQueues, () => writeStore(sessionsFile, [...sessions.entries()]))
 }
 
@@ -121,8 +137,17 @@ async function createSession(user) {
   return createSessionOperation({ user, sessions, digestToken: sessionDigest, ttlMs: sessionTtlMs, persist: persistSessions })
 }
 
-function revokeUserSessions(userId) {
-  return revokeUserSessionsOperation({ userId, sessions })
+async function revokeUserSessions(userId) {
+  const result = revokeUserSessionsOperation({ userId, sessions })
+  if (!result.changed) return false
+  const tenantId = currentTenantId()
+  if (tenantId && cloudPersistenceEnabled && supabase) {
+    const { error } = await supabase.rpc('recruitos_revoke_tenant_user_sessions', { p_tenant_id: tenantId, p_app_user_id: userId })
+    if (error) throw new Error('Could not revoke durable tenant user sessions.')
+  } else {
+    await persistSessions()
+  }
+  return true
 }
 
 function roleFor(user) {
@@ -289,8 +314,22 @@ async function deleteRemovedDocumentFiles(previous, next) {
   await Promise.all(previous.filter((document) => document.privateFile && !retained.has(String(document.privateFileKey || document.id))).map((document) => deletePrivateFile(document.privateFileKey || document.id, privateDocumentsDirectory)))
 }
 
-function userForRequest(request) {
-  return resolveSessionUser({ token: cookieOf(request, 'recruitos_session'), sessions, digestToken: sessionDigest, users, persist: persistSessions })
+async function userForRequest(request) {
+  const tenantId = currentTenantId()
+  const load = tenantId && cloudPersistenceEnabled && supabase
+    ? async (digest) => {
+        if (!digest) return null
+        const { data, error } = await supabase.from('platform_tenant_sessions')
+          .select('app_user_id,expires_at')
+          .eq('tenant_id', tenantId)
+          .eq('token_digest', digest)
+          .gt('expires_at', new Date().toISOString())
+          .maybeSingle()
+        if (error) throw Object.assign(new Error('Tenant session service is unavailable.'), { status: 503 })
+        return data ? { userId: data.app_user_id, expiresAt: new Date(data.expires_at).getTime() } : null
+      }
+    : undefined
+  return resolveSessionUser({ token: cookieOf(request, 'recruitos_session'), sessions, digestToken: sessionDigest, users, persist: persistSessions, load })
 }
 
 function validManager(managerId, targetUserId = null) {
@@ -411,7 +450,7 @@ const coreRequestHandler = async (request, response) => {
     if (request.method === 'GET' && url.pathname === '/api/health') return send(response, 200, { status: 'ok' })
     if (request.method === 'GET' && url.pathname === '/api/auth/setup-status') { const tenantId = tenantIdFromRequest(request); if (tenantId) return withTenantAuthContext(request, tenantId, async () => send(response, 200, { setupRequired: users.length === 0, tenantId })); return send(response, 200, { setupRequired: users.length === 0 }) }
     if (request.method === 'GET' && url.pathname === '/api/audit') {
-      const actor = userForRequest(request)
+      const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can read the audit log.' })
       const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 100))
@@ -494,7 +533,7 @@ const coreRequestHandler = async (request, response) => {
     if (request.method === 'GET' && url.pathname === '/api/auth/session') {
       const tenantId = tenantIdFromRequest(request)
       if (!tenantId) {
-        const user = userForRequest(request)
+        const user = await userForRequest(request)
         if (!user || !(user.isPlatformAdmin || isPlatformAdminEmail(user.email))) return send(response, 401, { error: 'Platform Admin sign-in required.' })
         return send(response, 200, { user: publicUser(user), platformAdminSession: true })
       }
@@ -733,7 +772,7 @@ const coreRequestHandler = async (request, response) => {
           if (target.id === actor.id && input.active === false) return send(response, 400, { error: 'You cannot deactivate your own account.' })
           if (target.isOwner && input.active === false) return send(response, 400, { error: 'The workspace owner cannot be deactivated.' })
           target.active = Boolean(input.active)
-          if (!target.active && revokeUserSessions(target.id)) await persistSessions()
+          if (!target.active && await revokeUserSessions(target.id)) await persistSessions()
         }
         await persistUsers()
         const changedFields = ['roleId', 'reportsToId', 'active'].filter((field) => previous[field] !== (field === 'reportsToId' ? target[field] || null : target[field]))
@@ -747,7 +786,7 @@ const coreRequestHandler = async (request, response) => {
         if (target.isOwner) return send(response, 400, { error: 'The workspace owner cannot be removed.' })
         if (users.some((user) => user.reportsToId === target.id)) return send(response, 400, { error: 'Reassign this member’s direct reports before removing them.' })
         replaceTenantAuthStateValue('users', users.filter((user) => user.id !== target.id), { users: legacyUsers, sessions: legacySessions, roles: legacyRoles, loginAttempts: legacyLoginAttempts })
-        if (revokeUserSessions(target.id)) await persistSessions()
+        if (await revokeUserSessions(target.id)) await persistSessions()
         await persistUsers()
         await persistAuditEvents([auditEvent(actor, 'deleted', 'User', target.id, ['user_account'])])
         return send(response, 200, { ok: true })
