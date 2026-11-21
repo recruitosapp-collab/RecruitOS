@@ -115,6 +115,7 @@ function enqueueTenantQueue(queueMap, operation) {
 
 async function persistSessions(digest, session, operation = 'snapshot') {
   const tenantId = currentTenantId()
+  if (tenantId && cloudPersistenceEnabled && supabase && operation === 'snapshot') return
   if (tenantId && cloudPersistenceEnabled && supabase && operation !== 'snapshot') {
     if (operation === 'delete') {
       const { error } = await supabase.rpc('recruitos_revoke_tenant_session', { p_tenant_id: tenantId, p_token_digest: digest })
