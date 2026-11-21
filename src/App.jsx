@@ -532,7 +532,7 @@ const convertToClient = (id) => {
           ) : activePage === 'Platform Admin' ? (
             <PlatformAdmin />
           ) : activePage === 'AI Assistant' ? (
-            <AIAssistant requirements={requirements} candidates={candidates} setDocuments={setDocuments} user={user} />
+            <AIAssistant requirements={requirements} candidates={candidates} setCandidates={setCandidates} setSelectedCandidate={setSelectedCandidate} setDocuments={setDocuments} user={user} />
           ) : activePage === 'Documents' ? (
             <Documents documents={documents} setDocuments={setDocuments} settings={workspaceSettings} documentsReady={documentsReady} prefillRecords={candidates} user={user} />
           ) : ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors', 'Reports', 'Settings'].includes(activePage) ? (
