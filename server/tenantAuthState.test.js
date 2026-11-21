@@ -67,3 +67,39 @@ test('Map auth-state proxies preserve Map methods when resolving through fallbac
   assert.equal(sessions.get('session-2').userId, 'user-2')
   assert.equal(loginAttempts.get('ip-1').count, 1)
 })
+
+test('tenant auth state refreshes durable seed between requests for the same tenant', async () => {
+  clearAllTenantAuthStateForTests()
+  await runWithTenantAuthState(tenantA, { users: [{ id: 'old-user' }], sessions: new Map([['old-session', { userId: 'old-user' }]]), roles: [{ id: 'old-role' }], loginAttempts: new Map() }, async () => {})
+  const refreshed = await runWithTenantAuthState(tenantA, { users: [{ id: 'new-user' }], sessions: new Map([['new-session', { userId: 'new-user' }]]), roles: [{ id: 'new-role' }], loginAttempts: new Map() }, async () => currentTenantAuthState())
+  assert.equal(refreshed.users[0].id, 'new-user')
+  assert.equal(refreshed.sessions.has('old-session'), false)
+  assert.equal(refreshed.sessions.has('new-session'), true)
+  assert.equal(refreshed.roles[0].id, 'new-role')
+})
+
+test('same-tenant auth contexts serialize to prevent lost local mutations', async () => {
+  clearAllTenantAuthStateForTests()
+  let active = 0
+  let maximumActive = 0
+  const results = await Promise.all([
+    runWithTenantAuthState(tenantA, { users: [{ id: 'first' }], sessions: new Map(), roles: [], loginAttempts: new Map() }, async () => {
+      active += 1
+      maximumActive = Math.max(maximumActive, active)
+      await new Promise(resolve => setTimeout(resolve, 10))
+      const id = currentTenantAuthState().users[0].id
+      active -= 1
+      return id
+    }),
+    runWithTenantAuthState(tenantA, { users: [{ id: 'second' }], sessions: new Map(), roles: [], loginAttempts: new Map() }, async () => {
+      active += 1
+      maximumActive = Math.max(maximumActive, active)
+      await new Promise(resolve => setTimeout(resolve, 1))
+      const id = currentTenantAuthState().users[0].id
+      active -= 1
+      return id
+    }),
+  ])
+  assert.deepEqual(results, ['first', 'second'])
+  assert.equal(maximumActive, 1)
+})
