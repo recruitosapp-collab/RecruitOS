@@ -874,7 +874,7 @@ const coreRequestHandler = async (request, response) => {
       if (!actor.isPlatformAdmin && !isPlatformAdminEmail(actor.email)) return send(response, 403, { error: 'Platform Admin access required.' })
       if (!cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Platform registry requires configured cloud persistence.' })
 
-      const paymentReconcileMatch = url.pathname.match(/^\\/api\\/platform\\/payments\\/([0-9a-f-]{36})\\/reconcile$/i)
+      const paymentReconcileMatch = url.pathname.match(/^\/api\/platform\/payments\/([0-9a-f-]{36})\/reconcile$/i)
       if (paymentReconcileMatch && request.method === 'POST') {
         const { data: payment, error: paymentError } = await supabase.from('platform_subscription_payments')
           .select('id,tenant_id,plan_code,billing_interval,amount_inr,currency,order_id,status,provider_payment_status')
