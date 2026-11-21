@@ -11,6 +11,9 @@ export default function PlatformAdmin() {
   const [eventOutcome, setEventOutcome] = useState('all')
   const [paymentLoading, setPaymentLoading] = useState(false)
   const [reconcilingId, setReconcilingId] = useState('')
+  const [ownerInviteEmails, setOwnerInviteEmails] = useState({})
+  const [ownerInviteBusy, setOwnerInviteBusy] = useState('')
+  const [ownerInviteNotice, setOwnerInviteNotice] = useState('')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -79,6 +82,21 @@ export default function PlatformAdmin() {
     finally { setBusy(false) }
   }
 
+  async function inviteTenantOwner(tenant) {
+    const email = String(ownerInviteEmails[tenant.id] || '').trim()
+    if (!email) return
+    setOwnerInviteBusy(tenant.id); setError(''); setOwnerInviteNotice('')
+    try {
+      const response = await fetch('/api/platform/tenants/' + tenant.id + '/invite-owner', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error || 'Owner invitation could not be created.')
+      setOwnerInviteEmails(previous => ({ ...previous, [tenant.id]: '' }))
+      setOwnerInviteNotice(payload.delivery === 'email' ? 'Owner invitation email sent to ' + email + '.' : 'Owner invitation token for ' + email + ': ' + payload.token)
+      await load()
+    } catch (e) { setError(e.message || 'Owner invitation failed.') }
+    finally { setOwnerInviteBusy('') }
+  }
+
   async function changeTenant(tenant, patch) {
     setBusy(true); setError('')
     try {
@@ -94,6 +112,7 @@ export default function PlatformAdmin() {
     <div className="panel-heading"><div><h3>Platform Admin — Tenant Registry</h3><p>RecruitOS SaaS tenants. This registry does not yet provision agency logins or migrate workspace data.</p></div><button className="secondary-button" onClick={load} disabled={loading}>Refresh</button></div>
     {error && <p role="alert" style={{ color: '#b42318' }}>{error}</p>}
     {notice && <p role="status" style={{ color: '#067647' }}>{notice}</p>}
+    {ownerInviteNotice && <p role="status" style={{color:'#067647',overflowWrap:'anywhere'}}>{ownerInviteNotice}</p>}
     <form onSubmit={createTenant} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12, margin: '18px 0 28px' }}>
       <label>Agency / company name<input required maxLength={200} value={form.name} onChange={e=>setForm({...form,name:e.target.value})} placeholder="Acme Recruitment" /></label>
       <label>Tenant slug<input required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxLength={80} value={form.slug} onChange={e=>setForm({...form,slug:e.target.value})} placeholder="acme-recruitment" /></label>
@@ -101,9 +120,9 @@ export default function PlatformAdmin() {
       <label>Plan<select value={form.planCode} onChange={e=>setForm({...form,planCode:e.target.value})}>{(plans.length?plans:planOptions.map(code=>({code,name:code}))).map(p=><option key={p.code} value={p.code}>{p.name} ({p.code})</option>)}</select></label>
       <button className="primary-button" type="submit" disabled={busy||loading}>Create tenant (pending)</button>
     </form>
-    <div className="table-wrap"><table><thead><tr><th>Tenant</th><th>Slug</th><th>Plan</th><th>Status</th><th>Billing</th><th>Created</th></tr></thead><tbody>
-      {tenants.map(t=><tr key={t.id}><td><strong>{t.name}</strong><small style={{display:'block',opacity:.65}}>{t.id}</small></td><td>{t.slug}</td><td><select value={t.plan_code} disabled={busy} onChange={e=>changeTenant(t,{planCode:e.target.value})}>{(plans.length?plans:planOptions.map(code=>({code,name:code}))).map(p=><option key={p.code} value={p.code}>{p.name}</option>)}</select></td><td><select value={t.status} disabled={busy} onChange={e=>changeTenant(t,{status:e.target.value})}><option value="pending">Pending</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="closed">Closed</option></select></td><td>{t.billing_email||'—'}</td><td>{new Date(t.created_at).toLocaleDateString('en-IN')}</td></tr>)}
-      {!loading&&!tenants.length&&<tr><td colSpan="6">No tenants registered yet.</td></tr>}
+    <div className="table-wrap"><table><thead><tr><th>Tenant</th><th>Slug</th><th>Plan</th><th>Status</th><th>Billing</th><th>Created</th><th>Owner onboarding</th></tr></thead><tbody>
+      {tenants.map(t=><tr key={t.id}><td><strong>{t.name}</strong><small style={{display:'block',opacity:.65}}>{t.id}</small></td><td>{t.slug}</td><td><select value={t.plan_code} disabled={busy} onChange={e=>changeTenant(t,{planCode:e.target.value})}>{(plans.length?plans:planOptions.map(code=>({code,name:code}))).map(p=><option key={p.code} value={p.code}>{p.name}</option>)}</select></td><td><select value={t.status} disabled={busy} onChange={e=>changeTenant(t,{status:e.target.value})}><option value="pending">Pending</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="closed">Closed</option></select></td><td>{t.billing_email||'—'}</td><td>{new Date(t.created_at).toLocaleDateString('en-IN')}</td><td>{['pending','provisioning'].includes(t.status)?<div style={{display:'flex',gap:6,flexWrap:'wrap'}}><input type="email" value={ownerInviteEmails[t.id]||''} onChange={e=>setOwnerInviteEmails(previous=>({...previous,[t.id]:e.target.value}))} placeholder="owner email"/><button className="secondary-button" disabled={ownerInviteBusy===t.id||!ownerInviteEmails[t.id]} onClick={()=>inviteTenantOwner(t)}>{ownerInviteBusy===t.id?'Sending…':'Invite owner'}</button></div>:'Owner onboarded'}</td></tr>)}
+      {!loading&&!tenants.length&&<tr><td colSpan="7">No tenants registered yet.</td></tr>}
     </tbody></table></div>
     {loading&&<p>Loading platform registry…</p>}
     <section style={{marginTop:32}}>
