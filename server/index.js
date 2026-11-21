@@ -760,10 +760,25 @@ const coreRequestHandler = async (request, response) => {
       const { data: tenant, error: tenantError } = await supabase.from('platform_tenants').select('id,name,billing_email,status,plan_code').eq('id', tenantId).maybeSingle()
       if (tenantError || !tenant) return send(response, 503, { error: 'Tenant billing details could not be loaded.' })
       if (tenant.status !== 'active') return send(response, 403, { error: 'Only active workspaces can start checkout.' })
-      const { data: plan, error: planError } = await supabase.from('platform_plans').select('code,name,monthly_price_inr,annual_price_inr,active').eq('code', planCode).eq('active', true).maybeSingle()
+      const { data: plan, error: planError } = await supabase.from('platform_plans').select('code,name,monthly_price_inr,annual_price_inr,active,seat_limit,storage_limit_bytes,active_job_limit,candidate_limit').eq('code', planCode).eq('active', true).maybeSingle()
       if (planError || !plan) return send(response, 400, { error: 'The selected plan is unavailable.' })
       const amount = billingInterval === 'annual' ? plan.annual_price_inr : plan.monthly_price_inr
       if (!Number.isFinite(Number(amount)) || Number(amount) <= 0) return send(response, 400, { error: 'The selected plan does not have a configured price for this billing interval.' })
+      const [seatResult, invitationResult, targetWorkspace, targetDocuments] = await Promise.all([
+        supabase.from('platform_tenant_memberships').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'active'),
+        supabase.from('platform_tenant_invitations').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'pending').gt('expires_at', new Date().toISOString()),
+        readStore(workspaceFile),
+        readStore(documentsFile),
+      ])
+      if (seatResult.error || invitationResult.error) return send(response, 503, { error: 'Plan usage could not be checked before checkout.' })
+      const currentSeats = Number(seatResult.count || 0) + Number(invitationResult.count || 0)
+      const activeJobs = activeRequirementCount(targetWorkspace?.requirements)
+      const candidateCount = Array.isArray(targetWorkspace?.candidates) ? targetWorkspace.candidates.length : 0
+      const storageBytes = documentsStorageBytes(targetDocuments || [])
+      if (plan.seat_limit != null && currentSeats > Number(plan.seat_limit)) return send(response, 409, { error: 'The selected plan seat limit is below current active seats and pending invitations.' })
+      if (plan.active_job_limit != null && activeJobs > Number(plan.active_job_limit)) return send(response, 409, { error: 'The selected plan active-job limit is below current usage.' })
+      if (plan.candidate_limit != null && candidateCount > Number(plan.candidate_limit)) return send(response, 409, { error: 'The selected plan candidate limit is below current usage.' })
+      if (plan.storage_limit_bytes != null && storageBytes > Number(plan.storage_limit_bytes)) return send(response, 409, { error: 'The selected plan storage limit is below current usage.' })
       if (planCode === tenant.plan_code) {
         const { data: currentSubscription } = await supabase.from('platform_subscriptions').select('status,ends_at').eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(1).maybeSingle()
         if (currentSubscription?.status === 'active' && currentSubscription.ends_at && new Date(currentSubscription.ends_at).getTime() > Date.now()) return send(response, 409, { error: 'This plan is already active. Renewal checkout will be available closer to expiry.' })
