@@ -248,7 +248,7 @@ function SettingsPanel({ settings, setSettings, user }) {
       if (!response.ok) throw new Error(result.error || 'Invitation could not be sent.')
       setInvitations((previous) => [result.invitation, ...previous.filter((item) => item.id !== result.invitation.id)])
       setInviteEmail('')
-      setInviteNotice(result.delivery === 'email' ? 'Invitation email sent successfully.' : 'Invitation created. Copy this token and share it securely: ' + (result.token || ''))
+      setInviteNotice(result.delivery === 'email' ? 'Invitation email sent successfully.' : 'Invitation created. Copy this token and share it securely: ' + (result.token || '') + ' · Accept link: ' + window.location.origin + '/invite/accept?token=' + encodeURIComponent(result.token || ''))
       loadAudit()
     } catch (error) { setTeamError(error.message || 'Invitation could not be sent.') }
     finally { setInviteBusy(false) }
