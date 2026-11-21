@@ -47,7 +47,7 @@ test('tenant request context is set only after membership validation', async () 
   const wrapped = createTenantRequestHandler({
     supabase: mockDb(memberships),
     authenticate: req => req.actor,
-    handler: async req => { contexts.push(currentTenantId()); return req.actor?.id },
+    handler: async req => { await new Promise(resolve => setTimeout(resolve, req.actor.id === actorA.id ? 15 : 1)); contexts.push(currentTenantId()); return req.actor?.id },
   })
   assert.equal(await wrapped(request('/api/workspace', tenantA, actorA), responseMock()), actorA.id)
   assert.equal(await wrapped(request('/api/workspace', tenantB, actorB), responseMock()), actorB.id)
