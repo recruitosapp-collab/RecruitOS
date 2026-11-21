@@ -57,23 +57,22 @@ test('production API setup, login, session and logout lifecycle works over HTTP'
 
     const tenantSetupBlocked = await fetch(base + '/api/auth/setup', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-recruitos-tenant-id': '11111111-1111-4111-8111-111111111111' },
-      body: JSON.stringify({ name: 'Tenant Owner', email: 'owner@example.test', password }),
+      headers: { 'x-recruitos-tenant-id': '11111111-1111-4111-8111-111111111111' },
     })
     assert.equal(tenantSetupBlocked.status, 403)
 
-    const tenantHeaders = { 'Content-Type': 'application/json', 'x-recruitos-tenant-id': '11111111-1111-4111-8111-111111111111' }
+    const tenantIdHeader = '11111111-1111-4111-8111-111111111111'
     const tenantLogin = await fetch(base + '/api/auth/login', {
-      method: 'POST', headers: tenantHeaders, body: JSON.stringify({ email: adminEmail, password }),
+      method: 'POST', headers: { 'x-recruitos-tenant-id': tenantIdHeader },
     })
     assert.equal(tenantLogin.status, 503)
     assert.match((await tenantLogin.json()).error, /cloud persistence/)
 
-    const tenantSession = await fetch(base + '/api/auth/session', { headers: { 'x-recruitos-tenant-id': tenantHeaders['x-recruitos-tenant-id'] } })
+    const tenantSession = await fetch(base + '/api/auth/session', { headers: { 'x-recruitos-tenant-id': tenantIdHeader } })
     assert.equal(tenantSession.status, 503)
 
     const tenantLogout = await fetch(base + '/api/auth/logout', {
-      method: 'POST', headers: { 'x-recruitos-tenant-id': tenantHeaders['x-recruitos-tenant-id'] },
+      method: 'POST', headers: { 'x-recruitos-tenant-id': tenantIdHeader },
     })
     assert.equal(tenantLogout.status, 503)
 
