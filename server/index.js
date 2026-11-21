@@ -632,7 +632,7 @@ const coreRequestHandler = async (request, response) => {
     }
 
     // Platform tenant registry: server-only access, allowlisted Platform Admin.
-    if (url.pathname.startsWith('/api/platform/tenants') || url.pathname === '/api/platform/plans' || url.pathname === '/api/platform/audit') {
+    if (url.pathname.startsWith('/api/platform/tenants') || url.pathname === '/api/platform/plans' || url.pathname.startsWith('/api/platform/plans/') || url.pathname === '/api/platform/audit') {
       const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!actor.isPlatformAdmin && !isPlatformAdminEmail(actor.email)) return send(response, 403, { error: 'Platform Admin access required.' })
