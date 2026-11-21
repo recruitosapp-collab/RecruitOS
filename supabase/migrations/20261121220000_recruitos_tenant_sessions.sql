@@ -1,5 +1,5 @@
 -- Durable tenant-scoped session records.
--- Draft only: not applied. The API is not yet switched to this table.
+-- Draft only: not applied. API integration is implemented in the draft branch; validate this migration in non-production before use.
 -- Session token digests are stored; raw cookie tokens must never be persisted.
 create table if not exists public.platform_tenant_sessions (
   tenant_id uuid not null references public.platform_tenants(id) on delete cascade,
