@@ -32,6 +32,42 @@ function createSupabaseMock(seedRows = []) {
       return
     }
     const table = url.pathname.slice('/rest/v1/'.length)
+    if (table.startsWith('rpc/')) {
+      const rpcName = table.slice(4)
+      let body = ''
+      for await (const chunk of request) body += chunk
+      const args = body ? JSON.parse(body) : {}
+      const tenant = rows.get(`platform_tenants:${args.p_tenant_id}`)
+      if (rpcName === 'recruitos_begin_tenant_owner_provisioning') {
+        if (!tenant || tenant.status !== 'pending') {
+          response.writeHead(409, { 'Content-Type': 'application/json' }).end(JSON.stringify({ code: '55000', message: 'tenant is missing or not pending' }))
+          return
+        }
+        tenant.status = 'provisioning'
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(args.p_tenant_id))
+        return
+      }
+      if (rpcName === 'recruitos_provision_tenant_owner') {
+        if (!tenant || tenant.status !== 'provisioning') {
+          response.writeHead(409, { 'Content-Type': 'application/json' }).end(JSON.stringify({ code: '55000', message: 'tenant is not provisioning' }))
+          return
+        }
+        const membership = { tenant_id: args.p_tenant_id, app_user_id: args.p_app_user_id, email: args.p_email, role_code: 'owner', status: 'active' }
+        membership.__table = 'platform_tenant_memberships'
+        rows.set(rowKey(membership), membership)
+        tenant.status = 'active'
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify([{ tenant_id: args.p_tenant_id, tenant_status: 'active', membership_id: '33333333-3333-4333-8333-333333333333' }]))
+        return
+      }
+      if (rpcName === 'recruitos_cancel_tenant_owner_provisioning') {
+        const cancelled = Boolean(tenant && tenant.status === 'provisioning')
+        if (cancelled) tenant.status = 'pending'
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(cancelled))
+        return
+      }
+      response.writeHead(404, { 'Content-Type': 'application/json' }).end(JSON.stringify({ message: 'Unknown RPC.' }))
+      return
+    }
     const filters = Object.fromEntries([...url.searchParams.entries()].filter(([key]) => key !== 'select' && key !== 'on_conflict'))
     const matches = [...rows.values()].filter(row => row.__table === table && Object.entries(filters).every(([key, value]) => row[key] === value.replace(/^eq\./, '')))
     if (request.method === 'GET') {
@@ -43,12 +79,12 @@ function createSupabaseMock(seedRows = []) {
       response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(single ? matches[0] : matches))
       return
     }
-    if (request.method === 'POST' && table === 'workspace_stores') {
+    if (request.method === 'POST' && ['workspace_stores', 'platform_audit_events'].includes(table)) {
       let body = ''
       for await (const chunk of request) body += chunk
       const row = JSON.parse(body)
       row.__table = table
-      rows.set(rowKey(row), row)
+      if (table === 'workspace_stores') rows.set(rowKey(row), row)
       response.writeHead(204).end()
       return
     }
@@ -86,7 +122,7 @@ test('tenant login, session, cross-tenant replay and logout use actual API route
   const password = 'Tenant-owner-password-123!'
   const salt = '0123456789abcdef0123456789abcdef'
   const passwordHash = (await scrypt(password, salt, 64)).toString('hex')
-  const tenantUser = { id: appUserId, name: 'Tenant A Owner', email: 'owner-a@example.test', roleId: 'owner', isOwner: true, isPlatformAdmin: false, reportsToId: null, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
+  const tenantUser = { id: appUserId, name: 'Tenant A Owner', email: 'owner-a@example.test', roleId: 'owner', isOwner: true, isPlatformAdmin: true, reportsToId: null, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
   const seed = [
     { tenant_id: tenantA, store_key: 'users', payload: [tenantUser] },
     { tenant_id: tenantA, store_key: 'roles', payload: [] },
@@ -95,7 +131,7 @@ test('tenant login, session, cross-tenant replay and logout use actual API route
     { tenant_id: tenantB, store_key: 'roles', payload: [] },
     { tenant_id: tenantB, store_key: 'sessions', payload: [] },
     { id: tenantA, status: 'active' },
-    { id: tenantB, status: 'active' },
+    { id: tenantB, status: 'pending' },
     { tenant_id: tenantA, app_user_id: appUserId, role_code: 'owner', status: 'active' },
   ]
   const mock = createSupabaseMock(seed)
@@ -143,6 +179,37 @@ test('tenant login, session, cross-tenant replay and logout use actual API route
 
     const replayB = await fetch(apiBase + '/api/auth/session', { headers: { 'x-recruitos-tenant-id': tenantB, cookie } })
     assert.equal(replayB.status, 401)
+
+    const platformLogin = await fetch(apiBase + '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: tenantUser.email, password }),
+    })
+    assert.equal(platformLogin.status, 200)
+    assert.equal((await platformLogin.json()).platformAdminSession, true)
+    const platformCookie = platformLogin.headers.get('set-cookie').split(';')[0]
+
+    const provision = await fetch(apiBase + `/api/platform/tenants/${tenantB}/provision-owner`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: platformCookie },
+      body: JSON.stringify({ name: 'Tenant B Owner', email: 'owner-b@example.test', password: 'Tenant-B-owner-password-123!' }),
+    })
+    assert.equal(provision.status, 201, await provision.clone().text())
+    const provisioned = await provision.json()
+    assert.equal(provisioned.tenantId, tenantB)
+    assert.equal(provisioned.membership.status, 'active')
+    assert.equal(mock.rows.get(`platform_tenants:${tenantB}`).status, 'active')
+    assert.equal(mock.rows.get(`platform_tenant_memberships:${tenantB}:${provisioned.user.id}`).role_code, 'owner')
+
+    const tenantBcookie = provision.headers.get('set-cookie').split(';')[0]
+    const provisionedSession = await fetch(apiBase + '/api/auth/session', { headers: { 'x-recruitos-tenant-id': tenantB, cookie: tenantBcookie } })
+    assert.equal(provisionedSession.status, 200)
+    assert.equal((await provisionedSession.json()).user.email, 'owner-b@example.test')
+
+    const logoutB = await fetch(apiBase + '/api/auth/logout', { method: 'POST', headers: { 'x-recruitos-tenant-id': tenantB, cookie: tenantBcookie } })
+    assert.equal(logoutB.status, 200)
+    const afterLogoutB = await fetch(apiBase + '/api/auth/session', { headers: { 'x-recruitos-tenant-id': tenantB, cookie: tenantBcookie } })
+    assert.equal(afterLogoutB.status, 401)
 
     const logoutA = await fetch(apiBase + '/api/auth/logout', { method: 'POST', headers: { 'x-recruitos-tenant-id': tenantA, cookie } })
     assert.equal(logoutA.status, 200)
