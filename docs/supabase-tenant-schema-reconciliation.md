@@ -29,6 +29,7 @@ Read-only baseline checks:
 - Two `workspace_stores` rows exist under that tenant.
 - No `workspace_memberships` rows exist.
 - One active `platform_admins` allowlist record exists.
+- `platform_admin_audit_events` and `platform_workspace_controls` currently contain zero rows.
 
 Do not run the tenant provisioning migration against this schema until its prerequisite registry tables exist.
 
