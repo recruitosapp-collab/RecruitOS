@@ -20,7 +20,7 @@ function parseCandidateJson(text) {
   }
 }
 
-export default function AIAssistant({ requirements = [], candidates = [], setDocuments, setCandidates, setSelectedCandidate, user }) {
+export default function AIAssistant({ requirements = [], candidates = [], setDocuments, setCandidates, setSelectedCandidate, setActivePage, user }) {
   const [task, setTask] = useState('match')
   const [models, setModels] = useState([])
   const [providers, setProviders] = useState({ openai: false, ollama: false })
@@ -97,6 +97,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     }
     setCandidates(previous => [candidate, ...previous])
     if (setSelectedCandidate) setSelectedCandidate(candidate.id)
+    if (setActivePage) setActivePage('Candidates')
     setCandidateCreateNotice('Candidate profile created. Review the extracted fields, confirm consent and edit details before proceeding.')
   }
 
