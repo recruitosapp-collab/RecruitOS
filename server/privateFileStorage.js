@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID }
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { cloudPersistenceEnabled, privateDocumentsBucket, supabase, tenantId } from './cloudStore.js'
+import { currentTenantId } from './tenantContext.js'
 
 const MAX_FILE_BYTES = 15 * 1024 * 1024
 const FILE_PREFIX = Buffer.from('RFS1')
@@ -45,7 +46,9 @@ function safeFileName(id) {
 }
 
 function storagePath(id) {
-  return `${tenantId}/${safeFileName(id)}`
+  const activeTenantId = currentTenantId() || tenantId
+  if (!activeTenantId) throw new Error('Tenant context is required for private document storage.')
+  return `${activeTenantId}/${safeFileName(id)}`
 }
 
 function dataUriParts(value) {
