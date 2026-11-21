@@ -11,6 +11,7 @@ const taskLabels = {
 export default function AIAssistant({ requirements = [], candidates = [], setDocuments, user }) {
   const [task, setTask] = useState('match')
   const [models, setModels] = useState([])
+  const [providers, setProviders] = useState({ openai: false, ollama: false })
   const [model, setModel] = useState('')
   const [modelStatus, setModelStatus] = useState('Checking local AI…')
   const [busy, setBusy] = useState(false)
@@ -37,12 +38,14 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
       if (!response.ok) throw new Error(data.error || 'Local AI is unavailable.')
       setError('')
       setModels(data.models || [])
+      setProviders(data.providers || { openai: false, ollama: true })
       setModel((current) => (data.models || []).includes(current) ? current : data.models?.[0] || '')
-      setModelStatus(data.models?.length ? `${data.models.length} local model${data.models.length === 1 ? '' : 's'} available` : 'Ollama is running, but no model is installed.')
+      setModelStatus([data.providers?.ollama ? 'Local Ollama available' : '', data.providers?.openai ? 'OpenAI cloud configured' : ''].filter(Boolean).join(' · ') || 'No AI provider configured')
     } catch (loadError) {
       setModels([])
+      setProviders({ openai: false, ollama: false })
       setModel('')
-      setModelStatus('Local model unavailable')
+      setModelStatus('AI providers unavailable')
       setError(loadError.message)
     }
   }, [])
@@ -113,9 +116,9 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
   return <div className="ai-assistant-module">
     <section className="panel ai-assistant-panel">
       <div className="workspace-module-heading"><div><h2>AI Assistant</h2><p>Local, review-first tools for recruitment work. Generated content stays a draft until you choose what to do with it.</p></div><button type="button" className="secondary-button" onClick={loadModels}>Refresh models</button></div>
-      <div className="ai-local-notice"><strong>Private by design</strong><span>RecruitOS sends prompts only to Ollama on this computer. It does not call a paid or cloud AI service. CV text and candidate details are processed locally; candidate matching omits names and contact details.</span></div>
-      <div className="ai-model-row"><span>{modelStatus}</span><label>Local model<select value={model} onChange={(event) => setModel(event.target.value)} disabled={!models.length}><option value="">Select an installed model</option>{models.map((name) => <option key={name}>{name}</option>)}</select></label></div>
-      {!models.length && <p className="ai-setup-hint">To use these tools, install Ollama and download a local model on the computer running RecruitOS. This does not require a paid API key. The app will list installed models here.</p>}
+      <div className="ai-local-notice"><strong>{model.startsWith('openai:') ? 'Cloud AI selected' : 'Local AI selected'}</strong><span>{model.startsWith('openai:') ? 'The prompt and any included candidate/CV text will be sent to OpenAI using the server-configured API key. Review sensitive data and workspace permissions before generating.' : 'Prompts are sent to Ollama on the AI server/computer. No external AI provider is contacted for this model. Candidate matching omits names and contact details.'}</span></div>
+      <div className="ai-model-row"><span>{modelStatus}</span><label>AI model<select value={model} onChange={(event) => setModel(event.target.value)} disabled={!models.length}><option value="">Select a configured model</option>{models.map((name) => <option key={name} value={name}>{name.startsWith('openai:') ? 'OpenAI · ' + name.slice(7) : 'Local · ' + name}</option>)}</select></label></div>
+      {!models.length && <p className="ai-setup-hint">Configure Ollama locally or set `RECRUITOS_OPENAI_API_KEY` and an optional `RECRUITOS_OPENAI_MODEL` / `RECRUITOS_OPENAI_MODELS` server environment variable. The app will list configured models here.</p>}
       <form onSubmit={generate}>
         <div className="crm-form-grid">
           <label className="form-wide">Tool<select value={task} onChange={(event) => { setTask(event.target.value); setResult(''); setError(''); setSaved(false) }}>{Object.entries(taskLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
