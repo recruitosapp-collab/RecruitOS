@@ -52,7 +52,8 @@ export function clearAllTenantAuthStateForTests() {
  */
 export function createTenantAuthStateProxy(key, fallback) {
   if (!['users', 'sessions', 'roles', 'loginAttempts'].includes(key)) throw new TypeError('Unsupported tenant auth state key.')
-  const isMap = fallback instanceof Map
+  const fallbackValue = fallback && typeof fallback === 'object' && key in fallback ? fallback[key] : fallback
+  const isMap = fallbackValue instanceof Map
   const target = isMap ? new Map() : []
   const resolve = () => {
     const context = tenantAuthState.getStore()
