@@ -39,7 +39,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
       setError('')
       setModels(data.models || [])
       setProviders(data.providers || { openai: false, ollama: true })
-      setModel((current) => (data.models || []).includes(current) ? current : data.models?.[0] || '')
+      setModel((current) => (data.models || []).includes(current) ? current : (data.models || []).find((name) => !name.startsWith('openai:')) || '')
       setModelStatus([data.providers?.ollama ? 'Local Ollama available' : '', data.providers?.openai ? 'OpenAI cloud configured' : ''].filter(Boolean).join(' · ') || 'No AI provider configured')
     } catch (loadError) {
       setModels([])
