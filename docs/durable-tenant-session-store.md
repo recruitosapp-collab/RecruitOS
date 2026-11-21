@@ -1,6 +1,6 @@
 # Durable tenant session-store design
 
-Status: **draft; no migration applied and API not wired to this table**
+Status: **API wired to durable tenant session RPCs; migration remains draft and unapplied**
 
 ## Why this is needed
 The current API stores tenant session maps in the `workspace_stores` JSON payload. Per-instance queues serialize writes only within one process. Two API instances can concurrently write snapshots and overwrite one another. Session revocation is also not immediately visible to another instance with a stale in-memory cache.
