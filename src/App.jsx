@@ -315,6 +315,37 @@ const convertToClient = (id) => {
     Settings: 'Manage workspace settings, users and permissions.', 'Platform Admin': 'Manage RecruitOS SaaS tenants, plans and platform-level controls.',
   }
 
+  const globalSearchResults = (() => {
+    const query = search.trim().toLowerCase()
+    if (query.length < 2) return []
+    const searchable = [
+      ...clients.map(record => ({ page: 'Clients', type: record.status === 'Lead' ? 'Lead' : 'Client', title: record.company || record.name || 'Untitled client', record })),
+      ...requirements.map(record => ({ page: 'Requirements', type: 'Requirement', title: record.role || record.title || 'Untitled requirement', record })),
+      ...candidates.map(record => ({ page: 'Candidates', type: 'Candidate', title: record.name || 'Unnamed candidate', record })),
+      ...interviews.map(record => ({ page: 'Interviews', type: 'Interview', title: record.candidateName || record.candidate || record.title || 'Interview', record })),
+      ...documents.map(record => ({ page: 'Documents', type: 'Document', title: record.name || record.title || record.fileName || 'Document', record })),
+      ...Object.entries(workspaceData || {}).flatMap(([page, records]) => (Array.isArray(records) ? records.map(record => ({ page, type: page.replace(/s$/, ''), title: record.name || record.company || record.invoice || record.agreement || record.candidate || record.role || 'Record', record })) : [])),
+    ]
+    const matches = searchable.filter(item => canAccessPage(item.page) && JSON.stringify(item.record).toLowerCase().includes(query))
+    return matches.slice(0, 8)
+  })()
+  const chooseGlobalSearchResult = (result) => {
+    setActivePage(result.page)
+    setSearch('')
+  }
+
+  useEffect(() => {
+    const onShortcut = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        document.querySelector('.search-box input')?.focus()
+      }
+      if (event.key === 'Escape') setSearch('')
+    }
+    window.addEventListener('keydown', onShortcut)
+    return () => window.removeEventListener('keydown', onShortcut)
+  }, [])
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -380,15 +411,27 @@ const convertToClient = (id) => {
         <header className="topbar">
           <div className="breadcrumb">Workspace <span>/</span> <strong>{activePage}</strong></div>
           <div className="topbar-actions">
-            <label className="search-box">
-              <span>âŒ•</span>
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search anything..."
-              />
-              <kbd>âŒ˜ K</kbd>
-            </label>
+            <div className="global-search">
+              <label className="search-box">
+                <span>âŒ•</span>
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search anything..."
+                  aria-label="Search workspace records"
+                  aria-expanded={search.trim().length >= 2}
+                />
+                <kbd>Ctrl K</kbd>
+              </label>
+              {search.trim().length >= 2 && <div className="global-search-results" role="listbox">
+                {globalSearchResults.length ? globalSearchResults.map((result, index) => (
+                  <button type="button" className="global-search-result" key={result.page + '-' + (result.record.id || index)} onClick={() => chooseGlobalSearchResult(result)}>
+                    <span className="global-search-result-icon">{result.type.slice(0, 1).toUpperCase()}</span>
+                    <span className="global-search-result-main"><strong>{result.title}</strong><small>{result.type} · {result.page}</small></span>
+                  </button>
+                )) : <div className="global-search-empty">No records found for “{search}”.</div>}
+              </div>}
+            </div>
             <button className="icon-button" aria-label="Notifications">â™§<i /></button>
             <button className="top-avatar" title={user.email}>{user.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</button>
           </div>
