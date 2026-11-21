@@ -78,7 +78,7 @@ export function createTenantAuthStateProxy(key, fallback) {
     ownKeys() { return Reflect.ownKeys(resolve()) },
     getOwnPropertyDescriptor(_target, property) {
       const descriptor = Object.getOwnPropertyDescriptor(resolve(), property)
-      return descriptor ? { ...descriptor, configurable: true } : undefined
+      return descriptor ? (property === 'length' && !isMap ? descriptor : { ...descriptor, configurable: true }) : undefined
     },
     has(_target, property) { return property in resolve() },
   })
