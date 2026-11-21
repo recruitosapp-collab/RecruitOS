@@ -223,6 +223,20 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
     URL.revokeObjectURL(url)
   }
 
+  const toggleCandidateSelection = (id, checked) => setBulkSelectedIds(previous => checked ? [...new Set([...previous, id])] : previous.filter(value => value !== id))
+  const togglePageSelection = (checked) => setBulkSelectedIds(previous => checked ? [...new Set([...previous, ...pageSelectedIds])] : previous.filter(id => !pageSelectedIds.includes(id)))
+  const applyBulkStatus = () => {
+    if (!bulkStatus || !bulkSelectedCount) return
+    const at = isoNow()
+    const nextStatus = bulkStatus
+    setCandidates(items => items.map(person => bulkSelectedIds.includes(person.id) ? {
+      ...person, status: nextStatus, updatedAt: at,
+      activities: [{ id: 'ACT-' + timestampNow() + '-' + person.id, action: 'Bulk pipeline status update', details: 'Status changed to ' + nextStatus, at, by: user?.name || '' }, ...(person.activities || [])],
+    } : person))
+    setBulkSelectedIds([])
+    setBulkStatus('')
+  }
+
   const openForm = (person = null) => {
     setEditing(person)
     setForm(person ? { ...blankCandidate, ...person, recruiterId: person.recruiterId || recruiters.find((item) => item.name === person.recruiter)?.id || '', workHistoryText: (person.workHistory || []).join('\n'), educationText: (person.education || []).join('\n') } : { ...blankCandidate, recordCode: nextRecordCode(candidates, 'CND') })
