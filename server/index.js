@@ -642,8 +642,10 @@ const coreRequestHandler = async (request, response) => {
         const { data, error } = await supabase.from('platform_tenant_notifications').select('id,category,title,message,data,read_at,created_at')
           .eq('tenant_id', tenantId).eq('recipient_app_user_id', actor.id).order('created_at', { ascending: false }).limit(100)
         if (error) return send(response, 503, { error: 'Notifications could not be loaded.' })
-        const notifications = data || []
-        return send(response, 200, { notifications, unreadCount: notifications.filter((item) => !item.read_at).length })
+        const { count: unreadCount, error: unreadError } = await supabase.from('platform_tenant_notifications').select('id', { count: 'exact', head: true })
+          .eq('tenant_id', tenantId).eq('recipient_app_user_id', actor.id).is('read_at', null)
+        if (unreadError) return send(response, 503, { error: 'Unread notification count could not be loaded.' })
+        return send(response, 200, { notifications: data || [], unreadCount: unreadCount || 0 })
       }
       if (request.method === 'PATCH' && url.pathname === '/api/notifications/read-all') {
         const { error } = await supabase.from('platform_tenant_notifications').update({ read_at: new Date().toISOString() })
