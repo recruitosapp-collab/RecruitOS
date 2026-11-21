@@ -43,3 +43,50 @@ export function clearTenantAuthState(tenantId) {
 export function clearAllTenantAuthStateForTests() {
   stateByTenant.clear()
 }
+
+
+/**
+ * A request-context-aware proxy for legacy auth-state references.
+ * Array/Map operations resolve against the current tenant state at access time.
+ * Outside tenant context they resolve to the supplied legacy fallback.
+ */
+export function createTenantAuthStateProxy(key, fallback) {
+  if (!['users', 'sessions', 'roles', 'loginAttempts'].includes(key)) throw new TypeError('Unsupported tenant auth state key.')
+  const isMap = fallback instanceof Map
+  const target = isMap ? new Map() : []
+  const resolve = () => {
+    const context = tenantAuthState.getStore()
+    return context ? context.state[key] : fallback
+  }
+  return new Proxy(target, {
+    get(_target, property) {
+      const value = resolve()
+      if (isMap) {
+        const member = value[property]
+        return typeof member === 'function' ? member.bind(value) : member
+      }
+      return Reflect.get(value, property, value)
+    },
+    set(_target, property, next) {
+      const value = resolve()
+      return Reflect.set(value, property, next, value)
+    },
+    deleteProperty(_target, property) {
+      return Reflect.deleteProperty(resolve(), property)
+    },
+    ownKeys() { return Reflect.ownKeys(resolve()) },
+    getOwnPropertyDescriptor(_target, property) {
+      const descriptor = Object.getOwnPropertyDescriptor(resolve(), property)
+      return descriptor ? { ...descriptor, configurable: true } : undefined
+    },
+    has(_target, property) { return property in resolve() },
+  })
+}
+
+export function replaceTenantAuthStateValue(key, value, fallbackState) {
+  if (!['users', 'sessions', 'roles', 'loginAttempts'].includes(key)) throw new TypeError('Unsupported tenant auth state key.')
+  const context = tenantAuthState.getStore()
+  if (context) context.state[key] = value
+  else fallbackState[key] = value
+  return value
+}
