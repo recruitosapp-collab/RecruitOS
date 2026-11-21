@@ -587,6 +587,22 @@ const coreRequestHandler = async (request, response) => {
         })
       }
 
+      const cancelProvisionMatch = url.pathname.match(/^\/api\/platform\/tenants\/([0-9a-f-]{36})\/cancel-provisioning$/i)
+      if (cancelProvisionMatch && request.method === 'POST') {
+        const tenantId = cancelProvisionMatch[1]
+        const { data: tenant, error: tenantError } = await supabase.from('platform_tenants').select('id,status').eq('id', tenantId).maybeSingle()
+        if (tenantError) return send(response, 503, { error: 'Tenant could not be loaded.' })
+        if (!tenant) return send(response, 404, { error: 'Tenant not found.' })
+        if (tenant.status !== 'provisioning') return send(response, 409, { error: 'Tenant is not in provisioning state.' })
+        return withTenantAuthContext(request, tenantId, async () => {
+          if (users.length) return send(response, 409, { error: 'Tenant user records exist. Owner-store cleanup must be reviewed before cancelling provisioning.' })
+          const { data: cancelled, error: cancelError } = await supabase.rpc('recruitos_cancel_tenant_owner_provisioning', { p_tenant_id: tenantId })
+          if (cancelError || !cancelled) return send(response, 503, { error: 'Provisioning reservation could not be cancelled.' })
+          await supabase.from('platform_audit_events').insert({ actor_email: actor.email, action: 'tenant.owner_provisioning_cancelled', tenant_id: tenantId, details: { recovery: true } })
+          return send(response, 200, { tenantId, status: 'pending' })
+        })
+      }
+
       const tenantIdMatch = url.pathname.match(/^\/api\/platform\/tenants\/([0-9a-f-]{36})$/i)
       if (tenantIdMatch && request.method === 'PATCH') {
         const input = await bodyOf(request, 32_000)
