@@ -1180,21 +1180,27 @@ const coreRequestHandler = async (request, response) => {
           const current = await readStore(documentsFile)
           const storageLimit = request.tenantEntitlements?.storageLimitBytes
           if (current === null) {
-            const allowed = await Promise.all(input.documents.filter((document) => documentAllowed(document, actor, 'write')).map(async (document) => protectDocumentFile(preserveCandidateRetentionFields(document, null, actor))))
-            if (Number.isInteger(storageLimit) && storageLimit > 0 && documentsStorageBytes(allowed) > storageLimit) { storageExceeded = true; return }
+            const rawAllowed = input.documents.filter((document) => documentAllowed(document, actor, 'write')).map((document) => preserveCandidateRetentionFields(document, null, actor))
+            if (Number.isInteger(storageLimit) && storageLimit > 0 && documentsStorageBytes(rawAllowed) > storageLimit) { storageExceeded = true; return }
+            const allowed = await Promise.all(rawAllowed.map(async (document) => protectDocumentFile(document)))
             await writeStore(documentsFile, allowed)
             auditEvents = documentAuditDiff([], allowed, actor)
           } else {
             const preserved = current.filter((document) => !documentAllowed(document, actor, 'write') || (document.type === 'Candidate CV' && !actor.isOwner))
             const existingById = new Map(current.filter((document) => document?.id != null).map((document) => [String(document.id), document]))
-            const allowed = await Promise.all(input.documents.filter((document) => documentAllowed(document, actor, 'write')).map(async (document) => {
+            const rawAllowed = input.documents.filter((document) => documentAllowed(document, actor, 'write')).map((document) => {
               const existing = existingById.get(String(document.id))
-              return protectDocumentFile(preserveCandidateRetentionFields(document, existing, actor), existing)
+              return preserveCandidateRetentionFields(document, existing, actor)
+            })
+            const rawIds = new Set(rawAllowed.filter((document) => document?.id != null).map((document) => String(document.id)))
+            const retained = preserved.filter((document) => !documentAllowed(document, actor, 'write') || !rawIds.has(String(document.id)))
+            if (Number.isInteger(storageLimit) && storageLimit > 0 && documentsStorageBytes([...rawAllowed, ...retained]) > storageLimit) { storageExceeded = true; return }
+            const allowed = await Promise.all(rawAllowed.map(async (document) => {
+              const existing = existingById.get(String(document.id))
+              return protectDocumentFile(document, existing)
             }))
             const allowedIds = new Set(allowed.filter((document) => document?.id != null).map((document) => String(document.id)))
-            const retained = preserved.filter((document) => !documentAllowed(document, actor, 'write') || !allowedIds.has(String(document.id)))
             const nextDocuments = [...allowed, ...retained]
-            if (Number.isInteger(storageLimit) && storageLimit > 0 && documentsStorageBytes(nextDocuments) > storageLimit) { storageExceeded = true; return }
             await writeStore(documentsFile, nextDocuments)
             await deleteRemovedDocumentFiles(current, nextDocuments)
             auditEvents = documentAuditDiff(current, nextDocuments, actor)
@@ -1221,10 +1227,12 @@ const coreRequestHandler = async (request, response) => {
             deniedRetention = true
             return
           }
-          const safeDocument = await protectDocumentFile(preserveCandidateRetentionFields(document, existing, actor), existing)
-          const next = [safeDocument, ...current.filter((item) => String(item.id) !== String(document.id))]
+          const safeInput = preserveCandidateRetentionFields(document, existing, actor)
+          const nextRaw = [safeInput, ...current.filter((item) => String(item.id) !== String(document.id))]
           const storageLimit = request.tenantEntitlements?.storageLimitBytes
-          if (Number.isInteger(storageLimit) && storageLimit > 0 && documentsStorageBytes(next) > storageLimit) { storageExceeded = true; return }
+          if (Number.isInteger(storageLimit) && storageLimit > 0 && documentsStorageBytes(nextRaw) > storageLimit) { storageExceeded = true; return }
+          const safeDocument = await protectDocumentFile(safeInput, existing)
+          const next = [safeDocument, ...current.filter((item) => String(item.id) !== String(document.id))]
           await writeStore(documentsFile, next)
           await deleteRemovedDocumentFiles(current, next)
           auditEvents = documentAuditDiff(current, next, actor)
