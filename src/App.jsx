@@ -55,7 +55,7 @@ const dateInputValue = (date) => [date.getFullYear(), String(date.getMonth() + 1
 const defaultWorkspaceSettings = { workspace: 'My Workspace', legalName: '', businessAddress: '', gstin: '', bankDetails: '', paymentTerms: 'Payment due within 30 days of invoice date.', timezone: 'Asia/Kolkata', fiscalYear: 'April â€“ March', currency: 'INR (â‚¹)', notifications: 'Daily summary', followUpReminder: '2 days before' }
 
 function App() {
-  const [authState, setAuthState] = useState({ status: 'loading', user: null, setupRequired: false, error: '' })
+  const [authState, setAuthState] = useState({ status: 'loading', user: null, setupRequired: false, setupCodeRequired: false, error: '' })
   const [authRetry, setAuthRetry] = useState(0)
 
   useEffect(() => {
@@ -67,7 +67,7 @@ function App() {
         const setup = await readApiResponse(setupResponse)
         if (!setupResponse.ok) throw new Error(apiErrorMessage(setupResponse, setup, 'Could not reach RecruitOS API.'))
         if (setup.setupRequired) {
-          if (!cancelled) setAuthState({ status: 'setup', user: null, setupRequired: true, error: '' })
+          if (!cancelled) setAuthState({ status: 'setup', user: null, setupRequired: true, setupCodeRequired: Boolean(setup.setupCodeRequired), error: '' })
           return
         }
         const sessionResponse = await fetch('/api/auth/session', { credentials: 'same-origin' })
@@ -90,7 +90,7 @@ function App() {
   if (window.location.pathname === '/billing/return') return <BillingReturn />
   if (authState.status === 'loading') return <main className="auth-screen"><div className="auth-card">Loading workspaceâ€¦</div></main>
   if (authState.status === 'offline') return <main className="auth-screen"><section className="auth-card"><div className="auth-brand"><span className="brand-mark">R</span><div><strong>RecruitOS</strong><small>Recruitment workspace</small></div></div><h1>Workspace API unavailable</h1><p>{authState.error}</p><button className="primary-button" onClick={() => setAuthRetry((value) => value + 1)}>Try again</button></section></main>
-  if (authState.status === 'login' || authState.status === 'setup') return <AuthGate setupRequired={authState.status === 'setup'} onAuthenticated={(user) => setAuthState({ status: 'authenticated', user, setupRequired: false, error: '' })} />
+  if (authState.status === 'login' || authState.status === 'setup') return <AuthGate setupRequired={authState.status === 'setup'} setupCodeRequired={authState.setupCodeRequired} onAuthenticated={(user) => setAuthState({ status: 'authenticated', user, setupRequired: false, error: '' })} />
   return <WorkspaceApp user={authState.user} onLogout={async () => { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {}); localStorage.removeItem('recruitos-tenant-id'); setAuthState({ status: 'login', user: null, setupRequired: false, error: '' }) }} />
 }
 
