@@ -26,6 +26,9 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
   const [form, setForm] = useState(blankInterview)
   const [formOpen, setFormOpen] = useState(false)
   const [rescheduling, setRescheduling] = useState(false)
+  const [reminderBusyId, setReminderBusyId] = useState('')
+  const [reminderNotice, setReminderNotice] = useState('')
+  const [reminderError, setReminderError] = useState('')
 
   const [today] = useState(() => {
     const date = new Date()
@@ -53,6 +56,18 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, pageCount)
   const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+
+  const sendReminder = async (item) => {
+    setReminderBusyId(String(item.id)); setReminderError(''); setReminderNotice('')
+    try {
+      const response = await fetch('/api/interviews/reminder', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ interviewId: item.id }) })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Reminder email could not be sent.')
+      setInterviews(previous => previous.map(interview => String(interview.id) === String(item.id) ? { ...interview, reminderSentAt: result.sentAt, reminderSentBy: user?.id } : interview))
+      setReminderNotice('Interview reminder sent to ' + result.recipient + '.')
+    } catch (error) { setReminderError(error.message || 'Reminder email could not be sent.') }
+    finally { setReminderBusyId('') }
+  }
 
   const openForm = (item = null, reschedule = false) => {
     setEditing(item)
@@ -118,6 +133,8 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
         ))}
       </div>
 
+      {reminderNotice && <p role="status" style={{color:'#067647'}}>{reminderNotice}</p>}
+      {reminderError && <p role="alert" style={{color:'#b42318'}}>{reminderError}</p>}
       {reminders.length > 0 && <section className="panel interview-reminders" aria-label="Interview follow-up reminders">
         <div className="interview-heading"><div><h2>Follow-ups due</h2><p>These interview follow-ups are due today or overdue.</p></div><strong>{reminders.length}</strong></div>
         <div className="interview-reminder-list">{reminders.map((item) => <article key={item.id}><div><strong>{item.candidate}</strong><small>{item.role} · {item.interviewer || 'Interviewer unassigned'}</small></div><span>{item.followUpDate < today ? 'Overdue · ' : 'Due today · '}{item.followUpDate}</span><button className="text-button" onClick={() => openForm(item)}>Update</button></article>)}</div>
@@ -145,7 +162,7 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
                     <td><strong>{item.candidate}</strong><small>{item.candidateCode || candidates.find((person) => String(person.id) === String(item.candidateId))?.recordCode || ''}</small></td><td>{item.role}</td><td>{item.client}</td>
                     <td>{item.interviewer || 'Unassigned'}</td><td>{item.type}</td>
                     <td><span className={'status interview-status-' + item.status.toLowerCase().replaceAll(' ', '-')}>{item.status}</span></td>
-                    <td><div className="register-row-actions">{!['Completed', 'Cancelled'].includes(item.status) && <button className="text-button" onClick={() => openForm(item, true)}>Reschedule</button>}<button className="text-button" onClick={() => openForm(item)}>Edit</button></div></td>
+                    <td><div className="register-row-actions">{!['Completed', 'Cancelled'].includes(item.status) && <button className="text-button" onClick={() => openForm(item, true)}>Reschedule</button>}<button className="text-button" onClick={() => openForm(item)}>Edit</button>{!['Completed','Cancelled'].includes(item.status)&&user?.permissions?.canEdit&&candidates.find(person=>String(person.id)===String(item.candidateId))?.email&&<button className="text-button" disabled={reminderBusyId===String(item.id)} onClick={()=>sendReminder(item)}>{reminderBusyId===String(item.id)?'Sending…':item.reminderSentAt?'Send again':'Email reminder'}</button>}</div></td>
                   </tr>
                 ))}
               </tbody>
