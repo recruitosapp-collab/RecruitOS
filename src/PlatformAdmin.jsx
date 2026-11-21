@@ -137,7 +137,7 @@ export default function PlatformAdmin() {
     try {
       let features
       try { features = JSON.parse(planEditor.featuresText) } catch { throw new Error('Features must be valid JSON.') }
-      if (!features || typeof features !== 'object' || Array.isArray(features) || Object.values(features).some(value => typeof value !== 'boolean)) throw new Error('Feature values must be true/false flags in a JSON object.')
+      if (!features || typeof features !== 'object' || Array.isArray(features) || Object.values(features).some(value => typeof value !== 'boolean')) throw new Error('Feature values must be true/false flags in a JSON object.')
       const payload = { code: planEditor.code, name: planEditor.name, active: Boolean(planEditor.active), seatLimit: planEditor.seatLimit === '' ? null : Number(planEditor.seatLimit), storageLimitBytes: planEditor.storageLimitMB === '' ? null : Number(planEditor.storageLimitMB)*1048576, activeJobLimit: planEditor.activeJobLimit === '' ? null : Number(planEditor.activeJobLimit), candidateLimit: planEditor.candidateLimit === '' ? null : Number(planEditor.candidateLimit), monthlyAiCredits: Number(planEditor.monthlyAiCredits), monthlyPriceInr: planEditor.monthlyPriceInr === '' ? null : Number(planEditor.monthlyPriceInr), annualPriceInr: planEditor.annualPriceInr === '' ? null : Number(planEditor.annualPriceInr), features }
       const editing = plans.some(plan => plan.code === planEditor.code)
       const response = await fetch(editing ? '/api/platform/plans/' + encodeURIComponent(planEditor.code) : '/api/platform/plans', { method: editing ? 'PATCH' : 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
