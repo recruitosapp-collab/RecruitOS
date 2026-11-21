@@ -1623,11 +1623,11 @@ const coreRequestHandler = async (request, response) => {
       if (request.method === 'POST' && url.pathname === '/api/ai/generate') {
         const input = await bodyOf(request, 300_000)
         const model = typeof input.model === 'string' ? input.model : ''
-        const task = ['match', 'jd', 'cv', 'email'].includes(input.task) ? input.task : ''
+        const task = ['match', 'jd', 'cv', 'email', 'interview'].includes(input.task) ? input.task : ''
         const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
         if (!model || model.length > 200 || !task || !prompt || prompt.length > 250_000) return send(response, 400, { error: 'Choose a model and task, and provide a prompt within the size limit.' })
         const tenantId = currentTenantId()
-        const aiCreditCost = ({ match: 3, cv: 2, jd: 1, email: 1 })[task]
+        const aiCreditCost = ({ match: 3, cv: 2, jd: 1, email: 1, interview: 3 })[task]
         let creditReservationId = null
         let creditsRemaining = null
         if (tenantId && cloudPersistenceEnabled && supabase) {
