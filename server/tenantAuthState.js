@@ -36,6 +36,8 @@ export function getTenantAuthState(tenantId, seed) {
 export function runWithTenantAuthState(tenantId, seedOrLoader, callback) {
   if (typeof callback !== 'function') throw new TypeError('Tenant auth callback must be a function.')
   if (!isValidTenantId(tenantId)) throw new TypeError('A valid tenant UUID is required.')
+  const activeContext = tenantAuthState.getStore()
+  if (activeContext?.tenantId === tenantId) return callback()
   return serializeTenantAuthState(tenantId, async () => {
     const seed = typeof seedOrLoader === 'function' ? await seedOrLoader() : seedOrLoader
     const existed = stateByTenant.has(tenantId)
