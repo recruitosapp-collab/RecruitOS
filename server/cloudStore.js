@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { basename, resolve } from 'node:path'
+import { currentTenantId } from './tenantContext.js'
 
 const defaultTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
 const storeKeyByFileName = new Map([
@@ -15,6 +16,10 @@ const storeKeyByFileName = new Map([
 const projectUrl = process.env.SUPABASE_URL?.trim()
 const secretKey = process.env.SUPABASE_SECRET_KEY?.trim()
 export const tenantId = process.env.RECRUITOS_TENANT_ID?.trim() || defaultTenantId
+
+function activeTenantId() {
+  return currentTenantId() || tenantId
+}
 export const privateDocumentsBucket = process.env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET?.trim() || 'recruitos-private-documents'
 export const cloudPersistenceEnabled = Boolean(projectUrl && secretKey)
 
@@ -40,7 +45,7 @@ export async function readCloudStore(filePath) {
   const { data, error } = await supabase
     .from('workspace_stores')
     .select('payload')
-    .eq('tenant_id', tenantId)
+    .eq('tenant_id', activeTenantId())
     .eq('store_key', storeKey)
     .maybeSingle()
   if (error) throw new Error(`Could not read RecruitOS cloud store (${storeKey}): ${error.message}`)
@@ -51,6 +56,6 @@ export async function writeCloudStore(filePath, payload) {
   const storeKey = storeKeyForFile(filePath)
   const { error } = await supabase
     .from('workspace_stores')
-    .upsert({ tenant_id: tenantId, store_key: storeKey, payload, updated_at: new Date().toISOString() }, { onConflict: 'tenant_id,store_key' })
+    .upsert({ tenant_id: activeTenantId(), store_key: storeKey, payload, updated_at: new Date().toISOString() }, { onConflict: 'tenant_id,store_key' })
   if (error) throw new Error(`Could not save RecruitOS cloud store (${storeKey}): ${error.message}`)
 }
