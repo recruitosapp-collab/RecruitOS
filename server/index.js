@@ -909,11 +909,10 @@ const coreRequestHandler = async (request, response) => {
         const { data: tenant, error: tenantError } = await supabase.from('platform_tenants').select('id,status').eq('id', creditTopupMatch[1]).maybeSingle()
         if (tenantError) return send(response, 503, { error: 'Tenant could not be loaded.' })
         if (!tenant) return send(response, 404, { error: 'Tenant not found.' })
-        const { data, error } = await supabase.from('platform_credit_ledger').insert({
-          tenant_id: tenant.id, credit_type: 'ai', delta: amount, reason: 'top_up',
-          reference_type: 'top_up', reference_id: referenceId, actor_platform_admin_email: actor.email,
-        }).select('*').single()
-        if (error) return send(response, 503, { error: 'AI credit top-up could not be recorded.' })
+        const { data, error } = await supabase.rpc('recruitos_admin_topup_ai_credits', {
+          p_tenant_id: tenant.id, p_amount: amount, p_actor_email: actor.email, p_reason: reason, p_reference_id: referenceId,
+        })
+        if (error) return send(response, error.code === '23505' ? 409 : 503, { error: error.code === '23505' ? 'This top-up reference has already been used.' : 'AI credit top-up could not be recorded.' })
         await persistPlatformAuditEvent(actor, 'tenant.ai_credit_topup', tenant.id, { credits: amount, reference_id: referenceId, reason })
         return send(response, 201, { ledgerEntry: data, creditsAdded: amount })
       }
