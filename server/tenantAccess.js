@@ -14,7 +14,7 @@ export async function resolveTenantMembership({ supabase, actor, requestedTenant
 
   const tenantResult = await supabase
     .from('platform_tenants')
-    .select('id,status')
+    .select('id,status,plan_code')
     .eq('id', requestedTenantId)
     .maybeSingle()
   if (tenantResult.error) return { ok: false, status: 503, error: 'Could not verify tenant status.' }
@@ -32,5 +32,30 @@ export async function resolveTenantMembership({ supabase, actor, requestedTenant
   if (!membership || membership.status !== 'active' || !allowedMembershipRoles.has(membership.role_code)) {
     return { ok: false, status: 403, error: 'Active tenant membership is required.' }
   }
-  return { ok: true, tenantId: tenantResult.data.id, membership }
+
+  const planResult = await supabase.from('platform_plans')
+    .select('code,active,seat_limit,storage_limit_bytes,monthly_ai_credits,features')
+    .eq('code', tenantResult.data.plan_code).maybeSingle()
+  if (planResult.error) return { ok: false, status: 503, error: 'Could not verify tenant plan entitlements.' }
+  const plan = planResult.data
+  if (!plan || !plan.active) return { ok: false, status: 403, error: 'Tenant plan is unavailable.' }
+
+  const subscriptionResult = await supabase.from('platform_subscriptions')
+    .select('status,ends_at,starts_at')
+    .eq('tenant_id', requestedTenantId).order('created_at', { ascending: false }).limit(1)
+  if (subscriptionResult.error) return { ok: false, status: 503, error: 'Could not verify tenant subscription.' }
+  const subscription = subscriptionResult.data?.[0] || null
+  const subscriptionExpired = Boolean(subscription?.ends_at && new Date(subscription.ends_at).getTime() <= Date.now())
+  const subscriptionAllowsAI = !subscription || (['trial','active','past_due'].includes(subscription.status) && !subscriptionExpired)
+  const entitlements = {
+    planCode: plan.code,
+    seatLimit: plan.seat_limit,
+    storageLimitBytes: plan.storage_limit_bytes,
+    monthlyAiCredits: plan.monthly_ai_credits,
+    features: plan.features || {},
+    subscriptionStatus: subscription?.status || 'uninitialized',
+    subscriptionExpired,
+    aiSuiteEnabled: Boolean(plan.features?.ai_suite) && subscriptionAllowsAI,
+  }
+  return { ok: true, tenantId: tenantResult.data.id, membership, entitlements }
 }
