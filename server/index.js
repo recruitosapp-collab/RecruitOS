@@ -1029,6 +1029,8 @@ const coreRequestHandler = async (request, response) => {
       if (request.method === 'POST' && url.pathname === '/api/backup/restore') {
         const input = await bodyOf(request, 50_000_000)
         if (!validBackupPayload(input.backup)) return send(response, 400, { error: 'This backup is invalid, incomplete, or incompatible with the current workspace.' })
+        const storageLimit = request.tenantEntitlements?.storageLimitBytes
+        if (Number.isInteger(storageLimit) && storageLimit > 0 && documentsStorageBytes(input.backup.documents) > storageLimit) return send(response, 402, { error: 'Backup restore exceeds workspace storage quota. Upgrade the plan or remove files from the backup.' })
         const previous = { workspace: await readStore(workspaceFile), documents: await readStore(documentsFile), roles, settings: await readStore(settingsFile) }
         const restoredRoles = input.backup.roles.map((role) => role.id === 'owner' ? { ...role, modules: allModules, canEdit: true, canManageTeam: true } : role)
         try {
