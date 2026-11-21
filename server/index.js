@@ -11,6 +11,7 @@ import { createTenantAuthStateProxy, replaceTenantAuthStateValue } from './tenan
 import { currentTenantId, runWithTenant } from './tenantContext.js'
 import { runWithTenantAuthState } from './tenantAuthState.js'
 import { resolveTenantMembership } from './tenantAccess.js'
+import { enqueueTenantQueue as enqueueTenantQueueOperation } from './tenantQueue.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -108,15 +109,7 @@ function tenantQueueKey() {
 }
 
 function enqueueTenantQueue(queueMap, operation) {
-  const key = tenantQueueKey()
-  const previous = queueMap.get(key) || Promise.resolve()
-  const next = previous.then(operation)
-  const settled = next.catch(() => {})
-  queueMap.set(key, settled)
-  settled.then(() => {
-    if (queueMap.get(key) === settled) queueMap.delete(key)
-  })
-  return next
+  return enqueueTenantQueueOperation(queueMap, tenantQueueKey(), operation)
 }
 
 async function persistSessions() {
