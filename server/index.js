@@ -543,7 +543,7 @@ const coreRequestHandler = async (request, response) => {
         return send(response, 201, { tenant: data })
       }
 
-      const provisionMatch = url.pathname.match(/^\\/api\\/platform\\/tenants\\/([0-9a-f-]{36})\\/provision-owner$/i)
+      const provisionMatch = url.pathname.match(/^\/api\/platform\/tenants\/([0-9a-f-]{36})\/provision-owner$/i)
       if (provisionMatch && request.method === 'POST') {
         const tenantId = provisionMatch[1]
         const { data: tenant, error: tenantError } = await supabase.from('platform_tenants').select('*').eq('id', tenantId).maybeSingle()
