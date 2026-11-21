@@ -249,6 +249,20 @@ function documentAllowed(document, user, action = 'read') {
 
 const candidateRetentionFields = ['retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason']
 
+function dataUrlFileBytes(value) {
+  if (typeof value !== 'string') return 0
+  const match = /^data:[\\w.+-]+\\/[\\w.+-]+;base64,([A-Za-z0-9+/]*={0,2})$/.exec(value)
+  return match ? Buffer.from(match[1], 'base64').length : 0
+}
+
+function documentStorageBytes(document) {
+  return Math.max(Number(document?.fileSize) || 0, dataUrlFileBytes(document?.fileData))
+}
+
+function documentsStorageBytes(documents) {
+  return (Array.isArray(documents) ? documents : []).reduce((sum, document) => sum + documentStorageBytes(document), 0)
+}
+
 function preserveCandidateRetentionFields(document, existing, actor) {
   if (document.type !== 'Candidate CV' || actor.isOwner) return document
   const safe = { ...document }
