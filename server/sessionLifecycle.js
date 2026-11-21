@@ -3,9 +3,10 @@ import { randomBytes } from 'node:crypto'
 export async function createSession({ user, sessions, digestToken, ttlMs, persist }) {
   const token = randomBytes(32).toString('base64url')
   const digest = digestToken(token)
-  sessions.set(digest, { userId: user.id, expiresAt: Date.now() + ttlMs })
+  const session = { userId: user.id, expiresAt: Date.now() + ttlMs }
+  sessions.set(digest, session)
   try {
-    await persist()
+    await persist(digest, session, 'upsert')
   } catch (error) {
     sessions.delete(digest)
     throw error
@@ -15,20 +16,27 @@ export async function createSession({ user, sessions, digestToken, ttlMs, persis
 
 export function revokeUserSessions({ userId, sessions }) {
   let changed = false
+  const revokedDigests = []
   for (const [digest, session] of sessions) {
     if (session.userId === userId) {
       sessions.delete(digest)
+      revokedDigests.push(digest)
       changed = true
     }
   }
-  return changed
+  return { changed, revokedDigests }
 }
 
-export function resolveSessionUser({ token, sessions, digestToken, users, persist }) {
+export async function resolveSessionUser({ token, sessions, digestToken, users, persist, load }) {
   const digest = token ? digestToken(token) : ''
-  const session = sessions.get(digest)
+  let session = sessions.get(digest)
+  if (typeof load === 'function') {
+    session = await load(digest)
+    if (session) sessions.set(digest, session)
+    else sessions.delete(digest)
+  }
   if (!session || session.expiresAt <= Date.now()) {
-    if (sessions.delete(digest)) persist().catch(() => {})
+    if (sessions.delete(digest)) await persist(digest, null, 'delete').catch(() => {})
     return null
   }
   return users.find((candidate) => candidate.id === session.userId && candidate.active) || null
@@ -37,6 +45,6 @@ export function resolveSessionUser({ token, sessions, digestToken, users, persis
 export async function revokeSession({ token, sessions, digestToken, persist }) {
   const digest = token ? digestToken(token) : ''
   const revoked = sessions.delete(digest)
-  if (revoked) await persist()
+  if (revoked) await persist(digest, null, 'delete')
   return revoked
 }
