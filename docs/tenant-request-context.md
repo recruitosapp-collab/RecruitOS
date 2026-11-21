@@ -24,12 +24,12 @@ Set `RECRUITOS_REQUIRE_TENANT_CONTEXT=true` to reject requests to scoped APIs wh
 - Tenant login requires `x-recruitos-tenant-id`, loads tenant-local auth stores, verifies credentials, and then checks active tenant and membership before creating a tenant-local session.
 - Tenant session validation re-loads the selected tenant's auth state and checks membership/status. Tenant logout only deletes the session digest from the selected tenant's session store.
 - Platform Admin login/session/logout remain in the legacy global auth store when no tenant header is supplied; non-platform-admin credentials are rejected in that mode.
-- Public setup cannot bootstrap a tenant when a tenant header is supplied. Tenant owner provisioning is restricted to Platform Admins via `POST /api/platform/tenants/:tenantId/provision-owner`. This creates the tenant-local owner, then uses the `recruitos_provision_tenant_owner` Supabase RPC to atomically create active membership and activate the pending tenant. If the RPC fails, the API compensates by removing the tenant-local owner record.
+- Public setup cannot bootstrap a tenant when a tenant header is supplied. Tenant owner provisioning is restricted to Platform Admins via `POST /api/platform/tenants/:tenantId/provision-owner`. This creates the tenant-local owner after reserving the tenant (`pending` → `provisioning`) through an RPC, then uses `recruitos_provision_tenant_owner` to atomically create active membership and activate it (`provisioning` → `active`). If finalization fails, the API attempts to remove the tenant-local owner record and cancel the reservation (`provisioning` → `pending`).
 - Tenant auth routes fail closed when cloud persistence is unavailable.
 
 ## Remaining limitations
 
-- Provisioning now atomically finalizes membership + tenant activation in Supabase through an RPC with row locking. The tenant-local user-store write is still outside that DB transaction and is compensated on RPC failure; durable provisioning state/idempotency and concurrency across server instances still need hardening before production.
+- Provisioning uses a durable tenant status reservation to prevent parallel owner-provision attempts. Membership + tenant activation are atomic in Supabase through a row-locked RPC. The tenant-local user-store write is outside that DB transaction and is compensated on failure; stuck `provisioning` recovery, idempotency, and cross-instance failure handling still need a tested recovery workflow before production.
 - Invitations, acceptance, membership lifecycle management, tenant deletion, and owner recovery are not yet implemented.
 - Platform Admin global identity/session model remains legacy and requires a dedicated review.
 - Local-file compatibility and legacy configured-tenant fallbacks remain; multi-tenant production must use cloud persistence and eliminate unsafe global fallbacks.
