@@ -34,6 +34,7 @@ export default function PlatformAdmin() {
     finally { setLoading(false) }
   }
   useEffect(() => { load() }, [])
+  useEffect(() => { loadPayments() }, [paymentStatus, eventOutcome])
 
   async function loadPayments() {
     setPaymentLoading(true)
