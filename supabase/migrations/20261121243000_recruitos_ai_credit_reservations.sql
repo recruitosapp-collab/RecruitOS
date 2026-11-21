@@ -2,6 +2,10 @@
 create index if not exists platform_credit_ledger_tenant_type_created_idx
   on public.platform_credit_ledger(tenant_id,credit_type,created_at desc);
 
+create unique index if not exists platform_credit_ledger_ai_topup_idempotency_idx
+  on public.platform_credit_ledger(tenant_id,reference_type,reference_id)
+  where credit_type='ai' and reason='top_up' and reference_type='top_up';
+
 create unique index if not exists platform_credit_ledger_ai_refund_idempotency_idx
   on public.platform_credit_ledger(tenant_id,reference_type,reference_id)
   where credit_type='ai' and reason='ai_refund' and reference_type='reservation';
@@ -67,6 +71,37 @@ $;
 
 revoke all on function public.recruitos_get_ai_monthly_usage(uuid) from public, anon, authenticated;
 grant execute on function public.recruitos_get_ai_monthly_usage(uuid) to service_role;
+
+create or replace function public.recruitos_admin_topup_ai_credits(
+  p_tenant_id uuid,
+  p_amount integer,
+  p_actor_email text,
+  p_reason text,
+  p_reference_id text
+)
+returns public.platform_credit_ledger
+language plpgsql
+security definer
+set search_path = public
+as $
+declare
+  v_tenant public.platform_tenants%rowtype;
+  v_entry public.platform_credit_ledger%rowtype;
+begin
+  select * into v_tenant from public.platform_tenants where id=p_tenant_id for update;
+  if not found then raise exception 'tenant not found' using errcode='P0002'; end if;
+  if p_amount is null or p_amount<1 or p_amount>1000000 or p_actor_email is null or p_reference_id is null then
+    raise exception 'invalid top-up arguments' using errcode='22023';
+  end if;
+  insert into public.platform_credit_ledger(tenant_id,credit_type,delta,reason,reference_type,reference_id,actor_platform_admin_email)
+  values(p_tenant_id,'ai',p_amount,'top_up','top_up',p_reference_id,p_actor_email)
+  returning * into v_entry;
+  return v_entry;
+end;
+$;
+
+revoke all on function public.recruitos_admin_topup_ai_credits(uuid,integer,text,text,text) from public, anon, authenticated;
+grant execute on function public.recruitos_admin_topup_ai_credits(uuid,integer,text,text,text) to service_role;
 
 create or replace function public.recruitos_refund_ai_credits(
   p_tenant_id uuid,
