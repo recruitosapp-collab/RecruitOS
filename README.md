@@ -36,6 +36,7 @@ Production must configure:
 - `RECRUITOS_DOCUMENT_ENCRYPTION_KEY` (base64-encoded 32-byte key).
 - `RECRUITOS_PRIVATE_DOCUMENTS_BUCKET` and `RECRUITOS_ALLOWED_ORIGINS` as appropriate.
 - Platform Admin allowlist/bootstrap configuration.
+- Optional invitation email delivery: `RESEND_API_KEY` and `RECRUITOS_EMAIL_FROM` (server-only). `RECRUITOS_EMAIL_BRAND` optionally customizes the sender brand. If email delivery is not configured or fails, invitation tokens are returned for manual sharing.
 
 Do not expose the development server to the public internet. Payment webhooks, invitation email delivery, cloud key management, HTTPS termination, backup automation, external AI-provider configuration, migration application and production deployment remain release blockers until implemented and approved.
 
