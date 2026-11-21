@@ -22,6 +22,7 @@
 - [x] Vendor management, advanced finance, and team-hierarchy entitlements gate workspace data, documents, backup restore, and member reporting assignments.
 - [x] Optional Resend invitation email delivery for tenant owners and team members; sends token only by email when delivery succeeds, returns token for manual delivery on provider/configuration failure. Email configuration documented.
 - [x] Public invitation acceptance page (token prefilled from email link, name/password creation, expiry/error handling) and invitation email links; workspace tenant context is stored on acceptance.
+- [x] Settings UI for team invitations (role selection, list, expiry/status, revoke, email/manual token delivery) and team hierarchy management.
 - [ ] Team invitation management UX polish and final acceptance workflow validation.
 - [ ] Real database concurrency/idempotency, migration and multi-instance validation. Draft migrations are not applied.
 - [x] Cashfree monthly/annual subscription checkout API, payment history API, signature-verified webhook endpoint, idempotent payment-to-subscription activation RPC/migration, Platform Admin payment/event monitoring, and manual Cashfree order reconciliation implemented in draft. Checkout checks target-plan seat, active-job, candidate, and storage usage before creating an order; paid activation is immediate, with no proration.
