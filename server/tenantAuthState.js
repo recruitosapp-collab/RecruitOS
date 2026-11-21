@@ -3,16 +3,7 @@ import { isValidTenantId } from './tenantContext.js'
 
 const tenantAuthState = new AsyncLocalStorage()
 const stateByTenant = new Map()
-const authStateQueues = new Map()
-
-function serializeTenantAuthState(tenantId, operation) {
-  const previous = authStateQueues.get(tenantId) || Promise.resolve()
-  const current = previous.catch(() => {}).then(operation)
-  authStateQueues.set(tenantId, current)
-  return current.finally(() => {
-    if (authStateQueues.get(tenantId) === current) authStateQueues.delete(tenantId)
-  })
-}
+const activeContextsByTenant = new Map()
 
 function makeState(seed = {}) {
   return {
@@ -33,13 +24,18 @@ export function getTenantAuthState(tenantId, seed) {
   return stateByTenant.get(tenantId)
 }
 
-export function runWithTenantAuthState(tenantId, seedOrLoader, callback) {
+export async function runWithTenantAuthState(tenantId, seedOrLoader, callback) {
   if (typeof callback !== 'function') throw new TypeError('Tenant auth callback must be a function.')
   if (!isValidTenantId(tenantId)) throw new TypeError('A valid tenant UUID is required.')
   const activeContext = tenantAuthState.getStore()
   if (activeContext?.tenantId === tenantId) return callback()
-  return serializeTenantAuthState(tenantId, async () => {
-    const seed = typeof seedOrLoader === 'function' ? await seedOrLoader() : seedOrLoader
+
+  const activeCount = activeContextsByTenant.get(tenantId) || 0
+  activeContextsByTenant.set(tenantId, activeCount + 1)
+  try {
+    // Refresh durable state when this tenant has no in-flight request. Overlapping
+    // requests share the current state rather than replacing arrays/maps mid-handler.
+    const seed = activeCount === 0 ? (typeof seedOrLoader === 'function' ? await seedOrLoader() : seedOrLoader) : undefined
     const existed = stateByTenant.has(tenantId)
     const state = getTenantAuthState(tenantId, seed)
     if (existed && seed) {
@@ -48,8 +44,12 @@ export function runWithTenantAuthState(tenantId, seedOrLoader, callback) {
       state.roles = Array.isArray(seed.roles) ? seed.roles : []
       state.loginAttempts = seed.loginAttempts instanceof Map ? seed.loginAttempts : new Map()
     }
-    return tenantAuthState.run(Object.freeze({ tenantId, state }), callback)
-  })
+    return await tenantAuthState.run(Object.freeze({ tenantId, state }), callback)
+  } finally {
+    const remaining = (activeContextsByTenant.get(tenantId) || 1) - 1
+    if (remaining <= 0) activeContextsByTenant.delete(tenantId)
+    else activeContextsByTenant.set(tenantId, remaining)
+  }
 }
 
 export function currentTenantAuthState() {
@@ -65,7 +65,7 @@ export function clearTenantAuthState(tenantId) {
 
 export function clearAllTenantAuthStateForTests() {
   stateByTenant.clear()
-  authStateQueues.clear()
+  activeContextsByTenant.clear()
 }
 
 
