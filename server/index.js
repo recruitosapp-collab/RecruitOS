@@ -1119,6 +1119,7 @@ const coreRequestHandler = async (request, response) => {
           return send(response, acceptError?.code === '23505' ? 409 : 503, { error: rollbackOk ? 'Invitation acceptance failed; account creation was rolled back.' : 'Invitation acceptance failed and account rollback needs administrator recovery.' })
         }
         await persistAuditEvents([auditEvent(user, 'accepted', 'Team invitation', invitation.id, ['membership'])])
+        if (invitation.invited_by_app_user_id && invitation.invited_by_app_user_id !== user.id) await createTenantNotification(tenantId, invitation.invited_by_app_user_id, 'team', 'Invitation accepted', `${user.name} accepted the workspace invitation.`, { invitationId: invitation.id, userId: user.id })
         const sessionToken = await createSession(user)
         return send(response, 201, { tenantId, user: publicUser(user), membership: accepted[0] }, { 'Set-Cookie': sessionCookie(sessionToken, sessionTtlMs / 1000) })
       })
