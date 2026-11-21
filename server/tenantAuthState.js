@@ -63,7 +63,7 @@ export function createTenantAuthStateProxy(key, fallback) {
     get(_target, property) {
       const value = resolve()
       if (isMap) {
-        const member = value[property]
+        const member = Reflect.get(value, property, value)
         return typeof member === 'function' ? member.bind(value) : member
       }
       return Reflect.get(value, property, value)
