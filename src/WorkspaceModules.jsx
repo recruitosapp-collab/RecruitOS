@@ -11,8 +11,9 @@ const EMPTY_ROWS = []
 
 function recruiterJoinedThisMonth(placements, recruiter) {
   const now = new Date()
-  const start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10)
-  const end = now.toISOString().slice(0, 10)
+  const formatLocalDate = (date) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
+  const start = formatLocalDate(new Date(now.getFullYear(), now.getMonth(), 1))
+  const end = formatLocalDate(now)
   return (placements || []).filter((placement) => placement.status === 'Joined'
     && (placement.recruiterId ? String(placement.recruiterId) === String(recruiter.id) : placement.recruiter === recruiter.name)
     && placement.joiningDate >= start && placement.joiningDate <= end).length
