@@ -1624,7 +1624,8 @@ const coreRequestHandler = async (request, response) => {
           return send(response, 200, { content: String(result.message?.content || ''), model, task, generatedAt, creditsUsed: tenantId ? aiCreditCost : 0, creditsRemaining })
         } catch (error) {
           await refundAiReservation(tenantId, creditReservationId, actor.id).catch(() => {})
-          return send(response, error.name === 'TimeoutError' ? 504 : 503, { error: error.name === 'TimeoutError' ? 'The local model took too long. Try a smaller model or shorter prompt.' : 'Local Ollama is unavailable. No remote AI service was contacted.' })
+          const providerIsOpenAI = model.startsWith('openai:')
+          return send(response, error.name === 'TimeoutError' ? 504 : 503, { error: error.name === 'TimeoutError' ? (providerIsOpenAI ? 'The cloud AI provider timed out. Try a shorter prompt or another model.' : 'The local model took too long. Try a smaller model or shorter prompt.') : (providerIsOpenAI ? 'The configured OpenAI provider is unavailable.' : 'Local Ollama is unavailable. No remote AI service was contacted.') })
         }
       }
       return send(response, 404, { error: 'AI endpoint not found.' })
