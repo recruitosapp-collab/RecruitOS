@@ -110,5 +110,5 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - [x] Add server-side Platform Admin-only API endpoints: tenant list/create/update status/plan/billing email and active plans. All endpoints require authenticated Platform Admin identity and configured cloud persistence.
 - [x] Add initial Platform Admin UI for tenant registry and pending tenant creation.
 - [ ] Apply migration to a dedicated preview/staging Supabase project, not production/shared tenant database; test authorization, tenant CRUD, slug uniqueness and audit writes.
-- [ ] Build owner invitation/activation and tenant membership enforcement. Owner provisioning, invitations, acceptance and membership enforcement are implemented in draft code; frontend activation and final validation remain.
+- [ ] Build owner invitation/activation and tenant membership enforcement. Owner provisioning, Platform Admin owner invitation, owner activation, team invitations, acceptance and membership enforcement are implemented in draft code; frontend activation and final validation remain.
 - [ ] Tenant-scoped storage migration and cross-tenant isolation tests remain a release blocker. Private object paths now use the active tenant context; JSON workspace-store migration, RLS review, and final tests remain.
