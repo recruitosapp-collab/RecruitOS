@@ -1,4 +1,6 @@
-import { readApiResponse, apiErrorMessage } from './apiResponse'\n\nconst DATABASE = 'recruitos-workspace-data'
+import { readApiResponse, apiErrorMessage } from './apiResponse'
+
+const DATABASE = 'recruitos-workspace-data'
 const STORE = 'workspace-records'
 const WORKSPACE_KEY = 'main-workspace'
 

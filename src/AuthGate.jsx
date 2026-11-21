@@ -1,4 +1,5 @@
-import { useState } from 'react'\nimport { readApiResponse, apiErrorMessage } from './apiResponse'
+import { useState } from 'react'
+import { readApiResponse, apiErrorMessage } from './apiResponse'
 
 export default function AuthGate({ setupRequired, onAuthenticated }) {
   const [error, setError] = useState('')

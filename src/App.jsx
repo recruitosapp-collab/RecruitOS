@@ -6,7 +6,8 @@ import WorkspaceModules from './WorkspaceModules'
 import Documents from './Documents'
 import AIAssistant from './AIAssistant'
 import { nextRecordCode } from './recordIds'
-import AuthGate from './AuthGate'\nimport { readApiResponse, apiErrorMessage } from './apiResponse'
+import AuthGate from './AuthGate'
+import { readApiResponse, apiErrorMessage } from './apiResponse'
 import PlatformAdmin from './PlatformAdmin'
 import InvitationAccept from './InvitationAccept'
 import BillingReturn from './BillingReturn'
@@ -73,7 +74,10 @@ function App() {
         if (sessionResponse.ok) {
           const result = await readApiResponse(sessionResponse)
           if (!cancelled) setAuthState({ status: 'authenticated', user: result.user, setupRequired: false, error: '' })
-        } else if (sessionResponse.status === 429) {\n          const result = await readApiResponse(sessionResponse)\n          if (!cancelled) setAuthState({ status: 'offline', user: null, setupRequired: false, error: apiErrorMessage(sessionResponse, result, 'API temporarily unavailable.') })\n        } else if (!cancelled) setAuthState({ status: 'login', user: null, setupRequired: false, error: '' })
+        } else if (sessionResponse.status === 429) {
+          const result = await readApiResponse(sessionResponse)
+          if (!cancelled) setAuthState({ status: 'offline', user: null, setupRequired: false, error: apiErrorMessage(sessionResponse, result, 'API temporarily unavailable.') })
+        } else if (!cancelled) setAuthState({ status: 'login', user: null, setupRequired: false, error: '' })
       } catch (error) {
         if (!cancelled) setAuthState({ status: 'offline', user: null, setupRequired: false, error: error.message || 'Start the local API with npm run api.' })
       }
