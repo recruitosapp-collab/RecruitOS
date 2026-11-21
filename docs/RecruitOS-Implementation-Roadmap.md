@@ -1,5 +1,20 @@
 # RecruitOS Implementation Roadmap
 
+## SaaS backend foundation — current branch implementation
+
+- [x] Tenant request context and tenant-scoped auth/session state foundation.
+- [x] Platform tenant registry, owner provisioning reservation/finalization, and draft schema reconciliation migrations.
+- [x] Team-member create/update/deactivate/remove now synchronizes platform membership rows; API rolls back local user changes when membership synchronization fails.
+- [x] Tenant invitation API: list/create/revoke; one-time random invitation token with SHA-256 digest persistence; seven-day expiry; atomic invitation acceptance RPC; invited email enforced; tenant must be active; accepted user is provisioned in tenant-local auth state and receives a session.
+- [x] Tenant creation atomically creates a 14-day trial subscription through a service-role RPC.
+- [x] Tenant request authorization resolves plan, subscription, seat limit, storage limit, and AI credit entitlement metadata.
+- [x] AI Suite routes are blocked when the tenant plan/subscription does not include AI.
+- [x] Seat limits are enforced for direct team-member creation and invitation creation, with pending invitations reserving seats.
+- [ ] Invitation email delivery and frontend invitation acceptance/team-management UI.
+- [ ] Real database concurrency/idempotency, migration and multi-instance validation. Draft migrations are not applied.
+- [ ] Subscription renewal, payment lifecycle/webhooks, plan upgrades/downgrades, storage enforcement, and credit consumption remain.
+
+
 Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambiguity by prioritizing the explicit MVP and foundation before advanced intelligence. The PRD's “AI Phase 1” starter tools are staged after the core CRUD and privacy foundations; AI work remains review-first.
 
 ## Phase 0 — Product and architecture foundation
