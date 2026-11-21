@@ -39,6 +39,8 @@ as $$
 declare
   v_tenant_status text;
   v_membership_id uuid;
+  v_plan public.platform_plans%rowtype;
+  v_active_members integer;
 begin
   if p_tenant_id is null or p_app_user_id is null or p_email is null or length(trim(p_email)) = 0 then
     raise exception 'invalid provisioning arguments' using errcode = '22023';
@@ -55,6 +57,11 @@ begin
   if v_tenant_status <> 'provisioning' then
     raise exception 'tenant is not in provisioning state' using errcode = '55000';
   end if;
+
+  select * into v_plan from public.platform_plans p join public.platform_tenants t on t.plan_code=p.code where t.id=p_tenant_id and p.active=true;
+  if not found then raise exception 'tenant plan is unavailable' using errcode = '55000'; end if;
+  select count(*) into v_active_members from public.platform_tenant_memberships where tenant_id=p_tenant_id and status='active';
+  if v_plan.seat_limit is not null and v_active_members >= v_plan.seat_limit then raise exception 'tenant seat limit reached' using errcode = 'P0001'; end if;
 
   insert into public.platform_tenant_memberships
     (tenant_id, app_user_id, email, role_code, status)
