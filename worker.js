@@ -9,7 +9,22 @@ export default {
 
       try {
         const upstreamRequest = new Request(upstreamUrl, request);
-        return await fetch(upstreamRequest);
+        const upstreamResponse = await fetch(upstreamRequest);
+        const contentType = upstreamResponse.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) return upstreamResponse;
+        const retryAfter = upstreamResponse.headers.get('retry-after');
+        const status = upstreamResponse.ok ? 502 : upstreamResponse.status;
+        const error = upstreamResponse.status === 429
+          ? `RecruitOS API is rate-limited. ${retryAfter ? `Retry in ${retryAfter} seconds.` : 'Please wait and retry.'}`
+          : `RecruitOS API returned a non-JSON response (HTTP ${upstreamResponse.status}).`;
+        return Response.json({ error }, {
+          status,
+          headers: {
+            'Cache-Control': 'no-store',
+            ...(retryAfter ? { 'Retry-After': retryAfter } : {}),
+            ...(upstreamResponse.headers.get('x-request-id') ? { 'X-Request-Id': upstreamResponse.headers.get('x-request-id') } : {}),
+          },
+        });
       } catch {
         return Response.json(
           { error: 'RecruitOS API is temporarily unavailable.' },
