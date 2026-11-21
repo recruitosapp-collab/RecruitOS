@@ -55,7 +55,7 @@ test('tenant request context is set only after membership validation', async () 
     wrapped(request('/api/workspace', tenantB, actorB), responseMock()),
   ])
   assert.deepEqual(results, [actorA.id, actorB.id])
-  assert.deepEqual(contexts.map(item => item.tenantId).sort(), [tenantA, tenantB].sort())\n  assert.notEqual(contexts[0].state, contexts[1].state)\n  assert.deepEqual(contexts.map(item => item.state.users), [[], []])\n  assert.deepEqual(contexts.map(item => item.state.roles), [[], []])
+  assert.deepEqual(contexts.map(item => item.tenantId).sort(), [tenantA, tenantB].sort())\n  assert.notEqual(contexts[0].state, contexts[1].state)\n  assert.deepEqual(contexts.map(item => item.state.users.map(u => u.tenantId)).sort(), [tenantA, tenantB].sort())\n  assert.deepEqual(contexts.map(item => item.state.roles.map(r => r.tenantId)).sort(), [tenantA, tenantB].sort())
   assert.equal(currentTenantId(), null)
 })
 
