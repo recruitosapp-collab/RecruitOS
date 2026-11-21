@@ -10,6 +10,7 @@
 - [x] Tenant creation atomically creates a 14-day trial subscription through a service-role RPC.
 - [x] Platform Admin plan/status/billing-email updates synchronize tenant and subscription records atomically; plan downgrades that exceed active/reserved seats are rejected.
 - [x] Platform Admin plan catalog supports create, update, activate/deactivate, and safe seat-limit changes; deactivation is blocked while tenants remain assigned.
+- [x] Plan catalog includes Free/Starter/Growth/Professional/Enterprise pricing, annual pricing, active-job/candidate limits, and feature flags; workspace additions enforce job and candidate caps while allowing grandfathered over-limit records.
 - [x] Platform Admin audit and usage-summary endpoints expose tenant/subscription counts, plan distribution, active seats, invitations, and monthly AI credits.
 - [x] Tenant request authorization resolves plan, subscription, seat limit, storage limit, and AI credit entitlement metadata; tenant subscription/usage endpoint reports seats, pending invitations, AI usage, limits, and feature entitlements.
 - [x] AI Suite routes are blocked when the tenant plan/subscription does not include AI.
