@@ -56,6 +56,16 @@ export default function PlatformAdmin() {
   useEffect(() => { load() }, [])
   useEffect(() => { loadPayments() }, [paymentStatus, eventOutcome])
 
+  const exportPlatformAuditCsv = () => {
+    const columns = ['id','created_at','actor_email','action','target_tenant_id','details']
+    const quote = value => '"' + String(value ?? '').replace(/^[=+\-@]/, "'  async function loadPlatformAudit() {").replace(/"/g, '""') + '"'
+    const rows = [columns, ...platformAuditEvents.map(event => columns.map(column => column === 'details' ? JSON.stringify(event.details || {}) : event[column]))]
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + rows.map(row => row.map(quote).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url; link.download = 'RecruitOS-platform-audit-' + new Date().toISOString().slice(0,10) + '.csv'; link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
   async function loadPlatformAudit() {
     try {
       const query = new URLSearchParams()
@@ -221,7 +231,7 @@ export default function PlatformAdmin() {
       <div className="panel-heading"><div><h3>Platform Audit Log</h3><p>Tenant-level administrative actions and billing/plan reviews.</p></div></div>
       <div style={{display:'flex',gap:10,flexWrap:'wrap',margin:'12px 0'}}>
         <label>Tenant ID filter<input value={auditTenantFilter} onChange={e=>setAuditTenantFilter(e.target.value)} placeholder="Optional tenant UUID" /></label>
-        <label>Action filter<input value={auditActionFilter} onChange={e=>setAuditActionFilter(e.target.value)} placeholder="e.g. tenant.updated" /></label>
+        <label>Action filter<input value={auditActionFilter} onChange={e=>setAuditActionFilter(e.target.value)} placeholder="e.g. tenant.updated" /></label><button className="secondary-button" onClick={exportPlatformAuditCsv}>↓ Export CSV</button>
       </div>
       <div className="table-wrap"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Tenant</th><th>Details</th></tr></thead><tbody>
         {platformAuditEvents.map(event=><tr key={event.id}><td>{new Date(event.created_at).toLocaleString('en-IN')}</td><td>{event.actor_email}</td><td>{event.action}</td><td>{event.target_tenant_id||'Platform'}</td><td><code>{JSON.stringify(event.details||{})}</code></td></tr>)}
