@@ -90,7 +90,10 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const [formOpen, setFormOpen] = useState(false)
   const [submissionOpen, setSubmissionOpen] = useState(false)
   const [submissionForm, setSubmissionForm] = useState({ requirementId: '', notes: '' })
-  const [retentionError, setRetentionError] = useState('')\n  const csvInputRef = useRef(null)\n  const [importPreview, setImportPreview] = useState(null)\n  const [importError, setImportError] = useState('')
+  const [retentionError, setRetentionError] = useState('')
+  const csvInputRef = useRef(null)
+  const [importPreview, setImportPreview] = useState(null)
+  const [importError, setImportError] = useState('')
 
   const counts = useMemo(() => ({
     total: candidates.length,
