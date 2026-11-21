@@ -33,6 +33,8 @@ Read-only baseline checks:
 
 Do not run the tenant provisioning migration against this schema until its prerequisite registry tables exist.
 
+A draft additive migration has now been added at `supabase/migrations/20261121200000_recruitos_tenant_registry_reconciliation.sql`. It creates the plan/tenant/membership tables, seeds the Free plan, maps agencies by preserving IDs, maps UUID-shaped legacy memberships only, and restricts access to the service role. The following owner-provisioning RPC migration is timestamped after it. This migration has **not** been applied or validated against a staging database; it is a review artifact, not an approved deployment.
+
 ## Recommended reconciliation
 
 1. **Preserve tenant identity.** Create the registry row using the existing `agencies.id` as `platform_tenants.id`, so current `workspace_stores.tenant_id` values continue to resolve without rewriting user/workspace data.
@@ -64,7 +66,7 @@ After staging migration:
 ## Current blockers
 
 - Migration history contains a foundation migration record, but expected registry tables are absent; inspect/reconcile the migration source and live schema drift.
-- The foundation migration source/sequence must be reconciled before the atomic owner provisioning migration can be applied.
+- The recorded foundation migration's SQL source/path remains unavailable in the current branch; the new additive reconciliation draft must be reviewed against the live schema and migration history before staging.
 - No staging Supabase branch is currently available.
 - Cross-instance auth/session cache consistency is not solved.
 - No migration was applied and no production data was changed during this investigation.
