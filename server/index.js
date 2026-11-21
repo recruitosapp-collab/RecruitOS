@@ -120,8 +120,7 @@ function enqueueTenantQueue(queueMap, operation) {
 }
 
 async function persistSessions() {
-  const snapshot = [...sessions.entries()]
-  return enqueueTenantQueue(sessionsQueues, () => writeStore(sessionsFile, snapshot))
+  return enqueueTenantQueue(sessionsQueues, () => writeStore(sessionsFile, [...sessions.entries()]))
 }
 
 async function createSession(user) {
