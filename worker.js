@@ -10,6 +10,7 @@ export default {
       try {
         const upstreamRequest = new Request(upstreamUrl, request);
         const upstreamResponse = await fetch(upstreamRequest);
+        if ([204, 205, 304].includes(upstreamResponse.status)) return upstreamResponse;
         const upstreamBody = await upstreamResponse.clone().text().catch(() => '');
         try { JSON.parse(upstreamBody); return upstreamResponse; } catch {}
         const retryAfter = upstreamResponse.headers.get('retry-after');
