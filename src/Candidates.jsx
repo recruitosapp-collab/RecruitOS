@@ -297,14 +297,15 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
               <option>All</option><option>Sourced</option><option>Screening</option><option>Interview</option><option>Offered</option><option>Placed</option><option>Rejected</option>
             </select>
           </div>
+          {bulkSelectedCount > 0 && <div className='candidate-bulk-toolbar'><strong>{bulkSelectedCount} selected</strong><select aria-label='Bulk update candidate status' value={bulkStatus} onChange={event => setBulkStatus(event.target.value)}><option value=''>Change status…</option><option>Sourced</option><option>Screening</option><option>Interview</option><option>Offered</option><option>Placed</option><option>Rejected</option></select><button className='primary-button' disabled={!bulkStatus} onClick={applyBulkStatus}>Apply status</button><button className='text-button' onClick={() => setBulkSelectedIds([])}>Clear selection</button></div>
           {filtered.length ? (
             <div className="table-wrap">
               <table className="candidates-table">
-                <thead><tr><th>CANDIDATE</th><th>ROLE</th><th>LOCATION</th><th>EXPERIENCE</th><th>STATUS</th><th /></tr></thead>
+                <thead><tr><th><input type='checkbox' aria-label='Select candidates on this page' checked={allPageSelected} onChange={event => togglePageSelection(event.target.checked)} /></th><th>CANDIDATE</th><th>ROLE</th><th>LOCATION</th><th>EXPERIENCE</th><th>STATUS</th><th /></tr></thead>
                 <tbody>
                   {pageRows.map((person) => (
                     <tr className={person.id === selectedId ? 'candidate-selected' : ''} key={person.id} onClick={() => setSelectedId(person.id)}>
-                      <td><strong>{person.name}</strong><small>{person.recordCode} · {person.email}</small></td>
+                      <td><input type='checkbox' aria-label={'Select ' + person.name} checked={bulkSelectedIds.includes(person.id)} onClick={event => event.stopPropagation()} onChange={event => toggleCandidateSelection(person.id, event.target.checked)} /></td><td><strong>{person.name}</strong><small>{person.recordCode} · {person.email}</small></td>
                       <td>{person.role}</td><td>{person.location}</td><td>{person.experience || '—'}</td>
                       <td><span className={'candidate-status candidate-status-' + person.status.toLowerCase()}>{person.status}</span></td>
                       <td><button className="text-button" onClick={(event) => { event.stopPropagation(); openForm(person) }}>Edit</button></td>
