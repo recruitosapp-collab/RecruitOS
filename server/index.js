@@ -1059,7 +1059,7 @@ const coreRequestHandler = async (request, response) => {
       }
       return withTenantAuthContext(request, tenantId, async () => {
         const token = cookieOf(request, 'recruitos_session')
-        await revokeSession({ token, sessions, digestToken: sessionDigest, persist: persistSessions })
+        await revokeSession({ token, sessions, digestToken: sessionDigest, persist: persistSessions, durable: cloudPersistenceEnabled && Boolean(supabase) })
         return send(response, 200, { ok: true, tenantId }, { 'Set-Cookie': sessionCookie('', 0) })
       })
     }
