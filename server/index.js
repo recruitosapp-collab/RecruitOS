@@ -910,6 +910,12 @@ const coreRequestHandler = async (request, response) => {
 const server = createServer(createTenantRequestHandler({
   supabase,
   authenticate: userForRequest,
+  loadTenantAuthState: async () => ({
+    users: await readStore(dataFile) || [],
+    roles: await readStore(rolesFile) || defaultRoles,
+    sessions: new Map((await readStore(sessionsFile) || []).filter((entry) => Array.isArray(entry) && entry.length === 2)),
+    loginAttempts: new Map(),
+  }),
   required: process.env.NODE_ENV === 'production' || process.env.RECRUITOS_REQUIRE_TENANT_CONTEXT === 'true',
   handler: coreRequestHandler,
 }))
