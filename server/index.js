@@ -538,7 +538,7 @@ const coreRequestHandler = async (request, response) => {
         return send(response, 200, { user: publicUser(user), platformAdminSession: true })
       }
       return withTenantAuthContext(request, tenantId, async () => {
-        const user = userForRequest(request)
+        const user = await userForRequest(request)
         if (!user) return send(response, 401, { error: 'Sign in required.' })
         const membership = await resolveTenantMembership({ supabase, actor: user, requestedTenantId: tenantId })
         if (!membership.ok) return send(response, membership.status, { error: membership.error })
@@ -548,7 +548,7 @@ const coreRequestHandler = async (request, response) => {
 
     // Platform tenant registry: server-only access, allowlisted Platform Admin.
     if (url.pathname.startsWith('/api/platform/tenants') || url.pathname === '/api/platform/plans') {
-      const actor = userForRequest(request)
+      const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!actor.isPlatformAdmin && !isPlatformAdminEmail(actor.email)) return send(response, 403, { error: 'Platform Admin access required.' })
       if (!cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Platform registry requires configured cloud persistence.' })
@@ -672,7 +672,7 @@ const coreRequestHandler = async (request, response) => {
     }
 
     if (url.pathname.startsWith('/api/roles')) {
-      const actor = userForRequest(request)
+      const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can manage role definitions.' })
       if (request.method === 'GET' && url.pathname === '/api/roles') return send(response, 200, { roles })
@@ -725,7 +725,7 @@ const coreRequestHandler = async (request, response) => {
     }
 
     if (url.pathname.startsWith('/api/users')) {
-      const actor = userForRequest(request)
+      const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Your role cannot manage workspace users.' })
       if (request.method === 'GET' && url.pathname === '/api/users') {
@@ -795,7 +795,7 @@ const coreRequestHandler = async (request, response) => {
     }
 
     if (url.pathname === '/api/backup' || url.pathname === '/api/backup/restore') {
-      const actor = userForRequest(request)
+      const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can manage backups.' })
       if (request.method === 'GET' && url.pathname === '/api/backup') {
@@ -827,7 +827,7 @@ const coreRequestHandler = async (request, response) => {
     }
 
     if (url.pathname === '/api/settings') {
-      const actor = userForRequest(request)
+      const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       const saved = await readStore(settingsFile) || {}
       if (request.method === 'GET') {
@@ -854,7 +854,7 @@ const coreRequestHandler = async (request, response) => {
     }
 
     if (url.pathname.startsWith('/api/ai/')) {
-      const actor = userForRequest(request)
+      const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!roleCan(actor, 'AI Assistant')) return send(response, 403, { error: 'Ask the workspace owner to enable AI Assistant for your role.' })
       if (request.method === 'GET' && url.pathname === '/api/ai/models') {
@@ -894,7 +894,7 @@ const coreRequestHandler = async (request, response) => {
     }
 
     if (url.pathname === '/api/workspace' || url.pathname.startsWith('/api/documents')) {
-      const actor = userForRequest(request)
+      const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (url.pathname === '/api/workspace' && request.method === 'GET') {
         return send(response, 200, { workspace: workspaceVisibleTo(await readStore(workspaceFile), actor) })
@@ -1052,7 +1052,7 @@ const coreRequestHandler = async (request, response) => {
       const tenantId = tenantIdFromRequest(request)
       if (!tenantId) {
         const token = cookieOf(request, 'recruitos_session')
-        const user = userForRequest(request)
+        const user = await userForRequest(request)
         if (user && (user.isPlatformAdmin || isPlatformAdminEmail(user.email))) await revokeSession({ token, sessions, digestToken: sessionDigest, persist: persistSessions })
         return send(response, 200, { ok: true, platformAdminSession: true }, { 'Set-Cookie': sessionCookie('', 0) })
       }
