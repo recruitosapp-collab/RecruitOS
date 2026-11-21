@@ -8,6 +8,7 @@ import AIAssistant from './AIAssistant'
 import { nextRecordCode } from './recordIds'
 import AuthGate from './AuthGate'
 import PlatformAdmin from './PlatformAdmin'
+import InvitationAccept from './InvitationAccept'
 
 import { useEffect, useState } from 'react'
 import { readDocuments } from './documentStorage'
@@ -58,6 +59,7 @@ function App() {
   useEffect(() => {
     let cancelled = false
     const loadSession = async () => {
+      if (window.location.pathname === '/invite/accept') return
       try {
         const setupResponse = await fetch('/api/auth/setup-status', { credentials: 'same-origin' })
         const setup = await setupResponse.json()
@@ -79,6 +81,7 @@ function App() {
     return () => { cancelled = true }
   }, [authRetry])
 
+  if (window.location.pathname === '/invite/accept') return <InvitationAccept />
   if (authState.status === 'loading') return <main className="auth-screen"><div className="auth-card">Loading workspaceâ€¦</div></main>
   if (authState.status === 'offline') return <main className="auth-screen"><section className="auth-card"><div className="auth-brand"><span className="brand-mark">R</span><div><strong>RecruitOS</strong><small>Recruitment workspace</small></div></div><h1>Workspace API unavailable</h1><p>{authState.error}</p><button className="primary-button" onClick={() => setAuthRetry((value) => value + 1)}>Try again</button></section></main>
   if (authState.status === 'login' || authState.status === 'setup') return <AuthGate setupRequired={authState.status === 'setup'} onAuthenticated={(user) => setAuthState({ status: 'authenticated', user, setupRequired: false, error: '' })} />
