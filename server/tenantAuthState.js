@@ -5,6 +5,21 @@ const tenantAuthState = new AsyncLocalStorage()
 const stateByTenant = new Map()
 const activeContextsByTenant = new Map()
 const initializationByTenant = new Map()
+const maxCachedTenantAuthStates = 1000
+function touchTenantAuthState(tenantId) {
+  if (!stateByTenant.has(tenantId)) return
+  const state = stateByTenant.get(tenantId)
+  stateByTenant.delete(tenantId)
+  stateByTenant.set(tenantId, state)
+}
+function evictInactiveTenantAuthStates() {
+  if (stateByTenant.size <= maxCachedTenantAuthStates) return
+  for (const tenantId of stateByTenant.keys()) {
+    if (stateByTenant.size <= maxCachedTenantAuthStates) break
+    if (activeContextsByTenant.has(tenantId) || initializationByTenant.has(tenantId)) continue
+    stateByTenant.delete(tenantId)
+  }
+}
 
 function makeState(seed = {}) {
   return {
@@ -22,6 +37,8 @@ function makeState(seed = {}) {
 export function getTenantAuthState(tenantId, seed) {
   if (!isValidTenantId(tenantId)) throw new TypeError('A valid tenant UUID is required.')
   if (!stateByTenant.has(tenantId)) stateByTenant.set(tenantId, makeState(seed))
+  touchTenantAuthState(tenantId)
+  evictInactiveTenantAuthStates()
   return stateByTenant.get(tenantId)
 }
 
@@ -62,6 +79,7 @@ export async function runWithTenantAuthState(tenantId, seedOrLoader, callback) {
     const remaining = (activeContextsByTenant.get(tenantId) || 1) - 1
     if (remaining <= 0) activeContextsByTenant.delete(tenantId)
     else activeContextsByTenant.set(tenantId, remaining)
+    evictInactiveTenantAuthStates()
   }
 }
 export function currentTenantAuthState() {
