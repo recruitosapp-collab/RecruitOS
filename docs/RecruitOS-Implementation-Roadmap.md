@@ -6,8 +6,9 @@
 - [x] Platform tenant registry, owner provisioning reservation/finalization, and draft schema reconciliation migrations.
 - [x] Team-member create/update/deactivate/remove now synchronizes platform membership rows; API rolls back local user changes when membership synchronization fails.
 - [x] Tenant invitation API: list/create/revoke; one-time random invitation token with SHA-256 digest persistence; seven-day expiry; atomic invitation acceptance RPC; invited email enforced; tenant must be active; accepted user is provisioned in tenant-local auth state and receives a session.
+- [x] Seat reservation and membership synchronization are serialized by tenant-row locks; pending invites reserve seats and direct member creation/reactivation uses atomic membership RPCs.
 - [x] Tenant creation atomically creates a 14-day trial subscription through a service-role RPC.
-- [x] Tenant request authorization resolves plan, subscription, seat limit, storage limit, and AI credit entitlement metadata.
+- [x] Tenant request authorization resolves plan, subscription, seat limit, storage limit, and AI credit entitlement metadata; tenant subscription/usage endpoint reports seats, pending invitations, AI usage, limits, and feature entitlements.
 - [x] AI Suite routes are blocked when the tenant plan/subscription does not include AI.
 - [x] Seat limits are enforced for direct team-member creation and invitation creation, with pending invitations reserving seats.
 - [ ] Invitation email delivery and frontend invitation acceptance/team-management UI.
