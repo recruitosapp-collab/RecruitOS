@@ -76,7 +76,7 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 
 ## Phase 4 — AI and workflow assistance
 
-- [ ] Resume parsing, JD generation, candidate matching and email drafting. The AI module supports Ollama local models and server-configured OpenAI cloud models; provider choice is explicit in UI, cloud prompts carry a privacy notice, and task-based credits/refunds apply. Pasted-text CV parsing, JD/email drafts and anonymized candidate matching are editable, saved JDs include model/time provenance, and audit events do not store prompt contents. Provider credentials and production policy configuration, extracting text from uploaded CV files and final validation remain.
+- [ ] Resume parsing, JD generation, candidate matching and email drafting. The AI module supports Ollama local models and server-configured OpenAI cloud models; provider choice is explicit in UI, cloud prompts carry a privacy notice, and task-based credits/refunds apply. Pasted-text CV parsing can now create a recruiter-reviewed candidate record from the editable extracted JSON, with duplicate warning and consent left unconfirmed; JD/email drafts and anonymized candidate matching are editable, saved JDs include model/time provenance, and audit events do not store prompt contents. Provider credentials and production policy configuration, extracting text from uploaded CV files and final validation remain.
 - [ ] Later: interview summary, agreement/invoice extraction, business assistant, forecasts and collection risk.
 - Acceptance: every result is traceable, editable and user-approved before consequential actions. No paid API or external provider is enabled without explicit approval.
 
