@@ -1702,6 +1702,8 @@ const coreRequestHandler = async (request, response) => {
       const dateLabel = interview.date ? new Date(interview.date + 'T00:00:00').toLocaleDateString('en-IN',{dateStyle:'full',timeZone:'Asia/Kolkata'}) : 'Date to be confirmed'
       const timeLabel = interview.time || 'Time to be confirmed'
       const role = interview.role || 'the role'
+      let meetingUrl = ''
+      try { const parsedMeetingUrl = new URL(String(interview.meetingLink || '')); if (['http:','https:'].includes(parsedMeetingUrl.protocol)) meetingUrl = parsedMeetingUrl.href } catch {}
       const details = [
         'Interview reminder',
         '',
@@ -1712,12 +1714,12 @@ const coreRequestHandler = async (request, response) => {
         'Time: ' + timeLabel + ' (India time)',
         'Type: ' + (interview.type || 'Interview'),
         interview.interviewer ? 'Interviewer: ' + interview.interviewer : '',
-        interview.meetingLink ? 'Meeting link: ' + interview.meetingLink : '',
+        meetingUrl ? 'Meeting link: ' + meetingUrl : '',
         '',
         'If you need to reschedule, please reply to this email.',
         'Regards, ' + appName,
       ].filter(Boolean).join('\n')
-      const html = '<div style="font-family:Arial,sans-serif;line-height:1.6"><h2>Interview reminder</h2><p>Hello ' + safe(candidate?.name || interview.candidate) + ',</p><p>This is a reminder for your interview for <strong>' + safe(role) + '</strong>' + (interview.client ? ' with ' + safe(interview.client) : '') + '.</p><ul><li><strong>Date:</strong> ' + safe(dateLabel) + '</li><li><strong>Time:</strong> ' + safe(timeLabel) + ' (India time)</li><li><strong>Type:</strong> ' + safe(interview.type || 'Interview') + '</li>' + (interview.interviewer ? '<li><strong>Interviewer:</strong> ' + safe(interview.interviewer) + '</li>' : '') + (interview.meetingLink ? '<li><strong>Meeting link:</strong> <a href="' + safe(interview.meetingLink) + '">' + safe(interview.meetingLink) + '</a></li>' : '') + '</ul><p>If you need to reschedule, please reply to this email.</p><p>Regards,<br>' + safe(appName) + '</p></div>'
+      const html = '<div style="font-family:Arial,sans-serif;line-height:1.6"><h2>Interview reminder</h2><p>Hello ' + safe(candidate?.name || interview.candidate) + ',</p><p>This is a reminder for your interview for <strong>' + safe(role) + '</strong>' + (interview.client ? ' with ' + safe(interview.client) : '') + '.</p><ul><li><strong>Date:</strong> ' + safe(dateLabel) + '</li><li><strong>Time:</strong> ' + safe(timeLabel) + ' (India time)</li><li><strong>Type:</strong> ' + safe(interview.type || 'Interview') + '</li>' + (interview.interviewer ? '<li><strong>Interviewer:</strong> ' + safe(interview.interviewer) + '</li>' : '') + (meetingUrl ? '<li><strong>Meeting link:</strong> <a href="' + safe(meetingUrl) + '">' + safe(meetingUrl) + '</a></li>' : '') + '</ul><p>If you need to reschedule, please reply to this email.</p><p>Regards,<br>' + safe(appName) + '</p></div>'
       const responseFromMail = await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+process.env.RESEND_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({from:process.env.RECRUITOS_EMAIL_FROM,to:[email],subject:'Interview reminder — '+role,html,text:details}),signal:AbortSignal.timeout(10000)})
       if (!responseFromMail.ok) return send(response, 502, { error: 'Interview reminder email could not be delivered.' })
       const at = new Date().toISOString()
