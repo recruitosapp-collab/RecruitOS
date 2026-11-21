@@ -26,7 +26,13 @@ function mockDb(memberships) {
   }
 }
 function responseMock() {
-  return { headers: {}, body: '', statusCode: 200, writeHead(status, headers) { this.statusCode = status; this.headers = headers }, end(body='') { this.body = body } }
+  return {
+    headers: {}, body: '', statusCode: 200,
+    setHeader(name, value) { this.headers[name] = value },
+    on() {},
+    writeHead(status, headers) { this.statusCode = status; this.headers = { ...this.headers, ...headers } },
+    end(body='') { this.body = body },
+  }
 }
 function request(path, tenantId, actor) {
   return { url: path, headers: { host: 'test', 'x-recruitos-tenant-id': tenantId }, actor }
