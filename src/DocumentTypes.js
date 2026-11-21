@@ -3,6 +3,7 @@ export const documentTypes = [
   'Vendor Agreement',
   'Job Description',
   'Interview Summary',
+  'AI Extraction',
   'Candidate CV',
   'Placement Offer Letter',
   'Invoice',
