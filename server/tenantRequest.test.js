@@ -1,0 +1,85 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createTenantRequestHandler, isTenantScopedPath } from './tenantRequest.js'
+import { currentTenantId } from './tenantContext.js'
+
+const tenantA = '11111111-1111-4111-8111-111111111111'
+const tenantB = '22222222-2222-4222-8222-222222222222'
+const actorA = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }
+const actorB = { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' }
+
+function mockDb(memberships) {
+  return {
+    from(table) {
+      let filters = {}
+      const q = {
+        select() { return q },
+        eq(key, value) { filters[key] = value; return q },
+        maybeSingle() {
+          if (table === 'platform_tenants') return Promise.resolve({ data: { id: filters.id, status: 'active' }, error: null })
+          return Promise.resolve({ data: memberships[filters.app_user_id]?.[filters.tenant_id] || null, error: null })
+        },
+      }
+      return q
+    },
+  }
+}
+function responseMock() {
+  return { headers: {}, body: '', statusCode: 200, writeHead(status, headers) { this.statusCode = status; this.headers = headers }, end(body='') { this.body = body } }
+}
+function request(path, tenantId, actor) {
+  return { url: path, headers: { host: 'test', 'x-recruitos-tenant-id': tenantId }, actor }
+}
+
+test('identifies only tenant data API paths', () => {
+  assert.equal(isTenantScopedPath('/api/workspace'), true)
+  assert.equal(isTenantScopedPath('/api/documents/abc'), true)
+  assert.equal(isTenantScopedPath('/api/auth/login'), false)
+  assert.equal(isTenantScopedPath('/api/platform/tenants'), false)
+})
+
+test('tenant request context is set only after membership validation', async () => {
+  const memberships = {
+    [actorA.id]: { [tenantA]: { tenant_id: tenantA, app_user_id: actorA.id, role_code: 'owner', status: 'active' } },
+    [actorB.id]: { [tenantB]: { tenant_id: tenantB, app_user_id: actorB.id, role_code: 'recruiter', status: 'active' } },
+  }
+  const contexts = []
+  const wrapped = createTenantRequestHandler({
+    supabase: mockDb(memberships),
+    authenticate: req => req.actor,
+    handler: async req => { contexts.push(currentTenantId()); return req.actor?.id },
+  })
+  assert.equal(await wrapped(request('/api/workspace', tenantA, actorA), responseMock()), actorA.id)
+  assert.equal(await wrapped(request('/api/workspace', tenantB, actorB), responseMock()), actorB.id)
+  assert.deepEqual(contexts, [tenantA, tenantB])
+  assert.equal(currentTenantId(), null)
+})
+
+test('blocks cross-tenant membership spoofing', async () => {
+  const memberships = {
+    [actorA.id]: { [tenantA]: { tenant_id: tenantA, app_user_id: actorA.id, role_code: 'owner', status: 'active' } },
+  }
+  const wrapped = createTenantRequestHandler({
+    supabase: mockDb(memberships),
+    authenticate: req => req.actor,
+    handler: () => { throw new Error('Handler should not run for unauthorized tenant') },
+  })
+  const res = responseMock()
+  await wrapped(request('/api/workspace', tenantB, actorA), res)
+  assert.equal(res.statusCode, 403)
+  assert.match(res.body, /Active tenant membership/)
+})
+
+test('required mode rejects missing tenant context on scoped endpoints', async () => {
+  const wrapped = createTenantRequestHandler({ supabase: mockDb({}), authenticate: () => actorA, required: true, handler: () => assert.fail('handler should not run') })
+  const res = responseMock()
+  await wrapped({ url: '/api/workspace', headers: { host: 'test' } }, res)
+  assert.equal(res.statusCode, 400)
+  assert.match(res.body, /Tenant context is required/)
+})
+
+test('auth and platform routes bypass tenant context middleware', async () => {
+  const wrapped = createTenantRequestHandler({ supabase: mockDb({}), authenticate: () => null, required: true, handler: async () => 'bypass' })
+  assert.equal(await wrapped({ url: '/api/auth/login', headers: { host: 'test' } }, responseMock()), 'bypass')
+  assert.equal(await wrapped({ url: '/api/platform/tenants', headers: { host: 'test' } }, responseMock()), 'bypass')
+})
