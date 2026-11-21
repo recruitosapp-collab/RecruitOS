@@ -19,7 +19,7 @@ export function createTenantRequestHandler({ supabase, authenticate, required = 
 
     if (bypass || !isScoped) return handler(request, response)
     if (!requestedTenantId) {
-      if (required) return response.statusCode = 400, response.end(JSON.stringify({ error: 'Tenant context is required. Select a workspace and retry.' }))
+      if (required) {\n        response.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })\n        return response.end(JSON.stringify({ error: 'Tenant context is required. Select a workspace and retry.' }))\n      }
       return handler(request, response)
     }
 
