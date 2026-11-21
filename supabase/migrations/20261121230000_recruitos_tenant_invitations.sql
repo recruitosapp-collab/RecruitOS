@@ -42,6 +42,7 @@ as $$
 declare
   v_invitation public.platform_tenant_invitations%rowtype;
   v_membership_id uuid;
+  v_tenant_status text;
 begin
   select * into v_invitation
   from public.platform_tenant_invitations
@@ -49,6 +50,8 @@ begin
   for update;
 
   if not found then raise exception 'invitation not found' using errcode = 'P0002'; end if;
+  select status into v_tenant_status from public.platform_tenants where id = v_invitation.tenant_id;
+  if v_tenant_status is distinct from 'active' then raise exception 'tenant is not active' using errcode = '55000'; end if;
   if v_invitation.status <> 'pending' then raise exception 'invitation is not pending' using errcode = '55000'; end if;
   if v_invitation.expires_at <= now() then
     update public.platform_tenant_invitations set status='expired', updated_at=now() where id=v_invitation.id;
