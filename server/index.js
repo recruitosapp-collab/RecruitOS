@@ -669,7 +669,8 @@ const coreRequestHandler = async (request, response) => {
         if (currentError) return send(response, 503, { error: 'Plan could not be loaded.' })
         if (!current) return send(response, 404, { error: 'Plan not found.' })
         const name = input.name === undefined ? current.name : String(input.name || '').trim().slice(0, 100)
-        const active = input.active === undefined ? current.active : Boolean(input.active)
+        if (input.active !== undefined && typeof input.active !== 'boolean') return send(response, 400, { error: 'Plan active flag must be boolean.' })
+        const active = input.active === undefined ? current.active : input.active
         const seatLimit = input.seatLimit === undefined ? current.seat_limit : input.seatLimit == null ? null : Number(input.seatLimit)
         const storageLimitBytes = input.storageLimitBytes === undefined ? current.storage_limit_bytes : input.storageLimitBytes == null ? null : Number(input.storageLimitBytes)
         const monthlyAiCredits = input.monthlyAiCredits === undefined ? current.monthly_ai_credits : Number(input.monthlyAiCredits)
