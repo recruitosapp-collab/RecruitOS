@@ -14,6 +14,7 @@ import { resolveTenantMembership } from './tenantAccess.js'
 import { enqueueTenantQueue as enqueueTenantQueueOperation } from './tenantQueue.js'
 import { createSession as createSessionOperation, revokeUserSessions as revokeUserSessionsOperation, resolveSessionUser, revokeSession } from './sessionLifecycle.js'
 import { sendInvitationEmail } from './invitationEmail.js'
+import { cashfreeConfiguration, createCashfreeOrder, verifyCashfreeWebhook, parseCashfreePaymentWebhook, cashfreePayloadHash } from './cashfreePayments.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -97,6 +98,15 @@ async function bodyOf(request, maxBytes = 512_000) {
     if (body.length > maxBytes) throw Object.assign(new Error('Request is too large.'), { status: 413 })
   }
   try { return body ? JSON.parse(body) : {} } catch { throw Object.assign(new Error('Invalid JSON.'), { status: 400 }) }
+}
+
+async function rawBodyOf(request, maxBytes = 512_000) {
+  let body = ''
+  for await (const chunk of request) {
+    body += chunk.toString('utf8')
+    if (body.length > maxBytes) throw Object.assign(new Error('Request is too large.'), { status: 413 })
+  }
+  return body
 }
 
 function cookieOf(request, name) {
@@ -535,6 +545,31 @@ const coreRequestHandler = async (request, response) => {
   if (request.headers.origin && !allowedOrigins.has(request.headers.origin)) return send(response, 403, { error: 'Origin is not allowed.' })
 
   try {
+    if (request.method === 'POST' && url.pathname === '/api/webhooks/cashfree') {
+      const config = cashfreeConfiguration()
+      if (!config) return send(response, 503, { error: 'Cashfree webhook verification is not configured.' })
+      const rawBody = await rawBodyOf(request, 256_000)
+      const signature = request.headers['x-webhook-signature']
+      const timestamp = request.headers['x-webhook-timestamp']
+      if (!verifyCashfreeWebhook({ signature, timestamp, rawBody, secret: config.webhookSecret })) return send(response, 401, { error: 'Invalid Cashfree webhook signature.' })
+      let payload
+      try { payload = JSON.parse(rawBody) } catch { return send(response, 400, { error: 'Invalid webhook JSON.' }) }
+      const event = parseCashfreePaymentWebhook(payload, rawBody)
+      if (!event.orderId || !Number.isFinite(event.amount) || event.amount <= 0 || !event.eventKey) return send(response, 400, { error: 'Cashfree webhook is missing payment details.' })
+      const { data, error } = await supabase.rpc('recruitos_process_cashfree_payment_event', {
+        p_event_key: event.eventKey,
+        p_event_type: event.type,
+        p_order_id: event.orderId,
+        p_payment_id: event.paymentId || null,
+        p_payment_status: event.status,
+        p_amount: event.amount,
+        p_currency: event.currency,
+        p_paid_at: event.paidAt,
+        p_payload_hash: cashfreePayloadHash(rawBody),
+      })
+      if (error) return send(response, 503, { error: 'Cashfree payment event could not be processed.' })
+      return send(response, 200, { ok: true, result: data })
+    }
     if (request.method === 'GET' && url.pathname === '/api/health') return send(response, 200, { status: 'ok' })
     if (request.method === 'GET' && url.pathname === '/api/auth/setup-status') { const tenantId = tenantIdFromRequest(request); if (tenantId) return withTenantAuthContext(request, tenantId, async () => send(response, 200, { setupRequired: users.length === 0, tenantId })); return send(response, 200, { setupRequired: users.length === 0 }) }
     if (request.method === 'GET' && url.pathname === '/api/audit') {
@@ -705,6 +740,68 @@ const coreRequestHandler = async (request, response) => {
         return send(response, 200, { ok: true })
       }
       return send(response, 405, { error: 'Method not allowed.' })
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/subscription/checkout') {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can start subscription checkout.' })
+      const tenantId = currentTenantId()
+      if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Subscription checkout requires cloud tenant context.' })
+      const input = await bodyOf(request, 16_000)
+      const planCode = String(input.planCode || '').trim().toLowerCase()
+      const billingInterval = String(input.billingInterval || 'monthly')
+      const phone = String(input.phone || '').replace(/\D/g, '').slice(-10)
+      if (!['monthly','annual'].includes(billingInterval) || !/^\d{10}$/.test(phone)) return send(response, 400, { error: 'Choose a billing interval and provide a valid 10-digit customer phone number.' })
+      const config = cashfreeConfiguration()
+      if (!config) return send(response, 503, { error: 'Cashfree credentials are not configured. Checkout is unavailable.' })
+      const appUrl = String(process.env.RECRUITOS_APP_URL || '').trim().replace(/\/$/, '')
+      if (!appUrl || !/^https?:\/\//i.test(appUrl) || (process.env.NODE_ENV === 'production' && !appUrl.startsWith('https://'))) return send(response, 503, { error: 'RECRUITOS_APP_URL must be configured as the public HTTPS application URL.' })
+      const { data: tenant, error: tenantError } = await supabase.from('platform_tenants').select('id,name,billing_email,status,plan_code').eq('id', tenantId).maybeSingle()
+      if (tenantError || !tenant) return send(response, 503, { error: 'Tenant billing details could not be loaded.' })
+      if (tenant.status !== 'active') return send(response, 403, { error: 'Only active workspaces can start checkout.' })
+      const { data: plan, error: planError } = await supabase.from('platform_plans').select('code,name,monthly_price_inr,annual_price_inr,active').eq('code', planCode).eq('active', true).maybeSingle()
+      if (planError || !plan) return send(response, 400, { error: 'The selected plan is unavailable.' })
+      const amount = billingInterval === 'annual' ? plan.annual_price_inr : plan.monthly_price_inr
+      if (!Number.isFinite(Number(amount)) || Number(amount) <= 0) return send(response, 400, { error: 'The selected plan does not have a configured price for this billing interval.' })
+      if (planCode === tenant.plan_code) {
+        const { data: currentSubscription } = await supabase.from('platform_subscriptions').select('status,ends_at').eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(1).maybeSingle()
+        if (currentSubscription?.status === 'active' && currentSubscription.ends_at && new Date(currentSubscription.ends_at).getTime() > Date.now()) return send(response, 409, { error: 'This plan is already active. Renewal checkout will be available closer to expiry.' })
+      }
+      const orderId = 'recruos_' + tenantId.replace(/-/g, '').slice(0, 12) + '_' + randomUUID().replace(/-/g, '').slice(0, 16)
+      const { data: payment, error: paymentError } = await supabase.from('platform_subscription_payments').insert({
+        tenant_id: tenantId, plan_code: planCode, billing_interval: billingInterval, amount_inr: Number(amount), currency: 'INR', order_id: orderId, provider: 'cashfree', status: 'pending', metadata: { phone },
+      }).select('id,tenant_id,plan_code,billing_interval,amount_inr,currency,order_id,status,created_at').single()
+      if (paymentError || !payment) return send(response, 503, { error: 'Payment record could not be created. Apply the subscription payments migration first.' })
+      try {
+        const order = await createCashfreeOrder({
+          orderId, amount: Number(amount), tenantId, customerName: actor.name, customerEmail: tenant.billing_email || actor.email, customerPhone: phone,
+          returnUrl: appUrl + '/billing/return?order_id={order_id}',
+          notifyUrl: process.env.RECRUITOS_CASHFREE_WEBHOOK_URL || undefined,
+        })
+        const { data: updatedPayment, error: updateError } = await supabase.from('platform_subscription_payments').update({
+          provider_order_id: String(order.providerOrderId), payment_session_id: order.paymentSessionId, provider_payment_status: order.orderStatus, updated_at: new Date().toISOString(),
+        }).eq('id', payment.id).select('id,order_id,amount_inr,currency,plan_code,billing_interval,status').single()
+        if (updateError || !updatedPayment) return send(response, 503, { error: 'Cashfree order was created but payment session could not be saved.' })
+        await persistAuditEvents([auditEvent(actor, 'created', 'Subscription payment', payment.id, ['plan_code','billing_interval','amount_inr','order_id'])])
+        return send(response, 201, { payment: updatedPayment, paymentSessionId: order.paymentSessionId, provider: 'cashfree', environment: config.mode, checkoutReady: true })
+      } catch (error) {
+        await supabase.from('platform_subscription_payments').update({ status: 'failed', failure_reason: error.code || 'provider_error', updated_at: new Date().toISOString() }).eq('id', payment.id)
+        return send(response, error.code === 'PAYMENT_NOT_CONFIGURED' ? 503 : 502, { error: error.code === 'PAYMENT_NOT_CONFIGURED' ? 'Cashfree credentials are not configured.' : 'Payment checkout could not be initialized.' })
+      }
+    }
+
+    if (request.method === 'GET' && url.pathname === '/api/subscription/payments') {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Only workspace owners and team admins can view subscription payments.' })
+      const tenantId = currentTenantId()
+      if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Payment history requires cloud tenant context.' })
+      const { data, error } = await supabase.from('platform_subscription_payments')
+        .select('id,plan_code,billing_interval,amount_inr,currency,order_id,status,provider_payment_status,created_at,paid_at,failure_reason')
+        .eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(100)
+      if (error) return send(response, 503, { error: 'Payment history could not be loaded. Apply the subscription payments migration first.' })
+      return send(response, 200, { payments: data || [] })
     }
 
     if (request.method === 'GET' && url.pathname === '/api/subscription') {
