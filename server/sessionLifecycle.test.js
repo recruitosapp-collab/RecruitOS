@@ -13,7 +13,7 @@ test('session creation persists and rolls back if persistence fails', async () =
   assert.equal(typeof token, 'string')
   assert.equal(token.length > 20, true)
   assert.equal(persisted, 1)
-  assert.equal(resolveSessionUser({ token, sessions, digestToken, users: [user], persist: async () => {} }), user)
+  assert.equal(await resolveSessionUser({ token, sessions, digestToken, users: [user], persist: async () => {} }), user)
 
   const failedSessions = new Map()
   await assert.rejects(createSession({ user, sessions: failedSessions, digestToken, ttlMs: 60_000, persist: async () => { throw new Error('disk unavailable') } }), /disk unavailable/)
@@ -37,9 +37,9 @@ test('user-wide session revocation removes only that user sessions', () => {
     ['two', { userId: user.id, expiresAt: Date.now() + 60_000 }],
     ['other', { userId: inactiveUser.id, expiresAt: Date.now() + 60_000 }],
   ])
-  assert.equal(revokeUserSessions({ userId: user.id, sessions }), true)
+  const revoked = revokeUserSessions({ userId: user.id, sessions })\n  assert.equal(revoked.changed, true)\n  assert.equal(revoked.revokedDigests.length, 2)
   assert.deepEqual([...sessions.keys()], ['other'])
-  assert.equal(revokeUserSessions({ userId: 'not-found', sessions }), false)
+  assert.deepEqual(revokeUserSessions({ userId: 'not-found', sessions }), { changed: false, revokedDigests: [] })
 })
 
 test('session resolution rejects expired sessions and inactive users', () => {
@@ -47,7 +47,48 @@ test('session resolution rejects expired sessions and inactive users', () => {
     ['expired', { userId: user.id, expiresAt: Date.now() - 1 }],
     ['inactive', { userId: inactiveUser.id, expiresAt: Date.now() + 60_000 }],
   ])
-  assert.equal(resolveSessionUser({ token: 'expired', sessions, digestToken, users: [user], persist: async () => {} }), null)
-  assert.equal(resolveSessionUser({ token: 'inactive', sessions, digestToken, users: [inactiveUser], persist: async () => {} }), null)
+  assert.equal(await resolveSessionUser({ token: 'expired', sessions, digestToken, users: [user], persist: async () => {} }), null)
+  assert.equal(await resolveSessionUser({ token: 'inactive', sessions, digestToken, users: [inactiveUser], persist: async () => {} }), null)
   assert.equal(sessions.has('expired'), false)
+})
+
+
+test('durable session loader refreshes cache and rejects missing durable sessions', async () => {
+  const sessions = new Map()
+  let loads = 0
+  const durableSession = { userId: user.id, expiresAt: Date.now() + 60_000 }
+  const resolved = await resolveSessionUser({
+    token: 'durable-token',
+    sessions,
+    digestToken,
+    users: [user],
+    persist: async () => {},
+    load: async (digest) => { loads += 1; assert.equal(digest, 'durable-token'); return durableSession },
+  })
+  assert.equal(resolved, user)
+  assert.equal(sessions.get('durable-token'), durableSession)
+  assert.equal(loads, 1)
+
+  const absent = await resolveSessionUser({
+    token: 'revoked-token',
+    sessions,
+    digestToken,
+    users: [user],
+    persist: async () => {},
+    load: async () => null,
+  })
+  assert.equal(absent, null)
+  assert.equal(sessions.has('revoked-token'), false)
+})
+
+test('durable create and revoke pass operation metadata to repository', async () => {
+  const sessions = new Map()
+  const operations = []
+  const token = await createSession({ user, sessions, digestToken, ttlMs: 60_000, persist: async (...args) => operations.push(args) })
+  assert.equal(operations[0][0], token)
+  assert.equal(operations[0][2], 'upsert')
+  assert.equal(operations[0][1].userId, user.id)
+  await revokeSession({ token, sessions, digestToken, persist: async (...args) => operations.push(args) })
+  assert.equal(operations[1][0], token)
+  assert.equal(operations[1][2], 'delete')
 })
