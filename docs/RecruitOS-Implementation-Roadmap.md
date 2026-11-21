@@ -1,6 +1,7 @@
 # RecruitOS Implementation Roadmap
 
 ## SaaS backend foundation — current branch implementation
+- [x] Frontend startup, login, workspace/settings persistence now safely handles non-JSON API responses and HTTP 429 rate limits with a readable retry message instead of a JSON parse crash; added shared API response/error parsing.
 
 - [x] Tenant request context and tenant-scoped auth/session state foundation.
 - [x] Platform tenant registry, owner provisioning reservation/finalization, and draft schema reconciliation migrations.
