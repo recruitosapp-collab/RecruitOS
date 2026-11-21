@@ -6,6 +6,7 @@ const tenantHeader = 'x-recruitos-tenant-id'
 const tenantScopedPrefixes = ['/api/workspace', '/api/documents', '/api/roles', '/api/users', '/api/settings', '/api/audit', '/api/backup', '/api/team/', '/api/subscription', '/api/ai/']
 const bypassPrefixes = ['/api/auth/', '/api/platform/', '/api/health']
 const publicInvitationAcceptPath = '/api/team/invitations/accept'
+const tenantUuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 export function isTenantScopedPath(pathname) {
   return tenantScopedPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(prefix.endsWith('/') ? prefix : `${prefix}/`))
@@ -22,6 +23,7 @@ export function createTenantRequestHandler({ supabase, authenticate, loadTenantA
     const pathname = new URL(request.url, `http://${request.headers.host || 'localhost'}`).pathname
     const requestedTenantId = request.headers[tenantHeader]
     const isScoped = isTenantScopedPath(pathname)
+    if (requestedTenantId && !tenantUuidPattern.test(String(requestedTenantId).trim())) return sendTenantError(response, 400, 'Tenant ID must be a valid UUID.')
     const bypass = bypassPrefixes.some((prefix) => pathname.startsWith(prefix)) || pathname === publicInvitationAcceptPath
 
     if (bypass || !isScoped) return handler(request, response)
