@@ -63,6 +63,7 @@ function platformAuthAttemptState(request, scope = 'login') {
   if (current && current.resetAt <= now) platformAuthAttempts.delete(key)
   if (platformAuthAttempts.size > 5000) {
     for (const [attemptKey, value] of platformAuthAttempts) if (value.resetAt <= now) platformAuthAttempts.delete(attemptKey)
+    while (platformAuthAttempts.size > 5000) platformAuthAttempts.delete(platformAuthAttempts.keys().next().value)
   }
   const attempt = platformAuthAttempts.get(key) || { count: 0, resetAt: now + platformAuthWindowMs }
   if (attempt.count >= platformAuthAttemptLimit) return { blocked: true, retryAfter: Math.max(1, Math.ceil((attempt.resetAt - Date.now()) / 1000)) }
