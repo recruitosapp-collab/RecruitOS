@@ -32,8 +32,7 @@ export function createTenantRequestHandler({ supabase, authenticate, loadTenantA
     // Load tenant auth state BEFORE authentication. This ensures session/user lookup
     // happens against the selected tenant's state, not a global fallback.
     return runWithTenant(requestedTenantId, async () => {
-      const seed = typeof loadTenantAuthState === 'function' ? await loadTenantAuthState(requestedTenantId) : undefined
-      return runWithTenantAuthState(requestedTenantId, seed, async () => {
+      return runWithTenantAuthState(requestedTenantId, () => typeof loadTenantAuthState === 'function' ? loadTenantAuthState(requestedTenantId) : undefined, async () => {
         const actor = await authenticate(request)
         const resolved = await resolveTenantMembership({ supabase, actor, requestedTenantId })
         if (!resolved.ok) return sendTenantError(response, resolved.status, resolved.error)
