@@ -24,12 +24,12 @@ Set `RECRUITOS_REQUIRE_TENANT_CONTEXT=true` to reject requests to scoped APIs wh
 - Tenant login requires `x-recruitos-tenant-id`, loads tenant-local auth stores, verifies credentials, and then checks active tenant and membership before creating a tenant-local session.
 - Tenant session validation re-loads the selected tenant's auth state and checks membership/status. Tenant logout only deletes the session digest from the selected tenant's session store.
 - Platform Admin login/session/logout remain in the legacy global auth store when no tenant header is supplied; non-platform-admin credentials are rejected in that mode.
-- Public setup cannot bootstrap a tenant when a tenant header is supplied. Tenant owner provisioning is restricted to Platform Admins via `POST /api/platform/tenants/:tenantId/provision-owner`. This creates the tenant-local owner, active membership, and activates a pending tenant, with rollback of owner/membership on failure.
+- Public setup cannot bootstrap a tenant when a tenant header is supplied. Tenant owner provisioning is restricted to Platform Admins via `POST /api/platform/tenants/:tenantId/provision-owner`. This creates the tenant-local owner, then uses the `recruitos_provision_tenant_owner` Supabase RPC to atomically create active membership and activate the pending tenant. If the RPC fails, the API compensates by removing the tenant-local owner record.
 - Tenant auth routes fail closed when cloud persistence is unavailable.
 
 ## Remaining limitations
 
-- Provisioning writes the tenant user store and membership through separate persistence systems; it has compensating rollback, but not a single database transaction. This needs a transactional RPC/queue or durable provisioning state before production onboarding.
+- Provisioning now atomically finalizes membership + tenant activation in Supabase through an RPC with row locking. The tenant-local user-store write is still outside that DB transaction and is compensated on RPC failure; durable provisioning state/idempotency and concurrency across server instances still need hardening before production.
 - Invitations, acceptance, membership lifecycle management, tenant deletion, and owner recovery are not yet implemented.
 - Platform Admin global identity/session model remains legacy and requires a dedicated review.
 - Local-file compatibility and legacy configured-tenant fallbacks remain; multi-tenant production must use cloud persistence and eliminate unsafe global fallbacks.
