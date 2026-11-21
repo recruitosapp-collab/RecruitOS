@@ -337,6 +337,7 @@ async function protectDocumentFile(document, existing = null) {
   } else if (existing?.privateFile || protectedDocument.privateFile) {
     protectedDocument.privateFile = true
     protectedDocument.privateFileKey = existing?.privateFileKey || protectedDocument.privateFileKey
+    if (protectedDocument.fileSize == null && existing?.fileSize != null) protectedDocument.fileSize = existing.fileSize
   }
   return protectedDocument
 }
@@ -1174,10 +1175,13 @@ const coreRequestHandler = async (request, response) => {
         const input = await bodyOf(request, 24_000_000)
         if (!Array.isArray(input.documents)) return send(response, 400, { error: 'Document list is invalid.' })
         let auditEvents = []
+        let storageExceeded = false
         await queueWrite('documents', async () => {
           const current = await readStore(documentsFile)
+          const storageLimit = request.tenantEntitlements?.storageLimitBytes
           if (current === null) {
             const allowed = await Promise.all(input.documents.filter((document) => documentAllowed(document, actor, 'write')).map(async (document) => protectDocumentFile(preserveCandidateRetentionFields(document, null, actor))))
+            if (Number.isInteger(storageLimit) && storageLimit > 0 && documentsStorageBytes(allowed) > storageLimit) { storageExceeded = true; return }
             await writeStore(documentsFile, allowed)
             auditEvents = documentAuditDiff([], allowed, actor)
           } else {
@@ -1190,11 +1194,13 @@ const coreRequestHandler = async (request, response) => {
             const allowedIds = new Set(allowed.filter((document) => document?.id != null).map((document) => String(document.id)))
             const retained = preserved.filter((document) => !documentAllowed(document, actor, 'write') || !allowedIds.has(String(document.id)))
             const nextDocuments = [...allowed, ...retained]
+            if (Number.isInteger(storageLimit) && storageLimit > 0 && documentsStorageBytes(nextDocuments) > storageLimit) { storageExceeded = true; return }
             await writeStore(documentsFile, nextDocuments)
             await deleteRemovedDocumentFiles(current, nextDocuments)
             auditEvents = documentAuditDiff(current, nextDocuments, actor)
           }
         })
+        if (storageExceeded) return send(response, 402, { error: 'Workspace storage quota exceeded. Upgrade the plan or remove unused files.' })
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true })
       }
@@ -1207,20 +1213,24 @@ const coreRequestHandler = async (request, response) => {
         if (typeof document.fileData === 'string' && document.fileData.length > 22_000_000) return send(response, 413, { error: 'Uploaded file exceeds the 15 MB limit.' })
         let auditEvents = []
         let deniedRetention = false
+        let storageExceeded = false
         await queueWrite('documents', async () => {
           const current = await readStore(documentsFile) || []
           const existing = current.find((item) => String(item.id) === String(document.id))
-          if (document.type === 'Candidate CV' && !actor.isOwner && candidateRetentionFields.some((field) => JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null))) {
+          if (document.type === 'Candidate CV' && !actor.isOwner && candidateRetentionFields.some((field) => JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null)) {
             deniedRetention = true
             return
           }
           const safeDocument = await protectDocumentFile(preserveCandidateRetentionFields(document, existing, actor), existing)
           const next = [safeDocument, ...current.filter((item) => String(item.id) !== String(document.id))]
+          const storageLimit = request.tenantEntitlements?.storageLimitBytes
+          if (Number.isInteger(storageLimit) && storageLimit > 0 && documentsStorageBytes(next) > storageLimit) { storageExceeded = true; return }
           await writeStore(documentsFile, next)
           await deleteRemovedDocumentFiles(current, next)
           auditEvents = documentAuditDiff(current, next, actor)
         })
         if (deniedRetention) return send(response, 403, { error: 'Only the workspace owner can update candidate CV retention reviews.' })
+        if (storageExceeded) return send(response, 402, { error: 'Workspace storage quota exceeded. Upgrade the plan or remove unused files.' })
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true })
       }
