@@ -25,7 +25,7 @@ async function unusedPort() {
 function createSupabaseMock(seedRows = []) {
   const rows = new Map()
   let failProvisionFinalize = false
-  for (const row of seedRows) { row.__table = row.store_key ? 'workspace_stores' : row.app_user_id ? 'platform_tenant_memberships' : 'platform_tenants'; rows.set(rowKey(row), row) }
+  for (const row of seedRows) { row.__table = row.store_key ? 'workspace_stores' : row.app_user_id ? 'platform_tenant_memberships' : row.code ? 'platform_plans' : row.plan_code && row.tenant_id ? 'platform_subscriptions' : 'platform_tenants'; rows.set(rowKey(row), row) }
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, 'http://mock-supabase')
     if (!url.pathname.startsWith('/rest/v1/')) {
@@ -154,8 +154,9 @@ test('tenant login, session, cross-tenant replay and logout use actual API route
     { tenant_id: tenantB, store_key: 'users', payload: [] },
     { tenant_id: tenantB, store_key: 'roles', payload: [] },
     { tenant_id: tenantB, store_key: 'sessions', payload: [] },
-    { id: tenantA, status: 'active' },
-    { id: tenantB, status: 'pending' },
+    { id: tenantA, status: 'active', plan_code: 'free' },
+    { id: tenantB, status: 'pending', plan_code: 'free' },
+    { code: 'free', name: 'Free', active: true, seat_limit: 5, storage_limit_bytes: 1000000, active_job_limit: 10, candidate_limit: 100, monthly_ai_credits: 0, monthly_price_inr: 0, annual_price_inr: 0, features: { ai_suite: false } },
     { tenant_id: tenantA, app_user_id: appUserId, role_code: 'owner', status: 'active' },
   ]
   const mock = createSupabaseMock(seed)
