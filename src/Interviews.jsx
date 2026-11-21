@@ -69,6 +69,18 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
     finally { setReminderBusyId('') }
   }
 
+  const exportInterviewsCsv = () => {
+    const columns = ['recordCode','date','time','candidate','candidateCode','role','client','interviewer','type','status','outcome','feedback','followUpDate','reminderSentAt']
+    const quote = value => '"' + String(value ?? '').replace(/"/g, '""') + '"'
+    const rows = [columns, ...filtered.map(item => columns.map(column => item[column]))]
+    const csv = rows.map(row => row.map(quote).join(',')).join('\n')
+    const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url; link.download = 'RecruitOS-interviews-' + new Date().toISOString().slice(0,10) + '.csv'; link.click()
+    URL.revokeObjectURL(url)
+  }
+
   const openForm = (item = null, reschedule = false) => {
     setEditing(item)
     setRescheduling(reschedule)
@@ -143,7 +155,7 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
       <section className="panel interview-workspace">
         <div className="interview-heading">
           <div><h2>Interview schedule</h2><p>Coordinate candidate conversations and capture outcomes.</p></div>
-          <button className="primary-button" onClick={() => openForm()}>＋ Schedule interview</button>
+          <div className="interview-actions"><button className="secondary-button" onClick={exportInterviewsCsv}>↓ Export CSV</button><button className="primary-button" onClick={() => openForm()}>＋ Schedule interview</button></div>
         </div>
         <div className="interview-filters">
           <label className="interview-search"><span>⌕</span><input value={search} onChange={(event) => { setPage(1); setSearch(event.target.value) }} placeholder="Search candidate, role or interviewer" /></label>
