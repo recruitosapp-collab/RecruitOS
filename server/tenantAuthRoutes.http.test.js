@@ -70,11 +70,29 @@ function createSupabaseMock(seedRows = []) {
         response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(cancelled))
         return
       }
+      if (rpcName === 'recruitos_upsert_tenant_session') {
+        const session = { tenant_id: args.p_tenant_id, token_digest: args.p_token_digest, app_user_id: args.p_app_user_id, expires_at: args.p_expires_at, __table: 'platform_tenant_sessions' }
+        rows.set(rowKey(session), session)
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end('null')
+        return
+      }
+      if (rpcName === 'recruitos_revoke_tenant_session') {
+        const key = rowKey({ tenant_id: args.p_tenant_id, token_digest: args.p_token_digest })
+        const revoked = rows.delete(key)
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(revoked))
+        return
+      }
+      if (rpcName === 'recruitos_revoke_tenant_user_sessions') {
+        let count = 0
+        for (const [key, row] of rows) if (row.__table === 'platform_tenant_sessions' && row.tenant_id === args.p_tenant_id && row.app_user_id === args.p_app_user_id) { rows.delete(key); count += 1 }
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(count))
+        return
+      }
       response.writeHead(404, { 'Content-Type': 'application/json' }).end(JSON.stringify({ message: 'Unknown RPC.' }))
       return
     }
     const filters = Object.fromEntries([...url.searchParams.entries()].filter(([key]) => key !== 'select' && key !== 'on_conflict'))
-    const matches = [...rows.values()].filter(row => row.__table === table && Object.entries(filters).every(([key, value]) => row[key] === value.replace(/^eq\./, '')))
+    const matches = [...rows.values()].filter(row => row.__table === table && Object.entries(filters).every(([key, value]) => { if (value.startsWith('eq.')) return row[key] === value.slice(3); if (value.startsWith('gt.')) return String(row[key] || '') > value.slice(3); return row[key] === value }))
     if (request.method === 'GET') {
       const single = request.headers.accept?.includes('application/vnd.pgrst.object+json')
       if (single && matches.length === 0) {
@@ -101,6 +119,7 @@ function createSupabaseMock(seedRows = []) {
 function rowKey(row) {
   if (row.tenant_id && row.store_key) return `workspace_stores:${row.tenant_id}:${row.store_key}`
   if (row.id) return `platform_tenants:${row.id}`
+  if (row.tenant_id && row.token_digest) return `platform_tenant_sessions:${row.tenant_id}:${row.token_digest}`
   if (row.tenant_id && row.app_user_id) return `platform_tenant_memberships:${row.tenant_id}:${row.app_user_id}`
   return JSON.stringify(row)
 }
@@ -173,10 +192,10 @@ test('tenant login, session, cross-tenant replay and logout use actual API route
     const cookie = login.headers.get('set-cookie').split(';')[0]
     const token = cookie.split('=')[1]
 
-    const storedSessionsA = mock.rows.get(`workspace_stores:${tenantA}:sessions`).payload
+    const storedSessionsA = [...mock.rows.values()].filter(row => row.__table === 'platform_tenant_sessions' && row.tenant_id === tenantA)
     assert.equal(storedSessionsA.length, 1)
-    assert.notEqual(storedSessionsA[0][0], decodeURIComponent(token))
-    assert.match(storedSessionsA[0][0], /^[a-f0-9]{64}$/)
+    assert.notEqual(storedSessionsA[0].token_digest, decodeURIComponent(token))
+    assert.match(storedSessionsA[0].token_digest, /^[a-f0-9]{64}$/)
 
     const sessionA = await fetch(apiBase + '/api/auth/session', { headers: { 'x-recruitos-tenant-id': tenantA, cookie } })
     assert.equal(sessionA.status, 200)
@@ -249,7 +268,7 @@ test('tenant login, session, cross-tenant replay and logout use actual API route
 
     const afterLogoutA = await fetch(apiBase + '/api/auth/session', { headers: { 'x-recruitos-tenant-id': tenantA, cookie } })
     assert.equal(afterLogoutA.status, 401)
-    assert.deepEqual(mock.rows.get(`workspace_stores:${tenantA}:sessions`).payload, [])
+    assert.equal([...mock.rows.values()].filter(row => row.__table === 'platform_tenant_sessions' && row.tenant_id === tenantA).length, 0)
   } catch (error) {
     throw new Error(`${error.message}\nAPI logs:\n${logs.join('')}`)
   } finally {
