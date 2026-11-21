@@ -1308,16 +1308,16 @@ const coreRequestHandler = async (request, response) => {
             await writeStore(documentsFile, allowed)
             auditEvents = documentAuditDiff([], allowed, actor)
           } else {
-            const preserved = current.filter((document) => !documentAllowed(document, actor, 'write') || (document.type === 'Candidate CV' && !actor.isOwner))
+            const preserved = current.filter((document) => !documentAllowed(document, actor, 'write', request.tenantEntitlements) || (document.type === 'Candidate CV' && !actor.isOwner))
             const existingById = new Map(current.filter((document) => document?.id != null).map((document) => [String(document.id), document]))
-            const rawAllowed = input.documents.filter((document) => documentAllowed(document, actor, 'write')).map((document) => {
+            const rawAllowed = input.documents.filter((document) => documentAllowed(document, actor, 'write', request.tenantEntitlements)).map((document) => {
               const existing = existingById.get(String(document.id))
               const safe = preserveCandidateRetentionFields(document, existing, actor)
               if (safe.fileSize == null && existing?.fileSize != null) safe.fileSize = existing.fileSize
               return safe
             })
             const rawIds = new Set(rawAllowed.filter((document) => document?.id != null).map((document) => String(document.id)))
-            const retained = preserved.filter((document) => !documentAllowed(document, actor, 'write') || !rawIds.has(String(document.id)))
+            const retained = preserved.filter((document) => !documentAllowed(document, actor, 'write', request.tenantEntitlements) || !rawIds.has(String(document.id)))
             if (Number.isFinite(Number(storageLimit)) && Number(storageLimit) > 0 && documentsStorageBytes([...rawAllowed, ...retained]) > storageLimit) { storageExceeded = true; return }
             const allowed = await Promise.all(rawAllowed.map(async (document) => {
               const existing = existingById.get(String(document.id))
@@ -1339,7 +1339,7 @@ const coreRequestHandler = async (request, response) => {
         const input = await bodyOf(request, 24_000_000)
         const document = input.document
         if (!document || (typeof document.id !== 'string' && typeof document.id !== 'number') || typeof document.title !== 'string') return send(response, 400, { error: 'Document record is invalid.' })
-        if (!documentAllowed(document, actor, 'write')) return send(response, 403, { error: 'This role cannot manage this document type.' })
+        if (!documentAllowed(document, actor, 'write', request.tenantEntitlements)) return send(response, 403, { error: 'This role cannot manage this document type.' })
         if (typeof document.fileData === 'string' && document.fileData.length > 22_000_000) return send(response, 413, { error: 'Uploaded file exceeds the 15 MB limit.' })
         let auditEvents = []
         let deniedRetention = false
@@ -1403,7 +1403,7 @@ const coreRequestHandler = async (request, response) => {
           const current = await readStore(documentsFile) || []
           const target = current.find((document) => String(document.id) === id)
           if (!target) { notFound = true; return }
-          if (!documentAllowed(target, actor, 'write')) { denied = true; return }
+          if (!documentAllowed(target, actor, 'write', request.tenantEntitlements)) { denied = true; return }
           if (target.type === 'Candidate CV') {
             if (!actor.isOwner) { denied = true; denialMessage = 'Only the workspace owner can delete candidate CVs.'; return }
             const workspace = await readStore(workspaceFile) || {}
