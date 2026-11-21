@@ -318,7 +318,8 @@ function SettingsPanel({ settings, setSettings, user }) {
               const response=await fetch('/api/subscription/checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({planCode:billingPlanCode,billingInterval,phone:billingPhone})})
               const result=await response.json()
               if(!response.ok) throw new Error(result.error||'Checkout could not be started.')
-              if(!window.Cashfree) throw new Error('Cashfree checkout SDK is not loaded. Reload the page and try again.')
+              if(!window.Cashfree){await new Promise((resolve,reject)=>{const existing=document.querySelector('script[data-cashfree-sdk]');if(existing){existing.addEventListener('load',resolve,{once:true});existing.addEventListener('error',reject,{once:true});return}const script=document.createElement('script');script.src='https://sdk.cashfree.com/js/v3/cashfree.js';script.async=true;script.dataset.cashfreeSdk='true';script.onload=resolve;script.onerror=()=>reject(new Error('Cashfree checkout SDK could not be loaded.'));document.head.appendChild(script)})}
+              if(!window.Cashfree) throw new Error('Cashfree checkout SDK is unavailable.')
               const cashfree=window.Cashfree({mode:result.environment==='production'?'production':'sandbox'})
               setBillingNotice('Opening secure Cashfree checkout…')
               await cashfree.checkout({paymentSessionId:result.paymentSessionId,redirectTarget:'_self'})
