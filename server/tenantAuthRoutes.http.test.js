@@ -89,7 +89,7 @@ function createSupabaseMock(seedRows = []) {
       for await (const chunk of request) body += chunk
       const row = JSON.parse(body)
       row.__table = table
-      if (table === 'workspace_stores') rows.set(rowKey(row), row)
+      rows.set(rowKey(row), row)
       response.writeHead(204).end()
       return
     }
@@ -217,6 +217,10 @@ test('tenant login, session, cross-tenant replay and logout use actual API route
     assert.equal(provisioned.membership.status, 'active')
     assert.equal(mock.rows.get(`platform_tenants:${tenantB}`).status, 'active')
     assert.equal(mock.rows.get(`platform_tenant_memberships:${tenantB}:${provisioned.user.id}`).role_code, 'owner')
+    const provisionAudit = [...mock.rows.values()].find(row => row.__table === 'platform_admin_audit_events' && row.action === 'tenant.owner_provisioned')
+    assert.equal(provisionAudit.target_tenant_id, tenantB)
+    assert.equal(provisionAudit.entity_type, 'Tenant')
+    assert.equal(provisionAudit.entity_id, tenantB)
 
     const tenantBcookie = provision.headers.get('set-cookie').split(';')[0]
     const provisionedSession = await fetch(apiBase + '/api/auth/session', { headers: { 'x-recruitos-tenant-id': tenantB, cookie: tenantBcookie } })
