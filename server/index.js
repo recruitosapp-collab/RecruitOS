@@ -554,7 +554,7 @@ const coreRequestHandler = async (request, response) => {
         const name = String(input.name || '').trim().slice(0, 100)
         const email = String(input.email || '').trim().toLowerCase().slice(0, 254)
         const password = String(input.password || '')
-        if (!name || !/^\\S+@\\S+\\.\\S+$/.test(email) || password.length < 12 || password.length > 256) return send(response, 400, { error: 'Provide owner name, valid email, and a password of at least 12 characters.' })
+        if (!name || !/^\S+@\S+\.\S+$/.test(email) || password.length < 12 || password.length > 256) return send(response, 400, { error: 'Provide owner name, valid email, and a password of at least 12 characters.' })
         return withTenantAuthContext(request, tenantId, async () => {
           if (users.length) return send(response, 409, { error: 'Tenant already has users; owner provisioning is not allowed.' })
           const salt = randomBytes(16).toString('hex')
