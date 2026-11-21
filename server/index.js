@@ -910,7 +910,7 @@ const coreRequestHandler = async (request, response) => {
 const server = createServer(createTenantRequestHandler({
   supabase,
   authenticate: userForRequest,
-  required: process.env.RECRUITOS_REQUIRE_TENANT_CONTEXT === 'true',
+  required: process.env.NODE_ENV === 'production' || process.env.RECRUITOS_REQUIRE_TENANT_CONTEXT === 'true',
   handler: coreRequestHandler,
 }))
 
