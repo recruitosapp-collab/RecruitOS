@@ -263,16 +263,17 @@ function mergeWorkspaceForRole(input, current, user, entitlements = null) {
   return merged
 }
 
-function documentPlanFeature(document) {
-  if (document.type === 'Vendor Agreement' || document.relatedRecordType === 'Vendors') return 'vendor_management'
-  if (document.type === 'Invoice' || document.relatedRecordType === 'Invoices' || document.relatedRecordType === 'Collections') return 'advanced_finance'
-  return null
+function documentPlanFeatures(document) {
+  const features = []
+  if (document.type === 'Vendor Agreement' || document.relatedRecordType === 'Vendors') features.push('vendor_management')
+  if (document.type === 'Invoice' || document.relatedRecordType === 'Invoices' || document.relatedRecordType === 'Collections') features.push('advanced_finance')
+  return features
 }
 
 function documentAllowed(document, user, action = 'read', entitlements = null) {
   const module = document.type === 'Invoice' && document.relatedRecordType === 'Vendors' ? 'Vendors' : documentModule[document.type]
-  const feature = documentPlanFeature(document)
-  return Boolean(module && roleCan(user, module, action) && (!feature || planFeatureEnabled(entitlements, feature)))
+  const features = documentPlanFeatures(document)
+  return Boolean(module && roleCan(user, module, action) && features.every((feature) => planFeatureEnabled(entitlements, feature)))
 }
 
 const candidateRetentionFields = ['retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason']
