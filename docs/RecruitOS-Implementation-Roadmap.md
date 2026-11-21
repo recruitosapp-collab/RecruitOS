@@ -124,3 +124,5 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - [ ] Apply migration to a dedicated preview/staging Supabase project, not production/shared tenant database; test authorization, tenant CRUD, slug uniqueness and audit writes.
 - [ ] Build owner invitation/activation and tenant membership enforcement. Owner provisioning, Platform Admin owner invitation, owner activation, team invitations, acceptance and membership enforcement are implemented in draft code; Platform Admin manual activation now requires an active owner membership; final validation remains.
 - [ ] Tenant-scoped storage migration and cross-tenant isolation tests remain a release blocker. Private object paths now use the active tenant context; API responses also apply baseline security headers (nosniff, frame denial, strict referrer policy, restrictive permissions policy, same-origin resource policy, and production HSTS); JSON workspace-store migration, RLS review, and final tests remain.
+
+- [x] Initial setup screen now only requests the owner setup code when the backend reports production setup requires it; local/test setup does not prompt for an unnecessary code.

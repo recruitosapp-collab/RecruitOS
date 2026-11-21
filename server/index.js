@@ -617,7 +617,7 @@ const coreRequestHandler = async (request, response) => {
     }
 
     if (request.method === 'GET' && url.pathname === '/api/health') return send(response, 200, { status: 'ok' })
-    if (request.method === 'GET' && url.pathname === '/api/auth/setup-status') { const tenantId = tenantIdFromRequest(request); if (tenantId) return withTenantAuthContext(request, tenantId, async () => send(response, 200, { setupRequired: users.length === 0, tenantId })); return send(response, 200, { setupRequired: users.length === 0 }) }
+    if (request.method === 'GET' && url.pathname === '/api/auth/setup-status') { const tenantId = tenantIdFromRequest(request); const setupCodeRequired = process.env.NODE_ENV === 'production'; if (tenantId) return withTenantAuthContext(request, tenantId, async () => send(response, 200, { setupRequired: users.length === 0, setupCodeRequired, tenantId })); return send(response, 200, { setupRequired: users.length === 0, setupCodeRequired }) }
     if (request.method === 'GET' && url.pathname === '/api/audit') {
       const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
