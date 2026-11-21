@@ -683,7 +683,7 @@ const coreRequestHandler = async (request, response) => {
         const key = request.socket.remoteAddress || 'local'
         const attempt = loginAttempts.get(key) || { count: 0, resetAt: Date.now() + 60_000 }
         if (attempt.resetAt < Date.now()) { attempt.count = 0; attempt.resetAt = Date.now() + 60_000 }
-        if (attempt.count >= 8) return send(response, 429, { error: 'Too many attempts. Wait one minute and try again.' })
+        if (attempt.count >= 8) return send(response, 429, { error: 'Too many attempts. Wait one minute and try again.' }, { 'Retry-After': String(Math.max(1, Math.ceil((attempt.resetAt - Date.now()) / 1000))) })
         const input = await bodyOf(request)
         const email = String(input.email || '').trim().toLowerCase()
         const password = String(input.password || '').slice(0, 256)
