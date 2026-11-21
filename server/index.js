@@ -1042,6 +1042,7 @@ const coreRequestHandler = async (request, response) => {
         const password = String(input.password || '')
         const roleId = String(input.roleId || '')
         const reportsToId = input.reportsToId ? String(input.reportsToId) : null
+        if (reportsToId && !planFeatureEnabled(request.tenantEntitlements, 'team_hierarchy')) return send(response, 402, { error: 'Team hierarchy is not included in the current plan.' })
         const seatLimit = request.tenantEntitlements?.seatLimit
         const activeSeatCount = users.filter((member) => member.active !== false).length
         if (Number.isInteger(seatLimit) && seatLimit > 0 && activeSeatCount >= seatLimit) return send(response, 402, { error: 'The workspace has reached its plan seat limit. Upgrade the plan to add another member.' })
@@ -1078,6 +1079,7 @@ const coreRequestHandler = async (request, response) => {
         }
         if (input.reportsToId !== undefined) {
           const reportsToId = input.reportsToId ? String(input.reportsToId) : null
+          if (reportsToId && reportsToId !== (target.reportsToId || null) && !planFeatureEnabled(request.tenantEntitlements, 'team_hierarchy')) return send(response, 402, { error: 'Team hierarchy is not included in the current plan.' })
           if (!validManager(reportsToId, target.id)) return send(response, 400, { error: 'Choose a manager without creating a reporting loop.' })
           if (target.isOwner && reportsToId) return send(response, 400, { error: 'The workspace owner cannot report to another member.' })
           target.reportsToId = reportsToId
