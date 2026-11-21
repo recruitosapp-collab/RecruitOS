@@ -40,9 +40,13 @@ const platformAuthAttemptLimit = 8
 const platformAuthWindowMs = 60_000
 function platformAuthAttemptState(request, scope = 'login') {
   const key = (request.socket.remoteAddress || 'local') + ':' + scope
+  const now = Date.now()
   const current = platformAuthAttempts.get(key)
-  if (current && current.resetAt <= Date.now()) platformAuthAttempts.delete(key)
-  const attempt = platformAuthAttempts.get(key) || { count: 0, resetAt: Date.now() + platformAuthWindowMs }
+  if (current && current.resetAt <= now) platformAuthAttempts.delete(key)
+  if (platformAuthAttempts.size > 5000) {
+    for (const [attemptKey, value] of platformAuthAttempts) if (value.resetAt <= now) platformAuthAttempts.delete(attemptKey)
+  }
+  const attempt = platformAuthAttempts.get(key) || { count: 0, resetAt: now + platformAuthWindowMs }
   if (attempt.count >= platformAuthAttemptLimit) return { blocked: true, retryAfter: Math.max(1, Math.ceil((attempt.resetAt - Date.now()) / 1000)) }
   return { blocked: false, key, attempt }
 }
