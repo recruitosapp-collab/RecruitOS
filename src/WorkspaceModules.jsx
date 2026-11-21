@@ -346,6 +346,10 @@ function SettingsPanel({ settings, setSettings, user }) {
       window.setTimeout(() => window.location.reload(), 500)
     } catch (error) { setBackupError(error instanceof SyntaxError ? 'Choose a valid RecruitOS JSON backup.' : error.message) } finally { setBackupBusy(false) }
   }
+  const selectedBillingPlan = billingPlans.find(plan => plan.code === billingPlanCode)
+  const selectedBillingPrice = selectedBillingPlan ? Number(billingInterval === 'annual' ? selectedBillingPlan.annual_price_inr : selectedBillingPlan.monthly_price_inr) : 0
+  const currentSubscriptionActive = billing?.subscription?.status === 'active' && billing?.subscription?.ends_at && new Date(billing.subscription.ends_at).getTime() > Date.now() && billingPlanCode === billing?.tenant?.plan_code
+
   const hierarchy = []
   const seenMembers = new Set()
   const addReports = (managerId, depth) => team.filter((member) => member.reportsToId === managerId).forEach((member) => {
@@ -373,10 +377,11 @@ function SettingsPanel({ settings, setSettings, user }) {
           <div><strong>Active jobs / candidates</strong><p>{billing.usage?.activeJobs?.used || 0} / {billing.usage?.activeJobs?.limit ?? 'Unlimited'} jobs · {billing.usage?.candidates?.used || 0} / {billing.usage?.candidates?.limit ?? 'Unlimited'} candidates</p></div>
         </div>}
         <div style={{display:'flex',gap:12,flexWrap:'wrap',alignItems:'end',marginTop:16}}>
+          <p style={{width:'100%'}}>Selected plan price: {selectedBillingPlan && selectedBillingPrice > 0 ? '₹'+selectedBillingPrice.toLocaleString('en-IN')+(billingInterval==='annual'?' / year':' / month') : 'No checkout price configured for this interval.'}</p>
           <label>Plan<select value={billingPlanCode} onChange={e=>setBillingPlanCode(e.target.value)} disabled={billingBusy}><option value="">Select plan</option>{billingPlans.map(plan=><option key={plan.code} value={plan.code}>{plan.name} — ₹{Number(plan.monthly_price_inr||0).toLocaleString('en-IN')}/month</option>)}</select></label>
           <label>Billing<select value={billingInterval} onChange={e=>setBillingInterval(e.target.value)} disabled={billingBusy}><option value="monthly">Monthly</option><option value="annual">Annual</option></select></label>
           <label>Mobile number<input value={billingPhone} onChange={e=>setBillingPhone(e.target.value.replace(/\D/g,'').slice(-10))} placeholder="10-digit phone" inputMode="numeric" /></label>
-          <button className="primary-button" disabled={billingBusy||billingLoading||!billingPlanCode||billingPhone.length!==10} onClick={async()=>{
+          <button className="primary-button" disabled={billingBusy||billingLoading||!billingPlanCode||billingPhone.length!==10||!selectedBillingPrice||currentSubscriptionActive} onClick={async()=>{
             setBillingBusy(true);setBillingError('');setBillingNotice('')
             try {
               const response=await fetch('/api/subscription/checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({planCode:billingPlanCode,billingInterval,phone:billingPhone})})
@@ -389,7 +394,7 @@ function SettingsPanel({ settings, setSettings, user }) {
               await cashfree.checkout({paymentSessionId:result.paymentSessionId,redirectTarget:'_self'})
             } catch(error){setBillingError(error.message||'Checkout could not be started.')}
             finally{setBillingBusy(false)}
-          }}>{billingBusy?'Starting checkout…':'Upgrade / Renew with Cashfree'}</button>
+          }}>{billingBusy?'Starting checkout…':currentSubscriptionActive?'Current plan active':'Upgrade / Renew with Cashfree'}</button>
         </div>
         <div style={{marginTop:18}}><h3>Request plan change</h3><p>Submit an upgrade/downgrade request for Platform Admin review, or use checkout to pay immediately.</p><label>Message<textarea rows="2" maxLength="500" value={planRequestMessage} onChange={e=>setPlanRequestMessage(e.target.value)} placeholder="Optional details for the admin" /></label><button className="secondary-button" disabled={planRequestBusy||!billingPlanCode} onClick={submitPlanRequest}>Submit plan change request</button>
           <div className="table-wrap" style={{marginTop:12}}><table><thead><tr><th>Plan</th><th>Billing</th><th>Status</th><th>Requested</th><th>Admin notes</th><th>Action</th></tr></thead><tbody>
