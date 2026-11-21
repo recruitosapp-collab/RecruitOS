@@ -11,7 +11,7 @@
 - [x] Platform Admin plan/status/billing-email updates synchronize tenant and subscription records atomically; plan downgrades that exceed active/reserved seats are rejected.
 - [x] Tenant request authorization resolves plan, subscription, seat limit, storage limit, and AI credit entitlement metadata; tenant subscription/usage endpoint reports seats, pending invitations, AI usage, limits, and feature entitlements.
 - [x] AI Suite routes are blocked when the tenant plan/subscription does not include AI.
-- [x] AI generation reserves monthly credits atomically by task (JD/email 1, CV 2, matching 3); failed local model requests attempt an idempotent ledger refund.
+- [x] AI generation reserves monthly credits atomically by task (JD/email 1, CV 2, matching 3); failed local model requests attempt an idempotent ledger refund. Monthly usage is aggregated in a server-side RPC and indexed by tenant/type/time.
 - [x] Seat limits are enforced for direct team-member creation and invitation creation, with pending invitations reserving seats.
 - [x] Tenant storage quota is checked before encrypted document writes and backup restore; storage usage is exposed through the subscription/usage endpoint.
 - [ ] Invitation email delivery and frontend invitation acceptance/team-management UI.
