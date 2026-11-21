@@ -21,11 +21,13 @@ const settingsFile = resolve(dirname(dataFile), 'settings.json')
 const privateDocumentsDirectory = resolve(dirname(dataFile), 'private-documents')
 const sessionTtlMs = 8 * 60 * 60 * 1000
 const legacySessions = new Map()
-const sessions = createTenantAuthStateProxy('sessions', legacySessions)
+const legacyAuthState = { users: null, sessions: legacySessions, roles: null, loginAttempts: null }
+const sessions = createTenantAuthStateProxy('sessions', legacyAuthState)
 let sessionsQueue = Promise.resolve()
 let auditQueue = Promise.resolve()
 const legacyLoginAttempts = new Map()
-const loginAttempts = createTenantAuthStateProxy('loginAttempts', legacyLoginAttempts)
+legacyAuthState.loginAttempts = legacyLoginAttempts
+const loginAttempts = createTenantAuthStateProxy('loginAttempts', legacyAuthState)
 const allowedOrigins = new Set((process.env.RECRUITOS_ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173').split(','))
 let workspaceQueue = Promise.resolve()
 let documentsQueue = Promise.resolve()
@@ -49,7 +51,8 @@ if (process.env.NODE_ENV === 'production' && !process.env.RECRUITOS_DOCUMENT_ENC
 }
 const legacyUsers = await readStore(dataFile) ?? []
 if (!Array.isArray(legacyUsers)) throw new Error('RecruitOS user store is invalid.')
-const users = createTenantAuthStateProxy('users', legacyUsers)
+legacyAuthState.users = legacyUsers
+const users = createTenantAuthStateProxy('users', legacyAuthState)
 
 const persistedSessions = await readStore(sessionsFile)
 if (Array.isArray(persistedSessions)) {
@@ -62,7 +65,8 @@ if (Array.isArray(persistedSessions)) {
 
 const persistedRoles = await readStore(rolesFile)
 const legacyRoles = Array.isArray(persistedRoles) ? persistedRoles : defaultRoles
-const roles = createTenantAuthStateProxy('roles', legacyRoles)
+legacyAuthState.roles = legacyRoles
+const roles = createTenantAuthStateProxy('roles', legacyAuthState)
 if (persistedRoles === null) await writeStore(rolesFile, roles)
 let rolesChanged = false
 replaceTenantAuthStateValue('roles', roles.map((role) => {
@@ -71,7 +75,7 @@ replaceTenantAuthStateValue('roles', roles.map((role) => {
     return { ...role, modules: [...role.modules, 'AI Assistant'] }
   }
   return role
-}), { users: legacyUsers, sessions: legacySessions, roles: legacyRoles, loginAttempts: legacyLoginAttempts })
+}), legacyAuthState)
 if (rolesChanged) await writeStore(rolesFile, roles)
 if (!Array.isArray(persistedSessions) || sessions.size !== persistedSessions.length) await writeStore(sessionsFile, [...sessions.entries()])
 
