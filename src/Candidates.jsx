@@ -27,7 +27,7 @@ const parseCandidateCsv = (text) => {
   if (rows.length < 2) return { records: [], errors: ['CSV must contain a header row and at least one candidate row.'] }
   const headers = rows[0].map(value => value.trim().toLowerCase().replace(/[\s_-]+/g, ''))
   const get = (record, names) => {
-    const index = names.map(name => headers.indexOf(name)).find(index => index >= 0)
+    const index = names.map(name => headers.indexOf(name.toLowerCase().replace(/[\\s_-]+/g, ''))).find(index => index >= 0)
     return index >= 0 ? String(record[index] || '').trim() : ''
   }
   const errors = []
@@ -188,15 +188,14 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
     if (!importable.length) { setImportError('No new valid candidate records to import.'); return }
     const at = new Date().toISOString()
     setCandidates(previous => {
-      const known = new Set(previous.flatMap(person => [person.email && 'e:' + person.email.trim().toLowerCase(), person.phone && 'p:' + person.phone.replace(/\D/g, '')].filter(Boolean)))
-      const accepted = importable.filter(record => {
-        const keys = [record.email && 'e:' + record.email.trim().toLowerCase(), record.phone && 'p:' + record.phone.replace(/\D/g, '')].filter(Boolean)
-        if (keys.some(key => known.has(key))) return false
+      const known = new Set(previous.flatMap(person => [person.email && 'e:' + person.email.trim().toLowerCase(), person.phone && 'p:' + person.phone.replace(/\\D/g, '')].filter(Boolean)))
+      const accepted = []
+      importable.forEach((record, index) => {
+        const keys = [record.email && 'e:' + record.email.trim().toLowerCase(), record.phone && 'p:' + record.phone.replace(/\\D/g, '')].filter(Boolean)
+        if (keys.some(key => known.has(key))) return
         keys.forEach(key => known.add(key))
-        return true
-      }).map((record, index) => {
         const { __duplicate, ...candidate } = record
-        return { ...candidate, id: timestampNow() + index, recordCode: nextRecordCode(previous, 'CND'), createdAt: at, updatedAt: at }
+        accepted.push({ ...candidate, id: timestampNow() + index, recordCode: nextRecordCode([...previous, ...accepted], 'CND'), createdAt: at, updatedAt: at })
       })
       return [...accepted, ...previous]
     })
