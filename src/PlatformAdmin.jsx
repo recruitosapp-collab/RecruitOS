@@ -5,6 +5,10 @@ const planOptions = ['free', 'starter', 'growth', 'professional']
 export default function PlatformAdmin() {
   const [tenants, setTenants] = useState([])
   const [plans, setPlans] = useState([])
+  const [changeRequests, setChangeRequests] = useState([])
+  const [requestStatus, setRequestStatus] = useState('pending')
+  const [requestBusyId, setRequestBusyId] = useState('')
+  const [requestNotes, setRequestNotes] = useState({})
   const [planEditor, setPlanEditor] = useState(null)
   const [planSaving, setPlanSaving] = useState(false)
   const [planError, setPlanError] = useState('')
@@ -42,6 +46,27 @@ export default function PlatformAdmin() {
   }
   useEffect(() => { load() }, [])
   useEffect(() => { loadPayments() }, [paymentStatus, eventOutcome])
+
+  async function loadChangeRequests() {
+    try {
+      const response = await fetch('/api/platform/subscription-change-requests?status=' + encodeURIComponent(requestStatus), { credentials: 'same-origin' })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Subscription requests could not be loaded.')
+      setChangeRequests(result.requests || [])
+    } catch (e) { setError(e.message || 'Subscription requests unavailable.') }
+  }
+  async function reviewChangeRequest(request, status) {
+    setRequestBusyId(request.id); setError(''); setNotice('')
+    try {
+      const response = await fetch('/api/platform/subscription-change-requests/' + request.id, { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, adminNotes: requestNotes[request.id] || '' }) })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Request review failed.')
+      setNotice(result.message || 'Request reviewed.')
+      await loadChangeRequests()
+    } catch (e) { setError(e.message || 'Request review failed.') }
+    finally { setRequestBusyId('') }
+  }
+  useEffect(() => { loadChangeRequests() }, [requestStatus])
 
   async function loadPayments() {
     setPaymentLoading(true)
@@ -149,6 +174,13 @@ export default function PlatformAdmin() {
       {!loading&&!tenants.length&&<tr><td colSpan="7">No tenants registered yet.</td></tr>}
     </tbody></table></div>
     {loading&&<p>Loading platform registry…</p>}
+    <section style={{marginTop:32}}>
+      <div className="panel-heading"><div><h3>Subscription Change Requests</h3><p>Review upgrade/downgrade requests. Approval does not activate the plan or charge payment.</p></div><label>Status<select value={requestStatus} onChange={e=>setRequestStatus(e.target.value)}><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="all">All</option></select></label></div>
+      <div className="table-wrap"><table><thead><tr><th>Tenant</th><th>Requested plan</th><th>Billing</th><th>Reason</th><th>Status</th><th>Admin notes</th><th>Action</th></tr></thead><tbody>
+        {changeRequests.map(request=><tr key={request.id}><td>{request.tenant_id}</td><td>{request.requested_plan_code}</td><td>{request.billing_interval}</td><td>{request.reason||'—'}</td><td>{request.status}</td><td>{request.admin_notes||<textarea rows="2" value={requestNotes[request.id]||''} onChange={e=>setRequestNotes(previous=>({...previous,[request.id]:e.target.value}))} placeholder="Review notes" />}</td><td>{request.status==='pending'?<div style={{display:'flex',gap:6}}><button className="secondary-button" disabled={requestBusyId===request.id} onClick={()=>reviewChangeRequest(request,'approved')}>Approve</button><button className="text-button" disabled={requestBusyId===request.id} onClick={()=>reviewChangeRequest(request,'rejected')}>Reject</button></div>:'—'}</td></tr>)}
+        {!changeRequests.length&&<tr><td colSpan="7">No subscription requests in this view.</td></tr>}
+      </tbody></table></div>
+    </section>
     <section style={{marginTop:32}}>
       <div className="panel-heading"><div><h3>Plan Catalog & Entitlements</h3><p>Edit prices, quotas and feature flags. Deactivation is restricted when tenants still use a plan.</p></div><button className="primary-button" onClick={()=>setPlanEditor(emptyPlan())}>Add plan</button></div>
       {planNotice&&<p role="status" style={{color:'#067647'}}>{planNotice}</p>}
