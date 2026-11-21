@@ -24,7 +24,7 @@ export function revokeUserSessions({ userId, sessions }) {
   return changed
 }
 
-export async function resolveSessionUser({ token, sessions, digestToken, users, persist }) {
+export function resolveSessionUser({ token, sessions, digestToken, users, persist }) {
   const digest = token ? digestToken(token) : ''
   const session = sessions.get(digest)
   if (!session || session.expiresAt <= Date.now()) {
