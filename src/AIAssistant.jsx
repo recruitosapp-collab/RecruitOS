@@ -38,6 +38,8 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
   const [emailPurpose, setEmailPurpose] = useState('')
   const [interviewTranscript, setInterviewTranscript] = useState('')
   const [interviewRole, setInterviewRole] = useState('')
+  const [interviewCandidateId, setInterviewCandidateId] = useState('')
+  const [interviewRequirementId, setInterviewRequirementId] = useState('')
   const [emailRecipient, setEmailRecipient] = useState('')
   const [candidateCreateNotice, setCandidateCreateNotice] = useState('')
 
@@ -143,6 +145,21 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     } catch (generateError) { setError(generateError.message) } finally { setBusy(false) }
   }
 
+  const saveInterviewSummary = async () => {
+    if (!result.trim()) return
+    setBusy(true); setError(''); setSaved(false)
+    const candidate = candidates.find(person => String(person.id) === interviewCandidateId)
+    const requirement = requirements.find(item => String(item.id) === interviewRequirementId)
+    const document = {
+      id: 'INT-SUM-' + Date.now(), type: 'Interview Summary', title: (candidate?.name || interviewRole || 'Interview') + ' — AI summary',
+      content: result, format: 'ai-draft', relatedRecordType: candidate ? 'Candidates' : requirement ? 'Requirements' : '', relatedRecordId: candidate?.id || requirement?.id || null,
+      relatedTo: [candidate?.name, requirement?.role || interviewRole, requirement?.client].filter(Boolean).join(' · '), createdAt: new Date().toISOString(),
+      aiGenerated: { provider: model.startsWith('openai:') ? 'openai' : 'ollama', model, task, generatedAt },
+    }
+    try { await writeDocument(document); setDocuments(previous => [document, ...previous]); setSaved(true) }
+    catch (saveError) { setError(saveError.message) } finally { setBusy(false) }
+  }
+
   const saveJobDescription = async () => {
     if (!result.trim() || !selectedRequirement) return
     setBusy(true); setError(''); setSaved(false)
@@ -169,13 +186,14 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
           {task === 'jd' && <><label>Job title<input value={jobTitle} onChange={(event) => setJobTitle(event.target.value)} placeholder="e.g. Senior .NET Developer" /></label><label>Experience range<input value={experience} onChange={(event) => setExperience(event.target.value)} placeholder="e.g. 5–8 years" /></label><label>Location<input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="City or remote" /></label><label>Required skills<input value={skills} onChange={(event) => setSkills(event.target.value)} placeholder="Comma-separated skills" /></label></>}
           {task === 'cv' && <label className="form-wide">CV text<textarea rows="12" value={resumeText} onChange={(event) => setResumeText(event.target.value)} placeholder="Paste CV text here. Review all extracted details before adding them to a candidate profile." /></label>}
           {task === 'email' && <><label>Recipient or context<input value={emailRecipient} onChange={(event) => setEmailRecipient(event.target.value)} placeholder="Client, candidate, or vendor; no email is sent" /></label><label className="form-wide">Email purpose<textarea rows="4" value={emailPurpose} onChange={(event) => setEmailPurpose(event.target.value)} placeholder="What should the draft communicate?" /></label></>}
-          {task === 'interview' && <><label>Role / requirement<input value={interviewRole} onChange={event=>setInterviewRole(event.target.value)} placeholder="Job title and key requirements" /></label><label className="form-wide">Interview notes / transcript<textarea rows="12" value={interviewTranscript} onChange={event=>setInterviewTranscript(event.target.value)} placeholder="Paste interview notes or transcript. Remove unnecessary personal information." /></label></>}
+          {task === 'interview' && <><label>Role / requirement<input value={interviewRole} onChange={event=>setInterviewRole(event.target.value)} placeholder="Job title and key requirements" /></label><label>Candidate<select value={interviewCandidateId} onChange={event=>setInterviewCandidateId(event.target.value)}><option value="">Optional candidate link</option>{candidates.map(person=><option key={person.id} value={person.id}>{person.name} · {person.role||'Candidate'}</option>)}</select></label><label>Requirement<select value={interviewRequirementId} onChange={event=>setInterviewRequirementId(event.target.value)}><option value="">Optional requirement link</option>{requirements.map(item=><option key={item.id} value={item.id}>{item.role} · {item.client||'Client'}</option>)}</select></label><label className="form-wide">Interview notes / transcript<textarea rows="12" value={interviewTranscript} onChange={event=>setInterviewTranscript(event.target.value)} placeholder="Paste interview notes or transcript. Remove unnecessary personal information." /></label></>}
         </div>
         {error && <div className="document-error" role="alert">{error}</div>}
         <div className="crm-form-actions"><span>{task === 'match' ? `Up to ${Math.min(candidates.length, 50)} profiles, with contact details removed.` : 'Review and edit the result before using it.'}</span><button className="primary-button" disabled={busy || !models.length}>{busy ? 'Working locally…' : 'Generate draft'}</button></div>
       </form>
     </section>
     {result && <section className="panel ai-result-panel"><div className="workspace-module-heading"><div><h2>Draft result</h2><p>Generated with {model} on {generatedAt ? new Date(generatedAt).toLocaleString('en-IN') : 'local model'}. Edit this text before saving or sharing.</p></div>{saved && <span role="status">Saved as a Job Description document.</span>}</div><textarea aria-label="Editable AI draft" rows="18" value={result} onChange={(event) => { setResult(event.target.value); setSaved(false) }} />
-      {task === 'cv' && <div className="crm-form-actions"><span>{candidateCreateNotice}</span><button className="secondary-button" disabled={!parsedCv?.name} onClick={createCandidateFromCv}>Create candidate profile from parsed CV</button></div>{task === 'jd' && selectedRequirement && canSaveJobDescription && <div className="crm-form-actions"><span>Save links the draft to {selectedRequirement.role}.</span><button className="secondary-button" disabled={busy || saved} onClick={saveJobDescription}>{busy ? 'Saving…' : saved ? 'Saved' : 'Save Job Description'}</button></div>}</section>}
+      {task === 'cv' && <div className="crm-form-actions"><span>{candidateCreateNotice}</span><button className="secondary-button" disabled={!parsedCv?.name} onClick={createCandidateFromCv}>Create candidate profile from parsed CV</button></div>{task === 'interview' && <div className="crm-form-actions"><span>Save as a reviewable Interview Summary document.</span><button className="secondary-button" disabled={busy||saved} onClick={saveInterviewSummary}>{busy?'Saving…':saved?'Saved':'Save Interview Summary'}</button></div>}
+      {task === 'jd' && selectedRequirement && canSaveJobDescription && <div className="crm-form-actions"><span>Save links the draft to {selectedRequirement.role}.</span><button className="secondary-button" disabled={busy || saved} onClick={saveJobDescription}>{busy ? 'Saving…' : saved ? 'Saved' : 'Save Job Description'}</button></div>}</section>}
   </div>
 }
