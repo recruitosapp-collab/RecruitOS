@@ -8,7 +8,16 @@ const taskLabels = {
   email: 'Draft an email',
 }
 
-export default function AIAssistant({ requirements = [], candidates = [], setDocuments, user }) {
+function parseCandidateJson(text) {
+  const source = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
+  try { return JSON.parse(source) } catch {
+    const match = source.match(/\{[\s\S]*\}/)
+    if (!match) return null
+    try { return JSON.parse(match[0]) } catch { return null }
+  }
+}
+
+export default function AIAssistant({ requirements = [], candidates = [], setDocuments, setCandidates, setSelectedCandidate, user }) {
   const [task, setTask] = useState('match')
   const [models, setModels] = useState([])
   const [providers, setProviders] = useState({ openai: false, ollama: false })
@@ -27,6 +36,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
   const [resumeText, setResumeText] = useState('')
   const [emailPurpose, setEmailPurpose] = useState('')
   const [emailRecipient, setEmailRecipient] = useState('')
+  const [candidateCreateNotice, setCandidateCreateNotice] = useState('')
 
   const selectedRequirement = useMemo(() => requirements.find((item) => String(item.id) === requirementId), [requirements, requirementId])
   const canSaveJobDescription = user?.permissions?.modules?.includes('Requirements')
@@ -54,6 +64,32 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     const timer = window.setTimeout(loadModels, 0)
     return () => window.clearTimeout(timer)
   }, [loadModels])
+
+  const parsedCv = task === 'cv' && result ? parseCandidateJson(result) : null
+  const createCandidateFromCv = () => {
+    if (!parsedCv || typeof parsedCv !== 'object' || !parsedCv.name) { setCandidateCreateNotice('The AI output is not valid candidate JSON with a name. Review or correct the result first.'); return }
+    const email = String(parsedCv.email || '').trim().toLowerCase()
+    const phone = String(parsedCv.phone || '').replace(/\D/g, '')
+    const duplicate = candidates.find(person => (email && String(person.email || '').trim().toLowerCase() === email) || (phone.length >= 7 && String(person.phone || '').replace(/\D/g, '') === phone))
+    if (duplicate && !window.confirm('A candidate with the same email or phone may already exist (' + duplicate.name + '). Create another record anyway?')) return
+    const at = new Date().toISOString()
+    const candidate = {
+      id: Date.now(), recordCode: 'CND-' + Date.now(), name: String(parsedCv.name).trim(), role: String(parsedCv.currentRole || parsedCv.role || '').trim(),
+      email, phone: String(parsedCv.phone || '').trim(), location: String(parsedCv.location || '').trim(),
+      experience: parsedCv.yearsExperience == null ? '' : String(parsedCv.yearsExperience) + ' years',
+      skills: Array.isArray(parsedCv.skills) ? parsedCv.skills.join(', ') : String(parsedCv.skills || ''),
+      status: 'Sourced', source: 'AI CV Parse', recruiter: '',
+      workHistoryText: Array.isArray(parsedCv.employment) ? parsedCv.employment.map(item => [item.title,item.employer,item.start,item.end,item.highlights].filter(Boolean).join(' · ')).join('\n') : String(parsedCv.employment || ''),
+      educationText: Array.isArray(parsedCv.education) ? parsedCv.education.map(item => [item.qualification,item.institution,item.year].filter(Boolean).join(' · ')).join('\n') : String(parsedCv.education || ''),
+      noticePeriod: String(parsedCv.noticePeriod || ''), currentCtc: String(parsedCv.currentCtc || ''), expectedCtc: String(parsedCv.expectedCtc || ''),
+      consentStatus: 'Not captured', consentDate: '', retentionUntil: '', submissions: [],
+      activities: [{ id: 'ACT-' + Date.now(), action: 'Created from AI CV parsing', details: 'Recruiter-reviewed AI extraction', at }],
+      uncertainties: Array.isArray(parsedCv.uncertainties) ? parsedCv.uncertainties : [], createdAt: at, updatedAt: at, vendorId: '', vendorName: '',
+    }
+    setCandidates(previous => [candidate, ...previous])
+    if (setSelectedCandidate) setSelectedCandidate(candidate.id)
+    setCandidateCreateNotice('Candidate profile created. Review the extracted fields, confirm consent and edit details before proceeding.')
+  }
 
   const buildPrompt = () => {
     if (task === 'match') {
@@ -131,6 +167,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
         <div className="crm-form-actions"><span>{task === 'match' ? `Up to ${Math.min(candidates.length, 50)} profiles, with contact details removed.` : 'Review and edit the result before using it.'}</span><button className="primary-button" disabled={busy || !models.length}>{busy ? 'Working locally…' : 'Generate draft'}</button></div>
       </form>
     </section>
-    {result && <section className="panel ai-result-panel"><div className="workspace-module-heading"><div><h2>Draft result</h2><p>Generated with {model} on {generatedAt ? new Date(generatedAt).toLocaleString('en-IN') : 'local model'}. Edit this text before saving or sharing.</p></div>{saved && <span role="status">Saved as a Job Description document.</span>}</div><textarea aria-label="Editable AI draft" rows="18" value={result} onChange={(event) => { setResult(event.target.value); setSaved(false) }} />{task === 'jd' && selectedRequirement && canSaveJobDescription && <div className="crm-form-actions"><span>Save links the draft to {selectedRequirement.role}.</span><button className="secondary-button" disabled={busy || saved} onClick={saveJobDescription}>{busy ? 'Saving…' : saved ? 'Saved' : 'Save Job Description'}</button></div>}</section>}
+    {result && <section className="panel ai-result-panel"><div className="workspace-module-heading"><div><h2>Draft result</h2><p>Generated with {model} on {generatedAt ? new Date(generatedAt).toLocaleString('en-IN') : 'local model'}. Edit this text before saving or sharing.</p></div>{saved && <span role="status">Saved as a Job Description document.</span>}</div><textarea aria-label="Editable AI draft" rows="18" value={result} onChange={(event) => { setResult(event.target.value); setSaved(false) }} />
+      {task === 'cv' && <div className="crm-form-actions"><span>{candidateCreateNotice}</span><button className="secondary-button" disabled={!parsedCv?.name} onClick={createCandidateFromCv}>Create candidate profile from parsed CV</button></div>{task === 'jd' && selectedRequirement && canSaveJobDescription && <div className="crm-form-actions"><span>Save links the draft to {selectedRequirement.role}.</span><button className="secondary-button" disabled={busy || saved} onClick={saveJobDescription}>{busy ? 'Saving…' : saved ? 'Saved' : 'Save Job Description'}</button></div>}</section>}
   </div>
 }
