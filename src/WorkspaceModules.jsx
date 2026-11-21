@@ -18,8 +18,7 @@ function downloadCsv(filename, rows) {
   const content = '\uFEFF' + rows.map((row) => row.map((value) => {
     const safe = String(value ?? '').replace(/^[=+\-@]/, "'$&")
     return '"' + safe.replaceAll('"', '""') + '"'
-  }).join(',')).join('\r
-')
+  }).join(',')).join('\r\n')
   const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
