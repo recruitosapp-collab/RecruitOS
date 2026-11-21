@@ -7,6 +7,7 @@ import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateF
 import { validateFinanceWorkspace } from './financeValidation.js'
 import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, supabase } from './cloudStore.js'
 import { createTenantRequestHandler } from './tenantRequest.js'
+import { createTenantAuthStateProxy, replaceTenantAuthStateValue } from './tenantAuthState.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -19,10 +20,12 @@ const auditFile = resolve(dirname(dataFile), 'audit-events.json')
 const settingsFile = resolve(dirname(dataFile), 'settings.json')
 const privateDocumentsDirectory = resolve(dirname(dataFile), 'private-documents')
 const sessionTtlMs = 8 * 60 * 60 * 1000
-const sessions = new Map()
+const legacySessions = new Map()
+const sessions = createTenantAuthStateProxy('sessions', legacySessions)
 let sessionsQueue = Promise.resolve()
 let auditQueue = Promise.resolve()
-const loginAttempts = new Map()
+const legacyLoginAttempts = new Map()
+const loginAttempts = createTenantAuthStateProxy('loginAttempts', legacyLoginAttempts)
 const allowedOrigins = new Set((process.env.RECRUITOS_ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173').split(','))
 let workspaceQueue = Promise.resolve()
 let documentsQueue = Promise.resolve()
@@ -44,8 +47,9 @@ if (!cloudPersistenceEnabled) await mkdir(dirname(dataFile), { recursive: true }
 if (process.env.NODE_ENV === 'production' && !process.env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY) {
   throw new Error('Production requires RECRUITOS_DOCUMENT_ENCRYPTION_KEY.')
 }
-let users = await readStore(dataFile) ?? []
-if (!Array.isArray(users)) throw new Error('RecruitOS user store is invalid.')
+const legacyUsers = await readStore(dataFile) ?? []
+if (!Array.isArray(legacyUsers)) throw new Error('RecruitOS user store is invalid.')
+const users = createTenantAuthStateProxy('users', legacyUsers)
 
 const persistedSessions = await readStore(sessionsFile)
 if (Array.isArray(persistedSessions)) {
@@ -57,16 +61,17 @@ if (Array.isArray(persistedSessions)) {
 }
 
 const persistedRoles = await readStore(rolesFile)
-let roles = Array.isArray(persistedRoles) ? persistedRoles : defaultRoles
+const legacyRoles = Array.isArray(persistedRoles) ? persistedRoles : defaultRoles
+const roles = createTenantAuthStateProxy('roles', legacyRoles)
 if (persistedRoles === null) await writeStore(rolesFile, roles)
 let rolesChanged = false
-roles = roles.map((role) => {
+replaceTenantAuthStateValue('roles', roles.map((role) => {
   if (role.builtIn && ['owner', 'super-admin'].includes(role.id) && Array.isArray(role.modules) && !role.modules.includes('AI Assistant')) {
     rolesChanged = true
     return { ...role, modules: [...role.modules, 'AI Assistant'] }
   }
   return role
-})
+}), { users: legacyUsers, sessions: legacySessions, roles: legacyRoles, loginAttempts: legacyLoginAttempts })
 if (rolesChanged) await writeStore(rolesFile, roles)
 if (!Array.isArray(persistedSessions) || sessions.size !== persistedSessions.length) await writeStore(sessionsFile, [...sessions.entries()])
 
@@ -563,7 +568,7 @@ const coreRequestHandler = async (request, response) => {
         if (!role) return send(response, 404, { error: 'Role not found.' })
         if (role.id === 'owner') return send(response, 400, { error: 'The owner role cannot be removed.' })
         if (users.some((user) => user.roleId === role.id)) return send(response, 400, { error: 'Reassign team members before removing this role.' })
-        roles = roles.filter((item) => item.id !== role.id)
+        replaceTenantAuthStateValue('roles', roles.filter((item) => item.id !== role.id), { users: legacyUsers, sessions: legacySessions, roles: legacyRoles, loginAttempts: legacyLoginAttempts })
         await writeStore(rolesFile, roles)
         await persistAuditEvents([auditEvent(actor, 'deleted', 'Role', role.id, ['role_definition'])])
         return send(response, 200, { ok: true })
@@ -632,7 +637,7 @@ const coreRequestHandler = async (request, response) => {
         if (target.id === actor.id) return send(response, 400, { error: 'You cannot remove your own account.' })
         if (target.isOwner) return send(response, 400, { error: 'The workspace owner cannot be removed.' })
         if (users.some((user) => user.reportsToId === target.id)) return send(response, 400, { error: 'Reassign this member’s direct reports before removing them.' })
-        users = users.filter((user) => user.id !== target.id)
+        replaceTenantAuthStateValue('users', users.filter((user) => user.id !== target.id), { users: legacyUsers, sessions: legacySessions, roles: legacyRoles, loginAttempts: legacyLoginAttempts })
         if (revokeUserSessions(target.id)) await persistSessions()
         await persistUsers()
         await persistAuditEvents([auditEvent(actor, 'deleted', 'User', target.id, ['user_account'])])
@@ -658,11 +663,11 @@ const coreRequestHandler = async (request, response) => {
           await writeStore(workspaceFile, input.backup.workspace)
           const restoredDocuments = await secureDocumentList(input.backup.documents)
           await writeStore(documentsFile, restoredDocuments)
-          roles = restoredRoles
+          replaceTenantAuthStateValue('roles', restoredRoles, { users: legacyUsers, sessions: legacySessions, roles: legacyRoles, loginAttempts: legacyLoginAttempts })
           await writeStore(rolesFile, roles)
           if (input.backup.settings) await writeStore(settingsFile, input.backup.settings)
         } catch (error) {
-          roles = previous.roles
+          replaceTenantAuthStateValue('roles', previous.roles, { users: legacyUsers, sessions: legacySessions, roles: legacyRoles, loginAttempts: legacyLoginAttempts })
           await Promise.allSettled([restoreStore(workspaceFile, previous.workspace), restoreStore(documentsFile, previous.documents), writeStore(rolesFile, previous.roles), restoreStore(settingsFile, previous.settings)])
           throw error
         }
