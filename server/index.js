@@ -722,6 +722,13 @@ const coreRequestHandler = async (request, response) => {
         if (!/^\S+@\S+\.\S+$/.test(email) || !selectedRole || selectedRole.id === 'owner') return send(response, 400, { error: 'Provide a valid email and non-owner role.' })
         if (users.some((user) => user.email.toLowerCase() === email)) return send(response, 409, { error: 'This email already belongs to a workspace member.' })
         const roleCode = selectedRole.canManageTeam ? 'admin' : selectedRole.modules.some((module) => ['Candidates','Requirements','Interviews'].includes(module)) ? 'recruiter' : 'viewer'
+        const seatLimit = request.tenantEntitlements?.seatLimit
+        if (Number.isInteger(seatLimit) && seatLimit > 0) {
+          const { count, error: countError } = await supabase.from('platform_tenant_invitations').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'pending')
+          if (countError) return send(response, 503, { error: 'Pending invitations could not be counted for seat-limit enforcement.' })
+          const activeSeats = users.filter((member) => member.active !== false).length
+          if (activeSeats + (count || 0) >= seatLimit) return send(response, 402, { error: 'The workspace has reached its plan seat limit. Upgrade the plan before inviting another member.' })
+        }
         const token = randomBytes(32).toString('base64url')
         const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
         const { data, error } = await supabase.from('platform_tenant_invitations').insert({
@@ -859,6 +866,9 @@ const coreRequestHandler = async (request, response) => {
         const password = String(input.password || '')
         const roleId = String(input.roleId || '')
         const reportsToId = input.reportsToId ? String(input.reportsToId) : null
+        const seatLimit = request.tenantEntitlements?.seatLimit
+        const activeSeatCount = users.filter((member) => member.active !== false).length
+        if (Number.isInteger(seatLimit) && seatLimit > 0 && activeSeatCount >= seatLimit) return send(response, 402, { error: 'The workspace has reached its plan seat limit. Upgrade the plan to add another member.' })
         if (!name || !/^\S+@\S+\.\S+$/.test(email) || password.length < 12 || password.length > 256 || !roles.some((role) => role.id === roleId) || roleId === 'owner' || !validManager(reportsToId)) {
           return send(response, 400, { error: 'Enter a name, valid email, 12-character password, and valid role.' })
         }
