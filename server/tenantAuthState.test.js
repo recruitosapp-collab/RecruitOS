@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { runWithTenantAuthState, currentTenantAuthState, clearAllTenantAuthStateForTests } from './tenantAuthState.js'
+import { runWithTenantAuthState, currentTenantAuthState, clearAllTenantAuthStateForTests, createTenantAuthStateProxy, replaceTenantAuthStateValue } from './tenantAuthState.js'
 
 const tenantA = '11111111-1111-4111-8111-111111111111'
 const tenantB = '22222222-2222-4222-8222-222222222222'
@@ -27,4 +27,31 @@ test('tenant auth state keeps users, sessions, roles and login attempts isolated
 test('tenant auth state cannot be accessed outside a tenant context', () => {
   clearAllTenantAuthStateForTests()
   assert.throws(() => currentTenantAuthState(), /outside a tenant context/)
+})
+
+
+test('legacy references resolve to tenant-local arrays and maps inside request context', async () => {
+  clearAllTenantAuthStateForTests()
+  const fallback = { users: [{ id: 'legacy' }], sessions: new Map([['legacy-session', { userId: 'legacy' }]]), roles: [{ id: 'legacy-role' }], loginAttempts: new Map() }
+  const users = createTenantAuthStateProxy('users', fallback.users)
+  const sessions = createTenantAuthStateProxy('sessions', fallback.sessions)
+  const roles = createTenantAuthStateProxy('roles', fallback.roles)
+  const loginAttempts = createTenantAuthStateProxy('loginAttempts', fallback.loginAttempts)
+  const tenantSeed = { users: [{ id: 'tenant' }], sessions: new Map([['tenant-session', { userId: 'tenant' }]]), roles: [{ id: 'tenant-role' }], loginAttempts: new Map([['tenant-ip', 1]]) }
+  await runWithTenantAuthState(tenantA, tenantSeed, async () => {
+    assert.equal(users[0].id, 'tenant')
+    assert.equal(sessions.get('tenant-session').userId, 'tenant')
+    assert.equal(roles[0].id, 'tenant-role')
+    assert.equal(loginAttempts.get('tenant-ip'), 1)
+    users.push({ id: 'added' })
+    sessions.set('added-session', { userId: 'added' })
+    replaceTenantAuthStateValue('roles', [{ id: 'replacement' }], fallback)
+    assert.equal(roles[0].id, 'replacement')
+  })
+  assert.equal(users[0].id, 'legacy')
+  assert.equal(sessions.get('legacy-session').userId, 'legacy')
+  assert.equal(roles[0].id, 'legacy-role')
+  assert.equal(fallback.roles[0].id, 'legacy-role')
+  assert.equal(tenantSeed.users.length, 2)
+  assert.equal(tenantSeed.sessions.has('added-session'), true)
 })
