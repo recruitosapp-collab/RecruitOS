@@ -66,6 +66,18 @@ function Requirements({ requirements, setRequirements, candidates = [], recruite
   const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
   const tatAttention = requirements.map((item) => ({ item, deadline: requirementDeadline(item) })).filter(({ item, deadline }) => openStages.includes(item.status) && deadline && deadline <= tatCutoff).sort((a, b) => a.deadline.localeCompare(b.deadline))
 
+  const exportRequirementsCsv = () => {
+    const columns = ['recordCode','role','client','clientId','location','openings','status','priority','recruiter','accountManager','skills','minExperience','maxExperience','salaryMin','salaryMax','billingTerms','tatDays','dueDate','description','createdAt','updatedAt']
+    const quote = value => '"' + String(Array.isArray(value) ? value.join('; ') : value ?? '').replace(/"/g, '""') + '"'
+    const rows = [columns, ...filtered.map(item => columns.map(column => item[column]))]
+    const csv = rows.map(row => row.map(quote).join(',')).join('\n')
+    const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url; link.download = 'RecruitOS-requirements-' + new Date().toISOString().slice(0,10) + '.csv'; link.click()
+    URL.revokeObjectURL(url)
+  }
+
   const openForm = (item = null) => {
     setEditing(item)
     setForm(item ? { ...emptyForm, ...item } : { ...emptyForm, recordCode: nextRecordCode(requirements, 'REQ') })
@@ -108,7 +120,7 @@ function Requirements({ requirements, setRequirements, candidates = [], recruite
       <section className="panel requirements-workspace">
         <div className="requirements-heading">
           <div><h2>Open positions</h2><p>Track client hiring needs, priorities and progress.</p></div>
-          <button className="primary-button" onClick={() => openForm()}>＋ Add requirement</button>
+          <div className="requirements-actions"><button className="secondary-button" onClick={exportRequirementsCsv}>↓ Export CSV</button><button className="primary-button" onClick={() => openForm()}>＋ Add requirement</button></div>
         </div>
         <div className="requirements-filters">
           <label className="requirement-search"><span>⌕</span><input value={search} onChange={(event) => { setPage(1); setSearch(event.target.value) }} placeholder="Search role, client or recruiter" /></label>
