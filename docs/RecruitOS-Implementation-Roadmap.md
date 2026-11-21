@@ -13,6 +13,7 @@
 - [x] AI Suite routes are blocked when the tenant plan/subscription does not include AI.
 - [x] AI generation reserves monthly credits atomically by task (JD/email 1, CV 2, matching 3); failed local model requests attempt an idempotent ledger refund.
 - [x] Seat limits are enforced for direct team-member creation and invitation creation, with pending invitations reserving seats.
+- [x] Tenant storage quota is checked before encrypted document writes and backup restore; storage usage is exposed through the subscription/usage endpoint.
 - [ ] Invitation email delivery and frontend invitation acceptance/team-management UI.
 - [ ] Real database concurrency/idempotency, migration and multi-instance validation. Draft migrations are not applied.
 - [ ] Subscription renewal, payment lifecycle/webhooks, plan upgrades/downgrades, storage enforcement, and credit consumption remain.
