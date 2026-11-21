@@ -639,9 +639,46 @@ const coreRequestHandler = async (request, response) => {
       if (!cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Platform registry requires configured cloud persistence.' })
 
       if (request.method === 'GET' && url.pathname === '/api/platform/plans') {
-        const { data, error } = await supabase.from('platform_plans').select('*').eq('active', true).order('code')
+        const includeInactive = url.searchParams.get('includeInactive') === 'true'
+        let query = supabase.from('platform_plans').select('*').order('code')
+        if (!includeInactive) query = query.eq('active', true)
+        const { data, error } = await query
         if (error) return send(response, 503, { error: 'Could not load platform plans.' })
         return send(response, 200, { plans: data || [] })
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/platform/plans') {
+        const input = await bodyOf(request, 16_000)
+        const code = String(input.code || '').trim().toLowerCase()
+        const name = String(input.name || '').trim().slice(0, 100)
+        const seatLimit = input.seatLimit == null ? null : Number(input.seatLimit)
+        const storageLimitBytes = input.storageLimitBytes == null ? null : Number(input.storageLimitBytes)
+        const monthlyAiCredits = Number(input.monthlyAiCredits ?? 0)
+        const features = input.features && typeof input.features === 'object' && !Array.isArray(input.features) ? input.features : null
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(code) || !name || (seatLimit !== null && (!Number.isInteger(seatLimit) || seatLimit < 1)) || (storageLimitBytes !== null && (!Number.isSafeInteger(storageLimitBytes) || storageLimitBytes < 1)) || !Number.isInteger(monthlyAiCredits) || monthlyAiCredits < 0 || monthlyAiCredits > 1_000_000 || !features || Object.values(features).some((value) => typeof value !== 'boolean')) return send(response, 400, { error: 'Provide a valid plan code, name, limits, credits, and boolean feature flags.' })
+        const { data, error } = await supabase.from('platform_plans').insert({ code, name, active: true, seat_limit: seatLimit, storage_limit_bytes: storageLimitBytes, monthly_ai_credits: monthlyAiCredits, features }).select('*').single()
+        if (error) return send(response, error.code === '23505' ? 409 : 400, { error: error.code === '23505' ? 'Plan code already exists.' : 'Plan could not be created.' })
+        await persistPlatformAuditEvent(actor, 'plan.created', null, { code, name, seat_limit: seatLimit, storage_limit_bytes: storageLimitBytes, monthly_ai_credits: monthlyAiCredits, features })
+        return send(response, 201, { plan: data })
+      }
+
+      const planMatch = url.pathname.match(/^\/api\/platform\/plans\/([a-z0-9-]+)$/)
+      if (planMatch && request.method === 'PATCH') {
+        const input = await bodyOf(request, 16_000)
+        const { data: current, error: currentError } = await supabase.from('platform_plans').select('*').eq('code', planMatch[1]).maybeSingle()
+        if (currentError) return send(response, 503, { error: 'Plan could not be loaded.' })
+        if (!current) return send(response, 404, { error: 'Plan not found.' })
+        const name = input.name === undefined ? current.name : String(input.name || '').trim().slice(0, 100)
+        const active = input.active === undefined ? current.active : Boolean(input.active)
+        const seatLimit = input.seatLimit === undefined ? current.seat_limit : input.seatLimit == null ? null : Number(input.seatLimit)
+        const storageLimitBytes = input.storageLimitBytes === undefined ? current.storage_limit_bytes : input.storageLimitBytes == null ? null : Number(input.storageLimitBytes)
+        const monthlyAiCredits = input.monthlyAiCredits === undefined ? current.monthly_ai_credits : Number(input.monthlyAiCredits)
+        const features = input.features === undefined ? current.features : input.features
+        if (!name || (seatLimit !== null && (!Number.isInteger(seatLimit) || seatLimit < 1)) || (storageLimitBytes !== null && (!Number.isSafeInteger(storageLimitBytes) || storageLimitBytes < 1)) || !Number.isInteger(monthlyAiCredits) || monthlyAiCredits < 0 || monthlyAiCredits > 1_000_000 || !features || typeof features !== 'object' || Array.isArray(features) || Object.values(features).some((value) => typeof value !== 'boolean')) return send(response, 400, { error: 'Plan values are invalid.' })
+        const { data, error } = await supabase.rpc('recruitos_update_platform_plan', { p_code: planMatch[1], p_name: name, p_active: active, p_seat_limit: seatLimit, p_storage_limit_bytes: storageLimitBytes, p_monthly_ai_credits: monthlyAiCredits, p_features: features })
+        if (error) return send(response, error.code === 'P0002' ? 404 : error.code === 'P0001' ? 409 : 400, { error: error.code === 'P0002' ? 'Plan not found.' : error.code === 'P0001' ? 'Plan change conflicts with active tenant usage.' : 'Plan could not be updated.' })
+        await persistPlatformAuditEvent(actor, 'plan.updated', null, { code: planMatch[1], changes: input })
+        return send(response, 200, { plan: data })
       }
 
       if (request.method === 'GET' && url.pathname === '/api/platform/audit') {
