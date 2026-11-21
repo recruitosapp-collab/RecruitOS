@@ -1,0 +1,161 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { createServer } from 'node:http'
+import { createServer as createNetServer } from 'node:net'
+import { promisify } from 'node:util'
+import { scrypt as scryptCallback } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const scrypt = promisify(scryptCallback)
+const tenantA = '11111111-1111-4111-8111-111111111111'
+const tenantB = '22222222-2222-4222-8222-222222222222'
+const appUserId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+
+async function unusedPort() {
+  const server = createNetServer()
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  const port = server.address().port
+  await new Promise(resolve => server.close(resolve))
+  return port
+}
+
+function createSupabaseMock(seedRows = []) {
+  const rows = new Map()
+  for (const row of seedRows) rows.set(rowKey(row), row)
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url, 'http://mock-supabase')
+    if (!url.pathname.startsWith('/rest/v1/')) {
+      response.writeHead(404).end()
+      return
+    }
+    const table = url.pathname.slice('/rest/v1/'.length)
+    const filters = Object.fromEntries([...url.searchParams.entries()].filter(([key]) => key !== 'select' && key !== 'on_conflict'))
+    const matches = [...rows.values()].filter(row => Object.entries(filters).every(([key, value]) => row[key] === value.replace(/^eq\./, '')))
+    if (request.method === 'GET') {
+      const single = request.headers.accept?.includes('application/vnd.pgrst.object+json')
+      if (single && matches.length === 0) {
+        response.writeHead(406, { 'Content-Type': 'application/json' }).end(JSON.stringify({ code: 'PGRST116', details: 'No rows found', hint: null, message: 'JSON object requested, no rows returned' }))
+        return
+      }
+      response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(single ? matches[0] : matches))
+      return
+    }
+    if (request.method === 'POST' && table === 'workspace_stores') {
+      let body = ''
+      for await (const chunk of request) body += chunk
+      const row = JSON.parse(body)
+      rows.set(rowKey(row), row)
+      response.writeHead(204).end()
+      return
+    }
+    response.writeHead(405, { 'Content-Type': 'application/json' }).end(JSON.stringify({ message: 'Unsupported mock request.' }))
+  })
+  return { server, rows }
+}
+
+function rowKey(row) {
+  if (row.tenant_id && row.store_key) return `workspace_stores:${row.tenant_id}:${row.store_key}`
+  if (row.id) return `platform_tenants:${row.id}`
+  if (row.tenant_id && row.app_user_id) return `platform_tenant_memberships:${row.tenant_id}:${row.app_user_id}`
+  return JSON.stringify(row)
+}
+
+async function waitForApi(base, child, logs) {
+  const deadline = Date.now() + 10_000
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) throw new Error(`API server exited early.\n${logs.join('')}`)
+    try {
+      const response = await fetch(base + '/api/health')
+      if (response.ok) return
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  throw new Error(`API server did not become ready.\n${logs.join('')}`)
+}
+
+test('tenant login, session, cross-tenant replay and logout use actual API routes with Supabase mock', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'recruitos-tenant-auth-http-'))
+  const apiPort = await unusedPort()
+  const supabasePort = await unusedPort()
+  const apiBase = `http://127.0.0.1:${apiPort}`
+  const supabaseUrl = `http://127.0.0.1:${supabasePort}`
+  const password = 'Tenant-owner-password-123!'
+  const salt = '0123456789abcdef0123456789abcdef'
+  const passwordHash = (await scrypt(password, salt, 64)).toString('hex')
+  const tenantUser = { id: appUserId, name: 'Tenant A Owner', email: 'owner-a@example.test', roleId: 'owner', isOwner: true, isPlatformAdmin: false, reportsToId: null, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
+  const seed = [
+    { tenant_id: tenantA, store_key: 'users', payload: [tenantUser] },
+    { tenant_id: tenantA, store_key: 'roles', payload: [] },
+    { tenant_id: tenantA, store_key: 'sessions', payload: [] },
+    { tenant_id: tenantB, store_key: 'users', payload: [] },
+    { tenant_id: tenantB, store_key: 'roles', payload: [] },
+    { tenant_id: tenantB, store_key: 'sessions', payload: [] },
+    { id: tenantA, status: 'active' },
+    { id: tenantB, status: 'active' },
+    { tenant_id: tenantA, app_user_id: appUserId, role_code: 'owner', status: 'active' },
+  ]
+  const mock = createSupabaseMock(seed)
+  await new Promise(resolve => mock.server.listen(supabasePort, '127.0.0.1', resolve))
+  const logs = []
+  const child = spawn(process.execPath, ['server/index.js'], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      NODE_ENV: 'test',
+      RECRUITOS_API_PORT: String(apiPort),
+      RECRUITOS_DATA_FILE: join(directory, 'users.json'),
+      RECRUITOS_TENANT_ID: tenantA,
+      RECRUITOS_REQUIRE_TENANT_CONTEXT: 'true',
+      SUPABASE_URL: supabaseUrl,
+      SUPABASE_SECRET_KEY: 'test-secret-key',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  child.stdout.on('data', chunk => logs.push(chunk.toString()))
+  child.stderr.on('data', chunk => logs.push(chunk.toString()))
+
+  try {
+    await waitForApi(apiBase, child, logs)
+    const login = await fetch(apiBase + '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-recruitos-tenant-id': tenantA },
+      body: JSON.stringify({ email: tenantUser.email, password }),
+    })
+    assert.equal(login.status, 200, await login.text().catch(() => ''))
+    const loginBody = await login.json()
+    assert.equal(loginBody.tenantId, tenantA)
+    assert.equal(loginBody.user.id, appUserId)
+    const cookie = login.headers.get('set-cookie').split(';')[0]
+    const token = cookie.split('=')[1]
+
+    const storedSessionsA = mock.rows.get(`workspace_stores:${tenantA}:sessions`).payload
+    assert.equal(storedSessionsA.length, 1)
+    assert.notEqual(storedSessionsA[0][0], decodeURIComponent(token))
+    assert.match(storedSessionsA[0][0], /^[a-f0-9]{64}$/)
+
+    const sessionA = await fetch(apiBase + '/api/auth/session', { headers: { 'x-recruitos-tenant-id': tenantA, cookie } })
+    assert.equal(sessionA.status, 200)
+    assert.equal((await sessionA.json()).user.id, appUserId)
+
+    const replayB = await fetch(apiBase + '/api/auth/session', { headers: { 'x-recruitos-tenant-id': tenantB, cookie } })
+    assert.equal(replayB.status, 401)
+
+    const logoutA = await fetch(apiBase + '/api/auth/logout', { method: 'POST', headers: { 'x-recruitos-tenant-id': tenantA, cookie } })
+    assert.equal(logoutA.status, 200)
+    assert.equal((await logoutA.json()).tenantId, tenantA)
+
+    const afterLogoutA = await fetch(apiBase + '/api/auth/session', { headers: { 'x-recruitos-tenant-id': tenantA, cookie } })
+    assert.equal(afterLogoutA.status, 401)
+    assert.deepEqual(mock.rows.get(`workspace_stores:${tenantA}:sessions`).payload, [])
+  } catch (error) {
+    throw new Error(`${error.message}\nAPI logs:\n${logs.join('')}`)
+  } finally {
+    child.kill('SIGTERM')
+    await new Promise(resolve => { const timeout = setTimeout(resolve, 5_000); child.once('exit', () => { clearTimeout(timeout); resolve() }) })
+    await new Promise(resolve => mock.server.close(resolve))
+    await rm(directory, { recursive: true, force: true })
+  }
+})
