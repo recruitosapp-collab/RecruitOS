@@ -480,12 +480,13 @@ const convertToClient = (id) => {
                   placeholder="Search anything..."
                   aria-label="Search workspace records"
                   aria-expanded={search.trim().length >= 2}
+                  aria-controls="global-search-results"
                 />
                 <kbd>Ctrl K</kbd>
               </label>
-              {search.trim().length >= 2 && <div className="global-search-results" role="listbox">
+              {search.trim().length >= 2 && <div className="global-search-results" id="global-search-results" role="listbox" aria-label="Workspace search results">
                 {globalSearchResults.length ? globalSearchResults.map((result, index) => (
-                  <button type="button" className={`global-search-result ${selectedSearchIndex === index ? 'selected' : ''}`} key={result.page + '-' + (result.record.id || index)} onMouseEnter={() => setSelectedSearchIndex(index)} onClick={() => chooseGlobalSearchResult(result)}>
+                  <button type="button" className={`global-search-result ${selectedSearchIndex === index ? 'selected' : ''}`} role="option" aria-selected={selectedSearchIndex === index} key={result.page + '-' + (result.record.id || index)} onMouseEnter={() => setSelectedSearchIndex(index)} onClick={() => chooseGlobalSearchResult(result)}>
                     <span className="global-search-result-icon">{result.type.slice(0, 1).toUpperCase()}</span>
                     <span className="global-search-result-main"><strong>{result.title}</strong><small>{result.type} · {result.page}</small></span>
                   </button>
