@@ -127,6 +127,9 @@ function SettingsPanel({ settings, setSettings, user }) {
   const [billing, setBilling] = useState(null)
   const [billingPlans, setBillingPlans] = useState([])
   const [billingPayments, setBillingPayments] = useState([])
+  const [planRequests, setPlanRequests] = useState([])
+  const [planRequestMessage, setPlanRequestMessage] = useState('')
+  const [planRequestBusy, setPlanRequestBusy] = useState(false)
   const [billingLoading, setBillingLoading] = useState(false)
   const [billingError, setBillingError] = useState('')
   const [billingNotice, setBillingNotice] = useState('')
@@ -157,16 +160,19 @@ function SettingsPanel({ settings, setSettings, user }) {
       fetch('/api/subscription', { credentials: 'same-origin' }),
       fetch('/api/subscription/plans', { credentials: 'same-origin' }),
       fetch('/api/subscription/payments', { credentials: 'same-origin' }),
-    ]).then(async ([subscriptionResponse, plansResponse, paymentsResponse]) => {
+      fetch('/api/subscription/change-requests', { credentials: 'same-origin' }),
+    ]).then(async ([subscriptionResponse, plansResponse, paymentsResponse, requestsResponse]) => {
       const subscriptionPayload = await subscriptionResponse.json().catch(() => ({}))
       const plansPayload = await plansResponse.json().catch(() => ({}))
       const paymentsPayload = await paymentsResponse.json().catch(() => ({}))
+      const requestsPayload = await requestsResponse.json().catch(() => ({}))
       if (!subscriptionResponse.ok) throw new Error(subscriptionPayload.error || 'Billing information unavailable.')
       if (!plansResponse.ok) throw new Error(plansPayload.error || 'Plan catalog unavailable.')
       if (active) {
         setBilling(subscriptionPayload)
         setBillingPlans(plansPayload.plans || [])
         setBillingPayments(paymentsResponse.ok ? paymentsPayload.payments || [] : [])
+        setPlanRequests(requestsResponse.ok ? requestsPayload.requests || [] : [])
         setBillingPlanCode(subscriptionPayload.plan?.code || (plansPayload.plans?.[0]?.code || ''))
         if (!paymentsResponse.ok) setBillingError(paymentsPayload.error || 'Payment history unavailable.')
       }
@@ -209,6 +215,30 @@ function SettingsPanel({ settings, setSettings, user }) {
       if (!response.ok) throw new Error(result.error || 'Could not add this account.')
       setTeam((previous) => [...previous, result.user]); setMemberName(''); setMemberEmail(''); setMemberPassword(''); setMemberManagerId(''); loadAudit()
     } catch (error) { setTeamError(error.message) } finally { setTeamBusy(false) }
+  }
+  const submitPlanRequest = async () => {
+    setPlanRequestBusy(true); setBillingError(''); setBillingNotice('')
+    try {
+      const response = await fetch('/api/subscription/change-requests', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ planCode: billingPlanCode, billingInterval, message: planRequestMessage }) })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Plan request could not be submitted.')
+      setBillingNotice(result.message || 'Plan request submitted for review.')
+      setPlanRequestMessage('')
+      const refresh = await fetch('/api/subscription/change-requests', { credentials: 'same-origin' })
+      const refreshed = await refresh.json().catch(() => ({}))
+      if (refresh.ok) setPlanRequests(refreshed.requests || [])
+    } catch (error) { setBillingError(error.message || 'Plan request failed.') }
+    finally { setPlanRequestBusy(false) }
+  }
+  const cancelPlanRequest = async (request) => {
+    setPlanRequestBusy(true); setBillingError('')
+    try {
+      const response = await fetch('/api/subscription/change-requests/' + request.id, { method: 'DELETE', credentials: 'same-origin' })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Request could not be cancelled.')
+      setPlanRequests(previous => previous.map(item => item.id === request.id ? {...item,status:'cancelled'} : item))
+    } catch (error) { setBillingError(error.message || 'Request cancellation failed.') }
+    finally { setPlanRequestBusy(false) }
   }
   const sendTeamInvitation = async (event) => {
     event.preventDefault(); setInviteBusy(true); setTeamError(''); setInviteNotice('')
@@ -360,6 +390,12 @@ function SettingsPanel({ settings, setSettings, user }) {
             } catch(error){setBillingError(error.message||'Checkout could not be started.')}
             finally{setBillingBusy(false)}
           }}>{billingBusy?'Starting checkout…':'Upgrade / Renew with Cashfree'}</button>
+        </div>
+        <div style={{marginTop:18}}><h3>Request plan change</h3><p>Submit an upgrade/downgrade request for Platform Admin review, or use checkout to pay immediately.</p><label>Message<textarea rows="2" maxLength="500" value={planRequestMessage} onChange={e=>setPlanRequestMessage(e.target.value)} placeholder="Optional details for the admin" /></label><button className="secondary-button" disabled={planRequestBusy||!billingPlanCode} onClick={submitPlanRequest}>Submit plan change request</button>
+          <div className="table-wrap" style={{marginTop:12}}><table><thead><tr><th>Plan</th><th>Billing</th><th>Status</th><th>Requested</th><th>Admin notes</th><th>Action</th></tr></thead><tbody>
+            {planRequests.map(request=><tr key={request.id}><td>{request.requested_plan_code}</td><td>{request.billing_interval}</td><td>{request.status}</td><td>{new Date(request.created_at).toLocaleDateString('en-IN')}</td><td>{request.admin_notes||'—'}</td><td>{request.status==='pending'?<button className="text-button" disabled={planRequestBusy} onClick={()=>cancelPlanRequest(request)}>Cancel</button>:'—'}</td></tr>)}
+            {!planRequests.length&&<tr><td colSpan="6">No plan-change requests.</td></tr>}
+          </tbody></table></div>
         </div>
         <div style={{marginTop:18}}><h3>Payment history</h3><div className="table-wrap"><table><thead><tr><th>Date</th><th>Plan</th><th>Amount</th><th>Status</th><th>Order</th></tr></thead><tbody>
           {billingPayments.map(payment=><tr key={payment.id}><td>{new Date(payment.created_at).toLocaleDateString('en-IN')}</td><td>{payment.plan_code} ({payment.billing_interval})</td><td>{payment.currency} {Number(payment.amount_inr).toLocaleString('en-IN')}</td><td>{payment.status}</td><td><code>{payment.order_id}</code></td></tr>)}
