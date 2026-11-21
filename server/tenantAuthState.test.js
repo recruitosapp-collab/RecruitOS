@@ -103,3 +103,11 @@ test('same-tenant auth contexts serialize to prevent lost local mutations', asyn
   assert.deepEqual(results, ['first', 'second'])
   assert.equal(maximumActive, 1)
 })
+
+test('nested same-tenant auth context reuses the active state without deadlocking', async () => {
+  clearAllTenantAuthStateForTests()
+  const result = await runWithTenantAuthState(tenantA, { users: [{ id: 'outer' }], sessions: new Map(), roles: [], loginAttempts: new Map() }, async () => {
+    return runWithTenantAuthState(tenantA, { users: [{ id: 'ignored-inner-seed' }], sessions: new Map(), roles: [], loginAttempts: new Map() }, async () => currentTenantAuthState().users[0].id)
+  })
+  assert.equal(result, 'outer')
+})
