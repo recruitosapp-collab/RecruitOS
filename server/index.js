@@ -598,10 +598,15 @@ const coreRequestHandler = async (request, response) => {
         if (billingEmail && !/^\S+@\S+\.\S+$/.test(billingEmail)) return send(response, 400, { error: 'Billing email is invalid.' })
         const { data: plan, error: planError } = await supabase.from('platform_plans').select('code').eq('code', planCode).eq('active', true).maybeSingle()
         if (planError || !plan) return send(response, 400, { error: 'Selected plan is not available.' })
-        const { data, error } = await supabase.from('platform_tenants').insert({ name, slug, plan_code: planCode, billing_email: billingEmail, status: 'pending', created_by_platform_admin_email: actor.email }).select('*').single()
-        if (error) return send(response, error.code === '23505' ? 409 : 400, { error: error.code === '23505' ? 'Tenant slug already exists.' : 'Tenant could not be created.' })
-        await persistPlatformAuditEvent(actor, 'tenant.created', data.id, { slug, plan_code: planCode })
-        return send(response, 201, { tenant: data })
+        const { data: created, error } = await supabase.rpc('recruitos_create_tenant_with_subscription', {
+          p_name: name, p_slug: slug, p_plan_code: planCode, p_billing_email: billingEmail, p_actor_email: actor.email,
+        })
+        if (error || !created?.length) return send(response, error?.code === '23505' ? 409 : 503, { error: error?.code === '23505' ? 'Tenant slug already exists.' : 'Tenant and trial subscription could not be created.' })
+        const tenantId = created[0].tenant_id
+        const { data, error: loadError } = await supabase.from('platform_tenants').select('*').eq('id', tenantId).single()
+        if (loadError || !data) return send(response, 503, { error: 'Tenant was created but its registry record could not be loaded.' })
+        await persistPlatformAuditEvent(actor, 'tenant.created', tenantId, { slug, plan_code: planCode, subscription_id: created[0].subscription_id, trial_ends_at: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString() })
+        return send(response, 201, { tenant: data, subscription: { id: created[0].subscription_id, status: created[0].subscription_status, trialDays: 14 } })
       }
 
       const provisionMatch = url.pathname.match(/^\/api\/platform\/tenants\/([0-9a-f-]{36})\/provision-owner$/i)
