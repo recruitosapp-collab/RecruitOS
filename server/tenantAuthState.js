@@ -56,7 +56,8 @@ export function createTenantAuthStateProxy(key, fallback) {
   const target = isMap ? new Map() : []
   const resolve = () => {
     const context = tenantAuthState.getStore()
-    return context ? context.state[key] : fallback
+    if (context) return context.state[key]
+    return fallback && typeof fallback === 'object' && key in fallback ? fallback[key] : fallback
   }
   return new Proxy(target, {
     get(_target, property) {
