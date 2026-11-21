@@ -1,5 +1,5 @@
 -- Read-only post-migration verification for a non-production Supabase environment.
--- Run only after the tenant registry reconciliation and owner-provisioning migrations.
+-- Run only after tenant registry, owner-provisioning, and durable-session migrations.
 do $$
 declare
   v_missing_agencies bigint;
@@ -37,14 +37,14 @@ begin
   from pg_class c
   join pg_namespace n on n.oid = c.relnamespace
   where n.nspname = 'public'
-    and c.relname in ('platform_plans','platform_tenants','platform_tenant_memberships')
+    and c.relname in ('platform_plans','platform_tenants','platform_tenant_memberships','platform_tenant_sessions')
     and c.relrowsecurity = false;
 
   select count(*) into v_public_grants
   from information_schema.table_privileges
   where table_schema = 'public'
-    and table_name in ('platform_plans','platform_tenants','platform_tenant_memberships')
-    and grantee in ('anon','authenticated','PUBLIC')
+    and table_name in ('platform_plans','platform_tenants','platform_tenant_memberships','platform_tenant_sessions')
+    and upper(grantee) in ('ANON','AUTHENTICATED','PUBLIC')
     and privilege_type in ('SELECT','INSERT','UPDATE','DELETE');
 
   if v_missing_agencies > 0 then
@@ -60,13 +60,13 @@ begin
     raise exception 'Tenant registry verification failed: % UUID-shaped legacy memberships are unmapped', v_missing_memberships;
   end if;
   if v_rls_disabled > 0 then
-    raise exception 'Tenant registry verification failed: RLS disabled on % registry tables', v_rls_disabled;
+    raise exception 'Tenant registry verification failed: RLS disabled on % registry/session tables', v_rls_disabled;
   end if;
   if v_public_grants > 0 then
-    raise exception 'Tenant registry verification failed: % public/authenticated table grants remain', v_public_grants;
+    raise exception 'Tenant registry verification failed: % public/authenticated registry/session table grants remain', v_public_grants;
   end if;
 
-  raise notice 'Tenant registry verification passed: agency/store/plan/membership mappings, RLS, and grants are valid.';
+  raise notice 'Tenant registry verification passed: mappings, RLS, and restricted grants are valid.';
 end;
 $$;
 
@@ -76,4 +76,5 @@ select
   (select count(*) from public.platform_tenants) as tenant_count,
   (select count(*) from public.workspace_stores) as workspace_store_count,
   (select count(*) from public.platform_tenant_memberships) as tenant_membership_count,
-  (select count(*) from public.platform_plans where active) as active_plan_count;
+  (select count(*) from public.platform_plans where active) as active_plan_count,
+  (select count(*) from public.platform_tenant_sessions where expires_at > now()) as active_durable_session_count;
