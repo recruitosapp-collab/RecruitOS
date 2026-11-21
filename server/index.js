@@ -5,7 +5,7 @@ import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
-import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, supabase } from './cloudStore.js'
+import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, supabase, tenantId } from './cloudStore.js'
 import { createTenantRequestHandler } from './tenantRequest.js'
 import { createTenantAuthStateProxy, replaceTenantAuthStateValue } from './tenantAuthState.js'
 import { currentTenantId, runWithTenant } from './tenantContext.js'
@@ -106,7 +106,7 @@ function cookieOf(request, name) {
 const sessionDigest = (token) => createHash('sha256').update(token).digest('hex')
 
 function tenantQueueKey() {
-  return currentTenantId() || process.env.RECRUITOS_TENANT_ID || 'legacy-default'
+  return currentTenantId() || tenantId || 'legacy-default'
 }
 
 function enqueueTenantQueue(queueMap, operation) {
