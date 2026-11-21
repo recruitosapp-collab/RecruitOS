@@ -758,6 +758,8 @@ const coreRequestHandler = async (request, response) => {
       if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Tenant invitations require cloud persistence.' })
 
       if (request.method === 'GET' && url.pathname === '/api/team/invitations') {
+        await supabase.from('platform_tenant_invitations').update({ status: 'expired', updated_at: new Date().toISOString() })
+          .eq('tenant_id', tenantId).eq('status', 'pending').lte('expires_at', new Date().toISOString())
         const { data, error } = await supabase.from('platform_tenant_invitations')
           .select('id,email,role_code,app_role_id,status,expires_at,accepted_at,created_at')
           .eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(200)
