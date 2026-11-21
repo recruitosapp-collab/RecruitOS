@@ -619,11 +619,14 @@ const coreRequestHandler = async (request, response) => {
       const { count: pendingInvitations, error: invitationsError } = await supabase.from('platform_tenant_invitations')
         .select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'pending').gt('expires_at', new Date().toISOString())
       if (invitationsError) return send(response, 503, { error: 'Pending invitations could not be loaded.' })
+      const storedDocuments = await readStore(documentsFile) || []
+      const storageUsedBytes = documentsStorageBytes(storedDocuments)
       return send(response, 200, {
         tenant, plan, subscription,
         usage: {
           seats: { used: activeSeats || 0, pendingInvitations: pendingInvitations || 0, limit: plan.seat_limit, available: plan.seat_limit == null ? null : Math.max(0, plan.seat_limit - (activeSeats || 0) - (pendingInvitations || 0)) },
           ai: { monthlyLimit: plan.monthly_ai_credits, spent: creditsSpent, remaining: creditsRemaining, periodStart: monthStart.toISOString() },
+          storage: { usedBytes: storageUsedBytes, limitBytes: plan.storage_limit_bytes, availableBytes: plan.storage_limit_bytes == null ? null : Math.max(0, plan.storage_limit_bytes - storageUsedBytes) },
         },
         entitlements: { features: plan.features || {}, aiSuiteEnabled: Boolean(plan.features?.ai_suite) && (!subscription || (['trial','active','past_due'].includes(subscription.status) && !subscriptionExpired)) },
       })
