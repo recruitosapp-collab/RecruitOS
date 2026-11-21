@@ -107,7 +107,7 @@ test('HTTP requests reject suspended tenant and inactive membership', async t =>
     await withApp({ tenantStatuses: { [tenantA]: 'suspended' } }, async base => {
       const response = await call(base, tenantA, tokenA)
       assert.equal(response.status, 403)
-      assert.match((await response.json()).error, /active tenant/)
+      assert.match((await response.json()).error, /Tenant is not active/)
     })
   })
   await t.test('inactive membership', async () => {
