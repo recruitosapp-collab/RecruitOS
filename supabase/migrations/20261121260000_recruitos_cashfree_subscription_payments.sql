@@ -63,6 +63,8 @@ declare
   v_tenant public.platform_tenants%rowtype;
   v_start timestamptz := now();
   v_end timestamptz;
+  v_active_seats integer;
+  v_pending_invites integer;
   v_subscription_id uuid;
   v_event_inserted boolean := false;
   v_outcome text;
@@ -127,9 +129,17 @@ begin
     return jsonb_build_object('accepted',true,'duplicate',false,'outcome','rejected');
   end if;
 
-  select greatest(now(),coalesce(max(ends_at),now())) into v_start
-    from public.platform_subscriptions
-    where tenant_id=v_payment.tenant_id and status='active' and ends_at>now();
+  select count(*) into v_active_seats from public.platform_tenant_memberships where tenant_id=v_payment.tenant_id and status='active';
+  select count(*) into v_pending_invites from public.platform_tenant_invitations where tenant_id=v_payment.tenant_id and status='pending' and expires_at>now();
+  if v_plan.seat_limit is not null and v_active_seats+v_pending_invites>v_plan.seat_limit then
+    update public.platform_subscription_payments set status='success',provider_payment_id=p_payment_id,
+      provider_payment_status=p_payment_status,paid_at=coalesce(p_paid_at,now()),failure_reason='Payment received; activation blocked by seat limit',updated_at=now()
+      where id=v_payment.id;
+    update public.platform_cashfree_webhook_events set outcome='rejected',processed_at=now(),details=jsonb_build_object('reason','seat_limit_exceeded')
+      where event_key=p_event_key;
+    return jsonb_build_object('accepted',true,'duplicate',false,'outcome','activation_blocked','reason','seat_limit_exceeded');
+  end if;
+  v_start := now();
   v_end := case when v_payment.billing_interval='annual' then v_start+interval '1 year' else v_start+interval '1 month' end;
 
   update public.platform_subscriptions set status='cancelled',updated_at=now()
