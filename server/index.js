@@ -382,15 +382,12 @@ function sessionCookie(token, maxAge) {
 async function withTenantAuthContext(request, tenantId, callback) {
   if (!cloudPersistenceEnabled || !supabase) throw Object.assign(new Error('Tenant authentication requires cloud persistence.'), { status: 503 })
   if (!tenantId) throw Object.assign(new Error('Tenant ID is required.'), { status: 400 })
-  return runWithTenant(tenantId, async () => {
-    const seed = {
-      users: await readStore(dataFile) || [],
-      roles: await readStore(rolesFile) || defaultRoles,
-      sessions: new Map((await readStore(sessionsFile) || []).filter((entry) => Array.isArray(entry) && entry.length === 2)),
-      loginAttempts: new Map(),
-    }
-    return runWithTenantAuthState(tenantId, seed, callback)
-  })
+  return runWithTenant(tenantId, () => runWithTenantAuthState(tenantId, async () => ({
+    users: await readStore(dataFile) || [],
+    roles: await readStore(rolesFile) || defaultRoles,
+    sessions: new Map((await readStore(sessionsFile) || []).filter((entry) => Array.isArray(entry) && entry.length === 2)),
+    loginAttempts: new Map(),
+  }), callback))
 }
 function tenantIdFromRequest(request) { return String(request.headers['x-recruitos-tenant-id'] || '').trim() }
 
