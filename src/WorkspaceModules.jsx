@@ -119,6 +119,16 @@ function SettingsPanel({ settings, setSettings, user }) {
   const [showRoleCreate, setShowRoleCreate] = useState(false)
   const [auditEvents, setAuditEvents] = useState([])
   const [auditError, setAuditError] = useState('')
+  const [billing, setBilling] = useState(null)
+  const [billingPlans, setBillingPlans] = useState([])
+  const [billingPayments, setBillingPayments] = useState([])
+  const [billingLoading, setBillingLoading] = useState(false)
+  const [billingError, setBillingError] = useState('')
+  const [billingNotice, setBillingNotice] = useState('')
+  const [billingPlanCode, setBillingPlanCode] = useState('')
+  const [billingInterval, setBillingInterval] = useState('monthly')
+  const [billingPhone, setBillingPhone] = useState('')
+  const [billingBusy, setBillingBusy] = useState(false)
   const [backupBusy, setBackupBusy] = useState(false)
   const [backupError, setBackupError] = useState('')
   const [backupNotice, setBackupNotice] = useState('')
@@ -133,6 +143,31 @@ function SettingsPanel({ settings, setSettings, user }) {
       setAuditEvents(result.events || [])
       setAuditError('')
     } catch (error) { setAuditError(error.message) }
+  }, [user.isOwner])
+  useEffect(() => {
+    if (!user.isOwner) return
+    let active = true
+    setBillingLoading(true)
+    Promise.all([
+      fetch('/api/subscription', { credentials: 'same-origin' }),
+      fetch('/api/subscription/plans', { credentials: 'same-origin' }),
+      fetch('/api/subscription/payments', { credentials: 'same-origin' }),
+    ]).then(async ([subscriptionResponse, plansResponse, paymentsResponse]) => {
+      const subscriptionPayload = await subscriptionResponse.json().catch(() => ({}))
+      const plansPayload = await plansResponse.json().catch(() => ({}))
+      const paymentsPayload = await paymentsResponse.json().catch(() => ({}))
+      if (!subscriptionResponse.ok) throw new Error(subscriptionPayload.error || 'Billing information unavailable.')
+      if (!plansResponse.ok) throw new Error(plansPayload.error || 'Plan catalog unavailable.')
+      if (active) {
+        setBilling(subscriptionPayload)
+        setBillingPlans(plansPayload.plans || [])
+        setBillingPayments(paymentsResponse.ok ? paymentsPayload.payments || [] : [])
+        setBillingPlanCode(subscriptionPayload.plan?.code || (plansPayload.plans?.[0]?.code || ''))
+        if (!paymentsResponse.ok) setBillingError(paymentsPayload.error || 'Payment history unavailable.')
+      }
+    }).catch(error => { if (active) setBillingError(error.message) })
+      .finally(() => { if (active) setBillingLoading(false) })
+    return () => { active = false }
   }, [user.isOwner])
   useEffect(() => {
     let active = true
@@ -260,6 +295,42 @@ function SettingsPanel({ settings, setSettings, user }) {
   team.filter((member) => !seenMembers.has(member.id)).forEach((member) => { hierarchy.push({ member, depth: 0 }); addReports(member.id, 1) })
   return (
     <section className="panel settings-panel">
+      {user.isOwner && <section className="panel" style={{marginBottom:24,padding:20}}>
+        <div className="workspace-module-heading"><div><h2>Plan & Billing</h2><p>Review your subscription, usage and payment history.</p></div></div>
+        {billingLoading && <p>Loading billing information…</p>}
+        {billingError && <p role="alert" style={{color:'#b42318'}}>{billingError}</p>}
+        {billingNotice && <p role="status" style={{color:'#067647'}}>{billingNotice}</p>}
+        {billing && <div className="settings-grid">
+          <div><strong>Current plan</strong><p>{billing.plan?.name || billing.tenant?.plan_code} · {billing.subscription?.status || 'No subscription'}</p></div>
+          <div><strong>Subscription period</strong><p>{billing.subscription?.ends_at ? new Date(billing.subscription.ends_at).toLocaleDateString('en-IN') : '—'}</p></div>
+          <div><strong>Seats</strong><p>{billing.usage?.seats?.used || 0} active · {billing.usage?.seats?.pendingInvitations || 0} pending / {billing.usage?.seats?.limit ?? 'Unlimited'}</p></div>
+          <div><strong>AI credits</strong><p>{billing.usage?.ai?.remaining ?? 0} remaining of {billing.usage?.ai?.monthlyLimit ?? 0}</p></div>
+          <div><strong>Storage</strong><p>{Math.round((billing.usage?.storage?.usedBytes || 0)/1048576)} MB used / {billing.usage?.storage?.limitBytes ? Math.round(billing.usage.storage.limitBytes/1048576)+' MB' : 'Unlimited'}</p></div>
+          <div><strong>Active jobs / candidates</strong><p>{billing.usage?.activeJobs?.used || 0} / {billing.usage?.activeJobs?.limit ?? 'Unlimited'} jobs · {billing.usage?.candidates?.used || 0} / {billing.usage?.candidates?.limit ?? 'Unlimited'} candidates</p></div>
+        </div>}
+        <div style={{display:'flex',gap:12,flexWrap:'wrap',alignItems:'end',marginTop:16}}>
+          <label>Plan<select value={billingPlanCode} onChange={e=>setBillingPlanCode(e.target.value)} disabled={billingBusy}><option value="">Select plan</option>{billingPlans.map(plan=><option key={plan.code} value={plan.code}>{plan.name} — ₹{Number(plan.monthly_price_inr||0).toLocaleString('en-IN')}/month</option>)}</select></label>
+          <label>Billing<select value={billingInterval} onChange={e=>setBillingInterval(e.target.value)} disabled={billingBusy}><option value="monthly">Monthly</option><option value="annual">Annual</option></select></label>
+          <label>Mobile number<input value={billingPhone} onChange={e=>setBillingPhone(e.target.value.replace(/\D/g,'').slice(-10))} placeholder="10-digit phone" inputMode="numeric" /></label>
+          <button className="primary-button" disabled={billingBusy||billingLoading||!billingPlanCode||billingPhone.length!==10} onClick={async()=>{
+            setBillingBusy(true);setBillingError('');setBillingNotice('')
+            try {
+              const response=await fetch('/api/subscription/checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({planCode:billingPlanCode,billingInterval,phone:billingPhone})})
+              const result=await response.json()
+              if(!response.ok) throw new Error(result.error||'Checkout could not be started.')
+              if(!window.Cashfree) throw new Error('Cashfree checkout SDK is not loaded. Reload the page and try again.')
+              const cashfree=window.Cashfree({mode:result.environment==='production'?'production':'sandbox'})
+              setBillingNotice('Opening secure Cashfree checkout…')
+              await cashfree.checkout({paymentSessionId:result.paymentSessionId,redirectTarget:'_self'})
+            } catch(error){setBillingError(error.message||'Checkout could not be started.')}
+            finally{setBillingBusy(false)}
+          }}>{billingBusy?'Starting checkout…':'Upgrade / Renew with Cashfree'}</button>
+        </div>
+        <div style={{marginTop:18}}><h3>Payment history</h3><div className="table-wrap"><table><thead><tr><th>Date</th><th>Plan</th><th>Amount</th><th>Status</th><th>Order</th></tr></thead><tbody>
+          {billingPayments.map(payment=><tr key={payment.id}><td>{new Date(payment.created_at).toLocaleDateString('en-IN')}</td><td>{payment.plan_code} ({payment.billing_interval})</td><td>{payment.currency} {Number(payment.amount_inr).toLocaleString('en-IN')}</td><td>{payment.status}</td><td><code>{payment.order_id}</code></td></tr>)}
+          {!billingPayments.length&&<tr><td colSpan="5">No payment history yet.</td></tr>}
+        </tbody></table></div></div>
+      </section>}
       <div className="workspace-module-heading"><div><h2>Workspace preferences</h2><p>Set the defaults used across this workspace.</p></div></div>
       <div className="settings-grid">
         <label>Workspace name<input name="workspace" value={settings.workspace} onChange={update} /></label>
