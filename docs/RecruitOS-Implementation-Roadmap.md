@@ -9,6 +9,7 @@
 - [x] Seat reservation and membership synchronization are serialized by tenant-row locks; pending invites reserve seats and direct member creation/reactivation uses atomic membership RPCs.
 - [x] Tenant creation atomically creates a 14-day trial subscription through a service-role RPC.
 - [x] Platform Admin plan/status/billing-email updates synchronize tenant and subscription records atomically; plan downgrades that exceed active/reserved seats are rejected.
+- [x] Platform Admin plan catalog supports create, update, activate/deactivate, and safe seat-limit changes; deactivation is blocked while tenants remain assigned.
 - [x] Tenant request authorization resolves plan, subscription, seat limit, storage limit, and AI credit entitlement metadata; tenant subscription/usage endpoint reports seats, pending invitations, AI usage, limits, and feature entitlements.
 - [x] AI Suite routes are blocked when the tenant plan/subscription does not include AI.
 - [x] AI generation reserves monthly credits atomically by task (JD/email 1, CV 2, matching 3); failed local model requests attempt an idempotent ledger refund. Monthly usage is aggregated in a server-side RPC and indexed by tenant/type/time.
