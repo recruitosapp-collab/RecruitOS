@@ -73,7 +73,7 @@ test('blocks cross-tenant membership spoofing', async () => {
   assert.match(res.body, /Active tenant membership/)
 })
 
-test('required mode rejects missing tenant context on scoped endpoints', async () => {
+test('tenant context is required by default for scoped endpoints', async () => {\n  const wrapped = createTenantRequestHandler({ supabase: mockDb({}), authenticate: () => actorA, handler: () => assert.fail('handler should not run') })\n  const res = responseMock()\n  await wrapped({ url: '/api/workspace', headers: { host: 'test' } }, res)\n  assert.equal(res.statusCode, 400)\n  assert.match(res.body, /Tenant context is required/)\n})\n\ntest('required mode rejects missing tenant context on scoped endpoints', async () => {
   const wrapped = createTenantRequestHandler({ supabase: mockDb({}), authenticate: () => actorA, required: true, handler: () => assert.fail('handler should not run') })
   const res = responseMock()
   await wrapped({ url: '/api/workspace', headers: { host: 'test' } }, res)
