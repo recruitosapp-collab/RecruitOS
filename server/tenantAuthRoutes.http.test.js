@@ -84,7 +84,7 @@ function createSupabaseMock(seedRows = []) {
       response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(single ? matches[0] : matches))
       return
     }
-    if (request.method === 'POST' && ['workspace_stores', 'platform_audit_events'].includes(table)) {
+    if (request.method === 'POST' && ['workspace_stores', 'platform_admin_audit_events'].includes(table)) {
       let body = ''
       for await (const chunk of request) body += chunk
       const row = JSON.parse(body)
