@@ -34,7 +34,7 @@ export async function resolveTenantMembership({ supabase, actor, requestedTenant
   }
 
   const planResult = await supabase.from('platform_plans')
-    .select('code,active,seat_limit,storage_limit_bytes,monthly_ai_credits,features')
+    .select('code,name,active,seat_limit,storage_limit_bytes,active_job_limit,candidate_limit,monthly_ai_credits,monthly_price_inr,annual_price_inr,features')
     .eq('code', tenantResult.data.plan_code).maybeSingle()
   if (planResult.error) return { ok: false, status: 503, error: 'Could not verify tenant plan entitlements.' }
   const plan = planResult.data
@@ -51,7 +51,11 @@ export async function resolveTenantMembership({ supabase, actor, requestedTenant
     planCode: plan.code,
     seatLimit: plan.seat_limit,
     storageLimitBytes: plan.storage_limit_bytes,
+    activeJobLimit: plan.active_job_limit,
+    candidateLimit: plan.candidate_limit,
     monthlyAiCredits: plan.monthly_ai_credits,
+    monthlyPriceInr: plan.monthly_price_inr,
+    annualPriceInr: plan.annual_price_inr,
     features: plan.features || {},
     subscriptionStatus: subscription?.status || 'uninitialized',
     subscriptionExpired,
