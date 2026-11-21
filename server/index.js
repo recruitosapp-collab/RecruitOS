@@ -1840,7 +1840,7 @@ const coreRequestHandler = async (request, response) => {
         await queueWrite('documents', async () => {
           const current = await readStore(documentsFile) || []
           const existing = current.find((item) => String(item.id) === String(document.id))
-          if (document.type === 'Candidate CV' && !actor.isOwner && candidateRetentionFields.some((field) => JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null)) {
+          if (document.type === 'Candidate CV' && !actor.isOwner && candidateRetentionFields.some((field) => JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null))) {
             deniedRetention = true
             return
           }
