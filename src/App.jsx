@@ -103,6 +103,12 @@ function WorkspaceApp({ user, onLogout }) {
     }
   })
   const [search, setSearch] = useState('')
+  const [notifications, setNotifications] = useState([])
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0)
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [notificationsLoading, setNotificationsLoading] = useState(false)
+  const [notificationsError, setNotificationsError] = useState('')
+
   const [dashboardPeriod, setDashboardPeriod] = useState('This month')
   const [dashboardNow] = useState(() => new Date())
   const [customDashboardStart, setCustomDashboardStart] = useState(() => dateInputValue(dashboardNow))
@@ -315,6 +321,38 @@ const convertToClient = (id) => {
     Settings: 'Manage workspace settings, users and permissions.', 'Platform Admin': 'Manage RecruitOS SaaS tenants, plans and platform-level controls.',
   }
 
+  async function loadNotifications() {
+    setNotificationsLoading(true)
+    setNotificationsError('')
+    try {
+      const response = await fetch('/api/notifications', { credentials: 'same-origin' })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error || 'Notifications unavailable.')
+      setNotifications(payload.notifications || [])
+      setUnreadNotificationCount(Number(payload.unreadCount || 0))
+    } catch (error) {
+      setNotificationsError(error.message || 'Notifications unavailable.')
+    } finally {
+      setNotificationsLoading(false)
+    }
+  }
+  async function markNotificationRead(notificationId) {
+    try {
+      const response = await fetch('/api/notifications/' + notificationId + '/read', { method: 'PATCH', credentials: 'same-origin' })
+      if (!response.ok) throw new Error('Could not mark notification as read.')
+      setNotifications(items => items.map(item => item.id === notificationId ? { ...item, read_at: new Date().toISOString() } : item))
+      setUnreadNotificationCount(count => Math.max(0, count - 1))
+    } catch (error) { setNotificationsError(error.message) }
+  }
+  async function markAllNotificationsRead() {
+    try {
+      const response = await fetch('/api/notifications/read-all', { method: 'PATCH', credentials: 'same-origin' })
+      if (!response.ok) throw new Error('Could not mark notifications as read.')
+      setNotifications(items => items.map(item => ({ ...item, read_at: item.read_at || new Date().toISOString() })))
+      setUnreadNotificationCount(0)
+    } catch (error) { setNotificationsError(error.message) }
+  }
+
   const globalSearchResults = (() => {
     const query = search.trim().toLowerCase()
     if (query.length < 2) return []
@@ -432,7 +470,19 @@ const convertToClient = (id) => {
                 )) : <div className="global-search-empty">No records found for “{search}”.</div>}
               </div>}
             </div>
-            <button className="icon-button" aria-label="Notifications">â™§<i /></button>
+            <div className="notification-control">
+              <button className="icon-button" aria-label="Notifications" aria-expanded={notificationsOpen} onClick={() => { const opening = !notificationsOpen; setNotificationsOpen(opening); if (opening) loadNotifications() }}>â™§{unreadNotificationCount > 0 && <i />}</button>
+              {notificationsOpen && <div className="notification-panel">
+                <div className="notification-panel-header"><strong>Notifications</strong><button type="button" className="text-button" onClick={markAllNotificationsRead} disabled={!unreadNotificationCount}>Mark all read</button></div>
+                {notificationsError && <div className="notification-error">{notificationsError}</div>}
+                {notificationsLoading ? <div className="notification-empty">Loading notifications…</div> : notifications.length ? <div className="notification-list">
+                  {notifications.map(item => <button type="button" className={'notification-item ' + (item.read_at ? 'read' : 'unread')} key={item.id} onClick={() => { if (!item.read_at) markNotificationRead(item.id); if (item.data?.page && canAccessPage(item.data.page)) setActivePage(item.data.page); setNotificationsOpen(false) }}>
+                    <span className="notification-dot" />
+                    <span><strong>{item.title}</strong><small>{item.message}</small><em>{item.created_at ? new Date(item.created_at).toLocaleString('en-IN') : ''}</em></span>
+                  </button>)}
+                </div> : <div className="notification-empty">You're all caught up.</div>}
+              </div>}
+            </div>
             <button className="top-avatar" title={user.email}>{user.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</button>
           </div>
         </header>
