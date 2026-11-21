@@ -103,6 +103,7 @@ function WorkspaceApp({ user, onLogout }) {
     }
   })
   const [search, setSearch] = useState('')
+  const [selectedSearchIndex, setSelectedSearchIndex] = useState(0)
   const [notifications, setNotifications] = useState([])
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
@@ -368,12 +369,22 @@ const convertToClient = (id) => {
     return matches.slice(0, 8)
   })()
   const chooseGlobalSearchResult = (result) => {
+    if (!result) return
     setActivePage(result.page)
     setSearch('')
+    setSelectedSearchIndex(0)
   }
+
+  useEffect(() => { setSelectedSearchIndex(0) }, [search])
 
   useEffect(() => {
     const onShortcut = (event) => {
+      const searchIsActive = document.activeElement?.matches('.search-box input') && search.trim().length >= 2
+      if (searchIsActive && globalSearchResults.length) {
+        if (event.key === 'ArrowDown') { event.preventDefault(); setSelectedSearchIndex(index => (index + 1) % globalSearchResults.length); return }
+        if (event.key === 'ArrowUp') { event.preventDefault(); setSelectedSearchIndex(index => (index - 1 + globalSearchResults.length) % globalSearchResults.length); return }
+        if (event.key === 'Enter') { event.preventDefault(); chooseGlobalSearchResult(globalSearchResults[selectedSearchIndex]); return }
+      }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         document.querySelector('.search-box input')?.focus()
@@ -382,7 +393,7 @@ const convertToClient = (id) => {
     }
     window.addEventListener('keydown', onShortcut)
     return () => window.removeEventListener('keydown', onShortcut)
-  }, [])
+  }, [search, globalSearchResults, selectedSearchIndex])
 
   return (
     <div className="app-shell">
@@ -463,7 +474,7 @@ const convertToClient = (id) => {
               </label>
               {search.trim().length >= 2 && <div className="global-search-results" role="listbox">
                 {globalSearchResults.length ? globalSearchResults.map((result, index) => (
-                  <button type="button" className="global-search-result" key={result.page + '-' + (result.record.id || index)} onClick={() => chooseGlobalSearchResult(result)}>
+                  <button type="button" className={`global-search-result ${selectedSearchIndex === index ? 'selected' : ''}`} key={result.page + '-' + (result.record.id || index)} onMouseEnter={() => setSelectedSearchIndex(index)} onClick={() => chooseGlobalSearchResult(result)}>
                     <span className="global-search-result-icon">{result.type.slice(0, 1).toUpperCase()}</span>
                     <span className="global-search-result-main"><strong>{result.title}</strong><small>{result.type} · {result.page}</small></span>
                   </button>
