@@ -590,9 +590,9 @@ const coreRequestHandler = async (request, response) => {
       const { data: creditRows, error: creditError } = await supabase.from('platform_credit_ledger')
         .select('delta,created_at,credit_type').eq('tenant_id', tenantId).eq('credit_type', 'ai').gte('created_at', monthStart.toISOString())
       if (creditError) return send(response, 503, { error: 'AI credit usage could not be loaded.' })
-      const monthlyNet = (creditRows || []).reduce((sum, row) => sum + Number(row.delta || 0), 0)
       const creditsSpent = Math.max(0, -(creditRows || []).reduce((sum, row) => sum + Number(row.delta || 0), 0))
-      const creditsRemaining = Math.max(0, Number(plan.monthly_ai_credits || 0) + monthlyNet)
+      const creditsRemaining = Math.max(0, Number(plan.monthly_ai_credits || 0) - creditsSpent)
+      const subscriptionExpired = Boolean(subscription?.ends_at && new Date(subscription.ends_at).getTime() <= Date.now())
       const { count: activeSeats, error: seatsError } = await supabase.from('platform_tenant_memberships')
         .select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'active')
       if (seatsError) return send(response, 503, { error: 'Seat usage could not be loaded.' })
@@ -605,7 +605,7 @@ const coreRequestHandler = async (request, response) => {
           seats: { used: activeSeats || 0, pendingInvitations: pendingInvitations || 0, limit: plan.seat_limit, available: plan.seat_limit == null ? null : Math.max(0, plan.seat_limit - (activeSeats || 0) - (pendingInvitations || 0)) },
           ai: { monthlyLimit: plan.monthly_ai_credits, spent: creditsSpent, remaining: creditsRemaining, periodStart: monthStart.toISOString() },
         },
-        entitlements: { features: plan.features || {}, aiSuiteEnabled: Boolean(plan.features?.ai_suite) && (!subscription || ['trial','active','past_due'].includes(subscription.status)) },
+        entitlements: { features: plan.features || {}, aiSuiteEnabled: Boolean(plan.features?.ai_suite) && (!subscription || (['trial','active','past_due'].includes(subscription.status) && !subscriptionExpired)) },
       })
     }
 
