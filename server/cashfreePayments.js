@@ -79,3 +79,23 @@ export async function createCashfreeOrder({ orderId, amount, tenantId, customerN
   }
   return { providerOrderId: result.cf_order_id || result.order_id, paymentSessionId: result.payment_session_id, orderStatus: result.order_status || 'ACTIVE' }
 }
+
+export async function fetchCashfreeOrderPayments({ orderId }) {
+  const config = cashfreeConfiguration()
+  if (!config) throw Object.assign(new Error('Cashfree payment credentials are not configured.'), { code: 'PAYMENT_NOT_CONFIGURED' })
+  const response = await fetch(config.baseUrl + '/orders/' + encodeURIComponent(orderId) + '/payments', {
+    method: 'GET',
+    headers: {
+      'x-client-id': config.clientId,
+      'x-client-secret': config.clientSecret,
+      'x-api-version': CASHFREE_API_VERSION,
+      'Accept: application/json',
+    },
+    signal: AbortSignal.timeout(15_000),
+  })
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok || !Array.isArray(result)) {
+    throw Object.assign(new Error('Cashfree payment status could not be fetched.'), { code: 'PAYMENT_PROVIDER_ERROR', status: response.status })
+  }
+  return result
+}
