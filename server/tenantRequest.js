@@ -10,7 +10,7 @@ export function isTenantScopedPath(pathname) {
   return tenantScopedPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(prefix.endsWith('/') ? prefix : `${prefix}/`))
 }
 
-export function createTenantRequestHandler({ supabase, authenticate, required = true, handler }) {
+export function createTenantRequestHandler({ supabase, authenticate, loadTenantAuthState, required = true, handler }) {
   if (typeof authenticate !== 'function' || typeof handler !== 'function') throw new TypeError('authenticate and handler callbacks are required.')
   return async (request, response) => {
     const pathname = new URL(request.url, `http://${request.headers.host || 'localhost'}`).pathname
@@ -33,6 +33,6 @@ export function createTenantRequestHandler({ supabase, authenticate, required = 
       response.writeHead(resolved.status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
       return response.end(JSON.stringify({ error: resolved.error }))
     }
-    return runWithTenant(resolved.tenantId, () => runWithTenantAuthState(resolved.tenantId, undefined, () => handler(request, response)))
+    return runWithTenant(resolved.tenantId, async () => {\n      const seed = typeof loadTenantAuthState === 'function' ? await loadTenantAuthState(resolved.tenantId) : undefined\n      return runWithTenantAuthState(resolved.tenantId, seed, () => handler(request, response))\n    })
   }
 }
