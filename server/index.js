@@ -12,6 +12,7 @@ import { currentTenantId, runWithTenant } from './tenantContext.js'
 import { runWithTenantAuthState } from './tenantAuthState.js'
 import { resolveTenantMembership } from './tenantAccess.js'
 import { enqueueTenantQueue as enqueueTenantQueueOperation } from './tenantQueue.js'
+import { createSession as createSessionOperation, revokeUserSessions as revokeUserSessionsOperation, resolveSessionUser, revokeSession } from './sessionLifecycle.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -117,18 +118,11 @@ async function persistSessions() {
 }
 
 async function createSession(user) {
-  const token = randomBytes(32).toString('base64url')
-  sessions.set(sessionDigest(token), { userId: user.id, expiresAt: Date.now() + sessionTtlMs })
-  try { await persistSessions() } catch (error) { sessions.delete(sessionDigest(token)); throw error }
-  return token
+  return createSessionOperation({ user, sessions, digestToken: sessionDigest, ttlMs: sessionTtlMs, persist: persistSessions })
 }
 
 function revokeUserSessions(userId) {
-  let changed = false
-  for (const [digest, session] of sessions) {
-    if (session.userId === userId) { sessions.delete(digest); changed = true }
-  }
-  return changed
+  return revokeUserSessionsOperation({ userId, sessions })
 }
 
 function roleFor(user) {
@@ -285,11 +279,7 @@ async function deleteRemovedDocumentFiles(previous, next) {
 }
 
 function userForRequest(request) {
-  const token = cookieOf(request, 'recruitos_session')
-  const digest = token ? sessionDigest(token) : ''
-  const session = sessions.get(digest)
-  if (!session || session.expiresAt <= Date.now()) { if (sessions.delete(digest)) persistSessions().catch((error) => console.error('Could not persist expired session cleanup:', error)); return null }
-  return users.find((candidate) => candidate.id === session.userId && candidate.active) || null
+  return resolveSessionUser({ token: cookieOf(request, 'recruitos_session'), sessions, digestToken: sessionDigest, users, persist: persistSessions })
 }
 
 function validManager(managerId, targetUserId = null) {
@@ -1015,14 +1005,13 @@ const coreRequestHandler = async (request, response) => {
       const tenantId = tenantIdFromRequest(request)
       if (!tenantId) {
         const token = cookieOf(request, 'recruitos_session')
-        const session = sessions.get(token ? sessionDigest(token) : '')
-        const user = session ? users.find((candidate) => candidate.id === session.userId && candidate.active) : null
-        if (user && (user.isPlatformAdmin || isPlatformAdminEmail(user.email)) && sessions.delete(sessionDigest(token))) await persistSessions()
+        const user = userForRequest(request)
+        if (user && (user.isPlatformAdmin || isPlatformAdminEmail(user.email))) await revokeSession({ token, sessions, digestToken: sessionDigest, persist: persistSessions })
         return send(response, 200, { ok: true, platformAdminSession: true }, { 'Set-Cookie': sessionCookie('', 0) })
       }
       return withTenantAuthContext(request, tenantId, async () => {
         const token = cookieOf(request, 'recruitos_session')
-        if (sessions.delete(token ? sessionDigest(token) : '')) await persistSessions()
+        await revokeSession({ token, sessions, digestToken: sessionDigest, persist: persistSessions })
         return send(response, 200, { ok: true, tenantId }, { 'Set-Cookie': sessionCookie('', 0) })
       })
     }
