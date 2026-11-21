@@ -632,7 +632,7 @@ const coreRequestHandler = async (request, response) => {
     }
 
     // Platform tenant registry: server-only access, allowlisted Platform Admin.
-    if (url.pathname.startsWith('/api/platform/tenants') || url.pathname === '/api/platform/plans') {
+    if (url.pathname.startsWith('/api/platform/tenants') || url.pathname === '/api/platform/plans' || url.pathname === '/api/platform/audit') {
       const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!actor.isPlatformAdmin && !isPlatformAdminEmail(actor.email)) return send(response, 403, { error: 'Platform Admin access required.' })
@@ -642,6 +642,17 @@ const coreRequestHandler = async (request, response) => {
         const { data, error } = await supabase.from('platform_plans').select('*').eq('active', true).order('code')
         if (error) return send(response, 503, { error: 'Could not load platform plans.' })
         return send(response, 200, { plans: data || [] })
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/platform/audit') {
+        const tenantId = String(url.searchParams.get('tenantId') || '').trim()
+        const action = String(url.searchParams.get('action') || '').trim().slice(0, 100)
+        let query = supabase.from('platform_admin_audit_events').select('*').order('created_at', { ascending: false }).limit(200)
+        if (tenantId) query = query.eq('target_tenant_id', tenantId)
+        if (action) query = query.eq('action', action)
+        const { data, error } = await query
+        if (error) return send(response, 503, { error: 'Platform audit history could not be loaded.' })
+        return send(response, 200, { events: data || [] })
       }
 
       if (request.method === 'GET' && url.pathname === '/api/platform/tenants') {
