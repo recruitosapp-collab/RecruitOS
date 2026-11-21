@@ -819,6 +819,17 @@ const coreRequestHandler = async (request, response) => {
       return send(response, 200, { payments: data || [] })
     }
 
+    if (request.method === 'GET' && url.pathname === '/api/subscription/plans') {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!currentTenantId() || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Plan catalog requires cloud tenant context.' })
+      const { data, error } = await supabase.from('platform_plans')
+        .select('code,name,description,active,seat_limit,storage_limit_bytes,active_job_limit,candidate_limit,monthly_ai_credits,monthly_price_inr,annual_price_inr,features')
+        .eq('active', true).order('monthly_price_inr', { ascending: true })
+      if (error) return send(response, 503, { error: 'Plan catalog could not be loaded.' })
+      return send(response, 200, { plans: data || [] })
+    }
+
     if (request.method === 'GET' && url.pathname === '/api/subscription') {
       const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
