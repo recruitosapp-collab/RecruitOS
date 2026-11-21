@@ -5,6 +5,9 @@ const planOptions = ['free', 'starter', 'growth', 'professional']
 export default function PlatformAdmin() {
   const [tenants, setTenants] = useState([])
   const [usageSummary, setUsageSummary] = useState(null)
+  const [platformAuditEvents, setPlatformAuditEvents] = useState([])
+  const [auditTenantFilter, setAuditTenantFilter] = useState('')
+  const [auditActionFilter, setAuditActionFilter] = useState('')
   const [plans, setPlans] = useState([])
   const [changeRequests, setChangeRequests] = useState([])
   const [requestStatus, setRequestStatus] = useState('pending')
@@ -50,6 +53,19 @@ export default function PlatformAdmin() {
   }
   useEffect(() => { load() }, [])
   useEffect(() => { loadPayments() }, [paymentStatus, eventOutcome])
+
+  async function loadPlatformAudit() {
+    try {
+      const query = new URLSearchParams()
+      if (auditTenantFilter.trim()) query.set('tenantId', auditTenantFilter.trim())
+      if (auditActionFilter.trim()) query.set('action', auditActionFilter.trim())
+      const response = await fetch('/api/platform/audit?' + query.toString(), { credentials: 'same-origin' })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Platform audit events unavailable.')
+      setPlatformAuditEvents(result.events || [])
+    } catch (e) { setError(e.message || 'Platform audit events unavailable.') }
+  }
+  useEffect(() => { loadPlatformAudit() }, [auditTenantFilter, auditActionFilter])
 
   async function loadChangeRequests() {
     try {
@@ -184,6 +200,17 @@ export default function PlatformAdmin() {
       {!loading&&!tenants.length&&<tr><td colSpan="7">No tenants registered yet.</td></tr>}
     </tbody></table></div>
     {loading&&<p>Loading platform registry…</p>}
+    <section style={{marginTop:32}}>
+      <div className="panel-heading"><div><h3>Platform Audit Log</h3><p>Tenant-level administrative actions and billing/plan reviews.</p></div></div>
+      <div style={{display:'flex',gap:10,flexWrap:'wrap',margin:'12px 0'}}>
+        <label>Tenant ID filter<input value={auditTenantFilter} onChange={e=>setAuditTenantFilter(e.target.value)} placeholder="Optional tenant UUID" /></label>
+        <label>Action filter<input value={auditActionFilter} onChange={e=>setAuditActionFilter(e.target.value)} placeholder="e.g. tenant.updated" /></label>
+      </div>
+      <div className="table-wrap"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Tenant</th><th>Details</th></tr></thead><tbody>
+        {platformAuditEvents.map(event=><tr key={event.id}><td>{new Date(event.created_at).toLocaleString('en-IN')}</td><td>{event.actor_email}</td><td>{event.action}</td><td>{event.target_tenant_id||'Platform'}</td><td><code>{JSON.stringify(event.details||{})}</code></td></tr>)}
+        {!platformAuditEvents.length&&<tr><td colSpan="5">No audit events for this filter.</td></tr>}
+      </tbody></table></div>
+    </section>
     <section style={{marginTop:32}}>
       <div className="panel-heading"><div><h3>Subscription Change Requests</h3><p>Review upgrade/downgrade requests. Approval does not activate the plan or charge payment.</p></div><label>Status<select value={requestStatus} onChange={e=>setRequestStatus(e.target.value)}><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="all">All</option></select></label></div>
       <div className="table-wrap"><table><thead><tr><th>Tenant</th><th>Requested plan</th><th>Billing</th><th>Reason</th><th>Status</th><th>Admin notes</th><th>Action</th></tr></thead><tbody>
