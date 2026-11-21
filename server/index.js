@@ -682,10 +682,11 @@ const coreRequestHandler = async (request, response) => {
       const subscription = subscriptionRows?.[0] || null
       const monthStart = new Date()
       monthStart.setUTCDate(1); monthStart.setUTCHours(0, 0, 0, 0)
-      const { data: creditsSpentResult, error: creditError } = await supabase.rpc('recruitos_get_ai_monthly_usage', { p_tenant_id: tenantId })
+      const { data: creditUsage, error: creditError } = await supabase.rpc('recruitos_get_ai_monthly_usage', { p_tenant_id: tenantId })
       if (creditError) return send(response, 503, { error: 'AI credit usage could not be loaded.' })
-      const creditsSpent = Number(creditsSpentResult || 0)
-      const creditsRemaining = Math.max(0, Number(plan.monthly_ai_credits || 0) - creditsSpent)
+      const creditsSpent = Number(creditUsage?.spent || 0)
+      const creditsTopups = Number(creditUsage?.topups || 0)
+      const creditsRemaining = Number(creditUsage?.remaining || 0)
       const subscriptionExpired = Boolean(subscription?.ends_at && new Date(subscription.ends_at).getTime() <= Date.now())
       const { count: activeSeats, error: seatsError } = await supabase.from('platform_tenant_memberships')
         .select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'active')
@@ -702,7 +703,7 @@ const coreRequestHandler = async (request, response) => {
         tenant, plan, subscription,
         usage: {
           seats: { used: activeSeats || 0, pendingInvitations: pendingInvitations || 0, limit: plan.seat_limit, available: plan.seat_limit == null ? null : Math.max(0, plan.seat_limit - (activeSeats || 0) - (pendingInvitations || 0)) },
-          ai: { monthlyLimit: plan.monthly_ai_credits, spent: creditsSpent, remaining: creditsRemaining, periodStart: monthStart.toISOString() },
+          ai: { monthlyLimit: plan.monthly_ai_credits, topups: creditsTopups, spent: creditsSpent, remaining: creditsRemaining, periodStart: monthStart.toISOString() },
           storage: { usedBytes: storageUsedBytes, limitBytes: plan.storage_limit_bytes, availableBytes: plan.storage_limit_bytes == null ? null : Math.max(0, plan.storage_limit_bytes - storageUsedBytes) },
           activeJobs: { used: activeJobsUsed, limit: plan.active_job_limit, available: plan.active_job_limit == null ? null : Math.max(0, plan.active_job_limit - activeJobsUsed) },
           candidates: { used: candidatesUsed, limit: plan.candidate_limit, available: plan.candidate_limit == null ? null : Math.max(0, plan.candidate_limit - candidatesUsed) },
@@ -910,7 +911,7 @@ const coreRequestHandler = async (request, response) => {
         if (tenantError) return send(response, 503, { error: 'Tenant could not be loaded.' })
         if (!tenant) return send(response, 404, { error: 'Tenant not found.' })
         const { data, error } = await supabase.rpc('recruitos_admin_topup_ai_credits', {
-          p_tenant_id: tenant.id, p_amount: amount, p_actor_email: actor.email, p_reason: reason, p_reference_id: referenceId,
+          p_tenant_id: tenant.id, p_amount: amount, p_actor_email: actor.email, p_reference_id: referenceId,
         })
         if (error) return send(response, error.code === '23505' ? 409 : 503, { error: error.code === '23505' ? 'This top-up reference has already been used.' : 'AI credit top-up could not be recorded.' })
         await persistPlatformAuditEvent(actor, 'tenant.ai_credit_topup', tenant.id, { credits: amount, reference_id: referenceId, reason })
