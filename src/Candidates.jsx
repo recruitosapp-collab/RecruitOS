@@ -228,7 +228,8 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
 
   const toggleCandidateSelection = (id, checked) => setBulkSelectedIds(previous => checked ? [...new Set([...previous, id])] : previous.filter(value => value !== id))
   const togglePageSelection = (checked) => setBulkSelectedIds(previous => checked ? [...new Set([...previous, ...pageSelectedIds])] : previous.filter(id => !pageSelectedIds.includes(id)))
-  const toggleFilteredSelection = (checked) => setBulkSelectedIds(previous => checked ? [...new Set([...previous, ...filtered.map(person => person.id)])] : previous.filter(id => !filtered.some(person => person.id === id)) )\n  const applyBulkStatus = () => {
+  const toggleFilteredSelection = (checked) => setBulkSelectedIds(previous => checked ? [...new Set([...previous, ...filtered.map(person => person.id)])] : previous.filter(id => !filtered.some(person => person.id === id)) )
+  const applyBulkStatus = () => {
     if (!bulkStatus || !bulkSelectedCount) return
     const at = isoNow()
     const nextStatus = bulkStatus
