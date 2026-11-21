@@ -602,7 +602,7 @@ const coreRequestHandler = async (request, response) => {
         .select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'active')
       if (seatsError) return send(response, 503, { error: 'Seat usage could not be loaded.' })
       const { count: pendingInvitations, error: invitationsError } = await supabase.from('platform_tenant_invitations')
-        .select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'pending')
+        .select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'pending').gt('expires_at', new Date().toISOString())
       if (invitationsError) return send(response, 503, { error: 'Pending invitations could not be loaded.' })
       return send(response, 200, {
         tenant, plan, subscription,
