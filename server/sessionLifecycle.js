@@ -42,9 +42,10 @@ export async function resolveSessionUser({ token, sessions, digestToken, users, 
   return users.find((candidate) => candidate.id === session.userId && candidate.active) || null
 }
 
-export async function revokeSession({ token, sessions, digestToken, persist }) {
+export async function revokeSession({ token, sessions, digestToken, persist, durable = false }) {
   const digest = token ? digestToken(token) : ''
   const revoked = sessions.delete(digest)
-  if (revoked) await persist(digest, null, 'delete')
+  // Durable tenant sessions must be revoked even when this process has no cached copy.
+  if (token && (revoked || durable)) await persist(digest, null, 'delete')
   return revoked
 }
