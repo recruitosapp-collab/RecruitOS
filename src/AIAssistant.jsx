@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { writeDocument } from './documentStorage'
+import { nextRecordCode } from './recordIds'
 
 const taskLabels = {
   match: 'Match candidates to a requirement',
@@ -79,7 +80,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     if (duplicate && !window.confirm('A candidate with the same email or phone may already exist (' + duplicate.name + '). Create another record anyway?')) return
     const at = new Date().toISOString()
     const candidate = {
-      id: Date.now(), recordCode: 'CND-' + Date.now(), name: String(parsedCv.name).trim(), role: String(parsedCv.currentRole || parsedCv.role || '').trim(),
+      id: Date.now(), recordCode: nextRecordCode(candidates, 'CND'), name: String(parsedCv.name).trim(), role: String(parsedCv.currentRole || parsedCv.role || '').trim(),
       email, phone: String(parsedCv.phone || '').trim(), location: String(parsedCv.location || '').trim(),
       experience: parsedCv.yearsExperience == null ? '' : String(parsedCv.yearsExperience) + ' years',
       skills: Array.isArray(parsedCv.skills) ? parsedCv.skills.join(', ') : String(parsedCv.skills || ''),
