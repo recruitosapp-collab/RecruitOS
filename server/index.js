@@ -1239,6 +1239,11 @@ const coreRequestHandler = async (request, response) => {
         const updates = {}
         if (input.status !== undefined) {
           if (!['pending','active','suspended','closed'].includes(input.status)) return send(response, 400, { error: 'Invalid tenant status.' })
+          if (input.status === 'active') {
+            const { count, error: ownerCheckError } = await supabase.from('platform_tenant_memberships').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantIdMatch[1]).eq('role_code', 'owner').eq('status', 'active')
+            if (ownerCheckError) return send(response, 503, { error: 'Tenant owner status could not be verified.' })
+            if (!count) return send(response, 409, { error: 'A tenant must have an active owner before it can be activated. Send the owner invitation first.' })
+          }
           updates.status = input.status
         }
         if (input.planCode !== undefined) {
