@@ -10,6 +10,11 @@ export function isTenantScopedPath(pathname) {
   return tenantScopedPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(prefix.endsWith('/') ? prefix : `${prefix}/`))
 }
 
+function sendTenantError(response, status, error) {
+  response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+  return response.end(JSON.stringify({ error }))
+}
+
 export function createTenantRequestHandler({ supabase, authenticate, loadTenantAuthState, required = true, handler }) {
   if (typeof authenticate !== 'function' || typeof handler !== 'function') throw new TypeError('authenticate and handler callbacks are required.')
   return async (request, response) => {
@@ -20,22 +25,21 @@ export function createTenantRequestHandler({ supabase, authenticate, loadTenantA
 
     if (bypass || !isScoped) return handler(request, response)
     if (!requestedTenantId) {
-      if (required) {
-        response.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
-        return response.end(JSON.stringify({ error: 'Tenant context is required. Select a workspace and retry.' }))
-      }
+      if (required) return sendTenantError(response, 400, 'Tenant context is required. Select a workspace and retry.')
       return handler(request, response)
     }
 
-    const actor = authenticate(request)
-    const resolved = await resolveTenantMembership({ supabase, actor, requestedTenantId })
-    if (!resolved.ok) {
-      response.writeHead(resolved.status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
-      return response.end(JSON.stringify({ error: resolved.error }))
-    }
-    return runWithTenant(resolved.tenantId, async () => {
-      const seed = typeof loadTenantAuthState === 'function' ? await loadTenantAuthState(resolved.tenantId) : undefined
-      return runWithTenantAuthState(resolved.tenantId, seed, () => handler(request, response))
+    // Load tenant auth state BEFORE authentication. This ensures session/user lookup
+    // happens against the selected tenant's state, not a global fallback.
+    return runWithTenant(requestedTenantId, async () => {
+      const seed = typeof loadTenantAuthState === 'function' ? await loadTenantAuthState(requestedTenantId) : undefined
+      return runWithTenantAuthState(requestedTenantId, seed, async () => {
+        const actor = await authenticate(request)
+        const resolved = await resolveTenantMembership({ supabase, actor, requestedTenantId })
+        if (!resolved.ok) return sendTenantError(response, resolved.status, resolved.error)
+        if (resolved.tenantId !== requestedTenantId) return sendTenantError(response, 403, 'Tenant membership does not match the selected workspace.')
+        return handler(request, response)
+      })
     })
   }
 }
