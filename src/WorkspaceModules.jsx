@@ -789,6 +789,17 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
     setFormOpen(false)
     setEditing(null)
   }
+  const exportRegisterCsv = () => {
+    const configured = (config.fields || []).map(([key]) => key)
+    const extra = ['recordCode','createdAt','updatedAt','approvedAt','approvedBy','approvalHistory','versions','candidateIds','lineItems','followUpDate','followUpOwner','followUpNote','paymentReference','paymentMethod','invoiceId','documentId','replacementCaseStatus','replacementReason','requestedResolution','resolutionNotes','replacementNotes','replacementReportedAt','replacementClosedAt']
+    const columns = [...new Set([...configured, ...extra].filter(key => rows.some(item => Object.prototype.hasOwnProperty.call(item, key))))]
+    const rowsToExport = [columns, ...filtered.map(item => columns.map(column => {
+      const value = item[column]
+      return Array.isArray(value) || (value && typeof value === 'object') ? JSON.stringify(value) : value
+    }))]
+    downloadCsv('RecruitOS-' + activePage.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + new Date().toISOString().slice(0,10) + '.csv', rowsToExport)
+  }
+
   const updateAgreementApproval = (agreement, nextStatus) => {
     const at = new Date().toISOString()
     const transition = { status: nextStatus, at, by: user?.name || 'Workspace user' }
@@ -838,7 +849,7 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
       {activePage === 'Collections' && <section className="panel collection-ageing"><div className="workspace-module-heading"><div><h2>Overdue invoice ageing</h2><p>Outstanding balances grouped from invoice due dates and recorded receipts.</p></div></div><div className="collection-ageing-grid">{ageingBuckets.map((bucket) => <article key={bucket.label}><span>{bucket.label}</span><strong>₹{bucket.total.toLocaleString('en-IN')}</strong></article>)}</div></section>}
       {collectionFollowUps.length > 0 && <section className="panel crm-follow-up-alerts"><div className="panel-heading"><div><h3>Collection follow-ups due</h3><p>Assigned invoices that need a payment follow-up.</p></div><strong>{collectionFollowUps.length}</strong></div><div className="crm-follow-up-list">{collectionFollowUps.slice(0, 6).map((item) => <article key={item.id}><div><strong>{item.invoice} · {item.client}</strong><small>{item.followUpNote || 'No follow-up note'} · {item.followUpOwner || 'Unassigned'}</small></div><span>{item.followUpDate < localDateString(moduleToday) ? 'Overdue' : 'Due today'} · {item.followUpDate}</span><button className="text-button" onClick={() => openForm(item)}>Update</button></article>)}</div></section>}
       <section className="panel workspace-register">
-        <div className="workspace-module-heading"><div><h2>{config.title}</h2><p>{config.subtitle}</p></div><button className="primary-button" onClick={() => openForm()}>＋ {config.add}</button></div>
+        <div className="workspace-module-heading"><div><h2>{config.title}</h2><p>{config.subtitle}</p></div><div className="workspace-register-actions"><button className="secondary-button" onClick={exportRegisterCsv}>↓ Export CSV</button><button className="primary-button" onClick={() => openForm()}>＋ {config.add}</button></div></div>
         <div className="workspace-module-filters"><label><span>⌕</span><input value={search} onChange={(event) => { setPage(1); setSearch(event.target.value) }} placeholder={config.search} /></label><select aria-label={'Filter ' + activePage + ' by status'} value={filter} onChange={(event) => { setPage(1); setFilter(event.target.value) }}><option>All</option>{statuses.map((status) => <option key={status}>{status}</option>)}</select></div>
         <div className="table-wrap"><table className="workspace-register-table"><thead><tr>{config.columns.map(([, label]) => <th key={label}>{label}</th>)}<th>ACTIONS</th></tr></thead><tbody>{pageRows.map((item) => {
           const ownerKind = activePage === 'Vendors' ? 'vendor' : 'client'
