@@ -5,7 +5,7 @@ import { resolveTenantMembership } from './tenantAccess.js'
 const tenantId = '11111111-1111-4111-8111-111111111111'
 const actor = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }
 
-function mockSupabase({ tenant = { id: tenantId, status: 'active' }, membership = { tenant_id: tenantId, app_user_id: actor.id, role_code: 'recruiter', status: 'active' }, tenantError = null, membershipError = null } = {}) {
+function mockSupabase({ tenant = { id: tenantId, status: 'active', plan_code: 'starter' }, membership = { tenant_id: tenantId, app_user_id: actor.id, role_code: 'recruiter', status: 'active' }, tenantError = null, membershipError = null } = {}) {
   return {
     from(table) {
       const state = { table, filters: {} }
@@ -14,7 +14,10 @@ function mockSupabase({ tenant = { id: tenantId, status: 'active' }, membership 
         eq(key, value) { state.filters[key] = value; return query },
         maybeSingle() {
           if (table === 'platform_tenants') return Promise.resolve({ data: tenant, error: tenantError })
-          return Promise.resolve({ data: membership, error: membershipError })
+          if (table === 'platform_tenant_memberships') return Promise.resolve({ data: membership, error: membershipError })
+          if (table === 'platform_plans') return Promise.resolve({ data: { code: 'starter', name: 'Starter', active: true, seat_limit: 5, storage_limit_bytes: 1000000, active_job_limit: 10, candidate_limit: 100, monthly_ai_credits: 100, monthly_price_inr: 0, annual_price_inr: 0, features: { ai_suite: true } }, error: null })
+          if (table === 'platform_subscriptions') return { order() { return query }, limit() { return Promise.resolve({ data: [{ status: 'trial', ends_at: null, starts_at: null }], error: null }) } }
+          throw new Error('Unexpected table: ' + table)
         },
       }
       return query
