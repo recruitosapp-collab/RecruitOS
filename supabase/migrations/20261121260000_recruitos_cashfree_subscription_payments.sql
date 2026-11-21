@@ -97,7 +97,7 @@ begin
     return jsonb_build_object('accepted',true,'duplicate',false,'outcome','rejected');
   end if;
 
-  if v_payment.status='success' then
+  if v_payment.status='success' and v_payment.activated_subscription_id is not null then
     update public.platform_cashfree_webhook_events set outcome='duplicate_payment',processed_at=now()
       where event_key=p_event_key;
     return jsonb_build_object('accepted',true,'duplicate',false,'outcome','duplicate_payment');
