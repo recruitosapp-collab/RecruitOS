@@ -598,7 +598,7 @@ const coreRequestHandler = async (request, response) => {
         .select('id,name,slug,status,plan_code,billing_email,created_at').eq('id', tenantId).maybeSingle()
       if (tenantError || !tenant) return send(response, 503, { error: 'Tenant subscription details could not be loaded.' })
       const { data: plan, error: planError } = await supabase.from('platform_plans')
-        .select('code,name,active,seat_limit,storage_limit_bytes,monthly_ai_credits,features').eq('code', tenant.plan_code).maybeSingle()
+        .select('code,name,active,seat_limit,storage_limit_bytes,active_job_limit,candidate_limit,monthly_ai_credits,monthly_price_inr,annual_price_inr,features').eq('code', tenant.plan_code).maybeSingle()
       if (planError || !plan) return send(response, 503, { error: 'Tenant plan details could not be loaded.' })
       const { data: subscriptionRows, error: subscriptionError } = await supabase.from('platform_subscriptions')
         .select('id,plan_code,status,billing_interval,starts_at,ends_at,provider,created_at')
