@@ -94,9 +94,9 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 
 - [x] Define Platform Admin vs Agency/Company Owner vs Team User account responsibilities in `docs/RecruitOS-SaaS-Account-Hierarchy.md`.
 - [x] Production first-user bootstrap requires the email to be listed in `RECRUITOS_PLATFORM_ADMIN_EMAILS` (in addition to the setup token); the initial account is flagged as platform admin and UI labels it accordingly.
-- [ ] Create platform-level tenant/workspace registry, subscriptions/plans/credits and platform-admin console. Foundation SQL migration and owner-only tenant/plan registry API plus initial UI are committed on `codex/cloudflare-api-proxy`; migration must be applied and endpoint/UI tested before this is marked complete.
-- [ ] Create tenant-scoped membership model: user ↔ tenant ↔ role; Agency Owner must be tenant-scoped and distinct from Platform Admin. Registry schema now includes membership records, but invitations, app-user mapping and authorization enforcement are not implemented.
-- [ ] Remove the fixed/default tenant ID; derive tenant context only from authenticated server-side membership and validate all reads/writes against it. Never accept client-supplied tenant IDs as authority.
+- [ ] Create platform-level tenant/workspace registry, subscriptions/plans/credits and platform-admin console. Draft migrations and owner-only APIs now cover tenant registry, trial subscriptions, editable plan catalog/pricing/limits, AI credit ledger/top-ups, audit and usage summaries; frontend console, migration application and final validation remain.
+- [ ] Create tenant-scoped membership model: user ↔ tenant ↔ role; Agency Owner must be tenant-scoped and distinct from Platform Admin. Draft schema, tenant membership resolution, owner provisioning, membership synchronization, invitation acceptance, role/status lifecycle and tenant request context are implemented; migration application and final isolation validation remain.
+- [ ] Remove the fixed/default tenant ID; derive tenant context only from authenticated server-side membership and validate all reads/writes against it. Production no longer silently uses the hard-coded tenant: Platform Admin state requires an explicit environment tenant ID, and tenant-scoped routes validate the header against registry membership. Local development retains a fallback; final auth/bootstrap review remains.
 - [ ] Migrate workspace stores, users, sessions, documents, audit, settings and billing to tenant-aware tables/storage paths; add RLS and tenant isolation tests.
 - [ ] Preview/staging must use a separate Supabase project or explicit isolated tenant and never bootstrap a customer tenant on production data.
 - Acceptance: test two tenants and platform admin; tenant A cannot read/write tenant B, platform admin access is audited, subscriptions/credits are isolated, and customer owner cannot access platform controls.
@@ -110,5 +110,5 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - [x] Add server-side Platform Admin-only API endpoints: tenant list/create/update status/plan/billing email and active plans. All endpoints require authenticated Platform Admin identity and configured cloud persistence.
 - [x] Add initial Platform Admin UI for tenant registry and pending tenant creation.
 - [ ] Apply migration to a dedicated preview/staging Supabase project, not production/shared tenant database; test authorization, tenant CRUD, slug uniqueness and audit writes.
-- [ ] Build owner invitation/activation and tenant membership enforcement; no customer workspace is provisioned yet.
-- [ ] Tenant-scoped storage migration and cross-tenant isolation tests remain a release blocker.
+- [ ] Build owner invitation/activation and tenant membership enforcement. Owner provisioning, invitations, acceptance and membership enforcement are implemented in draft code; frontend activation and final validation remain.
+- [ ] Tenant-scoped storage migration and cross-tenant isolation tests remain a release blocker. Private object paths now use the active tenant context; JSON workspace-store migration, RLS review, and final tests remain.
