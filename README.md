@@ -26,7 +26,18 @@ The API stores workspace records, encrypted document files and the local documen
 
 ## Current deployment boundary
 
-This build is for local development and a single local workspace. Documents are encrypted at rest in an authenticated local API file store; the key is local to the workspace data folder. It is not production-hardened or multi-agency hosted: records use local JSON storage, sessions are held in API memory, and there is no cloud key management, relational database migration, HTTPS termination, backup automation, or configured AI provider. Do not expose the development server to the public internet. Paid services, external integrations and production deployment require a separate approved implementation.
+The local app remains supported. The tenant-isolation branch now contains draft hosted-SaaS backend foundations for tenant membership, onboarding/owner provisioning, invitations, subscriptions, plan entitlements, storage/job/candidate limits, AI credit reservations/top-ups, platform audit and usage APIs. These are **not production-ready until the draft migrations are applied to an isolated database and the final security/functional test cycle is completed**. The live/shared Supabase project has not been migrated.
+
+### Hosted SaaS environment
+
+Production must configure:
+- `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (service-role secret, never exposed to the browser).
+- `RECRUITOS_PLATFORM_ADMIN_TENANT_ID` (or the legacy `RECRUITOS_TENANT_ID`) to identify isolated Platform Admin state; production no longer silently falls back to a hard-coded tenant.
+- `RECRUITOS_DOCUMENT_ENCRYPTION_KEY` (base64-encoded 32-byte key).
+- `RECRUITOS_PRIVATE_DOCUMENTS_BUCKET` and `RECRUITOS_ALLOWED_ORIGINS` as appropriate.
+- Platform Admin allowlist/bootstrap configuration.
+
+Do not expose the development server to the public internet. Payment webhooks, invitation email delivery, cloud key management, HTTPS termination, backup automation, external AI-provider configuration, migration application and production deployment remain release blockers until implemented and approved.
 
 ## Existing project checks
 
