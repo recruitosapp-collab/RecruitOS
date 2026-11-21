@@ -64,6 +64,8 @@ as $$
 declare
   v_delta integer;
 begin
+  perform 1 from public.platform_tenants where id=p_tenant_id for update;
+  if not found then return false; end if;
   select delta into v_delta from public.platform_credit_ledger
     where id=p_reservation_id and tenant_id=p_tenant_id and credit_type='ai' and reason='ai_usage';
   if not found or v_delta >= 0 then return false; end if;
