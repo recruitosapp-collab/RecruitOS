@@ -1424,15 +1424,19 @@ const coreRequestHandler = async (request, response) => {
           try { await persistUsers(); rollbackOk = true } catch {}
           return send(response, acceptError?.code === '23505' ? 409 : 503, { error: rollbackOk ? 'Invitation acceptance failed; account creation was rolled back.' : 'Invitation acceptance failed and account rollback needs administrator recovery.' })
         }
-        await persistAuditEvents([auditEvent(user, 'accepted', 'Team invitation', invitation.id, ['membership'])])
+        let auditLogged = true
+        try { await persistAuditEvents([auditEvent(user, 'accepted', 'Team invitation', invitation.id, ['membership'])]) } catch {
+          auditLogged = false
+          console.error('Invitation accepted but tenant audit event persistence failed', { tenantId, invitationId: invitation.id })
+        }
         if (invitation.invited_by_app_user_id && invitation.invited_by_app_user_id !== user.id) await createTenantNotification(tenantId, invitation.invited_by_app_user_id, 'team', 'Invitation accepted', `${user.name} accepted the workspace invitation.`, { invitationId: invitation.id, userId: user.id })
         try {
           const sessionToken = await createSession(user)
-          return send(response, 201, { tenantId, user: publicUser(user), membership: accepted[0], sessionCreated: true }, { 'Set-Cookie': sessionCookie(sessionToken, sessionTtlMs / 1000) })
+          return send(response, 201, { tenantId, user: publicUser(user), membership: accepted[0], sessionCreated: true, auditLogged, ...(auditLogged ? {} : { message: 'Invitation accepted. Continue to your workspace.' }) }, { 'Set-Cookie': sessionCookie(sessionToken, sessionTtlMs / 1000) })
         } catch {
           // Invitation acceptance is already committed. Do not report a false failure
           // or ask the user to reuse a consumed token if session persistence is down.
-          return send(response, 201, { tenantId, user: publicUser(user), membership: accepted[0], sessionCreated: false, message: 'Invitation accepted. Please sign in to continue.' })
+          return send(response, 201, { tenantId, user: publicUser(user), membership: accepted[0], sessionCreated: false, auditLogged, message: 'Invitation accepted. Please sign in to continue.' })
         }
       })
     }
