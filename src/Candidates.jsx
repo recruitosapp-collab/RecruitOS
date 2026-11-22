@@ -42,6 +42,15 @@ const parseCandidateCsv = (text) => {
     const status = get(values, ['status', 'pipelinestatus'])
     const consent = get(values, ['consentstatus', 'consent'])
     const source = get(values, ['source', 'candidatesource'])
+    const ownershipVendorName = get(values, ['ownershipvendor', 'candidateownershipvendor'])
+    const ownershipStartDate = get(values, ['ownershipstartdate', 'ownershipsubmitteddate'])
+    const ownershipValidUntil = get(values, ['ownershipvaliduntil', 'ownershipexpirydate'])
+    const ownershipStatusRaw = get(values, ['ownershipstatus'])
+    let ownershipStatus = ['Not claimed','Active','Expired','Released','Disputed'].includes(ownershipStatusRaw) ? ownershipStatusRaw : 'Not claimed'
+    if (ownershipStatus === 'Active' && (!ownershipVendorName || !ownershipStartDate || !ownershipValidUntil || ownershipValidUntil < ownershipStartDate)) {
+      errors.push('Row ' + (index + 2) + ': active ownership needs vendor, start date, and valid-until date in chronological order; ownership imported as Not claimed.')
+      ownershipStatus = 'Not claimed'
+    }
     return {
       name, role, email: get(values, ['email', 'workemail']).toLowerCase(),
       phone: get(values, ['phone', 'mobile', 'contact']), location: get(values, ['location', 'city']),
@@ -51,10 +60,7 @@ const parseCandidateCsv = (text) => {
       source: source || 'Bulk Import', recruiter: get(values, ['recruiter', 'assignedrecruiter']),
       consentStatus: ['Captured','Withdrawn'].includes(consent) ? consent : 'Not captured',
       consentDate: get(values, ['consentdate']), retentionUntil: get(values, ['retentionuntil', 'retentionreviewdate']),
-      ownershipVendorName: get(values, ['ownershipvendor', 'candidateownershipvendor']),
-      ownershipStartDate: get(values, ['ownershipstartdate', 'ownershipsubmitteddate']),
-      ownershipValidUntil: get(values, ['ownershipvaliduntil', 'ownershipexpirydate']),
-      ownershipStatus: ['Not claimed','Active','Expired','Released','Disputed'].includes(get(values, ['ownershipstatus'])) ? get(values, ['ownershipstatus']) : 'Not claimed',
+      ownershipVendorName, ownershipStartDate, ownershipValidUntil, ownershipStatus,
       workHistory: [], education: [], activities: [{ id: 'ACT-' + Date.now() + '-' + index, action: 'Candidate imported from CSV', details: 'CSV bulk import', at: new Date().toISOString() }],
     }
   }).filter(record => record.name && record.role)
