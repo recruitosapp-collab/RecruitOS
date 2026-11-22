@@ -159,8 +159,8 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     const parsed = item?.parsed
     if (!parsed?.name || item.createdCandidateId) return
     const email = String(parsed.email || '').trim().toLowerCase()
-    const phone = String(parsed.phone || '').replace(/\\D/g, '')
-    const duplicate = candidates.find(person => (email && String(person.email || '').trim().toLowerCase() === email) || (phone.length >= 7 && String(person.phone || '').replace(/\\D/g, '') === phone))
+    const phone = String(parsed.phone || '').replace(/\D/g, '')
+    const duplicate = candidates.find(person => (email && String(person.email || '').trim().toLowerCase() === email) || (phone.length >= 7 && String(person.phone || '').replace(/\D/g, '') === phone))
     if (duplicate && !window.confirm('A candidate with the same email or phone may already exist (' + duplicate.name + '). Create another record anyway?')) return
     const at = new Date().toISOString()
     const candidate = {
@@ -169,8 +169,8 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
       location: String(parsed.location || '').trim(), experience: parsed.yearsExperience == null ? '' : String(parsed.yearsExperience) + ' years',
       skills: Array.isArray(parsed.skills) ? parsed.skills.join(', ') : String(parsed.skills || ''),
       status: 'Sourced', source: 'AI Bulk CV Parse', recruiter: '',
-      workHistoryText: Array.isArray(parsed.employment) ? parsed.employment.map(item => [item.title,item.employer,item.start,item.end,item.highlights].filter(Boolean).join(' · ')).join('\\n') : String(parsed.employment || ''),
-      educationText: Array.isArray(parsed.education) ? parsed.education.map(item => [item.qualification,item.institution,item.year].filter(Boolean).join(' · ')).join('\\n') : String(parsed.education || ''),
+      workHistoryText: Array.isArray(parsed.employment) ? parsed.employment.map(item => [item.title,item.employer,item.start,item.end,item.highlights].filter(Boolean).join(' · ')).join('\n') : String(parsed.employment || ''),
+      educationText: Array.isArray(parsed.education) ? parsed.education.map(item => [item.qualification,item.institution,item.year].filter(Boolean).join(' · ')).join('\n') : String(parsed.education || ''),
       noticePeriod: String(parsed.noticePeriod || ''), currentCtc: String(parsed.currentCtc || ''), expectedCtc: String(parsed.expectedCtc || ''),
       consentStatus: 'Not captured', consentDate: '', retentionUntil: '', submissions: [],
       activities: [{ id: 'ACT-' + Date.now() + '-' + index, action: 'Created from bulk AI CV parsing', details: 'Recruiter-reviewed AI extraction · ' + item.file, at }],
