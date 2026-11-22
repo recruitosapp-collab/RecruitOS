@@ -40,7 +40,7 @@ Estimates assume one developer working full time, the existing React/Node app, t
 - [ ] Finish agreement-based invoice validation, monthly staffing billing, statutory tax review, and invoice content review.
 - [ ] Complete credit/debit note tax handling, refunds, and accounting reconciliation.
 - [ ] Broaden recruiter productivity reporting and finish vendor tax/accounting workflows.
-- [ ] Finish uploaded-CV text extraction and verify review-first AI workflows; advanced summaries and forecasting remain later-phase work.
+- [ ] Verify review-first AI workflows: TXT/RTF/DOCX extraction and bulk CV analysis (up to 25 files, per-file status, CSV export, report saving, duplicate-safe candidate creation) are implemented; PDF/legacy DOC extraction and end-to-end validation remain. Advanced summaries and forecasting remain later-phase work.
 - [ ] Complete DPDP retention/consent review, GST validation, searchable lists, accessibility, and responsive-device review.
 - [ ] Recheck recovery, retention, operational logs, and backup automation against the final hosting plans.
 
