@@ -147,7 +147,8 @@ function createSupabaseMock(seedRows = []) {
       let body = ''
       for await (const chunk of request) body += chunk
       const row = JSON.parse(body)
-      if (failAuditWrite && table === 'workspace_stores' && row.store_key === 'audit-events') { response.writeHead(500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ message: 'simulated audit write failure' })); return }\n      row.__table = table
+      if (failAuditWrite && table === 'workspace_stores' && row.store_key === 'audit-events') { response.writeHead(500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ message: 'simulated audit write failure' })); return }
+      row.__table = table
       rows.set(rowKey(row), row)
       response.writeHead(204).end()
       return
