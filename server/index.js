@@ -1392,7 +1392,7 @@ const coreRequestHandler = async (request, response) => {
         const email = String(input.email || '').trim().toLowerCase().slice(0, 254)
         const roleId = String(input.roleId || '')
         const selectedRole = roles.find((role) => role.id === roleId)
-        if (!/^\S+@\S+\.\S+$/.test(email) || !selectedRole || selectedRole.id === 'owner') return send(response, 400, { error: 'Provide a valid email and non-owner role.' })
+        if (!/^\\S+@\\S+\\.\\S+$/.test(email) || !selectedRole || selectedRole.id === 'owner' || selectedRole.id === 'vendor') return send(response, 400, { error: 'Provide a valid email and agency team role. Vendor users must be invited from the Vendors module.' })
         if (users.some((user) => user.email.toLowerCase() === email)) return send(response, 409, { error: 'This email already belongs to a workspace member.' })
         const roleCode = selectedRole.canManageTeam ? 'admin' : selectedRole.modules.some((module) => ['Candidates','Requirements','Interviews'].includes(module)) ? 'recruiter' : 'viewer'
         const seatLimit = request.tenantEntitlements?.seatLimit
