@@ -22,10 +22,13 @@ const parseCandidateCsv = (text) => {
       row = []
     } else cell += char
   }
+  if (quoted) return { records: [], errors: ['CSV contains an unclosed quoted field. Check the file formatting.'] }
   row.push(cell)
   if (row.some(value => value.trim())) rows.push(row)
   if (rows.length < 2) return { records: [], errors: ['CSV must contain a header row and at least one candidate row.'] }
   const headers = rows[0].map(value => value.trim().toLowerCase().replace(/[\s_-]+/g, ''))
+  if (!headers.some(header => ['name','fullname','candidatename'].includes(header)) || !headers.some(header => ['role','targetrole','jobtitle'].includes(header))) return { records: [], errors: ['CSV headers must include candidate name and role. Download the template for supported columns.'] }
+  if (new Set(headers).size !== headers.length) return { records: [], errors: ['CSV contains duplicate column headers. Rename duplicate columns and try again.'] }
   const get = (record, names) => {
     const index = names.map(name => headers.indexOf(name.toLowerCase().replace(/[\s_-]+/g, ''))).find(index => index >= 0)
     return index >= 0 ? String(record[index] || '').trim() : ''
@@ -167,6 +170,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const openCsvImport = async (file) => {
     if (!file) return
     setImportError('')
+    if (file.size > 5 * 1024 * 1024) { setImportError('CSV import is limited to 5 MB. Split larger files into smaller batches.'); return }
     try {
       const parsed = parseCandidateCsv(await file.text())
       const existingKeys = new Set(candidates.flatMap(person => [person.email && 'e:' + person.email.trim().toLowerCase(), person.phone && 'p:' + person.phone.replace(/\D/g, '')].filter(Boolean)))
