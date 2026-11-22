@@ -53,7 +53,7 @@ test('production API setup, login, session and logout lifecycle works over HTTP'
 
     const setupStatus = await fetch(base + '/api/auth/setup-status')
     assert.equal(setupStatus.status, 200)
-    assert.deepEqual(await setupStatus.json(), { setupRequired: true })
+    assert.deepEqual(await setupStatus.json(), { setupRequired: true, setupCodeRequired: false })
 
     const setup = await fetch(base + '/api/auth/setup', {
       method: 'POST',
