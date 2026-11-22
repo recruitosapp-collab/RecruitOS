@@ -1,0 +1,39 @@
+name: RecruitOS Cloudflare Production Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Verify API before deployment
+        run: |
+          curl --retry 5 --retry-delay 3 --retry-all-errors -fsS https://recruitos-api.onrender.com/api/health -o /tmp/api-health.json
+          node -e "JSON.parse(require('fs').readFileSync('/tmp/api-health.json','utf8'))"
+      - name: Deploy Worker and static assets
+        run: npx --yes wrangler@4 deploy --config wrangler.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Verify deployed API proxy
+        run: |
+          curl --retry 5 --retry-delay 3 --retry-all-errors -fsS https://recruitos.recruitos-app.workers.dev/api/health -o /tmp/worker-health.json
+          node -e "JSON.parse(require('fs').readFileSync('/tmp/worker-health.json','utf8'))"
+          curl -fsS https://recruitos.recruitos-app.workers.dev/api/auth/setup-status -o /tmp/setup-status.json
+          node -e "JSON.parse(require('fs').readFileSync('/tmp/setup-status.json','utf8'))"
