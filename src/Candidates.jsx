@@ -101,6 +101,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const [bulkStatus, setBulkStatus] = useState('')
   const [bulkRequirementId, setBulkRequirementId] = useState('')
   const [bulkRecruiterId, setBulkRecruiterId] = useState('')
+  const [bulkVendorId, setBulkVendorId] = useState('')
   const [bulkActionNotice, setBulkActionNotice] = useState('')
   const bulkSelectedCount = bulkSelectedIds.filter(id => candidates.some(person => person.id === id)).length
 
@@ -273,6 +274,25 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
     setBulkRecruiterId('')
   }
 
+  const applyBulkVendor = () => {
+    if (bulkVendorId === '' || !bulkSelectedCount) return
+    const vendor = bulkVendorId === '__unassigned__' ? null : vendors.find(item => String(item.id) === String(bulkVendorId))
+    if (bulkVendorId !== '__unassigned__' && !vendor) return
+    const at = isoNow()
+    const selectedIds = new Set(bulkSelectedIds)
+    const affected = candidates.filter(person => selectedIds.has(person.id))
+    setCandidates(items => items.map(person => selectedIds.has(person.id) ? {
+      ...person,
+      vendorId: vendor?.id || null,
+      vendorName: vendor?.name || '',
+      updatedAt: at,
+      activities: [{ id: 'ACT-' + timestampNow() + '-' + person.id, action: 'Bulk vendor assignment', details: vendor?.name || 'Unassigned', at, by: user?.name || '' }, ...(person.activities || [])],
+    } : person))
+    setBulkActionNotice(`${affected.length} candidate(s) ${vendor ? 'mapped to vendor ' + vendor.name : 'unmapped from vendor'}.`)
+    setBulkSelectedIds([])
+    setBulkVendorId('')
+  }
+
   const bulkSubmitCandidates = () => {
     const requirement = requirements.find(item => String(item.id) === String(bulkRequirementId))
     if (!requirement || !bulkSelectedCount) return
@@ -353,7 +373,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
             </select>
           </div>
           {bulkActionNotice && <p role='status' className='candidate-bulk-notice'>{bulkActionNotice}</p>}
-          {bulkSelectedCount > 0 && <div className='candidate-bulk-toolbar'><strong>{bulkSelectedCount} selected</strong><button className='text-button' onClick={() => toggleFilteredSelection(true)}>Select all {filtered.length} matching</button><button className='text-button' onClick={() => toggleFilteredSelection(false)}>Unselect matching</button><select aria-label='Bulk update candidate status' value={bulkStatus} onChange={event => setBulkStatus(event.target.value)}><option value=''>Change status…</option><option>Sourced</option><option>Screening</option><option>Interview</option><option>Offered</option><option>Placed</option><option>Rejected</option></select><button className='primary-button' disabled={!bulkStatus} onClick={applyBulkStatus}>Apply status</button><select aria-label='Bulk assign selected candidates to recruiter' value={bulkRecruiterId} onChange={event => setBulkRecruiterId(event.target.value)}><option value=''>Assign recruiter…</option><option value='__unassigned__'>Unassigned</option>{recruiters.map(recruiter => <option key={recruiter.id} value={recruiter.id}>{recruiter.name}</option>)}</select><button className='secondary-button' disabled={!bulkRecruiterId} onClick={applyBulkRecruiter}>Apply recruiter</button><select aria-label='Bulk submit selected candidates to requirement' value={bulkRequirementId} onChange={event => setBulkRequirementId(event.target.value)}><option value=''>Submit to requirement…</option>{requirements.filter(requirement => ['Active','In Progress','Candidates Submitted','Interview','Offer'].includes(requirement.status)).map(requirement => <option key={requirement.id} value={requirement.id}>{requirement.role} · {requirement.client || 'Client'}</option>)}</select><button className='secondary-button' disabled={!bulkRequirementId} onClick={bulkSubmitCandidates}>Submit selected</button><button className='text-button' onClick={() => setBulkSelectedIds([])}>Clear selection</button></div>}
+          {bulkSelectedCount > 0 && <div className='candidate-bulk-toolbar'><strong>{bulkSelectedCount} selected</strong><button className='text-button' onClick={() => toggleFilteredSelection(true)}>Select all {filtered.length} matching</button><button className='text-button' onClick={() => toggleFilteredSelection(false)}>Unselect matching</button><select aria-label='Bulk update candidate status' value={bulkStatus} onChange={event => setBulkStatus(event.target.value)}><option value=''>Change status…</option><option>Sourced</option><option>Screening</option><option>Interview</option><option>Offered</option><option>Placed</option><option>Rejected</option></select><button className='primary-button' disabled={!bulkStatus} onClick={applyBulkStatus}>Apply status</button><select aria-label='Bulk assign selected candidates to recruiter' value={bulkRecruiterId} onChange={event => setBulkRecruiterId(event.target.value)}><option value=''>Assign recruiter…</option><option value='__unassigned__'>Unassigned</option>{recruiters.map(recruiter => <option key={recruiter.id} value={recruiter.id}>{recruiter.name}</option>)}</select><button className='secondary-button' disabled={!bulkRecruiterId} onClick={applyBulkRecruiter}>Apply recruiter</button><select aria-label='Bulk map selected candidates to vendor' value={bulkVendorId} onChange={event => setBulkVendorId(event.target.value)}><option value=''>Map vendor…</option><option value='__unassigned__'>Unassigned</option>{vendors.map(vendor => <option key={vendor.id} value={vendor.id}>{vendor.name}</option>)}</select><button className='secondary-button' disabled={!bulkVendorId} onClick={applyBulkVendor}>Apply vendor</button><select aria-label='Bulk submit selected candidates to requirement' value={bulkRequirementId} onChange={event => setBulkRequirementId(event.target.value)}><option value=''>Submit to requirement…</option>{requirements.filter(requirement => ['Active','In Progress','Candidates Submitted','Interview','Offer'].includes(requirement.status)).map(requirement => <option key={requirement.id} value={requirement.id}>{requirement.role} · {requirement.client || 'Client'}</option>)}</select><button className='secondary-button' disabled={!bulkRequirementId} onClick={bulkSubmitCandidates}>Submit selected</button><button className='text-button' onClick={() => setBulkSelectedIds([])}>Clear selection</button></div>}
           {filtered.length ? (
             <div className="table-wrap">
               <table className="candidates-table">
