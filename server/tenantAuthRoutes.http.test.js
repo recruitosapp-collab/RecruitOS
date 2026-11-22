@@ -140,7 +140,8 @@ function createSupabaseMock(seedRows = []) {
 
 function rowKey(row) {
   if (row.tenant_id && row.store_key) return `workspace_stores:${row.tenant_id}:${row.store_key}`
-  if (row.__table === 'platform_tenant_invitations' || (row.token_digest && row.email && row.role_code && row.id)) return `platform_tenant_invitations:${row.id}`\n  if (row.id) return `platform_tenants:${row.id}`
+  if (row.__table === 'platform_tenant_invitations' || (row.token_digest && row.email && row.role_code && row.id)) return `platform_tenant_invitations:${row.id}`
+  if (row.id) return `platform_tenants:${row.id}`
   if (row.tenant_id && row.token_digest) return `platform_tenant_sessions:${row.tenant_id}:${row.token_digest}`
   if (row.tenant_id && row.app_user_id) return `platform_tenant_memberships:${row.tenant_id}:${row.app_user_id}`
   return JSON.stringify(row)
