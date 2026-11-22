@@ -80,10 +80,11 @@ function createSupabaseMock(seedRows = []) {
         invitation.status = 'accepted'
         invitation.accepted_by_app_user_id = args.p_app_user_id
         invitation.accepted_at = new Date().toISOString()
-        const membership = { tenant_id: args.p_tenant_id, app_user_id: args.p_app_user_id, email: args.p_email, role_code: invitation.role_code, status: 'active', app_role_id: invitation.app_role_id }
-        membership.__table = 'platform_tenant_memberships'
-        rows.set(rowKey(membership), membership)
-        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify([membership]))
+        const membershipRow = { tenant_id: args.p_tenant_id, app_user_id: args.p_app_user_id, email: args.p_email, role_code: invitation.role_code, status: 'active' }
+        membershipRow.__table = 'platform_tenant_memberships'
+        rows.set(rowKey(membershipRow), membershipRow)
+        const rpcMembership = { tenant_id: args.p_tenant_id, membership_id: '66666666-6666-4666-8666-666666666666', role_code: invitation.role_code }
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify([rpcMembership]))
         return
       }
       if (rpcName === 'recruitos_upsert_tenant_session') {
@@ -351,7 +352,7 @@ test('invitation acceptance succeeds and returns sign-in fallback if durable ses
     const acceptedBody = await accepted.json()
     assert.equal(acceptedBody.sessionCreated, true)
     assert.equal(acceptedBody.tenantId, tenantA)
-    assert.equal(acceptedBody.membership.status, 'active')
+    assert.equal(acceptedBody.membership.role_code, 'viewer')
     assert.ok(accepted.headers.get('set-cookie'))
     assert.equal(mock.rows.get('platform_tenant_invitations:44444444-4444-4444-8444-444444444444').status, 'accepted')
     const acceptedCookie = accepted.headers.get('set-cookie').split(';')[0]
