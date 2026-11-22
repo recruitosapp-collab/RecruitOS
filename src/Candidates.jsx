@@ -102,8 +102,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const [bulkRequirementId, setBulkRequirementId] = useState('')
   const [bulkActionNotice, setBulkActionNotice] = useState('')
   const bulkSelectedCount = bulkSelectedIds.filter(id => candidates.some(person => person.id === id)).length
-  const pageSelectedIds = pageRows.map(person => person.id)
-  const allPageSelected = pageSelectedIds.length > 0 && pageSelectedIds.every(id => bulkSelectedIds.includes(id)
+
 
   const counts = useMemo(() => ({
     total: candidates.length,
@@ -125,6 +124,8 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, pageCount)
   const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+  const pageSelectedIds = pageRows.map(person => person.id)
+  const allPageSelected = pageSelectedIds.length > 0 && pageSelectedIds.every(id => bulkSelectedIds.includes(id))
 
   const selected = candidates.find((person) => person.id === selectedId) || null
   const normalizedEmail = (form.email || '').trim().toLowerCase()
