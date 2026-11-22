@@ -80,10 +80,10 @@ function createSupabaseMock(seedRows = []) {
         invitation.status = 'accepted'
         invitation.accepted_by_app_user_id = args.p_app_user_id
         invitation.accepted_at = new Date().toISOString()
-        const membershipRow = { tenant_id: args.p_tenant_id, app_user_id: args.p_app_user_id, email: args.p_email, role_code: invitation.role_code, status: 'active' }
+        const membershipRow = { tenant_id: invitation.tenant_id, app_user_id: args.p_app_user_id, email: args.p_email, role_code: invitation.role_code, status: 'active' }
         membershipRow.__table = 'platform_tenant_memberships'
         rows.set(rowKey(membershipRow), membershipRow)
-        const rpcMembership = { tenant_id: args.p_tenant_id, membership_id: '66666666-6666-4666-8666-666666666666', role_code: invitation.role_code }
+        const rpcMembership = { tenant_id: invitation.tenant_id, membership_id: '66666666-6666-4666-8666-666666666666', role_code: invitation.role_code }
         response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify([rpcMembership]))
         return
       }
