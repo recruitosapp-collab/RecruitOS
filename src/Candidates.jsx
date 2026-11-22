@@ -97,6 +97,13 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const csvInputRef = useRef(null)
   const [importPreview, setImportPreview] = useState(null)
   const [importError, setImportError] = useState('')
+  const [bulkSelectedIds, setBulkSelectedIds] = useState([])
+  const [bulkStatus, setBulkStatus] = useState('')
+  const [bulkRequirementId, setBulkRequirementId] = useState('')
+  const [bulkActionNotice, setBulkActionNotice] = useState('')
+  const bulkSelectedCount = bulkSelectedIds.filter(id => candidates.some(person => person.id === id)).length
+  const pageSelectedIds = pageRows.map(person => person.id)
+  const allPageSelected = pageSelectedIds.length > 0 && pageSelectedIds.every(id => bulkSelectedIds.includes(id)
 
   const counts = useMemo(() => ({
     total: candidates.length,
@@ -245,6 +252,24 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
     setBulkStatus('')
   }
 
+  const bulkSubmitCandidates = () => {
+    const requirement = requirements.find(item => String(item.id) === String(bulkRequirementId))
+    if (!requirement || !bulkSelectedCount) return
+    const at = isoNow()
+    let submitted = 0, skipped = 0
+    setCandidates(items => items.map(person => {
+      if (!bulkSelectedIds.includes(person.id)) return person
+      if (person.consentStatus === 'Withdrawn' || (person.submissions || []).some(submission => String(submission.requirementId) === String(requirement.id))) { skipped++; return person }
+      const submission = { id: 'SUB-' + timestampNow() + '-' + person.id, requirementId: requirement.id, requirementCode: requirement.recordCode || '', requirement: requirement.role, client: requirement.client || '', stage: 'Submitted', notes: '', createdAt: at, updatedAt: at, stageHistory: [{ stage: 'Submitted', at, by: user?.name || '' }] }
+      submitted++
+      return { ...person, submissions: [...(person.submissions || []), submission], updatedAt: at, activities: [{ id: 'ACT-' + timestampNow() + '-' + person.id, action: 'Bulk submitted to requirement', details: requirement.role + ' · ' + (requirement.client || 'Client not set'), at, by: user?.name || '' }, ...(person.activities || [])] }
+    }))
+    if (submitted) setRequirements(items => items.map(item => String(item.id) === String(requirement.id) && ['Active', 'In Progress'].includes(item.status) ? { ...item, status: 'Candidates Submitted' } : item))
+    setBulkActionNotice(`${submitted} candidate(s) submitted${skipped ? `; ${skipped} skipped (already submitted or consent withdrawn)` : ''}.`)
+    setBulkSelectedIds([])
+    setBulkRequirementId('')
+  }
+
   const openForm = (person = null) => {
     setEditing(person)
     setForm(person ? { ...blankCandidate, ...person, recruiterId: person.recruiterId || recruiters.find((item) => item.name === person.recruiter)?.id || '', workHistoryText: (person.workHistory || []).join('\n'), educationText: (person.education || []).join('\n') } : { ...blankCandidate, recordCode: nextRecordCode(candidates, 'CND') })
@@ -305,6 +330,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
               <option>All</option><option>Sourced</option><option>Screening</option><option>Interview</option><option>Offered</option><option>Placed</option><option>Rejected</option>
             </select>
           </div>
+          {bulkActionNotice && <p role='status' className='candidate-bulk-notice'>{bulkActionNotice}</p>}
           {bulkSelectedCount > 0 && <div className='candidate-bulk-toolbar'><strong>{bulkSelectedCount} selected</strong><button className='text-button' onClick={() => toggleFilteredSelection(true)}>Select all {filtered.length} matching</button><button className='text-button' onClick={() => toggleFilteredSelection(false)}>Unselect matching</button><select aria-label='Bulk update candidate status' value={bulkStatus} onChange={event => setBulkStatus(event.target.value)}><option value=''>Change status…</option><option>Sourced</option><option>Screening</option><option>Interview</option><option>Offered</option><option>Placed</option><option>Rejected</option></select><button className='primary-button' disabled={!bulkStatus} onClick={applyBulkStatus}>Apply status</button><select aria-label='Bulk submit selected candidates to requirement' value={bulkRequirementId} onChange={event => setBulkRequirementId(event.target.value)}><option value=''>Submit to requirement…</option>{requirements.filter(requirement => ['Active','In Progress','Candidates Submitted','Interview','Offer'].includes(requirement.status)).map(requirement => <option key={requirement.id} value={requirement.id}>{requirement.role} · {requirement.client || 'Client'}</option>)}</select><button className='secondary-button' disabled={!bulkRequirementId} onClick={bulkSubmitCandidates}>Submit selected</button><button className='text-button' onClick={() => setBulkSelectedIds([])}>Clear selection</button></div>}
           {filtered.length ? (
             <div className="table-wrap">
