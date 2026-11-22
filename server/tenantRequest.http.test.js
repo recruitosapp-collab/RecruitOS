@@ -11,7 +11,7 @@ const userB = { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', email: 'b@example.te
 const tokenA = 'tenant-a-session-token'
 const tokenB = 'tenant-b-session-token'
 
-function fakeSupabase({ tenants = {}, memberships = {} } = {}) {
+function fakeSupabase({ tenants = {}, memberships = {}, subscriptions = {}, plans = {} } = {}) {
   return {
     from(table) {
       let filters = {}
@@ -19,11 +19,11 @@ function fakeSupabase({ tenants = {}, memberships = {} } = {}) {
         select() { return q },
         eq(key, value) { filters[key] = value; return q },
         order() { return q },
-        limit() { return Promise.resolve({ data: [{ status: 'trial', ends_at: null, starts_at: null }], error: null }) },
+        limit() { return Promise.resolve({ data: subscriptions[filters.tenant_id] || [{ status: 'trial', ends_at: null, starts_at: null }], error: null }) },
         maybeSingle() {
           if (table === 'platform_tenants') return Promise.resolve({ data: tenants[filters.id] || null, error: null })
           if (table === 'platform_tenant_memberships') return Promise.resolve({ data: memberships[filters.tenant_id]?.[filters.app_user_id] || null, error: null })
-          if (table === 'platform_plans') return Promise.resolve({ data: { code: 'free', name: 'Free', active: true, seat_limit: 5, storage_limit_bytes: 1000000, active_job_limit: 10, candidate_limit: 100, monthly_ai_credits: 0, monthly_price_inr: 0, annual_price_inr: 0, features: { ai_suite: false } }, error: null })
+          if (table === 'platform_plans') return Promise.resolve({ data: plans[filters.code] || { code: filters.code, name: 'Test plan', active: true, seat_limit: 5, storage_limit_bytes: 1000000, active_job_limit: 10, candidate_limit: 100, monthly_ai_credits: 0, monthly_price_inr: 0, annual_price_inr: 0, features: { ai_suite: false } }, error: null })
           if (table === 'platform_subscriptions') return q
           throw new Error('Unexpected table: ' + table)
         },
@@ -33,7 +33,7 @@ function fakeSupabase({ tenants = {}, memberships = {} } = {}) {
   }
 }
 
-function makeApp({ tenantStatuses, membershipStatuses } = {}) {
+function makeApp({ tenantStatuses, membershipStatuses, tenantPlans = {}, subscriptions = {}, plans = {} } = {}) {
   const sessionsByTenant = {
     [tenantA]: new Map([[tokenA, userA]]),
     [tenantB]: new Map([[tokenB, userB]]),
@@ -44,10 +44,12 @@ function makeApp({ tenantStatuses, membershipStatuses } = {}) {
   }
   const supabase = fakeSupabase({
     tenants: {
-      [tenantA]: { id: tenantA, status: tenantStatuses?.[tenantA] || 'active', plan_code: 'free' },
-      [tenantB]: { id: tenantB, status: tenantStatuses?.[tenantB] || 'active', plan_code: 'free' },
+      [tenantA]: { id: tenantA, status: tenantStatuses?.[tenantA] || 'active', plan_code: tenantPlans?.[tenantA] || 'free' },
+      [tenantB]: { id: tenantB, status: tenantStatuses?.[tenantB] || 'active', plan_code: tenantPlans?.[tenantB] || 'free' },
     },
     memberships,
+    subscriptions,
+    plans,
   })
   const handler = createTenantRequestHandler({
     supabase,
@@ -128,5 +130,42 @@ test('HTTP requests reject missing tenant header before authentication', async (
     const response = await fetch(base + '/api/workspace', { headers: { cookie: `recruitos_session=${tokenA}` } })
     assert.equal(response.status, 400)
     assert.match((await response.json()).error, /Tenant context is required/)
+  })
+})
+
+test('future subscription start blocks workspace but leaves billing recovery available', async () => {
+  const startsAt = new Date(Date.now() + 60_000).toISOString()
+  await withApp({
+    tenantPlans: { [tenantA]: 'starter' },
+    subscriptions: { [tenantA]: [{ status: 'active', starts_at: startsAt, ends_at: null }] },
+  }, async base => {
+    const workspace = await call(base, tenantA, tokenA)
+    assert.equal(workspace.status, 402)
+    assert.match((await workspace.json()).error, /subscription is inactive or expired/)
+    const billing = await fetch(base + '/api/subscription', { headers: { 'x-recruitos-tenant-id': tenantA, cookie: `recruitos_session=${tokenA}` } })
+    assert.equal(billing.status, 200)
+  })
+})
+
+test('inactive plan blocks tenant access and AI-disabled plan blocks AI endpoints', async t => {
+  await t.test('inactive plan', async () => {
+    await withApp({
+      tenantPlans: { [tenantA]: 'starter' },
+      plans: { starter: { code: 'starter', name: 'Starter', active: false, features: { ai_suite: true } } },
+    }, async base => {
+      const response = await call(base, tenantA, tokenA)
+      assert.equal(response.status, 403)
+      assert.match((await response.json()).error, /Tenant plan is unavailable/)
+    })
+  })
+  await t.test('AI disabled', async () => {
+    await withApp({
+      tenantPlans: { [tenantA]: 'starter' },
+      plans: { starter: { code: 'starter', name: 'Starter', active: true, features: { ai_suite: false } } },
+    }, async base => {
+      const response = await fetch(base + '/api/ai/interview', { headers: { 'x-recruitos-tenant-id': tenantA, cookie: `recruitos_session=${tokenA}` } })
+      assert.equal(response.status, 403)
+      assert.match((await response.json()).error, /AI Suite is not included/)
+    })
   })
 })
