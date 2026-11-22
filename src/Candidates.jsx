@@ -191,10 +191,10 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
     if (!importable.length) { setImportError('No new valid candidate records to import.'); return }
     const at = new Date().toISOString()
     setCandidates(previous => {
-      const known = new Set(previous.flatMap(person => [person.email && 'e:' + person.email.trim().toLowerCase(), person.phone && 'p:' + person.phone.replace(/\\D/g, '')].filter(Boolean)))
+      const known = new Set(previous.flatMap(person => [person.email && 'e:' + person.email.trim().toLowerCase(), person.phone && 'p:' + person.phone.replace(/\D/g, '')].filter(Boolean)))
       const accepted = []
       importable.forEach((record, index) => {
-        const keys = [record.email && 'e:' + record.email.trim().toLowerCase(), record.phone && 'p:' + record.phone.replace(/\\D/g, '')].filter(Boolean)
+        const keys = [record.email && 'e:' + record.email.trim().toLowerCase(), record.phone && 'p:' + record.phone.replace(/\D/g, '')].filter(Boolean)
         if (keys.some(key => known.has(key))) return
         keys.forEach(key => known.add(key))
         const { __duplicate, ...candidate } = record
