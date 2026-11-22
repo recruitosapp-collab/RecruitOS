@@ -26,6 +26,7 @@ function createSupabaseMock(seedRows = []) {
   const rows = new Map()
   let failProvisionFinalize = false
   let failSessionUpsert = false
+  let failAuditWrite = false
   const paymentEvents = []
   const paymentEventKeys = new Set()
   for (const row of seedRows) { row.__table = row.store_key ? 'workspace_stores' : row.token_digest && row.email && row.role_code ? 'platform_tenant_invitations' : row.app_user_id ? 'platform_tenant_memberships' : row.code ? 'platform_plans' : row.plan_code && row.tenant_id ? 'platform_subscriptions' : 'platform_tenants'; rows.set(rowKey(row), row) }
@@ -146,14 +147,14 @@ function createSupabaseMock(seedRows = []) {
       let body = ''
       for await (const chunk of request) body += chunk
       const row = JSON.parse(body)
-      row.__table = table
+      if (failAuditWrite && table === 'workspace_stores' && row.store_key === 'audit-events') { response.writeHead(500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ message: 'simulated audit write failure' })); return }\n      row.__table = table
       rows.set(rowKey(row), row)
       response.writeHead(204).end()
       return
     }
     response.writeHead(405, { 'Content-Type': 'application/json' }).end(JSON.stringify({ message: 'Unsupported mock request.' }))
   })
-  return { server, rows, paymentEvents, setFailProvisionFinalize(value) { failProvisionFinalize = Boolean(value) }, setFailSessionUpsert(value) { failSessionUpsert = Boolean(value) } }
+  return { server, rows, paymentEvents, setFailProvisionFinalize(value) { failProvisionFinalize = Boolean(value) }, setFailSessionUpsert(value) { failSessionUpsert = Boolean(value) }, setFailAuditWrite(value) { failAuditWrite = Boolean(value) } }
 }
 
 function rowKey(row) {
@@ -330,7 +331,7 @@ test('invitation acceptance succeeds and returns sign-in fallback if durable ses
   const supabaseUrl = `http://127.0.0.1:${supabasePort}`
   const tokenSuccess = 'invitation-token-success-1234567890'
   const tokenSessionFail = 'invitation-token-session-fail-1234567890'
-  const tokenExpired = 'invitation-token-expired-1234567890'
+  const tokenExpired = 'invitation-token-expired-1234567890'\n  const tokenAuditFail = 'invitation-token-audit-fail-1234567890'
   const now = new Date().toISOString()
   const seed = [
     { tenant_id: tenantA, store_key: 'users', payload: [] },
@@ -341,6 +342,7 @@ test('invitation acceptance succeeds and returns sign-in fallback if durable ses
     { id: '44444444-4444-4444-8444-444444444444', tenant_id: tenantA, email: 'accepted@example.test', role_code: 'viewer', app_role_id: 'viewer', token_digest: createHash('sha256').update(tokenSuccess).digest('hex'), status: 'pending', expires_at: new Date(Date.now() + 7 * 86400000).toISOString(), invited_by_app_user_id: null, created_at: now },
     { id: '55555555-5555-4555-8555-555555555555', tenant_id: tenantA, email: 'accepted-fallback@example.test', role_code: 'viewer', app_role_id: 'viewer', token_digest: createHash('sha256').update(tokenSessionFail).digest('hex'), status: 'pending', expires_at: new Date(Date.now() + 7 * 86400000).toISOString(), invited_by_app_user_id: null, created_at: now },
     { id: '77777777-7777-4777-8777-777777777777', tenant_id: tenantA, email: 'expired@example.test', role_code: 'viewer', app_role_id: 'viewer', token_digest: createHash('sha256').update(tokenExpired).digest('hex'), status: 'pending', expires_at: new Date(Date.now() - 1000).toISOString(), invited_by_app_user_id: null, created_at: now },
+    { id: '88888888-8888-4888-8888-888888888888', tenant_id: tenantA, email: 'accepted-audit-fallback@example.test', role_code: 'viewer', app_role_id: 'viewer', token_digest: createHash('sha256').update(tokenAuditFail).digest('hex'), status: 'pending', expires_at: new Date(Date.now() + 7 * 86400000).toISOString(), invited_by_app_user_id: null, created_at: now },
   ]
   const mock = createSupabaseMock(seed)
   await new Promise(resolve => mock.server.listen(supabasePort, '127.0.0.1', resolve))
@@ -403,6 +405,18 @@ test('invitation acceptance succeeds and returns sign-in fallback if durable ses
     assert.equal(mock.rows.get('platform_tenant_invitations:55555555-5555-4555-8555-555555555555').status, 'accepted')
     const storedUsers = mock.rows.get(`workspace_stores:${tenantA}:users`).payload
     assert.ok(storedUsers.some(user => user.email === 'accepted-fallback@example.test'))
+    mock.setFailSessionUpsert(false)
+    mock.setFailAuditWrite(true)
+    const acceptedAfterAuditFailure = await fetch(apiBase + '/api/team/invitations/accept', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: tokenAuditFail, name: 'Audit Fallback User', password: 'Strong-Invitation-Password-999!' }),
+    })
+    assert.equal(acceptedAfterAuditFailure.status, 201, await acceptedAfterAuditFailure.clone().text())
+    const auditFallbackBody = await acceptedAfterAuditFailure.json()
+    assert.equal(auditFallbackBody.sessionCreated, true)
+    assert.equal(auditFallbackBody.auditLogged, false)
+    assert.match(auditFallbackBody.message, /Continue to your workspace/)
+    assert.ok(acceptedAfterAuditFailure.headers.get('set-cookie'))
   } catch (error) {
     throw new Error(`${error.message}\nAPI logs:\n${logs.join('')}`)
   } finally {
