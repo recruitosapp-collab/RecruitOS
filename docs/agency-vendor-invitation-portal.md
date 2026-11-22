@@ -20,7 +20,7 @@ RecruitOS customers are recruitment agencies. Agency owners/admins empanel exter
 - The vendor portal must use a separate limited role, not reuse recruiter/admin roles.
 
 ## Draft database foundation
-Migration `20261121260000_recruitos_vendor_invitation_foundation.sql` adds:
+Migration `20261121261000_recruitos_vendor_invitation_foundation.sql` adds:
 - agency-specific vendor partner relationship registry
 - vendor members table
 - vendor invitation table
