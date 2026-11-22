@@ -58,7 +58,7 @@ export default function PlatformAdmin() {
 
   const exportPlatformAuditCsv = () => {
     const columns = ['id','created_at','actor_email','action','target_tenant_id','details']
-    const quote = value => '"' + String(value ?? '').replace(/^[=+\-@]/, "'const quote = value => '"' + String(value ?? '').replace(/^[=+\-@]/, "'  async function loadPlatformAudit() {").replace(/"/g, '""') + '"'").replace(/"/g, '""') + '"'
+    const quote = value => '"' + String(value ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"'
     const rows = [columns, ...platformAuditEvents.map(event => columns.map(column => column === 'details' ? JSON.stringify(event.details || {}) : event[column]))]
     const url = URL.createObjectURL(new Blob(['\uFEFF' + rows.map(row => row.map(quote).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }))
     const link = document.createElement('a')
