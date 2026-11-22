@@ -268,6 +268,13 @@ test('tenant login, session, cross-tenant replay and logout use actual API route
     assert.equal(mock.rows.get(`platform_tenants:${tenantB}`).status, 'pending')
     assert.deepEqual(mock.rows.get(`workspace_stores:${tenantB}:users`).payload, [])
     mock.setFailProvisionFinalize(false)
+    mock.rows.get(`platform_tenants:${tenantB}`).status = 'provisioning'
+    const recovery = await fetch(apiBase + `/api/platform/tenants/${tenantB}/cancel-provisioning`, {
+      method: 'POST', headers: { cookie: platformCookie },
+    })
+    assert.equal(recovery.status, 200, await recovery.clone().text())
+    assert.equal((await recovery.json()).status, 'pending')
+    assert.equal(mock.rows.get(`platform_tenants:${tenantB}`).status, 'pending')
 
     const provision = await fetch(apiBase + `/api/platform/tenants/${tenantB}/provision-owner`, {
       method: 'POST',
