@@ -21,7 +21,7 @@ Cloudflare account inspection showed the production Worker deployment was older 
 - PR CI runs `npm test`, `npm run build`, and `npm run lint`.
 - Production deployment is manual, restricted to the `production-readiness` branch, and uses the GitHub `production` environment.
 - Configure GitHub environment secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
-- The deploy workflow verifies the Render API health endpoint before deploying, then checks the Worker health and setup-status endpoints.
+- The deploy workflow verifies the Render API health and setup-status endpoints with the production Worker Origin header before deploying, then checks the Worker health and setup-status endpoints.
 - Do not deploy until CI passes and the production environment is configured/approved.
 
 ## Live status
