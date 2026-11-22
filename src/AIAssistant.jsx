@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { writeDocument } from './documentStorage'
 import { nextRecordCode } from './recordIds'
+import { readApiResponse, apiErrorMessage } from './apiResponse'
 
 const taskLabels = {
   match: 'Match candidates to a requirement',
@@ -53,8 +54,8 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
   const loadModels = useCallback(async () => {
     try {
       const response = await fetch('/api/ai/models', { credentials: 'same-origin' })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Local AI is unavailable.')
+      const data = await readApiResponse(response)
+      if (!response.ok) throw new Error(apiErrorMessage(response, data, 'Local AI is unavailable.'))
       setError('')
       setModels(data.models || [])
       setProviders(data.providers || { openai: false, ollama: true })
@@ -147,8 +148,8 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     setBusy(true)
     try {
       const response = await fetch('/api/ai/generate', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, prompt, task }) })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'The local model could not complete this draft.')
+      const data = await readApiResponse(response)
+      if (!response.ok) throw new Error(apiErrorMessage(response, data, 'The selected AI model could not complete this draft.'))
       setResult(data.content || '')
       setGeneratedAt(data.generatedAt || new Date().toISOString())
     } catch (generateError) { setError(generateError.message) } finally { setBusy(false) }
