@@ -1,6 +1,8 @@
 # RecruitOS Implementation Roadmap
 
 ## SaaS backend foundation — current branch implementation
+- [ ] Agency vendor portal foundation: vendor partner registry, vendor team and invitation schema drafted (migration `20261121260000_recruitos_vendor_invitation_foundation.sql`; unapplied). API sync/routes, invite acceptance, vendor-only data scoping, portal UI and E2E tests remain.
+
 - [x] Frontend startup, login, workspace/settings persistence now safely handles non-JSON API responses and HTTP 429 rate limits with a readable retry message instead of a JSON parse crash; added shared API response/error parsing.
 - [x] Cloudflare Worker and browser API wrappers validate response bodies (not just content-type), convert malformed/plain-text/HTML errors and rate-limit responses into JSON, preserve `Retry-After`, map non-JSON 2xx responses to HTTP 502, and pass through no-content responses.
 - [x] Platform Admin sign-in and initial setup-code attempts are rate-limited per IP and by separate endpoint scope (8 attempts per 60-second window); tenant login throttling also returns `Retry-After`, and successful authentication clears the corresponding counter; throttle maps are bounded.
