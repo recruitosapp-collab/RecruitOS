@@ -127,6 +127,8 @@ function WorkspaceApp({ user, onLogout }) {
   const [documents, setDocuments] = useState([])
   const [documentsReady, setDocumentsReady] = useState(false)
   const [workspaceReady, setWorkspaceReady] = useState(false)
+  const [workspaceSaveState, setWorkspaceSaveState] = useState('idle')
+  const [workspaceSaveError, setWorkspaceSaveError] = useState('')
   const [workspaceSettings, setWorkspaceSettings] = useState(defaultWorkspaceSettings)
 
   useEffect(() => {
@@ -182,9 +184,19 @@ const [selectedClient, setSelectedClient] = useState(null)
 
   useEffect(() => {
     if (!workspaceReady || user.permissions?.canEdit === false) return
-    writeWorkspace({ clients, requirements, candidates, interviews, workspaceData }).catch((error) => {
-      console.error('Could not save the RecruitOS workspace.', error)
-    })
+    setWorkspaceSaveState('pending')
+    const timer = window.setTimeout(() => {
+      setWorkspaceSaveState('saving')
+      writeWorkspace({ clients, requirements, candidates, interviews, workspaceData }).then(() => {
+        setWorkspaceSaveState('saved')
+        setWorkspaceSaveError('')
+      }).catch((error) => {
+        console.error('Could not save the RecruitOS workspace.', error)
+        setWorkspaceSaveState('error')
+        setWorkspaceSaveError(error?.message || 'Workspace save failed. Your latest changes may not be saved.')
+      })
+    }, 450)
+    return () => window.clearTimeout(timer)
   }, [workspaceReady, user.permissions?.canEdit, clients, requirements, candidates, interviews, workspaceData])
 
 const updateClientField = (event) => {
@@ -425,6 +437,7 @@ const convertToClient = (id) => {
           <div className="workspace-avatar">R</div>
           <div className="workspace-info">
           <strong>{workspaceSettings.workspace || 'My Workspace'}</strong>
+          {user.permissions?.canEdit !== false && workspaceReady && <span className={'workspace-save-status workspace-save-' + workspaceSaveState} role='status' title={workspaceSaveError}>{workspaceSaveState === 'saving' ? 'Saving…' : workspaceSaveState === 'pending' ? 'Unsaved changes' : workspaceSaveState === 'saved' ? 'Saved' : workspaceSaveState === 'error' ? 'Save failed' : ''}</span>}
             <span>Agency workspace</span>
           </div>
           <span className="workspace-arrow">âŒ„</span>
