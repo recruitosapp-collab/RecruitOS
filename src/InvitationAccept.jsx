@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { readApiResponse, apiErrorMessage } from './apiResponse'
 
 export default function InvitationAccept() {
   const [fields, setFields] = useState({ token: new URLSearchParams(window.location.search).get('token') || '', name: '', password: '', confirmPassword: '' })
@@ -17,8 +18,8 @@ export default function InvitationAccept() {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: fields.token.trim(), name: fields.name.trim(), password: fields.password }),
       })
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(result.error || 'Invitation could not be accepted.')
+      const result = await readApiResponse(response)
+      if (!response.ok) throw new Error(apiErrorMessage(response, result, 'Invitation could not be accepted.'))
       localStorage.setItem('recruitos-tenant-id', result.tenantId)
       setNotice('Invitation accepted. Opening your workspace…')
       window.location.replace('/')

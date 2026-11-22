@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { readApiResponse, apiErrorMessage } from './apiResponse'
 
 export default function BillingReturn() {
   const orderId = new URLSearchParams(window.location.search).get('order_id') || ''
@@ -12,8 +13,8 @@ export default function BillingReturn() {
     setBusy(true); setError('')
     try {
       const response = await fetch('/api/subscription/payments/reconcile', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId }) })
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(result.error || 'Payment status could not be checked.')
+      const result = await readApiResponse(response)
+      if (!response.ok) throw new Error(apiErrorMessage(response, result, 'Payment status could not be checked.'))
       setPayment(result.payment || null)
       setStatus(result.status || result.payment?.status || 'pending')
       if (result.status === 'success' || result.payment?.status === 'success') setError('')

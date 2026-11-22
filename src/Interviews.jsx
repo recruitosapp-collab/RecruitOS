@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { nextRecordCode } from './recordIds'
+import { readApiResponse, apiErrorMessage } from './apiResponse'
 
 const blankInterview = {
   candidate: '',
@@ -61,8 +62,8 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
     setReminderBusyId(String(item.id)); setReminderError(''); setReminderNotice('')
     try {
       const response = await fetch('/api/interviews/reminder', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ interviewId: item.id }) })
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(result.error || 'Reminder email could not be sent.')
+      const result = await readApiResponse(response)
+      if (!response.ok) throw new Error(apiErrorMessage(response, result, 'Reminder email could not be sent.'))
       setInterviews(previous => previous.map(interview => String(interview.id) === String(item.id) ? { ...interview, reminderSentAt: result.sentAt, reminderSentBy: user?.id } : interview))
       setReminderNotice('Interview reminder sent to ' + result.recipient + '.')
     } catch (error) { setReminderError(error.message || 'Reminder email could not be sent.') }
