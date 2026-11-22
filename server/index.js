@@ -319,6 +319,7 @@ function documentPlanFeatures(document) {
 }
 
 function documentAllowed(document, user, action = 'read', entitlements = null) {
+  if (user?.vendorRecordId && !(document.relatedRecordType === 'Vendors' && String(document.relatedRecordId) === String(user.vendorRecordId))) return false
   const module = document.type === 'Invoice' && document.relatedRecordType === 'Vendors' ? 'Vendors' : documentModule[document.type]
   const features = documentPlanFeatures(document)
   return Boolean(module && roleCan(user, module, action) && features.every((feature) => planFeatureEnabled(entitlements, feature)))
