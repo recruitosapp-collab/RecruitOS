@@ -71,7 +71,24 @@ function createSupabaseMock(seedRows = []) {
         response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(cancelled))
         return
       }
-      if (rpcName === 'recruitos_accept_tenant_invitation') {\n        const invitation = rows.get(`platform_tenant_invitations:${args.p_invitation_id}`)\n        if (!invitation || invitation.status !== 'pending' || invitation.token_digest !== args.p_token_digest || invitation.email !== args.p_email || new Date(invitation.expires_at).getTime() <= Date.now()) {\n          response.writeHead(409, { 'Content-Type': 'application/json' }).end(JSON.stringify({ code: '55000', message: 'invitation is invalid or expired' }))\n          return\n        }\n        invitation.status = 'accepted'\n        invitation.accepted_by_app_user_id = args.p_app_user_id\n        invitation.accepted_at = new Date().toISOString()\n        const membership = { tenant_id: args.p_tenant_id, app_user_id: args.p_app_user_id, email: args.p_email, role_code: invitation.role_code, status: 'active', app_role_id: invitation.app_role_id }\n        membership.__table = 'platform_tenant_memberships'\n        rows.set(rowKey(membership), membership)\n        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify([membership]))\n        return\n      }\n      if (rpcName === 'recruitos_upsert_tenant_session') {\n        if (failSessionUpsert) { response.writeHead(500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ code: 'XX000', message: 'simulated session persistence failure' })); return }\n
+      if (rpcName === 'recruitos_accept_tenant_invitation') {
+        const invitation = rows.get(`platform_tenant_invitations:${args.p_invitation_id}`)
+        if (!invitation || invitation.status !== 'pending' || invitation.token_digest !== args.p_token_digest || invitation.email !== args.p_email || new Date(invitation.expires_at).getTime() <= Date.now()) {
+          response.writeHead(409, { 'Content-Type': 'application/json' }).end(JSON.stringify({ code: '55000', message: 'invitation is invalid or expired' }))
+          return
+        }
+        invitation.status = 'accepted'
+        invitation.accepted_by_app_user_id = args.p_app_user_id
+        invitation.accepted_at = new Date().toISOString()
+        const membership = { tenant_id: args.p_tenant_id, app_user_id: args.p_app_user_id, email: args.p_email, role_code: invitation.role_code, status: 'active', app_role_id: invitation.app_role_id }
+        membership.__table = 'platform_tenant_memberships'
+        rows.set(rowKey(membership), membership)
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify([membership]))
+        return
+      }
+      if (rpcName === 'recruitos_upsert_tenant_session') {
+        if (failSessionUpsert) { response.writeHead(500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ code: 'XX000', message: 'simulated session persistence failure' })); return }
+
         const session = { tenant_id: args.p_tenant_id, token_digest: args.p_token_digest, app_user_id: args.p_app_user_id, expires_at: args.p_expires_at, __table: 'platform_tenant_sessions' }
         rows.set(rowKey(session), session)
         response.writeHead(200, { 'Content-Type': 'application/json' }).end('null')
@@ -83,7 +100,11 @@ function createSupabaseMock(seedRows = []) {
         response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(revoked))
         return
       }
-      if (rpcName === 'recruitos_create_tenant_notification') {\n        response.writeHead(200, { 'Content-Type': 'application/json' }).end('null')\n        return\n      }\n      if (rpcName === 'recruitos_revoke_tenant_user_sessions') {
+      if (rpcName === 'recruitos_create_tenant_notification') {
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end('null')
+        return
+      }
+      if (rpcName === 'recruitos_revoke_tenant_user_sessions') {
         let count = 0
         for (const [key, row] of rows) if (row.__table === 'platform_tenant_sessions' && row.tenant_id === args.p_tenant_id && row.app_user_id === args.p_app_user_id) { rows.delete(key); count += 1 }
         response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(count))
