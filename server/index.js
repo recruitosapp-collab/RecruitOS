@@ -202,13 +202,7 @@ function roleFor(user) {
   return roles.find((role) => role.id === user.roleId) || roles.find((role) => role.name === user.role) || roles.find((role) => role.id === 'viewer')
 }
 
-function platformMembershipRoleFor(user) {
-  if (user?.isOwner || user?.roleId === 'owner') return 'owner'
-  const role = roleFor(user)
-  if (role?.canManageTeam) return 'admin'
-  if (role?.modules?.some((module) => ['Candidates', 'Requirements', 'Interviews'].includes(module))) return 'recruiter'
-  return 'viewer'
-}
+function platformMembershipRoleFor(user) {\n  if (user?.roleId === 'vendor' || user?.vendorRecordId) return 'vendor'\n  if (user?.isOwner || user?.roleId === 'owner') return 'owner'\n  const role = roleFor(user)\n  if (role?.canManageTeam) return 'admin'\n  if (role?.modules?.some((module) => ['Candidates', 'Requirements', 'Interviews'].includes(module))) return 'recruiter'\n  return 'viewer'\n}
 
 async function syncPlatformTenantMembership(user, status = 'active') {
   const tenantId = currentTenantId()
