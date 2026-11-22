@@ -1,6 +1,6 @@
 import { isValidTenantId } from './tenantContext.js'
 
-const allowedMembershipRoles = new Set(['owner', 'admin', 'recruiter', 'viewer'])
+const allowedMembershipRoles = new Set(['owner', 'admin', 'recruiter', 'viewer', 'vendor'])
 
 /**
  * Resolve a requested tenant only when the authenticated app user has an active
@@ -31,6 +31,12 @@ export async function resolveTenantMembership({ supabase, actor, requestedTenant
   const membership = membershipResult.data
   if (!membership || membership.status !== 'active' || !allowedMembershipRoles.has(membership.role_code)) {
     return { ok: false, status: 403, error: 'Active tenant membership is required.' }
+  }
+  if (membership.role_code === 'vendor') {
+    const vendorMemberResult = await supabase.from('platform_tenant_vendor_members')
+      .select('id,status').eq('tenant_id', requestedTenantId).eq('app_user_id', actor.id).eq('status', 'active').limit(1)
+    if (vendorMemberResult.error) return { ok: false, status: 503, error: 'Could not verify vendor membership.' }
+    if (!vendorMemberResult.data?.length) return { ok: false, status: 403, error: 'Active vendor relationship is required.' }
   }
 
   const planResult = await supabase.from('platform_plans')
