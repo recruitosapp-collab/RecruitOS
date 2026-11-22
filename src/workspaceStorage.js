@@ -33,7 +33,7 @@ async function putWorkspace(value) {
 export async function readWorkspace() {
   const response = await fetch('/api/workspace', { credentials: 'same-origin' })
   if (!response.ok) throw new Error(apiErrorMessage(response, await readApiResponse(response), 'Could not load workspace records.'))
-  const result = await response.json()
+  const result = await readApiResponse(response)
   if (result.workspace) return result.workspace
   const legacy = await readLegacyWorkspace()
   if (legacy) await putWorkspace(legacy)
@@ -47,7 +47,7 @@ export async function writeWorkspace(value) {
 export async function readWorkspaceSettings() {
   const response = await fetch('/api/settings', { credentials: 'same-origin' })
   if (!response.ok) throw new Error(apiErrorMessage(response, await readApiResponse(response), 'Could not load agency defaults.'))
-  const result = await response.json()
+  const result = await readApiResponse(response)
   return result.settings || {}
 }
 
