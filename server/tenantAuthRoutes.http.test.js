@@ -359,8 +359,13 @@ test('invitation acceptance succeeds and returns sign-in fallback if durable ses
     const session = await fetch(apiBase + '/api/auth/session', { headers: { 'x-recruitos-tenant-id': tenantA, cookie: acceptedCookie } })
     assert.equal(session.status, 200)
     assert.equal((await session.json()).user.email, 'accepted@example.test')
-    const reusedToken = await fetch(apiBase + '/api/team/invitations/accept', {\n      method: 'POST', headers: { 'Content-Type': 'application/json' },\n      body: JSON.stringify({ token: tokenSuccess, name: 'Second User', password: 'Strong-Invitation-Password-789!' }),\n    })\n    assert.equal(reusedToken.status, 404)
-\n    mock.setFailSessionUpsert(true)
+    const reusedToken = await fetch(apiBase + '/api/team/invitations/accept', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: tokenSuccess, name: 'Second User', password: 'Strong-Invitation-Password-789!' }),
+    })
+    assert.equal(reusedToken.status, 404)
+
+    mock.setFailSessionUpsert(true)
     const acceptedWithoutSession = await fetch(apiBase + '/api/team/invitations/accept', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token: tokenSessionFail, name: 'Fallback User', password: 'Strong-Invitation-Password-456!' }),
