@@ -7,6 +7,8 @@ import Documents from './Documents'
 import AIAssistant from './AIAssistant'
 import { nextRecordCode } from './recordIds'
 import AuthGate from './AuthGate'
+import PlatformAdmin from './PlatformAdmin'
+import Billing from './Billing'
 
 import { useEffect, useState } from 'react'
 import { readDocuments } from './documentStorage'
@@ -42,7 +44,11 @@ const menuGroups = [
   },
   {
     title: 'PREFERENCES',
-    items: [['Settings', '⚙']],
+    items: [['Settings', '⚙'], ['Billing', '₹']],
+  },
+  {
+    title: 'PLATFORM',
+    items: [['Platform Admin', '⌘']],
   },
 ]
 
@@ -86,9 +92,12 @@ function App() {
 
 function WorkspaceApp({ user, onLogout }) {
   const accessiblePages = user.permissions?.modules || ['Dashboard']
-  const canAccessPage = (page) => accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)
+  const canAccessPage = (page) => page === 'Platform Admin' ? isPlatformAdmin : page === 'Billing' ? Boolean(user.isOwner) : accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))
   const [activePage, setActivePage] = useState(() => {
     try {
+      const orderId = new URLSearchParams(window.location.search).get('order_id')
+      if (orderId && user.isOwner) return 'Billing'
       const savedPage = localStorage.getItem('recruitos-active-page')
       const availablePages = menuGroups.flatMap((group) => group.items.map(([label]) => label))
       return availablePages.includes(savedPage) && canAccessPage(savedPage) ? savedPage : 'Dashboard'
@@ -110,6 +119,14 @@ function WorkspaceApp({ user, onLogout }) {
   const [documentsReady, setDocumentsReady] = useState(false)
   const [workspaceReady, setWorkspaceReady] = useState(false)
   const [workspaceSettings, setWorkspaceSettings] = useState(defaultWorkspaceSettings)
+
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/platform-admin/status', { credentials: 'same-origin' }).then((response) => response.ok ? response.json() : null).then((result) => {
+      if (!cancelled) setIsPlatformAdmin(Boolean(result?.isPlatformAdmin))
+    }).catch(() => { if (!cancelled) setIsPlatformAdmin(false) })
+    return () => { cancelled = true }
+  }, [user.email])
 
   useEffect(() => {
     try { localStorage.setItem('recruitos-active-page', activePage) } catch {}
@@ -307,6 +324,8 @@ const convertToClient = (id) => {
     Vendors: 'Manage vendor partners, submissions, commissions and payouts.',
     Reports: 'View business performance and operational reports.',
     Settings: 'Manage workspace settings, users and permissions.',
+    Billing: 'Manage your subscription, plan and secure payments.',
+    'Platform Admin': 'Platform-wide workspace registry and administration.',
   }
 
   return (
@@ -395,14 +414,18 @@ const convertToClient = (id) => {
               <h1>{activePage === 'Dashboard' ? 'Good evening!' : activePage}</h1>
               <p>{pageDescriptions[activePage]}</p>
             </div>
-            <div className="welcome-actions">
+            {activePage !== 'Platform Admin' && <div className="welcome-actions">
               <button className="secondary-button" onClick={() => window.print()}>↓ Export</button>
               <button className="primary-button" onClick={() => setActivePage(canAccessPage('Requirements') ? 'Requirements' : canAccessPage('Clients') ? 'Clients' : 'Dashboard')}>＋ Quick action</button>
-            </div>
+            </div>}
           </div>
 
-          <fieldset className="workspace-page-fieldset" disabled={user.permissions?.canEdit === false}>
-          {activePage === 'Dashboard' ? (
+          <fieldset className="workspace-page-fieldset" disabled={user.permissions?.canEdit === false && activePage !== 'Platform Admin'}>
+          {activePage === 'Platform Admin' ? (
+            <PlatformAdmin />
+          ) : activePage === 'Billing' ? (
+            <Billing user={user} />
+          ) : activePage === 'Dashboard' ? (
             <>
               <div className="section-heading">
                 <div>

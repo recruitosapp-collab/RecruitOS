@@ -462,18 +462,20 @@ Main sidebar:
 13. Reports
 14. Settings
 
-# **11. Business Model**
+# **11. Business Model & SaaS Packaging**
 
-Subscription-based SaaS.
+RecruitOS uses a proposed flat-team subscription model with a permanent Free plan, paid feature tiers, usage-based AI credits, and optional add-ons. Commercial values are documented in `docs/RecruitOS-SaaS-Pricing-and-Billing-Specification.md`.
 
-Proposed initial pricing:
+**Working pricing proposal — not commercially approved:**
+- Free: ₹0; 1 user; 3 active jobs; 1 GB storage; 50 AI credits/month.
+- Starter: ₹799/month or ₹7,990/year; 2 users; 10 active jobs; 5 GB; 200 AI credits/month.
+- Growth: ₹1,499/month or ₹14,990/year; 5 users; 30 active jobs; 25 GB; 600 AI credits/month.
+- Professional: ₹2,999/month or ₹29,990/year; 10 users; 100 active jobs; 100 GB; 1,500 AI credits/month.
+- Enterprise: custom pricing and limits.
 
-- Starter: ₹999/month
-- Growth: ₹2,499/month
-- Professional: ₹4,999/month
-- Enterprise: Custom pricing
+Paid plans are proposed to allow unlimited candidate records subject to fair-use, privacy and storage policies. Annual pricing is approximately two months free. A proposed 14-day paid-feature trial has no card requirement and ends in automatic Free downgrade without automatic billing. Data must not be deleted on downgrade or limit overage.
 
-Pricing should be validated through customer interviews.
+All plan prices, seat/add-on rates, credit consumption and feature packaging require customer validation and AI/provider cost modelling before implementation or public launch.
 
 # **12. Product Success Metrics**
 

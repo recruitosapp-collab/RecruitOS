@@ -23,6 +23,8 @@ The API stores workspace records, encrypted document files and the local documen
 - UI blueprint: `docs/RecruitOS-UI-UX-Blueprint.md`
 - Data blueprint: `docs/RecruitOS-Database-Schema.md`
 - Delivery status and remaining work: `docs/RecruitOS-Implementation-Roadmap.md`
+- Proposed SaaS pricing and billing: `docs/RecruitOS-SaaS-Pricing-and-Billing-Specification.md`
+- Billing implementation plan: `docs/RecruitOS-SaaS-Billing-Implementation-Plan.md`
 
 ## Current deployment boundary
 

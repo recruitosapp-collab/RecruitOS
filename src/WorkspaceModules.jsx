@@ -124,6 +124,68 @@ function SettingsPanel({ settings, setSettings, user }) {
   const [backupNotice, setBackupNotice] = useState('')
   const [restoreFile, setRestoreFile] = useState(null)
   const [restoreConfirmed, setRestoreConfirmed] = useState(false)
+  const [billingInfo, setBillingInfo] = useState(null)
+  const [billingLoading, setBillingLoading] = useState(true)
+  const [billingError, setBillingError] = useState('')
+  const [subscriptionBusy, setSubscriptionBusy] = useState(false)
+  const [subscriptionError, setSubscriptionError] = useState('')
+  const [trialPlanId, setTrialPlanId] = useState('growth')
+  const [aiLedgerEntries, setAiLedgerEntries] = useState([])
+  const [aiLedgerSummary, setAiLedgerSummary] = useState(null)
+  const [aiLedgerError, setAiLedgerError] = useState('')
+  const [aiLedgerBusy, setAiLedgerBusy] = useState(false)
+  const [aiAdjustmentAmount, setAiAdjustmentAmount] = useState('')
+  const [aiAdjustmentReason, setAiAdjustmentReason] = useState('')
+  useEffect(() => {
+    let active = true
+    fetch('/api/billing/entitlements', { credentials: 'same-origin' }).then(async (response) => {
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Could not load plan details.')
+      if (active) setBillingInfo(result)
+    }).catch((error) => { if (active) setBillingError(error.message) }).finally(() => { if (active) setBillingLoading(false) })
+    return () => { active = false }
+  }, [])
+  const updateSubscription = async (action, planId = '') => {
+    setSubscriptionBusy(true); setSubscriptionError('')
+    try {
+      const response = await fetch('/api/billing/subscription', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, planId }) })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Could not update subscription.')
+      const refreshed = await fetch('/api/billing/entitlements', { credentials: 'same-origin' })
+      const billing = await refreshed.json()
+      if (!refreshed.ok) throw new Error(billing.error || 'Subscription changed, but plan details could not be refreshed.')
+      setBillingInfo(billing)
+      loadAudit()
+    } catch (error) { setSubscriptionError(error.message) } finally { setSubscriptionBusy(false) }
+  }
+  const loadAiLedger = useCallback(async () => {
+    if (!user.isOwner) return
+    try {
+      const response = await fetch('/api/billing/ai-ledger?limit=50', { credentials: 'same-origin' })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Could not load AI credit ledger.')
+      setAiLedgerEntries(result.entries || []); setAiLedgerSummary(result.summary || null); setAiLedgerError('')
+    } catch (error) { setAiLedgerError(error.message) }
+  }, [user.isOwner])
+  useEffect(() => {
+    if (!user.isOwner) return
+    let active = true
+    fetch('/api/billing/ai-ledger?limit=50', { credentials: 'same-origin' }).then(async (response) => {
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Could not load AI credit ledger.')
+      if (active) { setAiLedgerEntries(result.entries || []); setAiLedgerSummary(result.summary || null); setAiLedgerError('') }
+    }).catch((error) => { if (active) setAiLedgerError(error.message) })
+    return () => { active = false }
+  }, [user.isOwner])
+  const adjustAiCredits = async (event) => {
+    event.preventDefault(); setAiLedgerBusy(true); setAiLedgerError('')
+    try {
+      const response = await fetch('/api/billing/ai-ledger', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ creditsDelta: Number(aiAdjustmentAmount), reason: aiAdjustmentReason, idempotencyKey: crypto.randomUUID() }) })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Could not adjust AI credits.')
+      setAiAdjustmentAmount(''); setAiAdjustmentReason(''); await loadAiLedger()
+    } catch (error) { setAiLedgerError(error.message) } finally { setAiLedgerBusy(false) }
+  }
   const loadAudit = useCallback(async () => {
     if (!user.isOwner) return
     try {
@@ -261,6 +323,61 @@ function SettingsPanel({ settings, setSettings, user }) {
   return (
     <section className="panel settings-panel">
       <div className="workspace-module-heading"><div><h2>Workspace preferences</h2><p>Set the defaults used across this workspace.</p></div></div>
+      <section className="billing-plan-section">
+        <div className="workspace-module-heading"><div><h2>Plan & usage</h2><p>Current workspace plan, included limits and the proposed SaaS catalogue.</p></div></div>
+        {billingLoading ? <div className="related-empty">Loading plan and usage…</div> : billingError ? <div className="document-error" role="alert">{billingError}</div> : billingInfo && <>
+          <div className="billing-current-plan">
+            <div><span>Current plan</span><strong>{billingInfo.plan?.name || 'Free'}</strong><small>{billingInfo.subscription?.status === 'trialing' ? '14-day trial · no card or automatic charge' : billingInfo.subscription?.status === 'expired' ? 'Trial ended · Free plan active' : billingInfo.plan?.status === 'draft' ? 'Draft plan · no paid subscription is active' : billingInfo.plan?.status || 'Plan status unavailable'}</small></div>
+            <div className="billing-status-pill">{billingInfo.enforcement?.enabled ? 'Enforcement enabled' : 'Informational only'}</div>
+          </div>
+          <div className="billing-subscription-actions">
+            {billingInfo.subscription?.status === 'trialing' ? <div className="billing-trial-notice"><strong>Free trial active</strong><span>{billingInfo.subscription.daysRemaining} day{billingInfo.subscription.daysRemaining === 1 ? '' : 's'} remaining · ends {billingInfo.subscription.trialEndsAt ? new Date(billingInfo.subscription.trialEndsAt).toLocaleDateString('en-IN') : 'soon'} · no card and no automatic charge</span></div> : <div className="billing-trial-notice"><strong>{billingInfo.subscription?.status === 'expired' ? 'Trial ended · Free plan active' : 'Try paid features free for 14 days'}</strong><span>No card required. Trial ends automatically and returns to Free; no automatic charge.</span></div>}
+            {user.isOwner && billingInfo.subscription?.status !== 'trialing' && billingInfo.subscription?.trialUsed !== true && billingInfo.plan?.id === 'free' && <div className="billing-trial-controls"><label>Trial plan<select value={trialPlanId} onChange={(event) => setTrialPlanId(event.target.value)} disabled={subscriptionBusy}><option value="starter">Starter</option><option value="growth">Growth</option><option value="professional">Professional</option></select></label><button className="primary-button" onClick={() => updateSubscription('start_trial', trialPlanId)} disabled={subscriptionBusy}>{subscriptionBusy ? 'Starting…' : 'Start 14-day trial'}</button></div>}
+            {user.isOwner && billingInfo.subscription?.status === 'trialing' && <button className="secondary-button" onClick={() => updateSubscription('switch_to_free')} disabled={subscriptionBusy}>{subscriptionBusy ? 'Updating…' : 'End trial & switch to Free'}</button>}
+            {subscriptionError && <div className="document-error" role="alert">{subscriptionError}</div>}
+          </div>
+          <div className="billing-usage-grid">
+            {['seats', 'activeJobs', 'storageBytes'].map((key) => {
+              const value = billingInfo.usage?.[key]
+              const limit = billingInfo.entitlements?.limits?.[key]
+              const label = key === 'seats' ? 'Team seats' : key === 'activeJobs' ? 'Active jobs' : 'Storage'
+              const currentLabel = key === 'storageBytes' ? 'Usage not measured' : (value ?? '—') + ' used'
+              const limitLabel = limit == null ? 'Unlimited' : key === 'storageBytes' ? (Number(limit) / 1024 ** 3).toFixed(0) + ' GB limit' : 'of ' + limit
+              const percent = key !== 'storageBytes' && limit != null && Number(limit) > 0 ? Math.min(100, (Number(value) || 0) / Number(limit) * 100) : 0
+              return <div className="billing-usage-card" key={key}><span>{label}</span><strong>{currentLabel}</strong><small>{limitLabel}</small>{key !== 'storageBytes' && limit != null && <div className="billing-usage-bar"><i style={{ width: percent + '%' }} /></div>}</div>
+            })}
+            <div className="billing-usage-card"><span>AI credits</span><strong>{billingInfo.aiCredits?.used ?? 0} used / {billingInfo.aiCredits?.limit ?? 'Unlimited'} per month</strong><small>{billingInfo.aiCredits?.remaining == null ? 'No monthly limit' : billingInfo.aiCredits.remaining + ' remaining'} · 1 credit per successful AI generation</small>{billingInfo.aiCredits?.limit != null && Number(billingInfo.aiCredits.limit) > 0 && <div className="billing-usage-bar"><i style={{ width: Math.min(100, (Number(billingInfo.aiCredits.used) || 0) / Number(billingInfo.aiCredits.limit) * 100) + '%' }} /></div>}{billingInfo.aiCredits?.byTask && Object.keys(billingInfo.aiCredits.byTask).length > 0 && <small>By task: {Object.entries(billingInfo.aiCredits.byTask).map(([task, count]) => task + ' ' + count).join(' · ')}</small>}</div>
+          </div>
+          <div className="billing-catalogue-heading"><strong>Draft plan catalogue</strong><small>Proposed prices only · checkout is not available</small></div>
+          <div className="billing-plan-catalogue">{(billingInfo.catalogue?.publicPlans || []).map((plan) => <article className={plan.id === billingInfo.plan?.id ? 'billing-plan-card current' : 'billing-plan-card'} key={plan.id}>
+            <div className="billing-plan-card-top"><strong>{plan.name}</strong>{plan.id === billingInfo.plan?.id && <span>Current</span>}</div>
+            <div className="billing-price">{plan.monthlyPriceInr == null ? 'Custom' : plan.monthlyPriceInr === 0 ? 'Free' : '₹' + plan.monthlyPriceInr.toLocaleString('en-IN')}<small>{plan.monthlyPriceInr > 0 ? '/ month' : ''}</small></div>
+            {plan.annualPriceInr > 0 && <small>Annual: ₹{plan.annualPriceInr.toLocaleString('en-IN')}</small>}
+            <div className="billing-plan-details"><span>{plan.limits.seats == null ? 'Unlimited' : plan.limits.seats} seats</span><span>{plan.limits.activeJobs == null ? 'Unlimited' : plan.limits.activeJobs} active jobs</span><span>{plan.limits.storageBytes == null ? 'Custom' : (plan.limits.storageBytes / 1024 ** 3).toFixed(0) + ' GB'} storage</span><span>{plan.includedAiCredits == null ? 'Custom AI credits' : plan.includedAiCredits + ' AI credits / month'}</span></div>
+            <button type="button" className="secondary-button" disabled>{plan.id === billingInfo.plan?.id ? 'Current plan' : 'Upgrade coming soon'}</button>
+          </article>)}</div>
+          <div className="team-access-note">{billingInfo.enforcement?.reason || 'Plan limits are currently informational.'} Plan prices, limits and features are draft configuration—not final commercial terms.</div>
+        </>}
+      </section>
+      {user.isOwner && <section className="billing-ai-ledger">
+        <div className="workspace-module-heading"><div><h3>AI Credits Ledger</h3><p>Append-only history. Monthly included credits expire; admin adjustments are tracked separately and do not change AI limits. No payment/top-up system is active.</p></div><button type="button" className="secondary-button" onClick={loadAiLedger}>Refresh ledger</button></div>
+        {aiLedgerError && <div className="document-error" role="alert">{aiLedgerError}</div>}
+        <div className="billing-ledger-balance-grid">
+          <div><span>Included balance</span><strong>{aiLedgerSummary?.balanceByBucket?.included ?? 0}</strong></div>
+          <div><span>Purchased balance</span><strong>{aiLedgerSummary?.balanceByBucket?.purchased ?? 0}</strong></div>
+          <div><span>Admin adjustments</span><strong>{aiLedgerSummary?.balanceByBucket?.admin ?? 0}</strong></div>
+          <div><span>Unmetered usage</span><strong>{aiLedgerSummary?.balanceByBucket?.unmetered ?? 0}</strong></div>
+        </div>
+        <form className="billing-ledger-adjustment" onSubmit={adjustAiCredits}>
+          <label>Adjustment (+ / −)<input type="number" step="1" min="-10000" max="10000" value={aiAdjustmentAmount} onChange={(event) => setAiAdjustmentAmount(event.target.value)} required placeholder="e.g. 25 or -5" /></label>
+          <label>Reason<input value={aiAdjustmentReason} onChange={(event) => setAiAdjustmentReason(event.target.value)} minLength="3" maxLength="300" required placeholder="Required audit reason" /></label>
+          <button className="secondary-button" disabled={aiLedgerBusy}>{aiLedgerBusy ? "Saving…" : "Record adjustment"}</button>
+        </form>
+        <div className="billing-ledger-table-wrap"><table className="billing-ledger-table"><thead><tr><th>Date</th><th>Type</th><th>Bucket</th><th>Credits</th><th>Task / reason</th></tr></thead><tbody>
+          {aiLedgerEntries.map((entry) => <tr key={entry.id}><td>{entry.createdAt ? new Date(entry.createdAt).toLocaleString("en-IN") : "—"}</td><td>{entry.type.replaceAll("_", " ")}</td><td>{entry.bucket}</td><td className={entry.creditsDelta < 0 ? "negative" : "positive"}>{entry.creditsDelta > 0 ? "+" : ""}{entry.creditsDelta}</td><td>{entry.task || entry.reason || "—"}</td></tr>)}
+          {!aiLedgerEntries.length && <tr><td colSpan="5">No ledger entries yet.</td></tr>}
+        </tbody></table></div>
+      </section>}
       <div className="settings-grid">
         <label>Workspace name<input name="workspace" value={settings.workspace} onChange={update} /></label>
         <label>Agency legal name<input name="legalName" value={settings.legalName || ''} onChange={update} placeholder="Used in document templates" /></label>

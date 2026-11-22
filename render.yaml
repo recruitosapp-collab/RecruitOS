@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: recruitos-api
+    runtime: node
+    plan: free
+    branch: production-readiness
+    buildCommand: npm ci
+    startCommand: npm run api
+    healthCheckPath: /api/health
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: RECRUITOS_ALLOWED_ORIGINS
+        value: https://recruitos.recruitos-app.workers.dev
+      - key: SUPABASE_URL
+        value: https://smabksaqfsnycavanyyv.supabase.co
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: RECRUITOS_DOCUMENT_ENCRYPTION_KEY
+        generateValue: true
+      - key: RECRUITOS_SETUP_TOKEN
+        generateValue: true
