@@ -132,3 +132,5 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 
 
 - [x] Normalize workspace and document API error handling through the shared API response helper, including HTTP 429 retry messaging and non-JSON response handling for document load/save/delete/retention and workspace/settings operations. This reduces inconsistent raw JSON parsing failures in the frontend; full integration verification remains pending.
+
+- [x] Apply shared response parsing to workspace settings, team, role, subscription, billing, audit, backup/restore and related workspace module API calls so non-JSON/rate-limited responses do not crash response parsing. End-to-end verification remains pending.
