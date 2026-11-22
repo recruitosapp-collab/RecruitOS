@@ -274,6 +274,10 @@ function workspaceDataFeature(key) {
 
 function workspaceVisibleTo(workspace, user, entitlements = null) {
   if (!workspace) return null
+  if (user?.roleId === 'vendor' || user?.vendorRecordId) {
+    const ownVendor = (workspace.workspaceData?.Vendors || []).filter((row) => String(row.id) === String(user.vendorRecordId))
+    return { clients: [], requirements: [], candidates: [], interviews: [], workspaceData: Object.fromEntries(workspaceDataFields.map((key) => [key, key === 'Vendors' ? ownVendor : []])) }
+  }
   return {
     clients: roleCan(user, workspaceModuleForField.clients) ? workspace.clients || [] : [],
     requirements: roleCan(user, workspaceModuleForField.requirements) ? workspace.requirements || [] : [],
@@ -285,7 +289,6 @@ function workspaceVisibleTo(workspace, user, entitlements = null) {
     })),
   }
 }
-
 function mergeWorkspaceForRole(input, current, user, entitlements = null) {
   if (!current && !user.isOwner) return null
   const merged = user.isOwner ? { ...input } : { ...current }
