@@ -19,8 +19,7 @@ export async function sendInvitationEmail({ email, inviteeName = '', tenantName,
   let appUrl = ''
   try {
     const parsedAppUrl = new URL(appUrlValue)
-    const isLocalHttp = parsedAppUrl.protocol === 'http:' && ['localhost','127.0.0.1'].includes(parsedAppUrl.hostname)
-    if (['https:','http:'].includes(parsedAppUrl.protocol) && !parsedAppUrl.username && !parsedAppUrl.password && (process.env.NODE_ENV !== 'production' || parsedAppUrl.protocol === 'https:' || isLocalHttp)) {
+    if (['https:','http:'].includes(parsedAppUrl.protocol) && !parsedAppUrl.username && !parsedAppUrl.password && (process.env.NODE_ENV !== 'production' || parsedAppUrl.protocol === 'https:')) {
       appUrl = parsedAppUrl.origin
     }
   } catch {}
