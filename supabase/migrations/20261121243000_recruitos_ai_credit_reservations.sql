@@ -40,7 +40,7 @@ begin
 
   select * into v_subscription from public.platform_subscriptions
     where tenant_id=p_tenant_id order by created_at desc limit 1;
-  if found and (v_subscription.status not in ('trial','active','past_due') or (v_subscription.ends_at is not null and v_subscription.ends_at <= now())) then
+  if found and (v_subscription.status not in ('trial','active','past_due') or (v_subscription.starts_at is not null and v_subscription.starts_at > now()) or (v_subscription.ends_at is not null and v_subscription.ends_at <= now())) then
     return query select false,null::uuid,0,'subscription_inactive'::text; return;
   end if;
 
