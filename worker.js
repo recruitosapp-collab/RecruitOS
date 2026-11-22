@@ -20,7 +20,18 @@ export default {
 
       try {
         const upstreamRequest = new Request(upstreamUrl, request);
-        const upstreamResponse = await fetch(upstreamRequest);
+        let upstreamResponse;
+        const retryableRead = ['GET', 'HEAD'].includes(request.method);
+        const maxAttempts = retryableRead ? 3 : 1;
+        for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+          upstreamResponse = await fetch(upstreamRequest.clone());
+          if (![429, 502, 503, 504].includes(upstreamResponse.status) || attempt === maxAttempts - 1) break;
+          const retryAfter = Number(upstreamResponse.headers.get('retry-after'));
+          const delayMs = Number.isFinite(retryAfter) && retryAfter > 0
+            ? Math.min(retryAfter * 1000, 5000)
+            : 500 * (2 ** attempt);
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+        }
         if ([204, 205, 304].includes(upstreamResponse.status)) return upstreamResponse;
         const upstreamBody = await upstreamResponse.clone().text().catch(() => '');
         try { JSON.parse(upstreamBody); return upstreamResponse; } catch {}
