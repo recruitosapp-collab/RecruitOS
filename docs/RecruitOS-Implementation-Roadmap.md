@@ -139,4 +139,4 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 ## Continued coding follow-up (2026-11-22)
 - Fixed a corrupted Platform Admin audit CSV formula caused by a previous automated edit; CSV export now preserves formula-prefix protection and quoting.
 - Fixed candidate CSV header matching for names with spaces, hyphens and underscores so aliases normalize consistently.
-- Testing remains deferred until the coding pass is complete, per project workflow.
+- Added focused Node test coverage for Cashfree configuration, exact webhook signature validation, payment-event parsing/idempotency keys, payload hashes, checkout order request payload/idempotency headers, and payment-status API error handling. CI execution remains pending until the coding pass is complete.
