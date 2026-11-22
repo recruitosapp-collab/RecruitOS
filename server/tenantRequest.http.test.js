@@ -185,3 +185,18 @@ test('cancelled paid subscription retains workspace until end date but disables 
     assert.match((await ai.json()).error, /AI Suite is not included/)
   })
 })
+
+test('paid tenant with missing subscription fails closed while Billing remains reachable', async () => {
+  await withApp({
+    tenantPlans: { [tenantA]: 'starter' },
+    subscriptions: { [tenantA]: [] },
+    plans: { starter: { code: 'starter', name: 'Starter', active: true, features: { ai_suite: true } } },
+  }, async base => {
+    const workspace = await call(base, tenantA, tokenA)
+    assert.equal(workspace.status, 402)
+    const billing = await fetch(base + '/api/subscription', { headers: { 'x-recruitos-tenant-id': tenantA, cookie: `recruitos_session=${tokenA}` } })
+    assert.equal(billing.status, 200)
+    const ai = await fetch(base + '/api/ai/interview', { headers: { 'x-recruitos-tenant-id': tenantA, cookie: `recruitos_session=${tokenA}` } })
+    assert.equal(ai.status, 403)
+  })
+})
