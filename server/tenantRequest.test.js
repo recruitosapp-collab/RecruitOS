@@ -17,7 +17,7 @@ function mockDb(memberships) {
         select() { return q },
         eq(key, value) { filters[key] = value; return q },
         order() { return q },
-        limit() { return Promise.resolve({ data: [], error: null }) },
+        limit() { return Promise.resolve({ data: table === 'platform_subscriptions' ? [{ status: 'trial', starts_at: null, ends_at: null }] : [], error: null }) },
         maybeSingle() {
           if (table === 'platform_tenants') return Promise.resolve({ data: { id: filters.id, status: 'active', plan_code: 'starter' }, error: null })
           if (table === 'platform_tenant_memberships') return Promise.resolve({ data: memberships[filters.app_user_id]?.[filters.tenant_id] || null, error: null })
