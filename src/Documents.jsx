@@ -84,6 +84,9 @@ function normalizeCandidateFileKey(value, stripExtension = false) {
   const raw = String(value || '')
   return (stripExtension ? raw.replace(/\.[^.]+$/, '') : raw).toLowerCase().replace(/[^a-z0-9]/g, '')
 }
+const supportedCvExtensions = new Set(['pdf','doc','docx','rtf','txt','png','jpg','jpeg'])
+const isSupportedCvFile = (file) => supportedCvExtensions.has(String(file?.name || '').split('.').pop().toLowerCase())
+
 function candidateForCvFilename(fileName, candidates = []) {
   const fileKey = normalizeCandidateFileKey(fileName, true)
   if (!fileKey) return null
@@ -235,6 +238,8 @@ function Documents({ documents, setDocuments, settings = {}, documentsReady = tr
     try {
       for (const file of bulkCvFiles) {
         currentFile = file
+        if (!isSupportedCvFile(file)) { results.push({ file: file.name, status: 'Skipped', reason: 'Unsupported file type. Use PDF, Word, RTF, text, or image files.' }); continue }
+        if (!file.name || file.size <= 0) { results.push({ file: file.name || 'Unnamed file', status: 'Skipped', reason: 'File is empty or has no name.' }); continue }
         if (file.size > 15 * 1024 * 1024) { results.push({ file: file.name, status: 'Skipped', reason: 'File exceeds 15 MB.' }); continue }
         const candidate = candidateForCvFilename(file.name, prefillRecords)
         if (!candidate) { results.push({ file: file.name, status: 'Skipped', reason: 'Filename must exactly match one candidate name or candidate code.' }); continue }
