@@ -6,6 +6,7 @@ import RecruiterIncentives from './RecruiterIncentives'
 import RelatedRecordsPanel from './RelatedRecordsPanel'
 import { nextRecordCode, nextInvoiceNumber } from './recordIds'
 import { writeWorkspaceSettings } from './workspaceStorage'
+import { readApiResponse } from './apiResponse'
 
 const EMPTY_ROWS = []
 
@@ -157,7 +158,7 @@ function SettingsPanel({ settings, setSettings, user }) {
     if (!user.isOwner) return
     try {
       const response = await fetch('/api/audit?limit=100', { credentials: 'same-origin' })
-      const result = await response.json()
+      const result = await readApiResponse(response)
       if (!response.ok) throw new Error(result.error || 'Could not load audit history.')
       setAuditEvents(result.events || [])
       setAuditError('')
@@ -231,7 +232,7 @@ function SettingsPanel({ settings, setSettings, user }) {
     setPlanRequestBusy(true); setBillingError(''); setBillingNotice('')
     try {
       const response = await fetch('/api/subscription/change-requests', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ planCode: billingPlanCode, billingInterval, message: planRequestMessage }) })
-      const result = await response.json().catch(() => ({}))
+      const result = await readApiResponse(response)
       if (!response.ok) throw new Error(result.error || 'Plan request could not be submitted.')
       setBillingNotice(result.message || 'Plan request submitted for review.')
       setPlanRequestMessage('')
