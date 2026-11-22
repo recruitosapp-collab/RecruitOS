@@ -15,8 +15,16 @@ export async function sendInvitationEmail({ email, inviteeName = '', tenantName,
 
   const from = process.env.RECRUITOS_EMAIL_FROM.trim()
   const appName = process.env.RECRUITOS_EMAIL_BRAND || 'RecruitOS'
-  const appUrl = String(process.env.RECRUITOS_APP_URL || '').trim().replace(/\/$/, '')
-  const acceptUrl = appUrl ? appUrl + '/invite/accept?token=' + encodeURIComponent(token) : ''
+  const appUrlValue = String(process.env.RECRUITOS_APP_URL || '').trim()
+  let appUrl = ''
+  try {
+    const parsedAppUrl = new URL(appUrlValue)
+    const isLocalHttp = parsedAppUrl.protocol === 'http:' && ['localhost','127.0.0.1'].includes(parsedAppUrl.hostname)
+    if (['https:','http:'].includes(parsedAppUrl.protocol) && !parsedAppUrl.username && !parsedAppUrl.password && (process.env.NODE_ENV !== 'production' || parsedAppUrl.protocol === 'https:' || isLocalHttp)) {
+      appUrl = parsedAppUrl.origin
+    }
+  } catch {}
+  const acceptUrl = appUrl ? new URL('/invite/accept', appUrl).href + '?token=' + encodeURIComponent(token) : ''
   const expiryLabel = new Date(expiresAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })
   const safeName = escapeHtml(inviteeName || email)
   const safeTenant = escapeHtml(tenantName || 'your workspace')
