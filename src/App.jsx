@@ -22,58 +22,49 @@ const menuGroups = [
   {
     title: 'WORKSPACE',
     items: [
-      ['Dashboard', '¦'],
-      ['AI Assistant', '✧'],
-      ['Clients', '▣'],
-      ['Leads & CRM', '◈'],
-      ['Agreements', '¤'],
-      ['Requirements', '▧'],
-      ['Candidates', '♡'],
-      ['Interviews', '◷'],
-      ['Placements', '✓'],
+      ['Dashboard', 'â–¦'],
+      ['AI Assistant', 'âœ§'],
+      ['Clients', 'â–£'],
+      ['Leads & CRM', 'â—ˆ'],
+      ['Agreements', 'â–¤'],
+      ['Requirements', 'â–§'],
+      ['Candidates', 'â™™'],
+      ['Interviews', 'â—·'],
+      ['Placements', 'âœ“'],
     ],
   },
   {
     title: 'BUSINESS OPERATIONS',
     items: [
-      ['Invoices', '¤'],
-      ['Documents', '▧'],
-      ['Collections', '₹'],
-      ['Recruiters', '♟'],
-      ['Vendors', '♧'],
-      ['Reports', '▥'],
+      ['Invoices', 'â–¤'],
+      ['Documents', 'â–§'],
+      ['Collections', 'â‚¹'],
+      ['Recruiters', 'â™Ÿ'],
+      ['Vendors', 'â™§'],
+      ['Reports', 'â–¥'],
     ],
   },
   {
     title: 'PREFERENCES',
-    items: [['Settings', '⚙']],
+    items: [['Settings', 'âš™']],
   },
 ]
 
 const dateInputValue = (date) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
 
-const defaultWorkspaceSettings = { workspace: 'My Workspace', legalName: '', businessAddress: '', gstin: '', bankDetails: '', paymentTerms: 'Payment due within 30 days of invoice date.', timezone: 'Asia/Kolkata', fiscalYear: 'April – March', currency: 'INR (₹)', notifications: 'Daily summary', followUpReminder: '2 days before' }
+const defaultWorkspaceSettings = { workspace: 'My Workspace', legalName: '', businessAddress: '', gstin: '', bankDetails: '', paymentTerms: 'Payment due within 30 days of invoice date.', timezone: 'Asia/Kolkata', fiscalYear: 'April â€“ March', currency: 'INR (â‚¹)', notifications: 'Daily summary', followUpReminder: '2 days before' }
 
-// GET requests during cold starts or transient upstream throttling are retried
-// automatically. Respect Retry-After, but cap waits so the UI can recover promptly.
+// Retry transient upstream throttling and cold-start failures during startup.
 async function fetchWithTransientRetry(url, init = {}, attempts = 4) {
-  let lastError
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    try {
-      const response = await fetch(url, init)
-      if (![429, 502, 503, 504].includes(response.status) || attempt === attempts - 1) return response
-      const retryAfter = Number(response.headers.get('retry-after'))
-      const delay = Number.isFinite(retryAfter) && retryAfter > 0
-        ? Math.min(retryAfter * 1000, 8000)
-        : Math.min(1000 * (2 ** attempt), 8000)
-      await new Promise((resolve) => setTimeout(resolve, delay))
-    } catch (error) {
-      lastError = error
-      if (attempt === attempts - 1) throw error
-      await new Promise((resolve) => setTimeout(resolve, Math.min(1000 * (2 ** attempt), 8000)))
-    }
+    const response = await fetch(url, init)
+    if (![429, 502, 503, 504].includes(response.status) || attempt === attempts - 1) return response
+    const retryAfter = Number(response.headers.get('retry-after'))
+    const delay = Number.isFinite(retryAfter) && retryAfter > 0
+      ? Math.min(retryAfter * 1000, 8000)
+      : Math.min(1000 * (2 ** attempt), 8000)
+    await new Promise((resolve) => setTimeout(resolve, delay))
   }
-  throw lastError || new Error('RecruitOS API is temporarily unavailable.')
 }
 
 function App() {
@@ -96,7 +87,7 @@ function App() {
         if (sessionResponse.ok) {
           const result = await readApiResponse(sessionResponse)
           if (!cancelled) setAuthState({ status: 'authenticated', user: result.user, setupRequired: false, error: '' })
-        } else if (sessionResponse.status === 429 || [502, 503, 504].includes(sessionResponse.status)) {
+        } else if ([429, 502, 503, 504].includes(sessionResponse.status)) {
           const result = await readApiResponse(sessionResponse)
           if (!cancelled) setAuthState({ status: 'offline', user: null, setupRequired: false, error: apiErrorMessage(sessionResponse, result, 'API temporarily unavailable.') })
         } else if (!cancelled) setAuthState({ status: 'login', user: null, setupRequired: false, error: '' })
@@ -110,14 +101,13 @@ function App() {
 
   if (window.location.pathname === '/invite/accept') return <InvitationAccept />
   if (window.location.pathname === '/billing/return') return <BillingReturn />
-  if (authState.status === 'loading') return <main className="auth-screen"><div className="auth-card">Connecting to RecruitOS…</div></main>
+  if (authState.status === 'loading') return <main className="auth-screen"><div className="auth-card">Loading workspaceâ€¦</div></main>
   if (authState.status === 'offline') return <main className="auth-screen"><section className="auth-card"><div className="auth-brand"><span className="brand-mark">R</span><div><strong>RecruitOS</strong><small>Recruitment workspace</small></div></div><h1>Connection temporarily unavailable</h1><p>{authState.error}</p><button className="primary-button" onClick={() => setAuthRetry((value) => value + 1)}>Retry connection</button></section></main>
   if (authState.status === 'login' || authState.status === 'setup') return <AuthGate setupRequired={authState.status === 'setup'} setupCodeRequired={authState.setupCodeRequired} onAuthenticated={(user) => setAuthState({ status: 'authenticated', user, setupRequired: false, error: '' })} />
   return <WorkspaceApp user={authState.user} onLogout={async () => { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {}); localStorage.removeItem('recruitos-tenant-id'); setAuthState({ status: 'login', user: null, setupRequired: false, error: '' }) }} />
 }
 
 function WorkspaceApp({ user, onLogout }) {
-
   const accessiblePages = user.permissions?.modules || ['Dashboard']
   const canAccessPage = (page) => (page === 'Platform Admin' && Boolean(user.isPlatformAdmin)) || accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))
   const [activePage, setActivePage] = useState(() => {
