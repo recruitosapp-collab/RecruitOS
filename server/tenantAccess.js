@@ -46,8 +46,9 @@ export async function resolveTenantMembership({ supabase, actor, requestedTenant
   if (subscriptionResult.error) return { ok: false, status: 503, error: 'Could not verify tenant subscription.' }
   const subscription = subscriptionResult.data?.[0] || null
   const subscriptionExpired = Boolean(subscription?.ends_at && new Date(subscription.ends_at).getTime() <= Date.now())
-  const subscriptionAllowsAI = !subscription || (['trial','active','past_due'].includes(subscription.status) && !subscriptionExpired)
-  const subscriptionAllowsWorkspace = plan.code === 'free' || !subscription || (['trial','active','past_due'].includes(subscription.status) && !subscriptionExpired) || (subscription.status === 'cancelled' && Boolean(subscription.ends_at) && !subscriptionExpired)
+  const subscriptionNotStarted = Boolean(subscription?.starts_at && new Date(subscription.starts_at).getTime() > Date.now())
+  const subscriptionAllowsAI = !subscription || (['trial','active','past_due'].includes(subscription.status) && !subscriptionExpired && !subscriptionNotStarted)
+  const subscriptionAllowsWorkspace = plan.code === 'free' || !subscription || (['trial','active','past_due'].includes(subscription.status) && !subscriptionExpired && !subscriptionNotStarted) || (subscription.status === 'cancelled' && Boolean(subscription.ends_at) && !subscriptionExpired && !subscriptionNotStarted)
   const entitlements = {
     planCode: plan.code,
     seatLimit: plan.seat_limit,
@@ -60,6 +61,7 @@ export async function resolveTenantMembership({ supabase, actor, requestedTenant
     features: plan.features || {},
     subscriptionStatus: subscription?.status || 'uninitialized',
     subscriptionExpired,
+    subscriptionNotStarted,
     workspaceAccessEnabled: subscriptionAllowsWorkspace,
     aiSuiteEnabled: Boolean(plan.features?.ai_suite) && subscriptionAllowsAI,
   }
