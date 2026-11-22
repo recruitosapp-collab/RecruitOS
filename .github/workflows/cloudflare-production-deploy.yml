@@ -22,10 +22,12 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - name: Verify API before deployment
+      - name: Verify API before deployment (including allowed production origin)
         run: |
-          curl --retry 5 --retry-delay 3 --retry-all-errors -fsS https://recruitos-api.onrender.com/api/health -o /tmp/api-health.json
+          curl --retry 5 --retry-delay 3 --retry-all-errors -fsS -H 'Origin: https://recruitos.recruitos-app.workers.dev' https://recruitos-api.onrender.com/api/health -o /tmp/api-health.json
           node -e "JSON.parse(require('fs').readFileSync('/tmp/api-health.json','utf8'))"
+          curl -fsS -H 'Origin: https://recruitos.recruitos-app.workers.dev' https://recruitos-api.onrender.com/api/auth/setup-status -o /tmp/api-setup-status.json
+          node -e "JSON.parse(require('fs').readFileSync('/tmp/api-setup-status.json','utf8'))"
       - name: Deploy Worker and static assets
         run: npx --yes wrangler@4 deploy --config wrangler.jsonc
         env:
