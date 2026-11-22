@@ -13,7 +13,7 @@ RecruitOS customers are recruitment agencies. Agency owners/admins empanel exter
 ## Security invariants
 - Invitation tokens are random, one-time, expiry-limited, and stored only as SHA-256 digests.
 - Invitation acceptance checks email, tenant, vendor relationship, status, and expiry atomically.
-- Vendor users must never receive broad access to agency Candidates, Requirements, CRM, Finance, Documents, or all Vendors rows.
+- Vendor users must never receive broad access to agency Candidates, Requirements, CRM, Finance, Documents, or all Vendors rows; even their own vendor record must be field-allowlisted to avoid leaking commission, payout, bank, or internal notes.
 - Vendor data queries must be filtered by tenant_id AND vendor_partner_id server-side; never trust a vendor ID from the browser.
 - Suspension/removal revokes vendor membership and sessions; invitations can be revoked.
 - Agency admins can manage invitations; vendor owner can only manage users attached to their own vendor relationship after vendor-team management is enabled.
