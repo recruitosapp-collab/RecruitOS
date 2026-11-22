@@ -339,7 +339,7 @@ const convertToClient = (id) => {
     setNotificationsError('')
     try {
       const response = await fetch('/api/notifications', { credentials: 'same-origin' })
-      const payload = await response.json().catch(() => ({}))
+      const payload = await readApiResponse(response)
       if (!response.ok) throw new Error(payload.error || 'Notifications unavailable.')
       setNotifications(payload.notifications || [])
       setUnreadNotificationCount(Number(payload.unreadCount || 0))

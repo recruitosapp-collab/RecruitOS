@@ -45,7 +45,7 @@ export default function PlatformAdmin() {
       ])
       const tenantPayload = await tenantResponse.json()
       const planPayload = await planResponse.json()
-      const usagePayload = await usageResponse.json().catch(() => ({}))
+      const usagePayload = await readApiResponse(usageResponse)
       if (!tenantResponse.ok) throw new Error(tenantPayload.error || 'Could not load tenants.')
       if (!planResponse.ok) throw new Error(planPayload.error || 'Could not load plans.')
       setTenants(tenantPayload.tenants || [])
@@ -108,8 +108,8 @@ export default function PlatformAdmin() {
         fetch('/api/platform/payments?status=' + encodeURIComponent(paymentStatus), { credentials: 'same-origin' }),
         fetch('/api/platform/payment-events?outcome=' + encodeURIComponent(eventOutcome), { credentials: 'same-origin' }),
       ])
-      const paymentPayload = await paymentsResponse.json().catch(() => ({}))
-      const eventPayload = await eventsResponse.json().catch(() => ({}))
+      const paymentPayload = await readApiResponse(paymentsResponse)
+      const eventPayload = await readApiResponse(eventsResponse)
       if (!paymentsResponse.ok) throw new Error(paymentPayload.error || 'Payments could not be loaded.')
       if (!eventsResponse.ok) throw new Error(eventPayload.error || 'Webhook events could not be loaded.')
       setPayments(paymentPayload.payments || [])
