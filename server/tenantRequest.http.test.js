@@ -169,3 +169,19 @@ test('inactive plan blocks tenant access and AI-disabled plan blocks AI endpoint
     })
   })
 })
+
+test('cancelled paid subscription retains workspace until end date but disables AI', async () => {
+  const endsAt = new Date(Date.now() + 60_000).toISOString()
+  const startsAt = new Date(Date.now() - 60_000).toISOString()
+  await withApp({
+    tenantPlans: { [tenantA]: 'starter' },
+    subscriptions: { [tenantA]: [{ status: 'cancelled', starts_at: startsAt, ends_at: endsAt }] },
+    plans: { starter: { code: 'starter', name: 'Starter', active: true, features: { ai_suite: true } } },
+  }, async base => {
+    const workspace = await call(base, tenantA, tokenA)
+    assert.equal(workspace.status, 200)
+    const ai = await fetch(base + '/api/ai/interview', { headers: { 'x-recruitos-tenant-id': tenantA, cookie: `recruitos_session=${tokenA}` } })
+    assert.equal(ai.status, 403)
+    assert.match((await ai.json()).error, /AI Suite is not included/)
+  })
+})
