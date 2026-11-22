@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { readApiResponse } from './apiResponse'
 
 const planOptions = ['free', 'starter', 'growth', 'professional']
 
@@ -72,7 +73,7 @@ export default function PlatformAdmin() {
       if (auditTenantFilter.trim()) query.set('tenantId', auditTenantFilter.trim())
       if (auditActionFilter.trim()) query.set('action', auditActionFilter.trim())
       const response = await fetch('/api/platform/audit?' + query.toString(), { credentials: 'same-origin' })
-      const result = await response.json().catch(() => ({}))
+      const result = await readApiResponse(response)
       if (!response.ok) throw new Error(result.error || 'Platform audit events unavailable.')
       setPlatformAuditEvents(result.events || [])
     } catch (e) { setError(e.message || 'Platform audit events unavailable.') }
@@ -82,7 +83,7 @@ export default function PlatformAdmin() {
   async function loadChangeRequests() {
     try {
       const response = await fetch('/api/platform/subscription-change-requests?status=' + encodeURIComponent(requestStatus), { credentials: 'same-origin' })
-      const result = await response.json().catch(() => ({}))
+      const result = await readApiResponse(response)
       if (!response.ok) throw new Error(result.error || 'Subscription requests could not be loaded.')
       setChangeRequests(result.requests || [])
     } catch (e) { setError(e.message || 'Subscription requests unavailable.') }
@@ -91,7 +92,7 @@ export default function PlatformAdmin() {
     setRequestBusyId(request.id); setError(''); setNotice('')
     try {
       const response = await fetch('/api/platform/subscription-change-requests/' + request.id, { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, adminNotes: requestNotes[request.id] || '' }) })
-      const result = await response.json().catch(() => ({}))
+      const result = await readApiResponse(response)
       if (!response.ok) throw new Error(result.error || 'Request review failed.')
       setNotice(result.message || 'Request reviewed.')
       await loadChangeRequests()
@@ -122,7 +123,7 @@ export default function PlatformAdmin() {
     setReconcilingId(payment.id); setError(''); setNotice('')
     try {
       const response = await fetch('/api/platform/payments/' + payment.id + '/reconcile', { method: 'POST', credentials: 'same-origin' })
-      const payload = await response.json().catch(() => ({}))
+      const payload = await readApiResponse(response)
       if (!response.ok) throw new Error(payload.error || 'Payment reconciliation failed.')
       setNotice(payload.reconciled ? 'Payment reconciled against Cashfree for order ' + payment.order_id + '.' : 'No reconciliation action: ' + (payload.reason || 'payment not confirmed') + '.')
       await loadPayments()
@@ -141,7 +142,7 @@ export default function PlatformAdmin() {
       const payload = { code: planEditor.code, name: planEditor.name, active: Boolean(planEditor.active), seatLimit: planEditor.seatLimit === '' ? null : Number(planEditor.seatLimit), storageLimitBytes: planEditor.storageLimitMB === '' ? null : Number(planEditor.storageLimitMB)*1048576, activeJobLimit: planEditor.activeJobLimit === '' ? null : Number(planEditor.activeJobLimit), candidateLimit: planEditor.candidateLimit === '' ? null : Number(planEditor.candidateLimit), monthlyAiCredits: Number(planEditor.monthlyAiCredits), monthlyPriceInr: planEditor.monthlyPriceInr === '' ? null : Number(planEditor.monthlyPriceInr), annualPriceInr: planEditor.annualPriceInr === '' ? null : Number(planEditor.annualPriceInr), features }
       const editing = plans.some(plan => plan.code === planEditor.code)
       const response = await fetch(editing ? '/api/platform/plans/' + encodeURIComponent(planEditor.code) : '/api/platform/plans', { method: editing ? 'PATCH' : 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
-      const result = await response.json().catch(() => ({}))
+      const result = await readApiResponse(response)
       if (!response.ok) throw new Error(result.error || 'Plan could not be saved.')
       setPlanNotice(editing ? 'Plan updated.' : 'Plan created.')
       setPlanEditor(null)
@@ -154,7 +155,7 @@ export default function PlatformAdmin() {
     event.preventDefault(); setBusy(true); setError(''); setNotice('')
     try {
       const response = await fetch('/api/platform/tenants', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) })
-      const payload = await response.json()
+      const payload = await readApiResponse(response)
       if (!response.ok) throw new Error(payload.error || 'Tenant could not be created.')
       setNotice(`Tenant created: ${payload.tenant.name}. Status is pending until owner onboarding is completed.`)
       setForm({ name: '', slug: '', billingEmail: '', planCode: 'free' })
@@ -169,7 +170,7 @@ export default function PlatformAdmin() {
     setCreditTopupBusy(tenant.id); setError(''); setNotice('')
     try {
       const response = await fetch('/api/platform/tenants/' + tenant.id + '/credits', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ credits, reason: 'Platform Admin top-up from tenant registry' }) })
-      const payload = await response.json().catch(() => ({}))
+      const payload = await readApiResponse(response)
       if (!response.ok) throw new Error(payload.error || 'AI credit top-up failed.')
       setNotice(credits.toLocaleString('en-IN') + ' AI credits added to ' + tenant.name + '.')
       setCreditTopupValues(previous => ({ ...previous, [tenant.id]: '' }))
@@ -184,7 +185,7 @@ export default function PlatformAdmin() {
     setOwnerInviteBusy(tenant.id); setError(''); setOwnerInviteNotice('')
     try {
       const response = await fetch('/api/platform/tenants/' + tenant.id + '/invite-owner', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) })
-      const payload = await response.json().catch(() => ({}))
+      const payload = await readApiResponse(response)
       if (!response.ok) throw new Error(payload.error || 'Owner invitation could not be created.')
       setOwnerInviteEmails(previous => ({ ...previous, [tenant.id]: '' }))
       setOwnerInviteNotice(payload.delivery === 'email' ? 'Owner invitation email sent to ' + email + '.' : 'Owner invitation token for ' + email + ': ' + payload.token + ' · Accept link: ' + window.location.origin + '/invite/accept?token=' + encodeURIComponent(payload.token))
@@ -197,7 +198,7 @@ export default function PlatformAdmin() {
     setBusy(true); setError('')
     try {
       const response = await fetch(`/api/platform/tenants/${tenant.id}`, { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) })
-      const payload = await response.json()
+      const payload = await readApiResponse(response)
       if (!response.ok) throw new Error(payload.error || 'Tenant update failed.')
       await load()
     } catch (e) { setError(e.message || 'Tenant update failed.') }
