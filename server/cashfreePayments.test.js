@@ -105,3 +105,106 @@ test('webhook parser safely handles missing fields and invalid payment time', ()
   assert.equal(parsed.paidAt, null)
   assert.equal(parsed.eventKey, 'cashfree::UNKNOWN:' + cashfreePayloadHash(rawBody))
 })
+
+test('create order sends INR amount, tenant-derived customer id and idempotency header', async () => {
+  const previous = {
+    id: process.env.RECRUITOS_CASHFREE_CLIENT_ID,
+    secret: process.env.RECRUITOS_CASHFREE_CLIENT_SECRET,
+    env: process.env.RECRUITOS_CASHFREE_ENV,
+  }
+  const originalFetch = globalThis.fetch
+  let request
+  try {
+    process.env.RECRUITOS_CASHFREE_CLIENT_ID = 'sandbox-client'
+    process.env.RECRUITOS_CASHFREE_CLIENT_SECRET = 'sandbox-secret'
+    process.env.RECRUITOS_CASHFREE_ENV = 'sandbox'
+    globalThis.fetch = async (url, options) => {
+      request = { url, options, body: JSON.parse(options.body) }
+      return new Response(JSON.stringify({ cf_order_id: 555, order_id: 'order-1', payment_session_id: 'session-1', order_status: 'ACTIVE' }), { status: 200 })
+    }
+    const { createCashfreeOrder } = await import('./cashfreePayments.js')
+    const result = await createCashfreeOrder({
+      orderId: 'order-1', amount: 149, tenantId: '12345678-1234-4234-8234-123456789abc',
+      customerName: 'Test Owner', customerEmail: 'owner@example.test', customerPhone: '9999999999',
+      returnUrl: 'https://example.test/billing/return', notifyUrl: 'https://example.test/api/webhooks/cashfree',
+    })
+    assert.deepEqual(result, { providerOrderId: 555, paymentSessionId: 'session-1', orderStatus: 'ACTIVE' })
+    assert.equal(request.url, 'https://sandbox.cashfree.com/pg/orders')
+    assert.equal(request.options.headers['x-idempotency-key'], 'order-1')
+    assert.equal(request.options.headers['x-api-version'], '2023-08-01')
+    assert.equal(request.body.order_amount, 149)
+    assert.equal(request.body.order_currency, 'INR')
+    assert.equal(request.body.customer_details.customer_id, '12345678123442348234123456789')
+    assert.equal(request.body.order_meta.notify_url, 'https://example.test/api/webhooks/cashfree')
+  } finally {
+    globalThis.fetch = originalFetch
+    if (previous.id === undefined) delete process.env.RECRUITOS_CASHFREE_CLIENT_ID
+    else process.env.RECRUITOS_CASHFREE_CLIENT_ID = previous.id
+    if (previous.secret === undefined) delete process.env.RECRUITOS_CASHFREE_CLIENT_SECRET
+    else process.env.RECRUITOS_CASHFREE_CLIENT_SECRET = previous.secret
+    if (previous.env === undefined) delete process.env.RECRUITOS_CASHFREE_ENV
+    else process.env.RECRUITOS_CASHFREE_ENV = previous.env
+  }
+})
+
+test('create order rejects provider errors and malformed success payloads', async () => {
+  const previous = {
+    id: process.env.RECRUITOS_CASHFREE_CLIENT_ID,
+    secret: process.env.RECRUITOS_CASHFREE_CLIENT_SECRET,
+    env: process.env.RECRUITOS_CASHFREE_ENV,
+  }
+  const originalFetch = globalThis.fetch
+  try {
+    process.env.RECRUITOS_CASHFREE_CLIENT_ID = 'sandbox-client'
+    process.env.RECRUITOS_CASHFREE_CLIENT_SECRET = 'sandbox-secret'
+    process.env.RECRUITOS_CASHFREE_ENV = 'sandbox'
+    globalThis.fetch = async () => new Response('provider failure', { status: 500 })
+    const { createCashfreeOrder } = await import('./cashfreePayments.js')
+    await assert.rejects(createCashfreeOrder({ orderId: 'bad-order', amount: 1, tenantId: 'tenant' }), error => error.code === 'PAYMENT_PROVIDER_ERROR' && error.status === 500)
+    globalThis.fetch = async () => new Response(JSON.stringify({ order_id: 'missing-session' }), { status: 200 })
+    await assert.rejects(createCashfreeOrder({ orderId: 'bad-order', amount: 1, tenantId: 'tenant' }), error => error.code === 'PAYMENT_PROVIDER_ERROR')
+  } finally {
+    globalThis.fetch = originalFetch
+    if (previous.id === undefined) delete process.env.RECRUITOS_CASHFREE_CLIENT_ID
+    else process.env.RECRUITOS_CASHFREE_CLIENT_ID = previous.id
+    if (previous.secret === undefined) delete process.env.RECRUITOS_CASHFREE_CLIENT_SECRET
+    else process.env.RECRUITOS_CASHFREE_CLIENT_SECRET = previous.secret
+    if (previous.env === undefined) delete process.env.RECRUITOS_CASHFREE_ENV
+    else process.env.RECRUITOS_CASHFREE_ENV = previous.env
+  }
+})
+
+test('fetch order payments returns provider payments and rejects invalid responses', async () => {
+  const previous = {
+    id: process.env.RECRUITOS_CASHFREE_CLIENT_ID,
+    secret: process.env.RECRUITOS_CASHFREE_CLIENT_SECRET,
+    env: process.env.RECRUITOS_CASHFREE_ENV,
+  }
+  const originalFetch = globalThis.fetch
+  let requestedUrl
+  try {
+    process.env.RECRUITOS_CASHFREE_CLIENT_ID = 'sandbox-client'
+    process.env.RECRUITOS_CASHFREE_CLIENT_SECRET = 'sandbox-secret'
+    process.env.RECRUITOS_CASHFREE_ENV = 'sandbox'
+    globalThis.fetch = async (url, options) => {
+      requestedUrl = url
+      assert.equal(options.method, 'GET')
+      return new Response(JSON.stringify([{ cf_payment_id: 1, payment_status: 'SUCCESS' }]), { status: 200 })
+    }
+    const { fetchCashfreeOrderPayments } = await import('./cashfreePayments.js')
+    assert.deepEqual(await fetchCashfreeOrderPayments({ orderId: 'order/with space' }), [{ cf_payment_id: 1, payment_status: 'SUCCESS' }])
+    assert.match(requestedUrl, /order%2Fwith%20space/)
+    globalThis.fetch = async () => new Response('{}', { status: 200 })
+    await assert.rejects(fetchCashfreeOrderPayments({ orderId: 'order-2' }), error => error.code === 'PAYMENT_PROVIDER_ERROR')
+    globalThis.fetch = async () => new Response('provider failure', { status: 502 })
+    await assert.rejects(fetchCashfreeOrderPayments({ orderId: 'order-2' }), error => error.code === 'PAYMENT_PROVIDER_ERROR' && error.status === 502)
+  } finally {
+    globalThis.fetch = originalFetch
+    if (previous.id === undefined) delete process.env.RECRUITOS_CASHFREE_CLIENT_ID
+    else process.env.RECRUITOS_CASHFREE_CLIENT_ID = previous.id
+    if (previous.secret === undefined) delete process.env.RECRUITOS_CASHFREE_CLIENT_SECRET
+    else process.env.RECRUITOS_CASHFREE_CLIENT_SECRET = previous.secret
+    if (previous.env === undefined) delete process.env.RECRUITOS_CASHFREE_ENV
+    else process.env.RECRUITOS_CASHFREE_ENV = previous.env
+  }
+})
