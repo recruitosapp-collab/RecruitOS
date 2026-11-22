@@ -8,13 +8,13 @@ permissions:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/production-readiness'
     runs-on: ubuntu-latest
     environment: production
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: production-readiness
       - uses: actions/setup-node@v4
         with:
           node-version: 22
