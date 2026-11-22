@@ -1,6 +1,9 @@
 name: RecruitOS Cloudflare Production Deploy
 
 on:
+  push:
+    branches:
+      - production-readiness
   workflow_dispatch:
 
 permissions:
