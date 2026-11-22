@@ -49,7 +49,7 @@ export async function resolveTenantMembership({ supabase, actor, requestedTenant
   const subscriptionNotStarted = Boolean(subscription?.starts_at && new Date(subscription.starts_at).getTime() > Date.now())
   const subscriptionMissing = !subscription && plan.code !== 'free'
   const subscriptionAllowsAI = (plan.code === 'free' && !subscription) || Boolean(subscription && ['trial','active','past_due'].includes(subscription.status) && !subscriptionExpired && !subscriptionNotStarted)
-  const subscriptionAllowsWorkspace = plan.code === 'free' || Boolean(subscription && (['trial','active','past_due'].includes(subscription.status) && !subscriptionExpired && !subscriptionNotStarted || subscription.status === 'cancelled' && Boolean(subscription.ends_at) && !subscriptionExpired && !subscriptionNotStarted)
+  const subscriptionAllowsWorkspace = plan.code === 'free' || Boolean(subscription && (['trial','active','past_due'].includes(subscription.status) && !subscriptionExpired && !subscriptionNotStarted || subscription.status === 'cancelled' && Boolean(subscription.ends_at) && !subscriptionExpired && !subscriptionNotStarted))
   const entitlements = {
     planCode: plan.code,
     seatLimit: plan.seat_limit,
