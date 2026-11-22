@@ -1,7 +1,7 @@
 # RecruitOS Implementation Roadmap
 
 ## SaaS backend foundation — current branch implementation
-- [ ] Agency vendor portal: draft registry/member/invitation schema added (migration `20261121260000_recruitos_vendor_invitation_foundation.sql`; unapplied); agency-side invite/list/revoke API and shared invitation acceptance now support vendor invitations; vendor role is read-only and workspace/document access is scoped to its linked vendor record. UI controls, candidate submission portal, cross-vendor authorization tests, migration validation and CI verification remain.
+- [ ] Agency vendor portal: draft registry/member/invitation schema added (migration `20261121260000_recruitos_vendor_invitation_foundation.sql`; unapplied); agency-side invite/list/revoke API, shared acceptance support and row-level Invite action are coded; vendor role is read-only and workspace/document access is scoped to its linked vendor record. Invitation list/revoke UI, candidate submission portal, cross-vendor authorization tests, migration validation and CI verification remain.
 
 - [x] Frontend startup, login, workspace/settings persistence now safely handles non-JSON API responses and HTTP 429 rate limits with a readable retry message instead of a JSON parse crash; added shared API response/error parsing.
 - [x] Cloudflare Worker and browser API wrappers validate response bodies (not just content-type), convert malformed/plain-text/HTML errors and rate-limit responses into JSON, preserve `Retry-After`, map non-JSON 2xx responses to HTTP 502, and pass through no-content responses.
