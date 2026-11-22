@@ -129,3 +129,6 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 
 - [x] Setup-status response exposes whether a production owner setup code is required; authentication UI consumes this flag so non-production setup is not prompted for an unused secret.
 - [x] Preview worker blocks API calls unless an isolated preview API origin is explicitly configured; production API routing is reserved for the production hostname.
+
+
+- [x] Normalize workspace and document API error handling through the shared API response helper, including HTTP 429 retry messaging and non-JSON response handling for document load/save/delete/retention and workspace/settings operations. This reduces inconsistent raw JSON parsing failures in the frontend; full integration verification remains pending.
