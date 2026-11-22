@@ -1902,7 +1902,7 @@ const coreRequestHandler = async (request, response) => {
             documents = await hydratePrivateDocuments(secured)
           }
         })
-        return send(response, 200, { documents: (documents || []).filter((document) => documentAllowed(document, actor, 'read', request.tenantEntitlements)), initialized: documents !== null })
+        return send(response, 200, { documents: (documents || []).filter((document) => documentAllowed(document, actor, 'read', request.tenantEntitlements) && (!actor.vendorRecordId || (document.relatedRecordType === 'Vendors' && String(document.relatedRecordId) === String(actor.vendorRecordId)))), initialized: documents !== null })
       }
       if (url.pathname === '/api/documents' && request.method === 'PUT') {
         if (!publicUser(actor).permissions.canEdit) return send(response, 403, { error: 'This role has read-only access.' })
