@@ -26,6 +26,8 @@ function createSupabaseMock(seedRows = []) {
   const rows = new Map()
   let failProvisionFinalize = false
   let failSessionUpsert = false
+  const paymentEvents = []
+  const paymentEventKeys = new Set()
   for (const row of seedRows) { row.__table = row.store_key ? 'workspace_stores' : row.token_digest && row.email && row.role_code ? 'platform_tenant_invitations' : row.app_user_id ? 'platform_tenant_memberships' : row.code ? 'platform_plans' : row.plan_code && row.tenant_id ? 'platform_subscriptions' : 'platform_tenants'; rows.set(rowKey(row), row) }
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, 'http://mock-supabase')
@@ -40,7 +42,7 @@ function createSupabaseMock(seedRows = []) {
       for await (const chunk of request) body += chunk
       const args = body ? JSON.parse(body) : {}
       const tenant = rows.get(`platform_tenants:${args.p_tenant_id}`)
-      if (rpcName === 'recruitos_begin_tenant_owner_provisioning') {
+      if (rpcName === 'recruitos_process_cashfree_payment_event') {\n        paymentEvents.push(args)\n        const duplicate = paymentEventKeys.has(args.p_event_key)\n        paymentEventKeys.add(args.p_event_key)\n        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ accepted: true, duplicate, outcome: duplicate ? 'duplicate_event' : 'processed' }))\n        return\n      }\n      if (rpcName === 'recruitos_begin_tenant_owner_provisioning') {
         if (!tenant || tenant.status !== 'pending') {
           response.writeHead(409, { 'Content-Type': 'application/json' }).end(JSON.stringify({ code: '55000', message: 'tenant is missing or not pending' }))
           return
@@ -144,7 +146,7 @@ function createSupabaseMock(seedRows = []) {
     }
     response.writeHead(405, { 'Content-Type': 'application/json' }).end(JSON.stringify({ message: 'Unsupported mock request.' }))
   })
-  return { server, rows, setFailProvisionFinalize(value) { failProvisionFinalize = Boolean(value) }, setFailSessionUpsert(value) { failSessionUpsert = Boolean(value) } }
+  return { server, rows, paymentEvents, setFailProvisionFinalize(value) { failProvisionFinalize = Boolean(value) }, setFailSessionUpsert(value) { failSessionUpsert = Boolean(value) } }
 }
 
 function rowKey(row) {
@@ -394,6 +396,78 @@ test('invitation acceptance succeeds and returns sign-in fallback if durable ses
     assert.equal(mock.rows.get('platform_tenant_invitations:55555555-5555-4555-8555-555555555555').status, 'accepted')
     const storedUsers = mock.rows.get(`workspace_stores:${tenantA}:users`).payload
     assert.ok(storedUsers.some(user => user.email === 'accepted-fallback@example.test'))
+  } catch (error) {
+    throw new Error(`${error.message}\nAPI logs:\n${logs.join('')}`)
+  } finally {
+    child.kill('SIGTERM')
+    await new Promise(resolve => { const timeout = setTimeout(resolve, 5_000); child.once('exit', () => { clearTimeout(timeout); resolve() }) })
+    await new Promise(resolve => mock.server.close(resolve))
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('Cashfree webhook HTTP route verifies raw-body signature and forwards idempotent events', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'recruitos-cashfree-webhook-http-'))
+  const apiPort = await unusedPort()
+  const supabasePort = await unusedPort()
+  const apiBase = `http://127.0.0.1:${apiPort}`
+  const supabaseUrl = `http://127.0.0.1:${supabasePort}`
+  const mock = createSupabaseMock([])
+  await new Promise(resolve => mock.server.listen(supabasePort, '127.0.0.1', resolve))
+  const logs = []
+  const child = spawn(process.execPath, ['server/index.js'], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      NODE_ENV: 'test',
+      RECRUITOS_API_PORT: String(apiPort),
+      RECRUITOS_DATA_FILE: join(directory, 'users.json'),
+      SUPABASE_URL: supabaseUrl,
+      SUPABASE_SECRET_KEY: 'test-secret-key',
+      RECRUITOS_CASHFREE_CLIENT_ID: 'sandbox-client',
+      RECRUITOS_CASHFREE_CLIENT_SECRET: 'sandbox-secret',
+      RECRUITOS_CASHFREE_ENV: 'sandbox',
+      RECRUITOS_CASHFREE_WEBHOOK_SECRET: 'webhook-secret',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  child.stdout.on('data', chunk => logs.push(chunk.toString()))
+  child.stderr.on('data', chunk => logs.push(chunk.toString()))
+  try {
+    await waitForApi(apiBase, child, logs)
+    const rawBody = JSON.stringify({
+      type: 'PAYMENT_SUCCESS',
+      data: {
+        order: { order_id: 'order-webhook-1', order_amount: 149, order_currency: 'INR' },
+        payment: { cf_payment_id: 987, payment_status: 'SUCCESS', payment_amount: 149, payment_currency: 'INR', payment_time: '2026-11-22T10:00:00Z' },
+      },
+    })
+    const timestamp = '1730000000'
+    const signature = createHmac('sha256', 'webhook-secret').update(timestamp + rawBody).digest('base64')
+    const invalid = await fetch(apiBase + '/api/webhooks/cashfree', {
+      method: 'POST', headers: { 'x-webhook-signature': 'invalid', 'x-webhook-timestamp': timestamp, 'Content-Type': 'application/json' }, body: rawBody,
+    })
+    assert.equal(invalid.status, 401)
+    assert.equal(mock.paymentEvents.length, 0)
+
+    const valid = await fetch(apiBase + '/api/webhooks/cashfree', {
+      method: 'POST', headers: { 'x-webhook-signature': signature, 'x-webhook-timestamp': timestamp, 'Content-Type': 'application/json' }, body: rawBody,
+    })
+    assert.equal(valid.status, 200, await valid.clone().text())
+    const validBody = await valid.json()
+    assert.equal(validBody.ok, true)
+    assert.equal(validBody.result.outcome, 'processed')
+    assert.equal(mock.paymentEvents.length, 1)
+    assert.equal(mock.paymentEvents[0].p_event_key, 'cashfree:987:PAYMENT_SUCCESS')
+    assert.equal(mock.paymentEvents[0].p_order_id, 'order-webhook-1')
+    assert.equal(mock.paymentEvents[0].p_amount, 149)
+
+    const repeated = await fetch(apiBase + '/api/webhooks/cashfree', {
+      method: 'POST', headers: { 'x-webhook-signature': signature, 'x-webhook-timestamp': timestamp, 'Content-Type': 'application/json' }, body: rawBody,
+    })
+    assert.equal(repeated.status, 200)
+    assert.equal((await repeated.json()).result.duplicate, true)
+    assert.equal(mock.paymentEvents.length, 2)
   } catch (error) {
     throw new Error(`${error.message}\nAPI logs:\n${logs.join('')}`)
   } finally {
