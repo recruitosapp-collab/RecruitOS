@@ -134,3 +134,9 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - [x] Normalize workspace and document API error handling through the shared API response helper, including HTTP 429 retry messaging and non-JSON response handling for document load/save/delete/retention and workspace/settings operations. This reduces inconsistent raw JSON parsing failures in the frontend; full integration verification remains pending.
 
 - [x] Apply shared response parsing to workspace settings, team, role, subscription, billing, audit, backup/restore and related workspace module API calls so non-JSON/rate-limited responses do not crash response parsing. End-to-end verification remains pending.
+
+
+## Continued coding follow-up (2026-11-22)
+- Fixed a corrupted Platform Admin audit CSV formula caused by a previous automated edit; CSV export now preserves formula-prefix protection and quoting.
+- Fixed candidate CSV header matching for names with spaces, hyphens and underscores so aliases normalize consistently.
+- Testing remains deferred until the coding pass is complete, per project workflow.

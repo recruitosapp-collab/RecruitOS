@@ -27,7 +27,7 @@ const parseCandidateCsv = (text) => {
   if (rows.length < 2) return { records: [], errors: ['CSV must contain a header row and at least one candidate row.'] }
   const headers = rows[0].map(value => value.trim().toLowerCase().replace(/[\s_-]+/g, ''))
   const get = (record, names) => {
-    const index = names.map(name => headers.indexOf(name.toLowerCase().replace(/[\\s_-]+/g, ''))).find(index => index >= 0)
+    const index = names.map(name => headers.indexOf(name.toLowerCase().replace(/[\s_-]+/g, ''))).find(index => index >= 0)
     return index >= 0 ? String(record[index] || '').trim() : ''
   }
   const errors = []
