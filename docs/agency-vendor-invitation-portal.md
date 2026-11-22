@@ -28,7 +28,7 @@ Migration `20261121260000_recruitos_vendor_invitation_foundation.sql` adds:
 - service-role-only RLS policies
 - atomic vendor invitation creation and acceptance RPCs
 
-The migration is **draft and unapplied**. It is not yet integrated with API routes or UI.
+The migration is **draft and unapplied**. API routes and a row-level Invite action have been added; the full invitation management UI and portal remain incomplete.
 
 ## API/UI implementation backlog
 1. Synchronize existing workspace Vendor records into `platform_tenant_vendor_partners` without inventing identities; reconcile by tenant + existing vendor record ID.
