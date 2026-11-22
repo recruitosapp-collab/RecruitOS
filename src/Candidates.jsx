@@ -257,16 +257,17 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
     const requirement = requirements.find(item => String(item.id) === String(bulkRequirementId))
     if (!requirement || !bulkSelectedCount) return
     const at = isoNow()
-    let submitted = 0, skipped = 0
+    const selectedCandidates = candidates.filter(person => bulkSelectedIds.includes(person.id))
+    const eligible = selectedCandidates.filter(person => person.consentStatus !== 'Withdrawn' && !(person.submissions || []).some(submission => String(submission.requirementId) === String(requirement.id)))
+    const skipped = selectedCandidates.length - eligible.length
+    const eligibleIds = new Set(eligible.map(person => person.id))
     setCandidates(items => items.map(person => {
-      if (!bulkSelectedIds.includes(person.id)) return person
-      if (person.consentStatus === 'Withdrawn' || (person.submissions || []).some(submission => String(submission.requirementId) === String(requirement.id))) { skipped++; return person }
+      if (!eligibleIds.has(person.id)) return person
       const submission = { id: 'SUB-' + timestampNow() + '-' + person.id, requirementId: requirement.id, requirementCode: requirement.recordCode || '', requirement: requirement.role, client: requirement.client || '', stage: 'Submitted', notes: '', createdAt: at, updatedAt: at, stageHistory: [{ stage: 'Submitted', at, by: user?.name || '' }] }
-      submitted++
       return { ...person, submissions: [...(person.submissions || []), submission], updatedAt: at, activities: [{ id: 'ACT-' + timestampNow() + '-' + person.id, action: 'Bulk submitted to requirement', details: requirement.role + ' · ' + (requirement.client || 'Client not set'), at, by: user?.name || '' }, ...(person.activities || [])] }
     }))
-    if (submitted) setRequirements(items => items.map(item => String(item.id) === String(requirement.id) && ['Active', 'In Progress'].includes(item.status) ? { ...item, status: 'Candidates Submitted' } : item))
-    setBulkActionNotice(`${submitted} candidate(s) submitted${skipped ? `; ${skipped} skipped (already submitted or consent withdrawn)` : ''}.`)
+    if (eligible.length) setRequirements(items => items.map(item => String(item.id) === String(requirement.id) && ['Active', 'In Progress'].includes(item.status) ? { ...item, status: 'Candidates Submitted' } : item))
+    setBulkActionNotice(`${eligible.length} candidate(s) submitted${skipped ? `; ${skipped} skipped (already submitted or consent withdrawn)` : ''}.`)
     setBulkSelectedIds([])
     setBulkRequirementId('')
   }
