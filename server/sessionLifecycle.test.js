@@ -113,3 +113,46 @@ test('durable revocation is attempted when token is absent from local cache', as
   assert.equal(result, false)
   assert.equal(deleted, 1)
 })
+
+test('two independent caches share durable sessions and observe cross-instance revocation', async () => {
+  const cacheA = new Map()
+  const cacheB = new Map()
+  const durable = new Map()
+  const persistA = async (digest, session, operation) => {
+    if (operation === 'delete') durable.delete(digest)
+    else durable.set(digest, { ...session })
+  }
+  const persistB = async (digest, session, operation) => {
+    if (operation === 'delete') durable.delete(digest)
+    else durable.set(digest, { ...session })
+  }
+  const token = await createSession({ user, sessions: cacheA, digestToken, ttlMs: 60_000, persist: persistA })
+  const loadFromDurable = async digest => durable.get(digest) || null
+
+  assert.equal(await resolveSessionUser({ token, sessions: cacheB, digestToken, users: [user], persist: persistB, load: loadFromDurable }), user)
+  assert.equal(cacheB.size, 1)
+  assert.equal(await revokeSession({ token, sessions: cacheA, digestToken, persist: persistA, durable: true }), true)
+  assert.equal(durable.size, 0)
+
+  // The second instance must re-check the durable repository and discard its stale cache.
+  assert.equal(await resolveSessionUser({ token, sessions: cacheB, digestToken, users: [user], persist: persistB, load: loadFromDurable }), null)
+  assert.equal(cacheB.size, 0)
+})
+
+test('simultaneous durable logins from separate instances do not overwrite each other', async () => {
+  const cacheA = new Map()
+  const cacheB = new Map()
+  const durable = new Map()
+  const persist = async (digest, session, operation) => {
+    if (operation === 'delete') durable.delete(digest)
+    else durable.set(digest, { ...session })
+  }
+  const [tokenA, tokenB] = await Promise.all([
+    createSession({ user, sessions: cacheA, digestToken, ttlMs: 60_000, persist }),
+    createSession({ user, sessions: cacheB, digestToken, ttlMs: 60_000, persist }),
+  ])
+  assert.notEqual(tokenA, tokenB)
+  assert.equal(durable.size, 2)
+  assert.equal(await resolveSessionUser({ token: tokenA, sessions: new Map(), digestToken, users: [user], persist, load: async digest => durable.get(digest) || null }), user)
+  assert.equal(await resolveSessionUser({ token: tokenB, sessions: new Map(), digestToken, users: [user], persist, load: async digest => durable.get(digest) || null }), user)
+})
