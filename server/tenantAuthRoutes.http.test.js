@@ -42,7 +42,14 @@ function createSupabaseMock(seedRows = []) {
       for await (const chunk of request) body += chunk
       const args = body ? JSON.parse(body) : {}
       const tenant = rows.get(`platform_tenants:${args.p_tenant_id}`)
-      if (rpcName === 'recruitos_process_cashfree_payment_event') {\n        paymentEvents.push(args)\n        const duplicate = paymentEventKeys.has(args.p_event_key)\n        paymentEventKeys.add(args.p_event_key)\n        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ accepted: true, duplicate, outcome: duplicate ? 'duplicate_event' : 'processed' }))\n        return\n      }\n      if (rpcName === 'recruitos_begin_tenant_owner_provisioning') {
+      if (rpcName === 'recruitos_process_cashfree_payment_event') {
+        paymentEvents.push(args)
+        const duplicate = paymentEventKeys.has(args.p_event_key)
+        paymentEventKeys.add(args.p_event_key)
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ accepted: true, duplicate, outcome: duplicate ? 'duplicate_event' : 'processed' }))
+        return
+      }
+      if (rpcName === 'recruitos_begin_tenant_owner_provisioning') {
         if (!tenant || tenant.status !== 'pending') {
           response.writeHead(409, { 'Content-Type': 'application/json' }).end(JSON.stringify({ code: '55000', message: 'tenant is missing or not pending' }))
           return
