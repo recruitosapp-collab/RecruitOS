@@ -216,10 +216,10 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
 
   const exportCandidatesCsv = () => {
     const columns = ['recordCode','name','role','email','phone','location','experience','skills','status','source','recruiter','consentStatus','consentDate','retentionUntil']
-    const quote = value => '"' + String(Array.isArray(value) ? value.join('; ') : value ?? '').replace(/"/g, '""') + '"'
+    const quote = value => { const text = String(Array.isArray(value) ? value.join('; ') : value ?? ''); const safe = /^[=+\-@\t\r]/.test(text) ? "'" + text : text; return '"' + safe.replace(/"/g, '""') + '"' }
     const rows = [columns, ...filtered.map(person => columns.map(column => person[column]))]
-    const csv = rows.map(row => row.map(quote).join(',')).join('\\n')
-    const blob = new Blob(['\\uFEFF', csv], { type: 'text/csv;charset=utf-8' })
+    const csv = rows.map(row => row.map(quote).join(',')).join('\n')
+    const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url; link.download = 'RecruitOS-candidates-' + new Date().toISOString().slice(0,10) + '.csv'; link.click()

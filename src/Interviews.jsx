@@ -72,7 +72,7 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
 
   const exportInterviewsCsv = () => {
     const columns = ['recordCode','date','time','candidate','candidateCode','role','client','interviewer','type','status','outcome','feedback','followUpDate','reminderSentAt']
-    const quote = value => '"' + String(value ?? '').replace(/"/g, '""') + '"'
+    const quote = value => { const text = String(value ?? ''); const safe = /^[=+\-@\t\r]/.test(text) ? "'" + text : text; return '"' + safe.replace(/"/g, '""') + '"' }
     const rows = [columns, ...filtered.map(item => columns.map(column => item[column]))]
     const csv = rows.map(row => row.map(quote).join(',')).join('\n')
     const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' })
