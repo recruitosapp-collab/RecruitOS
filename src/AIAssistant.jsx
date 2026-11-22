@@ -155,14 +155,14 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
   }
 
   const createAllBulkCvCandidates = () => {
-    const pending = bulkCvResults.filter(item => item.parsed?.name && !item.createdCandidateId)
+    const pending = bulkCvResults.map((item, index) => ({ item, index })).filter(({ item }) => item.parsed?.name && !item.createdCandidateId)
     if (!pending.length) return
     if (!window.confirm('Create candidate profiles for ' + pending.length + ' analyzed CV(s)? Existing email/phone matches and duplicate profiles within this batch will be skipped. Consent remains Not captured.')) return
     const existing = [...candidates]
     const created = []
     const createdCodes = new Map()
     let skipped = 0
-    for (const item of pending) {
+    for (const { item, index } of pending) {
       const parsed = item.parsed
       const email = String(parsed.email || '').trim().toLowerCase()
       const phone = String(parsed.phone || '').replace(/\D/g, '')
@@ -182,10 +182,10 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
         activities: [{ id: 'ACT-' + Date.now() + '-' + created.length, action: 'Created from bulk AI CV parsing', details: 'Recruiter-reviewed AI extraction · ' + item.file, at }],
         uncertainties: Array.isArray(parsed.uncertainties) ? parsed.uncertainties : [], createdAt: at, updatedAt: at, vendorId: '', vendorName: '',
       }
-      existing.push(candidate); created.push(candidate); createdCodes.set(item.file, candidate.recordCode)
+      existing.push(candidate); created.push(candidate); createdCodes.set(index, candidate.recordCode)
     }
     if (created.length) setCandidates(previous => [...created, ...previous])
-    setBulkCvResults(previous => previous.map(item => createdCodes.has(item.file) ? { ...item, createdCandidateId: createdCodes.get(item.file) } : item))
+    setBulkCvResults(previous => previous.map(item => createdCodes.has(index) ? { ...item, createdCandidateId: createdCodes.get(index) } : item))
     setCandidateCreateNotice(created.length + ' candidate(s) created; ' + skipped + ' duplicate(s) skipped. Confirm consent and review each profile before proceeding.')
   }
 
