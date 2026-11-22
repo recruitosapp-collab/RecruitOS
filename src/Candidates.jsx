@@ -117,9 +117,14 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase()
     return candidates.filter((person) => {
-      const text = [person.name, person.role, person.email, person.location, person.skills, person.recruiter]
-        .some((value) => (value || '').toLowerCase().includes(query))
-      return (!query || text) && (statusFilter === 'All' || person.status === statusFilter)
+      const searchable = [
+        person.recordCode, person.name, person.role, person.email, person.phone, person.location,
+        person.recruiter, person.vendorName, person.source, person.status,
+        Array.isArray(person.skills) ? person.skills.join(' ') : person.skills,
+        ...(person.submissions || []).flatMap(submission => [submission.requirement, submission.requirementCode, submission.client, submission.stage]),
+      ].map(value => String(value || '').toLowerCase())
+      const matchesQuery = !query || searchable.some(value => value.includes(query))
+      return matchesQuery && (statusFilter === 'All' || person.status === statusFilter)
     })
   }, [candidates, search, statusFilter])
   const pageSize = 25
