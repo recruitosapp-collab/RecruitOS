@@ -1426,8 +1426,14 @@ const coreRequestHandler = async (request, response) => {
         }
         await persistAuditEvents([auditEvent(user, 'accepted', 'Team invitation', invitation.id, ['membership'])])
         if (invitation.invited_by_app_user_id && invitation.invited_by_app_user_id !== user.id) await createTenantNotification(tenantId, invitation.invited_by_app_user_id, 'team', 'Invitation accepted', `${user.name} accepted the workspace invitation.`, { invitationId: invitation.id, userId: user.id })
-        const sessionToken = await createSession(user)
-        return send(response, 201, { tenantId, user: publicUser(user), membership: accepted[0] }, { 'Set-Cookie': sessionCookie(sessionToken, sessionTtlMs / 1000) })
+        try {
+          const sessionToken = await createSession(user)
+          return send(response, 201, { tenantId, user: publicUser(user), membership: accepted[0], sessionCreated: true }, { 'Set-Cookie': sessionCookie(sessionToken, sessionTtlMs / 1000) })
+        } catch {
+          // Invitation acceptance is already committed. Do not report a false failure
+          // or ask the user to reuse a consumed token if session persistence is down.
+          return send(response, 201, { tenantId, user: publicUser(user), membership: accepted[0], sessionCreated: false, message: 'Invitation accepted. Please sign in to continue.' })
+        }
       })
     }
 
