@@ -197,6 +197,6 @@ test('paid tenant with missing subscription fails closed while Billing remains r
     const billing = await fetch(base + '/api/subscription', { headers: { 'x-recruitos-tenant-id': tenantA, cookie: `recruitos_session=${tokenA}` } })
     assert.equal(billing.status, 200)
     const ai = await fetch(base + '/api/ai/interview', { headers: { 'x-recruitos-tenant-id': tenantA, cookie: `recruitos_session=${tokenA}` } })
-    assert.equal(ai.status, 403)
+    assert.equal(ai.status, 402)
   })
 })
