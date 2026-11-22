@@ -174,10 +174,10 @@ function SettingsPanel({ settings, setSettings, user }) {
       fetch('/api/subscription/payments', { credentials: 'same-origin' }),
       fetch('/api/subscription/change-requests', { credentials: 'same-origin' }),
     ]).then(async ([subscriptionResponse, plansResponse, paymentsResponse, requestsResponse]) => {
-      const subscriptionPayload = await subscriptionResponse.json().catch(() => ({}))
-      const plansPayload = await plansResponse.json().catch(() => ({}))
-      const paymentsPayload = await paymentsResponse.json().catch(() => ({}))
-      const requestsPayload = await requestsResponse.json().catch(() => ({}))
+      const subscriptionPayload = await readApiResponse(subscriptionResponse)
+      const plansPayload = await readApiResponse(plansResponse)
+      const paymentsPayload = await readApiResponse(paymentsResponse)
+      const requestsPayload = await readApiResponse(requestsResponse)
       if (!subscriptionResponse.ok) throw new Error(subscriptionPayload.error || 'Billing information unavailable.')
       if (!plansResponse.ok) throw new Error(plansPayload.error || 'Plan catalog unavailable.')
       if (active) {
@@ -195,22 +195,22 @@ function SettingsPanel({ settings, setSettings, user }) {
   useEffect(() => {
     let active = true
     fetch('/api/users', { credentials: 'same-origin' }).then(async (response) => {
-      const result = await response.json()
+      const result = await readApiResponse(response)
       if (!response.ok) throw new Error(result.error || 'Could not load workspace users.')
       if (active) { setTeam(result.users); setRoles(result.roles || []) }
     }).catch((error) => { if (active) setTeamError(error.message) })
     if (user.isOwner) fetch('/api/team/invitations', { credentials: 'same-origin' }).then(async (response) => {
-      const result = await response.json()
+      const result = await readApiResponse(response)
       if (!response.ok) throw new Error(result.error || 'Could not load invitations.')
       if (active) setInvitations(result.invitations || [])
     }).catch((error) => { if (active) setTeamError(error.message) })
     if (user.isOwner) fetch('/api/roles', { credentials: 'same-origin' }).then(async (response) => {
-      const result = await response.json()
+      const result = await readApiResponse(response)
       if (!response.ok) throw new Error(result.error || 'Could not load roles.')
       if (active) setRoles(result.roles)
     }).catch((error) => { if (active) setRoleError(error.message) })
     if (user.isOwner) fetch('/api/audit?limit=100', { credentials: 'same-origin' }).then(async (response) => {
-      const result = await response.json()
+      const result = await readApiResponse(response)
       if (!response.ok) throw new Error(result.error || 'Could not load audit history.')
       if (active) { setAuditEvents(result.events || []); setAuditError('') }
     }).catch((error) => { if (active) setAuditError(error.message) })
@@ -223,7 +223,7 @@ function SettingsPanel({ settings, setSettings, user }) {
     setTeamBusy(true); setTeamError('')
     try {
       const response = await fetch('/api/users', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: memberName, email: memberEmail, password: memberPassword, roleId: memberRoleId, reportsToId: memberManagerId || null }) })
-      const result = await response.json()
+      const result = await readApiResponse(response)
       if (!response.ok) throw new Error(result.error || 'Could not add this account.')
       setTeam((previous) => [...previous, result.user]); setMemberName(''); setMemberEmail(''); setMemberPassword(''); setMemberManagerId(''); loadAudit()
     } catch (error) { setTeamError(error.message) } finally { setTeamBusy(false) }
@@ -237,7 +237,7 @@ function SettingsPanel({ settings, setSettings, user }) {
       setBillingNotice(result.message || 'Plan request submitted for review.')
       setPlanRequestMessage('')
       const refresh = await fetch('/api/subscription/change-requests', { credentials: 'same-origin' })
-      const refreshed = await refresh.json().catch(() => ({}))
+      const refreshed = await readApiResponse(refresh)
       if (refresh.ok) setPlanRequests(refreshed.requests || [])
     } catch (error) { setBillingError(error.message || 'Plan request failed.') }
     finally { setPlanRequestBusy(false) }
@@ -246,7 +246,7 @@ function SettingsPanel({ settings, setSettings, user }) {
     setPlanRequestBusy(true); setBillingError('')
     try {
       const response = await fetch('/api/subscription/change-requests/' + request.id, { method: 'DELETE', credentials: 'same-origin' })
-      const result = await response.json().catch(() => ({}))
+      const result = await readApiResponse(response)
       if (!response.ok) throw new Error(result.error || 'Request could not be cancelled.')
       setPlanRequests(previous => previous.map(item => item.id === request.id ? {...item,status:'cancelled'} : item))
     } catch (error) { setBillingError(error.message || 'Request cancellation failed.') }
@@ -256,7 +256,7 @@ function SettingsPanel({ settings, setSettings, user }) {
     event.preventDefault(); setInviteBusy(true); setTeamError(''); setInviteNotice(''); setInviteShareLink('')
     try {
       const response = await fetch('/api/team/invitations', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: inviteEmail, roleId: inviteRoleId || roles.find((role) => role.id !== 'owner')?.id }) })
-      const result = await response.json()
+      const result = await readApiResponse(response)
       if (!response.ok) throw new Error(result.error || 'Invitation could not be sent.')
       setInvitations((previous) => [result.invitation, ...previous.filter((item) => item.id !== result.invitation.id)])
       setInviteEmail('')
@@ -274,7 +274,7 @@ function SettingsPanel({ settings, setSettings, user }) {
     setTeamError('')
     try {
       const response = await fetch('/api/team/invitations/' + invitation.id, { method: 'DELETE', credentials: 'same-origin' })
-      const result = await response.json().catch(() => ({}))
+      const result = await readApiResponse(response)
       if (!response.ok) throw new Error(result.error || 'Invitation could not be revoked.')
       setInvitations((previous) => previous.map((item) => item.id === invitation.id ? { ...item, status: 'revoked' } : item))
       loadAudit()
@@ -284,7 +284,7 @@ function SettingsPanel({ settings, setSettings, user }) {
     setTeamError('')
     try {
       const response = await fetch(`/api/users/${member.id}`, { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes) })
-      const result = await response.json()
+      const result = await readApiResponse(response)
       if (!response.ok) throw new Error(result.error || 'Could not update team member.')
       setTeam((previous) => previous.map((item) => item.id === member.id ? result.user : item))
       loadAudit()
@@ -296,7 +296,7 @@ function SettingsPanel({ settings, setSettings, user }) {
     setTeamError('')
     try {
       const response = await fetch(`/api/users/${member.id}`, { method: 'DELETE', credentials: 'same-origin' })
-      const result = await response.json()
+      const result = await readApiResponse(response)
       if (!response.ok) throw new Error(result.error || 'Could not remove account.')
       setTeam((previous) => previous.filter((item) => item.id !== member.id))
       loadAudit()
@@ -306,7 +306,7 @@ function SettingsPanel({ settings, setSettings, user }) {
     setRoleBusy(true); setRoleError('')
     try {
       const response = await fetch(creating ? '/api/roles' : `/api/roles/${role.id}`, { method: creating ? 'POST' : 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(role) })
-      const result = await response.json()
+      const result = await readApiResponse(response)
       if (!response.ok) throw new Error(result.error || 'Could not save role.')
       setRoles((previous) => creating ? [...previous, result.role] : previous.map((item) => item.id === role.id ? result.role : item))
       loadAudit()
@@ -318,7 +318,7 @@ function SettingsPanel({ settings, setSettings, user }) {
     setRoleError('')
     try {
       const response = await fetch(`/api/roles/${role.id}`, { method: 'DELETE', credentials: 'same-origin' })
-      const result = await response.json()
+      const result = await readApiResponse(response)
       if (!response.ok) throw new Error(result.error || 'Could not remove role.')
       setRoles((previous) => previous.filter((item) => item.id !== role.id))
       loadAudit()
@@ -337,7 +337,7 @@ function SettingsPanel({ settings, setSettings, user }) {
     setBackupBusy(true); setBackupError(''); setBackupNotice('')
     try {
       const response = await fetch('/api/backup', { credentials: 'same-origin' })
-      const result = await response.json()
+      const result = await readApiResponse(response)
       if (!response.ok) throw new Error(result.error || 'Could not create a workspace backup.')
       downloadBackup({ ...result.backup, settings }, 'backup')
       setBackupNotice('Backup downloaded. Store it somewhere private; it contains candidate and document data.')
@@ -351,11 +351,11 @@ function SettingsPanel({ settings, setSettings, user }) {
       const parsed = JSON.parse(await restoreFile.text())
       const imported = parsed.backup || parsed
       const currentResponse = await fetch('/api/backup', { credentials: 'same-origin' })
-      const current = await currentResponse.json()
+      const current = await readApiResponse(currentResponse)
       if (!currentResponse.ok) throw new Error(current.error || 'Could not create a safety backup before restore.')
       downloadBackup({ ...current.backup, settings }, 'pre-restore-safety')
       const response = await fetch('/api/backup/restore', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ backup: imported }) })
-      const result = await response.json()
+      const result = await readApiResponse(response)
       if (!response.ok) throw new Error(result.error || 'Could not restore this backup.')
       if (imported.settings) setSettings(imported.settings)
       setBackupNotice('Backup restored. Reloading the workspace…')
@@ -401,7 +401,7 @@ function SettingsPanel({ settings, setSettings, user }) {
             setBillingBusy(true);setBillingError('');setBillingNotice('')
             try {
               const response=await fetch('/api/subscription/checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({planCode:billingPlanCode,billingInterval,phone:billingPhone})})
-              const result=await response.json()
+              const result=await readApiResponse(response)
               if(!response.ok) throw new Error(result.error||'Checkout could not be started.')
               if(!window.Cashfree){await new Promise((resolve,reject)=>{const existing=document.querySelector('script[data-cashfree-sdk]');if(existing){existing.addEventListener('load',resolve,{once:true});existing.addEventListener('error',reject,{once:true});return}const script=document.createElement('script');script.src='https://sdk.cashfree.com/js/v3/cashfree.js';script.async=true;script.dataset.cashfreeSdk='true';script.onload=resolve;script.onerror=()=>reject(new Error('Cashfree checkout SDK could not be loaded.'));document.head.appendChild(script)})}
               if(!window.Cashfree) throw new Error('Cashfree checkout SDK is unavailable.')
