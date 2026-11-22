@@ -1326,7 +1326,7 @@ const coreRequestHandler = async (request, response) => {
         const input = await bodyOf(request, 16_000)
         const email = String(input.email || vendor.email || vendor.contactEmail || '').trim().toLowerCase().slice(0,254)
         const roleCode = String(input.roleCode || 'vendor_recruiter')
-        if (!/^\\S+@\\S+\\.\\S+$/.test(email) || !['vendor_owner','vendor_recruiter','vendor_viewer'].includes(roleCode)) return send(response, 400, { error: 'Provide a valid email and vendor role.' })
+        if (!/^\S+@\S+\.\S+$/.test(email) || !['vendor_owner','vendor_recruiter','vendor_viewer'].includes(roleCode)) return send(response, 400, { error: 'Provide a valid email and vendor role.' })
         if (users.some((u) => u.email.toLowerCase() === email)) return send(response, 409, { error: 'This email already has an account in the agency workspace. Use vendor membership reconciliation.' })
         const { data: partner, error: partnerError } = await supabase.from('platform_tenant_vendor_partners').upsert({
           tenant_id: tenantId, vendor_record_id: vendorRecordId, vendor_name: String(vendor.name || vendor.companyName || vendor.vendorName || 'Vendor').slice(0,200),
