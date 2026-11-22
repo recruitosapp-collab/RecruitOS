@@ -329,12 +329,14 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
 
   const openForm = (person = null) => {
     setEditing(person)
-    setForm(person ? { ...blankCandidate, ...person, recruiterId: person.recruiterId || recruiters.find((item) => item.name === person.recruiter)?.id || '', workHistoryText: (person.workHistory || []).join('\n'), educationText: (person.education || []).join('\n') } : { ...blankCandidate, recordCode: nextRecordCode(candidates, 'CND') })
+    setForm(person ? { ...blankCandidate, ...person, recruiterId: person.recruiterId || recruiters.find((item) => item.name === person.recruiter)?.id || '', ownershipVendorId: person.ownershipVendorId || vendors.find((item) => String(item.name || '').trim().toLowerCase() === String(person.ownershipVendorName || '').trim().toLowerCase())?.id || '', workHistoryText: (person.workHistory || []).join('\n'), educationText: (person.education || []).join('\n') } : { ...blankCandidate, recordCode: nextRecordCode(candidates, 'CND') })
     setFormOpen(true)
   }
 
   const saveCandidate = (event) => {
     event.preventDefault()
+    if (form.ownershipStartDate && form.ownershipValidUntil && form.ownershipValidUntil < form.ownershipStartDate) { window.alert('Ownership validity end date cannot be earlier than the ownership start date.'); return }
+    if (form.ownershipStatus === 'Active' && (!form.ownershipVendorId || !form.ownershipStartDate || !form.ownershipValidUntil)) { window.alert('Active ownership requires an ownership vendor, start date, and valid-until date.'); return }
     if (potentialDuplicates.length && !window.confirm('Possible existing candidate: ' + potentialDuplicates.map((person) => person.name + ' (' + (person.recordCode || person.email || person.phone) + ')').join(', ') + '. Save as a separate profile anyway?')) return
     const at = isoNow()
     const consentChanged = editing && (editing.consentStatus !== form.consentStatus || editing.consentDate !== form.consentDate || editing.retentionUntil !== form.retentionUntil)
