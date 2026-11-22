@@ -125,6 +125,14 @@ function createSupabaseMock(seedRows = []) {
       response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(single ? matches[0] : matches))
       return
     }
+    if (request.method === 'PATCH' && table === 'platform_tenant_invitations') {
+      let body = ''
+      for await (const chunk of request) body += chunk
+      const updates = JSON.parse(body)
+      for (const row of matches) Object.assign(row, updates)
+      response.writeHead(204).end()
+      return
+    }
     if (request.method === 'POST' && ['workspace_stores', 'platform_admin_audit_events'].includes(table)) {
       let body = ''
       for await (const chunk of request) body += chunk
@@ -313,6 +321,7 @@ test('invitation acceptance succeeds and returns sign-in fallback if durable ses
   const supabaseUrl = `http://127.0.0.1:${supabasePort}`
   const tokenSuccess = 'invitation-token-success-1234567890'
   const tokenSessionFail = 'invitation-token-session-fail-1234567890'
+  const tokenExpired = 'invitation-token-expired-1234567890'
   const now = new Date().toISOString()
   const seed = [
     { tenant_id: tenantA, store_key: 'users', payload: [] },
@@ -322,6 +331,7 @@ test('invitation acceptance succeeds and returns sign-in fallback if durable ses
     { code: 'free', name: 'Free', active: true, seat_limit: 5, storage_limit_bytes: 1000000, active_job_limit: 10, candidate_limit: 100, monthly_ai_credits: 0, monthly_price_inr: 0, annual_price_inr: 0, features: { ai_suite: false } },
     { id: '44444444-4444-4444-8444-444444444444', tenant_id: tenantA, email: 'accepted@example.test', role_code: 'viewer', app_role_id: 'viewer', token_digest: createHash('sha256').update(tokenSuccess).digest('hex'), status: 'pending', expires_at: new Date(Date.now() + 7 * 86400000).toISOString(), invited_by_app_user_id: null, created_at: now },
     { id: '55555555-5555-4555-8555-555555555555', tenant_id: tenantA, email: 'accepted-fallback@example.test', role_code: 'viewer', app_role_id: 'viewer', token_digest: createHash('sha256').update(tokenSessionFail).digest('hex'), status: 'pending', expires_at: new Date(Date.now() + 7 * 86400000).toISOString(), invited_by_app_user_id: null, created_at: now },
+    { id: '77777777-7777-4777-8777-777777777777', tenant_id: tenantA, email: 'expired@example.test', role_code: 'viewer', app_role_id: 'viewer', token_digest: createHash('sha256').update(tokenExpired).digest('hex'), status: 'pending', expires_at: new Date(Date.now() - 1000).toISOString(), invited_by_app_user_id: null, created_at: now },
   ]
   const mock = createSupabaseMock(seed)
   await new Promise(resolve => mock.server.listen(supabasePort, '127.0.0.1', resolve))
@@ -344,6 +354,12 @@ test('invitation acceptance succeeds and returns sign-in fallback if durable ses
   child.stderr.on('data', chunk => logs.push(chunk.toString()))
   try {
     await waitForApi(apiBase, child, logs)
+    const expiredInvitation = await fetch(apiBase + '/api/team/invitations/accept', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: tokenExpired, name: 'Expired User', password: 'Strong-Invitation-Password-000!' }),
+    })
+    assert.equal(expiredInvitation.status, 410)
+    assert.equal(mock.rows.get('platform_tenant_invitations:77777777-7777-4777-8777-777777777777').status, 'expired')
     const accepted = await fetch(apiBase + '/api/team/invitations/accept', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token: tokenSuccess, name: 'Accepted User', password: 'Strong-Invitation-Password-123!' }),
