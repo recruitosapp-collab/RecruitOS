@@ -202,19 +202,13 @@ function roleFor(user) {
   return roles.find((role) => role.id === user.roleId) || roles.find((role) => role.name === user.role) || roles.find((role) => role.id === 'viewer')
 }
 
-function platformMembershipRoleFor(user) {\n  if (user?.roleId === 'vendor' || user?.vendorRecordId) return 'vendor'\n  if (user?.isOwner || user?.roleId === 'owner') return 'owner'\n  const role = roleFor(user)\n  if (role?.canManageTeam) return 'admin'\n  if (role?.modules?.some((module) => ['Candidates', 'Requirements', 'Interviews'].includes(module))) return 'recruiter'\n  return 'viewer'\n}
-
-async function syncPlatformTenantMembership(user, status = 'active') {
-  const tenantId = currentTenantId()
-  if (!tenantId || !cloudPersistenceEnabled || !supabase) return { ok: true, skipped: true }
-  const { data, error } = await supabase.rpc('recruitos_sync_tenant_membership', {
-    p_tenant_id: tenantId,
-    p_app_user_id: user.id,
-    p_email: String(user.email || '').trim().toLowerCase(),
-    p_role_code: platformMembershipRoleFor(user),
-    p_status: status,
-  })
-  return { ok: !error && Boolean(data?.length), error }
+function platformMembershipRoleFor(user) {
+  if (user?.roleId === 'vendor' || user?.vendorRecordId) return 'vendor'
+  if (user?.isOwner || user?.roleId === 'owner') return 'owner'
+  const role = roleFor(user)
+  if (role?.canManageTeam) return 'admin'
+  if (role?.modules?.some((module) => ['Candidates', 'Requirements', 'Interviews'].includes(module))) return 'recruiter'
+  return 'viewer'
 }
 
 const platformAdminEmails = new Set((process.env.RECRUITOS_PLATFORM_ADMIN_EMAILS || '').split(',').map((email) => email.trim().toLowerCase()).filter(Boolean))
