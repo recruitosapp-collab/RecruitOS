@@ -12,6 +12,53 @@ const taskLabels = {
   extract: 'Extract agreement / invoice details',
 }
 
+
+async function extractCvFileText(file) {
+  if (!file || file.size <= 0) throw new Error('The selected CV file is empty.')
+  if (file.size > 15 * 1024 * 1024) throw new Error('CV file size must be 15 MB or less.')
+  const extension = String(file.name || '').split('.').pop().toLowerCase()
+  if (extension === 'txt') return (await file.text()).trim()
+  if (extension === 'rtf') {
+    const raw = await file.text()
+    const decoded = raw.replace(/\\\\'[0-9a-f]{2}/gi, match => String.fromCharCode(parseInt(match.slice(2), 16)))
+      .replace(/\\\\par[d]?/gi, '\\n').replace(/\\\\tab/gi, ' ')
+      .replace(/\\\\[a-z]+-?\\d* ?/gi, '').replace(/[{}]/g, '').replace(/\\\\\\\\/g, '\\\\')
+    return decoded.replace(/\\s+/g, ' ').trim()
+  }
+  if (extension !== 'docx') throw new Error('Supported CV uploads for text extraction are TXT, RTF and DOCX. PDF and legacy DOC files must be converted or pasted as text.')
+  const bytes = await file.arrayBuffer(), view = new DataView(bytes)
+  let eocd = -1
+  for (let offset = bytes.byteLength - 22; offset >= Math.max(0, bytes.byteLength - 65557); offset--) { if (view.getUint32(offset, true) === 0x06054b50) { eocd = offset; break } }
+  if (eocd < 0) throw new Error('This DOCX file has an invalid ZIP directory.')
+  const entries = view.getUint16(eocd + 10, true), directoryOffset = view.getUint32(eocd + 16, true)
+  let cursor = directoryOffset, xmlBytes = null
+  for (let index = 0; index < entries; index++) {
+    if (cursor + 46 > bytes.byteLength || view.getUint32(cursor, true) !== 0x02014b50) throw new Error('DOCX archive has an invalid directory entry.')
+    const flags = view.getUint16(cursor + 8, true), method = view.getUint16(cursor + 10, true), compressedSize = view.getUint32(cursor + 20, true), nameLength = view.getUint16(cursor + 28, true), extraLength = view.getUint16(cursor + 30, true), commentLength = view.getUint16(cursor + 32, true), localOffset = view.getUint32(cursor + 42, true)
+    const name = new TextDecoder().decode(new Uint8Array(bytes, cursor + 46, nameLength))
+    cursor += 46 + nameLength + extraLength + commentLength
+    if (name !== 'word/document.xml') continue
+    if (flags & 1) throw new Error('Encrypted DOCX files are not supported.')
+    if (localOffset + 30 > bytes.byteLength || view.getUint32(localOffset, true) !== 0x04034b50) throw new Error('DOCX document entry has an invalid header.')
+    const dataOffset = localOffset + 30 + view.getUint16(localOffset + 26, true) + view.getUint16(localOffset + 28, true)
+    if (dataOffset + compressedSize > bytes.byteLength) throw new Error('DOCX document entry is truncated.')
+    const compressed = bytes.slice(dataOffset, dataOffset + compressedSize)
+    if (method === 0) xmlBytes = compressed
+    else if (method === 8) {
+      if (typeof DecompressionStream === 'undefined') throw new Error('This browser cannot decompress DOCX files. Use TXT or RTF instead.')
+      try { xmlBytes = await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer() } catch { throw new Error('Could not decompress the DOCX document text.') }
+    } else throw new Error('DOCX uses an unsupported compression method.')
+    break
+  }
+  if (!xmlBytes) throw new Error('The DOCX archive does not contain a readable document body.')
+  const xml = new DOMParser().parseFromString(new TextDecoder().decode(xmlBytes), 'application/xml')
+  if (xml.querySelector('parsererror')) throw new Error('DOCX document XML could not be parsed.')
+  const paragraphs = Array.from(xml.getElementsByTagNameNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'p'))
+  const text = paragraphs.map(paragraph => Array.from(paragraph.getElementsByTagNameNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 't')).map(node => node.textContent || '').join('')).join('\\n').trim()
+  if (!text) throw new Error('No readable text was found in this DOCX file.')
+  return text
+}
+
 function parseCandidateJson(text) {
   const source = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
   try { return JSON.parse(source) } catch {
@@ -38,6 +85,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
   const [experience, setExperience] = useState('')
   const [location, setLocation] = useState('')
   const [resumeText, setResumeText] = useState('')
+  const [cvFileBusy, setCvFileBusy] = useState(false)
   const [emailPurpose, setEmailPurpose] = useState('')
   const [interviewTranscript, setInterviewTranscript] = useState('')
   const [interviewRole, setInterviewRole] = useState('')
@@ -100,6 +148,18 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     if (setSelectedCandidate) setSelectedCandidate(candidate.id)
     if (setActivePage) setActivePage('Candidates')
     setCandidateCreateNotice('Candidate profile created. Review the extracted fields, confirm consent and edit details before proceeding.')
+  }
+
+  const uploadCvFile = async (event) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    setCvFileBusy(true); setError(''); setResult(''); setSaved(false); setCandidateCreateNotice('')
+    try {
+      const text = await extractCvFileText(file)
+      setResumeText(text)
+      setError('Text extracted from ' + file.name + '. Review the text and remove unnecessary personal information before sending it to the selected AI provider.')
+    } catch (uploadError) { setError(uploadError.message || 'Could not extract text from this CV file.') }
+    finally { setCvFileBusy(false); event.target.value = '' }
   }
 
   const buildPrompt = () => {
@@ -218,7 +278,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
           <label className="form-wide">Tool<select value={task} onChange={(event) => { setTask(event.target.value); setResult(''); setError(''); setSaved(false) }}>{Object.entries(taskLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
           {task === 'match' && <label className="form-wide">Requirement<select value={requirementId} onChange={(event) => setRequirementId(event.target.value)}><option value="">Select requirement</option>{requirements.map((item) => <option key={item.id} value={item.id}>{item.recordCode || item.role} · {item.client || item.location || 'Unassigned'}</option>)}</select></label>}
           {task === 'jd' && <><label>Job title<input value={jobTitle} onChange={(event) => setJobTitle(event.target.value)} placeholder="e.g. Senior .NET Developer" /></label><label>Experience range<input value={experience} onChange={(event) => setExperience(event.target.value)} placeholder="e.g. 5–8 years" /></label><label>Location<input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="City or remote" /></label><label>Required skills<input value={skills} onChange={(event) => setSkills(event.target.value)} placeholder="Comma-separated skills" /></label></>}
-          {task === 'cv' && <label className="form-wide">CV text<textarea rows="12" value={resumeText} onChange={(event) => setResumeText(event.target.value)} placeholder="Paste CV text here. Review all extracted details before adding them to a candidate profile." /></label>}
+          {task === 'cv' && <label className="form-wide">Upload CV text file<input type="file" accept=".txt,.rtf,.docx,text/plain,application/rtf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={uploadCvFile} disabled={cvFileBusy} />{cvFileBusy ? <small>Extracting CV text…</small> : <small>Supported: TXT, RTF, DOCX (15 MB max). PDF/legacy DOC are not supported for text extraction yet.</small>}</label><label className="form-wide">CV text<textarea rows="12" value={resumeText} onChange={(event) => setResumeText(event.target.value)} placeholder="Paste CV text here or extract from a supported file. Review all extracted details before adding them to a candidate profile." /></label>}
           {task === 'email' && <><label>Recipient or context<input value={emailRecipient} onChange={(event) => setEmailRecipient(event.target.value)} placeholder="Client, candidate, or vendor; no email is sent" /></label><label className="form-wide">Email purpose<textarea rows="4" value={emailPurpose} onChange={(event) => setEmailPurpose(event.target.value)} placeholder="What should the draft communicate?" /></label></>}
           {task === 'extract' && <><label>Document type<select value={extractKind} onChange={event=>setExtractKind(event.target.value)}><option>Agreement</option><option>Invoice</option><option>Offer letter</option><option>Vendor agreement</option><option>Other</option></select></label><label className="form-wide">Document text<textarea rows="12" value={extractText} onChange={event=>setExtractText(event.target.value)} placeholder="Paste document text. Remove sensitive data that is not required for extraction." /></label></>}
           {task === 'interview' && <><label>Role / requirement<input value={interviewRole} onChange={event=>setInterviewRole(event.target.value)} placeholder="Job title and key requirements" /></label><label>Candidate<select value={interviewCandidateId} onChange={event=>setInterviewCandidateId(event.target.value)}><option value="">Optional candidate link</option>{candidates.map(person=><option key={person.id} value={person.id}>{person.name} · {person.role||'Candidate'}</option>)}</select></label><label>Requirement<select value={interviewRequirementId} onChange={event=>setInterviewRequirementId(event.target.value)}><option value="">Optional requirement link</option>{requirements.map(item=><option key={item.id} value={item.id}>{item.role} · {item.client||'Client'}</option>)}</select></label><label className="form-wide">Interview notes / transcript<textarea rows="12" value={interviewTranscript} onChange={event=>setInterviewTranscript(event.target.value)} placeholder="Paste interview notes or transcript. Remove unnecessary personal information." /></label></>}
