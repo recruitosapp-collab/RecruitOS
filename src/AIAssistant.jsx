@@ -165,8 +165,8 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     for (const item of pending) {
       const parsed = item.parsed
       const email = String(parsed.email || '').trim().toLowerCase()
-      const phone = String(parsed.phone || '').replace(/\\D/g, '')
-      const duplicate = existing.find(person => (email && String(person.email || '').trim().toLowerCase() === email) || (phone.length >= 7 && String(person.phone || '').replace(/\\D/g, '') === phone))
+      const phone = String(parsed.phone || '').replace(/\D/g, '')
+      const duplicate = existing.find(person => (email && String(person.email || '').trim().toLowerCase() === email) || (phone.length >= 7 && String(person.phone || '').replace(/\D/g, '') === phone))
       if (duplicate) { skipped++; continue }
       const at = new Date().toISOString()
       const candidate = {
