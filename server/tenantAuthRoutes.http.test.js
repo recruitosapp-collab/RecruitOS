@@ -12,6 +12,7 @@ import { join } from 'node:path'
 const scrypt = promisify(scryptCallback)
 const tenantA = '11111111-1111-4111-8111-111111111111'
 const tenantB = '22222222-2222-4222-8222-222222222222'
+const tenantC = '33333333-3333-4333-8333-333333333333'
 const appUserId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 
 async function unusedPort() {
@@ -197,6 +198,10 @@ test('tenant login, session, cross-tenant replay and logout use actual API route
     { tenant_id: tenantB, store_key: 'users', payload: [] },
     { tenant_id: tenantB, store_key: 'roles', payload: [] },
     { tenant_id: tenantB, store_key: 'sessions', payload: [] },
+    { tenant_id: tenantC, store_key: 'users', payload: [{ id: 'existing-user' }] },
+    { tenant_id: tenantC, store_key: 'roles', payload: [] },
+    { tenant_id: tenantC, store_key: 'sessions', payload: [] },
+    { id: tenantC, status: 'provisioning', plan_code: 'free' },
     { id: tenantA, status: 'active', plan_code: 'free' },
     { id: tenantB, status: 'pending', plan_code: 'free' },
     { code: 'free', name: 'Free', active: true, seat_limit: 5, storage_limit_bytes: 1000000, active_job_limit: 10, candidate_limit: 100, monthly_ai_credits: 0, monthly_price_inr: 0, annual_price_inr: 0, features: { ai_suite: false } },
@@ -275,6 +280,11 @@ test('tenant login, session, cross-tenant replay and logout use actual API route
     assert.equal(recovery.status, 200, await recovery.clone().text())
     assert.equal((await recovery.json()).status, 'pending')
     assert.equal(mock.rows.get(`platform_tenants:${tenantB}`).status, 'pending')
+    const guardedRecovery = await fetch(apiBase + `/api/platform/tenants/${tenantC}/cancel-provisioning`, {
+      method: 'POST', headers: { cookie: platformCookie },
+    })
+    assert.equal(guardedRecovery.status, 409)
+    assert.equal(mock.rows.get(`platform_tenants:${tenantC}`).status, 'provisioning')
 
     const provision = await fetch(apiBase + `/api/platform/tenants/${tenantB}/provision-owner`, {
       method: 'POST',
