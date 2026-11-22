@@ -60,14 +60,14 @@ grant execute on function public.recruitos_create_vendor_invitation(uuid,uuid,te
 create or replace function public.recruitos_accept_vendor_invitation(p_invitation_id uuid,p_token_digest text,p_app_user_id uuid,p_email text)
 returns table(tenant_id uuid,vendor_partner_id uuid,vendor_member_id uuid,role_code text)
 language plpgsql security definer set search_path=public as $$
-declare v_inv public.platform_tenant_vendor_invitations%rowtype; v_partner public.platform_tenant_vendor_partners%rowtype; v_member_id uuid;
+declare v_inv public.platform_tenant_vendor_invitations%rowtype; v_partner public.platform_tenant_vendor_partners%rowtype; v_tenant public.platform_tenants%rowtype; v_existing public.platform_tenant_memberships%rowtype; v_member_id uuid;
 begin
  select * into v_inv from public.platform_tenant_vendor_invitations where id=p_invitation_id and token_digest=p_token_digest for update;
  if not found then raise exception 'vendor invitation not found' using errcode='P0002'; end if;
  if v_inv.status<>'pending' then raise exception 'vendor invitation not pending' using errcode='55000'; end if;
  if v_inv.expires_at<=now() then update public.platform_tenant_vendor_invitations set status='expired',updated_at=now() where id=v_inv.id; raise exception 'vendor invitation expired' using errcode='55000'; end if;
  if lower(trim(p_email))<>v_inv.email then raise exception 'invited email mismatch' using errcode='42501'; end if;
- select * into v_partner from public.platform_tenant_vendor_partners where tenant_id=v_inv.tenant_id and id=v_inv.vendor_partner_id for update;
+ select * into v_tenant from public.platform_tenants where id=v_inv.tenant_id for update;\n if not found or v_tenant.status<>'active' then raise exception 'agency tenant unavailable' using errcode='55000'; end if;\n select * into v_partner from public.platform_tenant_vendor_partners where tenant_id=v_inv.tenant_id and id=v_inv.vendor_partner_id for update;
  if not found or v_partner.status not in ('invited','active') then raise exception 'vendor relationship unavailable' using errcode='55000'; end if;
  insert into public.platform_tenant_memberships(tenant_id,app_user_id,email,role_code,status) values(v_inv.tenant_id,p_app_user_id,v_inv.email,'vendor','active')
  on conflict(tenant_id,app_user_id) do update set email=excluded.email,role_code='vendor',status='active',updated_at=now();
