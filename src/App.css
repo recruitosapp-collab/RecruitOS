@@ -366,3 +366,5 @@ td small { display: block; color: #a0a9b7; font-size: 8px; margin-top: 3px; }
 .billing-invoice-row>div:last-child{text-align:right}
 .billing-invoice-row small{color:var(--text-muted,#687386)}
 .invoice-status{text-transform:capitalize}
+
+.auth-mode-switch{display:block;width:100%;margin:14px 0 0;padding:8px;border:0;background:transparent;color:#3764db;font-size:12px;font-weight:600;text-align:center;cursor:pointer}.auth-mode-switch:hover{text-decoration:underline}
