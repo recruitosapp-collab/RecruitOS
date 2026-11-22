@@ -134,7 +134,7 @@ test('create order sends INR amount, tenant-derived customer id and idempotency 
     assert.equal(request.options.headers['x-api-version'], '2023-08-01')
     assert.equal(request.body.order_amount, 149)
     assert.equal(request.body.order_currency, 'INR')
-    assert.equal(request.body.customer_details.customer_id, '12345678123442348234123456789')
+    assert.equal(request.body.customer_details.customer_id, '12345678123442348234123456789a')
     assert.equal(request.body.order_meta.notify_url, 'https://example.test/api/webhooks/cashfree')
   } finally {
     globalThis.fetch = originalFetch
