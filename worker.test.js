@@ -98,3 +98,20 @@ test('serves non-API assets through the Cloudflare assets binding', async () => 
   } } })
   assert.equal(response, expected)
 })
+
+test('blocks preview API access when no isolated preview API origin is configured', async () => {
+  const originalFetch = globalThis.fetch
+  let called = false
+  globalThis.fetch = async () => { called = true; return Response.json({ ok: true }) }
+  try {
+    const response = await worker.fetch(new Request('https://' + previewHost + '/api/auth/setup-status'), {
+      ASSETS: { fetch: () => Response.error() },
+    })
+    assert.equal(response.status, 503)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    assert.deepEqual(await response.json(), { error: 'This RecruitOS preview is not connected to an isolated test API yet. Production API access is intentionally blocked.' })
+    assert.equal(called, false)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
