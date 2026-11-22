@@ -129,6 +129,7 @@ function WorkspaceApp({ user, onLogout }) {
   const [workspaceReady, setWorkspaceReady] = useState(false)
   const [workspaceSaveState, setWorkspaceSaveState] = useState('idle')
   const [workspaceSaveError, setWorkspaceSaveError] = useState('')
+  const [workspaceLoadError, setWorkspaceLoadError] = useState('')
   const [workspaceSettings, setWorkspaceSettings] = useState(defaultWorkspaceSettings)
 
   useEffect(() => {
@@ -176,7 +177,7 @@ const [selectedClient, setSelectedClient] = useState(null)
           if (savedWorkspace.workspaceData && typeof savedWorkspace.workspaceData === 'object') setWorkspaceData(savedWorkspace.workspaceData)
         }
         setWorkspaceReady(true)
-      } else console.error('Could not load the saved RecruitOS workspace.', workspaceResult.reason)
+      } else { console.error('Could not load the saved RecruitOS workspace.', workspaceResult.reason); setWorkspaceLoadError(workspaceResult.reason?.message || 'Saved workspace could not be loaded.'); }
       if (settingsResult.status === 'fulfilled') setWorkspaceSettings({ ...defaultWorkspaceSettings, ...settingsResult.value })
       else console.error('Could not load shared agency defaults.', settingsResult.reason)
     }).finally(() => setDocumentsReady(true))
@@ -437,6 +438,7 @@ const convertToClient = (id) => {
           <div className="workspace-avatar">R</div>
           <div className="workspace-info">
           <strong>{workspaceSettings.workspace || 'My Workspace'}</strong>
+          {workspaceLoadError && <div className='workspace-load-error' role='alert'><span>Workspace data could not be loaded. Editing is paused to avoid overwriting saved records.</span><button className='text-button' onClick={() => window.location.reload()}>Retry</button></div>}
           {user.permissions?.canEdit !== false && workspaceReady && <span className={'workspace-save-status workspace-save-' + workspaceSaveState} role='status' title={workspaceSaveError}>{workspaceSaveState === 'saving' ? 'Saving…' : workspaceSaveState === 'pending' ? 'Unsaved changes' : workspaceSaveState === 'saved' ? 'Saved' : workspaceSaveState === 'error' ? 'Save failed' : ''}</span>}
             <span>Agency workspace</span>
           </div>
