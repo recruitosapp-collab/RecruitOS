@@ -66,6 +66,10 @@ export function createTenantRequestHandler({ supabase, authenticate, loadTenantA
         if (!resolved.ok) return sendTenantError(response, resolved.status, resolved.error)
         if (resolved.tenantId !== requestedTenantId) return sendTenantError(response, 403, 'Tenant membership does not match the selected workspace.')
         request.tenantEntitlements = resolved.entitlements || null
+        if (actor?.roleId === 'vendor' || actor?.vendorRecordId) {
+          const vendorReadOnlyPaths = pathname === '/api/workspace' || pathname === '/api/documents' || pathname === '/api/notifications'
+          if (request.method !== 'GET' || !vendorReadOnlyPaths) return sendTenantError(response, 403, 'Vendor accounts are restricted to read-only vendor workspace access. The vendor portal feature is not enabled for this route yet.')
+        }
         // Keep billing/subscription APIs reachable so an expired or suspended workspace can recover.
         const billingRecoveryPath = pathname === '/api/subscription' || pathname.startsWith('/api/subscription/')
         if (!billingRecoveryPath && resolved.entitlements?.workspaceAccessEnabled === false) {
