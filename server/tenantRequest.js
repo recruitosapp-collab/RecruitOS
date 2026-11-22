@@ -4,7 +4,7 @@ import { runWithTenantAuthState } from './tenantAuthState.js'
 import { resolveTenantMembership } from './tenantAccess.js'
 
 const tenantHeader = 'x-recruitos-tenant-id'
-const tenantScopedPrefixes = ['/api/workspace', '/api/documents', '/api/roles', '/api/users', '/api/settings', '/api/audit', '/api/backup', '/api/team', '/api/interviews', '/api/subscription', '/api/notifications', '/api/ai/']
+const tenantScopedPrefixes = ['/api/workspace', '/api/documents', '/api/roles', '/api/users', '/api/settings', '/api/audit', '/api/backup', '/api/team', '/api/vendors', '/api/vendor', '/api/interviews', '/api/subscription', '/api/notifications', '/api/ai/']
 const bypassPrefixes = ['/api/auth/', '/api/platform/', '/api/health']
 const publicInvitationAcceptPath = '/api/team/invitations/accept'
 const tenantUuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
