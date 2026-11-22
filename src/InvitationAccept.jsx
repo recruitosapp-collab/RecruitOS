@@ -6,6 +6,7 @@ export default function InvitationAccept() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [acceptedWithoutSession, setAcceptedWithoutSession] = useState(false)
 
   async function submit(event) {
     event.preventDefault()
@@ -21,6 +22,11 @@ export default function InvitationAccept() {
       const result = await readApiResponse(response)
       if (!response.ok) throw new Error(apiErrorMessage(response, result, 'Invitation could not be accepted.'))
       localStorage.setItem('recruitos-tenant-id', result.tenantId)
+      if (result.sessionCreated === false) {
+        setAcceptedWithoutSession(true)
+        setNotice(result.message || 'Invitation accepted. Please sign in to continue.')
+        return
+      }
       setNotice('Invitation accepted. Opening your workspace…')
       window.location.replace('/')
     } catch (requestError) { setError(requestError.message || 'Invitation could not be accepted.') }
@@ -30,7 +36,7 @@ export default function InvitationAccept() {
   return <main className="auth-screen"><section className="auth-card">
     <div className="auth-brand"><span className="brand-mark">R</span><div><strong>RecruitOS</strong><small>Workspace invitation</small></div></div>
     <h1>Accept your invitation</h1><p>Create your account to join the workspace.</p>
-    <form onSubmit={submit}>
+    {acceptedWithoutSession ? <div className="auth-success" role="status"><p>{notice}</p><button className="primary-button" type="button" onClick={() => window.location.replace('/')}>Continue to sign in</button></div> : <form onSubmit={submit}>
       <label>Invitation token<textarea required rows={3} autoComplete="off" value={fields.token} onChange={event=>setFields({...fields,token:event.target.value})} /></label>
       <label>Full name<input required maxLength={100} autoComplete="name" value={fields.name} onChange={event=>setFields({...fields,name:event.target.value})} /></label>
       <label>Password<input type="password" required minLength={12} maxLength={256} autoComplete="new-password" value={fields.password} onChange={event=>setFields({...fields,password:event.target.value})} /><small>Use at least 12 characters.</small></label>
@@ -38,7 +44,7 @@ export default function InvitationAccept() {
       {error&&<div className="auth-error" role="alert">{error}</div>}
       {notice&&<p role="status">{notice}</p>}
       <button className="primary-button" disabled={busy}>{busy?'Accepting invitation…':'Accept invitation and join'}</button>
-    </form>
+    </form>}
     <small className="auth-local-note">If the token is expired, ask your workspace administrator to send a new invitation.</small>
   </section></main>
 }
