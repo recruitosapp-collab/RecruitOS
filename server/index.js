@@ -275,7 +275,8 @@ function workspaceDataFeature(key) {
 function workspaceVisibleTo(workspace, user, entitlements = null) {
   if (!workspace) return null
   if (user?.roleId === 'vendor' || user?.vendorRecordId) {
-    const ownVendor = (workspace.workspaceData?.Vendors || []).filter((row) => String(row.id) === String(user.vendorRecordId))
+    const vendorFields = ['id','recordCode','name','companyName','vendorName','contactName','email','contactEmail','phone','mobile','website','address','city','state','country','specialization','services','status','joinedAt','createdAt','updatedAt']
+    const ownVendor = (workspace.workspaceData?.Vendors || []).filter((row) => String(row.id) === String(user.vendorRecordId)).map((row) => Object.fromEntries(vendorFields.filter((field) => Object.hasOwn(row,field)).map((field) => [field,row[field]])))
     return { clients: [], requirements: [], candidates: [], interviews: [], workspaceData: Object.fromEntries(workspaceDataFields.map((key) => [key, key === 'Vendors' ? ownVendor : []])) }
   }
   return {
