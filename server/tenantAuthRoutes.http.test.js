@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { createServer as createNetServer } from 'node:net'
 import { promisify } from 'node:util'
-import { scrypt as scryptCallback } from 'node:crypto'
+import { scrypt as scryptCallback, createHash } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,7 +25,8 @@ async function unusedPort() {
 function createSupabaseMock(seedRows = []) {
   const rows = new Map()
   let failProvisionFinalize = false
-  for (const row of seedRows) { row.__table = row.store_key ? 'workspace_stores' : row.app_user_id ? 'platform_tenant_memberships' : row.code ? 'platform_plans' : row.plan_code && row.tenant_id ? 'platform_subscriptions' : 'platform_tenants'; rows.set(rowKey(row), row) }
+  let failSessionUpsert = false
+  for (const row of seedRows) { row.__table = row.store_key ? 'workspace_stores' : row.token_digest && row.email && row.role_code ? 'platform_tenant_invitations' : row.app_user_id ? 'platform_tenant_memberships' : row.code ? 'platform_plans' : row.plan_code && row.tenant_id ? 'platform_subscriptions' : 'platform_tenants'; rows.set(rowKey(row), row) }
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, 'http://mock-supabase')
     if (!url.pathname.startsWith('/rest/v1/')) {
@@ -82,7 +83,7 @@ function createSupabaseMock(seedRows = []) {
         response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(revoked))
         return
       }
-      if (rpcName === 'recruitos_revoke_tenant_user_sessions') {
+      if (rpcName === 'recruitos_create_tenant_notification') {\n        response.writeHead(200, { 'Content-Type': 'application/json' }).end('null')\n        return\n      }\n      if (rpcName === 'recruitos_revoke_tenant_user_sessions') {
         let count = 0
         for (const [key, row] of rows) if (row.__table === 'platform_tenant_sessions' && row.tenant_id === args.p_tenant_id && row.app_user_id === args.p_app_user_id) { rows.delete(key); count += 1 }
         response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(count))
@@ -113,7 +114,7 @@ function createSupabaseMock(seedRows = []) {
     }
     response.writeHead(405, { 'Content-Type': 'application/json' }).end(JSON.stringify({ message: 'Unsupported mock request.' }))
   })
-  return { server, rows, setFailProvisionFinalize(value) { failProvisionFinalize = Boolean(value) } }
+  return { server, rows, setFailProvisionFinalize(value) { failProvisionFinalize = Boolean(value) }, setFailSessionUpsert(value) { failSessionUpsert = Boolean(value) } }
 }
 
 function rowKey(row) {
@@ -270,6 +271,85 @@ test('tenant login, session, cross-tenant replay and logout use actual API route
     const afterLogoutA = await fetch(apiBase + '/api/auth/session', { headers: { 'x-recruitos-tenant-id': tenantA, cookie } })
     assert.equal(afterLogoutA.status, 401)
     assert.equal([...mock.rows.values()].filter(row => row.__table === 'platform_tenant_sessions' && row.tenant_id === tenantA).length, 0)
+  } catch (error) {
+    throw new Error(`${error.message}\nAPI logs:\n${logs.join('')}`)
+  } finally {
+    child.kill('SIGTERM')
+    await new Promise(resolve => { const timeout = setTimeout(resolve, 5_000); child.once('exit', () => { clearTimeout(timeout); resolve() }) })
+    await new Promise(resolve => mock.server.close(resolve))
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+
+test('invitation acceptance succeeds and returns sign-in fallback if durable session creation fails', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'recruitos-invitation-accept-http-'))
+  const apiPort = await unusedPort()
+  const supabasePort = await unusedPort()
+  const apiBase = `http://127.0.0.1:${apiPort}`
+  const supabaseUrl = `http://127.0.0.1:${supabasePort}`
+  const tokenSuccess = 'invitation-token-success-1234567890'
+  const tokenSessionFail = 'invitation-token-session-fail-1234567890'
+  const now = new Date().toISOString()
+  const seed = [
+    { tenant_id: tenantA, store_key: 'users', payload: [] },
+    { tenant_id: tenantA, store_key: 'roles', payload: [] },
+    { tenant_id: tenantA, store_key: 'sessions', payload: [] },
+    { id: tenantA, status: 'active', plan_code: 'free' },
+    { code: 'free', name: 'Free', active: true, seat_limit: 5, storage_limit_bytes: 1000000, active_job_limit: 10, candidate_limit: 100, monthly_ai_credits: 0, monthly_price_inr: 0, annual_price_inr: 0, features: { ai_suite: false } },
+    { id: '44444444-4444-4444-8444-444444444444', tenant_id: tenantA, email: 'accepted@example.test', role_code: 'viewer', app_role_id: 'viewer', token_digest: createHash('sha256').update(tokenSuccess).digest('hex'), status: 'pending', expires_at: new Date(Date.now() + 7 * 86400000).toISOString(), invited_by_app_user_id: null, created_at: now },
+    { id: '55555555-5555-4555-8555-555555555555', tenant_id: tenantA, email: 'accepted-fallback@example.test', role_code: 'viewer', app_role_id: 'viewer', token_digest: createHash('sha256').update(tokenSessionFail).digest('hex'), status: 'pending', expires_at: new Date(Date.now() + 7 * 86400000).toISOString(), invited_by_app_user_id: null, created_at: now },
+  ]
+  const mock = createSupabaseMock(seed)
+  await new Promise(resolve => mock.server.listen(supabasePort, '127.0.0.1', resolve))
+  const logs = []
+  const child = spawn(process.execPath, ['server/index.js'], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      NODE_ENV: 'test',
+      RECRUITOS_API_PORT: String(apiPort),
+      RECRUITOS_DATA_FILE: join(directory, 'users.json'),
+      RECRUITOS_TENANT_ID: tenantA,
+      RECRUITOS_REQUIRE_TENANT_CONTEXT: 'true',
+      SUPABASE_URL: supabaseUrl,
+      SUPABASE_SECRET_KEY: 'test-secret-key',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  child.stdout.on('data', chunk => logs.push(chunk.toString()))
+  child.stderr.on('data', chunk => logs.push(chunk.toString()))
+  try {
+    await waitForApi(apiBase, child, logs)
+    const accepted = await fetch(apiBase + '/api/team/invitations/accept', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: tokenSuccess, name: 'Accepted User', password: 'Strong-Invitation-Password-123!' }),
+    })
+    assert.equal(accepted.status, 201, await accepted.clone().text())
+    const acceptedBody = await accepted.json()
+    assert.equal(acceptedBody.sessionCreated, true)
+    assert.equal(acceptedBody.tenantId, tenantA)
+    assert.equal(acceptedBody.membership.status, 'active')
+    assert.ok(accepted.headers.get('set-cookie'))
+    assert.equal(mock.rows.get('platform_tenant_invitations:44444444-4444-4444-8444-444444444444').status, 'accepted')
+    const acceptedCookie = accepted.headers.get('set-cookie').split(';')[0]
+    const session = await fetch(apiBase + '/api/auth/session', { headers: { 'x-recruitos-tenant-id': tenantA, cookie: acceptedCookie } })
+    assert.equal(session.status, 200)
+    assert.equal((await session.json()).user.email, 'accepted@example.test')
+
+    mock.setFailSessionUpsert(true)
+    const acceptedWithoutSession = await fetch(apiBase + '/api/team/invitations/accept', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: tokenSessionFail, name: 'Fallback User', password: 'Strong-Invitation-Password-456!' }),
+    })
+    assert.equal(acceptedWithoutSession.status, 201, await acceptedWithoutSession.clone().text())
+    const fallbackBody = await acceptedWithoutSession.json()
+    assert.equal(fallbackBody.sessionCreated, false)
+    assert.match(fallbackBody.message, /Please sign in/)
+    assert.equal(acceptedWithoutSession.headers.get('set-cookie'), null)
+    assert.equal(mock.rows.get('platform_tenant_invitations:55555555-5555-4555-8555-555555555555').status, 'accepted')
+    const storedUsers = mock.rows.get(`workspace_stores:${tenantA}:users`).payload
+    assert.ok(storedUsers.some(user => user.email === 'accepted-fallback@example.test'))
   } catch (error) {
     throw new Error(`${error.message}\nAPI logs:\n${logs.join('')}`)
   } finally {
