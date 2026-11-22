@@ -20,10 +20,10 @@ async function extractCvFileText(file) {
   if (extension === 'txt') return (await file.text()).trim()
   if (extension === 'rtf') {
     const raw = await file.text()
-    const decoded = raw.replace(/\\\\'[0-9a-f]{2}/gi, match => String.fromCharCode(parseInt(match.slice(2), 16)))
-      .replace(/\\\\par[d]?/gi, '\\n').replace(/\\\\tab/gi, ' ')
-      .replace(/\\\\[a-z]+-?\\d* ?/gi, '').replace(/[{}]/g, '').replace(/\\\\\\\\/g, '\\\\')
-    return decoded.replace(/\\s+/g, ' ').trim()
+    const decoded = raw.replace(/\\'[0-9a-f]{2}/gi, match => String.fromCharCode(parseInt(match.slice(2), 16)))
+      .replace(/\\par[d]?/gi, '\n').replace(/\\tab/gi, ' ')
+      .replace(/\\[a-z]+-?\d* ?/gi, '').replace(/[{}]/g, '').replace(/\\\\/g, '\\')
+    return decoded.replace(/\s+/g, ' ').trim()
   }
   if (extension !== 'docx') throw new Error('Supported CV uploads for text extraction are TXT, RTF and DOCX. PDF and legacy DOC files must be converted or pasted as text.')
   const bytes = await file.arrayBuffer(), view = new DataView(bytes)
@@ -54,11 +54,10 @@ async function extractCvFileText(file) {
   const xml = new DOMParser().parseFromString(new TextDecoder().decode(xmlBytes), 'application/xml')
   if (xml.querySelector('parsererror')) throw new Error('DOCX document XML could not be parsed.')
   const paragraphs = Array.from(xml.getElementsByTagNameNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'p'))
-  const text = paragraphs.map(paragraph => Array.from(paragraph.getElementsByTagNameNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 't')).map(node => node.textContent || '').join('')).join('\\n').trim()
+  const text = paragraphs.map(paragraph => Array.from(paragraph.getElementsByTagNameNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 't')).map(node => node.textContent || '').join('')).join('\n').trim()
   if (!text) throw new Error('No readable text was found in this DOCX file.')
   return text
 }
-
 function parseCandidateJson(text) {
   const source = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
   try { return JSON.parse(source) } catch {
