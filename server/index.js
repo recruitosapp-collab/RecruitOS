@@ -1446,34 +1446,43 @@ const coreRequestHandler = async (request, response) => {
       const password = String(input.password || '')
       if (token.length < 32 || !name || password.length < 12 || password.length > 256) return send(response, 400, { error: 'Provide a valid invitation token, name, and password of at least 12 characters.' })
       const digest = sessionDigest(token)
-      const { data: invitation, error: invitationError } = await supabase.from('platform_tenant_invitations')
-        .select('*').eq('token_digest', digest).maybeSingle()
+      const { data: teamInvitation, error: invitationError } = await supabase.from('platform_tenant_invitations').select('*').eq('token_digest', digest).maybeSingle()
       if (invitationError) return send(response, 503, { error: 'Invitation could not be verified.' })
+      let invitation = teamInvitation
+      let vendorInvitation = null
+      if (!invitation) {
+        const { data: foundVendorInvitation, error: vendorInvitationError } = await supabase.from('platform_tenant_vendor_invitations').select('*').eq('token_digest', digest).maybeSingle()
+        if (vendorInvitationError) return send(response, 503, { error: 'Vendor invitation could not be verified. Apply the vendor invitation migration first.' })
+        vendorInvitation = foundVendorInvitation
+        if (vendorInvitation) {
+          const { data: partner, error: partnerError } = await supabase.from('platform_tenant_vendor_partners').select('id,vendor_record_id,vendor_name,status').eq('tenant_id',vendorInvitation.tenant_id).eq('id',vendorInvitation.vendor_partner_id).maybeSingle()
+          if (partnerError || !partner) return send(response, 503, { error: 'Vendor relationship could not be loaded.' })
+          invitation = { ...vendorInvitation, role_code: 'vendor', app_role_id: 'vendor', vendor_partner_id: partner.id, vendor_record_id: partner.vendor_record_id, vendor_name: partner.vendor_name, invited_by_app_user_id: vendorInvitation.invited_by_app_user_id }
+        }
+      }
       if (!invitation || invitation.status !== 'pending') return send(response, 404, { error: 'Invitation is invalid, already used, or revoked.' })
       if (new Date(invitation.expires_at).getTime() <= Date.now()) {
-        await supabase.from('platform_tenant_invitations').update({ status: 'expired', updated_at: new Date().toISOString() }).eq('id', invitation.id).eq('status', 'pending')
-        return send(response, 410, { error: 'Invitation has expired. Ask the workspace admin for a new invitation.' })
+        await supabase.from(vendorInvitation ? 'platform_tenant_vendor_invitations' : 'platform_tenant_invitations').update({ status: 'expired', updated_at: new Date().toISOString() }).eq('id', invitation.id).eq('status', 'pending')
+        return send(response, 410, { error: 'Invitation has expired. Ask the workspace admin to send a new invitation.' })
       }
       const tenantId = invitation.tenant_id
       return withTenantAuthContext(request, tenantId, async () => {
         if (users.some((user) => user.email.toLowerCase() === invitation.email.toLowerCase())) return send(response, 409, { error: 'An account for this email already exists. Sign in and ask the admin to reconcile membership.' })
-        const roleId = invitation.role_code === 'owner'
-          ? 'owner'
-          : roles.some((role) => role.id === invitation.app_role_id && role.id !== 'owner')
-            ? invitation.app_role_id
-            : roles.find((role) => role.id === (invitation.role_code === 'admin' ? 'super-admin' : invitation.role_code === 'recruiter' ? 'recruitment-manager' : 'viewer'))?.id || 'viewer'
+        const roleId = invitation.role_code === 'vendor' ? 'vendor' : invitation.role_code === 'owner' ? 'owner' : roles.some((role) => role.id === invitation.app_role_id && role.id !== 'owner')
+          ? invitation.app_role_id
+          : roles.find((role) => role.id === (invitation.role_code === 'admin' ? 'super-admin' : invitation.role_code === 'recruiter' ? 'recruitment-manager' : 'viewer'))?.id || 'viewer'
         const salt = randomBytes(16).toString('hex')
         const passwordHash = (await scrypt(password, salt, 64)).toString('hex')
-        const user = { id: randomUUID(), name, email: invitation.email, roleId, isOwner: invitation.role_code === 'owner', isPlatformAdmin: false, reportsToId: null, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
+        const user = { id: randomUUID(), name, email: invitation.email, roleId, isOwner: invitation.role_code === 'owner', isPlatformAdmin: false, reportsToId: null, ...(vendorInvitation ? { vendorPartnerId: invitation.vendor_partner_id, vendorRecordId: invitation.vendor_record_id, vendorRoleCode: vendorInvitation.role_code } : {}), salt, passwordHash, active: true, createdAt: new Date().toISOString() }
         users.push(user)
         try { await persistUsers() } catch {
           users.splice(users.findIndex((item) => item.id === user.id), 1)
           try { await persistUsers() } catch {}
           return send(response, 503, { error: 'Account could not be saved. Please retry.' })
         }
-        const { data: accepted, error: acceptError } = await supabase.rpc('recruitos_accept_tenant_invitation', {
-          p_invitation_id: invitation.id, p_token_digest: digest, p_app_user_id: user.id, p_email: user.email,
-        })
+        const { data: accepted, error: acceptError } = vendorInvitation
+          ? await supabase.rpc('recruitos_accept_vendor_invitation', { p_invitation_id: invitation.id, p_token_digest: digest, p_app_user_id: user.id, p_email: user.email })
+          : await supabase.rpc('recruitos_accept_tenant_invitation', { p_invitation_id: invitation.id, p_token_digest: digest, p_app_user_id: user.id, p_email: user.email })
         if (acceptError || !accepted?.length) {
           users.splice(users.findIndex((item) => item.id === user.id), 1)
           let rollbackOk = false
@@ -1481,17 +1490,15 @@ const coreRequestHandler = async (request, response) => {
           return send(response, acceptError?.code === '23505' ? 409 : 503, { error: rollbackOk ? 'Invitation acceptance failed; account creation was rolled back.' : 'Invitation acceptance failed and account rollback needs administrator recovery.' })
         }
         let auditLogged = true
-        try { await persistAuditEvents([auditEvent(user, 'accepted', 'Team invitation', invitation.id, ['membership'])]) } catch {
+        try { await persistAuditEvents([auditEvent(user, 'accepted', vendorInvitation ? 'Vendor invitation' : 'Team invitation', invitation.id, ['membership'])]) } catch {
           auditLogged = false
           console.error('Invitation accepted but tenant audit event persistence failed', { tenantId, invitationId: invitation.id })
         }
-        if (invitation.invited_by_app_user_id && invitation.invited_by_app_user_id !== user.id) await createTenantNotification(tenantId, invitation.invited_by_app_user_id, 'team', 'Invitation accepted', `${user.name} accepted the workspace invitation.`, { invitationId: invitation.id, userId: user.id })
+        if (invitation.invited_by_app_user_id && invitation.invited_by_app_user_id !== user.id) await createTenantNotification(tenantId, invitation.invited_by_app_user_id, 'team', 'Invitation accepted', `${user.name} accepted the ${vendorInvitation ? 'vendor' : 'workspace'} invitation.`, { invitationId: invitation.id, userId: user.id })
         try {
           const sessionToken = await createSession(user)
           return send(response, 201, { tenantId, user: publicUser(user), membership: accepted[0], sessionCreated: true, auditLogged, ...(auditLogged ? {} : { message: 'Invitation accepted. Continue to your workspace.' }) }, { 'Set-Cookie': sessionCookie(sessionToken, sessionTtlMs / 1000) })
         } catch {
-          // Invitation acceptance is already committed. Do not report a false failure
-          // or ask the user to reuse a consumed token if session persistence is down.
           return send(response, 201, { tenantId, user: publicUser(user), membership: accepted[0], sessionCreated: false, auditLogged, message: 'Invitation accepted. Please sign in to continue.' })
         }
       })
