@@ -15,6 +15,23 @@ function validApiOrigin(value) {
 export default {
   async fetch(request, env) {
     const incomingUrl = new URL(request.url);
+
+    // This endpoint reports only the Cloudflare Worker runtime. It deliberately
+    // does not proxy to the legacy API, so it cannot mask an upstream outage.
+    if (incomingUrl.pathname === '/api/edge-health') {
+      if (request.method !== 'GET') {
+        return Response.json({ error: 'Method not allowed.' }, {
+          status: 405,
+          headers: { 'Allow': 'GET', 'Cache-Control': 'no-store' },
+        });
+      }
+      return Response.json({
+        service: 'recruitos-edge-api',
+        runtime: 'cloudflare-workers',
+        status: 'ok',
+      }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+
     const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev') && incomingUrl.hostname !== PRODUCTION_HOST;
     const configuredApiOrigin = isPreviewHost
       ? env.RECRUITOS_PREVIEW_API_ORIGIN
