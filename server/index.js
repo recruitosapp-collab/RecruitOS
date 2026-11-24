@@ -2096,9 +2096,14 @@ const coreRequestHandler = async (request, response) => {
         let financeError = ''
         let planLimitError = ''
         let auditEvents = []
+        let previousWorkspaceSnapshot = null
+        let nextWorkspaceSnapshot = null
+        let changedVendorRecords = []
         await queueWrite('workspace', async () => {
           const current = await readStore(workspaceFile)
           const merged = mergeWorkspaceForRole(input.workspace, current, actor, request.tenantEntitlements)
+          previousWorkspaceSnapshot = current || {}
+          nextWorkspaceSnapshot = merged
           if (!merged) { denied = true; return }
           const currentActiveJobs = activeRequirementCount(current?.requirements)
           const nextActiveJobs = activeRequirementCount(merged.requirements)
@@ -2114,6 +2119,15 @@ const coreRequestHandler = async (request, response) => {
             planLimitError = 'The workspace has reached its candidate limit. Upgrade the plan or remove duplicates before adding more.'
             return
           }
+          const previousVendors = new Map((current?.workspaceData?.Vendors || []).map((vendor) => [String(vendor.id), vendor]))
+          changedVendorRecords = (merged.workspaceData?.Vendors || []).filter((vendor) => {
+            const previous = previousVendors.get(String(vendor.id))
+            return previous && previous.status !== vendor.status
+          })
+          if (changedVendorRecords.length && !publicUser(actor).permissions.canManageTeam) {
+            denied = true
+            return
+          }
           financeError = validateFinanceWorkspace(merged, current)
           if (financeError) return
           await writeStore(workspaceFile, merged)
@@ -2122,6 +2136,39 @@ const coreRequestHandler = async (request, response) => {
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
         if (planLimitError) return send(response, 402, { error: planLimitError })
         if (financeError) return send(response, 400, { error: financeError })
+        if (changedVendorRecords.length && tenantId && cloudPersistenceEnabled && supabase) {
+          for (const vendor of changedVendorRecords) {
+            const vendorRecordId = String(vendor.id)
+            const nextPartnerStatus = vendor.status === 'Active' ? 'active' : vendor.status === 'Removed' ? 'removed' : 'suspended'
+            const { data: partner, error: partnerLookupError } = await supabase.from('platform_tenant_vendor_partners')
+              .select('id,status').eq('tenant_id', tenantId).eq('vendor_record_id', vendorRecordId).maybeSingle()
+            if (partnerLookupError) return send(response, 503, { error: 'Vendor status was saved, but its access state could not be synchronized. Vendor API access remains blocked by the agency record status.' })
+            if (!partner || partner.status === nextPartnerStatus) continue
+            const { data: vendorMembers, error: memberLookupError } = await supabase.from('platform_tenant_vendor_members')
+              .select('app_user_id').eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id)
+            if (memberLookupError) return send(response, 503, { error: 'Vendor status was saved, but vendor memberships could not be loaded.' })
+            const { error: partnerUpdateError } = await supabase.from('platform_tenant_vendor_partners')
+              .update({ status: nextPartnerStatus, updated_at: new Date().toISOString() }).eq('tenant_id', tenantId).eq('id', partner.id)
+            if (partnerUpdateError) return send(response, 503, { error: 'Vendor status was saved, but partner access could not be synchronized.' })
+            const memberStatus = nextPartnerStatus === 'active' ? 'active' : 'disabled'
+            const { error: vendorMemberUpdateError } = await supabase.from('platform_tenant_vendor_members')
+              .update({ status: memberStatus, updated_at: new Date().toISOString() }).eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id)
+            if (vendorMemberUpdateError) return send(response, 503, { error: 'Vendor partner status was updated, but member access could not be synchronized.' })
+            const appUserIds = (vendorMembers || []).map((member) => member.app_user_id).filter(Boolean)
+            if (appUserIds.length) {
+              const { error: tenantMembershipError } = await supabase.from('platform_tenant_memberships')
+                .update({ status: memberStatus, updated_at: new Date().toISOString() }).eq('tenant_id', tenantId).eq('role_code', 'vendor').in('app_user_id', appUserIds)
+              if (tenantMembershipError) return send(response, 503, { error: 'Vendor partner status was updated, but tenant memberships could not be synchronized.' })
+              if (memberStatus === 'disabled') {
+                for (const appUserId of appUserIds) {
+                  const { error: revokeError } = await supabase.rpc('recruitos_revoke_tenant_user_sessions', { p_tenant_id: tenantId, p_app_user_id: appUserId })
+                  if (revokeError) return send(response, 503, { error: 'Vendor access was blocked, but one or more durable sessions could not be revoked.' })
+                }
+              }
+            }
+            await persistAuditEvents([auditEvent(actor, nextPartnerStatus === 'active' ? 'reactivated' : 'suspended', 'Vendor partner', vendorRecordId, ['status'])])
+          }
+        }
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true })
       }
