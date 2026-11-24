@@ -1,3 +1,7 @@
+import { createTenantStoreRepository } from './worker-api/tenantStore.js'
+import { createSessionRepository } from './worker-api/sessionStore.js'
+import { handleAuthSessionRoute } from './worker-api/authSessionRoutes.js'
+
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
 
@@ -36,6 +40,28 @@ export default {
     const configuredApiOrigin = isPreviewHost
       ? env.RECRUITOS_PREVIEW_API_ORIGIN
       : (env.RECRUITOS_API_ORIGIN || PRODUCTION_API_ORIGIN);
+
+    const isNativeSessionRoute = (incomingUrl.pathname === '/api/auth/setup-status' && request.method === 'GET')
+      || (incomingUrl.pathname === '/api/auth/session' && request.method === 'GET')
+      || (incomingUrl.pathname === '/api/auth/logout' && request.method === 'POST');
+    if (isNativeSessionRoute && env.RECRUITOS_WORKER_AUTH_ROUTES_ENABLED === 'true' && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
+      try {
+        const repositoryConfig = {
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+          tenantId: env.RECRUITOS_TENANT_ID,
+        };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        const nativeResponse = await handleAuthSessionRoute(request, { sessions, stores });
+        if (nativeResponse) return nativeResponse;
+      } catch {
+        return Response.json({ error: 'RecruitOS authentication service is not configured correctly.' }, {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
 
     if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && configuredApiOrigin && !validApiOrigin(configuredApiOrigin)) {
       return Response.json({ error: 'RecruitOS API origin is misconfigured.' }, {
