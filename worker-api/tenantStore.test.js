@@ -81,3 +81,41 @@ test('does not leak the service key when the Supabase request fails', async () =
     return true
   })
 })
+
+test('bootstraps the first owner through the tenant-bound atomic RPC', async () => {
+  let captured
+  const owner = { id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566', email: 'owner@example.test', roleId: 'owner' }
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init }
+      return Response.json({ created: true, users: [owner] })
+    },
+  })
+  assert.deepEqual(await repository.bootstrapOwner(owner), { created: true, reason: null, users: [owner] })
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_bootstrap_workspace_owner')
+  assert.equal(captured.init.method, 'POST')
+  assert.equal(captured.init.headers.Authorization, `Bearer ${config.serviceRoleKey}`)
+  assert.deepEqual(JSON.parse(captured.init.body), { p_tenant_id: config.tenantId, p_user: owner })
+})
+
+test('reports an already-initialized workspace without overwriting its users', async () => {
+  const existing = [{ id: 'existing-user' }]
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json({ created: false, reason: 'already_initialized', users: existing }),
+  })
+  assert.deepEqual(await repository.bootstrapOwner({ id: 'new-owner' }), { created: false, reason: 'already_initialized', users: existing })
+})
+
+test('does not expose RPC response bodies or credentials on owner bootstrap failure', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => new Response('private SQL details', { status: 500 }),
+  })
+  await assert.rejects(repository.bootstrapOwner({ id: 'new-owner' }), (error) => {
+    assert.match(error.message, /HTTP 500/)
+    assert.doesNotMatch(error.message, /private SQL details|server-only-test-secret/)
+    return true
+  })
+})
