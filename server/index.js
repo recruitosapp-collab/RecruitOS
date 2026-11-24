@@ -1465,7 +1465,7 @@ const coreRequestHandler = async (request, response) => {
         const workspace = await readStore(workspaceFile)
         const vendor = (workspace?.workspaceData?.Vendors || []).find((item) => String(item.id) === vendorRecordId)
         if (!vendor) return send(response, 404, { error: 'Vendor record not found in this agency workspace.' })
-        if (['Inactive','Suspended','Removed'].includes(String(vendor.status || ''))) return send(response, 409, { error: 'Only an active/empanelled vendor can be invited.' })
+        if (vendor.status !== 'Active') return send(response, 409, { error: 'Only an active/empanelled vendor can be invited.' })
         const input = await bodyOf(request, 16_000)
         const email = String(input.email || vendor.email || vendor.contactEmail || '').trim().toLowerCase().slice(0,254)
         const roleCode = String(input.roleCode || 'vendor_recruiter')
