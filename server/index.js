@@ -1450,7 +1450,7 @@ const coreRequestHandler = async (request, response) => {
         if (memberError) return send(response, 503, { error: 'Vendor membership could not be verified.' })
         if (!member || member.status !== 'active') return send(response, 403, { error: 'Your vendor membership is not active.' })
         if (member.role_code === 'vendor_viewer') return send(response, 403, { error: 'Your vendor viewer role is read-only and cannot submit candidates.' })
-        const input = await bodyOf(request, 16_000)
+        const input = await bodyOf(request, 22_000_000)
         const requirementId = String(input.requirementId || '').slice(0, 100)
         const name = String(input.name || '').trim().slice(0, 120)
         const email = String(input.email || '').trim().toLowerCase().slice(0, 254)
@@ -1464,6 +1464,11 @@ const coreRequestHandler = async (request, response) => {
         if (!requirementId || name.length < 2 || !/^\S+@\S+\.\S+$/.test(email) || !/^[+0-9() .-]{7,24}$/.test(phone) || !Number.isFinite(experienceYears) || experienceYears < 0 || experienceYears > 60 || input.consentConfirmed !== true) {
           return send(response, 400, { error: 'Enter valid candidate details and confirm the candidate has consented to this submission.' })
         }
+        const workspace = await readStore(workspaceFile) || {}
+        const requirement = (workspace.requirements || []).find((item) => String(item.id) === requirementId && item.vendorShared === true && ['Active','In Progress','Candidates Submitted','Interview','Offer'].includes(item.status))
+        if (!requirement) return send(response, 404, { error: 'This requirement is not currently shared with vendors.' })
+        const existingAgencyCandidate = (workspace.candidates || []).find((person) => String(person.email || '').trim().toLowerCase() === email)
+        if (existingAgencyCandidate) return send(response, 409, { error: 'This candidate already exists in the agency candidate records. Ask the agency team to reconcile ownership instead of submitting a duplicate.' })
         let cvFile = null
         if (cvDataUrl) {
           const cvMatch = /^data:(application\/pdf|application\/msword|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document);base64,([A-Za-z0-9+/]*={0,2})$/.exec(cvDataUrl)
@@ -1484,11 +1489,6 @@ const coreRequestHandler = async (request, response) => {
             return send(response, 400, { error: 'The CV file type could not be verified.' })
           }
         }
-        const workspace = await readStore(workspaceFile) || {}
-        const requirement = (workspace.requirements || []).find((item) => String(item.id) === requirementId && item.vendorShared === true && ['Active','In Progress','Candidates Submitted','Interview','Offer'].includes(item.status))
-        if (!requirement) return send(response, 404, { error: 'This requirement is not currently shared with vendors.' })
-        const existingAgencyCandidate = (workspace.candidates || []).find((person) => String(person.email || '').trim().toLowerCase() === email)
-        if (existingAgencyCandidate) return send(response, 409, { error: 'This candidate already exists in the agency candidate records. Ask the agency team to reconcile ownership instead of submitting a duplicate.' })
         const emailDigest = createHash('sha256').update(tenantId + ':' + requirementId + ':' + email).digest('hex')
         const { data: submission, error } = await supabase.from('platform_tenant_vendor_submissions').insert({
           tenant_id: tenantId, vendor_partner_id: partner.id, requirement_id: requirementId,
