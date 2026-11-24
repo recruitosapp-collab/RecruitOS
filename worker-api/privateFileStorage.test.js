@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createHash, webcrypto } from 'node:crypto'
+import { createDecipheriv, createHash, webcrypto } from 'node:crypto'
 import { createPrivateDocumentRepository } from './privateFileStorage.js'
 
 const config = {
@@ -37,6 +37,10 @@ test('writes an encrypted RFS1 object under the configured tenant and returns sa
   assert.deepEqual([...payload.subarray(0, 4)], [0x52, 0x46, 0x53, 0x31])
   assert.equal(payload.byteLength > 32, true)
   assert.equal(new TextDecoder().decode(payload).includes('hello'), false)
+  const decipher = createDecipheriv('aes-256-gcm', Buffer.from(config.encryptionKey, 'base64'), payload.subarray(4, 16))
+  decipher.setAuthTag(payload.subarray(16, 32))
+  const plaintext = Buffer.concat([decipher.update(payload.subarray(32)), decipher.final()])
+  assert.equal(plaintext.toString(), 'hello')
 })
 
 test('reads and decrypts an RFS1 object into a base64 data URL', async () => {
