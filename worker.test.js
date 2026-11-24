@@ -147,6 +147,7 @@ test('serves auth setup status from tenant-scoped Supabase storage when Worker s
   }
   try {
     const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/setup-status'), {
+      RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
       SUPABASE_URL: 'https://recruitos-test.supabase.co',
       SUPABASE_SECRET_KEY: 'server-only-test-key',
       RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
@@ -183,6 +184,7 @@ test('serves the authenticated session from Worker-native Supabase session and u
     const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/session', {
       headers: { Cookie: 'recruitos_session=' + 'a'.repeat(43) },
     }), {
+      RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
       SUPABASE_URL: 'https://recruitos-test.supabase.co',
       SUPABASE_SECRET_KEY: 'server-only-test-key',
       RECRUITOS_TENANT_ID: tenantId,
