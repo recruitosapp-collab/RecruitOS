@@ -1315,6 +1315,119 @@ const coreRequestHandler = async (request, response) => {
       return send(response, 405, { error: 'Method not allowed.' })
     }
 
+    const vendorPortalRoute = url.pathname === '/api/vendor/portal'
+    const vendorSubmissionsRoute = url.pathname === '/api/vendor/submissions'
+    const vendorSubmissionMatch = url.pathname.match(/^\\/api\\/vendor\\/submissions\\/([0-9a-f-]{36})$/i)
+    if (vendorPortalRoute || vendorSubmissionsRoute || vendorSubmissionMatch) {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      const tenantId = currentTenantId()
+      if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Vendor portal requires cloud persistence.' })
+
+      if (vendorPortalRoute) {
+        if (actor.roleId !== 'vendor' || !actor.vendorRecordId) return send(response, 403, { error: 'This endpoint is reserved for an invited vendor account.' })
+        const { data: partner, error: partnerError } = await supabase.from('platform_tenant_vendor_partners')
+          .select('id,vendor_record_id,vendor_name,status').eq('tenant_id', tenantId).eq('vendor_record_id', String(actor.vendorRecordId)).maybeSingle()
+        if (partnerError) return send(response, 503, { error: 'Vendor relationship could not be verified.' })
+        if (!partner || partner.status !== 'active') return send(response, 403, { error: 'This vendor relationship is not active.' })
+        const { data: member, error: memberError } = await supabase.from('platform_tenant_vendor_members')
+          .select('id,status,role_code').eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id).eq('app_user_id', actor.id).maybeSingle()
+        if (memberError) return send(response, 503, { error: 'Vendor membership could not be verified.' })
+        if (!member || member.status !== 'active') return send(response, 403, { error: 'Your vendor membership is not active.' })
+        const workspace = await readStore(workspaceFile) || {}
+        const requirements = (workspace.requirements || []).filter((item) => item.vendorShared === true && ['Active','In Progress','Candidates Submitted','Interview','Offer'].includes(item.status))
+          .map((item) => ({
+            id: String(item.id), recordCode: item.recordCode || '', role: item.role || '', location: item.location || '',
+            openings: Math.max(0, Number(item.openings) || 0), priority: item.priority || 'Medium',
+            skills: Array.isArray(item.skills) ? item.skills : String(item.skills || '').split(',').map((skill) => skill.trim()).filter(Boolean),
+            minExperience: Number(item.minExperience) || 0, maxExperience: Number(item.maxExperience) || 0,
+            salaryMin: Number(item.salaryMin) || 0, salaryMax: Number(item.salaryMax) || 0,
+            description: item.description || '', dueDate: item.dueDate || '', status: item.status,
+          }))
+        const { data: submissions, error: submissionsError } = await supabase.from('platform_tenant_vendor_submissions')
+          .select('id,requirement_id,candidate_name,candidate_email,candidate_phone,candidate_location,experience_years,current_company,status,review_note,created_at,updated_at')
+          .eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id).order('created_at', { ascending: false }).limit(200)
+        if (submissionsError) return send(response, 503, { error: 'Vendor submissions could not be loaded. Apply the vendor submissions migration first.' })
+        return send(response, 200, { vendor: { id: partner.vendor_record_id, name: partner.vendor_name, memberRole: member.role_code }, requirements, submissions: submissions || [] })
+      }
+
+      if (vendorSubmissionsRoute && request.method === 'POST') {
+        if (actor.roleId !== 'vendor' || !actor.vendorRecordId) return send(response, 403, { error: 'Only invited vendor users can submit candidates.' })
+        const { data: partner, error: partnerError } = await supabase.from('platform_tenant_vendor_partners')
+          .select('id,status').eq('tenant_id', tenantId).eq('vendor_record_id', String(actor.vendorRecordId)).maybeSingle()
+        if (partnerError) return send(response, 503, { error: 'Vendor relationship could not be verified.' })
+        if (!partner || partner.status !== 'active') return send(response, 403, { error: 'This vendor relationship is not active.' })
+        const { data: member, error: memberError } = await supabase.from('platform_tenant_vendor_members')
+          .select('id,status').eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id).eq('app_user_id', actor.id).maybeSingle()
+        if (memberError) return send(response, 503, { error: 'Vendor membership could not be verified.' })
+        if (!member || member.status !== 'active') return send(response, 403, { error: 'Your vendor membership is not active.' })
+        const input = await bodyOf(request, 16_000)
+        const requirementId = String(input.requirementId || '').slice(0, 100)
+        const name = String(input.name || '').trim().slice(0, 120)
+        const email = String(input.email || '').trim().toLowerCase().slice(0, 254)
+        const phone = String(input.phone || '').trim().slice(0, 24)
+        const location = String(input.location || '').trim().slice(0, 120)
+        const currentCompany = String(input.currentCompany || '').trim().slice(0, 150)
+        const notes = String(input.notes || '').trim().slice(0, 1000)
+        const experienceYears = Number(input.experienceYears)
+        if (!requirementId || name.length < 2 || !/^\\S+@\\S+\\.\\S+$/.test(email) || !/^[+0-9() .-]{7,24}$/.test(phone) || !Number.isFinite(experienceYears) || experienceYears < 0 || experienceYears > 60 || input.consentConfirmed !== true) {
+          return send(response, 400, { error: 'Enter valid candidate details and confirm the candidate has consented to this submission.' })
+        }
+        const workspace = await readStore(workspaceFile) || {}
+        const requirement = (workspace.requirements || []).find((item) => String(item.id) === requirementId && item.vendorShared === true && ['Active','In Progress','Candidates Submitted','Interview','Offer'].includes(item.status))
+        if (!requirement) return send(response, 404, { error: 'This requirement is not currently shared with vendors.' })
+        const emailDigest = createHash('sha256').update(tenantId + ':' + requirementId + ':' + email).digest('hex')
+        const { data: submission, error } = await supabase.from('platform_tenant_vendor_submissions').insert({
+          tenant_id: tenantId, vendor_partner_id: partner.id, requirement_id: requirementId,
+          candidate_name: name, candidate_email: email, candidate_email_digest: emailDigest,
+          candidate_phone: phone, candidate_location: location || null, experience_years: experienceYears,
+          current_company: currentCompany || null, notes: notes || null, consent_confirmed: true,
+          consent_recorded_at: new Date().toISOString(), submitted_by_app_user_id: actor.id, status: 'submitted',
+        }).select('id,requirement_id,candidate_name,candidate_email,candidate_phone,candidate_location,experience_years,current_company,status,created_at').single()
+        if (error) return send(response, error.code === '23505' ? 409 : 503, { error: error.code === '23505' ? 'This candidate has already been submitted for this requirement. Duplicate submission is blocked.' : 'Candidate submission could not be saved. Apply the vendor submissions migration first.' })
+        await persistAuditEvents([auditEvent(actor, 'submitted', 'Vendor candidate', submission.id, ['requirement_id','candidate_email','consent_confirmed'])]).catch(() => {})
+        for (const recipient of users.filter((memberUser) => memberUser.id !== actor.id && memberUser.active !== false && publicUser(memberUser).permissions.canManageTeam)) {
+          await createTenantNotification(tenantId, recipient.id, 'vendor', 'Vendor candidate submitted', name + ' was submitted for ' + (requirement.role || 'an open requirement') + '.', { submissionId: submission.id, vendorPartnerId: partner.id })
+        }
+        return send(response, 201, { submission })
+      }
+
+      if (vendorSubmissionsRoute && request.method === 'GET') {
+        if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Only agency owners and team admins can review vendor submissions.' })
+        const { data, error } = await supabase.from('platform_tenant_vendor_submissions')
+          .select('id,vendor_partner_id,requirement_id,candidate_name,candidate_email,candidate_phone,candidate_location,experience_years,current_company,notes,status,review_note,created_at,updated_at')
+          .eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(500)
+        if (error) return send(response, 503, { error: 'Vendor submissions could not be loaded. Apply the vendor submissions migration first.' })
+        const partnerIds = [...new Set((data || []).map((item) => item.vendor_partner_id))]
+        const { data: partners, error: partnersError } = partnerIds.length
+          ? await supabase.from('platform_tenant_vendor_partners').select('id,vendor_name,vendor_record_id').eq('tenant_id', tenantId).in('id', partnerIds)
+          : { data: [], error: null }
+        if (partnersError) return send(response, 503, { error: 'Vendor partner names could not be loaded.' })
+        const names = new Map((partners || []).map((item) => [item.id, item]))
+        const requirements = new Map((workspace?.requirements || []).map((item) => [String(item.id), item]))
+        return send(response, 200, { submissions: (data || []).map((item) => ({ ...item, vendor: names.get(item.vendor_partner_id)?.vendor_name || 'Vendor', requirement: requirements.get(String(item.requirement_id))?.role || 'Requirement' })) })
+      }
+
+      if (vendorSubmissionMatch && request.method === 'PATCH') {
+        if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Only agency owners and team admins can review vendor submissions.' })
+        const input = await bodyOf(request, 4_000)
+        const status = String(input.status || '')
+        const allowedStatuses = ['reviewing','shortlisted','rejected','withdrawn','hired']
+        if (!allowedStatuses.includes(status)) return send(response, 400, { error: 'Choose a valid vendor submission status.' })
+        const reviewNote = String(input.reviewNote || '').trim().slice(0, 1000)
+        const { data, error } = await supabase.from('platform_tenant_vendor_submissions').update({
+          status, review_note: reviewNote || null, reviewed_by_app_user_id: actor.id,
+          reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+        }).eq('tenant_id', tenantId).eq('id', vendorSubmissionMatch[1]).select('id,vendor_partner_id,status').maybeSingle()
+        if (error) return send(response, 503, { error: 'Vendor submission status could not be updated.' })
+        if (!data) return send(response, 404, { error: 'Vendor submission not found in this agency.' })
+        await persistAuditEvents([auditEvent(actor, 'updated', 'Vendor candidate submission', data.id, ['status','review_note'])]).catch(() => {})
+        const { data: partner } = await supabase.from('platform_tenant_vendor_partners').select('vendor_name').eq('tenant_id', tenantId).eq('id', data.vendor_partner_id).maybeSingle()
+        return send(response, 200, { ok: true, status: data.status, vendor: partner?.vendor_name || 'Vendor' })
+      }
+      return send(response, 405, { error: 'Method not allowed.' })
+    }
+
     const vendorApiParts = url.pathname.split('/').filter(Boolean)
     const vendorApiRoute = (vendorApiParts[0] === 'api' && vendorApiParts[1] === 'vendors' && vendorApiParts.length === 4 && vendorApiParts[3] === 'invitations')
     const vendorInvitationRevokeRoute = (vendorApiParts[0] === 'api' && vendorApiParts[1] === 'vendor' && vendorApiParts[2] === 'invitations' && vendorApiParts.length === 4)
