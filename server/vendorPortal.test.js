@@ -37,6 +37,7 @@ test('vendor portal API scopes every vendor read and write to the authenticated 
   assert.match(routes, /vendorSubmissionImportMatch/)
   assert.match(routes, /candidate_record_id: String\(candidate\.id\)/)
   assert.match(routes, /ownershipValidUntil/)
+  assert.match(routes, /existing\.ownershipVendorId/)
   assert.match(routes, /writeStore\(workspaceFile, \{ \.\.\.current, candidates:/)
   assert.match(routes, /platform_tenant_vendor_submission_messages/)
   assert.match(routes, /vendorMember\.role_code === 'vendor_viewer'/)
