@@ -80,7 +80,8 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
   const url = new URL(request.url);
   const isRoleRoute = url.pathname === '/api/roles' || url.pathname.startsWith('/api/roles/');
   const isUserDirectoryRoute = url.pathname === '/api/users' && request.method === 'GET';
-  if (!isRoleRoute && !isUserDirectoryRoute) return null;
+  const isAuditRoute = url.pathname === '/api/audit' && request.method === 'GET';
+  if (!isRoleRoute && !isUserDirectoryRoute && !isAuditRoute) return null;
 
   const origin = request.headers.get('origin');
   if (origin) {
@@ -94,6 +95,16 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
   if (auth.fallback) return null;
   if (auth.response) return auth.response;
   const { actor, roles, users } = auth;
+
+  if (isAuditRoute) {
+    if (!actor.isOwner) return json({ error: 'Only the workspace owner can read the audit log.' }, 403);
+    try {
+      const events = await stores.readStore('audit-events') ?? [];
+      if (!Array.isArray(events)) return json({ error: 'Workspace audit store is unavailable.' }, 503);
+      const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 100));
+      return json({ events: events.slice(-limit).reverse() });
+    } catch { return json({ error: 'Audit log could not be loaded. Try again.' }, 503); }
+  }
 
   if (isUserDirectoryRoute) {
     const permissions = publicUser(actor, roles).permissions;
