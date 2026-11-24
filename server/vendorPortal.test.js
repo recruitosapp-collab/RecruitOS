@@ -93,6 +93,6 @@ test('vendor portal UI does not render agency finance or unrestricted candidate 
   assert.match(team, /vendor_viewer/)
   assert.match(team, /method: 'DELETE'/)
   assert.match(messages, /\/api\/vendor\/submissions\//)
-  assert.match(portal, /<VendorSubmissionMessages submissionId=\{item\.id\} \/>/)
+  assert.match(portal, /<VendorSubmissionMessages submissionId=\{item\.id\} readOnly=/)
   assert.match(review, /<VendorSubmissionMessages submissionId=\{item\.id\} \/>/)
 })
