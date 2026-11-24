@@ -71,7 +71,7 @@ export default function VendorPortal() {
       </div>
       <div className="panel workspace-register">
         <div className="workspace-module-heading"><div><h2>Submit a candidate</h2><p>Submit only with the candidate’s permission. Duplicate candidate submissions for the same requirement are blocked across vendors.</p></div></div>
-        {portal.requirements.length ? <form onSubmit={submit}><div className="crm-form-grid">
+        {portal.vendor?.memberRole === 'vendor_viewer' ? <div className="crm-empty"><strong>Read-only vendor access</strong><span>Your current role can view shared requirements and submission status but cannot submit candidates.</span></div> : portal.requirements.length ? <form onSubmit={submit}><div className="crm-form-grid">
           <label className="form-wide">Requirement<select required value={form.requirementId} onChange={(event) => setForm({ ...form, requirementId: event.target.value })}><option value="">Select shared requirement</option>{portal.requirements.map((item) => <option key={item.id} value={item.id}>{item.role} · {item.location || 'Location not set'}</option>)}</select></label>
           <label>Candidate name<input required minLength={2} maxLength={120} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
           <label>Email<input required type="email" maxLength={254} value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
