@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { readApiResponse } from './apiResponse'
+import { downloadVendorCv } from './vendorCvDownload'
 
 const statusOptions = [
   ['reviewing', 'Under review'], ['shortlisted', 'Shortlisted'], ['rejected', 'Not selected'],
@@ -59,9 +60,10 @@ export default function VendorSubmissions() {
     <div className="workspace-module-heading"><div><h2>Vendor candidate submissions</h2><p>Review candidate profiles submitted against requirements shared with empanelled vendors.</p></div><button className="secondary-button" onClick={load} disabled={loading}>Refresh</button></div>
     {error && <div className="document-error" role="alert">{error}</div>}
     {notice && <p role="status">{notice}</p>}
-    {loading ? <div className="crm-empty">Loading vendor submissions…</div> : submissions.length ? <div className="table-wrap"><table className="workspace-register-table"><thead><tr><th>CANDIDATE</th><th>VENDOR</th><th>REQUIREMENT</th><th>SUBMITTED</th><th>REVIEW STATUS & NOTE</th><th /></tr></thead><tbody>{submissions.map((item) => <tr key={item.id}>
+    {loading ? <div className="crm-empty">Loading vendor submissions…</div> : submissions.length ? <div className="table-wrap"><table className="workspace-register-table"><thead><tr><th>CANDIDATE</th><th>VENDOR</th><th>REQUIREMENT</th><th>SUBMITTED</th><th>CV</th><th>REVIEW STATUS & NOTE</th><th /></tr></thead><tbody>{submissions.map((item) => <tr key={item.id}>
       <td><strong>{item.candidate_name}</strong><small>{item.candidate_email} · {item.candidate_phone}</small><small>{item.candidate_location || 'Location not provided'} · {item.experience_years} years</small>{item.current_company && <small>{item.current_company}</small>}</td>
       <td>{item.vendor}</td><td>{item.requirement}</td><td>{new Date(item.created_at).toLocaleDateString('en-IN')}</td>
+      <td>{item.cv_file_name ? <button className="text-button" onClick={async () => { try { await downloadVendorCv(item.id, item.cv_file_name) } catch (downloadError) { setError(downloadError.message || 'CV download failed.') } }}>Download CV</button> : '—'}</td>
       <td><div style={{ display: 'grid', gap: 6, minWidth: 180 }}><select aria-label={'Review status for ' + item.candidate_name} value={drafts[item.id]?.status || item.status} onChange={(event) => setDrafts((current) => ({ ...current, [item.id]: { ...current[item.id], status: event.target.value } }))}>{statusOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><textarea rows="2" maxLength={1000} aria-label={'Review note for ' + item.candidate_name} placeholder="Optional note visible to vendor" value={drafts[item.id]?.reviewNote || ''} onChange={(event) => setDrafts((current) => ({ ...current, [item.id]: { ...current[item.id], reviewNote: event.target.value } }))} /></div></td>
       <td><button className="text-button" disabled={savingId === item.id} onClick={() => update(item)}>{savingId === item.id ? 'Saving…' : 'Save review'}</button></td>
     </tr>)}</tbody></table></div> : <div className="crm-empty"><strong>No vendor submissions yet</strong><span>Candidate profiles submitted through vendor accounts will appear here.</span></div>}
