@@ -11,6 +11,7 @@ import { readApiResponse, apiErrorMessage } from './apiResponse'
 import PlatformAdmin from './PlatformAdmin'
 import InvitationAccept from './InvitationAccept'
 import BillingReturn from './BillingReturn'
+import VendorPortal from './VendorPortal'
 
 import { useEffect, useState } from 'react'
 import { readDocuments } from './documentStorage'
@@ -114,7 +115,7 @@ function WorkspaceApp({ user, onLogout }) {
     try {
       const savedPage = localStorage.getItem('recruitos-active-page')
       const availablePages = menuGroups.flatMap((group) => group.items.map(([label]) => label))
-      return availablePages.includes(savedPage) && canAccessPage(savedPage) ? savedPage : 'Dashboard'
+      return user.roleId === 'vendor' || user.vendorRecordId ? 'Vendors' : availablePages.includes(savedPage) && canAccessPage(savedPage) ? savedPage : 'Dashboard'
     } catch {
       return 'Dashboard'
     }
@@ -683,6 +684,8 @@ const convertToClient = (id) => {
             <AIAssistant requirements={requirements} candidates={candidates} setCandidates={setCandidates} setSelectedCandidate={setSelectedCandidate} setActivePage={setActivePage} setDocuments={setDocuments} user={user} />
           ) : activePage === 'Documents' ? (
             <Documents documents={documents} setDocuments={setDocuments} settings={workspaceSettings} documentsReady={documentsReady} prefillRecords={candidates} user={user} />
+          ) : user.roleId === 'vendor' || user.vendorRecordId ? (
+            <VendorPortal />
           ) : ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors', 'Reports', 'Settings'].includes(activePage) ? (
             <WorkspaceModules activePage={activePage} workspaceData={workspaceData} setWorkspaceData={setWorkspaceData} settings={workspaceSettings} setSettings={setWorkspaceSettings} requirements={requirements} candidates={candidates} setCandidates={setCandidates} clients={clients} interviews={interviews} documents={documents} setDocuments={setDocuments} documentsReady={documentsReady} user={user} />
           ) : activePage === 'Interviews' ? (
