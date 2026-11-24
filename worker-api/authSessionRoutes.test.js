@@ -131,3 +131,54 @@ test('native login rate-limits repeated failed attempts per source IP', async ()
   const limited = await handleAuthSessionRoute(request('/api/auth/login', 'POST', { email: 'x@example.com', password: 'bad' }, '', '192.0.2.44'), h);
   assert.equal(limited.status, 429);
 });
+
+test('native first-owner setup requires the configured setup token and validates the account', async () => {
+  const h = { stores: { readStore: async () => [] }, sessions: {} };
+  const missing = await handleAuthSessionRoute(request('/api/auth/setup', 'POST', { name: 'Owner', email: 'owner@example.test', password: 'long-password-123' }), { ...h, setupToken: '' });
+  assert.equal(missing.status, 503);
+  const invalid = await handleAuthSessionRoute(request('/api/auth/setup', 'POST', { setupToken: 'wrong', name: 'Owner', email: 'owner@example.test', password: 'long-password-123' }), { ...h, setupToken: 'correct-secret' });
+  assert.equal(invalid.status, 403);
+  const badEmail = await handleAuthSessionRoute(request('/api/auth/setup', 'POST', { setupToken: 'correct-secret', name: 'Owner', email: 'not-an-email', password: 'long-password-123' }), { ...h, setupToken: 'correct-secret' });
+  assert.equal(badEmail.status, 400);
+});
+
+test('native first-owner setup atomically creates owner, membership and durable session', async () => {
+  let createdUser;
+  let createdSession;
+  const h = {
+    setupToken: 'correct-secret',
+    stores: {
+      readStore: async (key) => key === 'users' ? [] : roles,
+      bootstrapOwner: async (user) => { createdUser = user; return { created: true, users: [user] }; },
+    },
+    sessions: { create: async (userId, ttl) => { createdSession = { userId, ttl }; return { token: 'z'.repeat(43) }; } },
+  };
+  const response = await handleAuthSessionRoute(request('/api/auth/setup', 'POST', {
+    setupToken: 'correct-secret', name: 'New Owner', email: 'NEW@EXAMPLE.TEST', password: 'long-password-123',
+  }), h);
+  assert.equal(response.status, 201);
+  const body = await response.json();
+  assert.equal(body.user.email, 'new@example.test');
+  assert.equal(body.user.isOwner, true);
+  assert.match(response.headers.get('set-cookie'), /HttpOnly/);
+  assert.equal(createdUser.roleId, 'owner');
+  assert.equal(createdUser.passwordHash.length, 128);
+  assert.deepEqual(createdSession, { userId: createdUser.id, ttl: 8 * 60 * 60 * 1000 });
+});
+
+test('native first-owner setup rejects a concurrent winner without issuing a session', async () => {
+  let sessionCreated = false;
+  const h = {
+    setupToken: 'correct-secret',
+    stores: {
+      readStore: async (key) => key === 'users' ? [] : roles,
+      bootstrapOwner: async () => ({ created: false, reason: 'already_initialized', users: [{ id: owner.id }] }),
+    },
+    sessions: { create: async () => { sessionCreated = true; return { token: 'x'.repeat(43) }; } },
+  };
+  const response = await handleAuthSessionRoute(request('/api/auth/setup', 'POST', {
+    setupToken: 'correct-secret', name: 'New Owner', email: 'new@example.test', password: 'long-password-123',
+  }), h);
+  assert.equal(response.status, 409);
+  assert.equal(sessionCreated, false);
+});
