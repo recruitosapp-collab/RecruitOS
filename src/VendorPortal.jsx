@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { readApiResponse } from './apiResponse'
 import VendorTeamInvitations from './VendorTeamInvitations'
 import { downloadVendorCv } from './vendorCvDownload'
+import VendorSubmissionMessages from './VendorSubmissionMessages'
 
 const emptyForm = { requirementId: '', name: '', email: '', phone: '', location: '', experienceYears: '0', currentCompany: '', notes: '', consentConfirmed: false, cvFile: null }
 
@@ -104,7 +105,7 @@ export default function VendorPortal() {
       </div>
       <div className="panel workspace-register">
         <div className="workspace-module-heading"><div><h2>My submissions</h2><p>Track the review status of candidates you have submitted.</p></div></div>
-        {portal.submissions.length ? <div className="table-wrap"><table className="workspace-register-table"><thead><tr><th>CANDIDATE</th><th>REQUIREMENT</th><th>SUBMITTED</th><th>STATUS</th><th>CV</th><th>AGENCY NOTE</th></tr></thead><tbody>{portal.submissions.map((item) => <tr key={item.id}><td><strong>{item.candidate_name}</strong><small>{item.candidate_email} · {item.candidate_phone}</small></td><td>{portal.requirements.find((req) => String(req.id) === String(item.requirement_id))?.role || 'Requirement'}</td><td>{new Date(item.created_at).toLocaleDateString('en-IN')}</td><td><span className="status status-hold">{statusLabel(item.status)}</span></td><td>{item.cv_file_name ? <button type="button" className="text-button" onClick={async () => { try { await downloadVendorCv(item.id, item.cv_file_name) } catch (downloadError) { setError(downloadError.message || 'CV download failed.') } }}>Download CV</button> : '—'}</td><td>{item.review_note || '—'}</td></tr>)}</tbody></table></div> : <div className="crm-empty"><strong>No candidates submitted yet</strong><span>Your candidate submissions and their review status will appear here.</span></div>}
+        {portal.submissions.length ? <div className="table-wrap"><table className="workspace-register-table"><thead><tr><th>CANDIDATE</th><th>REQUIREMENT</th><th>SUBMITTED</th><th>STATUS</th><th>CV</th><th>AGENCY NOTE</th><th>MESSAGES</th></tr></thead><tbody>{portal.submissions.map((item) => <tr key={item.id}><td><strong>{item.candidate_name}</strong><small>{item.candidate_email} · {item.candidate_phone}</small></td><td>{portal.requirements.find((req) => String(req.id) === String(item.requirement_id))?.role || 'Requirement'}</td><td>{new Date(item.created_at).toLocaleDateString('en-IN')}</td><td><span className="status status-hold">{statusLabel(item.status)}</span></td><td>{item.cv_file_name ? <button type="button" className="text-button" onClick={async () => { try { await downloadVendorCv(item.id, item.cv_file_name) } catch (downloadError) { setError(downloadError.message || 'CV download failed.') } }}>Download CV</button> : '—'}</td><td>{item.review_note || '—'}</td><td><VendorSubmissionMessages submissionId={item.id} /></td></tr>)}</tbody></table></div> : <div className="crm-empty"><strong>No candidates submitted yet</strong><span>Your candidate submissions and their review status will appear here.</span></div>}
       </div>
       {portal.vendor?.memberRole === 'vendor_owner' && <VendorTeamInvitations />}
     </>}
