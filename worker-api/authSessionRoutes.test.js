@@ -86,7 +86,7 @@ test('returns a safe 503 when tenant stores are unavailable and ignores unsuppor
   });
   assert.equal(failed.status, 503);
   assert.doesNotMatch(await failed.text(), /sensitive/);
-  const ignored = await handleAuthSessionRoute(request('/api/auth/login', 'POST'), { sessions: {}, stores: {} });
+  const ignored = await handleAuthSessionRoute(request('/api/auth/unsupported', 'POST'), { sessions: {}, stores: {} });
   assert.equal(ignored, null);
 });
 
