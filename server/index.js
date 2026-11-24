@@ -1377,6 +1377,10 @@ const coreRequestHandler = async (request, response) => {
             duplicateConflict = true
             return
           }
+          if (existing && ownershipValidUntil && existing.ownershipVendorId && String(existing.ownershipVendorId) !== String(partner.vendor_record_id)) {
+            duplicateConflict = true
+            return
+          }
           const requirement = (current.requirements || []).find((item) => String(item.id) === String(submission.requirement_id))
           const at = new Date().toISOString()
           const submissionEntry = {
