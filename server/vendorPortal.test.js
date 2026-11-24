@@ -40,10 +40,12 @@ test('vendor submission schema enforces tenant scope, consent, duplicate protect
 })
 
 test('vendor portal UI does not render agency finance or unrestricted candidate workspace data', async () => {
-  const [portal, app, requirements] = await Promise.all([
+  const [portal, app, requirements, review, workspace] = await Promise.all([
     readFile(join(root, 'src/VendorPortal.jsx'), 'utf8'),
     readFile(join(root, 'src/App.jsx'), 'utf8'),
     readFile(join(root, 'src/Requirements.jsx'), 'utf8'),
+    readFile(join(root, 'src/VendorSubmissions.jsx'), 'utf8'),
+    readFile(join(root, 'src/WorkspaceModules.jsx'), 'utf8'),
   ])
   assert.match(app, /user\.roleId === 'vendor' \|\| user\.vendorRecordId/)
   assert.match(app, /<VendorPortal \/>/)
@@ -52,4 +54,7 @@ test('vendor portal UI does not render agency finance or unrestricted candidate 
   assert.match(portal, /consentConfirmed/)
   assert.match(requirements, /vendorShared: false/)
   assert.match(requirements, /Share this requirement with empanelled vendors/)
+  assert.match(review, /\/api\/vendor\/submissions/)
+  assert.match(review, /method: 'PATCH'/)
+  assert.match(workspace, /<VendorSubmissions \/>/)
 })
