@@ -109,15 +109,24 @@ async function persistAudit(stores, events) {
   await stores.writeStore('audit-events', [...current, ...events]);
 }
 
+
+function existingPrivateReferenceAllowed(document, documents) {
+  if (!document.privateFile && !document.privateFileKey) return true;
+  return documents.some((existing) => String(existing.id) === String(document.id) && existing.privateFile
+    && String(existing.privateFileKey || existing.id) === String(document.privateFileKey || existing.id));
+}
+
 async function protectDocumentFile(document, existing, files) {
   const protectedDocument = { ...document };
   if (typeof protectedDocument.fileData === 'string') {
     const metadata = await files.write(protectedDocument.fileData);
     delete protectedDocument.fileData;
     Object.assign(protectedDocument, metadata);
-  } else if (existing?.privateFile || protectedDocument.privateFile) {
+  } else if (existing?.privateFile) {
     protectedDocument.privateFile = true;
-    protectedDocument.privateFileKey = existing?.privateFileKey || protectedDocument.privateFileKey;
+    protectedDocument.privateFileKey = existing.privateFileKey || existing.id;
+  } else if (protectedDocument.privateFile || protectedDocument.privateFileKey) {
+    throw new Error('Private document references can only be retained from an existing document.');
   }
   return protectedDocument;
 }
@@ -149,7 +158,7 @@ async function authenticate(request, sessions, stores, now) {
   if (!session || !Number.isFinite(session.expiresAt) || session.expiresAt <= now()) {
     return { response: json({ error: 'Sign in required.' }, 401) };
   }
-  const actor = users.find((user) => user.id === session.userId && user.active !== false);
+  const actor = users.find((user) => user.id === session.userId && user.active === true);
   if (!actor) {
     await sessions.revoke(token);
     return { response: json({ error: 'Sign in required.' }, 401) };
@@ -196,6 +205,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       const parsed = await readJson(request);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
       if (!Array.isArray(parsed.value.documents)) return json({ error: 'Document list is invalid.' }, 400);
+      if (parsed.value.documents.some((document) => typeof document?.fileData === 'string' && document.fileData.length > MAX_FILE_DATA_URL_CHARS)) return json({ error: 'Uploaded file exceeds the 15 MB limit.' }, 413);
       let next;
       if (current == null) {
         const allowed = parsed.value.documents.filter((document) => documentAllowed(document, actor, roles, 'write'));
@@ -224,6 +234,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       if (!document || (typeof document.id !== 'string' && typeof document.id !== 'number') || typeof document.title !== 'string') return json({ error: 'Document record is invalid.' }, 400);
       if (!documentAllowed(document, actor, roles, 'write')) return json({ error: 'This role cannot manage this document type.' }, 403);
       if (typeof document.fileData === 'string' && document.fileData.length > MAX_FILE_DATA_URL_CHARS) return json({ error: 'Uploaded file exceeds the 15 MB limit.' }, 413);
+      if (!existingPrivateReferenceAllowed(document, documents)) return json({ error: 'Private document references can only be retained from an existing document.' }, 400);
       const existing = documents.find((item) => String(item.id) === String(document.id));
       if (document.type === 'Candidate CV' && !actor.isOwner && candidateRetentionFields.some((field) => JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null))) {
         return json({ error: 'Only the workspace owner can update candidate CV retention reviews.' }, 403);
@@ -273,7 +284,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
         const today = new Date(now()).toISOString().slice(0, 10);
         if (!candidate.retentionUntil) return json({ error: 'Set the candidate retention review date before deleting this CV.' }, 409);
         if (candidate.retentionUntil > today) return json({ error: 'The candidate retention review date has not been reached.' }, 409);
-        const reviewer = users.find((user) => user.id === target.retentionReviewBy && user.isOwner && user.active !== false);
+        const reviewer = users.find((user) => user.id === target.retentionReviewBy && user.isOwner && user.active === true);
         if (target.retentionStatus !== 'Reviewed' || !reviewer) return json({ error: 'An active workspace owner must review this CV before deletion.' }, 409);
       }
       const next = documents.filter((item) => String(item.id) !== id);
