@@ -28,8 +28,8 @@ test('vendor invitation acceptance cannot convert an existing agency staff membe
   assert.match(source, /select \* into v_existing from public\.platform_tenant_memberships[\s\S]*?for update;/)
   assert.match(source, /if found and v_existing\.role_code <> 'vendor' then/)
   assert.match(source, /if p_app_user_id is null or p_email is null or lower\(trim\(p_email\)\)<>v_inv\.email then/)
-  assert.match(source, /if found then[\\s\\S]*?update public\\.platform_tenant_memberships[\\s\\S]*?else[\\s\\S]*?insert into public\\.platform_tenant_memberships[\\s\\S]*?end if;/)
-  assert.doesNotMatch(source, /on conflict\\s*\\(tenant_id,app_user_id\\)\\s*do update/)
+  assert.match(source, /if found then[\s\S]*?update public\.platform_tenant_memberships[\s\S]*?else[\s\S]*?insert into public\.platform_tenant_memberships[\s\S]*?end if;/)
+  assert.doesNotMatch(source, /on conflict\s*\(tenant_id,app_user_id\)\s*do update/)
 })
 
 test('durable tenant session migration stores only digests and restricts RPC access', async () => {
