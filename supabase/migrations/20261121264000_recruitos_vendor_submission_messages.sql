@@ -1,6 +1,8 @@
 -- Tenant/vendor scoped messages on candidate submissions.
 -- Draft additive migration; service-role-only access is enforced by the API.
 alter table public.platform_tenant_vendor_submissions
+  drop constraint if exists platform_tenant_vendor_submissions_tenant_id_id_vendor_partner_id_key;
+alter table public.platform_tenant_vendor_submissions
   add constraint platform_tenant_vendor_submissions_tenant_id_id_vendor_partner_id_key
   unique (tenant_id,id,vendor_partner_id);
 
