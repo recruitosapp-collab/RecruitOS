@@ -174,7 +174,7 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
       const password = String(input.password || '');
       const roleId = String(input.roleId || '');
       const reportsToId = input.reportsToId ? String(input.reportsToId) : null;
-      if (!name || !/^\\S+@\\S+\\.\\S+$/.test(email) || password.length < 12 || password.length > 256
+      if (!name || !/^\S+@\S+\.\S+$/.test(email) || password.length < 12 || password.length > 256
         || !roles.some((role) => role.id === roleId) || roleId === 'owner' || !validManager(users, reportsToId)) {
         return json({ error: 'Enter a name, valid email, 12-character password, and valid role.' }, 400);
       }
