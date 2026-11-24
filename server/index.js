@@ -1348,7 +1348,8 @@ const coreRequestHandler = async (request, response) => {
         const input = await bodyOf(request, 4_000)
         const ownershipValidUntil = String(input.ownershipValidUntil || '').trim()
         const today = new Date().toISOString().slice(0, 10)
-        if (ownershipValidUntil && (!/^\d{4}-\d{2}-\d{2}$/.test(ownershipValidUntil) || ownershipValidUntil < today)) {
+        const ownershipDate = ownershipValidUntil ? new Date(ownershipValidUntil + 'T00:00:00.000Z') : null
+        if (ownershipValidUntil && (!Number.isFinite(ownershipDate.getTime()) || ownershipDate.toISOString().slice(0, 10) !== ownershipValidUntil || ownershipValidUntil < today)) {
           return send(response, 400, { error: 'Ownership valid-until date must be today or a future date.' })
         }
         const { data: submission, error: submissionError } = await supabase.from('platform_tenant_vendor_submissions')
@@ -1362,11 +1363,14 @@ const coreRequestHandler = async (request, response) => {
         if (partnerError || !partner) return send(response, 503, { error: 'Vendor partner could not be resolved for candidate attribution.' })
         let candidate = null
         let duplicateConflict = false
-        let ownershipConflict = false
         await queueWrite('workspace', async () => {
           const current = await readStore(workspaceFile) || {}
           const candidates = Array.isArray(current.candidates) ? current.candidates : []
-          const bySubmission = candidates.find((item) => String(item.vendorSubmissionId || '') === String(submission.id) || (Array.isArray(item.vendorSubmissionIds) && item.vendorSubmissionIds.map(String).includes(String(submission.id))))
+          const bySubmission = candidates.find((item) =>
+            String(item.id) === String(submission.candidate_record_id || '') ||
+            String(item.vendorSubmissionId || '') === String(submission.id) ||
+            (Array.isArray(item.vendorSubmissionIds) && item.vendorSubmissionIds.map(String).includes(String(submission.id)))
+          )
           if (bySubmission) { candidate = bySubmission; return }
           const existing = candidates.find((item) => String(item.email || '').trim().toLowerCase() === submission.candidate_email)
           if (existing && String(existing.vendorId || '') !== String(partner.vendor_record_id)) {
@@ -1384,17 +1388,64 @@ const coreRequestHandler = async (request, response) => {
           const activity = { id: 'ACT-' + submission.id, action: 'Vendor candidate imported', details: 'Imported from ' + partner.vendor_name, at, by: actor.name || 'Agency admin' }
           if (existing) {
             const existingSubmissions = Array.isArray(existing.submissions) ? existing.submissions : []
-            if (!existingSubmissions.some((item) => String(item.requirementId) === String(submission.requirement_id))) {
-              candidate = { ...existing, submissions: [submissionEntry, ...existingSubmissions], vendorSubmissionIds: [...new Set([...(existing.vendorSubmissionIds || [existing.vendorSubmissionId].filter(Boolean)).map(String), String(submission.id)])], updatedAt: at, activities: [activity, ...(existing.activities || [])] }
-              await writeStore(workspaceFile, { ...current, candidates: candidates.map((item) => item.id === existing.id ? candidate : item), requirements: (current.requirements || []).map((item) => item.id === requirement?.id && ['Active','In Progress'].includes(item.status) ? { ...item, status: 'Candidates Submitted' } : item) })
-            } else {
-              ownershipConflict = true
+            const hasRequirement = existingSubmissions.some((item) => String(item.requirementId) === String(submission.requirement_id))
+            const nextOwnership = ownershipValidUntil ? {
+              ownershipVendorId: partner.vendor_record_id, ownershipVendorName: partner.vendor_name,
+              ownershipStartDate: existing.ownershipStartDate || today, ownershipValidUntil,
+              ownershipStatus: 'Active',
+            } : {}
+            candidate = {
+              ...existing, ...nextOwnership,
+              submissions: hasRequirement ? existingSubmissions : [submissionEntry, ...existingSubmissions],
+              vendorSubmissionIds: [...new Set([...(existing.vendorSubmissionIds || [existing.vendorSubmissionId].filter(Boolean)).map(String), String(submission.id)])],
+              updatedAt: at, activities: [activity, ...(existing.activities || [])],
             }
+            await writeStore(workspaceFile, {
+              ...current,
+              candidates: candidates.map((item) => item.id === existing.id ? candidate : item),
+              requirements: (current.requirements || []).map((item) => item.id === requirement?.id && ['Active','In Progress'].includes(item.status) ? { ...item, status: 'Candidates Submitted' } : item),
+            })
             return
           }
           const year = new Date().getFullYear()
           const highest = candidates.reduce((max, item) => {
-            const match = String(item.recordCode || '').match(new RegExp('^CND-' + year + '-(\\\\d+)        const submissionId = vendorSubmissionMessagesMatch[1]
+            const suffix = Number(String(item.recordCode || '').split('-').pop())
+            return Number.isFinite(suffix) ? Math.max(max, suffix) : max
+          }, 0)
+          const atDate = at.slice(0, 10)
+          const candidateId = randomUUID()
+          const recordCode = 'CND-' + year + '-' + String(highest + 1).padStart(4, '0')
+          candidate = {
+            id: candidateId, recordCode, name: submission.candidate_name, role: requirement?.role || 'Vendor submission',
+            email: submission.candidate_email, phone: submission.candidate_phone, location: submission.candidate_location || '',
+            experience: String(submission.experience_years || 0) + ' years', skills: [], status: 'Sourced',
+            source: 'Vendor', recruiter: '', currentCompany: submission.current_company || '',
+            consentStatus: 'Captured', consentDate: submission.consent_recorded_at ? String(submission.consent_recorded_at).slice(0, 10) : atDate,
+            retentionUntil: '', vendorId: partner.vendor_record_id, vendorName: partner.vendor_name,
+            ownershipVendorId: ownershipValidUntil ? partner.vendor_record_id : '',
+            ownershipVendorName: ownershipValidUntil ? partner.vendor_name : '',
+            ownershipStartDate: ownershipValidUntil ? atDate : '', ownershipValidUntil: ownershipValidUntil || '',
+            ownershipStatus: ownershipValidUntil ? 'Active' : 'Not claimed',
+            vendorSubmissionId: submission.id, vendorSubmissionIds: [submission.id],
+            submissions: [submissionEntry], activities: [activity], workHistory: [], education: [],
+            createdAt: at, updatedAt: at,
+          }
+          const nextRequirements = (current.requirements || []).map((item) => item.id === requirement?.id && ['Active','In Progress'].includes(item.status) ? { ...item, status: 'Candidates Submitted' } : item)
+          await writeStore(workspaceFile, { ...current, candidates: [candidate, ...candidates], requirements: nextRequirements })
+        })
+        if (duplicateConflict) return send(response, 409, { error: 'This email already belongs to an agency candidate with a different vendor attribution. Reconcile ownership before importing.' })
+        if (!candidate) return send(response, 503, { error: 'Candidate could not be imported into the agency workspace.' })
+        const importedAt = new Date().toISOString()
+        const { error: linkError } = await supabase.from('platform_tenant_vendor_submissions').update({
+          candidate_record_id: String(candidate.id), candidate_imported_at: importedAt, updated_at: importedAt,
+        }).eq('tenant_id', tenantId).eq('id', submission.id)
+        if (linkError) return send(response, 503, { error: 'Candidate was added to the agency workspace, but the vendor submission link could not be synchronized. Retry import to repair the link.' })
+        await persistAuditEvents([auditEvent(actor, 'imported', 'Vendor candidate', submission.id, ['candidate_record_id','candidate_imported_at'])]).catch(() => {})
+        return send(response, 200, { ok: true, candidateId: candidate.id, recordCode: candidate.recordCode || '', alreadyImported: Boolean(submission.candidate_record_id) })
+      }
+
+      if (vendorSubmissionMessagesMatch && ['GET','POST'].includes(request.method)) {
+        const submissionId = vendorSubmissionMessagesMatch[1]
         const { data: submission, error: submissionError } = await supabase.from('platform_tenant_vendor_submissions')
           .select('id,vendor_partner_id').eq('tenant_id', tenantId).eq('id', submissionId).maybeSingle()
         if (submissionError) return send(response, 503, { error: 'Candidate submission could not be loaded.' })
