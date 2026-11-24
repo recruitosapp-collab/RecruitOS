@@ -101,3 +101,25 @@ test('falls back before user migration and rejects cross-origin billing requests
   const blocked = await handleBillingReadRoute(request('/api/billing/entitlements', 'GET', undefined, { Origin: 'https://attacker.example' }), { ...harness(), now: fixedNow });
   assert.equal(blocked.status, 403);
 });
+
+test('owner reads the newest AI credit ledger entries with a bounded limit', async () => {
+  const ledger = Array.from({ length: 60 }, (_, index) => ({
+    id: String(index), type: 'usage', bucket: 'included', creditsDelta: -1,
+    month, idempotencyKey: 'key-' + index, createdAt: '2026-11-24T12:00:00.000Z',
+  }));
+  const h = harness({ ledger });
+  const response = await handleBillingReadRoute(request('/api/billing/ai-ledger?limit=10'), { ...h, now: fixedNow });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.entries.length, 10);
+  assert.equal(body.entries[0].id, '59');
+  assert.equal(body.entries.at(-1).id, '50');
+  assert.equal(body.totalEntries, 60);
+});
+
+test('AI credit ledger reads remain owner-only', async () => {
+  const nonOwner = { ...member, isOwner: false };
+  const h = harness({ actor: nonOwner, users: [owner, nonOwner] });
+  const response = await handleBillingReadRoute(request('/api/billing/ai-ledger'), { ...h, now: fixedNow });
+  assert.equal(response.status, 403);
+});
