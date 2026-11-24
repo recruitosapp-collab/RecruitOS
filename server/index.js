@@ -1354,6 +1354,11 @@ const coreRequestHandler = async (request, response) => {
             .select('id').eq('tenant_id', tenantId).eq('vendor_record_id', String(actor.vendorRecordId)).maybeSingle()
           if (partnerError) return send(response, 503, { error: 'Vendor relationship could not be verified.' })
           if (!partner || partner.id !== submission.vendor_partner_id) return send(response, 404, { error: 'Candidate submission not found in your vendor account.' })
+          const { data: vendorMember, error: vendorMemberError } = await supabase.from('platform_tenant_vendor_members')
+            .select('role_code,status').eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id).eq('app_user_id', actor.id).maybeSingle()
+          if (vendorMemberError) return send(response, 503, { error: 'Vendor membership could not be verified.' })
+          if (!vendorMember || vendorMember.status !== 'active') return send(response, 403, { error: 'Your vendor membership is not active.' })
+          if (request.method === 'POST' && vendorMember.role_code === 'vendor_viewer') return send(response, 403, { error: 'Vendor viewer access is read-only and cannot send messages.' })
           authorRole = 'vendor'
         } else if (!publicUser(actor).permissions.canManageTeam) {
           return send(response, 403, { error: 'Only the submitting vendor and agency owners/admins can access this conversation.' })
