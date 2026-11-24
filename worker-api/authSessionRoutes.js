@@ -1,4 +1,4 @@
-import { verifyPassword } from './passwordAuth.js';
+import { hashPassword, verifyPassword } from './passwordAuth.js';
 
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const SESSION_TTL_SECONDS = SESSION_TTL_MS / 1000;
@@ -54,6 +54,16 @@ async function readJson(request, maxBytes = 16_384) {
   try { return { value: raw ? JSON.parse(raw) : {} }; } catch { return { error: 'Invalid JSON.', status: 400 }; }
 }
 
+
+function setupTokenMatches(expected, provided) {
+  const left = new TextEncoder().encode(String(expected || ''));
+  const right = new TextEncoder().encode(String(provided || ''));
+  if (!left.length || left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index++) difference |= left[index] ^ right[index];
+  return difference === 0;
+}
+
 function loginKey(request) {
   return request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
 }
@@ -80,7 +90,7 @@ function recordFailedLogin(key, now) {
  * Worker-native auth routes. If the users store has not been migrated into
  * Supabase yet, return null so the existing API remains authoritative.
  */
-export async function handleAuthSessionRoute(request, { sessions, stores, now = () => Date.now() }) {
+export async function handleAuthSessionRoute(request, { sessions, stores, setupToken = '', now = () => Date.now() }) {
   const url = new URL(request.url);
 
   if (url.pathname === '/api/auth/setup-status' && request.method === 'GET') {
@@ -91,6 +101,39 @@ export async function handleAuthSessionRoute(request, { sessions, stores, now = 
       return json({ setupRequired: users.length === 0 });
     } catch {
       return json({ error: 'Workspace setup status could not be verified.' }, 503);
+    }
+  }
+
+
+  if (url.pathname === '/api/auth/setup' && request.method === 'POST') {
+    try {
+      const users = await stores.readStore('users');
+      if (users == null) return null;
+      if (!Array.isArray(users)) return json({ error: 'Workspace user store is unavailable.' }, 503);
+      if (users.length) return json({ error: 'Workspace admin is already set up.' }, 409);
+      if (!setupToken) return json({ error: 'Owner setup is not configured. Contact the workspace administrator.' }, 503);
+      const parsed = await readJson(request);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      if (!setupTokenMatches(setupToken, parsed.value.setupToken)) return json({ error: 'The owner setup code is invalid.' }, 403);
+      const name = String(parsed.value.name || '').trim().slice(0, 100);
+      const email = String(parsed.value.email || '').trim().toLowerCase().slice(0, 254);
+      const password = String(parsed.value.password || '');
+      if (!name || !/^\\S+@\\S+\\.\\S+$/.test(email) || password.length < 12 || password.length > 256) {
+        return json({ error: 'Enter a name, valid email, and password of at least 12 characters.' }, 400);
+      }
+      const credentials = await hashPassword(password);
+      const user = {
+        id: crypto.randomUUID(), name, email, roleId: 'owner', isOwner: true,
+        reportsToId: null, ...credentials, active: true, createdAt: new Date(now()).toISOString(),
+      };
+      if (typeof stores.bootstrapOwner !== 'function') return json({ error: 'Atomic owner setup is not available yet.' }, 503);
+      const bootstrap = await stores.bootstrapOwner(user);
+      if (!bootstrap.created) return json({ error: 'Workspace admin is already set up.' }, 409);
+      const session = await sessions.create(user.id, SESSION_TTL_MS);
+      const roles = await stores.readStore('roles');
+      return json({ user: publicUser(user, roles) }, 201, { 'Set-Cookie': sessionCookie(session.token) });
+    } catch {
+      return json({ error: 'Workspace owner setup could not be completed. Try again.' }, 503);
     }
   }
 
