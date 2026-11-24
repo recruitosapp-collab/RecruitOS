@@ -1359,8 +1359,9 @@ const coreRequestHandler = async (request, response) => {
         if (!submission) return send(response, 404, { error: 'Vendor candidate submission not found.' })
         if (['rejected','withdrawn'].includes(submission.status)) return send(response, 409, { error: 'Rejected or withdrawn vendor submissions cannot be imported.' })
         const { data: partner, error: partnerError } = await supabase.from('platform_tenant_vendor_partners')
-          .select('vendor_name,vendor_record_id').eq('tenant_id', tenantId).eq('id', submission.vendor_partner_id).maybeSingle()
+          .select('vendor_name,vendor_record_id,status').eq('tenant_id', tenantId).eq('id', submission.vendor_partner_id).maybeSingle()
         if (partnerError || !partner) return send(response, 503, { error: 'Vendor partner could not be resolved for candidate attribution.' })
+        if (ownershipValidUntil && partner.status !== 'active') return send(response, 409, { error: 'An active ownership claim cannot be created for an inactive or suspended vendor.' })
         let candidate = null
         let duplicateConflict = false
         await queueWrite('workspace', async () => {
