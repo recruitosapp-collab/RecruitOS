@@ -1376,6 +1376,8 @@ const coreRequestHandler = async (request, response) => {
         const workspace = await readStore(workspaceFile) || {}
         const requirement = (workspace.requirements || []).find((item) => String(item.id) === requirementId && item.vendorShared === true && ['Active','In Progress','Candidates Submitted','Interview','Offer'].includes(item.status))
         if (!requirement) return send(response, 404, { error: 'This requirement is not currently shared with vendors.' })
+        const existingAgencyCandidate = (workspace.candidates || []).find((person) => String(person.email || '').trim().toLowerCase() === email)
+        if (existingAgencyCandidate) return send(response, 409, { error: 'This candidate already exists in the agency candidate records. Ask the agency team to reconcile ownership instead of submitting a duplicate.' })
         const emailDigest = createHash('sha256').update(tenantId + ':' + requirementId + ':' + email).digest('hex')
         const { data: submission, error } = await supabase.from('platform_tenant_vendor_submissions').insert({
           tenant_id: tenantId, vendor_partner_id: partner.id, requirement_id: requirementId,
