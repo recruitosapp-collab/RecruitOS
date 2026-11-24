@@ -84,7 +84,8 @@ export async function handleBillingReadRoute(request, { sessions, stores, now = 
   const url = new URL(request.url);
   const isEntitlements = url.pathname === '/api/billing/entitlements' && request.method === 'GET';
   const isSubscription = url.pathname === '/api/billing/subscription';
-  if (!isEntitlements && !isSubscription) return null;
+  const isAiLedgerRead = url.pathname === '/api/billing/ai-ledger' && request.method === 'GET';
+  if (!isEntitlements && !isSubscription && !isAiLedgerRead) return null;
 
   const origin = request.headers.get('origin');
   if (origin) {
@@ -132,6 +133,17 @@ export async function handleBillingReadRoute(request, { sessions, stores, now = 
     } catch {
       return json({ error: 'Workspace billing entitlements could not be loaded. Try again.' }, 503);
     }
+  }
+
+  if (isAiLedgerRead) {
+    if (!actor.isOwner) return json({ error: 'Only the workspace owner can view AI credit ledger entries.' }, 403);
+    try {
+      const ledger = await stores.readAiCreditLedger();
+      const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 50));
+      const entries = [...ledger].reverse().slice(0, limit);
+      const month = new Date(now()).toISOString().slice(0, 7);
+      return json({ entries, summary: getAiCreditLedgerBalances(ledger, { month, at: new Date(now()) }), totalEntries: ledger.length });
+    } catch { return json({ error: 'AI credit ledger could not be loaded. Try again.' }, 503); }
   }
 
   if (!actor.isOwner) return json({ error: 'Only the workspace owner can manage the subscription.' }, 403);
