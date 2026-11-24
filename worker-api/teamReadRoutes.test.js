@@ -15,8 +15,8 @@ function request(path, method = 'GET', body, headers = {}) {
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 }
-function harness({ actor = owner, users = [owner], initialRoles = roles } = {}) {
-  const data = { users, roles: initialRoles.map((role) => ({ ...role, modules: [...role.modules] })), 'audit-events': [] };
+function harness({ actor = owner, users = [owner], initialRoles = roles, settings = {} } = {}) {
+  const data = { users, roles: initialRoles.map((role) => ({ ...role, modules: [...role.modules] })), settings, 'audit-events': [] };
   const writes = [];
   const stores = {
     async readStore(key) { return data[key] ?? null; },
