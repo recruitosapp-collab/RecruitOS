@@ -21,9 +21,11 @@ function harness({ actor = owner, users = [owner], initialRoles = roles } = {}) 
   const stores = {
     async readStore(key) { return data[key] ?? null; },
     async writeStore(key, value) { data[key] = value; writes.push({ key, value }); },
+    async replaceUsers(expected, next) { if (JSON.stringify(data.users) !== JSON.stringify(expected)) return { saved: false, reason: 'conflict' }; data.users = next; return { saved: true }; },
   };
-  const sessions = { async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {} };
-  return { data, writes, stores, sessions };
+  const revokedUsers = [];
+  const sessions = { async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {}, async revokeUser(id) { revokedUsers.push(id); } };
+  return { data, writes, stores, sessions, revokedUsers };
 }
 
 test('owner reads and creates role definitions with audit history', async () => {
@@ -101,4 +103,61 @@ test('owner reads the newest audit events with a bounded limit', async () => {
   assert.equal(body.events.length, 20);
   assert.equal(body.events[0].id, '119');
   assert.equal(body.events.at(-1).id, '100');
+});
+
+test('creates a team member with a RecruitOS-compatible password hash and membership update', async () => {
+  const h = harness();
+  const response = await handleTeamReadRoute(request('/api/users', 'POST', {
+    name: 'New Recruiter', email: 'NEW@EXAMPLE.TEST', password: 'long-password-123', roleId: 'recruiter',
+  }), h);
+  assert.equal(response.status, 201);
+  const body = await response.json();
+  assert.equal(body.user.email, 'new@example.test');
+  assert.equal(body.user.roleId, 'recruiter');
+  assert.equal(h.data.users.length, 2);
+  assert.match(h.data.users[1].passwordHash, /^[a-f0-9]{128}$/);
+  assert.equal(h.data['audit-events'][0].action, 'created');
+});
+
+test('enforces plan seat limits before creating or reactivating team members', async () => {
+  const h = harness({ settings: { billing: { enforcementEnabled: true, planId: 'free' } } });
+  const response = await handleTeamReadRoute(request('/api/users', 'POST', {
+    name: 'Second User', email: 'second@example.test', password: 'long-password-123', roleId: 'recruiter',
+  }), h);
+  assert.equal(response.status, 409);
+  assert.equal(h.data.users.length, 1);
+});
+
+test('updates member role and active state, revoking sessions on deactivation', async () => {
+  const member = { id: '9d2aa51c-c29c-4602-8d2c-60a19c482218', name: 'Recruiter', email: 'r@example.test', roleId: 'recruiter', isOwner: false, active: true };
+  const h = harness({ users: [owner, member] });
+  const response = await handleTeamReadRoute(request('/api/users/' + member.id, 'PATCH', { active: false }), h);
+  assert.equal(response.status, 200);
+  assert.equal(h.data.users.find((user) => user.id === member.id).active, false);
+  assert.deepEqual(h.revokedUsers, [member.id]);
+});
+
+test('prevents removing owners, self, and members with direct reports', async () => {
+  const manager = { id: '9d2aa51c-c29c-4602-8d2c-60a19c482218', name: 'Manager', email: 'm@example.test', roleId: 'recruiter', isOwner: false, active: true };
+  const report = { id: '8d2aa51c-c29c-4602-8d2c-60a19c482218', name: 'Report', email: 'report@example.test', roleId: 'recruiter', isOwner: false, active: true, reportsToId: manager.id };
+  const h = harness({ users: [owner, manager, report] });
+  const assigned = await handleTeamReadRoute(request('/api/users/' + manager.id, 'DELETE'), h);
+  assert.equal(assigned.status, 400);
+  const ownerDelete = await handleTeamReadRoute(request('/api/users/' + owner.id, 'DELETE'), h);
+  assert.equal(ownerDelete.status, 400);
+  h.data.users = [owner, manager];
+  const removed = await handleTeamReadRoute(request('/api/users/' + manager.id, 'DELETE'), h);
+  assert.equal(removed.status, 200);
+  assert.equal(h.data.users.some((user) => user.id === manager.id), false);
+  assert.deepEqual(h.revokedUsers, [manager.id]);
+});
+
+test('rejects stale concurrent user updates without overwriting newer data', async () => {
+  const h = harness();
+  h.stores.replaceUsers = async () => ({ saved: false, reason: 'conflict' });
+  const response = await handleTeamReadRoute(request('/api/users', 'POST', {
+    name: 'New Recruiter', email: 'new@example.test', password: 'long-password-123', roleId: 'recruiter',
+  }), h);
+  assert.equal(response.status, 409);
+  assert.equal(h.data.users.length, 1);
 });
