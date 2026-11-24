@@ -1,10 +1,15 @@
 # RecruitOS tenant schema reconciliation plan
 
 Status: **draft — no live database changes made**  
-Inspection date: 2026-11-21  
+Inspection date: 2026-11-24  
 Target: connected Supabase project `RecruitOS`
 
-## Verified live baseline
+## Verified live baseline (rechecked 2026-11-24)
+
+The connected RecruitOS Supabase project is healthy (project ref smabksaqfsnycavanyyv, ap-south-1). Migration history currently contains exactly four applied versions: 20261118131529, 20261120093942, 20261120094115, and 20261120095807. The source file for the last recorded migration is not present in this repository branch, so its exact DDL cannot be reconstructed from Git history alone.
+
+Read-only table inspection confirms the existing agency/workspace schema remains active: 1 agency, 2 workspace-store rows, 0 workspace memberships, 1 active Platform Admin allowlist row, and no platform-admin audit/control rows. There are no Supabase development branches available for safe migration validation. The live database has not been modified during this review.
+
 The current project schema is the agency/workspace model, not the registry model expected by this branch. Migration history records `20261120095807_recruitos_tenant_admin_foundation` as applied, but read-only inspection still shows expected tenant registry, membership, and plan tables absent. The source SQL for that recorded migration was not found in this branch.
 
 Existing tables: `agencies`, `workspace_memberships`, `workspace_stores`, `platform_admins`, `platform_admin_audit_events`, `platform_workspace_controls`, `ai_credit_ledger`.
@@ -19,7 +24,7 @@ Baseline counts: 1 agency; configured tenant UUID matches agency ID; 2 workspace
 3. `20261121210000_atomic_owner_provisioning.sql` adds the provisioning state and owner RPCs.
 4. `20261121220000_recruitos_tenant_sessions.sql` adds durable session records and RPCs.
 
-All migrations remain review artifacts. No staging database is available; do not apply to production.
+All migrations remain review artifacts. No staging database/branch is available; do not apply to production. The vendor invitation migration contained two literal escaped-newline sequences in SQL source; these have been corrected to actual line breaks in the branch. A Node test now guards migration files against this formatting defect.
 
 ## Compatibility fixes identified
 - Removed the duplicate migration timestamp; reconciliation is now ordered at 20:05 after foundation.
