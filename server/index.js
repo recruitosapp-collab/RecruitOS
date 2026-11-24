@@ -1667,7 +1667,7 @@ const coreRequestHandler = async (request, response) => {
       if (vendorSubmissionsRoute && request.method === 'GET') {
         if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Only agency owners and team admins can review vendor submissions.' })
         const { data, error } = await supabase.from('platform_tenant_vendor_submissions')
-          .select('id,vendor_partner_id,requirement_id,candidate_name,candidate_email,candidate_phone,candidate_location,experience_years,current_company,notes,status,review_note,cv_file_name,cv_file_size,created_at,updated_at')
+          .select('id,vendor_partner_id,requirement_id,candidate_name,candidate_email,candidate_phone,candidate_location,experience_years,current_company,notes,status,review_note,cv_file_name,cv_file_size,candidate_record_id,candidate_imported_at,created_at,updated_at')
           .eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(500)
         if (error) return send(response, 503, { error: 'Vendor submissions could not be loaded. Apply the vendor submissions migration first.' })
         const partnerIds = [...new Set((data || []).map((item) => item.vendor_partner_id))]
