@@ -71,6 +71,12 @@ begin
  if not found or v_tenant.status<>'active' then raise exception 'agency tenant unavailable' using errcode='55000'; end if;
  select * into v_partner from public.platform_tenant_vendor_partners where tenant_id=v_inv.tenant_id and id=v_inv.vendor_partner_id for update;
  if not found or v_partner.status not in ('invited','active') then raise exception 'vendor relationship unavailable' using errcode='55000'; end if;
+ -- Never silently downgrade or convert an existing agency staff account into a vendor.
+ select * into v_existing from public.platform_tenant_memberships
+ where tenant_id=v_inv.tenant_id and app_user_id=p_app_user_id for update;
+ if found and v_existing.role_code <> 'vendor' then
+   raise exception 'existing agency staff membership cannot be converted to vendor' using errcode='42501';
+ end if;
  insert into public.platform_tenant_memberships(tenant_id,app_user_id,email,role_code,status) values(v_inv.tenant_id,p_app_user_id,v_inv.email,'vendor','active')
  on conflict(tenant_id,app_user_id) do update set email=excluded.email,role_code='vendor',status='active',updated_at=now();
  insert into public.platform_tenant_vendor_members(tenant_id,vendor_partner_id,app_user_id,email,role_code,status) values(v_inv.tenant_id,v_inv.vendor_partner_id,p_app_user_id,v_inv.email,v_inv.role_code,'active')
