@@ -119,3 +119,28 @@ test('does not expose RPC response bodies or credentials on owner bootstrap fail
     return true
   })
 })
+
+test('replaces users and reconciles memberships through the atomic tenant RPC', async () => {
+  let captured;
+  const expectedUsers = [{ id: 'old-user' }];
+  const users = [{ id: 'new-user' }];
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return Response.json({ saved: true });
+    },
+  });
+  assert.deepEqual(await repository.replaceUsers(expectedUsers, users), { saved: true, reason: null });
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_replace_workspace_users');
+  assert.equal(captured.init.method, 'POST');
+  assert.deepEqual(JSON.parse(captured.init.body), { p_tenant_id: config.tenantId, p_expected_users: expectedUsers, p_users: users });
+});
+
+test('returns optimistic conflict without overwriting newer user data', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json({ saved: false, reason: 'conflict' }),
+  });
+  assert.deepEqual(await repository.replaceUsers([], []), { saved: false, reason: 'conflict' });
+});
