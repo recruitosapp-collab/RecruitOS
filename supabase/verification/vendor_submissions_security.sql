@@ -64,3 +64,8 @@ where table_schema='public'
   and table_name='platform_tenant_vendor_submission_messages'
   and grantee in ('anon','authenticated','service_role')
 order by grantee, privilege_type;
+
+select
+  count(*) filter (where candidate_record_id is not null) as imported_vendor_candidates,
+  count(*) filter (where candidate_record_id is null and candidate_imported_at is not null) as inconsistent_import_links
+from public.platform_tenant_vendor_submissions;
