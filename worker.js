@@ -4,6 +4,7 @@ import { handleAuthSessionRoute } from './worker-api/authSessionRoutes.js'
 import { createPrivateDocumentRepository } from './worker-api/privateFileStorage.js'
 import { handleDocumentRoute } from './worker-api/documentRoutes.js'
 import { handleWorkspaceRoute } from './worker-api/workspaceRoutes.js'
+import { handleTeamReadRoute } from './worker-api/teamReadRoutes.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -110,6 +111,27 @@ export default {
         if (nativeResponse) return nativeResponse;
       } catch {
         return Response.json({ error: 'RecruitOS workspace service is not configured correctly.' }, {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
+
+    if ((incomingUrl.pathname === '/api/roles' || incomingUrl.pathname.startsWith('/api/roles/') || (incomingUrl.pathname === '/api/users' || incomingUrl.pathname.startsWith('/api/users/')) || (incomingUrl.pathname === '/api/audit' && request.method === 'GET'))
+      && env.RECRUITOS_WORKER_TEAM_ROUTES_ENABLED === 'true'
+      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
+      try {
+        const repositoryConfig = {
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+          tenantId: env.RECRUITOS_TENANT_ID,
+        };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        const nativeResponse = await handleTeamReadRoute(request, { sessions, stores });
+        if (nativeResponse) return nativeResponse;
+      } catch {
+        return Response.json({ error: 'RecruitOS team service is not configured correctly.' }, {
           status: 503,
           headers: { 'Cache-Control': 'no-store' },
         });
