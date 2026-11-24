@@ -1317,7 +1317,7 @@ const coreRequestHandler = async (request, response) => {
 
     const vendorPortalRoute = url.pathname === '/api/vendor/portal'
     const vendorSubmissionsRoute = url.pathname === '/api/vendor/submissions'
-    const vendorSubmissionMatch = url.pathname.match(/^\\/api\\/vendor\\/submissions\\/([0-9a-f-]{36})$/i)
+    const vendorSubmissionMatch = url.pathname.match(/^\/api\/vendor\/submissions\/([0-9a-f-]{36})$/i)
     if (vendorPortalRoute || vendorSubmissionsRoute || vendorSubmissionMatch) {
       const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
@@ -1370,7 +1370,7 @@ const coreRequestHandler = async (request, response) => {
         const currentCompany = String(input.currentCompany || '').trim().slice(0, 150)
         const notes = String(input.notes || '').trim().slice(0, 1000)
         const experienceYears = Number(input.experienceYears)
-        if (!requirementId || name.length < 2 || !/^\\S+@\\S+\\.\\S+$/.test(email) || !/^[+0-9() .-]{7,24}$/.test(phone) || !Number.isFinite(experienceYears) || experienceYears < 0 || experienceYears > 60 || input.consentConfirmed !== true) {
+        if (!requirementId || name.length < 2 || !/^\S+@\S+\.\S+$/.test(email) || !/^[+0-9() .-]{7,24}$/.test(phone) || !Number.isFinite(experienceYears) || experienceYears < 0 || experienceYears > 60 || input.consentConfirmed !== true) {
           return send(response, 400, { error: 'Enter valid candidate details and confirm the candidate has consented to this submission.' })
         }
         const workspace = await readStore(workspaceFile) || {}
