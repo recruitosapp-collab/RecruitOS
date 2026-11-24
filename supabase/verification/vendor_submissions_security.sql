@@ -6,7 +6,7 @@ select
 from pg_class c
 join pg_namespace n on n.oid=c.relnamespace
 where n.nspname='public'
-  and c.relname in ('platform_tenant_vendor_partners','platform_tenant_vendor_members','platform_tenant_vendor_submissions')
+  and c.relname in ('platform_tenant_vendor_partners','platform_tenant_vendor_members','platform_tenant_vendor_submissions','platform_tenant_vendor_submission_messages')
 order by c.relname;
 
 select
@@ -44,3 +44,23 @@ select
   count(*) as submissions_without_consent_timestamp
 from public.platform_tenant_vendor_submissions
 where consent_confirmed is not true or consent_recorded_at is null;
+
+select
+  count(*) as candidate_submissions_with_encrypted_cv_metadata
+from public.platform_tenant_vendor_submissions
+where cv_file_key is not null
+  and cv_file_name is not null
+  and cv_file_mime_type in ('application/pdf','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+  and cv_file_size between 1 and 15728640;
+
+select
+  count(*) as vendor_submission_messages
+from public.platform_tenant_vendor_submission_messages;
+
+select
+  grantee, table_name, privilege_type
+from information_schema.role_table_grants
+where table_schema='public'
+  and table_name='platform_tenant_vendor_submission_messages'
+  and grantee in ('anon','authenticated','service_role')
+order by grantee, privilege_type;
