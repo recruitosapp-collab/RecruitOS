@@ -142,7 +142,7 @@ test('serves auth setup status from tenant-scoped Supabase storage when Worker s
   globalThis.fetch = async (url, init) => {
     const target = new URL(url)
     calls.push({ target, init })
-    if (target.pathname === '/rest/v1/workspace_stores') return Response.json([])
+    if (target.pathname === '/rest/v1/workspace_stores') return Response.json([{ payload: [] }])
     throw new Error('unexpected Supabase route')
   }
   try {
