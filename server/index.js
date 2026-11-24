@@ -2096,14 +2096,10 @@ const coreRequestHandler = async (request, response) => {
         let financeError = ''
         let planLimitError = ''
         let auditEvents = []
-        let previousWorkspaceSnapshot = null
-        let nextWorkspaceSnapshot = null
         let changedVendorRecords = []
         await queueWrite('workspace', async () => {
           const current = await readStore(workspaceFile)
           const merged = mergeWorkspaceForRole(input.workspace, current, actor, request.tenantEntitlements)
-          previousWorkspaceSnapshot = current || {}
-          nextWorkspaceSnapshot = merged
           if (!merged) { denied = true; return }
           const currentActiveJobs = activeRequirementCount(current?.requirements)
           const nextActiveJobs = activeRequirementCount(merged.requirements)
