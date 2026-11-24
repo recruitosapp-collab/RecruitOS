@@ -1,0 +1,61 @@
+# RecruitOS Cloudflare API cutover runbook
+
+Status: implementation branch only; production API cutover is not approved.
+
+## Verified deployment state (2026-11-24)
+
+- Cloudflare account: RecruitOS account (account ID 580d769765b42c5eded0b415a5e7ea02).
+- Worker: recruitos.
+- Current Worker compatibility date: 2026-11-19. This date is after Cloudflare's 2026-08-04 Node.js compatibility default, so supported Node.js APIs are available without an explicit compatibility flag.
+- Current Worker bindings: ASSETS only.
+- Current Worker secrets: none.
+- The Cloudflare API route switch is not enabled. The Worker still uses its Render API fallback for production API requests.
+- Supabase project: smabksaqfsnycavanyyv (ap-south-1), status ACTIVE_HEALTHY.
+
+## Required Worker configuration before enabling native API routing
+
+Set these values in the RecruitOS Worker environment. Do not put secret values in Git.
+
+| Name | Type | Purpose |
+|---|---|---|
+| RECRUITOS_CLOUDFLARE_API | Variable | Must be the string true to route /api requests into the Worker runtime |
+| SUPABASE_URL | Variable | https://smabksaqfsnycavanyyv.supabase.co |
+| SUPABASE_SECRET_KEY | Secret | Supabase server-side secret/service key; never use the publishable or anon key |
+| RECRUITOS_PLATFORM_ADMIN_TENANT_ID | Variable | Existing agency UUID: 9d2aa51c-c29c-4602-8d2c-60a19c482218 |
+| RECRUITOS_DOCUMENT_ENCRYPTION_KEY | Secret | Base64-encoded 32-byte encryption key; preserve the existing production key if one already protects uploaded files |
+| RECRUITOS_PRIVATE_DOCUMENTS_BUCKET | Variable (optional) | Defaults to recruitos-private-documents |
+
+Configure the applicable existing integration secrets separately when those features are enabled: RECRUITOS_OPENAI_API_KEY, RESEND_API_KEY, Cashfree client ID/secret and webhook secret. Keep RECRUITOS_SETUP_TOKEN and RECRUITOS_PLATFORM_ADMIN_EMAILS restricted to the platform-admin setup policy.
+
+Do not generate a replacement document-encryption key if production files were encrypted with an existing key. Losing or replacing that key would make existing encrypted documents unreadable.
+
+## Runtime compatibility findings
+
+Cloudflare's current Node.js compatibility documentation lists crypto, Buffer, filesystem, path, HTTP, process, and async-context APIs as supported. The existing scrypt password hashing and AES-GCM document encryption do not require an immediate algorithm rewrite for this Worker compatibility date.
+
+The Workers filesystem is virtual and ephemeral. RecruitOS must therefore keep cloud persistence enabled in production. The API startup code already avoids creating local data directories when Supabase cloud persistence is active, and private documents use the Supabase Storage branch. Do not use the Worker filesystem as durable application storage.
+
+## Database prerequisites
+
+The currently connected production database has only the original four migration versions recorded. The platform registry, memberships, plans, durable tenant sessions, invitations, and other SaaS migrations in this branch are not yet applied. The migration history includes a recorded legacy version whose SQL file is absent from this repository branch.
+
+The migration chain must first be applied and validated in a separate non-production Supabase database/branch. No development branches currently exist for this project. Do not apply the draft migration chain to production until the source of the recorded legacy migration is reconciled and the non-production verification suite passes.
+
+## Cutover gates
+
+1. Reconcile and validate the complete SQL migration chain in non-production, including tenant registry mapping and the durable session RPCs.
+2. Verify that the existing agency UUID and all workspace-store payloads remain intact.
+3. Validate owner login, tenant membership, invitation acceptance, session create/revoke/revoke-all, expiry, and cross-tenant cookie replay against real PostgreSQL.
+4. Validate private document upload/download/delete and confirm the encryption key matches the existing encrypted-file key.
+5. Build the frontend assets and run the complete Node test, build, and lint suite on the exact candidate commit.
+6. Deploy the candidate Worker with required bindings and secrets, but keep the API switch disabled until smoke tests pass.
+7. Enable RECRUITOS_CLOUDFLARE_API=true, run authenticated API smoke tests, then monitor errors and latency before removing Render fallback.
+8. Retain a tested rollback route to the previous API until the Cloudflare deployment has proven stable.
+
+## Current blockers
+
+- No Worker API secrets or environment variables are configured.
+- No Supabase development branch/non-production database is available.
+- The production database is missing the tenant registry and durable session schema expected by the new API.
+- The latest source commit has not yet produced a verified CI run.
+- PR #3 remains draft and non-mergeable.
