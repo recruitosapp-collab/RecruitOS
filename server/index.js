@@ -780,7 +780,7 @@ const coreRequestHandler = async (request, response) => {
       }
       if (request.method === 'POST' && url.pathname === '/api/subscription/change-requests') {
         if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can request a plan change.' })
-        const input = await bodyOf(request, 16_000)
+        const input = await bodyOf(request, 22_000_000)
         const requestedPlanCode = String(input.planCode || '').trim().toLowerCase()
         const billingInterval = String(input.billingInterval || 'monthly')
         const message = String(input.message || '').trim().slice(0, 500)
@@ -1334,11 +1334,34 @@ const coreRequestHandler = async (request, response) => {
     const vendorTeamRoute = url.pathname === '/api/vendor/team/invitations'
     const vendorTeamInvitationMatch = url.pathname.match(/^\/api\/vendor\/team\/invitations\/([0-9a-f-]{36})$/i)
     const vendorSubmissionMatch = url.pathname.match(/^\/api\/vendor\/submissions\/([0-9a-f-]{36})$/i)
-    if (vendorPortalRoute || vendorSubmissionsRoute || vendorSubmissionMatch || vendorTeamRoute || vendorTeamInvitationMatch) {
+    const vendorSubmissionCvMatch = url.pathname.match(/^\/api\/vendor\/submissions\/([0-9a-f-]{36})\/cv$/i)
+    if (vendorPortalRoute || vendorSubmissionsRoute || vendorSubmissionMatch || vendorSubmissionCvMatch || vendorTeamRoute || vendorTeamInvitationMatch) {
       const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       const tenantId = currentTenantId()
       if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Vendor portal requires cloud persistence.' })
+
+      if (vendorSubmissionCvMatch && request.method === 'GET') {
+        const { data: submission, error } = await supabase.from('platform_tenant_vendor_submissions')
+          .select('id,vendor_partner_id,cv_file_key,cv_file_name,cv_file_mime_type,cv_file_size')
+          .eq('tenant_id', tenantId).eq('id', vendorSubmissionCvMatch[1]).maybeSingle()
+        if (error) return send(response, 503, { error: 'Candidate CV metadata could not be loaded.' })
+        if (!submission || !submission.cv_file_key) return send(response, 404, { error: 'No CV is attached to this candidate submission.' })
+        if (actor.roleId === 'vendor') {
+          const { data: partner, error: partnerError } = await supabase.from('platform_tenant_vendor_partners')
+            .select('id').eq('tenant_id', tenantId).eq('vendor_record_id', String(actor.vendorRecordId)).maybeSingle()
+          if (partnerError) return send(response, 503, { error: 'Vendor relationship could not be verified.' })
+          if (!partner || partner.id !== submission.vendor_partner_id) return send(response, 404, { error: 'Candidate submission not found in your vendor account.' })
+        } else if (!publicUser(actor).permissions.canManageTeam) {
+          return send(response, 403, { error: 'Only the submitting vendor and agency owners/admins can access this CV.' })
+        }
+        try {
+          const dataUrl = await readPrivateFile(submission.cv_file_key, privateDocumentsDirectory, submission.cv_file_mime_type || 'application/octet-stream')
+          return send(response, 200, { fileName: submission.cv_file_name || 'candidate-cv', mimeType: submission.cv_file_mime_type || 'application/octet-stream', fileSize: submission.cv_file_size || 0, dataUrl })
+        } catch {
+          return send(response, 503, { error: 'The encrypted candidate CV could not be retrieved.' })
+        }
+      }
 
       if (vendorTeamRoute || vendorTeamInvitationMatch) {
         if (actor.roleId !== 'vendor' || !actor.vendorRecordId) return send(response, 403, { error: 'Only invited vendor users can access vendor team invitations.' })
@@ -1410,7 +1433,7 @@ const coreRequestHandler = async (request, response) => {
             description: item.description || '', dueDate: item.dueDate || '', status: item.status,
           }))
         const { data: submissions, error: submissionsError } = await supabase.from('platform_tenant_vendor_submissions')
-          .select('id,requirement_id,candidate_name,candidate_email,candidate_phone,candidate_location,experience_years,current_company,status,review_note,created_at,updated_at')
+          .select('id,requirement_id,candidate_name,candidate_email,candidate_phone,candidate_location,experience_years,current_company,status,review_note,cv_file_name,cv_file_size,created_at,updated_at')
           .eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id).order('created_at', { ascending: false }).limit(200)
         if (submissionsError) return send(response, 503, { error: 'Vendor submissions could not be loaded. Apply the vendor submissions migration first.' })
         return send(response, 200, { vendor: { id: partner.vendor_record_id, name: partner.vendor_name, memberRole: member.role_code }, requirements, submissions: submissions || [] })
@@ -1435,9 +1458,31 @@ const coreRequestHandler = async (request, response) => {
         const location = String(input.location || '').trim().slice(0, 120)
         const currentCompany = String(input.currentCompany || '').trim().slice(0, 150)
         const notes = String(input.notes || '').trim().slice(0, 1000)
+        const cvDataUrl = typeof input.cvDataUrl === 'string' ? input.cvDataUrl : ''
+        const cvFileName = String(input.cvFileName || '').replace(/[^\w .()-]/g, '_').trim().slice(0, 180)
         const experienceYears = Number(input.experienceYears)
         if (!requirementId || name.length < 2 || !/^\S+@\S+\.\S+$/.test(email) || !/^[+0-9() .-]{7,24}$/.test(phone) || !Number.isFinite(experienceYears) || experienceYears < 0 || experienceYears > 60 || input.consentConfirmed !== true) {
           return send(response, 400, { error: 'Enter valid candidate details and confirm the candidate has consented to this submission.' })
+        }
+        let cvFile = null
+        if (cvDataUrl) {
+          const cvMatch = /^data:(application\/pdf|application\/msword|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document);base64,([A-Za-z0-9+/]*={0,2})$/.exec(cvDataUrl)
+          if (!cvMatch) return send(response, 400, { error: 'Attach a PDF, DOC or DOCX CV file.' })
+          const mimeType = cvMatch[1]
+          const extension = (cvFileName.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase()
+          const allowedExtensions = { 'application/pdf': 'pdf', 'application/msword': 'doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx' }
+          if (extension !== allowedExtensions[mimeType]) return send(response, 400, { error: 'The CV file extension does not match its file type.' })
+          const byteLength = Buffer.from(cvMatch[2], 'base64').length
+          if (!byteLength || byteLength > 15 * 1024 * 1024) return send(response, 413, { error: 'CV files must be between 1 byte and 15 MB.' })
+          try {
+            cvFile = await writePrivateFile(cvDataUrl, privateDocumentsDirectory)
+          } catch (error) {
+            return send(response, error.status || 503, { error: error.message || 'The encrypted CV file could not be stored.' })
+          }
+          if (cvFile.mimeType !== mimeType) {
+            await deletePrivateFile(cvFile.privateFileKey, privateDocumentsDirectory).catch(() => {})
+            return send(response, 400, { error: 'The CV file type could not be verified.' })
+          }
         }
         const workspace = await readStore(workspaceFile) || {}
         const requirement = (workspace.requirements || []).find((item) => String(item.id) === requirementId && item.vendorShared === true && ['Active','In Progress','Candidates Submitted','Interview','Offer'].includes(item.status))
@@ -1451,8 +1496,13 @@ const coreRequestHandler = async (request, response) => {
           candidate_phone: phone, candidate_location: location || null, experience_years: experienceYears,
           current_company: currentCompany || null, notes: notes || null, consent_confirmed: true,
           consent_recorded_at: new Date().toISOString(), submitted_by_app_user_id: actor.id, status: 'submitted',
-        }).select('id,requirement_id,candidate_name,candidate_email,candidate_phone,candidate_location,experience_years,current_company,status,created_at').single()
-        if (error) return send(response, error.code === '23505' ? 409 : 503, { error: error.code === '23505' ? 'This candidate has already been submitted for this requirement. Duplicate submission is blocked.' : 'Candidate submission could not be saved. Apply the vendor submissions migration first.' })
+          cv_file_key: cvFile?.privateFileKey || null, cv_file_name: cvFile ? cvFileName : null,
+          cv_file_mime_type: cvFile?.mimeType || null, cv_file_size: cvFile?.fileSize || null,
+        }).select('id,requirement_id,candidate_name,candidate_email,candidate_phone,candidate_location,experience_years,current_company,status,cv_file_name,cv_file_size,created_at').single()
+        if (error) {
+          if (cvFile?.privateFileKey) await deletePrivateFile(cvFile.privateFileKey, privateDocumentsDirectory).catch(() => {})
+          return send(response, error.code === '23505' ? 409 : 503, { error: error.code === '23505' ? 'This candidate has already been submitted for this requirement. Duplicate submission is blocked.' : 'Candidate submission could not be saved. Apply the vendor submissions migration first.' })
+        }
         await persistAuditEvents([auditEvent(actor, 'submitted', 'Vendor candidate', submission.id, ['requirement_id','candidate_email','consent_confirmed'])]).catch(() => {})
         for (const recipient of users.filter((memberUser) => memberUser.id !== actor.id && memberUser.active !== false && publicUser(memberUser).permissions.canManageTeam)) {
           await createTenantNotification(tenantId, recipient.id, 'vendor', 'Vendor candidate submitted', name + ' was submitted for ' + (requirement.role || 'an open requirement') + '.', { submissionId: submission.id, vendorPartnerId: partner.id })
@@ -1463,7 +1513,7 @@ const coreRequestHandler = async (request, response) => {
       if (vendorSubmissionsRoute && request.method === 'GET') {
         if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Only agency owners and team admins can review vendor submissions.' })
         const { data, error } = await supabase.from('platform_tenant_vendor_submissions')
-          .select('id,vendor_partner_id,requirement_id,candidate_name,candidate_email,candidate_phone,candidate_location,experience_years,current_company,notes,status,review_note,created_at,updated_at')
+          .select('id,vendor_partner_id,requirement_id,candidate_name,candidate_email,candidate_phone,candidate_location,experience_years,current_company,notes,status,review_note,cv_file_name,cv_file_size,created_at,updated_at')
           .eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(500)
         if (error) return send(response, 503, { error: 'Vendor submissions could not be loaded. Apply the vendor submissions migration first.' })
         const partnerIds = [...new Set((data || []).map((item) => item.vendor_partner_id))]
