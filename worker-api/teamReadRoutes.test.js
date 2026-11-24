@@ -60,6 +60,7 @@ test('owner role remains full-access and cannot be removed', async () => {
 
 test('prevents deleting roles assigned to users and allows unused role deletion', async () => {
   const h = harness();
+  h.data.users = [owner, { id: '9d2aa51c-c29c-4602-8d2c-60a19c482218', roleId: 'recruiter', active: true }];
   const assigned = await handleTeamReadRoute(request('/api/roles/recruiter', 'DELETE'), h);
   assert.equal(assigned.status, 400);
   h.data.users = [owner];
@@ -69,7 +70,7 @@ test('prevents deleting roles assigned to users and allows unused role deletion'
 });
 
 test('team directory requires team-management permission and returns public user fields', async () => {
-  const recruiter = { ...owner, roleId: 'recruiter', isOwner: false };
+  const recruiter = { ...owner, id: '9d2aa51c-c29c-4602-8d2c-60a19c482218', roleId: 'recruiter', isOwner: false };
   const h = harness({ actor: recruiter, users: [owner, recruiter] });
   const denied = await handleTeamReadRoute(request('/api/users'), h);
   assert.equal(denied.status, 403);
