@@ -349,7 +349,8 @@ test('invitation acceptance succeeds and returns sign-in fallback if durable ses
   const supabaseUrl = `http://127.0.0.1:${supabasePort}`
   const tokenSuccess = 'invitation-token-success-1234567890'
   const tokenSessionFail = 'invitation-token-session-fail-1234567890'
-  const tokenExpired = 'invitation-token-expired-1234567890'\n  const tokenAuditFail = 'invitation-token-audit-fail-1234567890'
+  const tokenExpired = 'invitation-token-expired-1234567890'
+  const tokenAuditFail = 'invitation-token-audit-fail-1234567890'
   const now = new Date().toISOString()
   const seed = [
     { tenant_id: tenantA, store_key: 'users', payload: [] },
