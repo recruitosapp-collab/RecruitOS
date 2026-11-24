@@ -1501,6 +1501,21 @@ const coreRequestHandler = async (request, response) => {
         return send(response, 201, { message: data })
       }
 
+      if (vendorSubmissionCvMatch && request.method === 'DELETE') {
+        if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Only agency owners and team admins can remove vendor candidate CV files.' })
+        const { data: submission, error } = await supabase.from('platform_tenant_vendor_submissions')
+          .select('id,cv_file_key,cv_file_name').eq('tenant_id', tenantId).eq('id', vendorSubmissionCvMatch[1]).maybeSingle()
+        if (error) return send(response, 503, { error: 'Candidate CV metadata could not be loaded.' })
+        if (!submission || !submission.cv_file_key) return send(response, 404, { error: 'Candidate CV not found.' })
+        const { error: updateError } = await supabase.from('platform_tenant_vendor_submissions').update({
+          cv_file_key: null, cv_file_name: null, cv_file_mime_type: null, cv_file_size: null, updated_at: new Date().toISOString(),
+        }).eq('tenant_id', tenantId).eq('id', submission.id)
+        if (updateError) return send(response, 503, { error: 'Candidate CV metadata could not be cleared.' })
+        await deletePrivateFile(submission.cv_file_key, privateDocumentsDirectory).catch(() => {})
+        await persistAuditEvents([auditEvent(actor, 'deleted', 'Vendor candidate CV', submission.id, ['cv_file_key','cv_file_name'])]).catch(() => {})
+        return send(response, 200, { ok: true })
+      }
+
       if (vendorSubmissionCvMatch && request.method === 'GET') {
         const { data: submission, error } = await supabase.from('platform_tenant_vendor_submissions')
           .select('id,vendor_partner_id,cv_file_key,cv_file_name,cv_file_mime_type,cv_file_size')
