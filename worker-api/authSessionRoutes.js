@@ -86,7 +86,7 @@ export async function handleAuthSessionRoute(request, { sessions, stores, now = 
   if (url.pathname === '/api/auth/setup-status' && request.method === 'GET') {
     try {
       const users = await stores.readStore('users');
-      if (users === null) return null;
+      if (users == null) return null;
       if (!Array.isArray(users)) return json({ error: 'Workspace user store is unavailable.' }, 503);
       return json({ setupRequired: users.length === 0 });
     } catch {
@@ -108,7 +108,7 @@ export async function handleAuthSessionRoute(request, { sessions, stores, now = 
 
     try {
       const users = await stores.readStore('users');
-      if (users === null) return null;
+      if (users == null) return null;
       if (!Array.isArray(users)) return json({ error: 'Workspace user store is unavailable.' }, 503);
       const roles = await stores.readStore('roles');
       const user = users.find((candidate) => candidate?.email === email && candidate.active !== false);
@@ -130,7 +130,7 @@ export async function handleAuthSessionRoute(request, { sessions, stores, now = 
     if (!token) return json({ error: 'Sign in required.' }, 401);
     try {
       const users = await stores.readStore('users');
-      if (users === null) return null;
+      if (users == null) return null;
       if (!Array.isArray(users)) return json({ error: 'Workspace user store is unavailable.' }, 503);
       const session = await sessions.get(token);
       if (!session || !Number.isFinite(session.expiresAt) || session.expiresAt <= now()) {
@@ -152,7 +152,7 @@ export async function handleAuthSessionRoute(request, { sessions, stores, now = 
     const token = cookieValue(request, 'recruitos_session');
     try {
       const users = await stores.readStore('users');
-      if (users === null) return null;
+      if (users == null) return null;
       if (token) await sessions.revoke(token);
       return json({ ok: true }, 200, { 'Set-Cookie': expiredCookie() });
     } catch {
