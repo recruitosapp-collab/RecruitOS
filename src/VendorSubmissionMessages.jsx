@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { readApiResponse } from './apiResponse'
 
-export default function VendorSubmissionMessages({ submissionId }) {
+export default function VendorSubmissionMessages({ submissionId, readOnly = false }) {
   const [messages, setMessages] = useState([])
   const [draft, setDraft] = useState('')
   const [loading, setLoading] = useState(false)
@@ -54,10 +54,10 @@ export default function VendorSubmissionMessages({ submissionId }) {
         <small style={{ display: 'block' }}>{new Date(item.created_at).toLocaleString('en-IN')}</small>
         <p style={{ whiteSpace: 'pre-wrap', margin: '6px 0 0' }}>{item.message}</p>
       </article>) : <small>No messages yet. Use this thread for candidate-specific updates.</small>}
-      <form onSubmit={send} style={{ display: 'grid', gap: 6 }}>
+      {readOnly ? <small>Read-only access: you can view this conversation but cannot send messages.</small> : <form onSubmit={send} style={{ display: 'grid', gap: 6 }}>
         <textarea rows="2" maxLength={2000} required value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Write a message (max 2,000 characters)" />
         <button className="secondary-button" disabled={sending || !draft.trim()}>{sending ? 'Sending…' : 'Send message'}</button>
-      </form>
+      </form>}
     </div>
   </details>
 }
