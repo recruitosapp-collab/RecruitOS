@@ -1,29 +1,49 @@
-# Cloudflare API Proxy Recovery
+# Cloudflare API Proxy and Render Migration Status
 
-## Incident and root cause
+Last verified: 2026-11-24. Scope: RecruitOS only.
 
-The live RecruitOS frontend loaded from Cloudflare, but its API request returned the SPA HTML document instead of JSON, producing the browser error `Unexpected token '<'`.
+## What is implemented
 
-Cloudflare account inspection showed the production Worker deployment was older than the Render API deployment. The Worker had no API proxy in its deployed version. There was also no Cloudflare Workers Builds configuration, repository trigger, or preview deployment for the Worker. Consequently, requests to `/api/auth/setup-status` fell through to the static SPA assets.
+- The `recruitos` Cloudflare Worker serves the Vite build through its `ASSETS` binding and handles SPA fallback.
+- Worker source routes `/api` and `/api/*` to a configured API origin.
+- The proxy converts unexpected non-JSON upstream responses to no-store JSON gateway errors, preserves rate-limit status/Retry-After, and returns a JSON 502 on network failures.
+- Preview Workers fail closed unless an isolated `RECRUITOS_PREVIEW_API_ORIGIN` is configured.
+- PR #4 added six Worker regression tests and includes them in `npm test`.
+- PR #4 added CI for tests, build and lint, plus a manually gated Cloudflare deployment workflow with API preflight and post-deploy checks.
+- PR #4 is merged.
 
-## Fix
+## Verified remaining Render dependency
 
-- Route `/api` and `/api/*` through the Worker to the Render API.
-- Keep frontend assets and SPA navigation on the Cloudflare assets binding.
-- Convert non-JSON upstream responses into no-store JSON errors; an upstream 200 HTML response becomes 502 instead of breaking JSON parsing.
-- Preserve upstream 429 and `Retry-After`.
-- Return a no-store JSON 502 for network failures.
-- Preview Workers require `RECRUITOS_PREVIEW_API_ORIGIN`; they never silently use the production API.
-- Add regression tests for proxy forwarding, HTML responses, rate limits, network errors, static assets, and preview isolation.
+The current `worker.js` on `main` still declares:
 
-## Deployment controls
+```js
+const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
+```
 
-- PR CI runs `npm test`, `npm run build`, and `npm run lint`.
-- Production deployment is manual, restricted to the `production-readiness` branch, and uses the GitHub `production` environment.
-- Configure GitHub environment secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
-- The deploy workflow verifies the Render API health and setup-status endpoints with the production Worker Origin header before deploying, then checks the Worker health and setup-status endpoints.
-- Do not deploy until CI passes and the production environment is configured/approved.
+The Worker uses `env.RECRUITOS_API_ORIGIN` when configured, otherwise it falls back to that Render origin. Therefore the frontend and API proxy are on Cloudflare, but the backend runtime is not fully migrated.
 
-## Live status
+The deployment workflow also checks the Render API before deployment. This is an explicit remaining dependency, not a completed Cloudflare-only architecture.
 
-This fix is not live until the release branch is reviewed/merged into `main` and the manual production workflow is run. The existing live Worker needs the updated source and built assets.
+## Required next steps
+
+1. Inventory every Node API route, middleware, local-file persistence call, session store, upload/download handler, and scheduled/background task.
+2. Port the API to Cloudflare Workers-compatible modules. Replace Node-only APIs and local filesystem persistence with supported durable services.
+3. Keep business data in the RecruitOS Supabase project. Reconcile the live schema before applying the draft tenant migrations; validate RLS, grants, and tenant authorization in staging.
+4. Move encrypted private document storage and key management to a reviewed production design; test tenant-scoped upload, download and deletion.
+5. Add the new Cloudflare backend origin/configuration and remove the hard-coded Render fallback only after all API routes are available on the Worker.
+6. Update the release workflow to validate the Cloudflare backend rather than Render.
+7. Run CI, API contract tests, tenant-isolation tests, login/setup checks, core workflow smoke tests, backup/restore and rollback rehearsal.
+8. Search the repository and deployed configuration for Render URLs, service names, secrets and scheduled jobs. Remove them only after confirming no traffic or dependency remains.
+
+## Safety boundary
+
+- Do not simply replace the Render URL with a guessed Worker URL; that would route requests to a backend that may not exist.
+- Do not disable or delete Render until Cloudflare backend parity and rollback are verified.
+- Do not merge PR #3 wholesale. It is a highly diverged draft and explicitly says its tenant migrations and PostgreSQL behaviour still need staging validation.
+- Do not apply draft tenant migrations to production before schema reconciliation.
+- Use synthetic staging data. Never commit secrets, service-role keys, candidate CVs or workspace exports.
+
+## References
+
+- PR #4 (merged proxy fix): https://github.com/recruitosapp-collab/RecruitOS/pull/4
+- PR #3 (open tenant foundation): https://github.com/recruitosapp-collab/RecruitOS/pull/3

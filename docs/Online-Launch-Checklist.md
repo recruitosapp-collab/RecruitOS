@@ -1,71 +1,54 @@
 # RecruitOS Online Launch Checklist
 
-Estimates assume one developer working full time, the existing React/Node app, the verified Supabase RecruitOS project, and no new paid provider plan. Calendar time can increase if provider access, plan limits, DNS, or approval steps delay work.
+Last verified: 2026-11-24. Scope: RecruitOS only. This checklist reflects the connected GitHub, Cloudflare and Supabase state; it is not a declaration that production is ready.
 
-## Verified
+## Verified live state
 
-- [x] Supabase RecruitOS project is ACTIVE_HEALTHY in Mumbai.
-- [x] Supabase project is linked to recruitosapp-collab/RecruitOS.
-- [x] Supabase production database is empty: no migrations or public tables.
-- [x] Cloudflare serves the front end at the Workers URL.
-- [x] GitHub CI runs tests, build, and lint.
-- [ ] Cloudflare front end can reach a production API. The deployed site currently receives HTML where it expects API JSON.
-- [ ] Render API service exists. The RecruitOS Render workspace currently has no service.
+- [x] GitHub repository: `recruitosapp-collab/RecruitOS`.
+- [x] Supabase project `RecruitOS` is ACTIVE_HEALTHY in `ap-south-1` (Mumbai).
+- [x] Supabase currently has four applied migrations: workspace store, AI credit ledger, AI credit RPC validation, and tenant admin foundation.
+- [x] Supabase currently exposes seven public tables: agencies, workspace_stores, ai_credit_ledger, workspace_memberships, platform_admins, platform_admin_audit_events, and platform_workspace_controls.
+- [x] RLS is enabled on those seven tables.
+- [x] Cloudflare Worker `recruitos` exists, has an ASSETS binding, and serves the frontend/SPA.
+- [x] Cloudflare Worker has seven recorded deployments; the latest inspected deployment is 2026-11-22 and serves 100% of traffic.
+- [x] Cloudflare API proxy fix PR #4 is merged.
+- [x] PR #4 added Worker proxy regression tests, CI checks, and a manually gated production deployment workflow.
+- [ ] Confirm the deployed Worker version contains the merged proxy code and that live API health/setup-status checks return expected JSON.
+- [ ] Remove the remaining Render API origin from the production path. Current `worker.js` still defaults to `https://recruitos-api.onrender.com`.
+- [ ] Migrate the Node API runtime and all API routes to Cloudflare Workers-compatible handlers; changing only the proxy origin is insufficient.
+- [ ] Establish a single, reviewed production release branch and automate or document its deployment trigger.
 
-## Implementation progress
+## Tenant isolation and database blockers
 
-- [x] Added a tenant-scoped, server-only Supabase persistence bridge and deployed its initial schema to the empty RecruitOS project. No local workspace records were copied.
-- [x] Added a private Supabase Storage bucket for AES-256-GCM encrypted document blobs; the production encryption key is supplied only as a Render secret.
-- [x] Added production-only owner setup-code validation and a Render Blueprint for a manually approved pilot service.
-- [ ] Finish normalized agency membership/data tables and Supabase Auth. The current JSONB bridge is an interim single-agency pilot store, not the final SaaS schema.
-- [ ] Push and review the API changes, create the Render service, enter its server-only Supabase key, and test the API before wiring Cloudflare.
+- [ ] Review and safely reconcile PR #3 (`codex/tenant-isolation-foundation`) with current `main`; do not merge the highly diverged branch wholesale.
+- [ ] Resolve the verified live-schema mismatch: migration history records the tenant-admin foundation, but the expected `platform_tenants`, `platform_tenant_memberships`, and `platform_plans` registry tables are absent.
+- [ ] Review every draft PR #3 migration against the actual live schema and apply in a non-production environment first.
+- [ ] Validate durable sessions, owner provisioning, invitations, vendor membership, candidate submission and import against real PostgreSQL, including concurrent and cross-tenant cases.
+- [ ] Reconcile tenant authorization and RLS. Supabase Security Advisor currently reports seven public tables with RLS enabled but no policies. Confirm intended service-role-only access, grants, and API authorization before public exposure.
+- [ ] Re-run Supabase security and performance advisors after policy/schema changes.
 
-## Private online pilot — estimated 12–20 working days
+## Remaining migration and release work
 
-| Done | Work | Estimate | Completion check |
-| --- | --- | ---: | --- |
-| [ ] | Finalize the pilot boundary: start with an empty cloud workspace; keep local records untouched until migration is explicitly chosen. | 0.5–1 day | Local data is backed up and excluded from Git; no private records are copied to staging. |
-| [ ] | Design and add versioned Supabase migrations for agency data, memberships, permissions, audit events, sessions, and private document metadata. Enable and review RLS policies. | 3–5 days | Migrations apply cleanly; RLS/advisors reviewed; two-agency isolation checks pass. |
-| [ ] | Replace production JSON-file reads/writes with transactional, tenant-scoped database access. Keep local development storage available. | 3–5 days | API restart does not lose cloud data; concurrent edits and restore errors are handled. |
-| [ ] | Configure Supabase Auth/session handling and safe first-owner setup. Keep service secrets server-only. | 2–4 days | Public visitors cannot claim the owner account; expiry, revocation, and role checks pass. |
-| [ ] | Move CVs and agreements to a private Supabase Storage bucket with tenant authorization, retention review, and tested encryption/key handling. | 2–3 days | Unauthorized users cannot read or delete files; upload/download/delete and retention review pass. |
-| [ ] | Deploy the Node API to Render and configure the Cloudflare Worker to proxy /api/* to it. Add production health/readiness behavior and provider secrets through dashboards. | 1–2 days | Cloudflare site returns JSON from the API; login and health checks work over HTTPS. |
-| [ ] | Run staging smoke tests, cross-role and cross-tenant checks, backup/restore drill, error-log review, and rollback rehearsal. | 2–3 days | Release checklist passes with synthetic data; restore is demonstrated before production use. |
-| [ ] | If requested, migrate local data only after an owner-approved backup and staging reconciliation. | 0.5–2 days | Export/import counts and linked files reconcile; production import is explicitly approved. |
+- [ ] Move private document storage and encryption/key handling to a production-ready Cloudflare/Supabase design; validate tenant-scoped upload, download and deletion.
+- [ ] Move sessions and persistent application data off local/process-only stores where still used by the active API.
+- [ ] Verify secrets and bindings in the correct RecruitOS Cloudflare account; never commit secrets.
+- [ ] Add production health/readiness checks and structured error logging.
+- [ ] Run end-to-end tests for login, roles, client/requirement/candidate workflows, vendor portal, finance, exports and AI boundaries.
+- [ ] Demonstrate backup and restore; retain rollback path.
+- [ ] Remove Render services/secrets/configuration only after no production request or scheduled job depends on them.
+- [ ] Run final production smoke tests and verify there are no Render API requests in browser/network or Worker logs.
 
-**Pilot total:** about 12–20 working days (roughly 2.5–4 full-time weeks). This launches the core app for a private pilot; it does not complete every SaaS feature in the PRD.
+## Release rules
 
-## Remaining PRD work after the pilot — estimated 3–6+ weeks
+1. Keep changes on a focused branch and open a PR; do not force-push or merge the tenant branch blindly.
+2. Use synthetic data for staging and migration tests.
+3. Do not apply draft tenant migrations directly to production before reconciliation and staging verification.
+4. Do not disable or delete the current Render API until Cloudflare backend parity and rollback have been proven.
+5. Keep credentials, service-role keys, candidate CVs and customer exports out of GitHub and chat.
 
-- [ ] Finish agreement-based invoice validation, monthly staffing billing, statutory tax review, and invoice content review.
-- [ ] Complete credit/debit note tax handling, refunds, and accounting reconciliation.
-- [ ] Broaden recruiter productivity reporting and finish vendor tax/accounting workflows.
-- [ ] Finish uploaded-CV text extraction and verify review-first AI workflows; advanced summaries and forecasting remain later-phase work.
-- [ ] Complete DPDP retention/consent review, GST validation, searchable lists, accessibility, and responsive-device review.
-- [ ] Recheck recovery, retention, operational logs, and backup automation against the final hosting plans.
+## Key references
 
-External email/WhatsApp/calendar/e-sign/payment integrations and payroll are separate optional scope; timelines depend on provider approvals and may introduce fees.
-
-## Release sequence
-
-1. Complete the database, auth, and private-storage work on a staging branch.
-2. Deploy the API to Render and route Cloudflare /api/* requests to it.
-3. Pass the staging gates using synthetic records only.
-4. Start production with an empty workspace, or separately approve and reconcile a local-data migration.
-5. Continue full-PRD work after the core workflow is stable online.
-
-Never put credentials, service keys, database passwords, candidate CVs, or workspace exports in GitHub or chat. Configure provider secrets in the provider dashboards.
-
-
-## SaaS commercial and billing readiness (not implemented)
-
-- [ ] Validate public pricing and packaging with target agencies; current proposal is Free / Starter / Growth / Professional / Enterprise.
-- [ ] Model real AI-provider costs, storage, hosting, support, gateway fees and gross margin before approving included credits or top-up rates.
-- [ ] Finalize seat, active-job, storage, candidate fair-use and AI-credit definitions; ensure plan limits do not delete data.
-- [ ] Approve 14-day trial policy, downgrade behaviour, renewal/cancellation, grace period, proration, refunds and price-change/grandfathering policy.
-- [ ] Select payment gateway and verify recurring subscription support, webhook signatures/idempotency, GST invoices and refund handling.
-- [ ] Implement Super Admin plan catalogue, plan versions, tenant overrides, subscriptions, entitlement metering and append-only AI credit ledger.
-- [ ] Test trial expiry, payment failure, renewal, upgrade/downgrade, over-limit states, credit refund/replay, and data preservation.
-- [ ] Complete legal/privacy/billing disclosure and DPDP/GST review before public self-service launch.
-
-Reference: `docs/RecruitOS-SaaS-Pricing-and-Billing-Specification.md`. Commercial figures remain proposals pending validation.
+- Tenant isolation PR: https://github.com/recruitosapp-collab/RecruitOS/pull/3
+- Cloudflare proxy PR: https://github.com/recruitosapp-collab/RecruitOS/pull/4
+- Cloudflare proxy recovery notes: `docs/cloudflare-api-proxy-recovery.md`
+- Implementation roadmap: `docs/RecruitOS-Implementation-Roadmap.md`

@@ -1,37 +1,42 @@
 # RecruitOS
 
-RecruitOS is a local recruitment-agency workspace for CRM, hiring delivery, documents, billing, collections, vendors and reporting.
+RecruitOS is a recruitment-agency workspace for CRM, hiring delivery, documents, billing, collections, vendors and reporting.
 
-## Run on Windows
+## Run locally
 
 1. Install Node.js 22 or later.
-2. Open this folder in VS Code and run `npm install` once.
-3. Start the API in one terminal with `npm run api`.
-4. Start the web app in a second terminal with `npm run dev`.
+2. Run `npm install`.
+3. Start the API with `npm run api`.
+4. In a second terminal, start the web app with `npm run dev`.
 5. Open `http://127.0.0.1:5173/`.
-6. On first launch, the workspace owner creates the first admin account. Keep the password private and store it in a password manager.
 
-The API binds to `127.0.0.1:4174`. The Vite development server proxies app requests to that local API. Stop both terminals to shut the app down.
+The local API binds to `127.0.0.1:4174`; Vite proxies `/api` requests to it. Stop both processes to shut the app down.
+
+## Current online deployment boundary
+
+- Cloudflare Worker `recruitos` serves the frontend assets and SPA routes.
+- The Worker proxies `/api` and `/api/*` to an upstream API.
+- The current production Worker source still has a Render API origin fallback (`https://recruitos-api.onrender.com`). Therefore, the project has **not** completed its Render-to-Cloudflare backend migration.
+- The RecruitOS Supabase project is active and has an initial database foundation, but the full tenant registry, durable session and vendor portal schema remains under review/staging validation.
+- PR #4 (Cloudflare proxy fix) is merged. PR #3 (tenant isolation foundation) remains open/draft and must not be treated as production-ready.
+
+Do not infer production readiness from the Cloudflare frontend being available. Backend runtime migration, schema reconciliation, tenant authorization/RLS validation, private-file storage, backup/restore and end-to-end release checks remain required.
 
 ## Local data and documents
 
-The API stores workspace records, encrypted document files and the local document key in `data/`. This folder is excluded from Git. Existing inline document files move into the encrypted private store the next time the signed-in document library loads. Back up and restore the whole `data/` folder while the API is stopped; losing the local document key makes encrypted files unreadable. Owner JSON exports are portable backups and contain document contents in readable form, so store them privately. Do not commit real candidate resumes, client agreements, credentials or workspace exports.
+The local API stores workspace records, encrypted document files and the local document key in `data/`. This folder is excluded from Git. Back up and restore the whole `data/` folder while the API is stopped; losing the local document key makes encrypted files unreadable. Owner JSON exports are portable backups and contain document contents in readable form, so store them privately. Never commit real candidate resumes, client agreements, credentials or workspace exports.
 
-## Project notes
+## Project references
 
 - Product requirements: `docs/RecruitOS-PRD-v1.0.txt`
 - UI blueprint: `docs/RecruitOS-UI-UX-Blueprint.md`
 - Data blueprint: `docs/RecruitOS-Database-Schema.md`
-- Delivery status and remaining work: `docs/RecruitOS-Implementation-Roadmap.md`
-- Proposed SaaS pricing and billing: `docs/RecruitOS-SaaS-Pricing-and-Billing-Specification.md`
-- Billing implementation plan: `docs/RecruitOS-SaaS-Billing-Implementation-Plan.md`
+- Delivery status: `docs/RecruitOS-Implementation-Roadmap.md`
+- Online launch checklist: `docs/Online-Launch-Checklist.md`
+- Cloudflare proxy and Render migration status: `docs/cloudflare-api-proxy-recovery.md`
 
-## Current deployment boundary
+## Checks
 
-This build is for local development and a single local workspace. Documents are encrypted at rest in an authenticated local API file store; the key is local to the workspace data folder. It is not production-hardened or multi-agency hosted: records use local JSON storage, sessions are held in API memory, and there is no cloud key management, relational database migration, HTTPS termination, backup automation, or configured AI provider. Do not expose the development server to the public internet. Paid services, external integrations and production deployment require a separate approved implementation.
-
-## Existing project checks
-
-- `npm run build` creates a production front-end build in `dist/`.
-- `npm run lint` runs the configured Oxlint checks.
-- `npm test` runs isolated storage and finance API validation checks.
+- `npm test` runs API and Worker tests.
+- `npm run build` creates the production front-end build in `dist/`.
+- `npm run lint` runs Oxlint.
