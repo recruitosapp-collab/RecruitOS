@@ -45,7 +45,9 @@ function request(path, tenantId, actor) {
 
 test('identifies only tenant data API paths', () => {
   assert.equal(isTenantScopedPath('/api/workspace'), true)
-  assert.equal(isTenantScopedPath('/api/documents/abc'), true)\n  assert.equal(isTenantScopedPath('/api/vendors/vendor-123/invitations'), true)\n  assert.equal(isTenantScopedPath('/api/vendor/invitations/invite-123'), true)
+  assert.equal(isTenantScopedPath('/api/documents/abc'), true)
+  assert.equal(isTenantScopedPath('/api/vendors/vendor-123/invitations'), true)
+  assert.equal(isTenantScopedPath('/api/vendor/invitations/invite-123'), true)
   assert.equal(isTenantScopedPath('/api/auth/login'), false)
   assert.equal(isTenantScopedPath('/api/platform/tenants'), false)
 })
