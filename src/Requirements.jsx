@@ -7,6 +7,7 @@ const emptyForm = {
   location: '',
   openings: 1,
   status: 'Active',
+  vendorShared: false,
   priority: 'Medium',
   recruiter: '',
   recruiterId: '',
@@ -181,6 +182,7 @@ function Requirements({ requirements, setRequirements, candidates = [], recruite
                 <label className="form-wide">Required skills (comma separated)<input value={Array.isArray(form.skills) ? form.skills.join(', ') : form.skills} onChange={(event) => setForm({ ...form, skills: event.target.value })} placeholder="Required skills" /></label>
                 <label className="form-wide">Job description<textarea rows="3" value={form.description || ''} onChange={(event) => setForm({ ...form, description: event.target.value })} placeholder="Responsibilities and role details" /></label>
                 <label className="form-wide">Billing terms<input value={form.billingTerms || ''} onChange={(event) => setForm({ ...form, billingTerms: event.target.value })} placeholder="Contingency percentage, fixed fee, or monthly terms" /></label>
+                <label className="form-wide" style={{ display: 'flex', alignItems: 'center', gap: 10 }}><input type="checkbox" checked={Boolean(form.vendorShared)} onChange={(event) => setForm({ ...form, vendorShared: event.target.checked })} /> Share this requirement with empanelled vendors in their restricted portal</label>
               </div>
               <div className="crm-form-actions"><button type="button" className="secondary-button" onClick={() => setFormOpen(false)}>Cancel</button><button type="submit" className="primary-button">{editing ? 'Save changes' : 'Save requirement'}</button></div>
             </form>
