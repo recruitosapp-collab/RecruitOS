@@ -118,7 +118,7 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
       const name = String(parsed.value.name || '').trim().slice(0, 100);
       const email = String(parsed.value.email || '').trim().toLowerCase().slice(0, 254);
       const password = String(parsed.value.password || '');
-      if (!name || !/^\\S+@\\S+\\.\\S+$/.test(email) || password.length < 12 || password.length > 256) {
+      if (!name || !/^\S+@\S+\.\S+$/.test(email) || password.length < 12 || password.length > 256) {
         return json({ error: 'Enter a name, valid email, and password of at least 12 characters.' }, 400);
       }
       const credentials = await hashPassword(password);
