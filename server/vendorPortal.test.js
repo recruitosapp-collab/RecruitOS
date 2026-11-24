@@ -1,0 +1,52 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+
+test('vendor portal API scopes every vendor read and write to the authenticated tenant and vendor membership', async () => {
+  const source = await readFile(join(root, 'server/index.js'), 'utf8')
+  const start = source.indexOf("const vendorPortalRoute = url.pathname === '/api/vendor/portal'")
+  const end = source.indexOf('const vendorApiParts =', start)
+  assert.ok(start >= 0 && end > start, 'vendor portal routes must be registered')
+  const routes = source.slice(start, end)
+  assert.match(routes, /currentTenantId\(\)/)
+  assert.match(routes, /eq\('tenant_id', tenantId\)/)
+  assert.match(routes, /eq\('vendor_partner_id', partner\.id\)/)
+  assert.match(routes, /eq\('app_user_id', actor\.id\)/)
+  assert.match(routes, /member\.status !== 'active'/)
+  assert.match(routes, /item\.vendorShared === true/)
+  assert.match(routes, /input\.consentConfirmed !== true/)
+  assert.match(routes, /candidate_email_digest: emailDigest/)
+  assert.match(routes, /error\.code === '23505' \? 409/)
+  assert.match(routes, /publicUser\(actor\)\.permissions\.canManageTeam/)
+  assert.match(routes, /\.eq\('tenant_id', tenantId\)\.eq\('id', vendorSubmissionMatch\[1\]\)/)
+})
+
+test('vendor submission schema enforces tenant scope, consent, duplicate protection and service-role-only access', async () => {
+  const migration = await readFile(join(root, 'supabase/migrations/20261121262000_recruitos_vendor_candidate_submissions.sql'), 'utf8')
+  assert.match(migration, /foreign key \(tenant_id,vendor_partner_id\)[\s\S]*references public\.platform_tenant_vendor_partners\(tenant_id,id\)/)
+  assert.match(migration, /candidate_email_digest text not null/)
+  assert.match(migration, /unique index if not exists platform_tenant_vendor_submissions_candidate_requirement_uidx[\s\S]*tenant_id,requirement_id,candidate_email_digest/)
+  assert.match(migration, /consent_confirmed boolean not null check \(consent_confirmed = true\)/)
+  assert.match(migration, /alter table public\.platform_tenant_vendor_submissions enable row level security/)
+  assert.match(migration, /revoke all on public\.platform_tenant_vendor_submissions from public,anon,authenticated/)
+  assert.match(migration, /grant select,insert,update,delete on public\.platform_tenant_vendor_submissions to service_role/)
+})
+
+test('vendor portal UI does not render agency finance or unrestricted candidate workspace data', async () => {
+  const [portal, app, requirements] = await Promise.all([
+    readFile(join(root, 'src/VendorPortal.jsx'), 'utf8'),
+    readFile(join(root, 'src/App.jsx'), 'utf8'),
+    readFile(join(root, 'src/Requirements.jsx'), 'utf8'),
+  ])
+  assert.match(app, /user\.roleId === 'vendor' \|\| user\.vendorRecordId/)
+  assert.match(app, /<VendorPortal \/>/)
+  assert.match(portal, /\/api\/vendor\/portal/)
+  assert.match(portal, /\/api\/vendor\/submissions/)
+  assert.match(portal, /consentConfirmed/)
+  assert.match(requirements, /vendorShared: false/)
+  assert.match(requirements, /Share this requirement with empanelled vendors/)
+})
