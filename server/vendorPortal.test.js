@@ -20,6 +20,8 @@ test('vendor portal API scopes every vendor read and write to the authenticated 
   assert.match(routes, /item\.vendorShared === true/)
   assert.match(routes, /input\.consentConfirmed !== true/)
   assert.match(routes, /candidate_email_digest: emailDigest/)
+  assert.match(routes, /existingAgencyCandidate/)
+  assert.match(routes, /already exists in the agency candidate records/)
   assert.match(routes, /error\.code === '23505' \? 409/)
   assert.match(routes, /publicUser\(actor\)\.permissions\.canManageTeam/)
   assert.match(routes, /\.eq\('tenant_id', tenantId\)\.eq\('id', vendorSubmissionMatch\[1\]\)/)
