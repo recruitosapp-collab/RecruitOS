@@ -11,6 +11,7 @@ Status: implementation branch only; production API cutover is not approved.
 - Current Worker secrets: none.
 - The Cloudflare API route switch is not enabled. The Worker still uses its Render API fallback for production API requests.
 - Supabase project: smabksaqfsnycavanyyv (ap-south-1), status ACTIVE_HEALTHY.
+- Existing agency UUID: 9d2aa51c-c29c-4602-8d2c-60a19c482218. Current workspace store rows are roles and sessions only; the private documents bucket exists, is non-public, has a 15 MiB limit, and currently contains zero objects.
 
 ## Required Worker configuration before enabling native API routing
 
