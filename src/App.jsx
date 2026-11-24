@@ -7,6 +7,7 @@ import Documents from './Documents'
 import AIAssistant from './AIAssistant'
 import { nextRecordCode } from './recordIds'
 import AuthGate from './AuthGate'
+import { fetchWithRetry } from './apiRetry'
 import PlatformAdmin from './PlatformAdmin'
 import Billing from './Billing'
 
@@ -64,18 +65,22 @@ function App() {
     let cancelled = false
     const loadSession = async () => {
       try {
-        const setupResponse = await fetch('/api/auth/setup-status', { credentials: 'same-origin' })
-        const setup = await setupResponse.json()
-        if (!setupResponse.ok) throw new Error(setup.error || 'Could not reach RecruitOS API.')
+        const setupResponse = await fetchWithRetry('/api/auth/setup-status', { credentials: 'same-origin' })
+        const setup = await setupResponse.json().catch(() => null)
+        if (!setup) throw new Error(`RecruitOS API returned invalid JSON (HTTP ${setupResponse.status}).`)
+        if (!setupResponse.ok) throw new Error(setup.error || `Could not reach RecruitOS API (HTTP ${setupResponse.status}).`)
         if (setup.setupRequired) {
           if (!cancelled) setAuthState({ status: 'setup', user: null, setupRequired: true, error: '' })
           return
         }
-        const sessionResponse = await fetch('/api/auth/session', { credentials: 'same-origin' })
-        if (sessionResponse.ok) {
-          const result = await sessionResponse.json()
-          if (!cancelled) setAuthState({ status: 'authenticated', user: result.user, setupRequired: false, error: '' })
-        } else if (!cancelled) setAuthState({ status: 'login', user: null, setupRequired: false, error: '' })
+        const sessionResponse = await fetchWithRetry('/api/auth/session', { credentials: 'same-origin' })
+        if (sessionResponse.status === 401) {
+          if (!cancelled) setAuthState({ status: 'login', user: null, setupRequired: false, error: '' })
+          return
+        }
+        const sessionResult = await sessionResponse.json().catch(() => null)
+        if (!sessionResponse.ok || !sessionResult) throw new Error(sessionResult?.error || `Workspace session check failed (HTTP ${sessionResponse.status}).`)
+        if (!cancelled) setAuthState({ status: 'authenticated', user: sessionResult.user, setupRequired: false, error: '' })
       } catch (error) {
         if (!cancelled) setAuthState({ status: 'offline', user: null, setupRequired: false, error: error.message || 'Start the local API with npm run api.' })
       }
