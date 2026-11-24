@@ -1335,11 +1335,58 @@ const coreRequestHandler = async (request, response) => {
     const vendorTeamInvitationMatch = url.pathname.match(/^\/api\/vendor\/team\/invitations\/([0-9a-f-]{36})$/i)
     const vendorSubmissionMatch = url.pathname.match(/^\/api\/vendor\/submissions\/([0-9a-f-]{36})$/i)
     const vendorSubmissionCvMatch = url.pathname.match(/^\/api\/vendor\/submissions\/([0-9a-f-]{36})\/cv$/i)
-    if (vendorPortalRoute || vendorSubmissionsRoute || vendorSubmissionMatch || vendorSubmissionCvMatch || vendorTeamRoute || vendorTeamInvitationMatch) {
+    const vendorSubmissionMessagesMatch = url.pathname.match(/^\/api\/vendor\/submissions\/([0-9a-f-]{36})\/messages$/i)
+    if (vendorPortalRoute || vendorSubmissionsRoute || vendorSubmissionMatch || vendorSubmissionCvMatch || vendorSubmissionMessagesMatch || vendorTeamRoute || vendorTeamInvitationMatch) {
       const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       const tenantId = currentTenantId()
       if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Vendor portal requires cloud persistence.' })
+
+      if (vendorSubmissionMessagesMatch && ['GET','POST'].includes(request.method)) {
+        const submissionId = vendorSubmissionMessagesMatch[1]
+        const { data: submission, error: submissionError } = await supabase.from('platform_tenant_vendor_submissions')
+          .select('id,vendor_partner_id').eq('tenant_id', tenantId).eq('id', submissionId).maybeSingle()
+        if (submissionError) return send(response, 503, { error: 'Candidate submission could not be loaded.' })
+        if (!submission) return send(response, 404, { error: 'Candidate submission not found.' })
+        let authorRole = 'agency'
+        if (actor.roleId === 'vendor') {
+          const { data: partner, error: partnerError } = await supabase.from('platform_tenant_vendor_partners')
+            .select('id').eq('tenant_id', tenantId).eq('vendor_record_id', String(actor.vendorRecordId)).maybeSingle()
+          if (partnerError) return send(response, 503, { error: 'Vendor relationship could not be verified.' })
+          if (!partner || partner.id !== submission.vendor_partner_id) return send(response, 404, { error: 'Candidate submission not found in your vendor account.' })
+          authorRole = 'vendor'
+        } else if (!publicUser(actor).permissions.canManageTeam) {
+          return send(response, 403, { error: 'Only the submitting vendor and agency owners/admins can access this conversation.' })
+        }
+        if (request.method === 'GET') {
+          const { data, error } = await supabase.from('platform_tenant_vendor_submission_messages')
+            .select('id,author_role,message,created_at').eq('tenant_id', tenantId).eq('submission_id', submission.id).eq('vendor_partner_id', submission.vendor_partner_id)
+            .order('created_at', { ascending: true }).limit(200)
+          if (error) return send(response, 503, { error: 'Submission messages could not be loaded. Apply the vendor messaging migration first.' })
+          return send(response, 200, { messages: data || [] })
+        }
+        const input = await bodyOf(request, 6_000)
+        const message = String(input.message || '').trim()
+        if (!message || message.length > 2000) return send(response, 400, { error: 'Message must contain between 1 and 2,000 characters.' })
+        const { data, error } = await supabase.from('platform_tenant_vendor_submission_messages').insert({
+          tenant_id: tenantId, submission_id: submission.id, vendor_partner_id: submission.vendor_partner_id,
+          author_app_user_id: actor.id, author_role: authorRole, message,
+        }).select('id,author_role,message,created_at').single()
+        if (error) return send(response, 503, { error: 'Submission message could not be saved. Apply the vendor messaging migration first.' })
+        if (authorRole === 'vendor') {
+          for (const recipient of users.filter((memberUser) => memberUser.id !== actor.id && memberUser.active !== false && publicUser(memberUser).permissions.canManageTeam)) {
+            await createTenantNotification(tenantId, recipient.id, 'vendor', 'Vendor sent a candidate update', 'A vendor sent a message about a candidate submission.', { submissionId: submission.id, messageId: data.id })
+          }
+        } else {
+          const { data: members } = await supabase.from('platform_tenant_vendor_members').select('app_user_id')
+            .eq('tenant_id', tenantId).eq('vendor_partner_id', submission.vendor_partner_id).eq('status', 'active')
+          for (const member of members || []) {
+            await createTenantNotification(tenantId, member.app_user_id, 'vendor', 'Agency replied to a candidate submission', 'The agency sent a message about your candidate submission.', { submissionId: submission.id, messageId: data.id })
+          }
+        }
+        await persistAuditEvents([auditEvent(actor, 'messaged', 'Vendor candidate submission', submission.id, ['message'])]).catch(() => {})
+        return send(response, 201, { message: data })
+      }
 
       if (vendorSubmissionCvMatch && request.method === 'GET') {
         const { data: submission, error } = await supabase.from('platform_tenant_vendor_submissions')
