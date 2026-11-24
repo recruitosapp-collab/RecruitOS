@@ -183,3 +183,11 @@ test('native first-owner setup rejects a concurrent winner without issuing a ses
   assert.equal(response.status, 409);
   assert.equal(sessionCreated, false);
 });
+
+test('rejects cross-origin requests to Worker-native authentication endpoints', async () => {
+  const response = await handleAuthSessionRoute(new Request('https://recruitos.test/api/auth/setup-status', {
+    headers: { Origin: 'https://attacker.example' },
+  }), { sessions: {}, stores: { readStore: async () => [] } });
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: 'Origin is not allowed.' });
+});
