@@ -1331,12 +1331,63 @@ const coreRequestHandler = async (request, response) => {
 
     const vendorPortalRoute = url.pathname === '/api/vendor/portal'
     const vendorSubmissionsRoute = url.pathname === '/api/vendor/submissions'
+    const vendorTeamRoute = url.pathname === '/api/vendor/team/invitations'
+    const vendorTeamInvitationMatch = url.pathname.match(/^\/api\/vendor\/team\/invitations\/([0-9a-f-]{36})$/i)
     const vendorSubmissionMatch = url.pathname.match(/^\/api\/vendor\/submissions\/([0-9a-f-]{36})$/i)
-    if (vendorPortalRoute || vendorSubmissionsRoute || vendorSubmissionMatch) {
+    if (vendorPortalRoute || vendorSubmissionsRoute || vendorSubmissionMatch || vendorTeamRoute || vendorTeamInvitationMatch) {
       const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       const tenantId = currentTenantId()
       if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Vendor portal requires cloud persistence.' })
+
+      if (vendorTeamRoute || vendorTeamInvitationMatch) {
+        if (actor.roleId !== 'vendor' || !actor.vendorRecordId) return send(response, 403, { error: 'Only invited vendor users can access vendor team invitations.' })
+        const { data: partner, error: partnerError } = await supabase.from('platform_tenant_vendor_partners')
+          .select('id,vendor_name,status').eq('tenant_id', tenantId).eq('vendor_record_id', String(actor.vendorRecordId)).maybeSingle()
+        if (partnerError) return send(response, 503, { error: 'Vendor relationship could not be verified.' })
+        if (!partner || partner.status !== 'active') return send(response, 403, { error: 'This vendor relationship is not active.' })
+        const { data: member, error: memberError } = await supabase.from('platform_tenant_vendor_members')
+          .select('id,status,role_code').eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id).eq('app_user_id', actor.id).maybeSingle()
+        if (memberError) return send(response, 503, { error: 'Vendor membership could not be verified.' })
+        if (!member || member.status !== 'active' || member.role_code !== 'vendor_owner') return send(response, 403, { error: 'Only the vendor owner can manage users for this vendor relationship.' })
+        if (vendorTeamRoute && request.method === 'GET') {
+          await supabase.from('platform_tenant_vendor_invitations').update({ status: 'expired', updated_at: new Date().toISOString() })
+            .eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id).eq('status', 'pending').lte('expires_at', new Date().toISOString())
+          const { data, error } = await supabase.from('platform_tenant_vendor_invitations')
+            .select('id,email,role_code,status,expires_at,accepted_at,created_at')
+            .eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id).order('created_at', { ascending: false }).limit(100)
+          if (error) return send(response, 503, { error: 'Vendor team invitations could not be loaded.' })
+          return send(response, 200, { invitations: data || [] })
+        }
+        if (vendorTeamRoute && request.method === 'POST') {
+          const input = await bodyOf(request, 8_000)
+          const email = String(input.email || '').trim().toLowerCase().slice(0, 254)
+          const roleCode = String(input.roleCode || 'vendor_recruiter')
+          if (!/^\S+@\S+\.\S+$/.test(email) || !['vendor_recruiter','vendor_viewer'].includes(roleCode)) return send(response, 400, { error: 'Provide a valid email and a recruiter or viewer vendor role.' })
+          if (users.some((item) => String(item.email || '').toLowerCase() === email)) return send(response, 409, { error: 'This email already has an account in this agency tenant.' })
+          const token = randomBytes(32).toString('base64url')
+          const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+          const { data: created, error } = await supabase.rpc('recruitos_create_vendor_invitation', {
+            p_tenant_id: tenantId, p_vendor_partner_id: partner.id, p_email: email, p_role_code: roleCode,
+            p_token_digest: sessionDigest(token), p_invited_by_app_user_id: actor.id, p_expires_at: expiresAt,
+          })
+          if (error || !created?.length) return send(response, error?.code === '23505' ? 409 : 503, { error: error?.code === '23505' ? 'A pending invitation already exists for this email.' : 'Vendor team invitation could not be created.' })
+          await persistAuditEvents([auditEvent(actor, 'created', 'Vendor team invitation', created[0].invitation_id, ['email','role_code','vendor_partner_id','expires_at'])]).catch(() => {})
+          const workspace = await readStore(workspaceFile) || {}
+          const emailDelivery = await sendInvitationEmail({ email, tenantName: String(workspace?.workspaceSettings?.workspace || partner.vendor_name || 'RecruitOS Vendor'), roleName: roleCode.replaceAll('_', ' '), token, expiresAt, invitedByName: actor.name })
+          return send(response, 201, { invitation: created[0], ...(emailDelivery.sent ? {} : { token }), acceptPath: '/invite/accept', delivery: emailDelivery.sent ? 'email' : 'manual', message: emailDelivery.sent ? 'Vendor team invitation email sent.' : 'Vendor team invitation created. Copy and securely share the token.' })
+        }
+        if (vendorTeamInvitationMatch && request.method === 'DELETE') {
+          const invitationId = vendorTeamInvitationMatch[1]
+          const { data, error } = await supabase.from('platform_tenant_vendor_invitations').update({ status: 'revoked', updated_at: new Date().toISOString() })
+            .eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id).eq('id', invitationId).eq('status', 'pending').select('id,email').maybeSingle()
+          if (error) return send(response, 503, { error: 'Vendor team invitation could not be revoked.' })
+          if (!data) return send(response, 404, { error: 'Pending vendor team invitation not found.' })
+          await persistAuditEvents([auditEvent(actor, 'revoked', 'Vendor team invitation', data.id, ['status'])]).catch(() => {})
+          return send(response, 200, { ok: true })
+        }
+        return send(response, 405, { error: 'Method not allowed.' })
+      }
 
       if (vendorPortalRoute) {
         if (actor.roleId !== 'vendor' || !actor.vendorRecordId) return send(response, 403, { error: 'This endpoint is reserved for an invited vendor account.' })
