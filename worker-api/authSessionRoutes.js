@@ -92,6 +92,14 @@ function recordFailedLogin(key, now) {
  */
 export async function handleAuthSessionRoute(request, { sessions, stores, setupToken = '', now = () => Date.now() }) {
   const url = new URL(request.url);
+  const requestOrigin = request.headers.get('origin');
+  if (requestOrigin) {
+    try {
+      if (new URL(requestOrigin).origin !== url.origin) return json({ error: 'Origin is not allowed.' }, 403);
+    } catch {
+      return json({ error: 'Origin is not allowed.' }, 403);
+    }
+  }
 
   if (url.pathname === '/api/auth/setup-status' && request.method === 'GET') {
     try {
