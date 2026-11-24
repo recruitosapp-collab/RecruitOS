@@ -59,6 +59,14 @@ The migration chain must first be applied and validated in a separate non-produc
 - No Worker API secrets or environment variables are configured. The native Worker API now returns HTTP 503 (no-store) unless the Supabase URL/secret, existing tenant UUID, and document-encryption key are all present; it will not silently fall back to ephemeral local persistence when the native route is switched on.
 - No Supabase development branch/non-production database is available.
 - The production database is missing the tenant registry and durable session schema expected by the new API.
-- The 2026-11-24 code follow-up adds Fetch-adapter tests for multiple `Set-Cookie` headers, handler-error responses, and bodyless 204 responses, plus Worker routing tests proving previews fail closed without an explicitly configured isolated API origin. These tests are committed but have not yet executed in CI.
+- The 2026-11-24 code follow-up adds Fetch-adapter tests for multiple Set-Cookie headers, handler-error responses, and bodyless 204 responses, plus Worker routing tests proving previews fail closed without an explicitly configured isolated API origin. These tests are committed but have not yet executed in CI.
 - GitHub Actions has no run associated with the latest branch commits; the repository's recent successful CI runs belong to a different PR/branch and do not validate this candidate.
 - PR #3 remains draft and non-mergeable.
+
+## Validation update — 2026-11-24
+
+- Rechecked the RecruitOS Supabase project: status ACTIVE_HEALTHY; migration history still contains only versions 20261118131529, 20261120093942, 20261120094115, and 20261120095807.
+- Rechecked Supabase development branches: none exist. Creating a development branch requires a cost-confirmation ID; no branch was created and no production SQL was applied.
+- PR #3 head is 242ced40758e4e64edbf8f37959d723edf5d764b. The latest CI run found in GitHub is for older commit b2371a9aeddbaf27f0f0b7bcf697c6b3bfc3be0c and failed 5 of 77 tests. Subsequent commits include test-fixture/expectation fixes, but the exact PR head has no fresh CI evidence. Do not treat the old failures as current results or the later untested commits as verified.
+- PR #5 head is 7259de3ecf9a1313948c981f7fc09dba52f88be3. Added the missing empty previews block to wrangler.jsonc on that PR branch only. Cloudflare preview build ea00399c-9e16-4987-a5cd-17ef278066fa completed successfully and produced https://codex-api-rate-limit-recovery-recruitos.recruitos-app.workers.dev. This is a feature-branch preview, not a production deployment and not a native API cutover.
+- Keep PR #5 separate from PR #3 until branch dependencies and merge order are reviewed. Do not merge either PR solely because a preview build succeeds.
