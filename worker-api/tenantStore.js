@@ -83,6 +83,22 @@ export function createTenantStoreRepository({
       return rows[0]?.payload ?? null;
     },
 
+
+    async bootstrapOwner(user) {
+      if (!user || typeof user !== 'object' || Array.isArray(user)) throw new Error('RecruitOS owner account is invalid.');
+      const response = await request('/rest/v1/rpc/recruitos_bootstrap_workspace_owner', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_tenant_id: tenantId, p_user: user }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS owner bootstrap returned an invalid response.'); }
+      if (!result || typeof result !== 'object' || typeof result.created !== 'boolean' || !Array.isArray(result.users)) {
+        throw new Error('RecruitOS owner bootstrap returned an unexpected result.');
+      }
+      return { created: result.created, reason: result.reason || null, users: result.users };
+    },
+
     async writeStore(storeKey, payload) {
       validateStoreKey(storeKey);
       const url = new URL('/rest/v1/workspace_stores', projectUrl);
