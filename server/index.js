@@ -2086,6 +2086,7 @@ const coreRequestHandler = async (request, response) => {
     if (url.pathname === '/api/workspace' || url.pathname.startsWith('/api/documents')) {
       const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      const tenantId = currentTenantId()
       if (url.pathname === '/api/workspace' && request.method === 'GET') {
         return send(response, 200, { workspace: workspaceVisibleTo(await readStore(workspaceFile), actor, request.tenantEntitlements) })
       }
