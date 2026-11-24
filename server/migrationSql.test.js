@@ -27,6 +27,7 @@ test('vendor invitation acceptance cannot convert an existing agency staff membe
   assert.ok(membershipWrite > guard, 'membership creation must occur only after the staff-membership guard')
   assert.match(source, /select \* into v_existing from public\.platform_tenant_memberships[\s\S]*?for update;/)
   assert.match(source, /if found and v_existing\.role_code <> 'vendor' then/)
+  assert.match(source, /if p_app_user_id is null or p_email is null or lower\(trim\(p_email\)\)<>v_inv\.email then/)
 })
 
 test('durable tenant session migration stores only digests and restricts RPC access', async () => {
