@@ -1336,11 +1336,1169 @@ const coreRequestHandler = async (request, response) => {
     const vendorSubmissionMatch = url.pathname.match(/^\/api\/vendor\/submissions\/([0-9a-f-]{36})$/i)
     const vendorSubmissionCvMatch = url.pathname.match(/^\/api\/vendor\/submissions\/([0-9a-f-]{36})\/cv$/i)
     const vendorSubmissionMessagesMatch = url.pathname.match(/^\/api\/vendor\/submissions\/([0-9a-f-]{36})\/messages$/i)
-    if (vendorPortalRoute || vendorSubmissionsRoute || vendorSubmissionMatch || vendorSubmissionCvMatch || vendorSubmissionMessagesMatch || vendorTeamRoute || vendorTeamInvitationMatch) {
+    const vendorSubmissionImportMatch = url.pathname.match(/^\/api\/vendor\/submissions\/([0-9a-f-]{36})\/import$/i)
+    if (vendorPortalRoute || vendorSubmissionsRoute || vendorSubmissionMatch || vendorSubmissionCvMatch || vendorSubmissionMessagesMatch || vendorSubmissionImportMatch || vendorTeamRoute || vendorTeamInvitationMatch) {
       const actor = await userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       const tenantId = currentTenantId()
       if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Vendor portal requires cloud persistence.' })
+
+      if (vendorSubmissionImportMatch && request.method === 'POST') {
+        if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Only agency owners and team admins can import vendor candidates.' })
+        const input = await bodyOf(request, 4_000)
+        const ownershipValidUntil = String(input.ownershipValidUntil || '').trim()
+        const today = new Date().toISOString().slice(0, 10)
+        if (ownershipValidUntil && (!/^\d{4}-\d{2}-\d{2}$/.test(ownershipValidUntil) || ownershipValidUntil < today)) {
+          return send(response, 400, { error: 'Ownership valid-until date must be today or a future date.' })
+        }
+        const { data: submission, error: submissionError } = await supabase.from('platform_tenant_vendor_submissions')
+          .select('id,vendor_partner_id,requirement_id,candidate_name,candidate_email,candidate_phone,candidate_location,experience_years,current_company,notes,consent_recorded_at,status,candidate_record_id')
+          .eq('tenant_id', tenantId).eq('id', vendorSubmissionImportMatch[1]).maybeSingle()
+        if (submissionError) return send(response, 503, { error: 'Vendor candidate submission could not be loaded.' })
+        if (!submission) return send(response, 404, { error: 'Vendor candidate submission not found.' })
+        if (['rejected','withdrawn'].includes(submission.status)) return send(response, 409, { error: 'Rejected or withdrawn vendor submissions cannot be imported.' })
+        const { data: partner, error: partnerError } = await supabase.from('platform_tenant_vendor_partners')
+          .select('vendor_name,vendor_record_id').eq('tenant_id', tenantId).eq('id', submission.vendor_partner_id).maybeSingle()
+        if (partnerError || !partner) return send(response, 503, { error: 'Vendor partner could not be resolved for candidate attribution.' })
+        let candidate = null
+        let duplicateConflict = false
+        let ownershipConflict = false
+        await queueWrite('workspace', async () => {
+          const current = await readStore(workspaceFile) || {}
+          const candidates = Array.isArray(current.candidates) ? current.candidates : []
+          const bySubmission = candidates.find((item) => String(item.vendorSubmissionId || '') === String(submission.id) || (Array.isArray(item.vendorSubmissionIds) && item.vendorSubmissionIds.map(String).includes(String(submission.id))))
+          if (bySubmission) { candidate = bySubmission; return }
+          const existing = candidates.find((item) => String(item.email || '').trim().toLowerCase() === submission.candidate_email)
+          if (existing && String(existing.vendorId || '') !== String(partner.vendor_record_id)) {
+            duplicateConflict = true
+            return
+          }
+          const requirement = (current.requirements || []).find((item) => String(item.id) === String(submission.requirement_id))
+          const at = new Date().toISOString()
+          const submissionEntry = {
+            id: 'SUB-' + submission.id, requirementId: submission.requirement_id,
+            requirementCode: requirement?.recordCode || '', requirement: requirement?.role || 'Vendor submission',
+            client: requirement?.client || '', stage: 'Submitted', notes: submission.notes || '',
+            createdAt: at, updatedAt: at, stageHistory: [{ stage: 'Submitted', at, by: actor.name || 'Agency admin' }],
+          }
+          const activity = { id: 'ACT-' + submission.id, action: 'Vendor candidate imported', details: 'Imported from ' + partner.vendor_name, at, by: actor.name || 'Agency admin' }
+          if (existing) {
+            const existingSubmissions = Array.isArray(existing.submissions) ? existing.submissions : []
+            if (!existingSubmissions.some((item) => String(item.requirementId) === String(submission.requirement_id))) {
+              candidate = { ...existing, submissions: [submissionEntry, ...existingSubmissions], vendorSubmissionIds: [...new Set([...(existing.vendorSubmissionIds || [existing.vendorSubmissionId].filter(Boolean)).map(String), String(submission.id)])], updatedAt: at, activities: [activity, ...(existing.activities || [])] }
+              await writeStore(workspaceFile, { ...current, candidates: candidates.map((item) => item.id === existing.id ? candidate : item), requirements: (current.requirements || []).map((item) => item.id === requirement?.id && ['Active','In Progress'].includes(item.status) ? { ...item, status: 'Candidates Submitted' } : item) })
+            } else {
+              ownershipConflict = true
+            }
+            return
+          }
+          const year = new Date().getFullYear()
+          const highest = candidates.reduce((max, item) => {
+            const match = String(item.recordCode || '').match(new RegExp('^CND-' + year + '-(\\\\d+)        const submissionId = vendorSubmissionMessagesMatch[1]
+        const { data: submission, error: submissionError } = await supabase.from('platform_tenant_vendor_submissions')
+          .select('id,vendor_partner_id').eq('tenant_id', tenantId).eq('id', submissionId).maybeSingle()
+        if (submissionError) return send(response, 503, { error: 'Candidate submission could not be loaded.' })
+        if (!submission) return send(response, 404, { error: 'Candidate submission not found.' })
+        let authorRole = 'agency'
+        if (actor.roleId === 'vendor') {
+          const { data: partner, error: partnerError } = await supabase.from('platform_tenant_vendor_partners')
+            .select('id').eq('tenant_id', tenantId).eq('vendor_record_id', String(actor.vendorRecordId)).maybeSingle()
+          if (partnerError) return send(response, 503, { error: 'Vendor relationship could not be verified.' })
+          if (!partner || partner.id !== submission.vendor_partner_id) return send(response, 404, { error: 'Candidate submission not found in your vendor account.' })
+          const { data: vendorMember, error: vendorMemberError } = await supabase.from('platform_tenant_vendor_members')
+            .select('role_code,status').eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id).eq('app_user_id', actor.id).maybeSingle()
+          if (vendorMemberError) return send(response, 503, { error: 'Vendor membership could not be verified.' })
+          if (!vendorMember || vendorMember.status !== 'active') return send(response, 403, { error: 'Your vendor membership is not active.' })
+          if (request.method === 'POST' && vendorMember.role_code === 'vendor_viewer') return send(response, 403, { error: 'Vendor viewer access is read-only and cannot send messages.' })
+          authorRole = 'vendor'
+        } else if (!publicUser(actor).permissions.canManageTeam) {
+          return send(response, 403, { error: 'Only the submitting vendor and agency owners/admins can access this conversation.' })
+        }
+        if (request.method === 'GET') {
+          const { data, error } = await supabase.from('platform_tenant_vendor_submission_messages')
+            .select('id,author_role,message,created_at').eq('tenant_id', tenantId).eq('submission_id', submission.id).eq('vendor_partner_id', submission.vendor_partner_id)
+            .order('created_at', { ascending: true }).limit(200)
+          if (error) return send(response, 503, { error: 'Submission messages could not be loaded. Apply the vendor messaging migration first.' })
+          return send(response, 200, { messages: data || [] })
+        }
+        const input = await bodyOf(request, 6_000)
+        const message = String(input.message || '').trim()
+        if (!message || message.length > 2000) return send(response, 400, { error: 'Message must contain between 1 and 2,000 characters.' })
+        const { data, error } = await supabase.from('platform_tenant_vendor_submission_messages').insert({
+          tenant_id: tenantId, submission_id: submission.id, vendor_partner_id: submission.vendor_partner_id,
+          author_app_user_id: actor.id, author_role: authorRole, message,
+        }).select('id,author_role,message,created_at').single()
+        if (error) return send(response, 503, { error: 'Submission message could not be saved. Apply the vendor messaging migration first.' })
+        if (authorRole === 'vendor') {
+          for (const recipient of users.filter((memberUser) => memberUser.id !== actor.id && memberUser.active !== false && publicUser(memberUser).permissions.canManageTeam)) {
+            await createTenantNotification(tenantId, recipient.id, 'vendor', 'Vendor sent a candidate update', 'A vendor sent a message about a candidate submission.', { submissionId: submission.id, messageId: data.id })
+          }
+        } else {
+          const { data: members } = await supabase.from('platform_tenant_vendor_members').select('app_user_id')
+            .eq('tenant_id', tenantId).eq('vendor_partner_id', submission.vendor_partner_id).eq('status', 'active')
+          for (const member of members || []) {
+            await createTenantNotification(tenantId, member.app_user_id, 'vendor', 'Agency replied to a candidate submission', 'The agency sent a message about your candidate submission.', { submissionId: submission.id, messageId: data.id })
+          }
+        }
+        await persistAuditEvents([auditEvent(actor, 'messaged', 'Vendor candidate submission', submission.id, ['message'])]).catch(() => {})
+        return send(response, 201, { message: data })
+      }
+
+      if (vendorSubmissionCvMatch && request.method === 'GET') {
+        const { data: submission, error } = await supabase.from('platform_tenant_vendor_submissions')
+          .select('id,vendor_partner_id,cv_file_key,cv_file_name,cv_file_mime_type,cv_file_size')
+          .eq('tenant_id', tenantId).eq('id', vendorSubmissionCvMatch[1]).maybeSingle()
+        if (error) return send(response, 503, { error: 'Candidate CV metadata could not be loaded.' })
+        if (!submission || !submission.cv_file_key) return send(response, 404, { error: 'No CV is attached to this candidate submission.' })
+        if (actor.roleId === 'vendor') {
+          const { data: partner, error: partnerError } = await supabase.from('platform_tenant_vendor_partners')
+            .select('id').eq('tenant_id', tenantId).eq('vendor_record_id', String(actor.vendorRecordId)).maybeSingle()
+          if (partnerError) return send(response, 503, { error: 'Vendor relationship could not be verified.' })
+          if (!partner || partner.id !== submission.vendor_partner_id) return send(response, 404, { error: 'Candidate submission not found in your vendor account.' })
+        } else if (!publicUser(actor).permissions.canManageTeam) {
+          return send(response, 403, { error: 'Only the submitting vendor and agency owners/admins can access this CV.' })
+        }
+        try {
+          const dataUrl = await readPrivateFile(submission.cv_file_key, privateDocumentsDirectory, submission.cv_file_mime_type || 'application/octet-stream')
+          return send(response, 200, { fileName: submission.cv_file_name || 'candidate-cv', mimeType: submission.cv_file_mime_type || 'application/octet-stream', fileSize: submission.cv_file_size || 0, dataUrl })
+        } catch {
+          return send(response, 503, { error: 'The encrypted candidate CV could not be retrieved.' })
+        }
+      }
+
+      if (vendorTeamRoute || vendorTeamInvitationMatch) {
+        if (actor.roleId !== 'vendor' || !actor.vendorRecordId) return send(response, 403, { error: 'Only invited vendor users can access vendor team invitations.' })
+        const { data: partner, error: partnerError } = await supabase.from('platform_tenant_vendor_partners')
+          .select('id,vendor_name,status').eq('tenant_id', tenantId).eq('vendor_record_id', String(actor.vendorRecordId)).maybeSingle()
+        if (partnerError) return send(response, 503, { error: 'Vendor relationship could not be verified.' })
+        if (!partner || partner.status !== 'active') return send(response, 403, { error: 'This vendor relationship is not active.' })
+        const { data: member, error: memberError } = await supabase.from('platform_tenant_vendor_members')
+          .select('id,status,role_code').eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id).eq('app_user_id', actor.id).maybeSingle()
+        if (memberError) return send(response, 503, { error: 'Vendor membership could not be verified.' })
+        if (!member || member.status !== 'active' || member.role_code !== 'vendor_owner') return send(response, 403, { error: 'Only the vendor owner can manage users for this vendor relationship.' })
+        if (vendorTeamRoute && request.method === 'GET') {
+          await supabase.from('platform_tenant_vendor_invitations').update({ status: 'expired', updated_at: new Date().toISOString() })
+            .eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id).eq('status', 'pending').lte('expires_at', new Date().toISOString())
+          const { data, error } = await supabase.from('platform_tenant_vendor_invitations')
+            .select('id,email,role_code,status,expires_at,accepted_at,created_at')
+            .eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id).order('created_at', { ascending: false }).limit(100)
+          if (error) return send(response, 503, { error: 'Vendor team invitations could not be loaded.' })
+          return send(response, 200, { invitations: data || [] })
+        }
+        if (vendorTeamRoute && request.method === 'POST') {
+          const input = await bodyOf(request, 8_000)
+          const email = String(input.email || '').trim().toLowerCase().slice(0, 254)
+          const roleCode = String(input.roleCode || 'vendor_recruiter')
+          if (!/^\S+@\S+\.\S+$/.test(email) || !['vendor_recruiter','vendor_viewer'].includes(roleCode)) return send(response, 400, { error: 'Provide a valid email and a recruiter or viewer vendor role.' })
+          if (users.some((item) => String(item.email || '').toLowerCase() === email)) return send(response, 409, { error: 'This email already has an account in this agency tenant.' })
+          const token = randomBytes(32).toString('base64url')
+          const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+          const { data: created, error } = await supabase.rpc('recruitos_create_vendor_invitation', {
+            p_tenant_id: tenantId, p_vendor_partner_id: partner.id, p_email: email, p_role_code: roleCode,
+            p_token_digest: sessionDigest(token), p_invited_by_app_user_id: actor.id, p_expires_at: expiresAt,
+          })
+          if (error || !created?.length) return send(response, error?.code === '23505' ? 409 : 503, { error: error?.code === '23505' ? 'A pending invitation already exists for this email.' : 'Vendor team invitation could not be created.' })
+          await persistAuditEvents([auditEvent(actor, 'created', 'Vendor team invitation', created[0].invitation_id, ['email','role_code','vendor_partner_id','expires_at'])]).catch(() => {})
+          const workspace = await readStore(workspaceFile) || {}
+          const emailDelivery = await sendInvitationEmail({ email, tenantName: String(workspace?.workspaceSettings?.workspace || partner.vendor_name || 'RecruitOS Vendor'), roleName: roleCode.replaceAll('_', ' '), token, expiresAt, invitedByName: actor.name })
+          return send(response, 201, { invitation: created[0], ...(emailDelivery.sent ? {} : { token }), acceptPath: '/invite/accept', delivery: emailDelivery.sent ? 'email' : 'manual', message: emailDelivery.sent ? 'Vendor team invitation email sent.' : 'Vendor team invitation created. Copy and securely share the token.' })
+        }
+        if (vendorTeamInvitationMatch && request.method === 'DELETE') {
+          const invitationId = vendorTeamInvitationMatch[1]
+          const { data, error } = await supabase.from('platform_tenant_vendor_invitations').update({ status: 'revoked', updated_at: new Date().toISOString() })
+            .eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id).eq('id', invitationId).eq('status', 'pending').select('id,email').maybeSingle()
+          if (error) return send(response, 503, { error: 'Vendor team invitation could not be revoked.' })
+          if (!data) return send(response, 404, { error: 'Pending vendor team invitation not found.' })
+          await persistAuditEvents([auditEvent(actor, 'revoked', 'Vendor team invitation', data.id, ['status'])]).catch(() => {})
+          return send(response, 200, { ok: true })
+        }
+        return send(response, 405, { error: 'Method not allowed.' })
+      }
+
+      if (vendorPortalRoute) {
+        if (actor.roleId !== 'vendor' || !actor.vendorRecordId) return send(response, 403, { error: 'This endpoint is reserved for an invited vendor account.' })
+        const { data: partner, error: partnerError } = await supabase.from('platform_tenant_vendor_partners')
+          .select('id,vendor_record_id,vendor_name,status').eq('tenant_id', tenantId).eq('vendor_record_id', String(actor.vendorRecordId)).maybeSingle()
+        if (partnerError) return send(response, 503, { error: 'Vendor relationship could not be verified.' })
+        if (!partner || partner.status !== 'active') return send(response, 403, { error: 'This vendor relationship is not active.' })
+        const { data: member, error: memberError } = await supabase.from('platform_tenant_vendor_members')
+          .select('id,status,role_code').eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id).eq('app_user_id', actor.id).maybeSingle()
+        if (memberError) return send(response, 503, { error: 'Vendor membership could not be verified.' })
+        if (!member || member.status !== 'active') return send(response, 403, { error: 'Your vendor membership is not active.' })
+        const workspace = await readStore(workspaceFile) || {}
+        const requirements = (workspace.requirements || []).filter((item) => item.vendorShared === true && ['Active','In Progress','Candidates Submitted','Interview','Offer'].includes(item.status))
+          .map((item) => ({
+            id: String(item.id), recordCode: item.recordCode || '', role: item.role || '', location: item.location || '',
+            openings: Math.max(0, Number(item.openings) || 0), priority: item.priority || 'Medium',
+            skills: Array.isArray(item.skills) ? item.skills : String(item.skills || '').split(',').map((skill) => skill.trim()).filter(Boolean),
+            minExperience: Number(item.minExperience) || 0, maxExperience: Number(item.maxExperience) || 0,
+            salaryMin: Number(item.salaryMin) || 0, salaryMax: Number(item.salaryMax) || 0,
+            description: item.description || '', dueDate: item.dueDate || '', status: item.status,
+          }))
+        const { data: submissions, error: submissionsError } = await supabase.from('platform_tenant_vendor_submissions')
+          .select('id,requirement_id,candidate_name,candidate_email,candidate_phone,candidate_location,experience_years,current_company,status,review_note,cv_file_name,cv_file_size,created_at,updated_at')
+          .eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id).order('created_at', { ascending: false }).limit(200)
+        if (submissionsError) return send(response, 503, { error: 'Vendor submissions could not be loaded. Apply the vendor submissions migration first.' })
+        return send(response, 200, { vendor: { id: partner.vendor_record_id, name: partner.vendor_name, memberRole: member.role_code }, requirements, submissions: submissions || [] })
+      }
+
+      if (vendorSubmissionsRoute && request.method === 'POST') {
+        if (actor.roleId !== 'vendor' || !actor.vendorRecordId) return send(response, 403, { error: 'Only invited vendor users can submit candidates.' })
+        const { data: partner, error: partnerError } = await supabase.from('platform_tenant_vendor_partners')
+          .select('id,status').eq('tenant_id', tenantId).eq('vendor_record_id', String(actor.vendorRecordId)).maybeSingle()
+        if (partnerError) return send(response, 503, { error: 'Vendor relationship could not be verified.' })
+        if (!partner || partner.status !== 'active') return send(response, 403, { error: 'This vendor relationship is not active.' })
+        const { data: member, error: memberError } = await supabase.from('platform_tenant_vendor_members')
+          .select('id,status,role_code').eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id).eq('app_user_id', actor.id).maybeSingle()
+        if (memberError) return send(response, 503, { error: 'Vendor membership could not be verified.' })
+        if (!member || member.status !== 'active') return send(response, 403, { error: 'Your vendor membership is not active.' })
+        if (member.role_code === 'vendor_viewer') return send(response, 403, { error: 'Your vendor viewer role is read-only and cannot submit candidates.' })
+        const input = await bodyOf(request, 22_000_000)
+        const requirementId = String(input.requirementId || '').slice(0, 100)
+        const name = String(input.name || '').trim().slice(0, 120)
+        const email = String(input.email || '').trim().toLowerCase().slice(0, 254)
+        const phone = String(input.phone || '').trim().slice(0, 24)
+        const location = String(input.location || '').trim().slice(0, 120)
+        const currentCompany = String(input.currentCompany || '').trim().slice(0, 150)
+        const notes = String(input.notes || '').trim().slice(0, 1000)
+        const cvDataUrl = typeof input.cvDataUrl === 'string' ? input.cvDataUrl : ''
+        const cvFileName = String(input.cvFileName || '').replace(/[^\w .()-]/g, '_').trim().slice(0, 180)
+        const experienceYears = Number(input.experienceYears)
+        if (!requirementId || name.length < 2 || !/^\S+@\S+\.\S+$/.test(email) || !/^[+0-9() .-]{7,24}$/.test(phone) || !Number.isFinite(experienceYears) || experienceYears < 0 || experienceYears > 60 || input.consentConfirmed !== true) {
+          return send(response, 400, { error: 'Enter valid candidate details and confirm the candidate has consented to this submission.' })
+        }
+        const workspace = await readStore(workspaceFile) || {}
+        const requirement = (workspace.requirements || []).find((item) => String(item.id) === requirementId && item.vendorShared === true && ['Active','In Progress','Candidates Submitted','Interview','Offer'].includes(item.status))
+        if (!requirement) return send(response, 404, { error: 'This requirement is not currently shared with vendors.' })
+        const existingAgencyCandidate = (workspace.candidates || []).find((person) => String(person.email || '').trim().toLowerCase() === email)
+        if (existingAgencyCandidate) return send(response, 409, { error: 'This candidate already exists in the agency candidate records. Ask the agency team to reconcile ownership instead of submitting a duplicate.' })
+        let cvFile = null
+        if (cvDataUrl) {
+          const cvMatch = /^data:(application\/pdf|application\/msword|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document);base64,([A-Za-z0-9+/]*={0,2})$/.exec(cvDataUrl)
+          if (!cvMatch) return send(response, 400, { error: 'Attach a PDF, DOC or DOCX CV file.' })
+          const mimeType = cvMatch[1]
+          const extension = (cvFileName.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase()
+          const allowedExtensions = { 'application/pdf': 'pdf', 'application/msword': 'doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx' }
+          if (extension !== allowedExtensions[mimeType]) return send(response, 400, { error: 'The CV file extension does not match its file type.' })
+          const byteLength = Buffer.from(cvMatch[2], 'base64').length
+          if (!byteLength || byteLength > 15 * 1024 * 1024) return send(response, 413, { error: 'CV files must be between 1 byte and 15 MB.' })
+          try {
+            cvFile = await writePrivateFile(cvDataUrl, privateDocumentsDirectory)
+          } catch (error) {
+            return send(response, error.status || 503, { error: error.message || 'The encrypted CV file could not be stored.' })
+          }
+          if (cvFile.mimeType !== mimeType) {
+            await deletePrivateFile(cvFile.privateFileKey, privateDocumentsDirectory).catch(() => {})
+            return send(response, 400, { error: 'The CV file type could not be verified.' })
+          }
+        }
+        const emailDigest = createHash('sha256').update(tenantId + ':' + requirementId + ':' + email).digest('hex')
+        const { data: submission, error } = await supabase.from('platform_tenant_vendor_submissions').insert({
+          tenant_id: tenantId, vendor_partner_id: partner.id, requirement_id: requirementId,
+          candidate_name: name, candidate_email: email, candidate_email_digest: emailDigest,
+          candidate_phone: phone, candidate_location: location || null, experience_years: experienceYears,
+          current_company: currentCompany || null, notes: notes || null, consent_confirmed: true,
+          consent_recorded_at: new Date().toISOString(), submitted_by_app_user_id: actor.id, status: 'submitted',
+          cv_file_key: cvFile?.privateFileKey || null, cv_file_name: cvFile ? cvFileName : null,
+          cv_file_mime_type: cvFile?.mimeType || null, cv_file_size: cvFile?.fileSize || null,
+        }).select('id,requirement_id,candidate_name,candidate_email,candidate_phone,candidate_location,experience_years,current_company,status,cv_file_name,cv_file_size,created_at').single()
+        if (error) {
+          if (cvFile?.privateFileKey) await deletePrivateFile(cvFile.privateFileKey, privateDocumentsDirectory).catch(() => {})
+          return send(response, error.code === '23505' ? 409 : 503, { error: error.code === '23505' ? 'This candidate has already been submitted for this requirement. Duplicate submission is blocked.' : 'Candidate submission could not be saved. Apply the vendor submissions migration first.' })
+        }
+        await persistAuditEvents([auditEvent(actor, 'submitted', 'Vendor candidate', submission.id, ['requirement_id','candidate_email','consent_confirmed'])]).catch(() => {})
+        for (const recipient of users.filter((memberUser) => memberUser.id !== actor.id && memberUser.active !== false && publicUser(memberUser).permissions.canManageTeam)) {
+          await createTenantNotification(tenantId, recipient.id, 'vendor', 'Vendor candidate submitted', name + ' was submitted for ' + (requirement.role || 'an open requirement') + '.', { submissionId: submission.id, vendorPartnerId: partner.id })
+        }
+        return send(response, 201, { submission })
+      }
+
+      if (vendorSubmissionsRoute && request.method === 'GET') {
+        if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Only agency owners and team admins can review vendor submissions.' })
+        const { data, error } = await supabase.from('platform_tenant_vendor_submissions')
+          .select('id,vendor_partner_id,requirement_id,candidate_name,candidate_email,candidate_phone,candidate_location,experience_years,current_company,notes,status,review_note,cv_file_name,cv_file_size,created_at,updated_at')
+          .eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(500)
+        if (error) return send(response, 503, { error: 'Vendor submissions could not be loaded. Apply the vendor submissions migration first.' })
+        const partnerIds = [...new Set((data || []).map((item) => item.vendor_partner_id))]
+        const { data: partners, error: partnersError } = partnerIds.length
+          ? await supabase.from('platform_tenant_vendor_partners').select('id,vendor_name,vendor_record_id').eq('tenant_id', tenantId).in('id', partnerIds)
+          : { data: [], error: null }
+        if (partnersError) return send(response, 503, { error: 'Vendor partner names could not be loaded.' })
+        const names = new Map((partners || []).map((item) => [item.id, item]))
+        const agencyWorkspace = await readStore(workspaceFile) || {}
+        const requirements = new Map((agencyWorkspace.requirements || []).map((item) => [String(item.id), item]))
+        return send(response, 200, { submissions: (data || []).map((item) => ({ ...item, vendor: names.get(item.vendor_partner_id)?.vendor_name || 'Vendor', requirement: requirements.get(String(item.requirement_id))?.role || 'Requirement' })) })
+      }
+
+      if (vendorSubmissionMatch && request.method === 'PATCH') {
+        if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Only agency owners and team admins can review vendor submissions.' })
+        const input = await bodyOf(request, 4_000)
+        const status = String(input.status || '')
+        const allowedStatuses = ['reviewing','shortlisted','rejected','withdrawn','hired']
+        if (!allowedStatuses.includes(status)) return send(response, 400, { error: 'Choose a valid vendor submission status.' })
+        const reviewNote = String(input.reviewNote || '').trim().slice(0, 1000)
+        const { data, error } = await supabase.from('platform_tenant_vendor_submissions').update({
+          status, review_note: reviewNote || null, reviewed_by_app_user_id: actor.id,
+          reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+        }).eq('tenant_id', tenantId).eq('id', vendorSubmissionMatch[1]).select('id,vendor_partner_id,status').maybeSingle()
+        if (error) return send(response, 503, { error: 'Vendor submission status could not be updated.' })
+        if (!data) return send(response, 404, { error: 'Vendor submission not found in this agency.' })
+        await persistAuditEvents([auditEvent(actor, 'updated', 'Vendor candidate submission', data.id, ['status','review_note'])]).catch(() => {})
+        const { data: partner } = await supabase.from('platform_tenant_vendor_partners').select('vendor_name').eq('tenant_id', tenantId).eq('id', data.vendor_partner_id).maybeSingle()
+        const { data: vendorMembers } = await supabase.from('platform_tenant_vendor_members').select('app_user_id').eq('tenant_id', tenantId).eq('vendor_partner_id', data.vendor_partner_id).eq('status', 'active')
+        const submissionLabel = { reviewing: 'under review', shortlisted: 'shortlisted', rejected: 'not selected', withdrawn: 'withdrawn', hired: 'marked as hired' }[data.status] || data.status
+        for (const vendorMember of vendorMembers || []) {
+          await createTenantNotification(tenantId, vendorMember.app_user_id, 'vendor', 'Candidate submission updated', 'The agency marked your candidate submission as ' + submissionLabel + '.', { submissionId: data.id, status: data.status })
+        }
+        return send(response, 200, { ok: true, status: data.status, vendor: partner?.vendor_name || 'Vendor' })
+      }
+      return send(response, 405, { error: 'Method not allowed.' })
+    }
+
+    const vendorApiParts = url.pathname.split('/').filter(Boolean)
+    const vendorApiRoute = (vendorApiParts[0] === 'api' && vendorApiParts[1] === 'vendors' && vendorApiParts.length === 4 && vendorApiParts[3] === 'invitations')
+    const vendorInvitationRevokeRoute = (vendorApiParts[0] === 'api' && vendorApiParts[1] === 'vendor' && vendorApiParts[2] === 'invitations' && vendorApiParts.length === 4)
+    if (vendorApiRoute || vendorInvitationRevokeRoute) {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Only agency owners and team admins can invite vendor partners.' })
+      const tenantId = currentTenantId()
+      if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Vendor invitations require cloud persistence.' })
+      if (vendorApiRoute && request.method === 'POST') {
+        const vendorRecordId = vendorApiParts[2]
+        const workspace = await readStore(workspaceFile)
+        const vendor = (workspace?.workspaceData?.Vendors || []).find((item) => String(item.id) === vendorRecordId)
+        if (!vendor) return send(response, 404, { error: 'Vendor record not found in this agency workspace.' })
+        if (vendor.status !== 'Active') return send(response, 409, { error: 'Only an active/empanelled vendor can be invited.' })
+        const input = await bodyOf(request, 16_000)
+        const email = String(input.email || vendor.email || vendor.contactEmail || '').trim().toLowerCase().slice(0,254)
+        const roleCode = String(input.roleCode || 'vendor_recruiter')
+        if (!/^\S+@\S+\.\S+$/.test(email) || !['vendor_owner','vendor_recruiter','vendor_viewer'].includes(roleCode)) return send(response, 400, { error: 'Provide a valid email and vendor role.' })
+        if (users.some((u) => u.email.toLowerCase() === email)) return send(response, 409, { error: 'This email already has an account in the agency workspace. Use vendor membership reconciliation.' })
+        const { data: partner, error: partnerError } = await supabase.from('platform_tenant_vendor_partners').upsert({
+          tenant_id: tenantId, vendor_record_id: vendorRecordId, vendor_name: String(vendor.name || vendor.companyName || vendor.vendorName || 'Vendor').slice(0,200),
+          contact_email: email, status: 'invited', created_by_app_user_id: actor.id, updated_at: new Date().toISOString(),
+        }, { onConflict: 'tenant_id,vendor_record_id' }).select('*').single()
+        if (partnerError || !partner) return send(response, 503, { error: 'Vendor partner relationship could not be synchronized. Apply the vendor foundation migration first.' })
+        const token = randomBytes(32).toString('base64url')
+        const expiresAt = new Date(Date.now() + 7*24*60*60*1000).toISOString()
+        const { data: created, error } = await supabase.rpc('recruitos_create_vendor_invitation', {
+          p_tenant_id: tenantId, p_vendor_partner_id: partner.id, p_email: email, p_role_code: roleCode,
+          p_token_digest: sessionDigest(token), p_invited_by_app_user_id: actor.id, p_expires_at: expiresAt,
+        })
+        if (error || !created?.length) return send(response, error?.code === '23505' ? 409 : 503, { error: error?.code === '23505' ? 'A pending invitation already exists for this vendor and email.' : 'Vendor invitation could not be created.' })
+        await persistAuditEvents([auditEvent(actor,'created','Vendor invitation',created[0].invitation_id,['email','role_code','vendor_partner_id','expires_at'])])
+        const emailDelivery = await sendInvitationEmail({ email, tenantName: String(workspace?.workspaceSettings?.workspace || 'RecruitOS Agency'), roleName: roleCode.replaceAll('_',' '), token, expiresAt, invitedByName: actor.name })
+        return send(response, 201, { vendorPartner: partner, invitation: created[0], ...(emailDelivery.sent ? {} : { token }), acceptPath: '/invite/accept', delivery: emailDelivery.sent ? 'email' : 'manual', message: emailDelivery.sent ? 'Vendor invitation email sent.' : 'Vendor invitation created. Copy and securely share the token; email delivery is unavailable.' })
+      }
+      if (vendorApiRoute && request.method === 'GET') {
+        const vendorRecordId = vendorApiParts[2]
+        const { data: partner, error: partnerError } = await supabase.from('platform_tenant_vendor_partners').select('id').eq('tenant_id',tenantId).eq('vendor_record_id',vendorRecordId).maybeSingle()
+        if (partnerError) return send(response,503,{error:'Vendor partner could not be loaded.'})
+        if (!partner) return send(response,404,{error:'Vendor partner relationship not found.'})
+        await supabase.from('platform_tenant_vendor_invitations').update({status:'expired',updated_at:new Date().toISOString()}).eq('tenant_id',tenantId).eq('vendor_partner_id',partner.id).eq('status','pending').lte('expires_at',new Date().toISOString())
+        const {data,error}=await supabase.from('platform_tenant_vendor_invitations').select('id,email,role_code,status,expires_at,accepted_at,created_at').eq('tenant_id',tenantId).eq('vendor_partner_id',partner.id).order('created_at',{ascending:false}).limit(100)
+        if(error)return send(response,503,{error:'Vendor invitations could not be loaded.'})
+        return send(response,200,{invitations:data||[]})
+      }
+      if (vendorInvitationRevokeRoute && request.method === 'DELETE') {
+        const invitationId = vendorApiParts[3]
+        const {data,error}=await supabase.from('platform_tenant_vendor_invitations').update({status:'revoked',updated_at:new Date().toISOString()}).eq('tenant_id',tenantId).eq('id',invitationId).eq('status','pending').select('id,email').maybeSingle()
+        if(error)return send(response,503,{error:'Vendor invitation could not be revoked.'})
+        if(!data)return send(response,404,{error:'Pending vendor invitation not found.'})
+        await persistAuditEvents([auditEvent(actor,'revoked','Vendor invitation',data.id,['status'])])
+        return send(response,200,{ok:true})
+      }
+      return send(response,405,{error:'Method not allowed.'})
+    }
+
+    if ((url.pathname === '/api/team/invitations' || url.pathname.startsWith('/api/team/invitations/')) && url.pathname !== '/api/team/invitations/accept') {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Only workspace owners and team admins can manage invitations.' })
+      const tenantId = currentTenantId()
+      if (!tenantId || !cloudPersistenceEnabled || !supabase) return send(response, 503, { error: 'Tenant invitations require cloud persistence.' })
+
+      if (request.method === 'GET' && url.pathname === '/api/team/invitations') {
+        await supabase.from('platform_tenant_invitations').update({ status: 'expired', updated_at: new Date().toISOString() })
+          .eq('tenant_id', tenantId).eq('status', 'pending').lte('expires_at', new Date().toISOString())
+        const { data, error } = await supabase.from('platform_tenant_invitations')
+          .select('id,email,role_code,app_role_id,status,expires_at,accepted_at,created_at')
+          .eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(200)
+        if (error) return send(response, 503, { error: 'Invitations could not be loaded.' })
+        return send(response, 200, { invitations: data || [] })
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/team/invitations') {
+        const input = await bodyOf(request, 16_000)
+        const email = String(input.email || '').trim().toLowerCase().slice(0, 254)
+        const roleId = String(input.roleId || '')
+        const selectedRole = roles.find((role) => role.id === roleId)
+        if (!/^\\S+@\\S+\\.\\S+$/.test(email) || !selectedRole || selectedRole.id === 'owner' || selectedRole.id === 'vendor') return send(response, 400, { error: 'Provide a valid email and agency team role. Vendor users must be invited from the Vendors module.' })
+        if (users.some((user) => user.email.toLowerCase() === email)) return send(response, 409, { error: 'This email already belongs to a workspace member.' })
+        const roleCode = selectedRole.canManageTeam ? 'admin' : selectedRole.modules.some((module) => ['Candidates','Requirements','Interviews'].includes(module)) ? 'recruiter' : 'viewer'
+        const seatLimit = request.tenantEntitlements?.seatLimit
+        if (Number.isInteger(seatLimit) && seatLimit > 0) {
+          const { count, error: countError } = await supabase.from('platform_tenant_invitations').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'pending')
+          if (countError) return send(response, 503, { error: 'Pending invitations could not be counted for seat-limit enforcement.' })
+          const activeSeats = users.filter((member) => member.active !== false).length
+          if (activeSeats + (count || 0) >= seatLimit) return send(response, 402, { error: 'The workspace has reached its plan seat limit. Upgrade the plan before inviting another member.' })
+        }
+        const token = randomBytes(32).toString('base64url')
+        const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+        const { data: createdInvitation, error } = await supabase.rpc('recruitos_create_tenant_invitation', {
+          p_tenant_id: tenantId, p_email: email, p_role_code: roleCode, p_app_role_id: roleId,
+          p_token_digest: sessionDigest(token), p_invited_by_app_user_id: actor.id, p_expires_at: expiresAt,
+        })
+        const createdRow = createdInvitation?.[0]
+        const data = createdRow ? { ...createdRow, id: createdRow.invitation_id } : null
+        if (error || !data) return send(response, error?.code === '23505' ? 409 : error?.code === 'P0001' ? 402 : 503, {
+          error: error?.code === '23505' ? 'A pending invitation already exists for this email.' : error?.code === 'P0001' ? 'The workspace has reached its plan seat limit.' : 'Invitation could not be created.'
+        })
+        await persistAuditEvents([auditEvent(actor, 'created', 'Team invitation', data.id, ['email','role_code','app_role_id','expires_at'])])
+        const { data: tenantMeta } = await supabase.from('platform_tenants').select('name').eq('id', tenantId).maybeSingle()
+        const emailDelivery = await sendInvitationEmail({ email, tenantName: tenantMeta?.name || 'RecruitOS workspace', roleName: selectedRole.name, token, expiresAt, invitedByName: actor.name })
+        return send(response, 201, { invitation: data, ...(emailDelivery.sent ? {} : { token }), acceptPath: '/invite/accept', delivery: emailDelivery.sent ? 'email' : 'manual', message: emailDelivery.sent ? 'Invitation email sent.' : 'Invitation created. Copy and securely share the token; email delivery is unavailable.' })
+      }
+
+      const invitationMatch = url.pathname.match(/^\/api\/team\/invitations\/([0-9a-f-]{36})$/i)
+      if (invitationMatch && request.method === 'DELETE') {
+        const { data, error } = await supabase.from('platform_tenant_invitations')
+          .update({ status: 'revoked', updated_at: new Date().toISOString() })
+          .eq('tenant_id', tenantId).eq('id', invitationMatch[1]).eq('status', 'pending')
+          .select('id,email').maybeSingle()
+        if (error) return send(response, 503, { error: 'Invitation could not be revoked.' })
+        if (!data) return send(response, 404, { error: 'Pending invitation not found.' })
+        await persistAuditEvents([auditEvent(actor, 'revoked', 'Team invitation', data.id, ['status'])])
+        return send(response, 200, { ok: true })
+      }
+      return send(response, 405, { error: 'Method not allowed.' })
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/team/invitations/accept') {
+      const input = await bodyOf(request, 16_000)
+      const token = String(input.token || '').trim()
+      const name = String(input.name || '').trim().slice(0, 100)
+      const password = String(input.password || '')
+      if (token.length < 32 || !name || password.length < 12 || password.length > 256) return send(response, 400, { error: 'Provide a valid invitation token, name, and password of at least 12 characters.' })
+      const digest = sessionDigest(token)
+      const { data: teamInvitation, error: invitationError } = await supabase.from('platform_tenant_invitations').select('*').eq('token_digest', digest).maybeSingle()
+      if (invitationError) return send(response, 503, { error: 'Invitation could not be verified.' })
+      let invitation = teamInvitation
+      let vendorInvitation = null
+      if (!invitation) {
+        const { data: foundVendorInvitation, error: vendorInvitationError } = await supabase.from('platform_tenant_vendor_invitations').select('*').eq('token_digest', digest).maybeSingle()
+        if (vendorInvitationError) return send(response, 503, { error: 'Vendor invitation could not be verified. Apply the vendor invitation migration first.' })
+        vendorInvitation = foundVendorInvitation
+        if (vendorInvitation) {
+          const { data: partner, error: partnerError } = await supabase.from('platform_tenant_vendor_partners').select('id,vendor_record_id,vendor_name,status').eq('tenant_id',vendorInvitation.tenant_id).eq('id',vendorInvitation.vendor_partner_id).maybeSingle()
+          if (partnerError || !partner) return send(response, 503, { error: 'Vendor relationship could not be loaded.' })
+          invitation = { ...vendorInvitation, role_code: 'vendor', app_role_id: 'vendor', vendor_partner_id: partner.id, vendor_record_id: partner.vendor_record_id, vendor_name: partner.vendor_name, invited_by_app_user_id: vendorInvitation.invited_by_app_user_id }
+        }
+      }
+      if (!invitation || invitation.status !== 'pending') return send(response, 404, { error: 'Invitation is invalid, already used, or revoked.' })
+      if (new Date(invitation.expires_at).getTime() <= Date.now()) {
+        await supabase.from(vendorInvitation ? 'platform_tenant_vendor_invitations' : 'platform_tenant_invitations').update({ status: 'expired', updated_at: new Date().toISOString() }).eq('id', invitation.id).eq('status', 'pending')
+        return send(response, 410, { error: 'Invitation has expired. Ask the workspace admin to send a new invitation.' })
+      }
+      const tenantId = invitation.tenant_id
+      return withTenantAuthContext(request, tenantId, async () => {
+        if (users.some((user) => user.email.toLowerCase() === invitation.email.toLowerCase())) return send(response, 409, { error: 'An account for this email already exists. Sign in and ask the admin to reconcile membership.' })
+        const roleId = invitation.role_code === 'vendor' ? 'vendor' : invitation.role_code === 'owner' ? 'owner' : roles.some((role) => role.id === invitation.app_role_id && role.id !== 'owner')
+          ? invitation.app_role_id
+          : roles.find((role) => role.id === (invitation.role_code === 'admin' ? 'super-admin' : invitation.role_code === 'recruiter' ? 'recruitment-manager' : 'viewer'))?.id || 'viewer'
+        const salt = randomBytes(16).toString('hex')
+        const passwordHash = (await scrypt(password, salt, 64)).toString('hex')
+        const user = { id: randomUUID(), name, email: invitation.email, roleId, isOwner: invitation.role_code === 'owner', isPlatformAdmin: false, reportsToId: null, ...(vendorInvitation ? { vendorPartnerId: invitation.vendor_partner_id, vendorRecordId: invitation.vendor_record_id, vendorRoleCode: vendorInvitation.role_code } : {}), salt, passwordHash, active: true, createdAt: new Date().toISOString() }
+        users.push(user)
+        try { await persistUsers() } catch {
+          users.splice(users.findIndex((item) => item.id === user.id), 1)
+          try { await persistUsers() } catch {}
+          return send(response, 503, { error: 'Account could not be saved. Please retry.' })
+        }
+        const { data: accepted, error: acceptError } = vendorInvitation
+          ? await supabase.rpc('recruitos_accept_vendor_invitation', { p_invitation_id: invitation.id, p_token_digest: digest, p_app_user_id: user.id, p_email: user.email })
+          : await supabase.rpc('recruitos_accept_tenant_invitation', { p_invitation_id: invitation.id, p_token_digest: digest, p_app_user_id: user.id, p_email: user.email })
+        if (acceptError || !accepted?.length) {
+          users.splice(users.findIndex((item) => item.id === user.id), 1)
+          let rollbackOk = false
+          try { await persistUsers(); rollbackOk = true } catch {}
+          return send(response, acceptError?.code === '23505' ? 409 : 503, { error: rollbackOk ? 'Invitation acceptance failed; account creation was rolled back.' : 'Invitation acceptance failed and account rollback needs administrator recovery.' })
+        }
+        let auditLogged = true
+        try { await persistAuditEvents([auditEvent(user, 'accepted', vendorInvitation ? 'Vendor invitation' : 'Team invitation', invitation.id, ['membership'])]) } catch {
+          auditLogged = false
+          console.error('Invitation accepted but tenant audit event persistence failed', { tenantId, invitationId: invitation.id })
+        }
+        if (invitation.invited_by_app_user_id && invitation.invited_by_app_user_id !== user.id) await createTenantNotification(tenantId, invitation.invited_by_app_user_id, 'team', 'Invitation accepted', `${user.name} accepted the ${vendorInvitation ? 'vendor' : 'workspace'} invitation.`, { invitationId: invitation.id, userId: user.id })
+        try {
+          const sessionToken = await createSession(user)
+          return send(response, 201, { tenantId, user: publicUser(user), membership: accepted[0], sessionCreated: true, auditLogged, ...(auditLogged ? {} : { message: 'Invitation accepted. Continue to your workspace.' }) }, { 'Set-Cookie': sessionCookie(sessionToken, sessionTtlMs / 1000) })
+        } catch {
+          return send(response, 201, { tenantId, user: publicUser(user), membership: accepted[0], sessionCreated: false, auditLogged, message: 'Invitation accepted. Please sign in to continue.' })
+        }
+      })
+    }
+
+    if (url.pathname.startsWith('/api/roles')) {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can manage role definitions.' })
+      if (request.method === 'GET' && url.pathname === '/api/roles') return send(response, 200, { roles })
+      if (request.method === 'POST' && url.pathname === '/api/roles') {
+        const input = await bodyOf(request)
+        const name = String(input.name || '').trim().slice(0, 80)
+        const modules = Array.isArray(input.modules) ? [...new Set(input.modules.filter((item) => allModules.includes(item)))] : []
+        if (!name || roles.some((role) => role.name.toLowerCase() === name.toLowerCase())) return send(response, 400, { error: 'Enter a unique role name.' })
+        const role = { id: randomUUID(), name, description: String(input.description || '').trim().slice(0, 240), modules, canEdit: Boolean(input.canEdit), canManageTeam: Boolean(input.canManageTeam), builtIn: false }
+        roles.push(role)
+        await writeStore(rolesFile, roles)
+        await persistAuditEvents([auditEvent(actor, 'created', 'Role', role.id, ['name', 'description', 'modules', 'canEdit', 'canManageTeam'])])
+        return send(response, 201, { role })
+      }
+      const roleMatch = url.pathname.match(/^\/api\/roles\/([\w-]+)$/)
+      if (roleMatch && request.method === 'PATCH') {
+        const role = roles.find((item) => item.id === roleMatch[1])
+        if (!role) return send(response, 404, { error: 'Role not found.' })
+        const previous = { ...role, modules: [...role.modules] }
+        const input = await bodyOf(request)
+        if (input.name !== undefined) {
+          const name = String(input.name).trim().slice(0, 80)
+          if (!name || roles.some((item) => item.id !== role.id && item.name.toLowerCase() === name.toLowerCase())) return send(response, 400, { error: 'Enter a unique role name.' })
+          role.name = name
+        }
+        if (input.description !== undefined) role.description = String(input.description).trim().slice(0, 240)
+        if (input.modules !== undefined) {
+          if (!Array.isArray(input.modules) || input.modules.some((item) => !allModules.includes(item))) return send(response, 400, { error: 'Role includes an unknown module.' })
+          role.modules = [...new Set(input.modules)]
+        }
+        if (input.canEdit !== undefined) role.canEdit = Boolean(input.canEdit)
+        if (input.canManageTeam !== undefined) role.canManageTeam = Boolean(input.canManageTeam)
+        if (role.id === 'owner') { role.modules = allModules; role.canEdit = true; role.canManageTeam = true }
+        await writeStore(rolesFile, roles)
+        const changedFields = ['name', 'description', 'modules', 'canEdit', 'canManageTeam'].filter((field) => JSON.stringify(previous[field]) !== JSON.stringify(role[field]))
+        if (changedFields.length) await persistAuditEvents([auditEvent(actor, 'updated', 'Role', role.id, changedFields)])
+        return send(response, 200, { role })
+      }
+      if (roleMatch && request.method === 'DELETE') {
+        const role = roles.find((item) => item.id === roleMatch[1])
+        if (!role) return send(response, 404, { error: 'Role not found.' })
+        if (role.id === 'owner') return send(response, 400, { error: 'The owner role cannot be removed.' })
+        if (users.some((user) => user.roleId === role.id)) return send(response, 400, { error: 'Reassign team members before removing this role.' })
+        replaceTenantAuthStateValue('roles', roles.filter((item) => item.id !== role.id), { users: legacyUsers, sessions: legacySessions, roles: legacyRoles, loginAttempts: legacyLoginAttempts })
+        await writeStore(rolesFile, roles)
+        await persistAuditEvents([auditEvent(actor, 'deleted', 'Role', role.id, ['role_definition'])])
+        return send(response, 200, { ok: true })
+      }
+      return send(response, 404, { error: 'Not found.' })
+    }
+
+    if (url.pathname.startsWith('/api/users')) {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Your role cannot manage workspace users.' })
+      if (request.method === 'GET' && url.pathname === '/api/users') {
+        return send(response, 200, { users: users.map((user) => ({ ...publicUser(user), reportsToId: planFeatureEnabled(request.tenantEntitlements, 'team_hierarchy') ? user.reportsToId || null : null, active: user.active })), roles: roles.map(({ id, name, modules, canEdit }) => ({ id, name, modules, canEdit })) })
+      }
+      if (request.method === 'POST' && url.pathname === '/api/users') {
+        const input = await bodyOf(request)
+        const name = String(input.name || '').trim().slice(0, 100)
+        const email = String(input.email || '').trim().toLowerCase().slice(0, 254)
+        const password = String(input.password || '')
+        const roleId = String(input.roleId || '')
+        const reportsToId = input.reportsToId ? String(input.reportsToId) : null
+        if (reportsToId && !planFeatureEnabled(request.tenantEntitlements, 'team_hierarchy')) return send(response, 402, { error: 'Team hierarchy is not included in the current plan.' })
+        const seatLimit = request.tenantEntitlements?.seatLimit
+        const activeSeatCount = users.filter((member) => member.active !== false).length
+        if (Number.isInteger(seatLimit) && seatLimit > 0 && activeSeatCount >= seatLimit) return send(response, 402, { error: 'The workspace has reached its plan seat limit. Upgrade the plan to add another member.' })
+        if (!name || !/^\S+@\S+\.\S+$/.test(email) || password.length < 12 || password.length > 256 || !roles.some((role) => role.id === roleId) || roleId === 'owner' || !validManager(reportsToId)) {
+          return send(response, 400, { error: 'Enter a name, valid email, 12-character password, and valid role.' })
+        }
+        if (users.some((user) => user.email === email)) return send(response, 409, { error: 'That email already has an account.' })
+        const salt = randomBytes(16).toString('hex')
+        const passwordHash = (await scrypt(password, salt, 64)).toString('hex')
+        const user = { id: randomUUID(), name, email, roleId, reportsToId, isOwner: false, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
+        users.push(user)
+        await persistUsers()
+        const membershipSync = await syncPlatformTenantMembership(user, 'active')
+        if (!membershipSync.ok) {
+          replaceTenantAuthStateValue('users', users.filter((item) => item.id !== user.id), { users: legacyUsers, sessions: legacySessions, roles: legacyRoles, loginAttempts: legacyLoginAttempts })
+          try { await persistUsers() } catch {}
+          return send(response, 503, { error: 'Team member was not created because tenant membership could not be synchronized. The local user write was rolled back.' })
+        }
+        await persistAuditEvents([auditEvent(actor, 'created', 'User', user.id, ['name', 'email', 'roleId', 'reportsToId'])])
+        const tenantId = currentTenantId()
+        for (const recipient of users.filter((member) => member.id !== user.id && publicUser(member).permissions.canManageTeam && member.active !== false)) {
+          await createTenantNotification(tenantId, recipient.id, 'team', 'New team member added', `${user.name} was added to the workspace.`, { userId: user.id })
+        }
+        return send(response, 201, { user: { ...publicUser(user), active: true } })
+      }
+      const match = url.pathname.match(/^\/api\/users\/([\w-]+)$/)
+      if (match && request.method === 'PATCH') {
+        const target = users.find((user) => user.id === match[1])
+        if (!target) return send(response, 404, { error: 'User not found.' })
+        const previous = { roleId: target.roleId, reportsToId: target.reportsToId || null, active: target.active }
+        const previousUserSnapshot = { ...target }
+        const input = await bodyOf(request)
+        if (input.roleId !== undefined) {
+          if (!roles.some((role) => role.id === input.roleId)) return send(response, 400, { error: 'Choose a valid role.' })
+          if (target.isOwner && input.roleId !== 'owner') return send(response, 400, { error: 'The workspace owner cannot be assigned another role.' })
+          if (!target.isOwner && input.roleId === 'owner') return send(response, 400, { error: 'The owner role is reserved for the workspace owner.' })
+          target.roleId = input.roleId
+        }
+        if (input.reportsToId !== undefined) {
+          const reportsToId = input.reportsToId ? String(input.reportsToId) : null
+          if (reportsToId && reportsToId !== (target.reportsToId || null) && !planFeatureEnabled(request.tenantEntitlements, 'team_hierarchy')) return send(response, 402, { error: 'Team hierarchy is not included in the current plan.' })
+          if (!validManager(reportsToId, target.id)) return send(response, 400, { error: 'Choose a manager without creating a reporting loop.' })
+          if (target.isOwner && reportsToId) return send(response, 400, { error: 'The workspace owner cannot report to another member.' })
+          target.reportsToId = reportsToId
+        }
+        if (input.active !== undefined) {
+          if (target.id === actor.id && input.active === false) return send(response, 400, { error: 'You cannot deactivate your own account.' })
+          if (target.isOwner && input.active === false) return send(response, 400, { error: 'The workspace owner cannot be deactivated.' })
+          target.active = Boolean(input.active)
+          if (!target.active && await revokeUserSessions(target.id)) await persistSessions()
+        }
+        await persistUsers()
+        const membershipSync = await syncPlatformTenantMembership(target, target.active ? 'active' : 'disabled')
+        if (!membershipSync.ok) {
+          Object.assign(target, previousUserSnapshot)
+          try { await persistUsers() } catch {}
+          return send(response, 503, { error: 'Member changes were not applied because tenant membership could not be synchronized. User data was rolled back.' })
+        }
+        const changedFields = ['roleId', 'reportsToId', 'active'].filter((field) => previous[field] !== (field === 'reportsToId' ? target[field] || null : target[field]))
+        if (changedFields.length) await persistAuditEvents([auditEvent(actor, 'updated', 'User', target.id, changedFields)])
+        if (changedFields.length && target.active !== false) await createTenantNotification(currentTenantId(), target.id, 'team', 'Your workspace access changed', 'Your role or account status was updated by a workspace administrator.', { changedFields })
+        return send(response, 200, { user: { ...publicUser(target), active: target.active } })
+      }
+      if (match && request.method === 'DELETE') {
+        const target = users.find((user) => user.id === match[1])
+        if (!target) return send(response, 404, { error: 'User not found.' })
+        if (target.id === actor.id) return send(response, 400, { error: 'You cannot remove your own account.' })
+        if (target.isOwner) return send(response, 400, { error: 'The workspace owner cannot be removed.' })
+        if (users.some((user) => user.reportsToId === target.id)) return send(response, 400, { error: 'Reassign this member’s direct reports before removing them.' })
+        const membershipSync = await syncPlatformTenantMembership(target, 'disabled')
+        if (!membershipSync.ok) return send(response, 503, { error: 'Member could not be removed because tenant membership could not be synchronized.' })
+        replaceTenantAuthStateValue('users', users.filter((user) => user.id !== target.id), { users: legacyUsers, sessions: legacySessions, roles: legacyRoles, loginAttempts: legacyLoginAttempts })
+        if (await revokeUserSessions(target.id)) await persistSessions()
+        try {
+          await persistUsers()
+        } catch (error) {
+          users.push(target)
+          await syncPlatformTenantMembership(target, 'active').catch(() => {})
+          try { await persistUsers() } catch {}
+          throw error
+        }
+        await persistAuditEvents([auditEvent(actor, 'deleted', 'User', target.id, ['user_account'])])
+        return send(response, 200, { ok: true })
+      }
+      return send(response, 404, { error: 'Not found.' })
+    }
+
+    if (url.pathname === '/api/backup' || url.pathname === '/api/backup/restore') {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can manage backups.' })
+      if (request.method === 'GET' && url.pathname === '/api/backup') {
+        await persistAuditEvents([auditEvent(actor, 'exported', 'Workspace backup', 'main', ['workspace', 'documents', 'settings', 'roles', 'audit_history', 'user_directory'])])
+        return send(response, 200, { backup: await backupSnapshot() })
+      }
+      if (request.method === 'POST' && url.pathname === '/api/backup/restore') {
+        const input = await bodyOf(request, 50_000_000)
+        if (!validBackupPayload(input.backup)) return send(response, 400, { error: 'This backup is invalid, incomplete, or incompatible with the current workspace.' })
+        const backupData = input.backup.workspace.workspaceData || {}
+        if (!planFeatureEnabled(request.tenantEntitlements, 'vendor_management') && (backupData.Vendors?.length || input.backup.documents.some((document) => document.type === 'Vendor Agreement' || document.relatedRecordType === 'Vendors'))) return send(response, 402, { error: 'Backup contains vendor-management data not included in the current plan.' })
+        if (!planFeatureEnabled(request.tenantEntitlements, 'advanced_finance') && ((backupData.Invoices?.length || backupData.Collections?.length) || input.backup.documents.some((document) => document.type === 'Invoice' || ['Invoices','Collections'].includes(document.relatedRecordType)))) return send(response, 402, { error: 'Backup contains advanced-finance data not included in the current plan.' })
+        const storageLimit = request.tenantEntitlements?.storageLimitBytes
+        if (Number.isFinite(Number(storageLimit)) && Number(storageLimit) > 0 && documentsStorageBytes(input.backup.documents) > storageLimit) return send(response, 402, { error: 'Backup restore exceeds workspace storage quota. Upgrade the plan or remove files from the backup.' })
+        const previous = { workspace: await readStore(workspaceFile), documents: await readStore(documentsFile), roles, settings: await readStore(settingsFile) }
+        const restoredRoles = input.backup.roles.map((role) => role.id === 'owner' ? { ...role, modules: allModules, canEdit: true, canManageTeam: true } : role)
+        try {
+          await writeStore(workspaceFile, input.backup.workspace)
+          const restoredDocuments = await secureDocumentList(input.backup.documents)
+          await writeStore(documentsFile, restoredDocuments)
+          replaceTenantAuthStateValue('roles', restoredRoles, { users: legacyUsers, sessions: legacySessions, roles: legacyRoles, loginAttempts: legacyLoginAttempts })
+          await writeStore(rolesFile, roles)
+          if (input.backup.settings) await writeStore(settingsFile, input.backup.settings)
+        } catch (error) {
+          replaceTenantAuthStateValue('roles', previous.roles, { users: legacyUsers, sessions: legacySessions, roles: legacyRoles, loginAttempts: legacyLoginAttempts })
+          await Promise.allSettled([restoreStore(workspaceFile, previous.workspace), restoreStore(documentsFile, previous.documents), writeStore(rolesFile, previous.roles), restoreStore(settingsFile, previous.settings)])
+          throw error
+        }
+        await deleteRemovedDocumentFiles(previous.documents || [], await readStore(documentsFile) || [])
+        await persistAuditEvents([auditEvent(actor, 'restored', 'Workspace', 'main', ['workspace', 'documents', 'role_definitions'])])
+        return send(response, 200, { ok: true, restoredAt: new Date().toISOString() })
+      }
+      return send(response, 404, { error: 'Not found.' })
+    }
+
+    if (url.pathname === '/api/settings') {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      const saved = await readStore(settingsFile) || {}
+      if (request.method === 'GET') {
+        const permittedFields = actor.isOwner
+          ? Object.keys(saved)
+          : roleCan(actor, 'Invoices')
+            ? ['workspace', 'legalName', 'businessAddress', 'gstin', 'bankDetails', 'paymentTerms', 'timezone', 'fiscalYear', 'currency', 'notifications', 'followUpReminder']
+            : ['workspace', 'timezone', 'notifications', 'followUpReminder']
+        return send(response, 200, { settings: Object.fromEntries(permittedFields.filter((key) => key in saved).map((key) => [key, saved[key]])) })
+      }
+      if (request.method === 'PUT') {
+        if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can change agency defaults.' })
+        const input = await bodyOf(request)
+        const next = input.settings
+        const fields = ['workspace', 'legalName', 'businessAddress', 'gstin', 'bankDetails', 'paymentTerms', 'timezone', 'fiscalYear', 'currency', 'notifications', 'followUpReminder']
+        if (!next || typeof next !== 'object' || Array.isArray(next) || fields.some((key) => key in next && (typeof next[key] !== 'string' || next[key].length > 2_000))) return send(response, 400, { error: 'Agency settings are invalid.' })
+        const updated = { ...saved, ...Object.fromEntries(fields.filter((key) => key in next).map((key) => [key, next[key]])) }
+        await writeStore(settingsFile, updated)
+        const changedFields = fields.filter((key) => JSON.stringify(saved[key] ?? null) !== JSON.stringify(updated[key] ?? null))
+        if (changedFields.length) await persistAuditEvents([auditEvent(actor, 'updated', 'Agency settings', 'main', changedFields)])
+        return send(response, 200, { ok: true })
+      }
+      return send(response, 405, { error: 'Method not allowed.' })
+    }
+
+    if (url.pathname.startsWith('/api/ai/')) {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!roleCan(actor, 'AI Assistant')) return send(response, 403, { error: 'Ask the workspace owner to enable AI Assistant for your role.' })
+      if (request.method === 'GET' && url.pathname === '/api/ai/models') {
+        const models = []
+        const openAiKey = process.env.RECRUITOS_OPENAI_API_KEY?.trim()
+        if (openAiKey) {
+          const configured = String(process.env.RECRUITOS_OPENAI_MODELS || process.env.RECRUITOS_OPENAI_MODEL || 'gpt-4.1-mini').split(',').map(value => value.trim()).filter(Boolean)
+          models.push(...configured.map(model => 'openai:' + model))
+        }
+        let localUnavailable = false
+        try {
+          const responseFromModel = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(4_000) })
+          if (responseFromModel.ok) {
+            const result = await responseFromModel.json()
+            models.push(...(Array.isArray(result.models) ? result.models : []).map(model => model.name).filter(Boolean))
+          } else localUnavailable = true
+        } catch { localUnavailable = true }
+        return send(response, 200, { models: [...new Set(models)], providers: { openai: Boolean(openAiKey), ollama: !localUnavailable }, localUnavailable })
+      }
+      if (request.method === 'POST' && url.pathname === '/api/ai/generate') {
+        const input = await bodyOf(request, 300_000)
+        const model = typeof input.model === 'string' ? input.model : ''
+        const task = ['match', 'jd', 'cv', 'email', 'interview', 'extract'].includes(input.task) ? input.task : ''
+        const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
+        if (!model || model.length > 200 || !task || !prompt || prompt.length > 250_000) return send(response, 400, { error: 'Choose a model and task, and provide a prompt within the size limit.' })
+        const tenantId = currentTenantId()
+        const aiCreditCost = ({ match: 3, cv: 2, jd: 1, email: 1, interview: 3, extract: 2 })[task]
+        let creditReservationId = null
+        let creditsRemaining = null
+        if (tenantId && cloudPersistenceEnabled && supabase) {
+          const { data: reservation, error: creditError } = await supabase.rpc('recruitos_consume_ai_credits', {
+            p_tenant_id: tenantId, p_app_user_id: actor.id, p_credit_cost: aiCreditCost, p_task: task, p_model: model,
+          })
+          if (creditError) return send(response, 503, { error: 'AI credit reservation could not be completed. Retry later.' })
+          const creditResult = reservation?.[0]
+          if (!creditResult?.ok) return send(response, 402, { error: creditResult?.error_code === 'credits_exhausted' ? 'Monthly AI credits are exhausted. Upgrade the plan or wait for the next billing period.' : 'AI usage is not available for this workspace subscription.' })
+          creditReservationId = creditResult.reservation_id
+          creditsRemaining = creditResult.remaining
+        }
+        try {
+          if (model.startsWith('openai:')) {
+            const openAiKey = process.env.RECRUITOS_OPENAI_API_KEY?.trim()
+            if (!openAiKey) { await refundAiReservation(tenantId, creditReservationId, actor.id); return send(response, 503, { error: 'OpenAI provider is not configured on the server.' }) }
+            const openAiModel = model.slice('openai:'.length).trim()
+            if (!openAiModel || openAiModel.length > 200) { await refundAiReservation(tenantId, creditReservationId, actor.id); return send(response, 400, { error: 'Invalid OpenAI model selection.' }) }
+            const generated = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + openAiKey, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120_000), body: JSON.stringify({ model: openAiModel, messages: [{ role: 'user', content: prompt }], stream: false }) })
+            if (!generated.ok) { await refundAiReservation(tenantId, creditReservationId, actor.id); return send(response, 502, { error: 'The configured OpenAI model could not generate a response.' }) }
+            const result = await generated.json()
+            const generatedAt = new Date().toISOString()
+            const content = String(result.choices?.[0]?.message?.content || '')
+            await persistAuditEvents([auditEvent(actor, 'generated', 'AI draft', task, ['task', 'model', 'provider'])])
+            return send(response, 200, { content, model, task, generatedAt, creditsUsed: tenantId ? aiCreditCost : 0, creditsRemaining })
+          }
+          const modelListResponse = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(4_000) })
+          if (!modelListResponse.ok) { await refundAiReservation(tenantId, creditReservationId, actor.id); return send(response, 503, { error: 'Local AI service is not responding. Start Ollama on this device.' }) }
+          const modelList = await modelListResponse.json()
+          const availableModels = (Array.isArray(modelList.models) ? modelList.models : []).map((item) => item.name)
+          if (!availableModels.includes(model)) { await refundAiReservation(tenantId, creditReservationId, actor.id); return send(response, 400, { error: 'That model is not installed in local Ollama.' }) }
+          const generated = await fetch('http://127.0.0.1:11434/api/chat', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120_000),
+            body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], stream: false }),
+          })
+          if (!generated.ok) { await refundAiReservation(tenantId, creditReservationId, actor.id); return send(response, 502, { error: 'The local model could not generate a response.' }) }
+          const result = await generated.json()
+          const generatedAt = new Date().toISOString()
+          await persistAuditEvents([auditEvent(actor, 'generated', 'AI draft', task, ['task', 'model', 'local_only'])])
+          return send(response, 200, { content: String(result.message?.content || ''), model, task, generatedAt, creditsUsed: tenantId ? aiCreditCost : 0, creditsRemaining })
+        } catch (error) {
+          await refundAiReservation(tenantId, creditReservationId, actor.id).catch(() => {})
+          const providerIsOpenAI = model.startsWith('openai:')
+          return send(response, error.name === 'TimeoutError' ? 504 : 503, { error: error.name === 'TimeoutError' ? (providerIsOpenAI ? 'The cloud AI provider timed out. Try a shorter prompt or another model.' : 'The local model took too long. Try a smaller model or shorter prompt.') : (providerIsOpenAI ? 'The configured OpenAI provider is unavailable.' : 'Local Ollama is unavailable. No remote AI service was contacted.') })
+        }
+      }
+      return send(response, 404, { error: 'AI endpoint not found.' })
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/interviews/reminder') {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      if (!publicUser(actor).permissions.canEdit) return send(response, 403, { error: 'This role cannot send interview reminders.' })
+      if (!process.env.RESEND_API_KEY || !process.env.RECRUITOS_EMAIL_FROM) return send(response, 503, { error: 'Interview email reminders are not configured.' })
+      const input = await bodyOf(request, 8_000)
+      const interviewId = String(input.interviewId || '')
+      const workspace = await readStore(workspaceFile) || {}
+      const interview = (workspace.interviews || []).find(item => String(item.id) === interviewId)
+      if (!interview) return send(response, 404, { error: 'Interview record not found.' })
+      if (!['Scheduled','Awaiting Feedback'].includes(interview.status)) return send(response, 409, { error: 'Only scheduled interviews can receive reminders.' })
+      const candidate = (workspace.candidates || []).find(person => String(person.id) === String(interview.candidateId)) || (workspace.candidates || []).find(person => person.name === interview.candidate)
+      const email = String(candidate?.email || '').trim()
+      if (!/^\S+@\S+\.\S+$/.test(email)) return send(response, 400, { error: 'The linked candidate does not have a valid email address.' })
+      if (candidate?.consentStatus === 'Withdrawn') return send(response, 403, { error: 'Candidate consent is withdrawn; email reminder is blocked.' })
+      const appName = process.env.RECRUITOS_EMAIL_BRAND || 'RecruitOS'
+      const safe = value => String(value || '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))
+      const dateLabel = interview.date ? new Date(interview.date + 'T00:00:00').toLocaleDateString('en-IN',{dateStyle:'full',timeZone:'Asia/Kolkata'}) : 'Date to be confirmed'
+      const timeLabel = interview.time || 'Time to be confirmed'
+      const role = interview.role || 'the role'
+      let meetingUrl = ''
+      try { const parsedMeetingUrl = new URL(String(interview.meetingLink || '')); if (['http:','https:'].includes(parsedMeetingUrl.protocol)) meetingUrl = parsedMeetingUrl.href } catch {}
+      const details = [
+        'Interview reminder',
+        '',
+        'Hello ' + (candidate?.name || interview.candidate || 'Candidate') + ',',
+        '',
+        'This is a reminder for your interview for ' + role + (interview.client ? ' with ' + interview.client : '') + '.',
+        'Date: ' + dateLabel,
+        'Time: ' + timeLabel + ' (India time)',
+        'Type: ' + (interview.type || 'Interview'),
+        interview.interviewer ? 'Interviewer: ' + interview.interviewer : '',
+        meetingUrl ? 'Meeting link: ' + meetingUrl : '',
+        '',
+        'If you need to reschedule, please reply to this email.',
+        'Regards, ' + appName,
+      ].filter(Boolean).join('\n')
+      const html = '<div style="font-family:Arial,sans-serif;line-height:1.6"><h2>Interview reminder</h2><p>Hello ' + safe(candidate?.name || interview.candidate) + ',</p><p>This is a reminder for your interview for <strong>' + safe(role) + '</strong>' + (interview.client ? ' with ' + safe(interview.client) : '') + '.</p><ul><li><strong>Date:</strong> ' + safe(dateLabel) + '</li><li><strong>Time:</strong> ' + safe(timeLabel) + ' (India time)</li><li><strong>Type:</strong> ' + safe(interview.type || 'Interview') + '</li>' + (interview.interviewer ? '<li><strong>Interviewer:</strong> ' + safe(interview.interviewer) + '</li>' : '') + (meetingUrl ? '<li><strong>Meeting link:</strong> <a href="' + safe(meetingUrl) + '">' + safe(meetingUrl) + '</a></li>' : '') + '</ul><p>If you need to reschedule, please reply to this email.</p><p>Regards,<br>' + safe(appName) + '</p></div>'
+      const responseFromMail = await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+process.env.RESEND_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({from:process.env.RECRUITOS_EMAIL_FROM,to:[email],subject:'Interview reminder — '+role,html,text:details}),signal:AbortSignal.timeout(10000)})
+      if (!responseFromMail.ok) return send(response, 502, { error: 'Interview reminder email could not be delivered.' })
+      const at = new Date().toISOString()
+      await queueWrite('workspace', async () => {
+        const current = await readStore(workspaceFile) || {}
+        await writeStore(workspaceFile, { ...current, interviews: (current.interviews || []).map(item => String(item.id) === interviewId ? { ...item, reminderSentAt: at, reminderSentBy: actor.id } : item) })
+      })
+      await persistAuditEvents([auditEvent(actor, 'sent', 'Interview reminder', interviewId, ['recipient','interview_date','interview_time'])])
+      return send(response, 200, { ok: true, sentAt: at, recipient: email })
+    }
+
+    if (url.pathname === '/api/workspace' || url.pathname.startsWith('/api/documents')) {
+      const actor = await userForRequest(request)
+      if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      const tenantId = currentTenantId()
+      if (url.pathname === '/api/workspace' && request.method === 'GET') {
+        return send(response, 200, { workspace: workspaceVisibleTo(await readStore(workspaceFile), actor, request.tenantEntitlements) })
+      }
+      if (url.pathname === '/api/workspace' && request.method === 'PUT') {
+        const input = await bodyOf(request, 10_000_000)
+        if (!input.workspace || typeof input.workspace !== 'object' || Array.isArray(input.workspace)) return send(response, 400, { error: 'Workspace data is invalid.' })
+        let denied = false
+        let financeError = ''
+        let planLimitError = ''
+        let auditEvents = []
+        let changedVendorRecords = []
+        await queueWrite('workspace', async () => {
+          const current = await readStore(workspaceFile)
+          const merged = mergeWorkspaceForRole(input.workspace, current, actor, request.tenantEntitlements)
+          if (!merged) { denied = true; return }
+          const currentActiveJobs = activeRequirementCount(current?.requirements)
+          const nextActiveJobs = activeRequirementCount(merged.requirements)
+          const activeJobLimit = request.tenantEntitlements?.activeJobLimit
+          if (Number.isInteger(activeJobLimit) && activeJobLimit > 0 && nextActiveJobs > activeJobLimit && nextActiveJobs > currentActiveJobs) {
+            planLimitError = 'The workspace has reached its active-job limit. Upgrade the plan or close existing jobs before adding more.'
+            return
+          }
+          const currentCandidates = Array.isArray(current?.candidates) ? current.candidates.length : 0
+          const nextCandidates = Array.isArray(merged.candidates) ? merged.candidates.length : 0
+          const candidateLimit = request.tenantEntitlements?.candidateLimit
+          if (Number.isInteger(candidateLimit) && candidateLimit > 0 && nextCandidates > candidateLimit && nextCandidates > currentCandidates) {
+            planLimitError = 'The workspace has reached its candidate limit. Upgrade the plan or remove duplicates before adding more.'
+            return
+          }
+          const previousVendors = new Map((current?.workspaceData?.Vendors || []).map((vendor) => [String(vendor.id), vendor]))
+          changedVendorRecords = (merged.workspaceData?.Vendors || []).filter((vendor) => {
+            const previous = previousVendors.get(String(vendor.id))
+            return previous && previous.status !== vendor.status
+          })
+          if (changedVendorRecords.length && !publicUser(actor).permissions.canManageTeam) {
+            denied = true
+            return
+          }
+          financeError = validateFinanceWorkspace(merged, current)
+          if (financeError) return
+          await writeStore(workspaceFile, merged)
+          auditEvents = workspaceAuditDiff(current, merged, actor)
+        })
+        if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
+        if (planLimitError) return send(response, 402, { error: planLimitError })
+        if (financeError) return send(response, 400, { error: financeError })
+        if (changedVendorRecords.length && tenantId && cloudPersistenceEnabled && supabase) {
+          for (const vendor of changedVendorRecords) {
+            const vendorRecordId = String(vendor.id)
+            const nextPartnerStatus = vendor.status === 'Active' ? 'active' : vendor.status === 'Removed' ? 'removed' : 'suspended'
+            const { data: partner, error: partnerLookupError } = await supabase.from('platform_tenant_vendor_partners')
+              .select('id,status').eq('tenant_id', tenantId).eq('vendor_record_id', vendorRecordId).maybeSingle()
+            if (partnerLookupError) return send(response, 503, { error: 'Vendor status was saved, but its access state could not be synchronized. Vendor API access remains blocked by the agency record status.' })
+            if (!partner || partner.status === nextPartnerStatus) continue
+            const { data: vendorMembers, error: memberLookupError } = await supabase.from('platform_tenant_vendor_members')
+              .select('app_user_id').eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id)
+            if (memberLookupError) return send(response, 503, { error: 'Vendor status was saved, but vendor memberships could not be loaded.' })
+            const { error: partnerUpdateError } = await supabase.from('platform_tenant_vendor_partners')
+              .update({ status: nextPartnerStatus, updated_at: new Date().toISOString() }).eq('tenant_id', tenantId).eq('id', partner.id)
+            if (partnerUpdateError) return send(response, 503, { error: 'Vendor status was saved, but partner access could not be synchronized.' })
+            const memberStatus = nextPartnerStatus === 'active' ? 'active' : 'disabled'
+            const { error: vendorMemberUpdateError } = await supabase.from('platform_tenant_vendor_members')
+              .update({ status: memberStatus, updated_at: new Date().toISOString() }).eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id)
+            if (vendorMemberUpdateError) return send(response, 503, { error: 'Vendor partner status was updated, but member access could not be synchronized.' })
+            const appUserIds = (vendorMembers || []).map((member) => member.app_user_id).filter(Boolean)
+            if (appUserIds.length) {
+              const { error: tenantMembershipError } = await supabase.from('platform_tenant_memberships')
+                .update({ status: memberStatus, updated_at: new Date().toISOString() }).eq('tenant_id', tenantId).eq('role_code', 'vendor').in('app_user_id', appUserIds)
+              if (tenantMembershipError) return send(response, 503, { error: 'Vendor partner status was updated, but tenant memberships could not be synchronized.' })
+              if (memberStatus === 'disabled') {
+                for (const appUserId of appUserIds) {
+                  const { error: revokeError } = await supabase.rpc('recruitos_revoke_tenant_user_sessions', { p_tenant_id: tenantId, p_app_user_id: appUserId })
+                  if (revokeError) return send(response, 503, { error: 'Vendor access was blocked, but one or more durable sessions could not be revoked.' })
+                }
+              }
+            }
+            await persistAuditEvents([auditEvent(actor, nextPartnerStatus === 'active' ? 'reactivated' : 'suspended', 'Vendor partner', vendorRecordId, ['status'])])
+          }
+        }
+        await persistAuditEvents(auditEvents)
+        return send(response, 200, { ok: true })
+      }
+      if (url.pathname === '/api/documents' && request.method === 'GET') {
+        let documents = null
+        await queueWrite('documents', async () => {
+          documents = await readStore(documentsFile)
+          if (documents !== null) {
+            const secured = await secureDocumentList(documents)
+            if (documents.some((document) => typeof document.fileData === 'string')) await writeStore(documentsFile, secured)
+            documents = await hydratePrivateDocuments(secured)
+          }
+        })
+        return send(response, 200, { documents: (documents || []).filter((document) => documentAllowed(document, actor, 'read', request.tenantEntitlements) && (!actor.vendorRecordId || (document.relatedRecordType === 'Vendors' && String(document.relatedRecordId) === String(actor.vendorRecordId)))), initialized: documents !== null })
+      }
+      if (url.pathname === '/api/documents' && request.method === 'PUT') {
+        if (!publicUser(actor).permissions.canEdit) return send(response, 403, { error: 'This role has read-only access.' })
+        const input = await bodyOf(request, 24_000_000)
+        if (!Array.isArray(input.documents)) return send(response, 400, { error: 'Document list is invalid.' })
+        let auditEvents = []
+        let storageExceeded = false
+        await queueWrite('documents', async () => {
+          const current = await readStore(documentsFile)
+          const storageLimit = request.tenantEntitlements?.storageLimitBytes
+          if (current === null) {
+            const rawAllowed = input.documents.filter((document) => documentAllowed(document, actor, 'write', request.tenantEntitlements)).map((document) => preserveCandidateRetentionFields(document, null, actor))
+            if (Number.isFinite(Number(storageLimit)) && Number(storageLimit) > 0 && documentsStorageBytes(rawAllowed) > storageLimit) { storageExceeded = true; return }
+            const allowed = await Promise.all(rawAllowed.map(async (document) => protectDocumentFile(document)))
+            await writeStore(documentsFile, allowed)
+            auditEvents = documentAuditDiff([], allowed, actor)
+          } else {
+            const preserved = current.filter((document) => !documentAllowed(document, actor, 'write', request.tenantEntitlements) || (document.type === 'Candidate CV' && !actor.isOwner))
+            const existingById = new Map(current.filter((document) => document?.id != null).map((document) => [String(document.id), document]))
+            const rawAllowed = input.documents.filter((document) => documentAllowed(document, actor, 'write', request.tenantEntitlements)).map((document) => {
+              const existing = existingById.get(String(document.id))
+              const safe = preserveCandidateRetentionFields(document, existing, actor)
+              if (safe.fileSize == null && existing?.fileSize != null) safe.fileSize = existing.fileSize
+              return safe
+            })
+            const rawIds = new Set(rawAllowed.filter((document) => document?.id != null).map((document) => String(document.id)))
+            const retained = preserved.filter((document) => !documentAllowed(document, actor, 'write', request.tenantEntitlements) || !rawIds.has(String(document.id)))
+            if (Number.isFinite(Number(storageLimit)) && Number(storageLimit) > 0 && documentsStorageBytes([...rawAllowed, ...retained]) > storageLimit) { storageExceeded = true; return }
+            const allowed = await Promise.all(rawAllowed.map(async (document) => {
+              const existing = existingById.get(String(document.id))
+              return protectDocumentFile(document, existing)
+            }))
+            const allowedIds = new Set(allowed.filter((document) => document?.id != null).map((document) => String(document.id)))
+            const nextDocuments = [...allowed, ...retained]
+            await writeStore(documentsFile, nextDocuments)
+            await deleteRemovedDocumentFiles(current, nextDocuments)
+            auditEvents = documentAuditDiff(current, nextDocuments, actor)
+          }
+        })
+        if (storageExceeded) return send(response, 402, { error: 'Workspace storage quota exceeded. Upgrade the plan or remove unused files.' })
+        await persistAuditEvents(auditEvents)
+        return send(response, 200, { ok: true })
+      }
+      if (url.pathname === '/api/documents' && request.method === 'POST') {
+        if (!publicUser(actor).permissions.canEdit) return send(response, 403, { error: 'This role has read-only access.' })
+        const input = await bodyOf(request, 24_000_000)
+        const document = input.document
+        if (!document || (typeof document.id !== 'string' && typeof document.id !== 'number') || typeof document.title !== 'string') return send(response, 400, { error: 'Document record is invalid.' })
+        if (!documentAllowed(document, actor, 'write', request.tenantEntitlements)) return send(response, 403, { error: 'This role cannot manage this document type.' })
+        if (typeof document.fileData === 'string' && document.fileData.length > 22_000_000) return send(response, 413, { error: 'Uploaded file exceeds the 15 MB limit.' })
+        let auditEvents = []
+        let deniedRetention = false
+        let storageExceeded = false
+        await queueWrite('documents', async () => {
+          const current = await readStore(documentsFile) || []
+          const existing = current.find((item) => String(item.id) === String(document.id))
+          if (document.type === 'Candidate CV' && !actor.isOwner && candidateRetentionFields.some((field) => JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null))) {
+            deniedRetention = true
+            return
+          }
+          const safeInput = preserveCandidateRetentionFields(document, existing, actor)
+          if (safeInput.fileSize == null && existing?.fileSize != null) safeInput.fileSize = existing.fileSize
+          const nextRaw = [safeInput, ...current.filter((item) => String(item.id) !== String(document.id))]
+          const storageLimit = request.tenantEntitlements?.storageLimitBytes
+          if (Number.isFinite(Number(storageLimit)) && Number(storageLimit) > 0 && documentsStorageBytes(nextRaw) > storageLimit) { storageExceeded = true; return }
+          const safeDocument = await protectDocumentFile(safeInput, existing)
+          const next = [safeDocument, ...current.filter((item) => String(item.id) !== String(document.id))]
+          await writeStore(documentsFile, next)
+          await deleteRemovedDocumentFiles(current, next)
+          auditEvents = documentAuditDiff(current, next, actor)
+        })
+        if (deniedRetention) return send(response, 403, { error: 'Only the workspace owner can update candidate CV retention reviews.' })
+        if (storageExceeded) return send(response, 402, { error: 'Workspace storage quota exceeded. Upgrade the plan or remove unused files.' })
+        await persistAuditEvents(auditEvents)
+        return send(response, 200, { ok: true })
+      }
+      const retentionRoute = url.pathname.match(/^\/api\/documents\/([^/]+)\/retention$/)
+      if (retentionRoute && request.method === 'PATCH') {
+        const input = await bodyOf(request)
+        if (!['Reviewed', 'Review Required'].includes(input.status)) return send(response, 400, { error: 'Choose a valid candidate CV review status.' })
+        if (input.status === 'Reviewed' && !actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can complete a candidate CV review.' })
+        if (input.status === 'Review Required' && !roleCan(actor, 'Candidates', 'write')) return send(response, 403, { error: 'This role cannot manage candidate CV retention.' })
+        const id = decodeURIComponent(retentionRoute[1])
+        let updated = null
+        let auditEvents = []
+        await queueWrite('documents', async () => {
+          const current = await readStore(documentsFile) || []
+          const target = current.find((item) => String(item.id) === id)
+          if (!target || target.type !== 'Candidate CV' || !documentAllowed(target, actor, 'write', request.tenantEntitlements)) return
+          const at = new Date().toISOString()
+          updated = { ...target, retentionStatus: input.status, retentionReviewAt: at, retentionReviewBy: input.status === 'Reviewed' ? actor.id : null, retentionReason: input.status === 'Reviewed' ? 'Owner completed review' : input.reason === 'Candidate consent withdrawn' ? 'Candidate consent withdrawn' : 'Review reopened' }
+          const next = current.map((item) => String(item.id) === id ? updated : item)
+          await writeStore(documentsFile, next)
+          auditEvents = documentAuditDiff(current, next, actor)
+        })
+        if (!updated) return send(response, 404, { error: 'Candidate CV not found.' })
+        await persistAuditEvents(auditEvents)
+        return send(response, 200, { document: updated })
+      }
+      const documentRoute = url.pathname.match(/^\/api\/documents\/([^/]+)$/)
+      if (documentRoute && request.method === 'DELETE') {
+        if (!publicUser(actor).permissions.canEdit) return send(response, 403, { error: 'This role has read-only access.' })
+        const id = decodeURIComponent(documentRoute[1])
+        let denied = false
+        let deniedStatus = 0
+        let denialMessage = ''
+        let notFound = false
+        let auditEvents = []
+        await queueWrite('documents', async () => {
+          const current = await readStore(documentsFile) || []
+          const target = current.find((document) => String(document.id) === id)
+          if (!target) { notFound = true; return }
+          if (!documentAllowed(target, actor, 'write', request.tenantEntitlements)) { denied = true; return }
+          if (target.type === 'Candidate CV') {
+            if (!actor.isOwner) { denied = true; denialMessage = 'Only the workspace owner can delete candidate CVs.'; return }
+            const workspace = await readStore(workspaceFile) || {}
+            const candidate = candidateForDocument(target, workspace.candidates || [])
+            if (!candidate) { deniedStatus = 409; denialMessage = 'Link this CV to one candidate before deletion.'; return }
+            const today = new Date().toISOString().slice(0, 10)
+            if (!candidate.retentionUntil) { deniedStatus = 409; denialMessage = 'Set the candidate retention review date before deleting this CV.'; return }
+            if (candidate.retentionUntil > today) { deniedStatus = 409; denialMessage = 'The candidate retention review date has not been reached.'; return }
+            const reviewer = users.find((user) => user.id === target.retentionReviewBy && user.isOwner && user.active)
+            if (target.retentionStatus !== 'Reviewed' || !reviewer) { deniedStatus = 409; denialMessage = 'An active workspace owner must review this CV before deletion.'; return }
+          }
+          const next = current.filter((document) => String(document.id) !== id)
+          await writeStore(documentsFile, next)
+          await deleteRemovedDocumentFiles(current, next)
+          auditEvents = documentAuditDiff(current, next, actor)
+        })
+        if (notFound) return send(response, 404, { error: 'Document not found.' })
+        if (denied) return send(response, 403, { error: denialMessage || 'This role cannot delete this document type.' })
+        if (deniedStatus) return send(response, deniedStatus, { error: denialMessage })
+        await persistAuditEvents(auditEvents)
+        return send(response, 200, { ok: true })
+      }
+      return send(response, 404, { error: 'Not found.' })
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/auth/logout') {
+      const tenantId = tenantIdFromRequest(request)
+      if (!tenantId) {
+        const token = cookieOf(request, 'recruitos_session')
+        const user = await userForRequest(request)
+        if (user && (user.isPlatformAdmin || isPlatformAdminEmail(user.email))) await revokeSession({ token, sessions, digestToken: sessionDigest, persist: persistSessions })
+        return send(response, 200, { ok: true, platformAdminSession: true }, { 'Set-Cookie': sessionCookie('', 0) })
+      }
+      return withTenantAuthContext(request, tenantId, async () => {
+        const token = cookieOf(request, 'recruitos_session')
+        await revokeSession({ token, sessions, digestToken: sessionDigest, persist: persistSessions, durable: cloudPersistenceEnabled && Boolean(supabase) })
+        return send(response, 200, { ok: true, tenantId }, { 'Set-Cookie': sessionCookie('', 0) })
+      })
+    }
+    return send(response, 404, { error: 'Not found.' })
+  } catch (error) {
+    console.error('RecruitOS API request failed:', error)
+    return send(response, error.status || 500, { error: error.status ? error.message : 'Request could not be completed.' })
+  }
+}
+
+export const tenantAwareApiHandler = createTenantRequestHandler({
+  supabase,
+  authenticate: userForRequest,
+  loadTenantAuthState: async () => ({
+    users: await readStore(dataFile) || [],
+    roles: await readStore(rolesFile) || defaultRoles,
+    sessions: new Map((await readStore(sessionsFile) || []).filter((entry) => Array.isArray(entry) && entry.length === 2)),
+    loginAttempts: new Map(),
+  }),
+  required: process.env.NODE_ENV === 'production' || process.env.RECRUITOS_REQUIRE_TENANT_CONTEXT === 'true',
+  handler: coreRequestHandler,
+})
+
+export async function handleCloudflareRequest(request) {
+  return dispatchNodeHandler(request, tenantAwareApiHandler)
+}
+
+// The same route handlers run on Node for local development and on Cloudflare
+// Workers through handleCloudflareRequest. Never open a listening socket in Workers.
+if (process.env.RECRUITOS_CLOUDFLARE !== 'true') {
+  const server = createServer(tenantAwareApiHandler)
+  const host = process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'
+  server.listen(port, host, () => console.log(`RecruitOS API listening on port ${port}`))
+}
+))
+            return match ? Math.max(max, Number(match[1])) : max
+          }, 0)
+          const candidateId = randomUUID()
+          const recordCode = 'CND-' + year + '-' + String(highest + 1).padStart(4, '0')
+          candidate = {
+            id: candidateId, recordCode, name: submission.candidate_name, role: requirement?.role || 'Vendor submission',
+            email: submission.candidate_email, phone: submission.candidate_phone, location: submission.candidate_location || '',
+            experience: String(submission.experience_years || 0) + ' years', skills: [], status: 'Sourced',
+            source: 'Vendor', recruiter: '', currentCompany: submission.current_company || '',
+            consentStatus: 'Captured', consentDate: submission.consent_recorded_at ? String(submission.consent_recorded_at).slice(0, 10) : today,
+            retentionUntil: '', vendorId: partner.vendor_record_id, vendorName: partner.vendor_name,
+            ownershipVendorId: ownershipValidUntil ? partner.vendor_record_id : '', ownershipVendorName: ownershipValidUntil ? partner.vendor_name : '',
+            ownershipStartDate: ownershipValidUntil ? today : '', ownershipValidUntil: ownershipValidUntil || '',
+            ownershipStatus: ownershipValidUntil ? 'Active' : 'Not claimed',
+            vendorSubmissionId: submission.id, vendorSubmissionIds: [submission.id],
+            submissions: [submissionEntry], activities: [activity], workHistory: [], education: [],
+            createdAt: at, updatedAt: at,
+          }
+          const nextRequirements = (current.requirements || []).map((item) => item.id === requirement?.id && ['Active','In Progress'].includes(item.status) ? { ...item, status: 'Candidates Submitted' } : item)
+          await writeStore(workspaceFile, { ...current, candidates: [candidate, ...candidates], requirements: nextRequirements })
+        })
+        if (duplicateConflict) return send(response, 409, { error: 'This email already belongs to an agency candidate with a different vendor attribution. Reconcile ownership before importing.' })
+        if (ownershipConflict) return send(response, 409, { error: 'This candidate already has a submission for this requirement in the agency workspace.' })
+        if (!candidate) return send(response, 503, { error: 'Candidate could not be imported into the agency workspace.' })
+        const importedAt = new Date().toISOString()
+        const { error: linkError } = await supabase.from('platform_tenant_vendor_submissions').update({
+          candidate_record_id: String(candidate.id), candidate_imported_at: importedAt, updated_at: importedAt,
+        }).eq('tenant_id', tenantId).eq('id', submission.id)
+        if (linkError) return send(response, 503, { error: 'Candidate was added to the agency workspace, but the vendor submission link could not be synchronized. Retry import to repair the link.' })
+        await persistAuditEvents([auditEvent(actor, 'imported', 'Vendor candidate', submission.id, ['candidate_record_id','candidate_imported_at'])]).catch(() => {})
+        return send(response, 200, { ok: true, candidateId: candidate.id, recordCode: candidate.recordCode || '', alreadyImported: Boolean(submission.candidate_record_id) })
+      }
 
       if (vendorSubmissionMessagesMatch && ['GET','POST'].includes(request.method)) {
         const submissionId = vendorSubmissionMessagesMatch[1]
