@@ -41,7 +41,8 @@ export default {
       ? env.RECRUITOS_PREVIEW_API_ORIGIN
       : (env.RECRUITOS_API_ORIGIN || PRODUCTION_API_ORIGIN);
 
-    const isNativeSessionRoute = (incomingUrl.pathname === '/api/auth/setup-status' && request.method === 'GET')
+    const isNativeSessionRoute = (incomingUrl.pathname === '/api/auth/login' && request.method === 'POST')
+      || (incomingUrl.pathname === '/api/auth/setup-status' && request.method === 'GET')
       || (incomingUrl.pathname === '/api/auth/session' && request.method === 'GET')
       || (incomingUrl.pathname === '/api/auth/logout' && request.method === 'POST');
     if (isNativeSessionRoute && env.RECRUITOS_WORKER_AUTH_ROUTES_ENABLED === 'true' && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
