@@ -1426,6 +1426,11 @@ const coreRequestHandler = async (request, response) => {
         if (!data) return send(response, 404, { error: 'Vendor submission not found in this agency.' })
         await persistAuditEvents([auditEvent(actor, 'updated', 'Vendor candidate submission', data.id, ['status','review_note'])]).catch(() => {})
         const { data: partner } = await supabase.from('platform_tenant_vendor_partners').select('vendor_name').eq('tenant_id', tenantId).eq('id', data.vendor_partner_id).maybeSingle()
+        const { data: vendorMembers } = await supabase.from('platform_tenant_vendor_members').select('app_user_id').eq('tenant_id', tenantId).eq('vendor_partner_id', data.vendor_partner_id).eq('status', 'active')
+        const submissionLabel = { reviewing: 'under review', shortlisted: 'shortlisted', rejected: 'not selected', withdrawn: 'withdrawn', hired: 'marked as hired' }[data.status] || data.status
+        for (const vendorMember of vendorMembers || []) {
+          await createTenantNotification(tenantId, vendorMember.app_user_id, 'vendor', 'Candidate submission updated', 'The agency marked your candidate submission as ' + submissionLabel + '.', { submissionId: data.id, status: data.status })
+        }
         return send(response, 200, { ok: true, status: data.status, vendor: partner?.vendor_name || 'Vendor' })
       }
       return send(response, 405, { error: 'Method not allowed.' })
