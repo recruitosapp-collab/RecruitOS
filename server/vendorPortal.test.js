@@ -33,6 +33,9 @@ test('vendor portal API scopes every vendor read and write to the authenticated 
   assert.match(routes, /readPrivateFile\(submission\.cv_file_key, privateDocumentsDirectory/)
   assert.match(routes, /deletePrivateFile\(cvFile\.privateFileKey, privateDocumentsDirectory\)/)
   assert.match(routes, /vendorSubmissionCvMatch/)
+  assert.match(routes, /vendorSubmissionMessagesMatch/)
+  assert.match(routes, /platform_tenant_vendor_submission_messages/)
+  assert.match(routes, /vendorMember\.role_code === 'vendor_viewer'/)
   assert.match(routes, /candidate_email_digest: emailDigest/)
   assert.match(routes, /existingAgencyCandidate/)
   assert.match(routes, /already exists in the agency candidate records/)
@@ -57,16 +60,20 @@ test('vendor submission schema enforces tenant scope, consent, duplicate protect
   const cvMigration = await readFile(join(root, 'supabase/migrations/20261121263000_recruitos_vendor_submission_cv_storage.sql'), 'utf8')
   assert.match(cvMigration, /cv_file_key uuid/)
   assert.match(cvMigration, /cv_file_size between 1 and 15728640/)
+  const messagesMigration = await readFile(join(root, 'supabase/migrations/20261121264000_recruitos_vendor_submission_messages.sql'), 'utf8')
+  assert.match(messagesMigration, /author_role text not null check \(author_role in \('agency','vendor'\)\)/)
+  assert.match(messagesMigration, /revoke all on public\.platform_tenant_vendor_submission_messages from public,anon,authenticated/)
 })
 
 test('vendor portal UI does not render agency finance or unrestricted candidate workspace data', async () => {
-  const [portal, app, requirements, review, workspace, team] = await Promise.all([
+  const [portal, app, requirements, review, workspace, team, messages] = await Promise.all([
     readFile(join(root, 'src/VendorPortal.jsx'), 'utf8'),
     readFile(join(root, 'src/App.jsx'), 'utf8'),
     readFile(join(root, 'src/Requirements.jsx'), 'utf8'),
     readFile(join(root, 'src/VendorSubmissions.jsx'), 'utf8'),
     readFile(join(root, 'src/WorkspaceModules.jsx'), 'utf8'),
     readFile(join(root, 'src/VendorTeamInvitations.jsx'), 'utf8'),
+    readFile(join(root, 'src/VendorSubmissionMessages.jsx'), 'utf8'),
   ])
   assert.match(app, /user\.roleId === 'vendor' \|\| user\.vendorRecordId/)
   assert.match(app, /<VendorPortal \/>/)
@@ -85,4 +92,7 @@ test('vendor portal UI does not render agency finance or unrestricted candidate 
   assert.match(team, /\/api\/vendor\/team\/invitations/)
   assert.match(team, /vendor_viewer/)
   assert.match(team, /method: 'DELETE'/)
+  assert.match(messages, /\/api\/vendor\/submissions\//)
+  assert.match(portal, /<VendorSubmissionMessages submissionId=\{item\.id\} \/>/)
+  assert.match(review, /<VendorSubmissionMessages submissionId=\{item\.id\} \/>/)
 })
