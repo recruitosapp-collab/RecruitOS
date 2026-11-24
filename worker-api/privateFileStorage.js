@@ -52,10 +52,12 @@ async function loadAesKey(value, cryptoImpl) {
 async function encryptFile(data, key, cryptoImpl) {
   const iv = cryptoImpl.getRandomValues(new Uint8Array(12));
   const encrypted = new Uint8Array(await cryptoImpl.subtle.encrypt({ name: 'AES-GCM', iv, tagLength: 128 }, key, data));
-  const result = new Uint8Array(FILE_PREFIX.length + iv.length + encrypted.length);
+  const ciphertextLength = encrypted.length - 16;
+  const result = new Uint8Array(FILE_PREFIX.length + iv.length + 16 + ciphertextLength);
   result.set(FILE_PREFIX, 0);
   result.set(iv, FILE_PREFIX.length);
-  result.set(encrypted, FILE_PREFIX.length + iv.length);
+  result.set(encrypted.subarray(ciphertextLength), FILE_PREFIX.length + iv.length);
+  result.set(encrypted.subarray(0, ciphertextLength), FILE_PREFIX.length + iv.length + 16);
   return result;
 }
 
@@ -70,7 +72,7 @@ async function decryptFile(payload, key, cryptoImpl) {
     return new Uint8Array(await cryptoImpl.subtle.decrypt(
       { name: 'AES-GCM', iv, tagLength: 128 },
       key,
-      payload.subarray(16),
+      new Uint8Array([...payload.subarray(32), ...payload.subarray(16, 32)]),
     ));
   } catch {
     throw new Error('Private document could not be decrypted.');
