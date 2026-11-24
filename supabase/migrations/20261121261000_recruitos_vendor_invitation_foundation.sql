@@ -77,8 +77,15 @@ begin
  if found and v_existing.role_code <> 'vendor' then
    raise exception 'existing agency staff membership cannot be converted to vendor' using errcode='42501';
  end if;
- insert into public.platform_tenant_memberships(tenant_id,app_user_id,email,role_code,status) values(v_inv.tenant_id,p_app_user_id,v_inv.email,'vendor','active')
- on conflict(tenant_id,app_user_id) do update set email=excluded.email,role_code='vendor',status='active',updated_at=now();
+ if found then
+   update public.platform_tenant_memberships
+   set email=v_inv.email,status='active',updated_at=now()
+   where tenant_id=v_inv.tenant_id and app_user_id=p_app_user_id and role_code='vendor';
+ else
+   -- A concurrent staff-membership insert must fail on the unique key; never upsert it into a vendor role.
+   insert into public.platform_tenant_memberships(tenant_id,app_user_id,email,role_code,status)
+   values(v_inv.tenant_id,p_app_user_id,v_inv.email,'vendor','active');
+ end if;
  insert into public.platform_tenant_vendor_members(tenant_id,vendor_partner_id,app_user_id,email,role_code,status) values(v_inv.tenant_id,v_inv.vendor_partner_id,p_app_user_id,v_inv.email,v_inv.role_code,'active')
  on conflict(tenant_id,vendor_partner_id,app_user_id) do update set email=excluded.email,role_code=excluded.role_code,status='active',updated_at=now() returning id into v_member_id;
  update public.platform_tenant_vendor_partners set status='active',updated_at=now() where id=v_partner.id;
