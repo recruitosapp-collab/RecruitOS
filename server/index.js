@@ -458,7 +458,21 @@ async function userForRequest(request) {
         return data ? { userId: data.app_user_id, expiresAt: new Date(data.expires_at).getTime() } : null
       }
     : undefined
-  return resolveSessionUser({ token: cookieOf(request, 'recruitos_session'), sessions, digestToken: sessionDigest, users, persist: persistSessions, load })
+  const actor = await resolveSessionUser({ token: cookieOf(request, 'recruitos_session'), sessions, digestToken: sessionDigest, users, persist: persistSessions, load })
+  if (!actor || actor.roleId !== 'vendor') return actor
+  if (!actor.vendorRecordId || !tenantId || !cloudPersistenceEnabled || !supabase) return null
+  const { data: partner, error: partnerError } = await supabase.from('platform_tenant_vendor_partners')
+    .select('id,status').eq('tenant_id', tenantId).eq('vendor_record_id', String(actor.vendorRecordId)).maybeSingle()
+  if (partnerError) throw Object.assign(new Error('Vendor access could not be verified.'), { status: 503 })
+  if (!partner || partner.status !== 'active') return null
+  const { data: member, error: memberError } = await supabase.from('platform_tenant_vendor_members')
+    .select('id,status').eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id).eq('app_user_id', actor.id).maybeSingle()
+  if (memberError) throw Object.assign(new Error('Vendor membership could not be verified.'), { status: 503 })
+  if (!member || member.status !== 'active') return null
+  const workspace = await readStore(workspaceFile) || {}
+  const vendorRecord = (workspace.workspaceData?.Vendors || []).find((item) => String(item.id) === String(actor.vendorRecordId))
+  if (!vendorRecord || vendorRecord.status !== 'Active') return null
+  return actor
 }
 
 function validManager(managerId, targetUserId = null) {
