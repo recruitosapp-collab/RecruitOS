@@ -4,8 +4,8 @@ import { hashPassword } from './passwordAuth.js';
 import { handleAuthSessionRoute } from './authSessionRoutes.js';
 
 const user = async () => ({ id: '9d2aa51c-c29c-4602-8d2c-60a19c482218', name: 'Workspace Owner', email: 'owner@example.com', roleId: 'owner', isOwner: true, active: true, ...await hashPassword('correct horse battery staple') });
-function request(path, method = 'GET', body, cookie = '') {
-  return new Request(`https://recruitos.example${path}`, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}), 'CF-Connecting-IP': '192.0.2.10' }, body: body ? JSON.stringify(body) : undefined });
+function request(path, method = 'GET', body, cookie = '', ip = '192.0.2.10') {
+  return new Request(`https://recruitos.example${path}`, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}), 'CF-Connecting-IP': ip }, body: body ? JSON.stringify(body) : undefined });
 }
 function harness({ users, roles = [{ id: 'owner', name: 'Agency Owner', modules: ['Dashboard'], canEdit: true, canManageTeam: true }] }) {
   const stored = { users, roles };
@@ -53,7 +53,7 @@ test('native auth routes fall back to the legacy API until the user store is mig
 test('native login rate-limits repeated failed attempts per source IP', async () => {
   const h = harness({ users: [] });
   let last;
-  for (let i = 0; i < 8; i++) last = await handleAuthSessionRoute(request('/api/auth/login', 'POST', { email: 'x@example.com', password: 'bad' }), h);
+  for (let i = 0; i < 8; i++) last = await handleAuthSessionRoute(request('/api/auth/login', 'POST', { email: 'x@example.com', password: 'bad' }, '', '192.0.2.44'), h);
   assert.equal(last.status, 401);
   const limited = await handleAuthSessionRoute(request('/api/auth/login', 'POST', { email: 'x@example.com', password: 'bad' }), h);
   assert.equal(limited.status, 429);
