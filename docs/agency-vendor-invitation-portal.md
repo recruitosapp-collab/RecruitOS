@@ -28,7 +28,7 @@ Migration `20261121261000_recruitos_vendor_invitation_foundation.sql` adds:
 - service-role-only RLS policies
 - atomic vendor invitation creation and acceptance RPCs
 
-The migration is **draft and unapplied**. API routes and a row-level Invite action have been added; the full invitation management UI and portal remain incomplete.
+The migration is **draft and unapplied**. The acceptance RPC now locks and checks any existing tenant membership and refuses to convert an agency staff account into a vendor; it also requires a non-null authenticated app-user ID and matching invited email. Static migration regression tests cover these safeguards. A read-only staging verification script is available at `supabase/verification/tenant_sessions_vendor_security.sql`. API routes and a row-level Invite action have been added; the full invitation management UI and portal remain incomplete.
 
 ## API/UI implementation backlog
 1. Synchronize existing workspace Vendor records into `platform_tenant_vendor_partners` without inventing identities; reconcile by tenant + existing vendor record ID.
