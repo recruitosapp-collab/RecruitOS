@@ -1,3 +1,6 @@
+import { hashPassword } from './passwordAuth.js';
+import { evaluateSeatLimit, resolveWorkspaceEntitlements } from '../server/entitlementService.js';
+
 const allModules = [
   'Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Candidates', 'Interviews',
   'Placements', 'Invoices', 'Documents', 'Collections', 'Recruiters', 'Vendors',
@@ -57,6 +60,47 @@ async function persistAudit(stores, events) {
   await stores.writeStore('audit-events', [...current, ...events]);
 }
 
+
+async function readJson(request) {
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).byteLength > 16_384) return { error: 'Request is too large.', status: 413 };
+  try { return { value: raw ? JSON.parse(raw) : {} }; } catch { return { error: 'Invalid JSON.', status: 400 }; }
+}
+
+function validManager(users, managerId, targetUserId = null) {
+  if (!managerId) return true;
+  if (managerId === targetUserId) return false;
+  let cursor = users.find((user) => user.id === managerId);
+  const seen = new Set();
+  while (cursor) {
+    if (cursor.id === targetUserId || seen.has(cursor.id)) return false;
+    seen.add(cursor.id);
+    cursor = users.find((user) => user.id === cursor.reportsToId);
+  }
+  return users.some((user) => user.id === managerId && user.active);
+}
+
+function userAuditEvent(actor, action, entityId, changedFields = []) {
+  return {
+    id: globalThis.crypto.randomUUID(), actorId: actor.id, actorName: actor.name || 'Workspace member',
+    action, entityType: 'User', entityId: String(entityId),
+    changedFields: [...new Set(changedFields)], at: new Date().toISOString(),
+  };
+}
+
+async function seatLimitAllows(stores, users, nextActiveSeats, now) {
+  const settings = await stores.readStore('settings') ?? {};
+  if (settings.billing?.enforcementEnabled !== true) return { allowed: true };
+  const { entitlements } = resolveWorkspaceEntitlements(settings, new Date(now()));
+  const activeSeats = users.filter((user) => user.active === true).length;
+  return evaluateSeatLimit(entitlements, activeSeats, nextActiveSeats);
+}
+
+async function saveUsers(stores, expectedUsers, nextUsers) {
+  if (typeof stores.replaceUsers !== 'function') throw new Error('Atomic RecruitOS user updates are not available.');
+  return stores.replaceUsers(expectedUsers, nextUsers);
+}
+
 async function authenticate(request, sessions, stores, now) {
   const token = cookieValue(request, 'recruitos_session');
   if (!token) return { response: json({ error: 'Sign in required.' }, 401) };
@@ -80,8 +124,10 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
   const url = new URL(request.url);
   const isRoleRoute = url.pathname === '/api/roles' || url.pathname.startsWith('/api/roles/');
   const isUserDirectoryRoute = url.pathname === '/api/users' && request.method === 'GET';
+  const userIdMatch = url.pathname.match(/^\/api\/users\/([\w-]+)$/);
+  const isUserMutationRoute = (url.pathname === '/api/users' && request.method === 'POST') || (userIdMatch && ['PATCH', 'DELETE'].includes(request.method));
   const isAuditRoute = url.pathname === '/api/audit' && request.method === 'GET';
-  if (!isRoleRoute && !isUserDirectoryRoute && !isAuditRoute) return null;
+  if (!isRoleRoute && !isUserDirectoryRoute && !isUserMutationRoute && !isAuditRoute) return null;
 
   const origin = request.headers.get('origin');
   if (origin) {
@@ -113,6 +159,106 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
       users: users.map((user) => ({ ...publicUser(user, roles), active: user.active })),
       roles: roles.map(({ id, name, modules, canEdit }) => ({ id, name, modules, canEdit })),
     });
+  }
+
+
+  if (isUserMutationRoute) {
+    if (!publicUser(actor, roles).permissions.canManageTeam) return json({ error: 'Your role cannot manage workspace users.' }, 403);
+
+    if (request.method === 'POST' && url.pathname === '/api/users') {
+      const parsed = await readJson(request);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const input = parsed.value;
+      const name = String(input.name || '').trim().slice(0, 100);
+      const email = String(input.email || '').trim().toLowerCase().slice(0, 254);
+      const password = String(input.password || '');
+      const roleId = String(input.roleId || '');
+      const reportsToId = input.reportsToId ? String(input.reportsToId) : null;
+      if (!name || !/^\\S+@\\S+\\.\\S+$/.test(email) || password.length < 12 || password.length > 256
+        || !roles.some((role) => role.id === roleId) || roleId === 'owner' || !validManager(users, reportsToId)) {
+        return json({ error: 'Enter a name, valid email, 12-character password, and valid role.' }, 400);
+      }
+      if (users.some((user) => user.email === email)) return json({ error: 'That email already has an account.' }, 409);
+      try {
+        const seatCheck = await seatLimitAllows(stores, users, users.filter((user) => user.active === true).length + 1, now);
+        if (!seatCheck.allowed) return json({
+          error: 'Seat limit reached for this plan. Upgrade the plan or deactivate an existing member before adding another.',
+          code: 'SEAT_LIMIT', limit: seatCheck.limit, current: seatCheck.current, requested: seatCheck.next,
+        }, 409);
+        const credentials = await hashPassword(password);
+        const user = {
+          id: globalThis.crypto.randomUUID(), name, email, roleId, reportsToId,
+          isOwner: false, ...credentials, active: true, createdAt: new Date(now()).toISOString(),
+        };
+        const nextUsers = [...users, user];
+        const saved = await saveUsers(stores, users, nextUsers);
+        if (!saved.saved) return json({ error: 'Workspace users changed in another request. Refresh and try again.' }, 409);
+        await persistAudit(stores, [userAuditEvent(actor, 'created', user.id, ['name', 'email', 'roleId', 'reportsToId'])]);
+        return json({ user: { ...publicUser(user, roles), active: true } }, 201);
+      } catch { return json({ error: 'Workspace user could not be created. Try again.' }, 503); }
+    }
+
+    if (userIdMatch && request.method === 'PATCH') {
+      const target = users.find((user) => user.id === userIdMatch[1]);
+      if (!target) return json({ error: 'User not found.' }, 404);
+      const parsed = await readJson(request);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const input = parsed.value;
+      const updated = { ...target };
+      const previous = { roleId: target.roleId, reportsToId: target.reportsToId || null, active: target.active };
+      if (input.roleId !== undefined) {
+        if (!roles.some((role) => role.id === input.roleId)) return json({ error: 'Choose a valid role.' }, 400);
+        if (target.isOwner && input.roleId !== 'owner') return json({ error: 'The workspace owner cannot be assigned another role.' }, 400);
+        if (!target.isOwner && input.roleId === 'owner') return json({ error: 'The owner role is reserved for the workspace owner.' }, 400);
+        updated.roleId = input.roleId;
+      }
+      if (input.reportsToId !== undefined) {
+        const reportsToId = input.reportsToId ? String(input.reportsToId) : null;
+        if (!validManager(users, reportsToId, target.id)) return json({ error: 'Choose a manager without creating a reporting loop.' }, 400);
+        if (target.isOwner && reportsToId) return json({ error: 'The workspace owner cannot report to another member.' }, 400);
+        updated.reportsToId = reportsToId;
+      }
+      if (input.active !== undefined) {
+        if (target.id === actor.id && input.active === false) return json({ error: 'You cannot deactivate your own account.' }, 400);
+        if (target.isOwner && input.active === false) return json({ error: 'The workspace owner cannot be deactivated.' }, 400);
+        if (input.active === true && !target.active) {
+          try {
+            const seatCheck = await seatLimitAllows(stores, users, users.filter((user) => user.active === true).length + 1, now);
+            if (!seatCheck.allowed) return json({
+              error: 'Seat limit reached for this plan. Upgrade the plan or deactivate an existing member before activating this account.',
+              code: 'SEAT_LIMIT', limit: seatCheck.limit, current: seatCheck.current, requested: seatCheck.next,
+            }, 409);
+          } catch { return json({ error: 'Workspace seat limit could not be verified.' }, 503); }
+        }
+        updated.active = Boolean(input.active);
+      }
+      const changedFields = ['roleId', 'reportsToId', 'active']
+        .filter((field) => previous[field] !== (field === 'reportsToId' ? updated[field] || null : updated[field]));
+      const nextUsers = users.map((user) => user.id === target.id ? updated : user);
+      try {
+        const saved = await saveUsers(stores, users, nextUsers);
+        if (!saved.saved) return json({ error: 'Workspace users changed in another request. Refresh and try again.' }, 409);
+        if (target.active && !updated.active) await sessions.revokeUser(target.id);
+        if (changedFields.length) await persistAudit(stores, [userAuditEvent(actor, 'updated', target.id, changedFields)]);
+        return json({ user: { ...publicUser(updated, roles), active: updated.active } });
+      } catch { return json({ error: 'Workspace user could not be updated. Try again.' }, 503); }
+    }
+
+    if (userIdMatch && request.method === 'DELETE') {
+      const target = users.find((user) => user.id === userIdMatch[1]);
+      if (!target) return json({ error: 'User not found.' }, 404);
+      if (target.id === actor.id) return json({ error: 'You cannot remove your own account.' }, 400);
+      if (target.isOwner) return json({ error: 'The workspace owner cannot be removed.' }, 400);
+      if (users.some((user) => user.reportsToId === target.id)) return json({ error: 'Reassign this member’s direct reports before removing them.' }, 400);
+      const nextUsers = users.filter((user) => user.id !== target.id);
+      try {
+        const saved = await saveUsers(stores, users, nextUsers);
+        if (!saved.saved) return json({ error: 'Workspace users changed in another request. Refresh and try again.' }, 409);
+        await sessions.revokeUser(target.id);
+        await persistAudit(stores, [userAuditEvent(actor, 'deleted', target.id, ['user_account'])]);
+        return json({ ok: true });
+      } catch { return json({ error: 'Workspace user could not be deleted. Try again.' }, 503); }
+    }
   }
 
   if (!actor.isOwner) return json({ error: 'Only the workspace owner can manage role definitions.' }, 403);
