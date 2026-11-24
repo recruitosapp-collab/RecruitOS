@@ -22,7 +22,7 @@ function mockDb(memberships) {
           if (table === 'platform_tenants') return Promise.resolve({ data: { id: filters.id, status: 'active', plan_code: 'starter' }, error: null })
           if (table === 'platform_tenant_memberships') return Promise.resolve({ data: memberships[filters.app_user_id]?.[filters.tenant_id] || null, error: null })
           if (table === 'platform_plans') return Promise.resolve({ data: { code: 'starter', name: 'Starter', active: true, seat_limit: 5, storage_limit_bytes: 1000000, active_job_limit: 10, candidate_limit: 100, monthly_ai_credits: 100, monthly_price_inr: 0, annual_price_inr: 0, features: { ai_suite: true } }, error: null })
-          if (table === 'platform_subscriptions') return query
+          if (table === 'platform_subscriptions') return q
           throw new Error('Unexpected table: ' + table)
         },
       }
