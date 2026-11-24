@@ -53,6 +53,7 @@ test('vendor portal UI does not render agency finance or unrestricted candidate 
   assert.match(portal, /\/api\/vendor\/portal/)
   assert.match(portal, /\/api\/vendor\/submissions/)
   assert.match(portal, /consentConfirmed/)
+  assert.match(portal, /portal\.vendor\?\.memberRole === 'vendor_viewer'/)
   assert.match(requirements, /vendorShared: false/)
   assert.match(requirements, /Share this requirement with empanelled vendors/)
   assert.match(review, /\/api\/vendor\/submissions/)
