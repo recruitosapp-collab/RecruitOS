@@ -56,7 +56,7 @@ The migration chain must first be applied and validated in a separate non-produc
 
 ## Current blockers
 
-- No Worker API secrets or environment variables are configured.
+- No Worker API secrets or environment variables are configured. The native Worker API now returns HTTP 503 (no-store) unless the Supabase URL/secret, existing tenant UUID, and document-encryption key are all present; it will not silently fall back to ephemeral local persistence when the native route is switched on.
 - No Supabase development branch/non-production database is available.
 - The production database is missing the tenant registry and durable session schema expected by the new API.
 - The 2026-11-24 code follow-up adds Fetch-adapter tests for multiple `Set-Cookie` headers, handler-error responses, and bodyless 204 responses, plus Worker routing tests proving previews fail closed without an explicitly configured isolated API origin. These tests are committed but have not yet executed in CI.
