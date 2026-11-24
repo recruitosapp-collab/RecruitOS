@@ -42,7 +42,10 @@ async function deriveStoragePath(id, tenantId, cryptoImpl) {
 async function loadAesKey(value, cryptoImpl) {
   const encoded = String(value || '').trim();
   if (!encoded) throw new Error('RecruitOS document encryption key is required.');
-  const raw = base64ToBytes(encoded);
+  let raw;
+  try { raw = base64ToBytes(encoded); } catch {
+    throw new Error('RecruitOS document encryption key must be a base64-encoded 32-byte key.');
+  }
   if (raw.byteLength !== 32 || bytesToBase64(raw).replace(/=+$/, '') !== encoded.replace(/=+$/, '')) {
     throw new Error('RecruitOS document encryption key must be a base64-encoded 32-byte key.');
   }
