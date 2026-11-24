@@ -266,3 +266,38 @@ test('routes first-owner setup through the gated atomic Supabase RPC and creates
     assert.equal(JSON.parse(rpc.init.body).p_tenant_id, tenantId);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('serves Worker-native documents only behind the document feature flag and a valid durable session', async () => {
+  const originalFetch = globalThis.fetch;
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const userId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    const target = new URL(url);
+    calls.push({ target, init });
+    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    if (target.pathname === '/rest/v1/workspace_stores') {
+      const key = target.searchParams.get('store_key');
+      if (key === 'eq.users') return Response.json([{ payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }] }]);
+      if (key === 'eq.roles') return Response.json([{ payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Candidates'], canEdit: true, canManageTeam: true }] }]);
+      if (key === 'eq.documents') return Response.json([{ payload: [{ id: 'cv-1', title: 'CV', type: 'Candidate CV' }] }]);
+    }
+    throw new Error('unexpected Supabase route');
+  };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/documents', {
+      headers: { Cookie: 'recruitos_session=' + 'a'.repeat(43) },
+    }), {
+      RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: tenantId,
+      RECRUITOS_DOCUMENT_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).documents.map((document) => document.id), ['cv-1']);
+    assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/recruitos_sessions'));
+    assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/workspace_stores' && call.target.searchParams.get('store_key') === 'eq.documents'));
+  } finally { globalThis.fetch = originalFetch; }
+});

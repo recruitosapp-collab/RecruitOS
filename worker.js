@@ -1,6 +1,8 @@
 import { createTenantStoreRepository } from './worker-api/tenantStore.js'
 import { createSessionRepository } from './worker-api/sessionStore.js'
 import { handleAuthSessionRoute } from './worker-api/authSessionRoutes.js'
+import { createPrivateDocumentRepository } from './worker-api/privateFileStorage.js'
+import { handleDocumentRoute } from './worker-api/documentRoutes.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -59,6 +61,33 @@ export default {
         if (nativeResponse) return nativeResponse;
       } catch {
         return Response.json({ error: 'RecruitOS authentication service is not configured correctly.' }, {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
+
+    if (incomingUrl.pathname.startsWith('/api/documents')
+      && env.RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED === 'true'
+      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID
+      && env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY) {
+      try {
+        const repositoryConfig = {
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+          tenantId: env.RECRUITOS_TENANT_ID,
+        };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        const files = createPrivateDocumentRepository({
+          ...repositoryConfig,
+          bucket: env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET || 'recruitos-private-documents',
+          encryptionKey: env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY,
+        });
+        const nativeResponse = await handleDocumentRoute(request, { sessions, stores, files });
+        if (nativeResponse) return nativeResponse;
+      } catch {
+        return Response.json({ error: 'RecruitOS document service is not configured correctly.' }, {
           status: 503,
           headers: { 'Cache-Control': 'no-store' },
         });
