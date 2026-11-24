@@ -91,3 +91,14 @@ test('falls back to legacy API until users have been migrated and rejects cross-
   const blocked = await handleTeamReadRoute(request('/api/roles', 'GET', undefined, { Origin: 'https://attacker.example' }), harness());
   assert.equal(blocked.status, 403);
 });
+
+test('owner reads the newest audit events with a bounded limit', async () => {
+  const h = harness();
+  h.data['audit-events'] = Array.from({ length: 120 }, (_, index) => ({ id: String(index) }));
+  const response = await handleTeamReadRoute(request('/api/audit?limit=20'), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.events.length, 20);
+  assert.equal(body.events[0].id, '119');
+  assert.equal(body.events.at(-1).id, '100');
+});
