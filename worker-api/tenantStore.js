@@ -100,6 +100,34 @@ export function createTenantStoreRepository({
     },
 
 
+
+    async readAiCreditLedger(limit = 10_000) {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) throw new Error('RecruitOS AI credit ledger limit is invalid.');
+      const url = new URL('/rest/v1/ai_credit_ledger', projectUrl);
+      url.searchParams.set('select', '*');
+      url.searchParams.set('tenant_id', `eq.${tenantId}`);
+      url.searchParams.set('order', 'created_at.asc');
+      url.searchParams.set('limit', String(limit));
+      const response = await request(url.pathname + url.search, { method: 'GET' });
+      let rows;
+      try { rows = await response.json(); } catch { throw new Error('RecruitOS AI credit ledger returned an invalid response.'); }
+      if (!Array.isArray(rows)) throw new Error('RecruitOS AI credit ledger returned an unexpected result.');
+      return rows.map((row) => ({
+        id: row.id,
+        type: row.entry_type,
+        bucket: row.bucket,
+        creditsDelta: row.credits_delta,
+        month: row.month,
+        ...(row.task ? { task: row.task } : {}),
+        idempotencyKey: row.idempotency_key,
+        ...(row.reference_id ? { referenceId: row.reference_id } : {}),
+        ...(row.reason ? { reason: row.reason } : {}),
+        ...(row.actor_id ? { actorId: row.actor_id } : {}),
+        createdAt: row.created_at,
+        ...(row.expires_at ? { expiresAt: row.expires_at } : {}),
+      }));
+    },
+
     async replaceUsers(expectedUsers, users) {
       if (!Array.isArray(expectedUsers) || !Array.isArray(users)) throw new Error('RecruitOS user collections must be arrays.');
       const response = await request('/rest/v1/rpc/recruitos_replace_workspace_users', {
