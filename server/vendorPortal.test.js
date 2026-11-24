@@ -27,6 +27,9 @@ test('vendor portal API scopes every vendor read and write to the authenticated 
   assert.match(routes, /already exists in the agency candidate records/)
   assert.match(routes, /error\.code === '23505' \? 409/)
   assert.match(routes, /publicUser\(actor\)\.permissions\.canManageTeam/)
+  assert.match(routes, /member\.role_code !== 'vendor_owner'/)
+  assert.match(routes, /vendorTeamRoute && request\.method === 'POST'/)
+  assert.match(routes, /vendorTeamInvitationMatch && request\.method === 'DELETE'/)
   assert.match(routes, /createTenantNotification\(tenantId, vendorMember\.app_user_id/)
   assert.match(routes, /\.eq\('tenant_id', tenantId\)\.eq\('id', vendorSubmissionMatch\[1\]\)/)
 })
@@ -43,12 +46,13 @@ test('vendor submission schema enforces tenant scope, consent, duplicate protect
 })
 
 test('vendor portal UI does not render agency finance or unrestricted candidate workspace data', async () => {
-  const [portal, app, requirements, review, workspace] = await Promise.all([
+  const [portal, app, requirements, review, workspace, team] = await Promise.all([
     readFile(join(root, 'src/VendorPortal.jsx'), 'utf8'),
     readFile(join(root, 'src/App.jsx'), 'utf8'),
     readFile(join(root, 'src/Requirements.jsx'), 'utf8'),
     readFile(join(root, 'src/VendorSubmissions.jsx'), 'utf8'),
     readFile(join(root, 'src/WorkspaceModules.jsx'), 'utf8'),
+    readFile(join(root, 'src/VendorTeamInvitations.jsx'), 'utf8'),
   ])
   assert.match(app, /user\.roleId === 'vendor' \|\| user\.vendorRecordId/)
   assert.match(app, /<VendorPortal \/>/)
@@ -61,4 +65,6 @@ test('vendor portal UI does not render agency finance or unrestricted candidate 
   assert.match(review, /\/api\/vendor\/submissions/)
   assert.match(review, /method: 'PATCH'/)
   assert.match(workspace, /<VendorSubmissions \/>/)
+  assert.match(portal, /<VendorTeamInvitations \/>/)
+  assert.match(team, /\/api\/vendor\/team\/invitations/)
 })
