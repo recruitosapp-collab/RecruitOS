@@ -16,7 +16,7 @@ RecruitOS customers are recruitment agencies. Agency owners/admins empanel exter
 - Vendor users must never receive broad access to agency Candidates, Requirements, CRM, Finance, Documents, or all Vendors rows; even their own vendor record must be field-allowlisted to avoid leaking commission, payout, bank, or internal notes.
 - Vendor data queries must be filtered by tenant_id AND vendor_partner_id server-side; never trust a vendor ID from the browser.
 - A vendor account is denied authenticated API access unless its agency vendor record, partner relationship and vendor membership are all active; agency-side durable membership/session revocation controls still need to be completed. Invitations can be revoked.
-- Agency admins can manage invitations; vendor owner can only manage users attached to their own vendor relationship after vendor-team management is enabled.
+- Agency admins can manage invitations; vendor owner can invite recruiter/viewer users only to their own vendor relationship. Vendor recruiters can submit candidates; vendor viewers are read-only.
 - The vendor portal must use a separate limited role, not reuse recruiter/admin roles.
 
 ## Draft database foundation
@@ -36,7 +36,7 @@ The migration is **draft and unapplied**. The acceptance RPC now locks and check
 3. Vendor invite acceptance: validate token, create vendor-specific account/member, tenant context, vendor-partner association, session; recover safely if session/audit persistence fails.
 4. Vendor portal: implemented for shared requirements, consent-confirmed candidate submissions, vendor-specific submission history and status visibility. No unrestricted agency candidate/vendor list is exposed. Candidate CV/file upload and in-portal communications are not yet enabled.
 5. Agency-side review queue is implemented with status and vendor-visible review notes. Duplicate protection blocks an existing agency candidate and enforces a tenant + requirement + normalized candidate-email digest unique key across vendors; consent confirmation and timestamp are mandatory.
-6. Vendor owner team invitations (optional later): vendor owner can invite team users only to their vendor partner; agency admin can suspend/remove all vendor users.
+6. Vendor owner team invitations are implemented for vendor recruiter and read-only viewer roles, scoped to the owner’s own vendor partner; agency admin retains control of the overall vendor relationship.
 7. Static regression coverage now asserts tenant/vendor scoping, active vendor membership, explicit requirement sharing, consent, duplicate checks, service-role-only RLS and agency-only review. Runtime PostgreSQL cross-tenant/vendor-to-vendor tests, revoked/expired/replayed tokens, email mismatch, disabled vendor, and membership/session revocation still require staging validation.
 
 ## Status
