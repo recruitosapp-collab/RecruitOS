@@ -12,7 +12,7 @@ test('Supabase migration files contain real line breaks, not escaped newline tex
 
   for (const entry of migrationFiles) {
     const source = await readFile(join(migrationDirectory.pathname, entry.name), 'utf8')
-    assert.equal(source.includes('\\n'), false, \`${entry.name} contains a literal escaped newline sequence\`)
-    assert.equal(source.endsWith('\n'), true, \`${entry.name} must end with a newline\`)
+    assert.equal(source.includes('\\n'), false, entry.name + ' contains a literal escaped newline sequence')
+    assert.equal(source.endsWith('\n'), true, entry.name + ' must end with a newline')
   }
 })
