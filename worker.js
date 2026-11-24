@@ -1,6 +1,17 @@
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
 
+function validApiOrigin(value) {
+  try {
+    const url = new URL(value);
+    return ['https:', 'http:'].includes(url.protocol)
+      && !url.username && !url.password
+      && url.pathname === '/' && !url.search && !url.hash;
+  } catch {
+    return false;
+  }
+}
+
 export default {
   async fetch(request, env) {
     const incomingUrl = new URL(request.url);
@@ -8,6 +19,13 @@ export default {
     const configuredApiOrigin = isPreviewHost
       ? env.RECRUITOS_PREVIEW_API_ORIGIN
       : (env.RECRUITOS_API_ORIGIN || PRODUCTION_API_ORIGIN);
+
+    if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && configuredApiOrigin && !validApiOrigin(configuredApiOrigin)) {
+      return Response.json({ error: 'RecruitOS API origin is misconfigured.' }, {
+        status: 503,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    }
 
     if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && !configuredApiOrigin) {
       return Response.json({
