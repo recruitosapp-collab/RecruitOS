@@ -76,3 +76,36 @@ test('blocks preview API access when no isolated preview API origin is configure
     assert.equal(called, false)
   } finally { globalThis.fetch = originalFetch }
 })
+
+
+test('uses an explicitly configured production API origin instead of the legacy fallback', async () => {
+  const originalFetch = globalThis.fetch
+  let target
+  globalThis.fetch = async (request) => { target = new URL(request.url).origin; return Response.json({ ok: true }) }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/health'), {
+      RECRUITOS_API_ORIGIN: 'https://api.recruitos.example',
+      ASSETS: { fetch: () => Response.error() },
+    })
+    assert.equal(response.status, 200)
+    assert.equal(target, 'https://api.recruitos.example')
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('rejects malformed or non-origin API configuration without making an upstream request', async () => {
+  const originalFetch = globalThis.fetch
+  let called = false
+  globalThis.fetch = async () => { called = true; return Response.json({ ok: true }) }
+  try {
+    for (const origin of ['javascript:alert(1)', 'https://user:pass@api.example.test', 'https://api.example.test/base']) {
+      const response = await worker.fetch(new Request('https://' + productionHost + '/api/health'), {
+        RECRUITOS_API_ORIGIN: origin,
+        ASSETS: { fetch: () => Response.error() },
+      })
+      assert.equal(response.status, 503)
+      assert.equal(response.headers.get('cache-control'), 'no-store')
+      assert.deepEqual(await response.json(), { error: 'RecruitOS API origin is misconfigured.' })
+    }
+    assert.equal(called, false)
+  } finally { globalThis.fetch = originalFetch }
+})
