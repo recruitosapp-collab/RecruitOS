@@ -99,6 +99,20 @@ export function createTenantStoreRepository({
       return { created: result.created, reason: result.reason || null, users: result.users };
     },
 
+
+    async replaceUsers(expectedUsers, users) {
+      if (!Array.isArray(expectedUsers) || !Array.isArray(users)) throw new Error('RecruitOS user collections must be arrays.');
+      const response = await request('/rest/v1/rpc/recruitos_replace_workspace_users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_tenant_id: tenantId, p_expected_users: expectedUsers, p_users: users }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS user update returned an invalid response.'); }
+      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS user update returned an unexpected result.');
+      return { saved: result.saved, reason: result.reason || null };
+    },
+
     async writeStore(storeKey, payload) {
       validateStoreKey(storeKey);
       const url = new URL('/rest/v1/workspace_stores', projectUrl);
