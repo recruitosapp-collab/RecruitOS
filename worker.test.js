@@ -200,3 +200,26 @@ test('serves the authenticated session from Worker-native Supabase session and u
     assert.ok(calls.every((call) => call.target.searchParams.get('tenant_id') === 'eq.' + tenantId))
   } finally { globalThis.fetch = originalFetch }
 })
+
+
+test('keeps auth routes on the legacy API until the explicit Worker auth rollout flag is enabled', async () => {
+  const originalFetch = globalThis.fetch
+  let upstreamTarget
+  globalThis.fetch = async (request) => {
+    upstreamTarget = new URL(request.url).origin
+    return Response.json({ user: { id: 'legacy-session-user' } })
+  }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/session', {
+      headers: { Cookie: 'recruitos_session=' + 'a'.repeat(43) },
+    }), {
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      ASSETS: { fetch: () => Response.error() },
+    })
+    assert.equal(response.status, 200)
+    assert.equal(upstreamTarget, 'https://recruitos-api.onrender.com')
+    assert.deepEqual(await response.json(), { user: { id: 'legacy-session-user' } })
+  } finally { globalThis.fetch = originalFetch }
+})
