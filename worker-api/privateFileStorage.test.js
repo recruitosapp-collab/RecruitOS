@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { webcrypto } from 'node:crypto'
+import { createHash, webcrypto } from 'node:crypto'
 import { createPrivateDocumentRepository } from './privateFileStorage.js'
 
 const config = {
@@ -62,16 +62,16 @@ test('removes only the tenant-scoped object path', async () => {
   await repository.remove(config.randomUUID())
   assert.equal(captured.init.method, 'DELETE')
   assert.equal(captured.url.pathname, '/storage/v1/object/recruitos-private-documents')
-  assert.deepEqual(JSON.parse(captured.init.body).prefixes, [
-    `${config.tenantId}/${'f1c5e3d05b2a4d4e8f10112233445566'.padEnd(64, '0')}.enc`,
-  ].map((entry) => entry))
+  const digest = createHash('sha256').update(config.randomUUID()).digest('hex');
+  assert.deepEqual(JSON.parse(captured.init.body).prefixes, [`${config.tenantId}/${digest}.enc`])
 })
 
 test('rejects malformed data, invalid identifiers and invalid encryption keys', async () => {
   const repository = createPrivateDocumentRepository({ ...config, fetchImpl: async () => new Response(null, { status: 200 }) })
   await assert.rejects(repository.write('not-a-data-url'), /base64 data URL/)
   await assert.rejects(repository.read('../other-tenant'), /Invalid private document reference/)
-  assert.throws(() => createPrivateDocumentRepository({ ...config, encryptionKey: 'not-base64' }), /base64-encoded 32-byte key/)
+  const invalidKeyRepository = createPrivateDocumentRepository({ ...config, encryptionKey: 'not-base64' });
+  await assert.rejects(invalidKeyRepository.write('data:text/plain;base64,aGVsbG8='), /base64-encoded 32-byte key/)
 })
 
 test('does not leak service credentials or upstream response bodies', async () => {
