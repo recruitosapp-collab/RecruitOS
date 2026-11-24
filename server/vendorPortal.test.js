@@ -17,6 +17,7 @@ test('vendor portal API scopes every vendor read and write to the authenticated 
   assert.match(routes, /eq\('vendor_partner_id', partner\.id\)/)
   assert.match(routes, /eq\('app_user_id', actor\.id\)/)
   assert.match(routes, /member\.status !== 'active'/)
+  assert.match(routes, /member\.role_code === 'vendor_viewer'/)
   assert.match(routes, /item\.vendorShared === true/)
   assert.match(routes, /input\.consentConfirmed !== true/)
   assert.match(routes, /candidate_email_digest: emailDigest/)
