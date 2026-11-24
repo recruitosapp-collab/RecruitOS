@@ -123,7 +123,7 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
       }
       const credentials = await hashPassword(password);
       const user = {
-        id: crypto.randomUUID(), name, email, roleId: 'owner', isOwner: true,
+        id: globalThis.crypto.randomUUID(), name, email, roleId: 'owner', isOwner: true,
         reportsToId: null, ...credentials, active: true, createdAt: new Date(now()).toISOString(),
       };
       if (typeof stores.bootstrapOwner !== 'function') return json({ error: 'Atomic owner setup is not available yet.' }, 503);
@@ -132,7 +132,7 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
       const auditEvents = await stores.readStore('audit-events') ?? [];
       if (!Array.isArray(auditEvents)) return json({ error: 'Workspace audit store is unavailable.' }, 503);
       auditEvents.push({
-        id: crypto.randomUUID(), actorId: user.id, actorName: user.name,
+        id: globalThis.crypto.randomUUID(), actorId: user.id, actorName: user.name,
         action: 'initialized', entityType: 'WorkspaceOwner', entityId: user.id,
         changedFields: ['account', 'owner_role'], at: new Date(now()).toISOString(),
       });
