@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import { dispatchNodeHandler } from './cloudflareHttp.js'
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -2056,7 +2057,7 @@ const coreRequestHandler = async (request, response) => {
   }
 }
 
-const server = createServer(createTenantRequestHandler({
+export const tenantAwareApiHandler = createTenantRequestHandler({
   supabase,
   authenticate: userForRequest,
   loadTenantAuthState: async () => ({
@@ -2067,7 +2068,16 @@ const server = createServer(createTenantRequestHandler({
   }),
   required: process.env.NODE_ENV === 'production' || process.env.RECRUITOS_REQUIRE_TENANT_CONTEXT === 'true',
   handler: coreRequestHandler,
-}))
+})
 
-const host = process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'
-server.listen(port, host, () => console.log(`RecruitOS API listening on port ${port}`))
+export async function handleCloudflareRequest(request) {
+  return dispatchNodeHandler(request, tenantAwareApiHandler)
+}
+
+// The same route handlers run on Node for local development and on Cloudflare
+// Workers through handleCloudflareRequest. Never open a listening socket in Workers.
+if (process.env.RECRUITOS_CLOUDFLARE !== 'true') {
+  const server = createServer(tenantAwareApiHandler)
+  const host = process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'
+  server.listen(port, host, () => console.log(`RecruitOS API listening on port ${port}`))
+}
