@@ -10,6 +10,7 @@ Status: implementation branch only; production API cutover is not approved.
 - Current Worker bindings: ASSETS only.
 - Current Worker secrets: none.
 - The Cloudflare API route switch is not enabled. The Worker still uses its Render API fallback for production API requests.
+- Historical build 015ba631-54ed-4716-9ff1-b4ce2abdd213 completed successfully on 2026-11-21, but it only ran npm run build and npx wrangler preview; it did not run the API test suite or prove the native Worker API path. Its old preview trigger was deleted on 2026-11-22.
 - Supabase project: smabksaqfsnycavanyyv (ap-south-1), status ACTIVE_HEALTHY.
 - Existing agency UUID: 9d2aa51c-c29c-4602-8d2c-60a19c482218. Current workspace store rows are roles and sessions only; the private documents bucket exists, is non-public, has a 15 MiB limit, and currently contains zero objects.
 
