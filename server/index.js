@@ -1374,7 +1374,7 @@ const coreRequestHandler = async (request, response) => {
           )
           if (bySubmission) { candidate = bySubmission; return }
           const existing = candidates.find((item) => String(item.email || '').trim().toLowerCase() === submission.candidate_email)
-          if (existing && String(existing.vendorId || '') !== String(partner.vendor_record_id)) {
+          if (existing && String(existing.vendorId || existing.ownershipVendorId || '') !== String(partner.vendor_record_id)) {
             duplicateConflict = true
             return
           }
