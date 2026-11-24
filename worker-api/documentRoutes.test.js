@@ -85,8 +85,8 @@ test('rejects a client-supplied private storage reference for a new document', a
 });
 
 test('DELETE enforces candidate CV retention review before removing private file', async () => {
-  const doc = { id: 'cv-1', title: 'Candidate CV', type: 'Candidate CV', privateFile: true, privateFileKey: 'private-key', retentionStatus: 'Reviewed', retentionReviewBy: owner.id };
-  const h = harness({ docs: [doc], workspace: { candidates: [{ id: 'candidate-1', name: 'Candidate', retentionUntil: '2026-11-24' }] } });
+  const doc = { id: 'cv-1', title: 'Candidate CV', type: 'Candidate CV', candidateId: 'candidate-1', privateFile: true, privateFileKey: 'private-key', retentionStatus: 'Reviewed', retentionReviewBy: owner.id };
+  const h = harness({ docs: [doc], workspace: { candidates: [{ id: 'candidate-1', name: 'Candidate', retentionUntil: '2000-01-01' }] } });
   const response = await handleDocumentRoute(request('/api/documents/cv-1', 'DELETE'), h);
   assert.equal(response.status, 200);
   assert.equal(h.data.documents.length, 0);
