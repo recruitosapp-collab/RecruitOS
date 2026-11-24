@@ -111,6 +111,7 @@ async function persistAudit(stores, events) {
 
 
 function existingPrivateReferenceAllowed(document, documents) {
+  if (typeof document.fileData === 'string') return true;
   if (!document.privateFile && !document.privateFileKey) return true;
   return documents.some((existing) => String(existing.id) === String(document.id) && existing.privateFile
     && String(existing.privateFileKey || existing.id) === String(document.privateFileKey || existing.id));
@@ -188,7 +189,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
   if (auth.fallback) return null;
   if (auth.response) return auth.response;
   const { actor, roles, users } = auth;
-  const canEdit = Boolean(actor.isOwner || roleFor(actor, roles)?.canEdit);
+  const canEdit = Boolean(roleFor(actor, roles)?.canEdit);
 
   try {
     const current = await stores.readStore('documents');
@@ -206,6 +207,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
       if (!Array.isArray(parsed.value.documents)) return json({ error: 'Document list is invalid.' }, 400);
       if (parsed.value.documents.some((document) => typeof document?.fileData === 'string' && document.fileData.length > MAX_FILE_DATA_URL_CHARS)) return json({ error: 'Uploaded file exceeds the 15 MB limit.' }, 413);
+      if (parsed.value.documents.some((document) => !existingPrivateReferenceAllowed(document, documents))) return json({ error: 'Private document references can only be retained from an existing document.' }, 400);
       let next;
       if (current == null) {
         const allowed = parsed.value.documents.filter((document) => documentAllowed(document, actor, roles, 'write'));
