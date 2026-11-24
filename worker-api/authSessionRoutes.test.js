@@ -148,7 +148,8 @@ test('native first-owner setup atomically creates owner, membership and durable 
   const h = {
     setupToken: 'correct-secret',
     stores: {
-      readStore: async (key) => key === 'users' ? [] : roles,
+      readStore: async (key) => key === 'users' ? [] : key === 'roles' ? roles : [],
+      writeStore: async (key, value) => { assert.equal(key, 'audit-events'); assert.equal(value.at(-1).entityType, 'WorkspaceOwner'); },
       bootstrapOwner: async (user) => { createdUser = user; return { created: true, users: [user] }; },
     },
     sessions: { create: async (userId, ttl) => { createdSession = { userId, ttl }; return { token: 'z'.repeat(43) }; } },
