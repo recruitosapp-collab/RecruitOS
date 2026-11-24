@@ -134,3 +134,67 @@ test('restricts the Cloudflare edge health endpoint to GET', async () => {
   assert.equal(response.headers.get('allow'), 'GET')
   assert.deepEqual(await response.json(), { error: 'Method not allowed.' })
 })
+
+
+test('serves auth setup status from tenant-scoped Supabase storage when Worker secrets are configured', async () => {
+  const originalFetch = globalThis.fetch
+  const calls = []
+  globalThis.fetch = async (url, init) => {
+    const target = new URL(url)
+    calls.push({ target, init })
+    if (target.pathname === '/rest/v1/workspace_stores') return Response.json([])
+    throw new Error('unexpected Supabase route')
+  }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/setup-status'), {
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      ASSETS: { fetch: () => Response.error() },
+    })
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), { setupRequired: true })
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].target.searchParams.get('tenant_id'), 'eq.9d2aa51c-c29c-4602-8d2c-60a19c482218')
+    assert.equal(calls[0].target.searchParams.get('store_key'), 'eq.users')
+    assert.equal(calls[0].init.headers.Authorization, 'Bearer server-only-test-key')
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('serves the authenticated session from Worker-native Supabase session and user stores', async () => {
+  const originalFetch = globalThis.fetch
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
+  const userId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566'
+  const calls = []
+  globalThis.fetch = async (url, init) => {
+    const target = new URL(url)
+    calls.push({ target, init })
+    if (target.pathname === '/rest/v1/recruitos_sessions') {
+      return Response.json([{ user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }])
+    }
+    if (target.pathname === '/rest/v1/workspace_stores') {
+      const key = target.searchParams.get('store_key')
+      if (key === 'eq.users') return Response.json([{ payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }] }])
+      if (key === 'eq.roles') return Response.json([{ payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Dashboard'], canEdit: true, canManageTeam: true }] }])
+    }
+    throw new Error('unexpected Supabase route')
+  }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/session', {
+      headers: { Cookie: 'recruitos_session=' + 'a'.repeat(43) },
+    }), {
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: tenantId,
+      ASSETS: { fetch: () => Response.error() },
+    })
+    assert.equal(response.status, 200)
+    const body = await response.json()
+    assert.equal(body.user.id, userId)
+    assert.equal(body.user.role, 'Agency Owner')
+    assert.deepEqual(body.user.permissions, { modules: ['Dashboard'], canEdit: true, canManageTeam: true })
+    assert.equal(calls.length, 3)
+    assert.ok(calls.every((call) => call.init.headers.Authorization === 'Bearer server-only-test-key'))
+    assert.ok(calls.every((call) => call.target.searchParams.get('tenant_id') === 'eq.' + tenantId))
+  } finally { globalThis.fetch = originalFetch }
+})
