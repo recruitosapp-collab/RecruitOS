@@ -13,6 +13,8 @@ test('vendor portal API scopes every vendor read and write to the authenticated 
   assert.ok(start >= 0 && end > start, 'vendor portal routes must be registered')
   const routes = source.slice(start, end)
   assert.match(routes, /currentTenantId\(\)/)
+  assert.match(source, /vendorRecord\.status !== 'Active'/)
+  assert.match(source, /actor\.roleId !== 'vendor'/)
   assert.match(routes, /eq\('tenant_id', tenantId\)/)
   assert.match(routes, /eq\('vendor_partner_id', partner\.id\)/)
   assert.match(routes, /eq\('app_user_id', actor\.id\)/)
