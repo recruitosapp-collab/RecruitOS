@@ -117,7 +117,7 @@ export default {
       }
     }
 
-    if ((incomingUrl.pathname === '/api/roles' || incomingUrl.pathname.startsWith('/api/roles/') || (incomingUrl.pathname === '/api/users' && request.method === 'GET') || (incomingUrl.pathname === '/api/audit' && request.method === 'GET'))
+    if ((incomingUrl.pathname === '/api/roles' || incomingUrl.pathname.startsWith('/api/roles/') || (incomingUrl.pathname === '/api/users' || incomingUrl.pathname.startsWith('/api/users/')) || (incomingUrl.pathname === '/api/audit' && request.method === 'GET'))
       && env.RECRUITOS_WORKER_TEAM_ROUTES_ENABLED === 'true'
       && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
       try {
