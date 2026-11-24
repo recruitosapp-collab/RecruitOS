@@ -89,7 +89,11 @@ export default function VendorPortal() {
             if (!mimeTypes[extension] || file.size < 1 || file.size > 15 * 1024 * 1024) { setError('Choose a PDF, DOC or DOCX CV file up to 15 MB.'); event.target.value = ''; return }
             setError('')
             const reader = new FileReader()
-            reader.onload = () => setForm((current) => ({ ...current, cvFile: { name: file.name, mimeType: mimeTypes[extension], size: file.size, dataUrl: String(reader.result || '') } }))
+            reader.onload = () => {
+              const rawDataUrl = String(reader.result || '')
+              const dataUrl = rawDataUrl.replace(/^data:[^;]*;base64,/, 'data:' + mimeTypes[extension] + ';base64,')
+              setForm((current) => ({ ...current, cvFile: { name: file.name, mimeType: mimeTypes[extension], size: file.size, dataUrl } }))
+            }
             reader.onerror = () => setError('The CV file could not be read. Please choose it again.')
             reader.readAsDataURL(file)
           }} /></label>
