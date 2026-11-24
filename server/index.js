@@ -1413,7 +1413,8 @@ const coreRequestHandler = async (request, response) => {
           }
           const year = new Date().getFullYear()
           const highest = candidates.reduce((max, item) => {
-            const suffix = Number(String(item.recordCode || '').split('-').pop())
+            const parts = String(item.recordCode || '').split('-')
+            const suffix = parts.length === 3 && parts[0] === 'CND' && parts[1] === String(year) ? Number(parts[2]) : 0
             return Number.isFinite(suffix) ? Math.max(max, suffix) : max
           }, 0)
           const atDate = at.slice(0, 10)
