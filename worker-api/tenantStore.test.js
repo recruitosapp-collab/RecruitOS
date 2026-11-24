@@ -1,0 +1,83 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createTenantStoreRepository } from './tenantStore.js'
+
+const config = {
+  supabaseUrl: 'https://recruitos-test.supabase.co',
+  serviceRoleKey: 'server-only-test-secret',
+  tenantId: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+}
+
+test('reads only the configured tenant and returns the stored payload', async () => {
+  let captured
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init }
+      return Response.json([{ payload: { candidates: [{ id: 'candidate-1' }] } }])
+    },
+  })
+
+  assert.deepEqual(await repository.readStore('workspace'), { candidates: [{ id: 'candidate-1' }] })
+  assert.equal(captured.url.origin, config.supabaseUrl)
+  assert.equal(captured.url.pathname, '/rest/v1/workspace_stores')
+  assert.equal(captured.url.searchParams.get('tenant_id'), `eq.${config.tenantId}`)
+  assert.equal(captured.url.searchParams.get('store_key'), 'eq.workspace')
+  assert.equal(captured.url.searchParams.get('select'), 'payload')
+  assert.equal(captured.init.method, 'GET')
+  assert.equal(captured.init.headers.Authorization, `Bearer ${config.serviceRoleKey}`)
+})
+
+test('returns null when a tenant store has not been initialized', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json([]),
+  })
+  assert.equal(await repository.readStore('documents'), null)
+})
+
+test('upserts tenant-scoped store payloads without returning stored data', async () => {
+  let captured
+  const repository = createTenantStoreRepository({
+    ...config,
+    now: () => new Date('2026-11-24T00:00:00.000Z'),
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init }
+      return new Response(null, { status: 204 })
+    },
+  })
+  await repository.writeStore('settings', { timezone: 'Asia/Kolkata' })
+
+  assert.equal(captured.init.method, 'POST')
+  assert.equal(captured.url.searchParams.get('on_conflict'), 'tenant_id,store_key')
+  assert.equal(captured.init.headers.Prefer, 'resolution=merge-duplicates,return=minimal')
+  assert.deepEqual(JSON.parse(captured.init.body), [{
+    tenant_id: config.tenantId,
+    store_key: 'settings',
+    payload: { timezone: 'Asia/Kolkata' },
+    updated_at: '2026-11-24T00:00:00.000Z',
+  }])
+})
+
+test('rejects unknown stores and invalid tenant configuration before making a request', async () => {
+  let called = false
+  const fetchImpl = async () => { called = true; return Response.json([]) }
+  const repository = createTenantStoreRepository({ ...config, fetchImpl })
+  await assert.rejects(repository.readStore('arbitrary-table'), /Unknown RecruitOS persistence store/)
+  assert.throws(() => createTenantStoreRepository({ ...config, tenantId: 'not-a-uuid', fetchImpl }), /valid UUID/)
+  assert.throws(() => createTenantStoreRepository({ ...config, supabaseUrl: 'http://recruitos-test.supabase.co', fetchImpl }), /HTTPS project origin/)
+  assert.equal(called, false)
+})
+
+test('does not leak the service key when the Supabase request fails', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => new Response('sensitive upstream error', { status: 500 }),
+  })
+  await assert.rejects(repository.readStore('users'), (error) => {
+    assert.match(error.message, /HTTP 500/)
+    assert.equal(error.message.includes(config.serviceRoleKey), false)
+    assert.equal(error.message.includes('sensitive upstream error'), false)
+    return true
+  })
+})
