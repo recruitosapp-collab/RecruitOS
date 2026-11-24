@@ -17,3 +17,23 @@ test('Supabase migration files contain real line breaks, not escaped newline tex
     assert.equal(source.endsWith('\n'), true, entry.name + ' must end with a newline')
   }
 })
+
+
+test('vendor invitation acceptance cannot convert an existing agency staff membership', async () => {
+  const source = await readFile(join(migrationDirectory, '20261121261000_recruitos_vendor_invitation_foundation.sql'), 'utf8')
+  const guard = source.indexOf("existing agency staff membership cannot be converted to vendor")
+  const membershipWrite = source.indexOf("insert into public.platform_tenant_memberships")
+  assert.ok(guard >= 0, 'vendor acceptance must reject an existing non-vendor membership')
+  assert.ok(membershipWrite > guard, 'membership creation must occur only after the staff-membership guard')
+  assert.match(source, /select \* into v_existing from public\.platform_tenant_memberships[\s\S]*?for update;/)
+  assert.match(source, /if found and v_existing\.role_code <> 'vendor' then/)
+})
+
+test('durable tenant session migration stores only digests and restricts RPC access', async () => {
+  const source = await readFile(join(migrationDirectory, '20261121220000_recruitos_tenant_sessions.sql'), 'utf8')
+  assert.match(source, /token_digest text not null check \(token_digest ~ '\^\[a-f0-9\]\{64\}\$'\)/)
+  assert.match(source, /revoke all on public\.platform_tenant_sessions from public, anon, authenticated;/)
+  assert.match(source, /grant execute on function public\.recruitos_upsert_tenant_session[\s\S]*?to service_role;/)
+  assert.match(source, /grant execute on function public\.recruitos_revoke_tenant_session[\s\S]*?to service_role;/)
+  assert.match(source, /grant execute on function public\.recruitos_revoke_tenant_user_sessions[\s\S]*?to service_role;/)
+})
