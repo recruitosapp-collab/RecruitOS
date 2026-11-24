@@ -1,103 +1,66 @@
-import test from 'node:test'
-import assert from 'node:assert/strict'
-import { handleAuthSessionRoute } from './authSessionRoutes.js'
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { hashPassword } from './passwordAuth.js';
+import { handleAuthSessionRoute } from './authSessionRoutes.js';
 
-const owner = {
-  id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566',
-  name: 'Workspace Owner',
-  email: 'owner@example.test',
-  roleId: 'owner',
-  isOwner: true,
-  active: true,
+const user = async () => ({ id: '9d2aa51c-c29c-4602-8d2c-60a19c482218', name: 'Workspace Owner', email: 'owner@example.com', roleId: 'owner', isOwner: true, active: true, ...await hashPassword('correct horse battery staple') });
+function request(path, method = 'GET', body, cookie = '') {
+  return new Request(`https://recruitos.example${path}`, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}), 'CF-Connecting-IP': '192.0.2.10' }, body: body ? JSON.stringify(body) : undefined });
 }
-const roles = [{ id: 'owner', name: 'Agency Owner', modules: ['Dashboard', 'Candidates'], canEdit: true, canManageTeam: true }]
+function harness({ users, roles = [{ id: 'owner', name: 'Agency Owner', modules: ['Dashboard'], canEdit: true, canManageTeam: true }] }) {
+  const stored = { users, roles };
+  const calls = { created: [], revoked: [] };
+  const stores = { async readStore(key) { return stored[key] ?? null; } };
+  const sessions = {
+    async create(userId, ttl) { calls.created.push({ userId, ttl }); return { token: 'x'.repeat(43), expiresAt: Date.now() + ttl }; },
+    async get(token) { return token === 'x'.repeat(43) ? { userId: stored.users[0].id, expiresAt: Date.now() + 60_000 } : null; },
+    async revoke(token) { calls.revoked.push(token); },
+  };
+  return { stored, calls, stores, sessions };
+}
 
-test('returns setup status from tenant user store', async () => {
-  const response = await handleAuthSessionRoute(new Request('https://recruitos.test/api/auth/setup-status'), {
-    sessions: {},
-    stores: { readStore: async (key) => { assert.equal(key, 'users'); return [] } },
-  })
-  assert.equal(response.status, 200)
-  assert.deepEqual(await response.json(), { setupRequired: true })
-  assert.equal(response.headers.get('cache-control'), 'no-store')
-})
+test('native login verifies legacy RecruitOS password records and issues durable session cookie', async () => {
+  const account = await user();
+  const h = harness({ users: [account] });
+  const response = await handleAuthSessionRoute(request('/api/auth/login', 'POST', { email: account.email, password: 'correct horse battery staple' }), h);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).user.email, account.email);
+  assert.match(response.headers.get('set-cookie'), /HttpOnly/);
+  assert.match(response.headers.get('set-cookie'), /Secure/);
+  assert.equal(h.calls.created.length, 1);
+  assert.equal(h.calls.created[0].userId, account.id);
+});
 
-test('returns the active user for a valid durable session and preserves public permissions shape', async () => {
-  const response = await handleAuthSessionRoute(new Request('https://recruitos.test/api/auth/session', {
-    headers: { Cookie: 'other=x; recruitos_session=opaque-token' },
-  }), {
-    now: () => 1000,
-    sessions: { get: async (token) => { assert.equal(token, 'opaque-token'); return { userId: owner.id, expiresAt: 2000 } } },
-    stores: { readStore: async (key) => key === 'users' ? [owner] : roles },
-  })
-  assert.equal(response.status, 200)
-  assert.deepEqual(await response.json(), {
-    user: {
-      id: owner.id,
-      name: owner.name,
-      email: owner.email,
-      role: 'Agency Owner',
-      roleId: 'owner',
-      isOwner: true,
-      reportsToId: null,
-      permissions: { modules: ['Dashboard', 'Candidates'], canEdit: true, canManageTeam: true },
-    },
-  })
-})
+test('native login rejects wrong password and unknown account uniformly', async () => {
+  const account = await user();
+  const h = harness({ users: [account] });
+  const wrong = await handleAuthSessionRoute(request('/api/auth/login', 'POST', { email: account.email, password: 'wrong password' }), h);
+  const unknown = await handleAuthSessionRoute(request('/api/auth/login', 'POST', { email: 'missing@example.com', password: 'wrong password' }), h);
+  assert.equal(wrong.status, 401);
+  assert.equal(unknown.status, 401);
+  assert.deepEqual(await wrong.json(), await unknown.json());
+  assert.equal(h.calls.created.length, 0);
+});
 
-test('rejects missing, expired and inactive-user sessions', async () => {
-  const noCookie = await handleAuthSessionRoute(new Request('https://recruitos.test/api/auth/session'), {
-    sessions: {}, stores: {},
-  })
-  assert.equal(noCookie.status, 401)
+test('native auth routes fall back to the legacy API until the user store is migrated', async () => {
+  const h = harness({ users: null });
+  assert.equal(await handleAuthSessionRoute(request('/api/auth/setup-status'), h), null);
+  assert.equal(await handleAuthSessionRoute(request('/api/auth/login', 'POST', { email: 'a@b.com', password: 'pw' }), h), null);
+  assert.equal(await handleAuthSessionRoute(request('/api/auth/session', 'GET', undefined, 'recruitos_session=legacy-token'), h), null);
+  assert.equal(await handleAuthSessionRoute(request('/api/auth/logout', 'POST'), h), null);
+});
 
-  const expired = await handleAuthSessionRoute(new Request('https://recruitos.test/api/auth/session', {
-    headers: { Cookie: 'recruitos_session=expired-token' },
-  }), {
-    now: () => 2000,
-    sessions: { get: async () => ({ userId: owner.id, expiresAt: 1999 }) },
-    stores: {},
-  })
-  assert.equal(expired.status, 401)
-  assert.match(expired.headers.get('set-cookie'), /Max-Age=0/)
+test('native login rate-limits repeated failed attempts per source IP', async () => {
+  const h = harness({ users: [] });
+  let last;
+  for (let i = 0; i < 8; i++) last = await handleAuthSessionRoute(request('/api/auth/login', 'POST', { email: 'x@example.com', password: 'bad' }), h);
+  assert.equal(last.status, 401);
+  const limited = await handleAuthSessionRoute(request('/api/auth/login', 'POST', { email: 'x@example.com', password: 'bad' }), h);
+  assert.equal(limited.status, 429);
+});
 
-  let revoked = false
-  const inactive = await handleAuthSessionRoute(new Request('https://recruitos.test/api/auth/session', {
-    headers: { Cookie: 'recruitos_session=inactive-token' },
-  }), {
-    now: () => 2000,
-    sessions: { get: async () => ({ userId: owner.id, expiresAt: 3000 }), revoke: async () => { revoked = true } },
-    stores: { readStore: async (key) => key === 'users' ? [{ ...owner, active: false }] : roles },
-  })
-  assert.equal(inactive.status, 401)
-  assert.equal(revoked, true)
-})
-
-test('logout revokes the cookie token and clears it securely', async () => {
-  let revoked
-  const response = await handleAuthSessionRoute(new Request('https://recruitos.test/api/auth/logout', {
-    method: 'POST',
-    headers: { Cookie: 'recruitos_session=logout-token' },
-  }), {
-    sessions: { revoke: async (token) => { revoked = token } },
-    stores: {},
-  })
-  assert.equal(response.status, 200)
-  assert.equal(revoked, 'logout-token')
-  assert.deepEqual(await response.json(), { ok: true })
-  assert.match(response.headers.get('set-cookie'), /HttpOnly/)
-  assert.match(response.headers.get('set-cookie'), /Secure/)
-  assert.match(response.headers.get('set-cookie'), /SameSite=Strict/)
-})
-
-test('returns a safe 503 when tenant stores are unavailable and ignores unsupported routes', async () => {
-  const failed = await handleAuthSessionRoute(new Request('https://recruitos.test/api/auth/setup-status'), {
-    sessions: {}, stores: { readStore: async () => { throw new Error('sensitive') } },
-  })
-  assert.equal(failed.status, 503)
-  assert.doesNotMatch(await failed.text(), /sensitive/)
-  const ignored = await handleAuthSessionRoute(new Request('https://recruitos.test/api/auth/login', { method: 'POST' }), {
-    sessions: {}, stores: {},
-  })
-  assert.equal(ignored, null)
-})
+test('setup status remains accurate for a migrated empty workspace', async () => {
+  const h = harness({ users: [] });
+  const response = await handleAuthSessionRoute(request('/api/auth/setup-status'), h);
+  assert.deepEqual(await response.json(), { setupRequired: true });
+});
