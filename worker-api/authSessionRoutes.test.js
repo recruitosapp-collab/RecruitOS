@@ -65,6 +65,7 @@ test('rejects missing, expired and inactive-user sessions', async () => {
   const inactive = await handleAuthSessionRoute(new Request('https://recruitos.test/api/auth/session', {
     headers: { Cookie: 'recruitos_session=inactive-token' },
   }), {
+    now: () => 2000,
     sessions: { get: async () => ({ userId: owner.id, expiresAt: 3000 }), revoke: async () => { revoked = true } },
     stores: { readStore: async (key) => key === 'users' ? [{ ...owner, active: false }] : roles },
   })
