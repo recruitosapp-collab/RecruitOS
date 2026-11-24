@@ -41,7 +41,8 @@ export default {
       ? env.RECRUITOS_PREVIEW_API_ORIGIN
       : (env.RECRUITOS_API_ORIGIN || PRODUCTION_API_ORIGIN);
 
-    const isNativeSessionRoute = (incomingUrl.pathname === '/api/auth/login' && request.method === 'POST')
+    const isNativeSessionRoute = (incomingUrl.pathname === '/api/auth/setup' && request.method === 'POST')
+      || (incomingUrl.pathname === '/api/auth/login' && request.method === 'POST')
       || (incomingUrl.pathname === '/api/auth/setup-status' && request.method === 'GET')
       || (incomingUrl.pathname === '/api/auth/session' && request.method === 'GET')
       || (incomingUrl.pathname === '/api/auth/logout' && request.method === 'POST');
@@ -54,7 +55,7 @@ export default {
         };
         const stores = createTenantStoreRepository(repositoryConfig);
         const sessions = createSessionRepository(repositoryConfig);
-        const nativeResponse = await handleAuthSessionRoute(request, { sessions, stores });
+        const nativeResponse = await handleAuthSessionRoute(request, { sessions, stores, setupToken: env.RECRUITOS_SETUP_TOKEN || '' });
         if (nativeResponse) return nativeResponse;
       } catch {
         return Response.json({ error: 'RecruitOS authentication service is not configured correctly.' }, {
