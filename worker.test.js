@@ -109,3 +109,28 @@ test('rejects malformed or non-origin API configuration without making an upstre
     assert.equal(called, false)
   } finally { globalThis.fetch = originalFetch }
 })
+
+
+test('reports Cloudflare edge health without contacting the legacy API', async () => {
+  const originalFetch = globalThis.fetch
+  let upstreamCalled = false
+  globalThis.fetch = async () => { upstreamCalled = true; throw new Error('must not proxy edge health') }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/edge-health'), {})
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    assert.deepEqual(await response.json(), {
+      service: 'recruitos-edge-api',
+      runtime: 'cloudflare-workers',
+      status: 'ok',
+    })
+    assert.equal(upstreamCalled, false)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('restricts the Cloudflare edge health endpoint to GET', async () => {
+  const response = await worker.fetch(new Request('https://' + productionHost + '/api/edge-health', { method: 'POST' }), {})
+  assert.equal(response.status, 405)
+  assert.equal(response.headers.get('allow'), 'GET')
+  assert.deepEqual(await response.json(), { error: 'Method not allowed.' })
+})
