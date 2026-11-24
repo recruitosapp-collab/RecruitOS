@@ -50,3 +50,42 @@ test('Fetch adapter suppresses response bodies for HEAD requests', async () => {
   assert.equal(response.status, 200)
   assert.equal(await response.text(), '')
 })
+
+
+test('Fetch adapter preserves multiple Set-Cookie headers', async () => {
+  const request = new Request('https://recruitos.example/api/auth')
+  const response = await dispatchNodeHandler(request, async (_req, res) => {
+    res.setHeader('Set-Cookie', ['first=one; HttpOnly; SameSite=Lax', 'second=two; HttpOnly; SameSite=Lax'])
+    res.end('ok')
+  })
+
+  const cookies = typeof response.headers.getSetCookie === 'function'
+    ? response.headers.getSetCookie()
+    : [response.headers.get('set-cookie')]
+  assert.equal(cookies.length, 2)
+  assert.match(cookies[0], /^first=one;/)
+  assert.match(cookies[1], /^second=two;/)
+})
+
+test('Fetch adapter converts handler errors into a no-store JSON response', async () => {
+  const request = new Request('https://recruitos.example/api/private')
+  const response = await dispatchNodeHandler(request, async () => {
+    throw Object.assign(new Error('Access denied.'), { status: 403 })
+  })
+
+  assert.equal(response.status, 403)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.deepEqual(await response.json(), { error: 'Access denied.' })
+})
+
+test('Fetch adapter does not emit bodies for 204 responses', async () => {
+  const request = new Request('https://recruitos.example/api/health')
+  const response = await dispatchNodeHandler(request, async (_req, res) => {
+    res.writeHead(204, { 'X-Request-Id': 'no-content' })
+    res.end('must not be sent')
+  })
+
+  assert.equal(response.status, 204)
+  assert.equal(response.headers.get('x-request-id'), 'no-content')
+  assert.equal(await response.text(), '')
+})
