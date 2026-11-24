@@ -44,3 +44,14 @@ test('preview API requests use only the explicitly configured preview API origin
     globalThis.fetch = originalFetch
   }
 })
+
+
+test('native Cloudflare API fails closed when secure Supabase persistence bindings are incomplete', async () => {
+  const response = await worker.fetch(
+    new Request('https://recruitos.recruitos-app.workers.dev/api/health'),
+    { RECRUITOS_CLOUDFLARE_API: 'true' },
+  )
+  assert.equal(response.status, 503)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.match((await response.json()).error, /secure persistence bindings/)
+})
