@@ -1,77 +1,90 @@
-# RecruitOS Production Launch Plan
+# RecruitOS Production Launch and Render-to-Cloudflare Migration Plan
 
-Status: preparation only. No production services or user data have been changed.
+Last verified: 2026-11-24. Scope: RecruitOS only.
 
-## Current state verified
+## Current state
 
-- The app is a Vite/React front end with a custom Node HTTP API.
-- The API persists workspace, users, sessions, roles, settings, audit events, and document metadata as local JSON files.
-- Private files and the encryption key live under the local data directory. Sessions are process-local as well as persisted.
-- The API listens on 127.0.0.1, and production has no configured static-file hosting, database, object storage, bootstrap secret, or health/readiness policy.
-- The local data directory contains saved workspace files. It must stay out of Git and must not be uploaded during staging setup.
-- Render account access is available, but its workspace currently has no services.
-- Supabase project RecruitOS is verified as ACTIVE_HEALTHY in Mumbai and linked to recruitosapp-collab/RecruitOS. The production branch currently has no migrations or public tables. Cloudflare's active connector still reports the Primary account, although a separate RecruitOS account is shown as connected in account settings.
+- The repository is `recruitosapp-collab/RecruitOS`.
+- The front end is built with Vite/React and served by the Cloudflare Worker `recruitos` through its `ASSETS` binding.
+- The Worker proxies `/api` and `/api/*` to an upstream API. The current source still falls back to `https://recruitos-api.onrender.com`; backend hosting has not migrated off Render.
+- Cloudflare Worker API proxy fix PR #4 is merged. It added regression tests, CI coverage and a manually gated deployment workflow.
+- Supabase RecruitOS is ACTIVE_HEALTHY in Mumbai. Four migrations are recorded as applied and seven public tables are present.
+- The live database has a tenant-schema mismatch: PR #3 reports that the expected `platform_tenants`, `platform_tenant_memberships` and `platform_plans` registry tables are absent despite a tenant-admin foundation migration being recorded.
+- PR #3 contains substantial tenant, durable-session and vendor portal code, but is open/draft. Its own description states that migrations remain unapplied and real PostgreSQL/staging validation is incomplete.
+- Supabase Security Advisor reports RLS enabled without policies on the seven public tables. Confirm intended service-role-only grants and application authorization before exposure.
+- No production data migration or Render service deletion is authorized by this plan.
 
-## Recommended deployment shape
+## Target architecture
 
-- Render: one Node web service for the API and built front end, initially on a Render-provided URL.
-- Supabase: PostgreSQL for business data, Auth for identity/session lifecycle, and a private Storage bucket for candidate and agreement files. Every business table and file path must be tenant-scoped and protected by RLS/policies.
-- Cloudflare: DNS and edge proxy only after the correct RecruitOS account and domain zone are verified. Do not expose the local development API directly.
-- GitHub: CI checks on pull requests and main. Deployment stays manual until staging passes the release gates.
-
-This recommendation is contingent on verifying that the intended Supabase project is healthy and confirming the service plans before creating billable resources.
+- Cloudflare Workers: frontend delivery, API handlers, authentication/session middleware and server-side business logic.
+- Supabase: PostgreSQL business data, validated Auth integration and private object storage, with tenant-aware access controls.
+- GitHub: source of truth, pull-request CI, reviewed release branches and controlled deployments.
+- Render: no production dependency after parity, migration, smoke tests and rollback verification are complete.
 
 ## Work sequence and release gates
 
-### 1. Repository safety and repeatable checks
+### 1. Stabilize source and branches
 
-- Keep changes on a separate branch.
-- Run tests, build, and lint before each release candidate.
-- Add CI that runs the same checks without secrets.
-- Keep data/, local env files, keys, service-role credentials, and real CVs excluded from commits.
+- Keep work on focused branches and run tests, build and lint on every PR.
+- Review PR #3 against current `main`; do not merge its highly diverged branch wholesale.
+- Reconcile schema and API assumptions before accepting tenant implementation.
+- Keep credentials, service-role keys, real CVs and workspace exports out of Git.
 
-Gate: clean tracked diff with all three checks green.
+Gate: clean diff, passing CI, documented migration plan and reviewable PR boundaries.
 
-### 2. Production persistence and identity
+### 2. Complete backend migration to Cloudflare
 
-- Finalize agency membership and tenant-aware schema from the database blueprint.
-- Migrate API reads/writes from JSON files to PostgreSQL transactions, with tenant_id enforced in every query and by database RLS.
-- Replace local password/session setup with a verified production identity flow; prevent an unauthenticated visitor from claiming the first owner account.
-- Move documents to private object storage with tenant-scoped authorization, short-lived downloads, retention review, and a deliberate key-management model.
-- Add an idempotent, validated import path. Preserve the local data directory as the recovery source until migration is explicitly approved and reconciled.
+- Inventory every Node API route, middleware, local-file persistence operation, session store, upload/download handler and scheduled/background task.
+- Port routes to Cloudflare Workers-compatible modules and replace Node-only runtime dependencies.
+- Replace local JSON/process memory persistence with durable, tenant-scoped Supabase operations.
+- Move private documents to a reviewed storage and encryption/key-management design.
+- Add Worker bindings/secrets and explicit production API routing.
+- Remove the hard-coded Render origin fallback only after all required API routes exist on Cloudflare.
+- Update release preflight and post-deploy checks to validate the Cloudflare backend, not Render.
 
-Gate: two-agency isolation tests; owner/recruiter role tests; document access tests; session expiry/revocation tests; import/export and restore drill.
+Gate: API contract tests pass; no production API request depends on Render; login, setup status, health and core workflows return expected JSON.
 
-### 3. Staging
+### 3. Reconcile Supabase and tenant security
 
-- Create or verify a dedicated RecruitOS Supabase project in the intended organization and Mumbai region.
-- Apply reviewed, versioned migrations; enable RLS and storage policies; inspect Supabase security advisors.
-- Link a Render staging service to the GitHub repository. Store secrets only in Render/Supabase dashboards, never in Git or chat.
-- Use a fresh empty staging database and synthetic records only. Do not copy local users, clients, candidates, CVs, agreements, or invoices.
-- Verify login, all core modules, upload/download/delete authorization, backups, logs, HTTPS, and restart behavior.
+- Compare all applied migration versions with the actual live schema.
+- Review PR #3 draft migrations against the live schema and apply first to a non-production database.
+- Validate tenant registry, membership, owner provisioning, durable sessions and vendor lifecycle against real PostgreSQL.
+- Test concurrent operations, session revocation, invitation expiry/reuse, duplicate candidate prevention and cross-tenant/vendor access.
+- Review RLS, grants, service-role boundaries and Supabase advisors. Do not rely on RLS being enabled alone.
+- Re-run security/performance advisors after changes.
 
-Gate: staging smoke checklist passes and no cross-tenant reads/writes are possible.
+Gate: migration history matches schema; all required policies/grants are reviewed; multi-tenant isolation tests pass against PostgreSQL, not only mocks.
 
-### 4. Production launch
+### 4. Production reliability
 
-- Confirm domain ownership and the intended Cloudflare account; start with the Render URL if domain setup is not ready.
-- Confirm any paid plan or usage charge before provisioning it.
-- Create production resources separately from staging, add secrets directly in provider dashboards, and deploy a reviewed release.
-- Start with an empty production workspace. Import local records only after the owner explicitly approves the data transfer and a backup/restore plan is tested.
-- Monitor health, error logs, backups, storage limits, and account access after launch.
+- Add health/readiness checks, structured logs and actionable error handling.
+- Demonstrate backup and restore, including private documents and encryption key recovery.
+- Verify upload/download/delete authorization and retention handling.
+- Run end-to-end tests for login, roles, clients, requirements, candidates, interviews, offers, placements, vendor portal, finance, exports and AI safeguards.
+- Document rollback and release approval.
 
-Gate: owner can create the first account safely; production smoke tests pass; backup restore is demonstrated; rollback path is documented.
+Gate: staging checklist passes with synthetic data and restore is demonstrated.
 
-## Current blockers before a safe online deployment
+### 5. Remove Render
 
-1. The application still uses local-file persistence and process-local session state, so deploying the current build would risk data loss or inconsistent sessions.
-2. Supabase is healthy but has no schema yet. Build and validate the app migration before applying any schema to this production project.
-3. Cloudflare's active connector identity does not yet match the RecruitOS account; DNS cannot be safely configured until that is resolved.
-4. The local data directory contains private records. It will remain local unless a separate data migration is explicitly authorized.
-5. Any paid provider plan must be reviewed before provisioning.
+Only after all gates pass:
+- Confirm Worker traffic and background tasks no longer call Render.
+- Search source, workflow files, secrets and deployed configuration for Render origins/service identifiers.
+- Remove Render preflight steps and stale environment variables.
+- Keep the Render service available during a defined rollback window; disable/delete it only after the owner-approved cutover and no-traffic verification.
 
-## Explicitly out of this preparation
+## Safety boundaries
 
-- No external services created or modified.
-- No DNS changes or public deployment.
-- No local data or secrets copied to GitHub, Render, Cloudflare, or Supabase.
+- Do not replace the Render URL with a guessed Worker URL.
+- Do not delete or disable the current Render service before Cloudflare backend parity and rollback are proven.
+- Do not apply PR #3 draft migrations directly to production before reconciliation and staging validation.
+- Do not merge PR #3 wholesale.
+- Use synthetic data in staging. Do not copy local candidate/client data without explicit migration approval.
+- No paid resources, DNS changes, or destructive production actions are implied by this plan.
+
+## Source references
+
+- PR #3 tenant isolation: https://github.com/recruitosapp-collab/RecruitOS/pull/3
+- PR #4 Cloudflare proxy: https://github.com/recruitosapp-collab/RecruitOS/pull/4
+- Online launch checklist: `docs/Online-Launch-Checklist.md`
+- Proxy/migration notes: `docs/cloudflare-api-proxy-recovery.md`
