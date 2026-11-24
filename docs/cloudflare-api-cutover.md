@@ -59,5 +59,6 @@ The migration chain must first be applied and validated in a separate non-produc
 - No Worker API secrets or environment variables are configured.
 - No Supabase development branch/non-production database is available.
 - The production database is missing the tenant registry and durable session schema expected by the new API.
-- The latest source commit has not yet produced a verified CI run.
+- The 2026-11-24 code follow-up adds Fetch-adapter tests for multiple `Set-Cookie` headers, handler-error responses, and bodyless 204 responses, plus Worker routing tests proving previews fail closed without an explicitly configured isolated API origin. These tests are committed but have not yet executed in CI.
+- GitHub Actions has no run associated with the latest branch commits; the repository's recent successful CI runs belong to a different PR/branch and do not validate this candidate.
 - PR #3 remains draft and non-mergeable.
