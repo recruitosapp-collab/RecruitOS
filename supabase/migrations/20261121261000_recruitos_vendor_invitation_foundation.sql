@@ -67,7 +67,9 @@ begin
  if v_inv.status<>'pending' then raise exception 'vendor invitation not pending' using errcode='55000'; end if;
  if v_inv.expires_at<=now() then update public.platform_tenant_vendor_invitations set status='expired',updated_at=now() where id=v_inv.id; raise exception 'vendor invitation expired' using errcode='55000'; end if;
  if lower(trim(p_email))<>v_inv.email then raise exception 'invited email mismatch' using errcode='42501'; end if;
- select * into v_tenant from public.platform_tenants where id=v_inv.tenant_id for update;\n if not found or v_tenant.status<>'active' then raise exception 'agency tenant unavailable' using errcode='55000'; end if;\n select * into v_partner from public.platform_tenant_vendor_partners where tenant_id=v_inv.tenant_id and id=v_inv.vendor_partner_id for update;
+ select * into v_tenant from public.platform_tenants where id=v_inv.tenant_id for update;
+ if not found or v_tenant.status<>'active' then raise exception 'agency tenant unavailable' using errcode='55000'; end if;
+ select * into v_partner from public.platform_tenant_vendor_partners where tenant_id=v_inv.tenant_id and id=v_inv.vendor_partner_id for update;
  if not found or v_partner.status not in ('invited','active') then raise exception 'vendor relationship unavailable' using errcode='55000'; end if;
  insert into public.platform_tenant_memberships(tenant_id,app_user_id,email,role_code,status) values(v_inv.tenant_id,p_app_user_id,v_inv.email,'vendor','active')
  on conflict(tenant_id,app_user_id) do update set email=excluded.email,role_code='vendor',status='active',updated_at=now();
