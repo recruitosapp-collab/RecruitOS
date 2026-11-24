@@ -8,6 +8,20 @@ function hasCloudflareApiConfiguration(env) {
 }
 
 async function dispatchToCloudflareApi(request, env) {
+  const requiredBindings = [
+    'SUPABASE_URL',
+    'SUPABASE_SECRET_KEY',
+    'RECRUITOS_PLATFORM_ADMIN_TENANT_ID',
+    'RECRUITOS_DOCUMENT_ENCRYPTION_KEY',
+  ];
+  const missingBindings = requiredBindings.filter((name) => typeof env[name] !== 'string' || !env[name].trim());
+  if (missingBindings.length) {
+    return Response.json(
+      { error: 'RecruitOS Cloudflare API is not configured with all required secure persistence bindings.' },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+
   try {
     if (!globalThis.process?.env) {
       return Response.json({ error: 'Cloudflare Node.js compatibility is not enabled for the RecruitOS API runtime.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
