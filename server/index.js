@@ -1404,7 +1404,8 @@ const coreRequestHandler = async (request, response) => {
           : { data: [], error: null }
         if (partnersError) return send(response, 503, { error: 'Vendor partner names could not be loaded.' })
         const names = new Map((partners || []).map((item) => [item.id, item]))
-        const requirements = new Map((workspace?.requirements || []).map((item) => [String(item.id), item]))
+        const agencyWorkspace = await readStore(workspaceFile) || {}
+        const requirements = new Map((agencyWorkspace.requirements || []).map((item) => [String(item.id), item]))
         return send(response, 200, { submissions: (data || []).map((item) => ({ ...item, vendor: names.get(item.vendor_partner_id)?.vendor_name || 'Vendor', requirement: requirements.get(String(item.requirement_id))?.role || 'Requirement' })) })
       }
 
