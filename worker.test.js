@@ -301,3 +301,36 @@ test('serves Worker-native documents only behind the document feature flag and a
     assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/workspace_stores' && call.target.searchParams.get('store_key') === 'eq.documents'));
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('serves Worker-native workspace API only behind its explicit feature flag', async () => {
+  const originalFetch = globalThis.fetch;
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const userId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
+  globalThis.fetch = async (url) => {
+    const target = new URL(url);
+    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    if (target.pathname === '/rest/v1/workspace_stores') {
+      const key = target.searchParams.get('store_key');
+      if (key === 'eq.users') return Response.json([{ payload: [{ id: userId, name: 'Owner', roleId: 'owner', isOwner: true, active: true }] }]);
+      if (key === 'eq.roles') return Response.json([{ payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Candidates'], canEdit: true, canManageTeam: true }] }]);
+      if (key === 'eq.workspace') return Response.json([{ payload: { clients: [{ id: 'client-1' }], candidates: [{ id: 'candidate-1' }] } }]);
+      if (key === 'eq.settings') return Response.json([{ payload: {} }]);
+    }
+    throw new Error('unexpected Supabase route');
+  };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/workspace', {
+      headers: { Cookie: 'recruitos_session=' + 'a'.repeat(43) },
+    }), {
+      RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: tenantId,
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.deepEqual(body.workspace.clients, []);
+    assert.deepEqual(body.workspace.candidates, [{ id: 'candidate-1' }]);
+  } finally { globalThis.fetch = originalFetch; }
+});
