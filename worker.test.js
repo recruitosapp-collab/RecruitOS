@@ -390,3 +390,45 @@ test('strips any client-supplied Worker identity assertion before proxying', asy
     assert.equal(captured.headers.get('x-recruitos-worker-auth'), null);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test('falls back to legacy cookie auth if the Worker session bridge cannot reach Supabase', async () => {
+  const originalFetch = globalThis.fetch;
+  const token = 'legacy-session-token-12345678901234567890';
+  let upstream;
+  globalThis.fetch = async (url, init) => {
+    const target = new URL(url instanceof Request ? url.url : url);
+    if (target.hostname === 'recruitos-test.supabase.co') throw new Error('Supabase unavailable');
+    upstream = url instanceof Request ? url : new Request(url, init);
+    return Response.json({ user: { id: 'legacy-user' } });
+  };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/models', {
+      headers: { Cookie: 'recruitos_session=' + token },
+    }), {
+      RECRUITOS_WORKER_PROXY_AUTH_BRIDGE_ENABLED: 'true',
+      RECRUITOS_WORKER_PROXY_AUTH_SECRET: 'shared-proxy-auth-secret-with-at-least-32-bytes',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(upstream.headers.get('cookie'), 'recruitos_session=' + token);
+    assert.equal(upstream.headers.get('x-recruitos-worker-auth'), null);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('rejects an undersized proxy secret instead of silently accepting native sessions', async () => {
+  const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/models', {
+    headers: { Cookie: 'recruitos_session=' + 'a'.repeat(43) },
+  }), {
+    RECRUITOS_WORKER_PROXY_AUTH_BRIDGE_ENABLED: 'true',
+    RECRUITOS_WORKER_PROXY_AUTH_SECRET: 'short',
+    SUPABASE_URL: 'https://recruitos-test.supabase.co',
+    SUPABASE_SECRET_KEY: 'server-only-test-key',
+    RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+    ASSETS: { fetch: () => Response.error() },
+  });
+  assert.equal(response.status, 503);
+});
