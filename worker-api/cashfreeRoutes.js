@@ -228,7 +228,7 @@ export async function handleCashfreeRoute(request, { sessions, stores, env = {},
         return json({ error: 'A paid subscription already exists. Use plan-change billing flow instead.', code: 'PAID_SUBSCRIPTION_EXISTS' }, 409);
       }
       const phone = String(parsed.value.customerPhone || '').trim();
-      if (!/^\\+?[6-9]\\d{9,12}$/.test(phone.replace(/[\\s-]/g, ''))) return json({ error: 'Enter a valid mobile number for Cashfree checkout.', code: 'INVALID_CUSTOMER_PHONE' }, 400);
+      if (!/^\+?[6-9]\d{9,12}$/.test(phone.replace(/[\s-]/g, ''))) return json({ error: 'Enter a valid mobile number for Cashfree checkout.', code: 'INVALID_CUSTOMER_PHONE' }, 400);
       const appUrl = String(env.RECRUITOS_APP_URL || url.origin).replace(/\/$/, '');
       let appOrigin;
       try { appOrigin = new URL(appUrl); } catch { return json({ error: 'Application return URL is not configured.', code: 'RETURN_URL_NOT_CONFIGURED' }, 503); }
