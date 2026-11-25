@@ -51,8 +51,11 @@ export async function handleInvitationRoute(request,ctx){
    // Create the tenant-scoped session before consuming the one-time invitation.
    // If session persistence fails, the invitation remains pending and can be retried.
    const session=await targetSessions.create(user.id,8*60*60*1000);
-   const accepted=await repository.accept(tokenDigest,email,user);
-   const acceptedType=accepted?.invitationType??accepted?.invitation_type;if(!accepted||acceptedType!==invite.invitation_type)return json({error:'Invitation acceptance could not be confirmed.'},503);
+   let accepted;
+   try { accepted=await repository.accept(tokenDigest,email,user); }
+   catch(error){try{await targetSessions.revoke(session.token)}catch{};throw error}
+   const acceptedType=accepted?.invitationType??accepted?.invitation_type;
+   if(!accepted||acceptedType!==invite.invitation_type){try{await targetSessions.revoke(session.token)}catch{};return json({error:'Invitation acceptance could not be confirmed.'},503)}
    const response=json({user:publicUser(user,roles),tenantId:invite.tenant_id,sessionCreated:true},201,{ 'Set-Cookie':cookie(session.token)});response.headers.append('Set-Cookie','recruitos_tenant_id='+encodeURIComponent(invite.tenant_id)+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800; Secure');return response;
   }
   const auth=await authenticate(request,{sessions,stores,now});if(auth.response)return auth.response;
