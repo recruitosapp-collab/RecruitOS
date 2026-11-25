@@ -18,6 +18,7 @@ const base = () => ({
 })
 const placement = (overrides = {}) => ({
   id: 'placement-1',
+  recordCode: 'PLC-0001',
   candidateId: 'candidate-1',
   candidate: 'Asha Candidate',
   clientId: 'client-1',
@@ -73,6 +74,13 @@ test('rejects missing or mismatched candidate, client and requirement links', ()
   })), /must belong to the selected client/)
 })
 
+test('requires unique generated placement codes for new records', () => {
+  assert.match(validatePlacementWorkspace(withPlacement(placement({ recordCode: '' }))), /generated placement record code/)
+  const duplicateCodes = base()
+  duplicateCodes.workspaceData.Placements = [placement(), placement({ id: 'placement-2' })]
+  assert.match(validatePlacementWorkspace(duplicateCodes), /record codes must be unique/)
+})
+
 test('rejects invalid money, invalid calendar dates and fractional guarantee days', () => {
   assert.match(validatePlacementWorkspace(withPlacement(placement({ fee: -1 }))), /placement fee/)
   assert.match(validatePlacementWorkspace(withPlacement(placement({ offerAmount: 10.001 }))), /offered salary/)
@@ -103,6 +111,12 @@ test('protects joined placement identity and commercial terms from later edits',
   const next = withPlacement(joined({ fee: 125000 }))
   assert.match(validatePlacementWorkspace(next, previous), /fee cannot be changed/)
   assert.equal(validatePlacementWorkspace(withPlacement(joined({ replacementNotes: 'Client called about a claim.' })), previous), '')
+})
+
+test('locks joined placement role and placement code after confirmation', () => {
+  const previous = withPlacement(joined())
+  assert.match(validatePlacementWorkspace(withPlacement(joined({ role: 'Different role' })), previous), /role cannot be changed/)
+  assert.match(validatePlacementWorkspace(withPlacement(joined({ recordCode: 'PLC-0099' })), previous), /recordCode cannot be changed/)
 })
 
 test('requires replacement claims to be reported within the guarantee window with a valid lifecycle', () => {
