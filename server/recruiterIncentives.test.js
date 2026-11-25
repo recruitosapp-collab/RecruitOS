@@ -146,3 +146,10 @@ test('rejects spoofed creator and status-history attribution', () => {
   }))
   assert.match(validateRecruiterIncentives(changed, previous, { name: 'Asha' }), /history actor must match/)
 })
+
+test('does not block unrelated workspace saves for unchanged legacy incentive records', () => {
+  const legacy = draft({ status: 'Legacy', amount: 0, createdAt: 'legacy timestamp', createdBy: '', note: undefined, history: undefined })
+  const previous = withIncentive(legacy)
+  const next = withIncentive({ ...legacy })
+  assert.equal(validateRecruiterIncentives(next, previous), '')
+})
