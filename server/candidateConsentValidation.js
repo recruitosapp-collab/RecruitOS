@@ -25,6 +25,8 @@ function validDateOnly(value) {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
 }
 
+export const isValidConsentDate = validDateOnly
+
 function dateOnlyFromTimestamp(value) {
   if (typeof value !== 'string') return ''
   const dateOnly = value.slice(0, 10)
