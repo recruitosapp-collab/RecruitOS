@@ -24,7 +24,12 @@ function recruiterJoinedThisMonth(placements, recruiter) {
 
 function InvoiceCandidateSummary({ item }) {
   const candidateCount = (item.candidateIds || item.candidateNames || []).length || (item.candidate ? String(item.candidate).split(',').length : 0)
-  return <details className="invoice-candidate-summary"><summary>{candidateCount} candidates · ₹{(Number(item.amount) || 0).toLocaleString('en-IN')}</summary>{item.lineItems?.length ? <div>{item.lineItems.map((line, index) => <small key={line.candidateId || index}>{line.candidateName}{line.candidateCode ? ' · ' + line.candidateCode : ''} · ₹{(Number(line.amount) || 0).toLocaleString('en-IN')}</small>)}</div> : <small>{item.candidateLabel || item.candidate || 'No candidates linked'}</small>}</details>
+  const billingLabel = item.billingModel === 'Retained Search'
+    ? (item.milestone || 'Retained search') + ' milestone'
+    : item.billingModel === 'Contract Staffing'
+      ? [item.billingPeriodStart, item.billingPeriodEnd].filter(Boolean).join(' – ') || 'Contract staffing period'
+      : candidateCount + ' candidate' + (candidateCount === 1 ? '' : 's')
+  return <details className="invoice-candidate-summary"><summary>{billingLabel} · ₹{(Number(item.amount) || 0).toLocaleString('en-IN')}</summary>{item.lineItems?.length ? <div>{item.lineItems.map((line, index) => <small key={line.candidateId || line.description || index}>{line.candidateName || line.description || 'Billing line'}{line.candidateCode ? ' · ' + line.candidateCode : ''} · ₹{(Number(line.amount) || 0).toLocaleString('en-IN')}</small>)}</div> : <small>{item.candidateLabel || item.candidate || 'No candidates linked'}</small>}</details>
 }
 
 function downloadCsv(filename, rows) {
