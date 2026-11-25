@@ -17,9 +17,9 @@
 ## Required before enabling native authentication
 
 1. Merge and validate PR #20, then PR #21; GitHub Actions must actually execute tests/build/lint. A failed job with `runner_id=0`, no assigned runner, no steps and no logs is not a code test result.
-2. Deploy the Node verifier from `server/workerProxyAuth.js` to the legacy API.
-3. Generate one random secret (32+ bytes) and configure the same `RECRUITOS_WORKER_PROXY_AUTH_SECRET` in Render and Cloudflare. Do not store it in source control.
-4. Enable `RECRUITOS_WORKER_PROXY_AUTH_BRIDGE_ENABLED=true` only after both sides have the secret. This lets legacy AI/payment routes accept Worker sessions without forwarding the raw session cookie.
+2. Reconcile the current tenant's user directory before enabling native auth. If there are no existing legacy users to import, configure a one-time `RECRUITOS_SETUP_TOKEN` Worker secret and create the owner account through the setup screen using a new password.
+3. The signed Worker-to-legacy session bridge is optional during a staged rollout only. If any legacy endpoint remains, deploy `server/workerProxyAuth.js` to Render and configure the same random 32+ byte `RECRUITOS_WORKER_PROXY_AUTH_SECRET` in Render and Cloudflare. Do not store it in source control.
+4. If every API route is native and the fallback is disabled, do not enable the session bridge and do not configure its secret; Render is no longer in the request path.
 5. Confirm the production tenant's `users` store is populated and matches the intended owner/team records. Current production audit shows only `roles` and `sessions`; no `users` store or workspace memberships exist. Do not fabricate an owner or copy credentials from an unverified source.
 6. Confirm the document encryption key and Supabase service-role secret are configured in Cloudflare; keep secrets out of logs and source.
 7. Configure Ollama `OLLAMA_ORIGINS` for the production app origin on each user's computer, then verify model discovery and a local generation from the browser.
@@ -33,9 +33,9 @@
 ## Current blockers
 
 - GitHub Actions jobs are failing before runner assignment; tests have not executed.
-- Production Cloudflare Worker currently has only the ASSETS binding and no Supabase or Cashfree secrets. No Worker-native routes can be enabled until the service-role key, document encryption key, Cashfree sandbox secrets and tenant settings are securely configured.
+- Production Cloudflare Worker currently has only the ASSETS binding and no Supabase or Cashfree secrets. No Worker-native routes can be enabled until the Supabase service-role key, document encryption key, one-time setup token (if a first owner must be created), Cashfree sandbox secrets and tenant settings are securely configured.
 - The production tenant has no `users` store or memberships, so owner/user reconciliation cannot be completed without verified account details.
-- The signed session bridge requires the same secret on Render and Cloudflare; it has not been configured.
+- The signed session bridge secret is not configured. It is only required if a staged rollout still proxies any authenticated route to Render; it is not required for the final all-native cutover.
 - AI inference has been moved in code to the user's browser and local Ollama, preserving the local-only privacy model. The Worker usage route is gated and requires the Supabase service-role secret and verified durable sessions. Configure Ollama's exact `OLLAMA_ORIGINS` value as documented in `docs/local-ollama-browser.md`.
 - Worker-native Cashfree checkout, verification and webhook routes plus atomic payment finalization RPCs are now implemented behind a feature flag. The production Worker has no Cashfree secrets configured, so sandbox checkout/webhook end-to-end testing and activation remain pending. See `docs/cloudflare-cashfree-rollout.md`.
 - Render remains active and must not be deleted or suspended yet.
