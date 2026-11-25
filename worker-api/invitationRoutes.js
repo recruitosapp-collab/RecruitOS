@@ -4,7 +4,7 @@ import { createDefaultRoles } from './defaultRoles.js';
 const TTL_DEFAULT_DAYS = 7;
 function roleKeyFor(role){if(role?.id==='owner')return 'owner';if(role?.id==='viewer')return 'viewer';return role?.canManageTeam?'admin':'recruiter'}
 
-function json(body,status=200){return Response.json(body,{status,headers:{'Cache-Control':'no-store'}})}
+function json(body,status=200,headers={}){return Response.json(body,{status,headers:{'Cache-Control':'no-store',...headers}})}
 function cookieValue(request,name){const part=String(request.headers.get('cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='));if(!part)return '';try{return decodeURIComponent(part.slice(name.length+1))}catch{return ''}}
 function cookie(token){return 'recruitos_session='+encodeURIComponent(token)+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800; Secure'}
 function readBody(request){return request.text().then(raw=>{if(new TextEncoder().encode(raw).byteLength>16384)return {error:'Request is too large.',status:413};try{const value=raw?JSON.parse(raw):{};return value&&typeof value==='object'&&!Array.isArray(value)?{value}:{error:'JSON body must be an object.',status:400}}catch{return {error:'Invalid JSON.',status:400}}})}
