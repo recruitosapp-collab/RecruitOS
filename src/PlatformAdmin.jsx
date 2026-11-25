@@ -32,6 +32,10 @@ export default function PlatformAdmin() {
   const [featureDraft, setFeatureDraft] = useState({})
   const [auditEvents, setAuditEvents] = useState([])
   const [auditLoading, setAuditLoading] = useState(false)
+  const [agencyName, setAgencyName] = useState('')
+  const [agencyOwnerEmail, setAgencyOwnerEmail] = useState('')
+  const [agencyInviteBusy, setAgencyInviteBusy] = useState(false)
+  const [agencyInviteLink, setAgencyInviteLink] = useState('')
 
   const load = async () => {
     setLoading(true); setError('')
@@ -55,6 +59,22 @@ export default function PlatformAdmin() {
   }, [])
 
   const currentTenant = workspaces.filter((workspace) => workspace.isCurrentTenant).length
+
+  const createAgencyInvitation = async (event) => {
+    event.preventDefault(); setAgencyInviteBusy(true); setAgencyInviteLink(''); setError('')
+    try {
+      const response = await fetch('/api/platform-admin/agencies/invitations', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agencyName, email: agencyOwnerEmail, expiresInDays: 7 }) })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Could not create agency invitation.')
+      setAgencyInviteLink(result.acceptUrl || result.token)
+      try { await navigator.clipboard.writeText(result.acceptUrl || result.token) } catch {}
+      setAgencyName(''); setAgencyOwnerEmail('')
+      setActionMessage('Agency workspace created in pending-owner state. Share the one-time invitation link with its owner.')
+      await load()
+    } catch (err) { setError(err.message || 'Could not create agency invitation.') }
+    finally { setAgencyInviteBusy(false) }
+  }
+
 
   const loadAudit = async (workspaceId) => {
     setAuditLoading(true)
@@ -116,6 +136,12 @@ export default function PlatformAdmin() {
         <div><h2>Platform overview</h2><p>Cross-workspace metadata and administrative controls.</p></div>
         <button className="secondary-button" onClick={load} disabled={loading}>↻ Refresh</button>
       </div>
+            <form onSubmit={createAgencyInvitation} className="platform-admin-details" style={{display:'grid',gridTemplateColumns:'minmax(180px,1fr) minmax(180px,1fr) auto',gap:12,alignItems:'end',padding:18,marginBottom:20}}>
+        <label>New agency name<input required maxLength={200} value={agencyName} onChange={event=>setAgencyName(event.target.value)} placeholder="Agency name" /></label>
+        <label>Agency owner email<input required type="email" value={agencyOwnerEmail} onChange={event=>setAgencyOwnerEmail(event.target.value)} placeholder="owner@agency.com" /></label>
+        <button className="primary-button" disabled={agencyInviteBusy}>{agencyInviteBusy?'Creating…':'Create agency invitation'}</button>
+        {agencyInviteLink && <div style={{gridColumn:'1 / -1'}}><strong>Owner invitation link</strong><input readOnly value={agencyInviteLink} onFocus={event=>event.target.select()} /><small>Share this one-time link with the agency owner. It expires in 7 days.</small></div>}
+      </form>
       <div className="platform-admin-stats">
         <article className="platform-admin-stat"><span>Total workspaces</span><strong>{loading ? '—' : workspaces.length}</strong></article>
         <article className="platform-admin-stat"><span>Current tenant</span><strong>{loading ? '—' : currentTenant}</strong></article>

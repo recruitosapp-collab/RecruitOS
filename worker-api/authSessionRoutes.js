@@ -229,7 +229,9 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
     try {
       const users = await stores.readStore('users');
       if (token) await sessions.revoke(token);
-      return json({ ok: true }, 200, { 'Set-Cookie': expiredCookie() });
+      const response = json({ ok: true }, 200, { 'Set-Cookie': expiredCookie() });
+      response.headers.append('Set-Cookie', 'recruitos_tenant_id=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0; Secure');
+      return response;
     } catch {
       return json({ error: 'Sign-out could not be completed. Try again.' }, 503);
     }

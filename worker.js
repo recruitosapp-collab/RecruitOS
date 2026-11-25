@@ -12,6 +12,7 @@ import { createPlatformAdminRepository } from './worker-api/platformAdminStore.j
 import { handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
 import { handleAiUsageRoute } from './worker-api/aiUsageRoutes.js'
 import { handleCashfreeRoute } from './worker-api/cashfreeRoutes.js'
+import { createInvitationRepository, handleInvitationRoute } from './worker-api/invitationRoutes.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 
@@ -36,11 +37,17 @@ export default {
     }
 
     const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev') && incomingUrl.hostname !== PRODUCTION_HOST;
-    // Preview requests use a dedicated tenant namespace in Supabase. Production
-    // continues to use its configured tenant. No request is proxied to Render.
-    const runtimeTenantId = isPreviewHost
+    // A tenant selector is only a routing hint: every protected route must still
+    // validate the session in that tenant's own durable session store.
+    const tenantCookie = String(request.headers.get('cookie') || '').split(';').map((part) => part.trim()).find((part) => part.startsWith('recruitos_tenant_id='));
+    let selectedTenantId = '';
+    try { selectedTenantId = tenantCookie ? decodeURIComponent(tenantCookie.slice('recruitos_tenant_id='.length)) : ''; } catch {}
+    const validTenantCookie = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(selectedTenantId);
+    // Preview defaults to its isolated tenant; production defaults to its configured
+    // tenant. A valid tenant cookie allows an invited member to open their own workspace.
+    const runtimeTenantId = validTenantCookie ? selectedTenantId : (isPreviewHost
       ? (env.RECRUITOS_PREVIEW_TENANT_ID || '')
-      : (env.RECRUITOS_TENANT_ID || '');
+      : (env.RECRUITOS_TENANT_ID || ''));
 
     // Non-secret diagnostics for Preview configuration. This endpoint is
     // deliberately unavailable on production and never returns secret values.
@@ -172,6 +179,30 @@ export default {
         return Response.json({ error: 'RecruitOS AI usage service is not configured correctly.' }, {
           status: 503,
           headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
+
+    const isTeamInvitationRoute = incomingUrl.pathname.startsWith('/api/team/invitations');
+    const isAgencyInvitationRoute = incomingUrl.pathname.startsWith('/api/platform-admin/agencies/invitations');
+    if (((isTeamInvitationRoute && env.RECRUITOS_WORKER_TEAM_ROUTES_ENABLED === 'true')
+      || (isAgencyInvitationRoute && env.RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED === 'true'))
+      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && runtimeTenantId) {
+      try {
+        const repositoryConfig = { supabaseUrl: env.SUPABASE_URL, serviceRoleKey: env.SUPABASE_SECRET_KEY, tenantId: runtimeTenantId };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        const platformAdmin = createPlatformAdminRepository(repositoryConfig);
+        const invitations = createInvitationRepository(repositoryConfig);
+        const nativeResponse = await handleInvitationRoute(request, {
+          sessions, stores, platformAdmin, repository: invitations, tenantId: runtimeTenantId,
+          createTenantStores: (tenantId) => createTenantStoreRepository({ ...repositoryConfig, tenantId }),
+          createTenantSessions: (tenantId) => createSessionRepository({ ...repositoryConfig, tenantId }),
+        });
+        if (nativeResponse) return nativeResponse;
+      } catch {
+        return Response.json({ error: 'RecruitOS invitation service is not configured correctly.' }, {
+          status: 503, headers: { 'Cache-Control': 'no-store' },
         });
       }
     }

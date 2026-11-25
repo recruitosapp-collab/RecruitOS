@@ -9,6 +9,8 @@ import { nextRecordCode } from './recordIds'
 import AuthGate from './AuthGate'
 import PlatformAdmin from './PlatformAdmin'
 import Billing from './Billing'
+import InvitationAccept from './InvitationAccept'
+import TeamInvitations from './TeamInvitations'
 
 import { useEffect, useState } from 'react'
 import { readDocuments } from './documentStorage'
@@ -44,7 +46,7 @@ const menuGroups = [
   },
   {
     title: 'PREFERENCES',
-    items: [['Settings', '⚙'], ['Billing', '₹']],
+    items: [['Settings', '⚙'], ['Team & Access', '♟'], ['Billing', '₹']],
   },
   {
     title: 'PLATFORM',
@@ -57,6 +59,7 @@ const dateInputValue = (date) => [date.getFullYear(), String(date.getMonth() + 1
 const defaultWorkspaceSettings = { workspace: 'My Workspace', legalName: '', businessAddress: '', gstin: '', bankDetails: '', paymentTerms: 'Payment due within 30 days of invoice date.', timezone: 'Asia/Kolkata', fiscalYear: 'April – March', currency: 'INR (₹)', notifications: 'Daily summary', followUpReminder: '2 days before' }
 
 function App() {
+  if (window.location.pathname === '/invite/accept') return <InvitationAccept />
   const [authState, setAuthState] = useState({ status: 'loading', user: null, setupRequired: false, error: '' })
   const [authRetry, setAuthRetry] = useState(0)
 
@@ -93,7 +96,7 @@ function App() {
 function WorkspaceApp({ user, onLogout }) {
   const accessiblePages = user.permissions?.modules || ['Dashboard']
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)
-  const canAccessPage = (page) => page === 'Platform Admin' ? isPlatformAdmin : page === 'Billing' ? Boolean(user.isOwner) : accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))
+  const canAccessPage = (page) => page === 'Platform Admin' ? isPlatformAdmin : page === 'Billing' ? Boolean(user.isOwner) : page === 'Team & Access' ? Boolean(user.isOwner || user.permissions?.canManageTeam) : accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))
   const [activePage, setActivePage] = useState(() => {
     try {
       const orderId = new URLSearchParams(window.location.search).get('order_id')
@@ -546,6 +549,8 @@ const convertToClient = (id) => {
                 </section>
               </div>
             </>
+          ) : activePage === 'Team & Access' ? (
+            <TeamInvitations />
           ) : activePage === 'AI Assistant' ? (
             <AIAssistant requirements={requirements} candidates={candidates} setDocuments={setDocuments} user={user} />
           ) : activePage === 'Documents' ? (
