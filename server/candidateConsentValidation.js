@@ -84,7 +84,6 @@ export function validateCandidateConsentWorkspace(nextWorkspace, previousWorkspa
       const previousAnonymous = previousSubmissions.filter((submission) => submission?.id == null)
       let anonymousIndex = 0
       const seenSubmissionIds = new Set()
-      const previousRequirementIds = new Set(previousSubmissions.map((submission) => idOf(submission?.requirementId).trim()).filter(Boolean))
       const seenNewRequirementIds = new Set()
       const requirementIds = new Set(rows(nextWorkspace?.requirements, 'Requirements').map((requirement) => idOf(requirement?.id)).filter(Boolean))
 
