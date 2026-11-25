@@ -42,6 +42,24 @@ export default {
       ? (env.RECRUITOS_PREVIEW_TENANT_ID || '')
       : (env.RECRUITOS_TENANT_ID || '');
 
+    // Non-secret diagnostics for Preview configuration. This endpoint is
+    // deliberately unavailable on production and never returns secret values.
+    if (isPreviewHost && incomingUrl.pathname === '/api/edge-config-health') {
+      return Response.json({
+        runtime: 'cloudflare-workers',
+        isPreview: true,
+        tenantConfigured: Boolean(runtimeTenantId),
+        tenantSource: env.RECRUITOS_PREVIEW_TENANT_ID ? 'preview' : 'missing',
+        supabaseUrlConfigured: Boolean(env.SUPABASE_URL),
+        supabaseSecretConfigured: Boolean(env.SUPABASE_SECRET_KEY),
+        authRoutesEnabled: env.RECRUITOS_WORKER_AUTH_ROUTES_ENABLED === 'true',
+        workspaceRoutesEnabled: env.RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED === 'true',
+        teamRoutesEnabled: env.RECRUITOS_WORKER_TEAM_ROUTES_ENABLED === 'true',
+        settingsRoutesEnabled: env.RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED === 'true',
+        legacyFallbackDisabled: env.RECRUITOS_DISABLE_LEGACY_API_FALLBACK === 'true',
+      }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+
     if (incomingUrl.pathname === '/api/health') {
       if (request.method !== 'GET') return Response.json({ error: 'Method not allowed.' }, {
         status: 405, headers: { 'Allow': 'GET', 'Cache-Control': 'no-store' },
