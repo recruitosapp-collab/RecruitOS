@@ -59,3 +59,17 @@ test('rejects invalid Supabase origins and malformed tenant identifiers', async 
   const repository = createPlatformAdminRepository({ supabaseUrl: 'https://example.supabase.co', serviceRoleKey: 'secret', fetchImpl: async () => response([]) });
   await assert.rejects(repository.getControls('not-a-uuid'), /Invalid workspace ID/);
 });
+
+test('platform admin audit writes accept an empty successful PostgREST response', async () => {
+  let captured;
+  const repository = createPlatformAdminRepository({
+    supabaseUrl: 'https://example.supabase.co', serviceRoleKey: 'server-secret',
+    fetchImpl: async (url, init) => {
+      captured = { url: String(url), init };
+      return new Response(null, { status: 201 });
+    },
+  });
+  await repository.writeAudit({ actorEmail: 'Admin@Example.com', action: 'list_workspaces', entityType: 'Workspace', details: { count: 1 } });
+  assert.match(captured.url, /platform_admin_audit_events/);
+  assert.equal(JSON.parse(captured.init.body)[0].actor_email, 'admin@example.com');
+});
