@@ -45,7 +45,7 @@ function validateModelFields(invoice, model) {
     if (invoice.billingPeriodEnd < invoice.billingPeriodStart) return 'Contract-staffing billing period end cannot be before its start.'
     if (!positive(invoice.staffingQuantity) || !positive(invoice.staffingRate)) return 'Contract-staffing quantity and rate must be positive.'
     if (!STAFFING_UNITS.has(invoice.staffingUnit)) return 'Contract-staffing unit must be Days, Hours or Months.'
-    if (lines.length !== 1 || !String(lines[0]?.description || '').trim() || !near(lines[0]?.amount, rounded(Number(invoice.staffingQuantity) * Number(invoice.staffingRate))) {
+    if (lines.length !== 1 || !String(lines[0]?.description || '').trim() || !near(lines[0]?.amount, rounded(Number(invoice.staffingQuantity) * Number(invoice.staffingRate)))) {
       return 'Contract-staffing invoice line must match the entered quantity multiplied by the agreed rate.'
     }
   }
