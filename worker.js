@@ -183,8 +183,10 @@ export default {
       }
     }
 
-    if ((incomingUrl.pathname.startsWith('/api/team/invitations') || incomingUrl.pathname.startsWith('/api/platform-admin/agencies/invitations'))
-      && env.RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED === 'true'
+    const isTeamInvitationRoute = incomingUrl.pathname.startsWith('/api/team/invitations');
+    const isAgencyInvitationRoute = incomingUrl.pathname.startsWith('/api/platform-admin/agencies/invitations');
+    if (((isTeamInvitationRoute && env.RECRUITOS_WORKER_TEAM_ROUTES_ENABLED === 'true')
+      || (isAgencyInvitationRoute && env.RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED === 'true'))
       && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && runtimeTenantId) {
       try {
         const repositoryConfig = { supabaseUrl: env.SUPABASE_URL, serviceRoleKey: env.SUPABASE_SECRET_KEY, tenantId: runtimeTenantId };
