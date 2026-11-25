@@ -5,57 +5,23 @@ import worker from './worker.js'
 const productionHost = 'recruitos.recruitos-app.workers.dev'
 const previewHost = 'pr-123.recruitos.recruitos-app.workers.dev'
 
-test('proxies API requests to configured preview API and preserves method, headers, body, and JSON response', async () => {
-  const originalFetch = globalThis.fetch
-  let captured
-  globalThis.fetch = async (request) => { captured = request; return Response.json({ setupRequired: false }) }
+test('never proxies API requests to a legacy backend', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalled = false;
+  globalThis.fetch = async () => { upstreamCalled = true; throw new Error('unexpected upstream request'); };
   try {
-    const request = new Request('https://' + previewHost + '/api/auth/setup-status?check=1', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Test': 'proxy' }, body: JSON.stringify({ value: 1 }) })
-    const response = await worker.fetch(request, { RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test', ASSETS: { fetch: () => Response.error() } })
-    assert.equal(captured.url, 'https://preview-api.example.test/api/auth/setup-status?check=1')
-    assert.equal(captured.method, 'POST')
-    assert.equal(captured.headers.get('x-test'), 'proxy')
-    assert.equal(await captured.text(), JSON.stringify({ value: 1 }))
-    assert.deepEqual(await response.json(), { setupRequired: false })
-    assert.equal(response.status, 200)
-  } finally { globalThis.fetch = originalFetch }
-})
-
-test('does not silently serve HTML for a successful upstream API response', async () => {
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = async () => new Response('<!doctype html><html>SPA fallback</html>', { status: 200, headers: { 'Content-Type': 'text/html' } })
-  try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/setup-status'), { ASSETS: { fetch: () => Response.error() } })
-    assert.equal(response.status, 502)
-    assert.match(response.headers.get('content-type'), /application\/json/)
-    assert.equal(response.headers.get('cache-control'), 'no-store')
-    const body = await response.json()
-    assert.match(body.error, /non-JSON response/)
-    assert.match(body.error, /HTTP 200/)
-  } finally { globalThis.fetch = originalFetch }
-})
-
-test('preserves upstream rate-limit status and Retry-After', async () => {
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = async () => Response.json({ error: 'slow down' }, { status: 429, headers: { 'Retry-After': '45' } })
-  try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/setup-status'), { ASSETS: { fetch: () => Response.error() } })
-    assert.equal(response.status, 429)
-    assert.equal(response.headers.get('retry-after'), '45')
-    assert.deepEqual(await response.json(), { error: 'slow down' })
-  } finally { globalThis.fetch = originalFetch }
-})
-
-test('returns a no-store JSON gateway error when the API connection fails', async () => {
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = async () => { throw new Error('upstream connection refused') }
-  try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/legacy-check'), { ASSETS: { fetch: () => Response.error() } })
-    assert.equal(response.status, 502)
-    assert.equal(response.headers.get('cache-control'), 'no-store')
-    assert.deepEqual(await response.json(), { error: 'RecruitOS API is temporarily unavailable.' })
-  } finally { globalThis.fetch = originalFetch }
-})
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/unmigrated-route'), {
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 501);
+    assert.deepEqual(await response.json(), {
+      error: 'This API endpoint has not been migrated to the Cloudflare Worker yet.',
+      code: 'CLOUDFLARE_ROUTE_NOT_IMPLEMENTED',
+    });
+    assert.equal(upstreamCalled, false);
+  } finally { globalThis.fetch = originalFetch; }
+});
 
 test('serves non-API assets through the Cloudflare assets binding', async () => {
   const request = new Request('https://' + productionHost + '/')
@@ -63,53 +29,6 @@ test('serves non-API assets through the Cloudflare assets binding', async () => 
   const response = await worker.fetch(request, { ASSETS: { fetch: async (actual) => { assert.equal(actual.url, request.url); return expected } } })
   assert.equal(response, expected)
 })
-
-test('blocks preview API access when no isolated preview API origin is configured', async () => {
-  const originalFetch = globalThis.fetch
-  let called = false
-  globalThis.fetch = async () => { called = true; return Response.json({ ok: true }) }
-  try {
-    const response = await worker.fetch(new Request('https://' + previewHost + '/api/auth/setup-status'), { ASSETS: { fetch: () => Response.error() } })
-    assert.equal(response.status, 503)
-    assert.equal(response.headers.get('cache-control'), 'no-store')
-    assert.deepEqual(await response.json(), { error: 'This RecruitOS preview is not connected to an isolated test API yet. Production API access is intentionally blocked.' })
-    assert.equal(called, false)
-  } finally { globalThis.fetch = originalFetch }
-})
-
-
-test('uses an explicitly configured production API origin instead of the legacy fallback', async () => {
-  const originalFetch = globalThis.fetch
-  let target
-  globalThis.fetch = async (request) => { target = new URL(request.url).origin; return Response.json({ ok: true }) }
-  try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/legacy-check'), {
-      RECRUITOS_API_ORIGIN: 'https://api.recruitos.example',
-      ASSETS: { fetch: () => Response.error() },
-    })
-    assert.equal(response.status, 200)
-    assert.equal(target, 'https://api.recruitos.example')
-  } finally { globalThis.fetch = originalFetch }
-})
-
-test('rejects malformed or non-origin API configuration without making an upstream request', async () => {
-  const originalFetch = globalThis.fetch
-  let called = false
-  globalThis.fetch = async () => { called = true; return Response.json({ ok: true }) }
-  try {
-    for (const origin of ['javascript:alert(1)', 'https://user:pass@api.example.test', 'https://api.example.test/base']) {
-      const response = await worker.fetch(new Request('https://' + productionHost + '/api/legacy-check'), {
-        RECRUITOS_API_ORIGIN: origin,
-        ASSETS: { fetch: () => Response.error() },
-      })
-      assert.equal(response.status, 503)
-      assert.equal(response.headers.get('cache-control'), 'no-store')
-      assert.deepEqual(await response.json(), { error: 'RecruitOS API origin is misconfigured.' })
-    }
-    assert.equal(called, false)
-  } finally { globalThis.fetch = originalFetch }
-})
-
 
 test('reports Cloudflare edge health without contacting the legacy API', async () => {
   const originalFetch = globalThis.fetch
@@ -202,26 +121,27 @@ test('serves the authenticated session from Worker-native Supabase session and u
 })
 
 
-test('keeps auth routes on the legacy API until the explicit Worker auth rollout flag is enabled', async () => {
-  const originalFetch = globalThis.fetch
-  let upstreamTarget
-  globalThis.fetch = async (request) => {
-    upstreamTarget = new URL(request.url).origin
-    return Response.json({ user: { id: 'legacy-session-user' } })
-  }
+test('routes authentication setup status to the Cloudflare-native Supabase store', async () => {
+  const originalFetch = globalThis.fetch;
+  const requested = [];
+  globalThis.fetch = async (url) => {
+    const target = new URL(url);
+    requested.push(target);
+    if (target.pathname === '/rest/v1/workspace_stores') return Response.json([{ payload: [] }]);
+    throw new Error('unexpected Supabase route');
+  };
   try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/session', {
-      headers: { Cookie: 'recruitos_session=' + 'a'.repeat(43) },
-    }), {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/setup-status'), {
+      RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
       SUPABASE_URL: 'https://recruitos-test.supabase.co',
       SUPABASE_SECRET_KEY: 'server-only-test-key',
       RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
       ASSETS: { fetch: () => Response.error() },
-    })
-    assert.equal(response.status, 200)
-    assert.equal(upstreamTarget, 'https://recruitos-api.onrender.com')
-    assert.deepEqual(await response.json(), { user: { id: 'legacy-session-user' } })
-  } finally { globalThis.fetch = originalFetch }
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { setupRequired: true });
+    assert.equal(requested.length, 1);
+  } finally { globalThis.fetch = originalFetch; }
 })
 
 test('routes first-owner setup through the gated atomic Supabase RPC and creates a Worker session', async () => {
@@ -419,21 +339,6 @@ test.skip('falls back to legacy cookie auth if the Worker session bridge cannot 
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test('rejects an undersized proxy secret instead of silently accepting native sessions', async () => {
-  const response = await worker.fetch(new Request('https://' + productionHost + '/api/legacy-check', {
-    headers: { Cookie: 'recruitos_session=' + 'a'.repeat(43) },
-  }), {
-    RECRUITOS_WORKER_PROXY_AUTH_BRIDGE_ENABLED: 'true',
-    RECRUITOS_WORKER_PROXY_AUTH_SECRET: 'short',
-    SUPABASE_URL: 'https://recruitos-test.supabase.co',
-    SUPABASE_SECRET_KEY: 'server-only-test-key',
-    RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
-    ASSETS: { fetch: () => Response.error() },
-  });
-  assert.equal(response.status, 503);
-});
-
-
 test('serves native API health without contacting Render', async () => {
   const originalFetch = globalThis.fetch;
   let called = false;
@@ -446,17 +351,17 @@ test('serves native API health without contacting Render', async () => {
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test('can disable all legacy API fallback traffic for the final Render cutover', async () => {
+test('returns a clear Cloudflare-native response for API routes not yet implemented', async () => {
   const originalFetch = globalThis.fetch;
   let called = false;
-  globalThis.fetch = async () => { called = true; return Response.json({ ok: true }); };
+  globalThis.fetch = async () => { called = true; throw new Error('must not proxy'); };
   try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/legacy-check'), {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/unimplemented'), {
       RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
       ASSETS: { fetch: () => Response.error() },
     });
-    assert.equal(response.status, 503);
-    assert.match((await response.json()).error, /must be implemented natively/);
+    assert.equal(response.status, 501);
+    assert.equal((await response.json()).code, 'CLOUDFLARE_ROUTE_NOT_IMPLEMENTED');
     assert.equal(called, false);
   } finally { globalThis.fetch = originalFetch; }
 });
