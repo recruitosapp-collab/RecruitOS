@@ -11,7 +11,7 @@ test('successful AI usage increments credits and task counters immutably', () =>
   const billing = { planId: 'free', aiUsageMonthly: { '2026-10': { creditsUsed: 5, byTask: { cv: 4, email: 1 } } } }
   const next = recordAiCreditUsage(billing, 'cv', '2026-11', new Date('2026-11-20T10:00:00.000Z'))
   assert.equal(normalizeAiMonthlyUsage(next, '2026-11').creditsUsed, 1)
-  assert.equal(normalizeAiMonthlyUsage(next, '2026-11').byTask.cv, 5)
+  assert.equal(normalizeAiMonthlyUsage(next, '2026-11').byTask.cv, 1)
   assert.equal(normalizeAiMonthlyUsage(next, '2026-10').creditsUsed, 5)
   assert.equal(billing.aiUsageMonthly['2026-11'], undefined)
 })
@@ -37,14 +37,17 @@ test('monthly usage rejects malformed calendar buckets and corrupted counts', ()
   }
   assert.throws(() => normalizeAiMonthlyUsage({ aiUsageMonthly: { '2026-11': { creditsUsed: 0.5 } } }, '2026-11'), /safe integer/)
   assert.throws(() => normalizeAiMonthlyUsage({ aiUsageMonthly: { '2026-11': { creditsUsed: 'not-a-number' } } }, '2026-11'), /safe integer/)
+  assert.throws(() => normalizeAiMonthlyUsage({ aiUsageMonthly: { '2026-11': { creditsUsed: null } } }, '2026-11'), /safe integer/)
 })
 
-test('AI usage rejects invalid task names and timestamps', () => {
+test('AI usage rejects invalid task names, timestamps and counter overflow', () => {
   assert.throws(() => recordAiCreditUsage({}, '', '2026-11'), /task/)
   assert.throws(() => recordAiCreditUsage({}, 'x'.repeat(51), '2026-11'), /task/)
   assert.throws(() => recordAiCreditUsage({}, 'cv', '2026-11', 'not-a-date'), /timestamp/)
   assert.throws(() => getAiUsageMonth(new Date('invalid')), /valid Date/)
   assert.throws(() => getAiUsageMonth(new Date('0000-11-01T00:00:00.000Z')), /supported calendar range/)
+  assert.throws(() => recordAiCreditUsage({ aiUsageMonthly: { '2026-11': { creditsUsed: Number.MAX_SAFE_INTEGER } } }, 'cv', '2026-11'), /safe integer range/)
+  assert.throws(() => recordAiCreditUsage({ aiUsageMonthly: { '2026-11': { creditsUsed: 0, byTask: { cv: Number.MAX_SAFE_INTEGER } } } }, 'cv', '2026-11'), /safe integer range/)
 })
 
 test('AI credit limit accounts for concurrent reservations and supports explicit unlimited', () => {
