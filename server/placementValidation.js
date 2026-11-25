@@ -340,10 +340,10 @@ function validateOfferChecklist(placement, previous, isNew, joiningTransition, b
     const old = previousChecklistItem(previousItems, item)
     if (old) matchedPrevious.add(old)
     if (item.done) {
+      if (!old) return 'New offer-document checklist items cannot be marked complete before they are saved.'
       if (!validTimestamp(item.completedAt) || typeof item.completedBy !== 'string' || !item.completedBy.trim()) {
         return 'Completed offer documents need a server-recorded completion time and actor.'
       }
-      if (!old) return 'New offer-document checklist items cannot be marked complete before they are saved.'
     } else if (item.completedAt || item.completedBy) {
       return 'Incomplete offer documents cannot retain completion metadata.'
     }
