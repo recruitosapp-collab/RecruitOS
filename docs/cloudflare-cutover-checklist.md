@@ -12,7 +12,7 @@
 | Backup and restore | Existing recruitos-backup-v1 format, encrypted file rehydration | Flag off; PR #21 |
 | Platform admin | Workspace directory/details, controls, plan, trial, credits, audit | Flag off; PR #21 |
 | AI text generation | Browser-local Ollama; Worker records successful usage via Supabase RPC | Code added in PR #21; usage flag off |
-| Cashfree order/verification/webhook | Legacy payment service | Legacy bridge only |
+| Cashfree order/verification/webhook | Worker-native routes + atomic Supabase RPCs | Code/migrations added in PR #21; secrets and flag pending |
 
 ## Required before enabling native authentication
 
@@ -27,15 +27,17 @@
 9. Run real browser/API tests for owner setup, login, logout, expired/revoked sessions, roles, users, workspace, settings, documents, backup/restore, billing entitlements, AI credit ledger, platform admin, AI generation and Cashfree payment/webhook.
 10. Verify backup export and restore on a non-production tenant, then prove rollback.
 11. Enable native route flags incrementally, one API group at a time. Monitor errors and audit events.
-12. Switch production API routing to Worker-native only after parity and rollback tests pass. Keep Render available as rollback until the observation window completes.
+12. Switch production API routing to Worker-native only after parity and rollback tests pass. Set `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true` to make unimplemented API routes fail closed instead of reaching Render.
+13. Keep Render available as rollback until the observation window completes; then remove the Render service after production Worker traffic is stable and all rollback tests pass.
 
 ## Current blockers
 
 - GitHub Actions jobs are failing before runner assignment; tests have not executed.
+- Production Cloudflare Worker currently has only the ASSETS binding and no Supabase or Cashfree secrets. No Worker-native routes can be enabled until the service-role key, document encryption key, Cashfree sandbox secrets and tenant settings are securely configured.
 - The production tenant has no `users` store or memberships, so owner/user reconciliation cannot be completed without verified account details.
 - The signed session bridge requires the same secret on Render and Cloudflare; it has not been configured.
 - AI inference has been moved in code to the user's browser and local Ollama, preserving the local-only privacy model. The Worker usage route is gated and requires the Supabase service-role secret and verified durable sessions. Configure Ollama's exact `OLLAMA_ORIGINS` value as documented in `docs/local-ollama-browser.md`.
-- Cashfree checkout and webhook processing remain on the legacy API until the Worker payment implementation and secrets are ready.
+- Worker-native Cashfree checkout, verification and webhook routes plus atomic payment finalization RPCs are now implemented behind a feature flag. The production Worker has no Cashfree secrets configured, so sandbox checkout/webhook end-to-end testing and activation remain pending. See `docs/cloudflare-cashfree-rollout.md`.
 - Render remains active and must not be deleted or suspended yet.
 
 ## Rollback
