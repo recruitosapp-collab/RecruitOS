@@ -208,3 +208,47 @@ test('manual placement invoices still require a joined candidate placement', () 
   assert.equal(validateFinanceWorkspace(workspace(record, null, [placement()])), '')
   assert.match(validateFinanceWorkspace(workspace(record, null, [placement({ status: 'Offer Extended' })])), /Joined placement/)
 })
+
+
+test('caps retained-search milestone invoices at the agreement value unless an exception is documented', () => {
+  const contract = agreement({
+    feeModel: 'Retained search',
+    feeRate: 0,
+    retainerAmount: 10000,
+    shortlistAmount: 15000,
+    completionAmount: 25000,
+    value: 20000,
+  })
+  const previous = invoice({
+    id: 'invoice-prior',
+    invoice: 'INV-PRIOR',
+    agreementId: contract.id,
+    billingModel: 'Retained Search',
+    status: 'Sent',
+    milestone: 'Initial Retainer',
+    milestoneDate: '2026-10-20',
+    milestoneAmount: 10000,
+    lineItems: [{ description: 'Initial Retainer milestone', amount: 10000 }],
+    subtotal: 10000,
+    amount: 10000,
+    agreementTermsSnapshot: { feeModel: contract.feeModel, retainerAmount: 10000, shortlistAmount: 15000, completionAmount: 25000, value: 20000 },
+  })
+  const current = invoice({
+    id: 'invoice-current',
+    invoice: 'INV-CURRENT',
+    agreementId: contract.id,
+    billingModel: 'Retained Search',
+    milestone: 'Shortlist',
+    milestoneDate: '2026-11-20',
+    milestoneAmount: 15000,
+    candidateIds: [],
+    candidateNames: [],
+    candidate: '',
+    lineItems: [{ description: 'Shortlist milestone', amount: 15000 }],
+    subtotal: 15000,
+    amount: 15000,
+    agreementTermsSnapshot: { feeModel: contract.feeModel, retainerAmount: 10000, shortlistAmount: 15000, completionAmount: 25000, value: 20000 },
+  })
+  assert.match(validateFinanceWorkspace(workspace(current, contract, [], [candidate], [previous])), /exceed the agreement value/)
+  assert.equal(validateFinanceWorkspace(workspace({ ...current, manualAdjustmentReason: 'Approved contract value exception' }, contract, [], [candidate], [previous])), '')
+})
