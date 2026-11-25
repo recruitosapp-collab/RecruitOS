@@ -8,7 +8,7 @@
 | Workspace and documents | Tenant-scoped stores and encrypted private files | Flags off |
 | Roles, users and audit | Atomic user/membership updates and role APIs | Flag off |
 | Agency settings | Owner/finance-aware settings API | Flag off |
-| Billing entitlements, subscription metadata and AI ledger read | Worker billing read routes | Flag off |
+| Billing entitlements, subscription metadata, AI ledger read and owner adjustments | Worker billing routes with tenant-scoped atomic credit adjustment RPC | Flag off |
 | Backup and restore | Existing recruitos-backup-v1 format, encrypted file rehydration | Flag off; PR #21 |
 | Platform admin | Workspace directory/details, controls, plan, trial, credits, audit | Flag off; PR #21 |
 | AI text generation | Browser-local Ollama; Worker records successful usage via Supabase RPC | Code added in PR #21; usage flag off |
