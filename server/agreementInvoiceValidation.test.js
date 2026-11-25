@@ -201,3 +201,10 @@ test('does not allow changing a captured agreement snapshot during invoice edits
   const changed = { ...existing, agreementTermsSnapshot: { ...captured, feeRate: 12 } }
   assert.match(validateFinanceWorkspace(workspace(changed, contract, [placement()]), workspace(existing, contract, [placement()])), /snapshot cannot be changed/)
 })
+
+
+test('manual placement invoices still require a joined candidate placement', () => {
+  const record = invoice({ billingModel: 'Placement Fee' })
+  assert.equal(validateFinanceWorkspace(workspace(record, null, [placement()])), '')
+  assert.match(validateFinanceWorkspace(workspace(record, null, [placement({ status: 'Offer Extended' })])), /Joined placement/)
+})
