@@ -200,6 +200,6 @@ test('workspace API invokes placement validation before persisting and returns a
   assert.ok(start >= 0 && end > start, 'workspace write route must exist')
   const route = source.slice(start, end)
   assert.match(source, /import \{ validatePlacementWorkspace \} from '\.\/placementValidation\.js'/)
-  assert.match(route, /validatePlacementWorkspace\(merged, current\)/)
+  assert.match(route, /validatePlacementWorkspace\(merged, current, actor\)/)
   assert.match(route, /if \(placementError\) return send\(response, 400/)
 })
