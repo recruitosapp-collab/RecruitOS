@@ -8,7 +8,7 @@ import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateF
 import { validateFinanceWorkspace } from './financeValidation.js'
 import { validateRecruiterIncentives } from './recruiterIncentives.js'
 import { validatePlacementWorkspace } from './placementValidation.js'
-import { applyCandidateConsentAudit, validateCandidateConsentWorkspace } from './candidateConsentValidation.js'
+import { applyCandidateConsentAudit, isValidConsentDate, validateCandidateConsentWorkspace } from './candidateConsentValidation.js'
 import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, supabase, tenantId } from './cloudStore.js'
 import { createTenantRequestHandler } from './tenantRequest.js'
 import { createTenantAuthStateProxy, replaceTenantAuthStateValue } from './tenantAuthState.js'
@@ -1356,10 +1356,13 @@ const coreRequestHandler = async (request, response) => {
           return send(response, 400, { error: 'Ownership valid-until date must be today or a future date.' })
         }
         const { data: submission, error: submissionError } = await supabase.from('platform_tenant_vendor_submissions')
-          .select('id,vendor_partner_id,requirement_id,candidate_name,candidate_email,candidate_phone,candidate_location,experience_years,current_company,notes,consent_recorded_at,status,candidate_record_id')
+          .select('id,vendor_partner_id,requirement_id,candidate_name,candidate_email,candidate_phone,candidate_location,experience_years,current_company,notes,consent_confirmed,consent_recorded_at,status,candidate_record_id')
           .eq('tenant_id', tenantId).eq('id', vendorSubmissionImportMatch[1]).maybeSingle()
         if (submissionError) return send(response, 503, { error: 'Vendor candidate submission could not be loaded.' })
         if (!submission) return send(response, 404, { error: 'Vendor candidate submission not found.' })
+        const consentRecordedAt = typeof submission.consent_recorded_at === 'string' && Number.isFinite(Date.parse(submission.consent_recorded_at)) ? submission.consent_recorded_at : ''
+        const vendorConsentDate = consentRecordedAt.slice(0, 10)
+        if (submission.consent_confirmed !== true || !isValidConsentDate(vendorConsentDate)) return send(response, 409, { error: 'Vendor submission must contain a valid, recorded candidate consent before import.' })
         if (['rejected','withdrawn'].includes(submission.status)) return send(response, 409, { error: 'Rejected or withdrawn vendor submissions cannot be imported.' })
         const { data: partner, error: partnerError } = await supabase.from('platform_tenant_vendor_partners')
           .select('vendor_name,vendor_record_id,status').eq('tenant_id', tenantId).eq('id', submission.vendor_partner_id).maybeSingle()
@@ -1367,6 +1370,8 @@ const coreRequestHandler = async (request, response) => {
         if (ownershipValidUntil && partner.status !== 'active') return send(response, 409, { error: 'An active ownership claim cannot be created for an inactive or suspended vendor.' })
         let candidate = null
         let duplicateConflict = false
+        let candidateConsentError = ''
+        let candidateWorkspaceAuditEvents = []
         await queueWrite('workspace', async () => {
           const current = await readStore(workspaceFile) || {}
           const candidates = Array.isArray(current.candidates) ? current.candidates : []
@@ -1386,6 +1391,7 @@ const coreRequestHandler = async (request, response) => {
             return
           }
           const requirement = (current.requirements || []).find((item) => String(item.id) === String(submission.requirement_id))
+          if (!requirement) { candidateConsentError = 'The requirement linked to this vendor submission no longer exists in this workspace.'; return }
           const at = new Date().toISOString()
           const submissionEntry = {
             id: 'SUB-' + submission.id, requirementId: submission.requirement_id,
@@ -1396,23 +1402,33 @@ const coreRequestHandler = async (request, response) => {
           const activity = { id: 'ACT-' + submission.id, action: 'Vendor candidate imported', details: 'Imported from ' + partner.vendor_name, at, by: actor.name || 'Agency admin' }
           if (existing) {
             const existingSubmissions = Array.isArray(existing.submissions) ? existing.submissions : []
-            const hasRequirement = existingSubmissions.some((item) => String(item.requirementId) === String(submission.requirement_id))
+            const previousForRequirement = existingSubmissions.filter((item) => String(item.requirementId) === String(submission.requirement_id))
+            const hasActiveRequirement = previousForRequirement.some((item) => item.stage !== 'Withdrawn')
+            const nextSubmissions = hasActiveRequirement ? existingSubmissions : [submissionEntry, ...existingSubmissions]
+            const existingHasValidConsent = existing.consentStatus === 'Captured' && isValidConsentDate(existing.consentDate)
+            const consentFields = existingHasValidConsent ? {} : { consentStatus: 'Captured', consentDate: vendorConsentDate }
             const nextOwnership = ownershipValidUntil ? {
               ownershipVendorId: partner.vendor_record_id, ownershipVendorName: partner.vendor_name,
               ownershipStartDate: existing.ownershipStartDate || today, ownershipValidUntil,
               ownershipStatus: 'Active',
             } : {}
             candidate = {
-              ...existing, ...nextOwnership,
-              submissions: hasRequirement ? existingSubmissions : [submissionEntry, ...existingSubmissions],
+              ...existing, ...consentFields, ...nextOwnership,
+              submissions: nextSubmissions,
               vendorSubmissionIds: [...new Set([...(existing.vendorSubmissionIds || [existing.vendorSubmissionId].filter(Boolean)).map(String), String(submission.id)])],
               updatedAt: at, activities: [activity, ...(existing.activities || [])],
             }
-            await writeStore(workspaceFile, {
+            const nextWorkspace = {
               ...current,
               candidates: candidates.map((item) => item.id === existing.id ? candidate : item),
-              requirements: (current.requirements || []).map((item) => item.id === requirement?.id && ['Active','In Progress'].includes(item.status) ? { ...item, status: 'Candidates Submitted' } : item),
-            })
+              requirements: (current.requirements || []).map((item) => item.id === requirement.id && ['Active','In Progress'].includes(item.status) ? { ...item, status: 'Candidates Submitted' } : item),
+            }
+            candidateConsentError = validateCandidateConsentWorkspace(nextWorkspace, current)
+            if (candidateConsentError) return
+            const consentAudited = applyCandidateConsentAudit(nextWorkspace, current, actor)
+            candidate = consentAudited.candidates.find((item) => String(item.id) === String(existing.id)) || candidate
+            await writeStore(workspaceFile, consentAudited)
+            candidateWorkspaceAuditEvents = workspaceAuditDiff(current, consentAudited, actor)
             return
           }
           const year = new Date().getFullYear()
@@ -1429,7 +1445,7 @@ const coreRequestHandler = async (request, response) => {
             email: submission.candidate_email, phone: submission.candidate_phone, location: submission.candidate_location || '',
             experience: String(submission.experience_years || 0) + ' years', skills: [], status: 'Sourced',
             source: 'Vendor', recruiter: '', currentCompany: submission.current_company || '',
-            consentStatus: 'Captured', consentDate: submission.consent_recorded_at ? String(submission.consent_recorded_at).slice(0, 10) : atDate,
+            consentStatus: 'Captured', consentDate: vendorConsentDate,
             retentionUntil: '', vendorId: partner.vendor_record_id, vendorName: partner.vendor_name,
             ownershipVendorId: ownershipValidUntil ? partner.vendor_record_id : '',
             ownershipVendorName: ownershipValidUntil ? partner.vendor_name : '',
@@ -1439,17 +1455,24 @@ const coreRequestHandler = async (request, response) => {
             submissions: [submissionEntry], activities: [activity], workHistory: [], education: [],
             createdAt: at, updatedAt: at,
           }
-          const nextRequirements = (current.requirements || []).map((item) => item.id === requirement?.id && ['Active','In Progress'].includes(item.status) ? { ...item, status: 'Candidates Submitted' } : item)
-          await writeStore(workspaceFile, { ...current, candidates: [candidate, ...candidates], requirements: nextRequirements })
+          const nextRequirements = (current.requirements || []).map((item) => item.id === requirement.id && ['Active','In Progress'].includes(item.status) ? { ...item, status: 'Candidates Submitted' } : item)
+          const nextWorkspace = { ...current, candidates: [candidate, ...candidates], requirements: nextRequirements }
+          candidateConsentError = validateCandidateConsentWorkspace(nextWorkspace, current)
+          if (candidateConsentError) return
+          const consentAudited = applyCandidateConsentAudit(nextWorkspace, current, actor)
+          candidate = consentAudited.candidates.find((item) => String(item.id) === String(candidateId)) || candidate
+          await writeStore(workspaceFile, consentAudited)
+          candidateWorkspaceAuditEvents = workspaceAuditDiff(current, consentAudited, actor)
         })
         if (duplicateConflict) return send(response, 409, { error: 'This email already belongs to an agency candidate with a different vendor attribution. Reconcile ownership before importing.' })
+        if (candidateConsentError) return send(response, 400, { error: candidateConsentError })
         if (!candidate) return send(response, 503, { error: 'Candidate could not be imported into the agency workspace.' })
         const importedAt = new Date().toISOString()
         const { error: linkError } = await supabase.from('platform_tenant_vendor_submissions').update({
           candidate_record_id: String(candidate.id), candidate_imported_at: importedAt, updated_at: importedAt,
         }).eq('tenant_id', tenantId).eq('id', submission.id)
         if (linkError) return send(response, 503, { error: 'Candidate was added to the agency workspace, but the vendor submission link could not be synchronized. Retry import to repair the link.' })
-        await persistAuditEvents([auditEvent(actor, 'imported', 'Vendor candidate', submission.id, ['candidate_record_id','candidate_imported_at'])]).catch(() => {})
+        await persistAuditEvents([...candidateWorkspaceAuditEvents, auditEvent(actor, 'imported', 'Vendor candidate', submission.id, ['candidate_record_id','candidate_imported_at'])]).catch(() => {})
         return send(response, 200, { ok: true, candidateId: candidate.id, recordCode: candidate.recordCode || '', alreadyImported: Boolean(submission.candidate_record_id) })
       }
 
