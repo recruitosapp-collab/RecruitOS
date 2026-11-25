@@ -92,8 +92,11 @@ export function validateAgreementInvoice(invoice, workspace, previousInvoice = n
     if (!sameAgreement && snapshot) {
       if (snapshot.feeModel && snapshot.feeModel !== agreement.feeModel) return 'Invoice agreement snapshot does not match the selected agreement fee model.'
       if (snapshot.clientId && agreement.clientId && idOf(snapshot.clientId) !== idOf(agreement.clientId)) return 'Invoice agreement snapshot does not match the selected client.'
-      for (const field of ['feeRate', 'fixedFee', 'retainerAmount', 'shortlistAmount', 'completionAmount', 'staffingRate']) {
+      for (const field of ['feeRate', 'fixedFee', 'retainerAmount', 'shortlistAmount', 'completionAmount', 'staffingRate', 'value']) {
         if (snapshot[field] !== undefined && !near(snapshot[field] || 0, agreement[field] || 0)) return 'Invoice agreement snapshot no longer matches the selected agreement terms.'
+      }
+      for (const field of ['startDate', 'endDate']) {
+        if (snapshot[field] !== undefined && (snapshot[field] || '') !== (agreement[field] || '')) return 'Invoice agreement snapshot no longer matches the agreement dates.'
       }
       if (snapshot.staffingUnit && snapshot.staffingUnit !== agreement.staffingUnit) return 'Invoice agreement snapshot does not match the staffing unit.'
     }
