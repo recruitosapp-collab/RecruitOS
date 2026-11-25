@@ -1,24 +1,50 @@
 // AI usage is measured as one credit per successful local AI generation request.
 // This is a draft SaaS meter, not a provider-cost measurement.
+const validMonth = (value) => typeof value === 'string'
+  && /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(value)
+  && value.slice(0, 4) !== '0000'
+
+const safeCount = (value) => {
+  if (typeof value !== 'number' && typeof value !== 'string') return null
+  if (typeof value === 'string' && !/^(0|[1-9][0-9]*)$/.test(value.trim())) return null
+  const count = Number(value)
+  return Number.isSafeInteger(count) && count >= 0 ? count : null
+}
+
 export function getAiUsageMonth(date = new Date()) {
-  return date.toISOString().slice(0, 7)
+  if (!(date instanceof Date) || !Number.isFinite(date.getTime())) {
+    throw new TypeError('AI usage date must be a valid Date.')
+  }
+  const month = date.toISOString().slice(0, 7)
+  if (!validMonth(month)) throw new TypeError('AI usage date must be within the supported calendar range.')
+  return month
 }
 
 export function normalizeAiMonthlyUsage(billing = {}, month = getAiUsageMonth()) {
+  if (!validMonth(month)) throw new TypeError('AI usage month must be a valid YYYY-MM value.')
   const stored = billing?.aiUsageMonthly?.[month]
+  const creditsUsed = safeCount(stored?.creditsUsed ?? 0)
+  if (creditsUsed === null) throw new TypeError('Stored AI monthly usage must be a non-negative safe integer.')
   return {
     month,
-    creditsUsed: Number.isFinite(Number(stored?.creditsUsed)) && Number(stored.creditsUsed) >= 0 ? Number(stored.creditsUsed) : 0,
+    creditsUsed,
     byTask: stored?.byTask && typeof stored.byTask === 'object' && !Array.isArray(stored.byTask) ? { ...stored.byTask } : {},
     updatedAt: stored?.updatedAt || null,
   }
 }
 
 export function recordAiCreditUsage(billing = {}, task, month = getAiUsageMonth(), at = new Date()) {
+  if (typeof task !== 'string' || !task.trim() || task.trim().length > 50) {
+    throw new TypeError('AI usage task must be a non-empty string of at most 50 characters.')
+  }
   const usage = normalizeAiMonthlyUsage(billing, month)
-  const byTask = { ...usage.byTask, [task]: (Number(usage.byTask[task]) || 0) + 1 }
+  const taskUsed = safeCount(usage.byTask[task] ?? 0)
+  if (taskUsed === null) throw new TypeError('Stored AI task usage must be a non-negative safe integer.')
+  const timestamp = new Date(at)
+  if (!Number.isFinite(timestamp.getTime())) throw new TypeError('AI usage timestamp is invalid.')
+  const byTask = { ...usage.byTask, [task]: taskUsed + 1 }
   const aiUsageMonthly = { ...(billing.aiUsageMonthly || {}) }
-  aiUsageMonthly[month] = { month, creditsUsed: usage.creditsUsed + 1, byTask, updatedAt: at.toISOString() }
+  aiUsageMonthly[month] = { month, creditsUsed: usage.creditsUsed + 1, byTask, updatedAt: timestamp.toISOString() }
   // Keep the latest 12 monthly buckets to prevent the settings store growing forever.
   const months = Object.keys(aiUsageMonthly).sort()
   for (const oldMonth of months.slice(0, Math.max(0, months.length - 12))) delete aiUsageMonthly[oldMonth]
@@ -26,16 +52,22 @@ export function recordAiCreditUsage(billing = {}, task, month = getAiUsageMonth(
 }
 
 export function evaluateAiCreditLimit(includedCredits, usedCredits, reservedCredits = 0) {
-  const limit = includedCredits == null ? null : Number(includedCredits)
-  const used = Number(usedCredits)
-  const reserved = Number(reservedCredits)
-  const valid = Number.isFinite(used) && used >= 0 && Number.isFinite(reserved) && reserved >= 0
-  const unlimited = limit === null || !Number.isFinite(limit)
+  // Only an explicit null plan limit means unlimited. Missing, malformed or
+  // fractional limits fail closed so a bad override cannot bypass enforcement.
+  const unlimited = includedCredits === null
+  const limit = unlimited ? null : safeCount(includedCredits)
+  const used = safeCount(usedCredits)
+  const reserved = safeCount(reservedCredits)
+  const valid = (unlimited || limit !== null)
+    && used !== null
+    && reserved !== null
+    && Number.isSafeInteger((used ?? 0) + (reserved ?? 0))
   return {
     allowed: valid && (unlimited || used + reserved < limit),
-    limit: unlimited ? null : limit,
-    used: valid ? used : null,
-    reserved: valid ? reserved : null,
+    valid,
+    limit: valid ? limit : null,
+    used,
+    reserved,
     remaining: valid && !unlimited ? Math.max(0, limit - used - reserved) : null,
   }
 }
