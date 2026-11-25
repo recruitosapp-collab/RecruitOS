@@ -7,7 +7,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSa
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
 import { validateRecruiterIncentives } from './recruiterIncentives.js'
-import { validatePlacementWorkspace } from './placementValidation.js'
+import { applyPlacementChecklistAudit, validatePlacementWorkspace } from './placementValidation.js'
 import { applyCandidateConsentAudit, isValidConsentDate, validateCandidateConsentWorkspace } from './candidateConsentValidation.js'
 import { applyInterviewAudit, validateInterviewWorkspace } from './interviewValidation.js'
 import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, supabase, tenantId } from './cloudStore.js'
@@ -2307,8 +2307,9 @@ const coreRequestHandler = async (request, response) => {
         let changedVendorRecords = []
         await queueWrite('workspace', async () => {
           const current = await readStore(workspaceFile)
-          const merged = mergeWorkspaceForRole(input.workspace, current, actor, request.tenantEntitlements)
-          if (!merged) { denied = true; return }
+          const roleMerged = mergeWorkspaceForRole(input.workspace, current, actor, request.tenantEntitlements)
+          if (!roleMerged) { denied = true; return }
+          const merged = applyPlacementChecklistAudit(roleMerged, current, actor)
           candidateConsentError = validateCandidateConsentWorkspace(merged, current)
           if (candidateConsentError) return
           interviewError = validateInterviewWorkspace(merged, current)
