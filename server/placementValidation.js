@@ -183,6 +183,7 @@ export function validatePlacementWorkspace(nextWorkspace, previousWorkspace = nu
     const previousPlacements = rows(previousData.Placements, 'Previous placements')
     const previousById = new Map(previousPlacements.map((item) => [idOf(item?.id), item]))
     const seenIds = new Set()
+    const nextIds = new Set()
 
     for (const placement of placements) {
       if (!placement || typeof placement !== 'object' || Array.isArray(placement)) return 'A placement record is invalid.'
@@ -190,6 +191,7 @@ export function validatePlacementWorkspace(nextWorkspace, previousWorkspace = nu
       if (!id) return 'Every placement must have a unique record ID.'
       if (seenIds.has(id)) return 'Placement record IDs must be unique within the workspace.'
       seenIds.add(id)
+      nextIds.add(id)
 
       const previous = previousById.get(id)
       const isNew = !previous
@@ -222,6 +224,11 @@ export function validatePlacementWorkspace(nextWorkspace, previousWorkspace = nu
       if (caseError) return caseError
       if (placement.status === 'Replacement' && placement.replacementCaseStatus === 'Not applicable') {
         return 'A placement cannot enter Replacement status without a recorded replacement case.'
+      }
+    }
+    for (const previous of previousPlacements) {
+      if (['Joined', 'Replacement'].includes(previous?.status) && !nextIds.has(idOf(previous.id))) {
+        return 'Joined placements and their replacement history cannot be deleted.'
       }
     }
     return ''
