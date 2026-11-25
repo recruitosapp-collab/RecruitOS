@@ -22,7 +22,7 @@ export default function RecruiterIncentives({ owner, placements, setWorkspaceDat
       setError('Enter an incentive amount greater than zero with no more than two decimal places.')
       return
     }
-    if (form.dueDate && !/^\\d{4}-\\d{2}-\\d{2}$/.test(form.dueDate)) {
+    if (form.dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(form.dueDate)) {
       setError('Enter a valid payment due date.')
       return
     }
