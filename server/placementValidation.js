@@ -16,8 +16,9 @@ const REPLACEMENT_CASE_TRANSITIONS = {
   Resolved: new Set(),
   Declined: new Set(),
 }
+const PLACEMENT_IMMUTABLE_FIELDS = ['recordCode', 'createdAt']
 const JOINED_IMMUTABLE_FIELDS = [
-  'candidateId', 'clientId', 'requirementId', 'recruiterId', 'vendorId',
+  'candidateId', 'candidate', 'clientId', 'client', 'requirementId', 'role', 'recruiterId', 'vendorId',
   'offerAmount', 'offerDate', 'joiningDate', 'fee', 'guaranteeDays', 'guaranteeUntil',
 ]
 const CLAIM_IMMUTABLE_FIELDS = ['replacementReportedAt', 'replacementReason', 'requestedResolution']
@@ -217,6 +218,17 @@ export function validatePlacementWorkspace(nextWorkspace, previousWorkspace = nu
       const enforceCreationRules = isNew && !bootstrapImport
       if (previous && !changed(previous, placement)) continue
 
+      const recordCode = String(placement.recordCode || '').trim()
+      if (enforceCreationRules && !recordCode) return 'A new placement must have a generated placement record code.'
+      if (recordCode && (!previous || changed(previous.recordCode, placement.recordCode))) {
+        const duplicateCode = placements.some((item) => idOf(item?.id) !== id && String(item?.recordCode || '').trim().toLowerCase() === recordCode.toLowerCase())
+        if (duplicateCode) return 'Placement record codes must be unique within the workspace.'
+      }
+      if (previous) {
+        for (const field of PLACEMENT_IMMUTABLE_FIELDS) {
+          if (hasValue(previous[field]) && changed(previous[field], placement[field])) return `Placement ${field} cannot be changed after creation.`
+        }
+      }
       if (typeof placement.candidate !== 'string' || !placement.candidate.trim()) return 'A placement must include a candidate.'
       if (typeof placement.role !== 'string' || !placement.role.trim()) return 'A placement must include a position.'
       if (typeof placement.client !== 'string' || !placement.client.trim()) return 'A placement must include a client.'
