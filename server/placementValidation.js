@@ -260,11 +260,11 @@ export function applyPlacementChecklistAudit(nextWorkspace, previousWorkspace = 
     const offerChecklist = raw.map((entry) => {
       if (typeof entry !== 'string' && (!entry || typeof entry !== 'object' || Array.isArray(entry))) return entry
       const old = previousChecklistItem(previousItems, entry)
-      const label = String(typeof entry === 'string' ? entry : entry.label ?? '').trim()
-      const requestedDone = typeof entry === 'object' && typeof entry.done === 'boolean'
+      const label = typeof entry === 'string' ? entry.trim() : (typeof entry.label === 'string' ? entry.label.trim() : entry.label)
+      const requestedDone = typeof entry === 'object' && Object.hasOwn(entry, 'done')
         ? entry.done
         : Boolean(old?.done)
-      const required = typeof entry === 'object' && typeof entry.required === 'boolean'
+      const required = typeof entry === 'object' && Object.hasOwn(entry, 'required')
         ? entry.required
         : (typeof old?.required === 'boolean' ? old.required : true)
       let completedAt = ''
@@ -323,9 +323,9 @@ function validateOfferChecklist(placement, previous, isNew, joiningTransition, b
   for (const item of checklist) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return 'Each offer-document checklist item must be a structured record.'
     const id = String(item.id || '').trim()
-    const label = String(item.label || '').trim()
+    const label = typeof item.label === 'string' ? item.label.trim() : ''
     if (!id || id.length > 100) return 'Every offer-document checklist item needs a valid stable ID.'
-    if (!label || label.length > 120) return 'Offer-document labels must contain 1–120 characters.'
+    if (typeof item.label !== 'string' || !label || label.length > 120) return 'Offer-document labels must contain 1–120 characters.'
     if (typeof item.required !== 'boolean' || typeof item.done !== 'boolean') return 'Offer-document required and completion flags must be boolean values.'
     if (seenIds.has(id)) return 'Offer-document checklist IDs must be unique within a placement.'
     const labelKey = label.toLocaleLowerCase()
