@@ -214,6 +214,7 @@ export function applyInterviewAudit(nextWorkspace, previousWorkspace, actor, now
         ...(autoCancelled ? { status: 'Cancelled', outcome: '' } : {}),
         createdAt: previous ? (Object.hasOwn(previous, 'createdAt') ? previous.createdAt : '') : now,
         createdBy: previous ? (Object.hasOwn(previous, 'createdBy') ? previous.createdBy : '') : actorId,
+        updatedAt: previous ? (Object.hasOwn(previous, 'updatedAt') ? previous.updatedAt : '') : now,
         reminderSentAt: previous ? (previous.reminderSentAt || '') : '',
         reminderSentBy: previous ? (previous.reminderSentBy || '') : '',
       }
