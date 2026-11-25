@@ -30,6 +30,33 @@ test('serves non-API assets through the Cloudflare assets binding', async () => 
   assert.equal(response, expected)
 })
 
+test('exposes only non-secret Preview runtime readiness diagnostics', async () => {
+  const response = await worker.fetch(new Request('https://' + previewHost + '/api/edge-config-health'), {
+    RECRUITOS_PREVIEW_TENANT_ID: 'preview-tenant',
+    SUPABASE_URL: 'https://recruitos-test.supabase.co',
+    SUPABASE_SECRET_KEY: 'server-only-test-key',
+    RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_TEAM_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED: 'true',
+    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    runtime: 'cloudflare-workers',
+    isPreview: true,
+    tenantConfigured: true,
+    tenantSource: 'preview',
+    supabaseUrlConfigured: true,
+    supabaseSecretConfigured: true,
+    authRoutesEnabled: true,
+    workspaceRoutesEnabled: true,
+    teamRoutesEnabled: true,
+    settingsRoutesEnabled: true,
+    legacyFallbackDisabled: true,
+  });
+});
+
 test('reports Cloudflare edge health without contacting the legacy API', async () => {
   const originalFetch = globalThis.fetch
   let upstreamCalled = false
