@@ -274,15 +274,16 @@ test('locks checklist definitions after an offer is extended and preserves compl
 })
 
 test('keeps optional documents from blocking joining but validates their completion metadata', () => {
-  const accepted = placement({ offerDate: '2026-11-01', offerAmount: 1200000, status: 'Offer Accepted' })
+  const optionalChecklist = [
+    ...checklist(),
+    { id: 'doc-optional', label: 'Optional reference letter', required: false, done: false, completedAt: '', completedBy: '' },
+  ]
+  const accepted = placement({ offerDate: '2026-11-01', offerAmount: 1200000, status: 'Offer Accepted', offerChecklist: optionalChecklist })
   const requested = joined({
-    offerChecklist: [
-      ...checklist().map((item) => ({ ...item, done: true })),
-      { id: 'doc-optional', label: 'Optional reference letter', required: false, done: false, completedAt: '', completedBy: '' },
-    ],
+    offerChecklist: optionalChecklist.map((item) => item.required ? { ...item, done: true } : item),
   })
-  const next = applyPlacementChecklistAudit(withPlacement(requested), withPlacement(accepted), { id: 'owner-1' }, '2026-11-26T09:00:00.000Z')
-  assert.equal(validatePlacementWorkspace(next, withPlacement(accepted)), '')
+  const audited = applyPlacementChecklistAudit(withPlacement(requested), withPlacement(accepted), { id: 'owner-1' }, '2026-11-26T09:00:00.000Z')
+  assert.equal(validatePlacementWorkspace(audited, withPlacement(accepted)), '')
 })
 
 test('workspace API invokes placement validation before persisting and returns a client error on invalid lifecycle data', async () => {
