@@ -63,9 +63,9 @@ test('rejects a new placement that skips the offer workflow', () => {
 })
 
 test('rejects missing or mismatched candidate, client and requirement links', () => {
-  assert.match(validatePlacementWorkspace(withPlacement(placement({ candidateId: 'missing' })), /candidate/)
-  assert.match(validatePlacementWorkspace(withPlacement(placement({ clientId: 'missing' })), /client/)
-  assert.match(validatePlacementWorkspace(withPlacement(placement({ requirementId: 'missing' })), /requirement/)
+  assert.match(validatePlacementWorkspace(withPlacement(placement({ candidateId: 'missing' }))), /candidate/)
+  assert.match(validatePlacementWorkspace(withPlacement(placement({ clientId: 'missing' }))), /client/)
+  assert.match(validatePlacementWorkspace(withPlacement(placement({ requirementId: 'missing' }))), /requirement/)
   assert.match(validatePlacementWorkspace(withPlacement(placement({ requirementId: 'requirement-1', clientId: 'client-1' }), {
     ...base(),
     clients: [{ id: 'client-1', company: 'Northstar' }, { id: 'client-2', company: 'Other Client' }],
@@ -150,10 +150,15 @@ test('requires closure metadata for resolved or declined replacement cases', () 
 test('rejects spoofed or inconsistent replacement status and duplicate placement IDs', () => {
   const previous = withPlacement(joined())
   const replacementWithoutCase = joined({ status: 'Replacement' })
-  assert.match(validatePlacementWorkspace(withPlacement(replacementWithoutCase), previous), /without an eligible replacement case/)
+  assert.match(validatePlacementWorkspace(withPlacement(replacementWithoutCase), previous), /without a recorded replacement case/)
   const duplicate = base()
   duplicate.workspaceData.Placements = [placement(), placement({ candidateId: 'candidate-1' })]
   assert.match(validatePlacementWorkspace(duplicate), /IDs must be unique/)
+})
+
+test('prevents deleting joined placements and their replacement history', () => {
+  const previous = withPlacement(joined())
+  assert.match(validatePlacementWorkspace(base(), previous), /cannot be deleted/)
 })
 
 test('does not block unrelated workspace saves for unchanged legacy placement records', () => {
