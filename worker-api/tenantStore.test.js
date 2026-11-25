@@ -262,3 +262,62 @@ test('rejects malformed Cashfree payment records before calling Supabase', async
   }), /finalization details are invalid/);
   assert.equal(called, false);
 });
+
+
+test('adjusts AI credits through the atomic tenant-scoped RPC and maps the ledger entry', async () => {
+  let captured;
+  const row = {
+    id: 'adjustment-1', entry_type: 'admin_adjustment', bucket: 'admin',
+    credits_delta: 25, month: '2026-11', idempotency_key: 'admin-adjustment:test-001',
+    reason: 'Support credit grant', actor_id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566',
+    created_at: '2026-11-26T00:00:00.000Z',
+  };
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return Response.json({ duplicate: false, entry: row });
+    },
+  });
+  const result = await repository.adjustAiCreditLedger({
+    creditsDelta: 25, reason: 'Support credit grant',
+    actorId: row.actor_id, idempotencyKey: row.idempotency_key,
+  });
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_ai_credit_adjust');
+  assert.equal(captured.init.method, 'POST');
+  assert.deepEqual(JSON.parse(captured.init.body), {
+    p_tenant_id: config.tenantId,
+    p_credits_delta: 25,
+    p_reason: 'Support credit grant',
+    p_actor_id: row.actor_id,
+    p_idempotency_key: row.idempotency_key,
+  });
+  assert.deepEqual(result, {
+    duplicate: false,
+    entry: {
+      id: row.id, type: 'admin_adjustment', bucket: 'admin',
+      creditsDelta: 25, month: '2026-11',
+      idempotencyKey: row.idempotency_key, reason: row.reason,
+      actorId: row.actor_id, createdAt: row.created_at,
+    },
+  });
+});
+
+test('rejects invalid AI credit adjustments before contacting Supabase', async () => {
+  let called = false;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => { called = true; return Response.json({}); },
+  });
+  for (const input of [
+    { creditsDelta: 0, reason: 'Valid reason', idempotencyKey: 'key' },
+    { creditsDelta: 10_001, reason: 'Valid reason', idempotencyKey: 'key' },
+    { creditsDelta: 1.5, reason: 'Valid reason', idempotencyKey: 'key' },
+    { creditsDelta: 1, reason: 'x', idempotencyKey: 'key' },
+    { creditsDelta: 1, reason: 'Valid reason', idempotencyKey: '' },
+    { creditsDelta: 1, reason: 'Valid reason', idempotencyKey: 'x'.repeat(129) },
+  ]) {
+    await assert.rejects(repository.adjustAiCreditLedger(input), /AI credit adjustment is invalid/);
+  }
+  assert.equal(called, false);
+});

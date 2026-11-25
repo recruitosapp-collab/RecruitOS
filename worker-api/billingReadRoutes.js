@@ -86,8 +86,10 @@ export async function handleBillingReadRoute(request, {
   const url = new URL(request.url);
   const isEntitlements = url.pathname === '/api/billing/entitlements' && request.method === 'GET';
   const isSubscription = url.pathname === '/api/billing/subscription';
-  const isAiLedgerRead = url.pathname === '/api/billing/ai-ledger' && request.method === 'GET';
-  if (!isEntitlements && !isSubscription && !isAiLedgerRead) return null;
+  const isAiLedgerPath = url.pathname === '/api/billing/ai-ledger';
+  const isAiLedgerRead = isAiLedgerPath && request.method === 'GET';
+  const isAiLedgerAdjustment = isAiLedgerPath && request.method === 'POST';
+  if (!isEntitlements && !isSubscription && !isAiLedgerPath) return null;
 
   const origin = request.headers.get('origin');
   if (origin) {
@@ -147,6 +149,41 @@ export async function handleBillingReadRoute(request, {
       return json({ entries, summary: getAiCreditLedgerBalances(ledger, { month, at: new Date(now()) }), totalEntries: ledger.length });
     } catch { return json({ error: 'AI credit ledger could not be loaded. Try again.' }, 503); }
   }
+
+  if (isAiLedgerAdjustment) {
+    if (!actor.isOwner) return json({ error: 'Only the workspace owner can adjust AI credit ledger entries.' }, 403);
+    const parsed = await readJson(request);
+    if (parsed.error) return json({ error: parsed.error }, parsed.status);
+    const input = parsed.value;
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return json({ error: 'JSON body must be an object.' }, 400);
+    const creditsDelta = Number(input.creditsDelta);
+    const reason = String(input.reason || '').trim();
+    const requestedKey = String(input.idempotencyKey || '').trim();
+    const idempotencyKey = (requestedKey || globalThis.crypto.randomUUID()).slice(0, 110);
+    if (!Number.isInteger(creditsDelta) || creditsDelta === 0 || Math.abs(creditsDelta) > 10_000 || reason.length < 3 || reason.length > 300) {
+      return json({ error: 'Enter a whole-number adjustment between -10,000 and 10,000 and a reason between 3 and 300 characters.' }, 400);
+    }
+    try {
+      const result = await stores.adjustAiCreditLedger({
+        creditsDelta, reason, actorId: actor.id, idempotencyKey: 'admin-adjustment:' + idempotencyKey,
+      });
+      const ledger = await stores.readAiCreditLedger();
+      if (!result.duplicate) {
+        await persistAudit(stores, auditEvent(actor, 'adjusted', 'AI credit ledger', result.entry.id, ['creditsDelta', 'reason']));
+      }
+      const month = new Date(now()).toISOString().slice(0, 7);
+      return json({
+        ok: true,
+        duplicate: result.duplicate,
+        entry: result.entry,
+        summary: getAiCreditLedgerBalances(ledger, { month, at: new Date(now()) }),
+      }, result.duplicate ? 200 : 201);
+    } catch {
+      return json({ error: 'AI credit adjustment could not be saved. Try again.' }, 503);
+    }
+  }
+
+  if (isAiLedgerPath) return json({ error: 'Method not allowed.' }, 405);
 
   if (!actor.isOwner) return json({ error: 'Only the workspace owner can manage the subscription.' }, 403);
   if (request.method === 'GET') {

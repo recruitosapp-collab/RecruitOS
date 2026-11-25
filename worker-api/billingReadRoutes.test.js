@@ -14,11 +14,22 @@ function request(path, method = 'GET', body, headers = {}) {
   });
 }
 function harness({ actor = owner, users = [owner, member], settings = { billing: { planId: 'growth', enforcementEnabled: true } }, workspace = { requirements: [{ id: 'job-1', status: 'Open' }] }, ledger = [] } = {}) {
-  const data = { users, settings, workspace, 'audit-events': [] };
+  const data = { users, settings, workspace, 'audit-events': [], aiLedger: ledger };
   const stores = {
     async readStore(key) { return data[key] ?? null; },
     async writeStore(key, value) { data[key] = value; },
-    async readAiCreditLedger() { return ledger; },
+    async readAiCreditLedger() { return data.aiLedger; },
+    async adjustAiCreditLedger({ creditsDelta, reason, actorId, idempotencyKey }) {
+      const existing = data.aiLedger.find((entry) => entry.idempotencyKey === idempotencyKey);
+      if (existing) return { duplicate: true, entry: existing };
+      const entry = {
+        id: 'adjustment-' + (data.aiLedger.length + 1), type: 'admin_adjustment', bucket: 'admin',
+        creditsDelta, month, idempotencyKey, reason, actorId,
+        createdAt: '2026-11-24T12:00:00.000Z',
+      };
+      data.aiLedger = [...data.aiLedger, entry];
+      return { duplicate: false, entry };
+    },
   };
   const sessions = { async get() { return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {} };
   return { data, stores, sessions };
@@ -122,4 +133,48 @@ test('AI credit ledger reads remain owner-only', async () => {
   const h = harness({ actor: nonOwner, users: [owner, nonOwner] });
   const response = await handleBillingReadRoute(request('/api/billing/ai-ledger'), { ...h, now: fixedNow });
   assert.equal(response.status, 403);
+});
+
+
+test('workspace owner adjusts AI credits through the idempotent ledger and one audit event', async () => {
+  const h = harness();
+  const payload = { creditsDelta: 25, reason: 'Support credit grant', idempotencyKey: 'test-adjustment-001' };
+  const first = await handleBillingReadRoute(request('/api/billing/ai-ledger', 'POST', payload), { ...h, now: fixedNow });
+  assert.equal(first.status, 201);
+  const firstBody = await first.json();
+  assert.equal(firstBody.ok, true);
+  assert.equal(firstBody.duplicate, false);
+  assert.equal(firstBody.entry.creditsDelta, 25);
+  assert.equal(firstBody.entry.bucket, 'admin');
+  assert.equal(firstBody.entry.idempotencyKey, 'admin-adjustment:test-adjustment-001');
+  assert.equal(firstBody.summary.balanceByBucket.admin, 25);
+  assert.equal(h.data['audit-events'].filter((event) => event.entityType === 'AI credit ledger' && event.action === 'adjusted').length, 1);
+
+  const duplicate = await handleBillingReadRoute(request('/api/billing/ai-ledger', 'POST', payload), { ...h, now: fixedNow });
+  assert.equal(duplicate.status, 200);
+  const duplicateBody = await duplicate.json();
+  assert.equal(duplicateBody.duplicate, true);
+  assert.equal(duplicateBody.entry.id, firstBody.entry.id);
+  assert.equal(h.data.aiLedger.length, 1);
+  assert.equal(h.data['audit-events'].filter((event) => event.entityType === 'AI credit ledger' && event.action === 'adjusted').length, 1);
+});
+
+test('AI credit adjustments reject non-owners and invalid amounts or reasons', async () => {
+  const nonOwner = { ...member, isOwner: false };
+  const deniedHarness = harness({ actor: nonOwner, users: [owner, nonOwner] });
+  const denied = await handleBillingReadRoute(request('/api/billing/ai-ledger', 'POST', { creditsDelta: 10, reason: 'Support' }), { ...deniedHarness, now: fixedNow });
+  assert.equal(denied.status, 403);
+
+  const h = harness();
+  for (const payload of [
+    { creditsDelta: 0, reason: 'Valid support reason' },
+    { creditsDelta: 10_001, reason: 'Valid support reason' },
+    { creditsDelta: 1.5, reason: 'Valid support reason' },
+    { creditsDelta: 10, reason: 'x' },
+  ]) {
+    const response = await handleBillingReadRoute(request('/api/billing/ai-ledger', 'POST', payload), { ...h, now: fixedNow });
+    assert.equal(response.status, 400);
+  }
+  assert.equal(h.data.aiLedger.length, 0);
+  assert.equal(h.data['audit-events'].length, 0);
 });
