@@ -53,3 +53,12 @@ test('session persistence failure leaves a valid invitation unconsumed',async()=
  const response=await handleInvitationRoute(req('/api/team/invitations/accept','POST',{token,name:'New Recruiter',password:'a-very-long-password-123'}),h.ctx);
  assert.equal(response.status,503);assert.equal(acceptCalls,0);
 });
+
+test('failed invite consumption revokes the provisional tenant session',async()=>{
+ const h=context(),token='d'.repeat(64);let revoked='';
+ h.ctx.repository.findByDigest=async()=>({id:'invite-team',tenant_id:tenant,email:'new@agency.example',role_id:'recruiter',role_key:'recruiter',invitation_type:'team_member',status:'pending',expires_at:new Date(Date.now()+60000).toISOString()});
+ h.ctx.repository.accept=async()=>{throw new Error('database unavailable')};
+ h.ctx.createTenantSessions=()=>({async create(){return {token:'provisional-session'}},async revoke(value){revoked=value}});
+ const response=await handleInvitationRoute(req('/api/team/invitations/accept','POST',{token,name:'New Recruiter',password:'a-very-long-password-123'}),h.ctx);
+ assert.equal(response.status,503);assert.equal(revoked,'provisional-session');
+});
