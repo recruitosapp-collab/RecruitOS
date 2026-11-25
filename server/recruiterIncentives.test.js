@@ -129,7 +129,7 @@ test('workspace API calls the incentive validator before persisting workspace da
   assert.ok(start >= 0 && end > start, 'workspace write route must exist')
   const route = source.slice(start, end)
   assert.match(source, /import \{ validateRecruiterIncentives \} from '\.\/recruiterIncentives\.js'/)
-  assert.match(route, /validateRecruiterIncentives\(merged\.workspaceData, current\?\.workspaceData\)/)
+  assert.match(route, /validateRecruiterIncentives\(merged\.workspaceData, current\?\.workspaceData, actor\)/)
   assert.match(route, /if \(recruiterIncentiveError\) return send\(response, 400/)
 })
 
