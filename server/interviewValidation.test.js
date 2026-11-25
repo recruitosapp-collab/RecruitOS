@@ -181,6 +181,28 @@ test('server audit preserves prior history and server-owned reminder metadata on
   assert.equal(saved.history.some((entry) => entry.by === 'attacker'), false)
 })
 
+test('accepts stale client copies and preserves server-owned interview metadata', () => {
+  const previous = workspace({
+    interviews: [interview({
+      createdAt: '2026-11-20T10:00:00.000Z',
+      createdBy: 'owner-1',
+      reminderSentAt: '2026-11-25T09:00:00.000Z',
+      reminderSentBy: 'owner-1',
+      history: [{ at: '2026-11-20T10:00:00.000Z', by: 'owner-1', action: 'created' }],
+    })],
+  })
+  const staleClientCopy = workspace({ interviews: [interview({ history: [{ by: 'attacker' }] })] })
+  assert.equal(validateInterviewWorkspace(staleClientCopy, previous), '')
+  const audited = applyInterviewAudit(staleClientCopy, previous, { id: 'owner-1' }, '2026-11-26T11:30:00.000Z')
+  const saved = audited.interviews[0]
+  assert.equal(saved.createdAt, '2026-11-20T10:00:00.000Z')
+  assert.equal(saved.createdBy, 'owner-1')
+  assert.equal(saved.reminderSentAt, '2026-11-25T09:00:00.000Z')
+  assert.equal(saved.reminderSentBy, 'owner-1')
+  assert.equal(saved.history[0].by, 'owner-1')
+  assert.equal(saved.history.some((entry) => entry.by === 'attacker'), false)
+})
+
 test('candidate consent withdrawal automatically cancels active interviews with an attributed history event', () => {
   const previous = workspace()
   const next = workspace({ candidates: [candidate({ consentStatus: 'Withdrawn' })] })
