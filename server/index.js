@@ -84,35 +84,39 @@ if (!cloudPersistenceEnabled) await mkdir(dirname(dataFile), { recursive: true }
 if (process.env.NODE_ENV === 'production' && !process.env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY) {
   throw new Error('Production requires RECRUITOS_DOCUMENT_ENCRYPTION_KEY.')
 }
-const legacyUsers = await readStore(dataFile) ?? []
-if (!Array.isArray(legacyUsers)) throw new Error('RecruitOS user store is invalid.')
-legacyAuthState.users = legacyUsers
-const users = createTenantAuthStateProxy('users', legacyAuthState)
+let users
+let roles
+await runWithTenant(tenantId, async () => {
+  const legacyUsers = await readStore(dataFile) ?? []
+  if (!Array.isArray(legacyUsers)) throw new Error('RecruitOS user store is invalid.')
+  legacyAuthState.users = legacyUsers
+  users = createTenantAuthStateProxy('users', legacyAuthState)
 
-const persistedSessions = await readStore(sessionsFile)
-if (Array.isArray(persistedSessions)) {
-  for (const entry of persistedSessions) {
-    if (!Array.isArray(entry) || entry.length !== 2 || !/^[a-f0-9]{64}$/.test(entry[0])) continue
-    const session = entry[1]
-    if (session && Number(session.expiresAt) > Date.now() && users.some((user) => user.id === session.userId && user.active)) sessions.set(entry[0], session)
+  const persistedSessions = await readStore(sessionsFile)
+  if (Array.isArray(persistedSessions)) {
+    for (const entry of persistedSessions) {
+      if (!Array.isArray(entry) || entry.length !== 2 || !/^[a-f0-9]{64}$/.test(entry[0])) continue
+      const session = entry[1]
+      if (session && Number(session.expiresAt) > Date.now() && users.some((user) => user.id === session.userId && user.active)) sessions.set(entry[0], session)
+    }
   }
-}
 
-const persistedRoles = await readStore(rolesFile)
-const legacyRoles = Array.isArray(persistedRoles) ? persistedRoles : defaultRoles
-legacyAuthState.roles = legacyRoles
-const roles = createTenantAuthStateProxy('roles', legacyAuthState)
-if (persistedRoles === null) await writeStore(rolesFile, roles)
-let rolesChanged = false
-replaceTenantAuthStateValue('roles', roles.map((role) => {
-  if (role.builtIn && ['owner', 'super-admin'].includes(role.id) && Array.isArray(role.modules) && !role.modules.includes('AI Assistant')) {
-    rolesChanged = true
-    return { ...role, modules: [...role.modules, 'AI Assistant'] }
-  }
-  return role
-}), legacyAuthState)
-if (rolesChanged) await writeStore(rolesFile, roles)
-if (!Array.isArray(persistedSessions) || sessions.size !== persistedSessions.length) await writeStore(sessionsFile, [...sessions.entries()])
+  const persistedRoles = await readStore(rolesFile)
+  const legacyRoles = Array.isArray(persistedRoles) ? persistedRoles : defaultRoles
+  legacyAuthState.roles = legacyRoles
+  roles = createTenantAuthStateProxy('roles', legacyAuthState)
+  if (persistedRoles === null) await writeStore(rolesFile, roles)
+  let rolesChanged = false
+  replaceTenantAuthStateValue('roles', roles.map((role) => {
+    if (role.builtIn && ['owner', 'super-admin'].includes(role.id) && Array.isArray(role.modules) && !role.modules.includes('AI Assistant')) {
+      rolesChanged = true
+      return { ...role, modules: [...role.modules, 'AI Assistant'] }
+    }
+    return role
+  }), legacyAuthState)
+  if (rolesChanged) await writeStore(rolesFile, roles)
+  if (!Array.isArray(persistedSessions) || sessions.size !== persistedSessions.length) await writeStore(sessionsFile, [...sessions.entries()])
+})
 
 function send(response, status, body, headers = {}) {
   const securityHeaders = {
@@ -155,7 +159,9 @@ function cookieOf(request, name) {
 const sessionDigest = (token) => createHash('sha256').update(token).digest('hex')
 
 function tenantQueueKey() {
-  return currentTenantId() || tenantId || 'legacy-default'
+  const contextTenantId = currentTenantId()
+  if (cloudPersistenceEnabled && !contextTenantId) throw new Error('Cloud persistence queues require an explicit tenant context.')
+  return contextTenantId || tenantId || 'legacy-default'
 }
 
 function enqueueTenantQueue(queueMap, operation) {
@@ -2516,6 +2522,7 @@ const coreRequestHandler = async (request, response) => {
 
 export const tenantAwareApiHandler = createTenantRequestHandler({
   supabase,
+  platformTenantId: tenantId,
   authenticate: userForRequest,
   loadTenantAuthState: async () => ({
     users: await readStore(dataFile) || [],
