@@ -24,7 +24,7 @@ function pending() {
   };
 }
 
-function harness({ actor = user, settings = { billing: { subscription: { status: 'free', planId: 'free', trialUsed: false }, pendingPayments: [pending()] } } = {}) {
+function harness({ actor = user, settings = { billing: { subscription: { status: 'free', planId: 'free', trialUsed: false }, pendingPayments: [pending()] } } } = {}) {
   const writes = [];
   const calls = [];
   const stores = {
