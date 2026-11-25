@@ -157,3 +157,5 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - Cloud-backed `/api/auth/*` and `/api/platform/*` requests establish the configured Platform Admin tenant context and load its tenant-local auth state. Missing/invalid Platform Admin tenant configuration fails closed; Platform Admin routes reject workspace tenant selectors.
 - Startup hydration is explicitly scoped to the configured Platform Admin tenant, and cloud persistence queues reject missing request context.
 - Added regression coverage for missing-context store reads/writes and Platform Admin request-context routing. CI execution and real Supabase multi-instance/staging validation remain outstanding; no database migration or production change was made.
+
+- Cloud-store adapter now resolves and validates the AsyncLocalStorage tenant UUID separately for every read/write operation instead of capturing tenant scope at repository creation. Added concurrent tenant-A/tenant-B read and write regression tests plus invalid-context rejection; the isolated Node harness passed 4/4 tests. Full repository CI/build/lint and real PostgreSQL/RLS isolation validation remain outstanding.
