@@ -175,7 +175,7 @@ export function createTenantStoreRepository({
     },
 
     async recordAiCreditUsage({ month, task, generationId, includedCredits, priorUsageCredits = 0, enforcementEnabled = false }) {
-      if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(String(month || ''))
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month || ''))
         || !['match', 'jd', 'cv', 'email'].includes(task)
         || typeof generationId !== 'string' || !generationId || generationId.length > 128
         || !Number.isInteger(includedCredits) || includedCredits < 0
