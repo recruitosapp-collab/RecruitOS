@@ -1,3 +1,5 @@
+import { validateAgreementInvoice } from './agreementInvoiceValidation.js'
+
 const invoiceStatuses = new Set(['Draft', 'Pending Approval', 'Approved', 'Sent', 'Partially Paid', 'Overdue', 'Paid', 'Credited'])
 const adjustmentStatuses = new Set(['Draft', 'Pending Approval', 'Approved', 'Issued'])
 
@@ -12,7 +14,7 @@ function invoiceGross(invoice) {
   return Math.max(0, base + (invoice.adjustments || []).reduce((sum, note) => note.status === 'Issued' ? sum + (note.kind === 'Debit' ? 1 : -1) * (Number(note.amount) || 0) : sum, 0))
 }
 
-function validateInvoice(invoice, allInvoices) {
+function validateInvoice(invoice, allInvoices, workspace, previousInvoice = null) {
   const label = invoice.invoice || idOf(invoice) || 'New invoice'
   if (typeof invoice.invoice !== 'string' || !invoice.invoice.trim()) return `Invoice number is required for ${label}.`
   const duplicates = allInvoices.filter((item) => item !== invoice && String(item.invoice || '').trim().toLowerCase() === invoice.invoice.trim().toLowerCase())
@@ -25,13 +27,19 @@ function validateInvoice(invoice, allInvoices) {
   }
 
   if (invoice.lineItems !== undefined) {
-    if (!Array.isArray(invoice.lineItems) || !invoice.lineItems.length) return `Invoice ${label} needs at least one candidate fee line.`
+    if (!Array.isArray(invoice.lineItems) || !invoice.lineItems.length) return `Invoice ${label} needs at least one billing line.`
+    const billingModel = invoice.billingModel || 'Placement Fee'
     const seen = new Set()
     for (const line of invoice.lineItems) {
-      if (!line || line.candidateId == null || !finiteAmount(line.amount) || Number(line.amount) < 0) return `Invoice ${label} has an invalid candidate fee line.`
-      const candidateId = String(line.candidateId)
-      if (seen.has(candidateId)) return `Invoice ${label} has a duplicate candidate fee line.`
-      seen.add(candidateId)
+      if (!line || !finiteAmount(line.amount) || Number(line.amount) < 0) return `Invoice ${label} has an invalid billing line.`
+      if (billingModel === 'Placement Fee') {
+        if (line.candidateId == null) return `Invoice ${label} has a placement fee line without a candidate record ID.`
+        const candidateId = String(line.candidateId)
+        if (seen.has(candidateId)) return `Invoice ${label} has a duplicate candidate fee line.`
+        seen.add(candidateId)
+      } else if (!String(line.description || '').trim() || line.candidateId != null) {
+        return `Invoice ${label} has an invalid non-placement billing line.`
+      }
     }
   }
 
@@ -70,6 +78,8 @@ function validateInvoice(invoice, allInvoices) {
     }
     if (issuedCredits > Number(invoice.amount) + issuedDebits + 0.01) return `Issued credit notes exceed the available value on invoice ${label}.`
   }
+  const agreementError = validateAgreementInvoice(invoice, workspace, previousInvoice)
+  if (agreementError) return agreementError
   return ''
 }
 
@@ -84,7 +94,7 @@ export function validateFinanceWorkspace(nextWorkspace, previousWorkspace = null
   for (const invoice of invoices) {
     const previous = previousInvoiceById.get(idOf(invoice))
     if (!previous || changed(previous, invoice)) {
-      const error = validateInvoice(invoice, invoices)
+      const error = validateInvoice(invoice, invoices, nextWorkspace, previous)
       if (error) return error
     }
   }
