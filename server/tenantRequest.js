@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { runWithTenant } from './tenantContext.js'
+import { isValidTenantId, runWithTenant } from './tenantContext.js'
 import { runWithTenantAuthState } from './tenantAuthState.js'
 import { resolveTenantMembership } from './tenantAccess.js'
 
 const tenantHeader = 'x-recruitos-tenant-id'
 const tenantScopedPrefixes = ['/api/workspace', '/api/documents', '/api/roles', '/api/users', '/api/settings', '/api/audit', '/api/backup', '/api/team', '/api/vendors', '/api/vendor', '/api/interviews', '/api/subscription', '/api/notifications', '/api/ai/']
 const bypassPrefixes = ['/api/auth/', '/api/platform/', '/api/health']
+const platformTenantPrefixes = ['/api/auth/', '/api/platform/']
 const publicInvitationAcceptPath = '/api/team/invitations/accept'
 const tenantUuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -27,7 +28,7 @@ function sendTenantError(response, status, error) {
   return response.end(JSON.stringify({ error }))
 }
 
-export function createTenantRequestHandler({ supabase, authenticate, loadTenantAuthState, required = true, handler }) {
+export function createTenantRequestHandler({ supabase, platformTenantId, authenticate, loadTenantAuthState, required = true, handler }) {
   if (typeof authenticate !== 'function' || typeof handler !== 'function') throw new TypeError('authenticate and handler callbacks are required.')
   return async (request, response) => {
     const startedAt = Date.now()
@@ -47,6 +48,20 @@ export function createTenantRequestHandler({ supabase, authenticate, loadTenantA
     const requestedTenantId = typeof rawRequestedTenantId === 'string' ? rawRequestedTenantId.trim() : ''
     const isScoped = isTenantScopedPath(pathname)
     if (rawRequestedTenantId && (!requestedTenantId || !tenantUuidPattern.test(requestedTenantId))) return sendTenantError(response, 400, 'Tenant ID must be a valid UUID.')
+    if (pathname.startsWith('/api/platform/') && requestedTenantId) {
+      return sendTenantError(response, 400, 'Platform Admin routes cannot use a workspace tenant selector.')
+    }
+    const usesPlatformTenant = !requestedTenantId && platformTenantPrefixes.some((prefix) => pathname.startsWith(prefix))
+    if (usesPlatformTenant && supabase) {
+      if (!isValidTenantId(platformTenantId)) {
+        return sendTenantError(response, 503, 'Platform Admin storage requires an explicit valid tenant ID.')
+      }
+      return runWithTenant(platformTenantId, () => runWithTenantAuthState(
+        platformTenantId,
+        () => typeof loadTenantAuthState === 'function' ? loadTenantAuthState(platformTenantId) : undefined,
+        () => handler(request, response),
+      ))
+    }
     const bypass = bypassPrefixes.some((prefix) => pathname.startsWith(prefix)) || pathname === publicInvitationAcceptPath
 
     if (bypass || !isScoped) return handler(request, response)
