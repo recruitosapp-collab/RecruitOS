@@ -46,13 +46,13 @@ function validLedgerEntry(entry) {
     && typeof entry.id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(entry.id)
     && types.has(entry.type) && buckets.has(entry.bucket)
     && Number.isInteger(entry.creditsDelta) && entry.creditsDelta !== 0
-    && typeof entry.idempotencyKey === 'string' && entry.idempotencyKey.length > 0 && entry.idempotencyKey.length <= 200
+    && typeof entry.idempotencyKey === 'string' && entry.idempotencyKey.length > 0 && entry.idempotencyKey.length <= 128
     && typeof entry.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(entry.month)
     && (entry.createdAt === undefined || Number.isFinite(Date.parse(entry.createdAt)))
     && (entry.expiresAt === undefined || entry.expiresAt === null || Number.isFinite(Date.parse(entry.expiresAt)))
     && (entry.task === undefined || typeof entry.task === 'string')
     && (entry.referenceId === undefined || typeof entry.referenceId === 'string')
-    && (entry.reason === undefined || typeof entry.reason === 'string')
+    && (entry.reason === undefined || (typeof entry.reason === 'string' && entry.reason.length <= 300))
     && (entry.actorId === undefined || entry.actorId === null || typeof entry.actorId === 'string'));
 }
 
