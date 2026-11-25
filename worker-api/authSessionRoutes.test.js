@@ -191,3 +191,26 @@ test('rejects cross-origin requests to Worker-native authentication endpoints', 
   assert.equal(response.status, 403);
   assert.deepEqual(await response.json(), { error: 'Origin is not allowed.' });
 });
+
+test('first-owner setup seeds the same built-in role catalogue as the legacy API', async () => {
+  const data = { users: [], roles: null, 'audit-events': [] };
+  let createdUser;
+  const h = {
+    setupToken: 'correct-secret',
+    stores: {
+      readStore: async (key) => data[key] ?? null,
+      writeStore: async (key, value) => { data[key] = value; },
+      bootstrapOwner: async (user) => { createdUser = user; data.users = [user]; return { created: true, users: [user] }; },
+    },
+    sessions: { create: async () => ({ token: 'z'.repeat(43) }) },
+  };
+  const response = await handleAuthSessionRoute(request('/api/auth/setup', 'POST', {
+    setupToken: 'correct-secret', name: 'New Owner', email: 'new@example.test', password: 'long-password-123',
+  }), h);
+  assert.equal(response.status, 201);
+  assert.equal(data.roles.length, 9);
+  assert.equal(data.roles[0].id, 'owner');
+  assert.equal(data.roles[0].modules.includes('AI Assistant'), true);
+  assert.equal(data.roles[1].id, 'super-admin');
+  assert.equal(createdUser.roleId, 'owner');
+});
