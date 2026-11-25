@@ -59,9 +59,11 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 
 ## Phase 6 — SaaS plans, billing and usage entitlements (planned)
 
-**Progress note:** Initial draft plan catalogue and pure entitlement helpers were added in `server/billingPlans.js` with unit tests in `server/billingPlans.test.js`. This is an isolated foundation only; persistence, API integration, enforcement, and local test execution remain outstanding.
+**Progress note:** Initial draft plan catalogue and pure entitlement helpers were added in `server/billingPlans.js` with unit tests in `server/billingPlans.test.js`. This remains a provisional foundation; tenant-persisted plan catalogue/versioning, subscription lifecycle, centralized entitlement persistence, production activation, and full local test execution remain outstanding.
 
 **AI usage validation progress:** Worker and database AI-usage month validation now reject malformed calendar months. Local monthly usage helpers now reject malformed month buckets, corrupted/fractional counters, counter overflow and malformed entitlement limits; only an explicit `null` plan limit is treated as unlimited. Regression tests have been added in `server/aiCreditLedger.test.js` and `server/aiCreditUsage.test.js`. This is validation hardening, not completion of durable reservation/refund/reconciliation, tenant-persisted plan enforcement, or billing lifecycle verification. Full repository CI remains blocked because GitHub Actions jobs are failing before any steps start.
+
+**Workspace entitlement guard progress:** Seat and active-job checks now reject missing, malformed, fractional, negative and unsafe-integer limits instead of treating them as unlimited. Only an explicit `null` cap is unlimited; safe reductions remain possible when a workspace is already above a valid cap. Limit-status output marks malformed usage/caps as invalid. Regression tests have been added, but the full suite has not been executed. These guards remain subject to the existing explicit `billing.enforcementEnabled` switch; tenant-persisted entitlement lifecycle and end-to-end enforcement are not complete.
 
 - [ ] Validate proposed Free/Starter/Growth/Professional/Enterprise pricing, included seats/jobs/storage/AI credits and feature packaging with customer interviews and cost modelling.
 - [ ] Build editable plan catalogue and versioning; Super Admin can create, edit, deactivate, publish/private and configure signup eligibility.
