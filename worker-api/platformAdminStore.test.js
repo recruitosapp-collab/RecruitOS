@@ -73,3 +73,23 @@ test('platform admin audit writes accept an empty successful PostgREST response'
   assert.match(captured.url, /platform_admin_audit_events/);
   assert.equal(JSON.parse(captured.init.body)[0].actor_email, 'admin@example.com');
 });
+
+test('maps platform-admin credit RPC rows to the legacy camel-case response contract', async () => {
+  const repository = createPlatformAdminRepository({
+    supabaseUrl: 'https://example.supabase.co', serviceRoleKey: 'server-secret',
+    fetchImpl: async (url) => {
+      const parsed = new URL(url);
+      if (parsed.pathname.endsWith('/agencies')) return response([agency]);
+      if (parsed.pathname.endsWith('/ai_credit_ledger')) return response([]);
+      if (parsed.pathname.endsWith('/rpc/recruitos_ai_credit_adjust')) return response({
+        duplicate: false,
+        entry: { id: 'entry-1', entry_type: 'admin_adjustment', bucket: 'admin', credits_delta: 25, month: '2026-11', idempotency_key: 'admin:entry', created_at: '2026-11-25T00:00:00.000Z' },
+      });
+      return response([]);
+    },
+  });
+  const result = await repository.adjustCredits({ targetTenantId: tenant, creditsDelta: 25, reason: 'Support credit grant', actorEmail: 'admin@example.com' });
+  assert.equal(result.entry.type, 'admin_adjustment');
+  assert.equal(result.entry.creditsDelta, 25);
+  assert.equal(result.entry.idempotencyKey, 'admin:entry');
+});
