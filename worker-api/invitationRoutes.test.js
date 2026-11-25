@@ -32,3 +32,15 @@ test('invitation acceptance rejects unknown tokens without creating a session',a
  const h=context();const response=await handleInvitationRoute(req('/api/team/invitations/accept','POST',{token:'a'.repeat(64),name:'New Recruiter',password:'long-enough-password'}),h.ctx);
  assert.equal(response.status,410);assert.equal(h.calls.length,0);
 });
+
+test('valid owner invitation creates tenant user and tenant-bound session cookie',async()=>{
+ const h=context();const token='b'.repeat(64),writes=[];
+ h.ctx.repository.findByDigest=async()=>({id:'invite-owner',tenant_id:tenant,email:'owner@agency.example',role_id:'owner',role_key:'owner',invitation_type:'agency_owner',status:'pending',expires_at:new Date(Date.now()+60000).toISOString()});
+ h.ctx.repository.accept=async()=>({tenantId:tenant,userId:'new-owner',roleId:'owner',roleKey:'owner',invitationType:'agency_owner'});
+ h.ctx.createTenantStores=()=>({async readStore(key){return key==='roles'?null:[]},async writeStore(key,value){writes.push([key,value])}});
+ h.ctx.createTenantSessions=()=>({async create(){return {token:'tenant-session-token'}}});
+ const response=await handleInvitationRoute(req('/api/team/invitations/accept','POST',{token,name:'Agency Owner',password:'a-very-long-password-123'}),h.ctx);
+ assert.equal(response.status,201);assert.match(response.headers.get('set-cookie'),/recruitos_session=/);
+ assert.match(response.headers.get('set-cookie'),/recruitos_tenant_id=/);
+ assert.equal(writes[0][0],'roles');assert.equal((await response.json()).tenantId,tenant);
+});
