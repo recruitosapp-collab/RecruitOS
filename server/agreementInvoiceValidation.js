@@ -52,13 +52,17 @@ function validateModelFields(invoice, model) {
   return ''
 }
 
-export function validateAgreementInvoice(invoice, workspace) {
+export function validateAgreementInvoice(invoice, workspace, previousInvoice = null) {
   const data = workspace?.workspaceData || {}
   const agreements = Array.isArray(data.Agreements) ? data.Agreements : []
   const agreement = invoice.agreementId ? agreements.find((item) => idOf(item.id) === idOf(invoice.agreementId)) : null
   if (invoice.agreementId && !agreement) return 'Invoice must reference an existing agreement in this workspace.'
 
-  const derivedModel = modelForAgreement(agreement?.feeModel || invoice.agreementTermsSnapshot?.feeModel)
+  const sameAgreement = Boolean(previousInvoice && idOf(previousInvoice.agreementId) && idOf(previousInvoice.agreementId) === idOf(invoice.agreementId))
+  const previousSnapshot = sameAgreement ? previousInvoice.agreementTermsSnapshot : null
+  const snapshot = previousSnapshot || invoice.agreementTermsSnapshot
+  const terms = snapshot || agreement || {}
+  const derivedModel = modelForAgreement(terms.feeModel || agreement?.feeModel)
   const model = invoice.billingModel || (derivedModel === 'Custom' ? 'Placement Fee' : derivedModel)
   if (!BILLING_MODELS.has(model)) return 'Invoice has an unsupported billing model.'
 
@@ -69,19 +73,23 @@ export function validateAgreementInvoice(invoice, workspace) {
   if (invoice.manualAdjustmentReason && !reason) return 'Manual billing adjustment reason must contain 8–500 characters.'
 
   if (!agreement) return ''
-  if (agreement.status !== 'Active') return 'Invoices can only use an active client agreement.'
+  if (agreement.status !== 'Active' && !sameAgreement) return 'New invoices can only use an active client agreement.'
   if (!clientMatches(invoice, agreement)) return 'Invoice client does not match the selected agreement.'
   if (derivedModel !== 'Custom' && model !== derivedModel) return 'Invoice billing model does not match the selected agreement.'
   if (derivedModel === 'Custom' && !reason) return 'Custom agreements require a documented manual billing adjustment reason.'
 
+  if (sameAgreement && previousSnapshot && JSON.stringify(invoice.agreementTermsSnapshot || null) !== JSON.stringify(previousSnapshot)) {
+    return 'Invoice agreement terms snapshot cannot be changed after creation.'
+  }
+  if (!sameAgreement && !snapshot) return 'New agreement-linked invoices must store a terms snapshot.'
+
   if (invoice.issued) {
     if (!validDateOnly(invoice.issued)) return 'Invoice issue date must be a valid calendar date.'
-    if (agreement.startDate && invoice.issued < agreement.startDate) return 'Invoice issue date is before the agreement effective date.'
-    if (agreement.endDate && invoice.issued > agreement.endDate) return 'Invoice issue date is after the agreement expiry date.'
+    if (terms.startDate && invoice.issued < terms.startDate) return 'Invoice issue date is before the agreement effective date.'
+    if (terms.endDate && invoice.issued > terms.endDate) return 'Invoice issue date is after the agreement expiry date.'
   }
 
-  const snapshot = invoice.agreementTermsSnapshot
-  if (snapshot) {
+  if (!sameAgreement && snapshot) {
     if (snapshot.feeModel && snapshot.feeModel !== agreement.feeModel) return 'Invoice agreement snapshot does not match the selected agreement fee model.'
     for (const field of ['feeRate', 'fixedFee', 'retainerAmount', 'shortlistAmount', 'completionAmount', 'staffingRate']) {
       if (snapshot[field] !== undefined && !near(snapshot[field] || 0, agreement[field] || 0)) return 'Invoice agreement snapshot no longer matches the selected agreement terms.'
@@ -103,8 +111,8 @@ export function validateAgreementInvoice(invoice, workspace) {
       })
       if (!placement) return 'Placement invoice candidates must have a Joined placement for the selected client.'
       let expected = 0
-      if (agreement.feeModel === 'Fixed fee per placement') expected = Number(agreement.fixedFee) || 0
-      else if (agreement.feeModel === 'Contingency percentage') expected = Number(placement.offerAmount) * Number(agreement.feeRate) / 100
+      if (terms.feeModel === 'Fixed fee per placement') expected = Number(terms.fixedFee) || 0
+      else if (terms.feeModel === 'Contingency percentage') expected = Number(placement.offerAmount) * Number(terms.feeRate) / 100
       if (!positive(expected)) return 'Selected agreement needs a positive fixed fee or percentage rate and offered salary.'
       if (!near(line.amount, expected) && !reason) return 'Placement fee differs from the agreement rate; add a manual adjustment reason to continue.'
     }
@@ -113,26 +121,26 @@ export function validateAgreementInvoice(invoice, workspace) {
   if (model === 'Retained Search') {
     const milestone = String(invoice.milestone || '').trim().toLowerCase()
     const schedule = {
-      'initial retainer': Number(agreement.retainerAmount) || 0,
-      'retainer': Number(agreement.retainerAmount) || 0,
-      'shortlist': Number(agreement.shortlistAmount) || 0,
-      'completion': Number(agreement.completionAmount) || 0,
+      'initial retainer': Number(terms.retainerAmount) || 0,
+      'retainer': Number(terms.retainerAmount) || 0,
+      'shortlist': Number(terms.shortlistAmount) || 0,
+      'completion': Number(terms.completionAmount) || 0,
     }
     const agreedAmount = schedule[milestone]
     if (agreedAmount > 0 && !near(invoice.milestoneAmount, agreedAmount) && !reason) return 'Retained-search milestone amount differs from the agreement schedule; document the adjustment reason.'
     if (!(agreedAmount > 0) && !reason) return 'The selected retained-search milestone is not priced in the agreement; document the manual billing reason.'
-    if (agreement.value > 0) {
+    if (Number(terms.value) > 0) {
       const prior = (Array.isArray(data.Invoices) ? data.Invoices : []).filter((item) => idOf(item.id) !== idOf(invoice.id)
         && idOf(item.agreementId) === idOf(agreement.id) && item.billingModel === 'Retained Search' && item.status !== 'Credited')
         .reduce((sum, item) => sum + (Number(item.subtotal) || Number(item.milestoneAmount) || 0), 0)
-      if (prior + Number(invoice.milestoneAmount) > Number(agreement.value) + 0.01 && !reason) return 'Retained-search invoices exceed the agreement value; document the approved exception.'
+      if (prior + Number(invoice.milestoneAmount) > Number(terms.value) + 0.01 && !reason) return 'Retained-search invoices exceed the agreement value; document the approved exception.'
     }
   }
 
   if (model === 'Contract Staffing') {
-    if (!positive(agreement.staffingRate) || !STAFFING_UNITS.has(agreement.staffingUnit)) return 'Contract-staffing agreement must define its agreed rate and billing unit.'
-    const rateMatches = near(invoice.staffingRate, agreement.staffingRate)
-    const unitMatches = invoice.staffingUnit === agreement.staffingUnit
+    if (!positive(terms.staffingRate) || !STAFFING_UNITS.has(terms.staffingUnit)) return 'Contract-staffing agreement must define its agreed rate and billing unit.'
+    const rateMatches = near(invoice.staffingRate, terms.staffingRate)
+    const unitMatches = invoice.staffingUnit === terms.staffingUnit
     if ((!rateMatches || !unitMatches) && !reason) return 'Contract-staffing rate or unit differs from the agreement; document the approved adjustment.'
   }
 
