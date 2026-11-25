@@ -33,7 +33,7 @@
 ## Current blockers
 
 - GitHub Actions jobs are failing before runner assignment; tests have not executed.
-- Production Cloudflare Worker currently has only the ASSETS binding and no Supabase or Cashfree secrets. No Worker-native routes can be enabled until the Supabase service-role key, document encryption key, one-time setup token (if a first owner must be created), Cashfree sandbox secrets and tenant settings are securely configured.
+- Production Cloudflare Worker is still on version 20 with only the ASSETS binding, no Supabase/Cashfree secrets, and no Cloudflare Builds configuration attached to the `recruitos` script. The new code is not deployed. No Worker-native routes can be enabled until a verified deploy path and the Supabase service-role key, document encryption key, one-time setup token (if a first owner must be created), Cashfree sandbox secrets and tenant settings are securely configured.
 - The production tenant has no `users` store or memberships, so owner/user reconciliation cannot be completed without verified account details.
 - The signed session bridge secret is not configured. It is only required if a staged rollout still proxies any authenticated route to Render; it is not required for the final all-native cutover.
 - AI inference has been moved in code to the user's browser and local Ollama, preserving the local-only privacy model. The Worker usage route is gated and requires the Supabase service-role secret and verified durable sessions. Configure Ollama's exact `OLLAMA_ORIGINS` value as documented in `docs/local-ollama-browser.md`.
