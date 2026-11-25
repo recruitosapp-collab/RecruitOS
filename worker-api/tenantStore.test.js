@@ -212,3 +212,53 @@ test('rejects invalid AI usage values before contacting Supabase', async () => {
   }), /AI usage request is invalid/);
   assert.equal(called, false);
 });
+
+test('persists Cashfree pending orders through the tenant-scoped atomic RPC', async () => {
+  let captured;
+  const pendingPayment = { orderId: 'rc_order_1', paymentSessionId: 'cashfree-session', status: 'pending', planId: 'growth' };
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return Response.json({ created: true, duplicate: false });
+    },
+  });
+  assert.deepEqual(await repository.addCashfreePendingPayment(pendingPayment), { created: true, duplicate: false });
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_add_cashfree_pending_payment');
+  assert.deepEqual(JSON.parse(captured.init.body), { p_tenant_id: config.tenantId, p_pending_payment: pendingPayment });
+});
+
+test('finalizes Cashfree payments atomically and returns duplicate status', async () => {
+  let captured;
+  const subscription = { status: 'active', planId: 'growth' };
+  const invoice = { id: 'invoice-1', status: 'paid' };
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return Response.json({ alreadyPaid: false, subscription, invoice });
+    },
+  });
+  const result = await repository.finalizeCashfreePayment({
+    orderId: 'rc_order_1', paymentReference: 'cf-payment-1',
+    paidAt: '2026-11-25T00:00:00.000Z', subscription, invoice,
+  });
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_finalize_cashfree_payment');
+  assert.deepEqual(JSON.parse(captured.init.body), {
+    p_tenant_id: config.tenantId, p_order_id: 'rc_order_1',
+    p_payment_reference: 'cf-payment-1', p_paid_at: '2026-11-25T00:00:00.000Z',
+    p_subscription: subscription, p_invoice: invoice,
+  });
+  assert.equal(result.alreadyPaid, false);
+});
+
+test('rejects malformed Cashfree payment records before calling Supabase', async () => {
+  let called = false;
+  const repository = createTenantStoreRepository({ ...config, fetchImpl: async () => { called = true; return Response.json({}); } });
+  await assert.rejects(repository.addCashfreePendingPayment({ orderId: '', status: 'pending' }), /pending payment is invalid/);
+  await assert.rejects(repository.finalizeCashfreePayment({
+    orderId: 'rc_order_1', paymentReference: 'ref', paidAt: 'not-a-date',
+    subscription: {}, invoice: { status: 'paid' },
+  }), /finalization details are invalid/);
+  assert.equal(called, false);
+});
