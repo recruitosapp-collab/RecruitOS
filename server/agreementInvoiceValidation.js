@@ -72,36 +72,38 @@ export function validateAgreementInvoice(invoice, workspace, previousInvoice = n
   const reason = adjustmentReason(invoice)
   if (invoice.manualAdjustmentReason && !reason) return 'Manual billing adjustment reason must contain 8–500 characters.'
 
-  if (!agreement) return ''
-  if (agreement.status !== 'Active' && !sameAgreement) return 'New invoices can only use an active client agreement.'
-  if (!clientMatches(invoice, agreement)) return 'Invoice client does not match the selected agreement.'
-  if (derivedModel !== 'Custom' && model !== derivedModel) return 'Invoice billing model does not match the selected agreement.'
-  if (derivedModel === 'Custom' && !reason) return 'Custom agreements require a documented manual billing adjustment reason.'
+  if (agreement) {
+    if (agreement.status !== 'Active' && !sameAgreement) return 'New invoices can only use an active client agreement.'
+    if (!clientMatches(invoice, agreement)) return 'Invoice client does not match the selected agreement.'
+    if (derivedModel !== 'Custom' && model !== derivedModel) return 'Invoice billing model does not match the selected agreement.'
+    if (derivedModel === 'Custom' && !reason) return 'Custom agreements require a documented manual billing adjustment reason.'
 
-  if (sameAgreement && previousSnapshot && JSON.stringify(invoice.agreementTermsSnapshot || null) !== JSON.stringify(previousSnapshot)) {
-    return 'Invoice agreement terms snapshot cannot be changed after creation.'
-  }
-  if (!sameAgreement && !snapshot) return 'New agreement-linked invoices must store a terms snapshot.'
-
-  if (invoice.issued) {
-    if (!validDateOnly(invoice.issued)) return 'Invoice issue date must be a valid calendar date.'
-    if (terms.startDate && invoice.issued < terms.startDate) return 'Invoice issue date is before the agreement effective date.'
-    if (terms.endDate && invoice.issued > terms.endDate) return 'Invoice issue date is after the agreement expiry date.'
-  }
-
-  if (!sameAgreement && snapshot) {
-    if (snapshot.feeModel && snapshot.feeModel !== agreement.feeModel) return 'Invoice agreement snapshot does not match the selected agreement fee model.'
-    for (const field of ['feeRate', 'fixedFee', 'retainerAmount', 'shortlistAmount', 'completionAmount', 'staffingRate']) {
-      if (snapshot[field] !== undefined && !near(snapshot[field] || 0, agreement[field] || 0)) return 'Invoice agreement snapshot no longer matches the selected agreement terms.'
+    if (sameAgreement && previousSnapshot && JSON.stringify(invoice.agreementTermsSnapshot || null) !== JSON.stringify(previousSnapshot)) {
+      return 'Invoice agreement terms snapshot cannot be changed after creation.'
     }
-    if (snapshot.staffingUnit && snapshot.staffingUnit !== agreement.staffingUnit) return 'Invoice agreement snapshot does not match the staffing unit.'
+    if (!sameAgreement && !snapshot) return 'New agreement-linked invoices must store a terms snapshot.'
+
+    if (invoice.issued) {
+      if (!validDateOnly(invoice.issued)) return 'Invoice issue date must be a valid calendar date.'
+      if (terms.startDate && invoice.issued < terms.startDate) return 'Invoice issue date is before the agreement effective date.'
+      if (terms.endDate && invoice.issued > terms.endDate) return 'Invoice issue date is after the agreement expiry date.'
+    }
+
+    if (!sameAgreement && snapshot) {
+      if (snapshot.feeModel && snapshot.feeModel !== agreement.feeModel) return 'Invoice agreement snapshot does not match the selected agreement fee model.'
+      if (snapshot.clientId && agreement.clientId && idOf(snapshot.clientId) !== idOf(agreement.clientId)) return 'Invoice agreement snapshot does not match the selected client.'
+      for (const field of ['feeRate', 'fixedFee', 'retainerAmount', 'shortlistAmount', 'completionAmount', 'staffingRate']) {
+        if (snapshot[field] !== undefined && !near(snapshot[field] || 0, agreement[field] || 0)) return 'Invoice agreement snapshot no longer matches the selected agreement terms.'
+      }
+      if (snapshot.staffingUnit && snapshot.staffingUnit !== agreement.staffingUnit) return 'Invoice agreement snapshot does not match the staffing unit.'
+    }
   }
 
   if (model === 'Placement Fee') {
     const candidates = Array.isArray(workspace?.candidates) ? workspace.candidates : []
     const placements = Array.isArray(data.Placements) ? data.Placements : []
     const lines = Array.isArray(invoice.lineItems) ? invoice.lineItems : []
-    if (!lines.length) return 'Agreement-based placement invoices need candidate fee lines.'
+    if (!lines.length && (agreement || invoice.lineItems !== undefined)) return 'Placement invoices need candidate fee lines.'
     for (const line of lines) {
       const candidate = candidates.find((item) => idOf(item.id) === idOf(line.candidateId))
       if (!candidate) return 'Placement invoice line must reference an existing candidate record.'
@@ -110,6 +112,7 @@ export function validateAgreementInvoice(invoice, workspace, previousInvoice = n
         return linked && item.status === 'Joined' && String(item.client || '').trim().toLowerCase() === String(invoice.client || '').trim().toLowerCase()
       })
       if (!placement) return 'Placement invoice candidates must have a Joined placement for the selected client.'
+      if (!agreement || derivedModel === 'Custom') continue
       let expected = 0
       if (terms.feeModel === 'Fixed fee per placement') expected = Number(terms.fixedFee) || 0
       else if (terms.feeModel === 'Contingency percentage') expected = Number(placement.offerAmount) * Number(terms.feeRate) / 100
@@ -117,6 +120,8 @@ export function validateAgreementInvoice(invoice, workspace, previousInvoice = n
       if (!near(line.amount, expected) && !reason) return 'Placement fee differs from the agreement rate; add a manual adjustment reason to continue.'
     }
   }
+
+  if (!agreement) return ''
 
   if (model === 'Retained Search') {
     const milestone = String(invoice.milestone || '').trim().toLowerCase()
