@@ -47,10 +47,11 @@ export function storeKeyForFile(filePath) {
 
 export async function readCloudStore(filePath) {
   const storeKey = storeKeyForFile(filePath)
+  const scopedTenantId = activeTenantId()
   const { data, error } = await supabase
     .from('workspace_stores')
     .select('payload')
-    .eq('tenant_id', activeTenantId())
+    .eq('tenant_id', scopedTenantId)
     .eq('store_key', storeKey)
     .maybeSingle()
   if (error) throw new Error(`Could not read RecruitOS cloud store (${storeKey}): ${error.message}`)
@@ -59,8 +60,9 @@ export async function readCloudStore(filePath) {
 
 export async function writeCloudStore(filePath, payload) {
   const storeKey = storeKeyForFile(filePath)
+  const scopedTenantId = activeTenantId()
   const { error } = await supabase
     .from('workspace_stores')
-    .upsert({ tenant_id: activeTenantId(), store_key: storeKey, payload, updated_at: new Date().toISOString() }, { onConflict: 'tenant_id,store_key' })
+    .upsert({ tenant_id: scopedTenantId, store_key: storeKey, payload, updated_at: new Date().toISOString() }, { onConflict: 'tenant_id,store_key' })
   if (error) throw new Error(`Could not save RecruitOS cloud store (${storeKey}): ${error.message}`)
 }
