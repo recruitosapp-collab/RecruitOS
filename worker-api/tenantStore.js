@@ -128,6 +128,48 @@ export function createTenantStoreRepository({
       }));
     },
 
+    async recordAiCreditUsage({ month, task, generationId, includedCredits, priorUsageCredits = 0, enforcementEnabled = false }) {
+      if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(String(month || ''))
+        || !['match', 'jd', 'cv', 'email'].includes(task)
+        || typeof generationId !== 'string' || !generationId || generationId.length > 128
+        || !Number.isInteger(includedCredits) || includedCredits < 0
+        || !Number.isInteger(priorUsageCredits) || priorUsageCredits < 0) {
+        throw new Error('RecruitOS AI usage request is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_ai_credit_record_usage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenantId,
+          p_month: month,
+          p_task: task,
+          p_generation_id: generationId,
+          p_included_credits: includedCredits,
+          p_prior_usage_credits: priorUsageCredits,
+          p_enforcement_enabled: enforcementEnabled === true,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS AI usage result is invalid.'); }
+      if (!result || typeof result !== 'object') throw new Error('RecruitOS AI usage result is invalid.');
+      return {
+        ...result,
+        entry: result.entry ? {
+          id: result.entry.id,
+          type: result.entry.entry_type,
+          bucket: result.entry.bucket,
+          creditsDelta: result.entry.credits_delta,
+          month: result.entry.month,
+          ...(result.entry.task ? { task: result.entry.task } : {}),
+          idempotencyKey: result.entry.idempotency_key,
+          ...(result.entry.reference_id ? { referenceId: result.entry.reference_id } : {}),
+          ...(result.entry.reason ? { reason: result.entry.reason } : {}),
+          createdAt: result.entry.created_at,
+          ...(result.entry.expires_at ? { expiresAt: result.entry.expires_at } : {}),
+        } : null,
+      };
+    },
+
     async importAiCreditLedger(entries) {
       if (!Array.isArray(entries) || entries.length > 10_000) throw new Error('RecruitOS AI credit ledger backup is invalid.');
       const rows = entries.map((entry) => ({
