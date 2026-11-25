@@ -130,6 +130,24 @@ test('withdrawal appends actor-attributed history and closes active submissions'
   assert.equal(saved.submissions[0].stageHistory.at(-1).by, 'Workspace Owner')
 })
 
+test('withdrawal stage history is rebuilt from server history rather than client-supplied entries', () => {
+  const before = workspace(candidate({ submissions: [submission()] }))
+  const next = workspace(candidate({
+    consentStatus: 'Withdrawn',
+    submissions: [submission({
+      stage: 'Withdrawn',
+      stageHistory: [{ stage: 'Withdrawn', at: 'spoofed', by: 'attacker', reason: 'Candidate consent withdrawn' }],
+    })],
+  }))
+  const audited = applyCandidateConsentAudit(next, before, { id: 'owner-1', name: 'Workspace Owner' }, '2026-11-22T12:00:00.000Z')
+  const history = audited.candidates[0].submissions[0].stageHistory
+  assert.equal(history.length, 2)
+  assert.equal(history[0].stage, 'Submitted')
+  assert.equal(history[1].at, '2026-11-22T12:00:00.000Z')
+  assert.equal(history[1].by, 'Workspace Owner')
+  assert.equal(history.some((entry) => entry.by === 'attacker'), false)
+})
+
 test('automatically closes legacy active submissions when consent is already unavailable', () => {
   const before = workspace(candidate({ consentStatus: 'Not captured', consentDate: '', submissions: [submission()] }))
   const next = workspace(candidate({ consentStatus: 'Not captured', consentDate: '', submissions: [submission()] }))
