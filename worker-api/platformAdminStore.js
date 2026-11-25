@@ -9,7 +9,17 @@ const FEATURE_KEYS = new Set([
 ]);
 
 function validTenantId(value) { return TENANT_ID.test(String(value || '')); }
-function cleanEmail(value) { return String(value || '').trim().toLowerCase(); }
+function cleanEmail(value) { return String(value || '').trim().toLowerCase(); }\n\nfunction ledgerEntryFromRow(row) {
+  if (!row || typeof row !== 'object') return null;
+  return {
+    id: row.id, type: row.entry_type, bucket: row.bucket, creditsDelta: row.credits_delta,
+    month: row.month, ...(row.task ? { task: row.task } : {}),
+    idempotencyKey: row.idempotency_key, ...(row.reference_id ? { referenceId: row.reference_id } : {}),
+    ...(row.reason ? { reason: row.reason } : {}), ...(row.actor_id ? { actorId: row.actor_id } : {}),
+    createdAt: row.created_at, ...(row.expires_at ? { expiresAt: row.expires_at } : {}),
+  };
+}
+
 
 export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, fetchImpl = globalThis.fetch, now = () => new Date() }) {
   let projectUrl;
@@ -245,11 +255,12 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, fet
         if (Math.abs(delta) > adminBalance) throw new TypeError('Cannot remove more than the existing platform-admin granted credit balance.');
       }
       const idempotencyKey = 'platform-admin:' + globalThis.crypto.randomUUID();
-      return call('/rest/v1/rpc/recruitos_ai_credit_adjust', {
+      const result = await call('/rest/v1/rpc/recruitos_ai_credit_adjust', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ p_tenant_id: targetTenantId, p_credits_delta: delta, p_reason: cleanReason, p_actor_id: cleanEmail(actorEmail), p_idempotency_key: idempotencyKey }),
       });
+      return { ...result, entry: ledgerEntryFromRow(result?.entry) };
     },
 
     async listAudit(targetTenantId, limit = 100) {
