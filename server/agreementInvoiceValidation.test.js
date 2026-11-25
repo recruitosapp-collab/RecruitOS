@@ -249,6 +249,7 @@ test('caps retained-search milestone invoices at the agreement value unless an e
     amount: 15000,
     agreementTermsSnapshot: { feeModel: contract.feeModel, retainerAmount: 10000, shortlistAmount: 15000, completionAmount: 25000, value: 20000 },
   })
-  assert.match(validateFinanceWorkspace(workspace(current, contract, [], [candidate], [previous])), /exceed the agreement value/)
-  assert.equal(validateFinanceWorkspace(workspace({ ...current, manualAdjustmentReason: 'Approved contract value exception' }, contract, [], [candidate], [previous])), '')
+  const previousWorkspace = workspace(previous, contract)
+  assert.match(validateFinanceWorkspace(workspace(current, contract, [], [candidate], [previous]), previousWorkspace), /exceed the agreement value/)
+  assert.equal(validateFinanceWorkspace(workspace({ ...current, manualAdjustmentReason: 'Approved contract value exception' }, contract, [], [candidate], [previous]), previousWorkspace), '')
 })
