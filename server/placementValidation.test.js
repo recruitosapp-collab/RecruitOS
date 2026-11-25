@@ -147,6 +147,25 @@ test('requires closure metadata for resolved or declined replacement cases', () 
   assert.match(validatePlacementWorkspace(withPlacement(resolved), previous), /closure date/)
 })
 
+test('allows the closure date only when a case is resolved or declined and then locks it', () => {
+  const previous = withPlacement(joined({
+    replacementCaseStatus: 'Under review',
+    replacementReportedAt: '2027-01-10',
+    replacementReason: 'Candidate resigned',
+    requestedResolution: 'Fee credit',
+  }))
+  const closed = joined({
+    replacementCaseStatus: 'Resolved',
+    replacementReportedAt: '2027-01-10',
+    replacementReason: 'Candidate resigned',
+    requestedResolution: 'Fee credit',
+    replacementClosedAt: '2027-01-15',
+  })
+  assert.equal(validatePlacementWorkspace(withPlacement(closed), previous), '')
+  const rewritten = joined({ ...closed, replacementClosedAt: '2027-01-16' })
+  assert.match(validatePlacementWorkspace(withPlacement(rewritten), withPlacement(closed)), /cannot be changed after it is recorded/)
+})
+
 test('rejects spoofed or inconsistent replacement status and duplicate placement IDs', () => {
   const previous = withPlacement(joined())
   const replacementWithoutCase = joined({ status: 'Replacement' })
