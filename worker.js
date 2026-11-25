@@ -314,7 +314,9 @@ export default {
 
     if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && !configuredApiOrigin) {
       return Response.json({
-        error: 'This RecruitOS preview is not connected to an isolated test API yet. Production API access is intentionally blocked.',
+        error: isPreviewHost
+          ? 'This RecruitOS preview is not connected to an isolated test API yet. Production API access is intentionally blocked.'
+          : 'Legacy API fallback is disabled. This API route must be implemented natively on Cloudflare before production cutover.',
       }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
 
