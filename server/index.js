@@ -2283,7 +2283,7 @@ const coreRequestHandler = async (request, response) => {
           if (!merged) { denied = true; return }
           recruiterIncentiveError = validateRecruiterIncentives(merged.workspaceData, current?.workspaceData, actor)
           if (recruiterIncentiveError) return
-          placementError = validatePlacementWorkspace(merged, current)
+          placementError = validatePlacementWorkspace(merged, current, actor)
           if (placementError) return
           const currentActiveJobs = activeRequirementCount(current?.requirements)
           const nextActiveJobs = activeRequirementCount(merged.requirements)
