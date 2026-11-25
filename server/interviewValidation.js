@@ -142,7 +142,7 @@ export function validateInterviewWorkspace(nextWorkspace, previousWorkspace = nu
         if (!candidate && (isNew || businessChanges.some((field) => ['date', 'time', 'status', 'candidateId', 'requirementId'].includes(field)))) {
           return 'Interview must link to an existing candidate in this workspace.'
         }
-        if (isNew && interview.candidateId == null) return 'A new interview must use the candidate record ID, not only a candidate name.'
+        if (isNew && !String(interview.candidateId || '').trim()) return 'A new interview must use the candidate record ID, not only a candidate name.'
         if (candidate) {
           const needsConsent = isNew || businessChanges.some((field) => ['date', 'time', 'status', 'requirementId'].includes(field))
           if (needsConsent && interview.status !== 'Cancelled' &&
