@@ -203,7 +203,8 @@ export function validatePlacementWorkspace(nextWorkspace, previousWorkspace = nu
       const linkError = validateLinkedRecords(placement, nextWorkspace, isNew)
       if (linkError) return linkError
 
-      const dateError = validatePlacementDates(placement, !previous || (previous.status !== 'Joined' && placement.status === 'Joined'))
+      const joiningTransition = placement.status === 'Joined' && (!previous || previous.status !== 'Joined')
+      const dateError = validatePlacementDates(placement, joiningTransition)
       if (dateError) return dateError
 
       if (isNew && placement.status !== 'Offer Draft') return 'New placements must start at Offer Draft and progress through the offer workflow.'
@@ -212,14 +213,14 @@ export function validatePlacementWorkspace(nextWorkspace, previousWorkspace = nu
       }
       if (previous && ['Joined', 'Replacement'].includes(previous.status) && ['Joined', 'Replacement'].includes(placement.status)) {
         for (const field of JOINED_IMMUTABLE_FIELDS) {
-          if (changed(previous[field], placement[field])) return `Joined placement ${field} cannot be changed after joining is confirmed.`
+          if (hasValue(previous[field]) && changed(previous[field], placement[field])) return `Joined placement ${field} cannot be changed after joining is confirmed.`
         }
       }
 
       const caseError = validateReplacementCase(placement, previous, isNew)
       if (caseError) return caseError
-      if (placement.status === 'Replacement' && !['Reported', 'Under review', 'Replacement in progress', 'Resolved'].includes(placement.replacementCaseStatus)) {
-        return 'A placement cannot enter Replacement status without an eligible replacement case.'
+      if (placement.status === 'Replacement' && placement.replacementCaseStatus === 'Not applicable') {
+        return 'A placement cannot enter Replacement status without a recorded replacement case.'
       }
     }
     return ''
