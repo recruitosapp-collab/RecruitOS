@@ -91,7 +91,7 @@ test('requires a reason for a placement fee that differs from the agreed percent
 test('rejects an agreement linked to a different client or a non-active agreement', () => {
   const contract = agreement()
   const record = invoice({ agreementId: contract.id, billingModel: 'Placement Fee' })
-  assert.match(validateFinanceWorkspace(workspace(record, agreement({ client: 'Other Client' }), [placement()])), /does not match/)
+  assert.match(validateFinanceWorkspace(workspace(record, agreement({ clientId: 'client-2', client: 'Other Client' }), [placement()])), /does not match/)
   assert.match(validateFinanceWorkspace(workspace(record, agreement({ status: 'Expired' }), [placement()])), /active client agreement/)
 })
 
