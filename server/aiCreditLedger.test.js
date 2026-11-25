@@ -59,6 +59,22 @@ test('first ledger grant migrates prior monthly meter usage and expires included
   const expired = getAiCreditLedgerBalances(result.ledger, { month: '2026-12', at: new Date('2026-12-01T00:00:00.000Z') })
   assert.equal(expired.balanceByBucket.included, 0)
 })
+test('explicit null included credits preserve unlimited Enterprise AI usage', () => {
+  const result = createAiUsageLedgerEntries({
+    ledger: [], month: '2026-11', task: 'cv', generationId: 'enterprise-request',
+    includedCredits: null, at: new Date('2026-11-20T00:00:00.000Z'), idFactory: () => 'enterprise-entry',
+  })
+  assert.equal(result.usageEntry.bucket, 'unmetered')
+  assert.equal(result.usageEntry.creditsDelta, -1)
+  assert.equal(result.ledger.length, 1)
+  for (const invalid of [undefined, 'unlimited', -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => createAiUsageLedgerEntries({
+      ledger: [], month: '2026-11', task: 'cv', generationId: 'invalid-plan',
+      includedCredits: invalid, idFactory: () => 'invalid-entry',
+    }), /safe integer or explicit null/)
+  }
+})
+
 test('generation uses unmetered bucket after included credits are exhausted', () => {
   const ledger = [makeEntry({ id: 'grant', type: 'included_grant', bucket: 'included', creditsDelta: 1, idempotencyKey: 'included-grant:2026-11' }), makeEntry({ id: 'used', type: 'usage', bucket: 'included', creditsDelta: -1, idempotencyKey: 'already-used' })]
   const result = createAiUsageLedgerEntries({ ledger, month: '2026-11', task: 'email', generationId: 'request-2', includedCredits: 1, at: new Date('2026-11-20T00:00:00.000Z'), idFactory: () => 'new-id' })
@@ -80,4 +96,8 @@ test('AI usage SQL migration enforces calendar-month validation at the RPC bound
   assert.ok(migration.includes('pg_advisory_xact_lock'))
   assert.ok(migration.includes("where tenant_id = p_tenant_id and idempotency_key = v_usage_key"))
   assert.ok(migration.includes('to service_role'))
+  assert.ok(migration.includes('p_included_credits is not null and p_included_credits > 0'))
+  assert.ok(migration.includes('p_included_credits is not null and p_prior_usage_credits > 0'))
+  assert.ok(migration.includes('p_enforcement_enabled and p_included_credits is not null'))
+  assert.ok(!migration.includes('or p_included_credits is null'))
 })
