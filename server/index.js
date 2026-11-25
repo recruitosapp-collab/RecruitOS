@@ -2279,7 +2279,7 @@ const coreRequestHandler = async (request, response) => {
           const current = await readStore(workspaceFile)
           const merged = mergeWorkspaceForRole(input.workspace, current, actor, request.tenantEntitlements)
           if (!merged) { denied = true; return }
-          recruiterIncentiveError = validateRecruiterIncentives(merged.workspaceData, current?.workspaceData)
+          recruiterIncentiveError = validateRecruiterIncentives(merged.workspaceData, current?.workspaceData, actor)
           if (recruiterIncentiveError) return
           const currentActiveJobs = activeRequirementCount(current?.requirements)
           const nextActiveJobs = activeRequirementCount(merged.requirements)
