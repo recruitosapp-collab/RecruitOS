@@ -431,8 +431,8 @@ test('routes owner AI credit ledger adjustments through the tenant-scoped Worker
     calls.push({ url, method });
     if (url.pathname === '/rest/v1/workspace_stores' && method === 'GET') {
       const storeKey = url.searchParams.get('store_key');
-      if (storeKey === 'users') return Response.json([{ payload: [{ id: ownerId, name: 'Owner', email: 'owner@example.test', active: true, isOwner: true }] }]);
-      if (storeKey === 'audit-events') return Response.json([{ payload: [] }]);
+      if (storeKey === 'eq.users') return Response.json([{ payload: [{ id: ownerId, name: 'Owner', email: 'owner@example.test', active: true, isOwner: true }] }]);
+      if (storeKey === 'eq.audit-events') return Response.json([{ payload: [] }]);
     }
     if (url.pathname === '/rest/v1/recruitos_sessions' && method === 'GET') {
       return Response.json([{ user_id: ownerId, expires_at: new Date(Date.now() + 60_000).toISOString() }]);
