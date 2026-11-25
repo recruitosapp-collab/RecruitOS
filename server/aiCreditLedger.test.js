@@ -20,7 +20,7 @@ test('included grant is monthly, idempotent, and expires at next month UTC', () 
   assert.equal(grant.creditsDelta, 50); assert.equal(grant.expiresAt, '2026-12-01T00:00:00.000Z')
 })
 test('rejects invalid calendar months before creating grants or usage entries', () => {
-  for (const month of ['2026-1', '2026-00', '2026-13', '26-11', '', null]) {
+  for (const month of ['2026-1', '2026-00', '2026-13', '0000-11', '26-11', '', null]) {
     assert.throws(() => createIncludedGrant({
       month, credits: 50, id: 'grant-invalid', idempotencyKey: 'invalid-month',
       at: new Date('2026-11-20T00:00:00.000Z'),
@@ -74,6 +74,9 @@ test('AI usage SQL migration enforces calendar-month validation at the RPC bound
   const migration = await readFile(new URL('../supabase/migrations/20261126100000_recruitos_ai_credit_month_validation.sql', import.meta.url), 'utf8')
   assert.ok(migration.includes("p_month is null"))
   assert.ok(migration.includes("p_month !~ '^[0-9]{4}-(0[1-9]|1[0-2])$'"))
+  assert.ok(migration.includes("left(p_month, 4) = '0000'"))
+  assert.ok(migration.includes('ai_credit_ledger_month_calendar_check'))
+  assert.ok(migration.includes('not valid'))
   assert.ok(migration.includes('pg_advisory_xact_lock'))
   assert.ok(migration.includes("where tenant_id = p_tenant_id and idempotency_key = v_usage_key"))
   assert.ok(migration.includes('to service_role'))
