@@ -18,12 +18,12 @@ const candidate = (overrides = {}) => ({
 const submission = (overrides = {}) => ({
   id: 'submission-1',
   requirementId: 'requirement-1',
-  stage: 'Interview',
+  stage: 'Submitted',
   updatedAt: '2026-11-21T10:00:00.000Z',
   stageHistory: [{ stage: 'Submitted', at: '2026-11-20T10:00:00.000Z', by: 'Recruiter' }],
   ...overrides,
 })
-const workspace = (person) => ({ candidates: [person] })
+const workspace = (person) => ({ candidates: [person], requirements: [{ id: 'requirement-1', role: 'Engineer' }] })
 
 test('allows a candidate profile to exist before consent is captured, but not a role submission', () => {
   assert.equal(validateCandidateConsentWorkspace(workspace(candidate({ consentStatus: 'Not captured', consentDate: '' }))), '')
@@ -43,6 +43,46 @@ test('allows a new requirement submission only with dated captured consent', () 
   assert.equal(validateCandidateConsentWorkspace(next, previous), '')
   const noDate = workspace(candidate({ consentDate: '', submissions: [submission()] }))
   assert.match(validateCandidateConsentWorkspace(noDate, workspace(candidate({ consentDate: '' }))), /dated Captured consent is required/)
+})
+
+test('rejects duplicate requirement submissions and permits resubmission after withdrawal and fresh consent', () => {
+  const before = workspace(candidate({ submissions: [submission({ stage: 'Submitted' })] }))
+  const duplicate = workspace(candidate({ submissions: [submission({ stage: 'Submitted' }), submission({ id: 'submission-2', stage: 'Submitted' })] }))
+  assert.match(validateCandidateConsentWorkspace(duplicate, before), /already has a submission/)
+  const withdrawn = workspace(candidate({
+    consentStatus: 'Withdrawn',
+    consentDate: '2026-11-20',
+    consentWithdrawnAt: '2026-11-22T10:00:00.000Z',
+    submissions: [submission({ stage: 'Withdrawn' })],
+  }))
+  const resubmitted = workspace(candidate({
+    consentStatus: 'Captured',
+    consentDate: '2026-11-22',
+    submissions: [submission({ stage: 'Withdrawn' }), submission({ id: 'submission-2', stage: 'Submitted' })],
+  }))
+  assert.equal(validateCandidateConsentWorkspace(resubmitted, withdrawn), '')
+})
+
+test('new submissions must start at Submitted and reference a requirement in the same workspace', () => {
+  const invalidStage = workspace(candidate({ submissions: [submission({ stage: 'Interview' })] }))
+  assert.match(validateCandidateConsentWorkspace(invalidStage), /must start at Submitted/)
+  const invalidRequirement = workspace(candidate({ submissions: [submission({ requirementId: 'missing-requirement' })] }))
+  assert.match(validateCandidateConsentWorkspace(invalidRequirement), /existing requirement in this workspace/)
+})
+
+test('prevents backward pipeline movement and edits to closed submissions', () => {
+  const before = workspace(candidate({ submissions: [submission({ stage: 'Interview' })] }))
+  const backwards = workspace(candidate({ submissions: [submission({ stage: 'Screening', updatedAt: '2026-11-22T10:00:00.000Z' })] }))
+  assert.match(validateCandidateConsentWorkspace(backwards, before), /cannot move backwards/)
+  const closed = workspace(candidate({ submissions: [submission({ stage: 'Withdrawn' })] }))
+  const reopened = workspace(candidate({ submissions: [submission({ stage: 'Submitted', updatedAt: '2026-11-22T10:00:00.000Z' })] }))
+  assert.match(validateCandidateConsentWorkspace(reopened, closed), /cannot be reopened/)
+})
+
+test('a withdrawn submission can only be closed without rewriting its other fields', () => {
+  const before = workspace(candidate({ consentStatus: 'Withdrawn', submissions: [submission({ stage: 'Submitted' })] }))
+  const notesChanged = workspace(candidate({ consentStatus: 'Withdrawn', submissions: [submission({ stage: 'Withdrawn', notes: 'changed' })] }))
+  assert.match(validateCandidateConsentWorkspace(notesChanged, before), /Only an active submission may be moved to Withdrawn/)
 })
 
 test('blocks new submissions and pipeline progression after consent withdrawal', () => {
@@ -88,6 +128,14 @@ test('withdrawal appends actor-attributed history and closes active submissions'
   assert.deepEqual(saved.consentHistory, [{ status: 'Withdrawn', recordedAt: '2026-11-22T12:00:00.000Z', recordedBy: 'owner-1' }])
   assert.equal(saved.submissions[0].stage, 'Withdrawn')
   assert.equal(saved.submissions[0].stageHistory.at(-1).by, 'Workspace Owner')
+})
+
+test('automatically closes legacy active submissions when consent is already unavailable', () => {
+  const before = workspace(candidate({ consentStatus: 'Not captured', consentDate: '', submissions: [submission()] }))
+  const next = workspace(candidate({ consentStatus: 'Not captured', consentDate: '', submissions: [submission()] }))
+  const audited = applyCandidateConsentAudit(next, before, { id: 'owner-1', name: 'Workspace Owner' }, '2026-11-22T12:00:00.000Z')
+  assert.equal(audited.candidates[0].submissions[0].stage, 'Withdrawn')
+  assert.equal(audited.candidates[0].submissions[0].stageHistory.at(-1).reason, 'Candidate consent unavailable')
 })
 
 test('re-consent appends a new immutable event and preserves the earlier withdrawal timestamp', () => {
