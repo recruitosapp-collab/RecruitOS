@@ -158,7 +158,9 @@ export function validateInterviewWorkspace(nextWorkspace, previousWorkspace = nu
         if (interview.requirementId != null && interview.requirementId !== '' && !requirement) {
           return 'Interview must reference an existing requirement in this workspace.'
         }
-        const needsActiveSubmission = interview.status !== 'Cancelled' && (isNew || businessChanges.some((field) => ['date', 'time', 'status'].includes(field)))
+        const scheduleChanged = isNew || businessChanges.some((field) => ['date', 'time'].includes(field))
+        const needsActiveSubmission = interview.status !== 'Cancelled' && (scheduleChanged || businessChanges.includes('status'))
+        const needsOpenRequirement = scheduleChanged || (businessChanges.includes('status') && interview.status === 'Scheduled')
         if (requirement && candidate) {
           if (requirement.role && String(interview.role).trim() !== String(requirement.role).trim()) {
             return 'Interview position must match the linked requirement.'
@@ -169,7 +171,7 @@ export function validateInterviewWorkspace(nextWorkspace, previousWorkspace = nu
           if (needsActiveSubmission && !candidateHasActiveSubmission(candidate, requirement.id)) {
             return 'The candidate must have an active submission for the linked requirement before an interview is scheduled.'
           }
-          if (needsActiveSubmission && ['Closed', 'On Hold', 'Cancelled', 'Inactive', 'Archived'].includes(requirement.status)) {
+          if (needsOpenRequirement && ['Closed', 'On Hold', 'Cancelled', 'Inactive', 'Archived'].includes(requirement.status)) {
             return 'Interviews cannot be scheduled against a closed or inactive requirement.'
           }
         }
