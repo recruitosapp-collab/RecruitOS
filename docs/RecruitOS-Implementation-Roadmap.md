@@ -61,6 +61,8 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 
 **Progress note:** Initial draft plan catalogue and pure entitlement helpers were added in `server/billingPlans.js` with unit tests in `server/billingPlans.test.js`. This is an isolated foundation only; persistence, API integration, enforcement, and local test execution remain outstanding.
 
+**AI usage validation progress:** Worker and database AI-usage month validation now reject malformed calendar months. Local monthly usage helpers now reject malformed month buckets, corrupted/fractional counters, counter overflow and malformed entitlement limits; only an explicit `null` plan limit is treated as unlimited. Regression tests have been added in `server/aiCreditLedger.test.js` and `server/aiCreditUsage.test.js`. This is validation hardening, not completion of durable reservation/refund/reconciliation, tenant-persisted plan enforcement, or billing lifecycle verification. Full repository CI remains blocked because GitHub Actions jobs are failing before any steps start.
+
 - [ ] Validate proposed Free/Starter/Growth/Professional/Enterprise pricing, included seats/jobs/storage/AI credits and feature packaging with customer interviews and cost modelling.
 - [ ] Build editable plan catalogue and versioning; Super Admin can create, edit, deactivate, publish/private and configure signup eligibility.
 - [ ] Implement tenant subscriptions, trial lifecycle (proposed 14 days; no card; no automatic charge), renewal/cancellation, payment-failure grace period and downgrade-to-Free behaviour.
@@ -76,7 +78,7 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 
 ## Out of scope until separately approved
 
-Paid services or subscriptions, external account changes, WhatsApp/email/calendar/payment/e-sign integrations, payroll, mobile apps, automatic messages, and production deployment. Pricing and SaaS commercial assumptions require customer validation rather than code implementation.
+Paid services or subscriptions, external account changes, WhatsApp/email/calendar/payment/e-sign integrations, payroll, mobile apps, automatic messages, and production deployment.
 
 ## Working rule
 
