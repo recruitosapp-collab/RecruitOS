@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
+import { validatePlacementWorkspace } from './placementValidation.js'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const base = () => ({
+  clients: [{ id: 'client-1', company: 'Northstar' }],
+  candidates: [{ id: 'candidate-1', name: 'Asha Candidate' }],
+  requirements: [{ id: 'requirement-1', clientId: 'client-1', client: 'Northstar', role: 'Engineer' }],
+  workspaceData: {
+    Recruiters: [{ id: 'recruiter-1', name: 'Ravi Recruiter', status: 'Active' }],
+    Vendors: [{ id: 'vendor-1', name: 'Partner One', status: 'Active' }],
+    Placements: [],
+  },
+})
+const placement = (overrides = {}) => ({
+  id: 'placement-1',
+  candidateId: 'candidate-1',
+  candidate: 'Asha Candidate',
+  clientId: 'client-1',
+  client: 'Northstar',
+  requirementId: 'requirement-1',
+  role: 'Engineer',
+  recruiterId: 'recruiter-1',
+  recruiter: 'Ravi Recruiter',
+  vendorId: 'vendor-1',
+  vendor: 'Partner One',
+  offerDate: '',
+  joiningDate: '',
+  offerAmount: 0,
+  fee: 0,
+  guaranteeDays: 0,
+  guaranteeUntil: '',
+  offerChecklist: [],
+  replacementCaseStatus: 'Not applicable',
+  status: 'Offer Draft',
+  ...overrides,
+})
+const withPlacement = (item, workspace = base()) => ({
+  ...workspace,
+  workspaceData: { ...workspace.workspaceData, Placements: [item] },
+})
+const joined = (overrides = {}) => placement({
+  status: 'Joined',
+  offerDate: '2026-11-01',
+  joiningDate: '2026-11-26',
+  offerAmount: 1200000,
+  fee: 100000,
+  guaranteeDays: 90,
+  guaranteeUntil: '2027-02-24',
+  ...overrides,
+})
+
+test('accepts a new placement linked to an existing candidate, client, requirement, recruiter and vendor', () => {
+  assert.equal(validatePlacementWorkspace(withPlacement(placement())), '')
+})
+
+test('rejects a new placement that skips the offer workflow', () => {
+  assert.match(validatePlacementWorkspace(withPlacement(joined())), /must start at Offer Draft/)
+})
+
+test('rejects missing or mismatched candidate, client and requirement links', () => {
+  assert.match(validatePlacementWorkspace(withPlacement(placement({ candidateId: 'missing' })), /candidate/)
+  assert.match(validatePlacementWorkspace(withPlacement(placement({ clientId: 'missing' })), /client/)
+  assert.match(validatePlacementWorkspace(withPlacement(placement({ requirementId: 'missing' })), /requirement/)
+  assert.match(validatePlacementWorkspace(withPlacement(placement({ requirementId: 'requirement-1', clientId: 'client-1' }), {
+    ...base(),
+    clients: [{ id: 'client-1', company: 'Northstar' }, { id: 'client-2', company: 'Other Client' }],
+    requirements: [{ id: 'requirement-1', clientId: 'client-2', client: 'Other Client', role: 'Engineer' }],
+  })), /must belong to the selected client/)
+})
+
+test('rejects invalid money, invalid calendar dates and fractional guarantee days', () => {
+  assert.match(validatePlacementWorkspace(withPlacement(placement({ fee: -1 }))), /placement fee/)
+  assert.match(validatePlacementWorkspace(withPlacement(placement({ offerAmount: 10.001 }))), /offered salary/)
+  assert.match(validatePlacementWorkspace(withPlacement(placement({ offerDate: '2026-02-30' }))), /valid calendar date/)
+  assert.match(validatePlacementWorkspace(withPlacement(placement({ guaranteeDays: 1.5 }))), /whole number/)
+})
+
+test('enforces the offer progression and required offer details before joining', () => {
+  const draft = placement()
+  const extended = placement({ offerDate: '2026-11-01', offerAmount: 1200000, status: 'Offer Extended' })
+  assert.equal(validatePlacementWorkspace(withPlacement(extended), withPlacement(draft)), '')
+  const accepted = placement({ offerDate: '2026-11-01', offerAmount: 1200000, status: 'Offer Accepted' })
+  assert.equal(validatePlacementWorkspace(withPlacement(accepted), withPlacement(extended)), '')
+  const skipped = placement({ offerDate: '2026-11-01', offerAmount: 1200000, joiningDate: '2026-11-26', status: 'Joined' })
+  assert.match(validatePlacementWorkspace(withPlacement(skipped), withPlacement(draft)), /Offer Draft → Offer Extended/)
+  const joinedPlacement = joined()
+  assert.equal(validatePlacementWorkspace(withPlacement(joinedPlacement), withPlacement(accepted)), '')
+})
+
+test('requires joining date and matching guarantee end date when confirming a placement', () => {
+  const accepted = placement({ offerDate: '2026-11-01', offerAmount: 1200000, status: 'Offer Accepted' })
+  assert.match(validatePlacementWorkspace(withPlacement(placement({ ...accepted, status: 'Joined' })), withPlacement(accepted)), /joining date/)
+  assert.match(validatePlacementWorkspace(withPlacement(joined({ guaranteeUntil: '2027-02-25' })), withPlacement(placement({ offerDate: '2026-11-01', offerAmount: 1200000, status: 'Offer Accepted' }))), /end date must match/)
+})
+
+test('protects joined placement identity and commercial terms from later edits', () => {
+  const previous = withPlacement(joined())
+  const next = withPlacement(joined({ fee: 125000 }))
+  assert.match(validatePlacementWorkspace(next, previous), /fee cannot be changed/)
+  assert.equal(validatePlacementWorkspace(withPlacement(joined({ replacementNotes: 'Client called about a claim.' })), previous), '')
+})
+
+test('requires replacement claims to be reported within the guarantee window with a valid lifecycle', () => {
+  const previous = withPlacement(joined())
+  const lateClaim = joined({
+    replacementCaseStatus: 'Reported',
+    replacementReportedAt: '2027-03-01',
+    replacementReason: 'Candidate resigned',
+    requestedResolution: 'Replacement candidate',
+  })
+  assert.match(validatePlacementWorkspace(withPlacement(lateClaim), previous), /within the placement guarantee/)
+  const reported = joined({
+    replacementCaseStatus: 'Reported',
+    replacementReportedAt: '2027-01-10',
+    replacementReason: 'Candidate resigned',
+    requestedResolution: 'Replacement candidate',
+  })
+  assert.equal(validatePlacementWorkspace(withPlacement(reported), previous), '')
+  const skipped = joined({
+    replacementCaseStatus: 'Replacement in progress',
+    replacementReportedAt: '2027-01-10',
+    replacementReason: 'Candidate resigned',
+    requestedResolution: 'Replacement candidate',
+  })
+  assert.match(validatePlacementWorkspace(withPlacement(skipped), previous), /must move/)
+})
+
+test('requires closure metadata for resolved or declined replacement cases', () => {
+  const previous = withPlacement(joined({
+    replacementCaseStatus: 'Under review',
+    replacementReportedAt: '2027-01-10',
+    replacementReason: 'Candidate resigned',
+    requestedResolution: 'Fee credit',
+  }))
+  const resolved = joined({
+    replacementCaseStatus: 'Resolved',
+    replacementReportedAt: '2027-01-10',
+    replacementReason: 'Candidate resigned',
+    requestedResolution: 'Fee credit',
+    replacementClosedAt: '',
+  })
+  assert.match(validatePlacementWorkspace(withPlacement(resolved), previous), /closure date/)
+})
+
+test('rejects spoofed or inconsistent replacement status and duplicate placement IDs', () => {
+  const previous = withPlacement(joined())
+  const replacementWithoutCase = joined({ status: 'Replacement' })
+  assert.match(validatePlacementWorkspace(withPlacement(replacementWithoutCase), previous), /without an eligible replacement case/)
+  const duplicate = base()
+  duplicate.workspaceData.Placements = [placement(), placement({ candidateId: 'candidate-1' })]
+  assert.match(validatePlacementWorkspace(duplicate), /IDs must be unique/)
+})
+
+test('does not block unrelated workspace saves for unchanged legacy placement records', () => {
+  const legacy = { id: 'legacy-1', candidate: 'Old Candidate', role: 'Old role', client: 'Old client', status: 'Legacy' }
+  const previous = withPlacement(legacy)
+  const next = withPlacement({ ...legacy })
+  assert.equal(validatePlacementWorkspace(next, previous), '')
+})
+
+test('workspace API invokes placement validation before persisting and returns a client error on invalid lifecycle data', async () => {
+  const source = await readFile(join(root, 'server/index.js'), 'utf8')
+  const start = source.indexOf("if (url.pathname === '/api/workspace' && request.method === 'PUT')")
+  const end = source.indexOf("if (url.pathname === '/api/documents' && request.method === 'GET')", start)
+  assert.ok(start >= 0 && end > start, 'workspace write route must exist')
+  const route = source.slice(start, end)
+  assert.match(source, /import \{ validatePlacementWorkspace \} from '\.\/placementValidation\.js'/)
+  assert.match(route, /validatePlacementWorkspace\(merged, current\)/)
+  assert.match(route, /if \(placementError\) return send\(response, 400/)
+})
