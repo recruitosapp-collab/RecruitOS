@@ -37,11 +37,17 @@ export default {
     }
 
     const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev') && incomingUrl.hostname !== PRODUCTION_HOST;
-    // Preview requests use a dedicated tenant namespace in Supabase. Production
-    // continues to use its configured tenant. No request is proxied to Render.
-    const runtimeTenantId = isPreviewHost
+    // A tenant selector is only a routing hint: every protected route must still
+    // validate the session in that tenant's own durable session store.
+    const tenantCookie = String(request.headers.get('cookie') || '').split(';').map((part) => part.trim()).find((part) => part.startsWith('recruitos_tenant_id='));
+    let selectedTenantId = '';
+    try { selectedTenantId = tenantCookie ? decodeURIComponent(tenantCookie.slice('recruitos_tenant_id='.length)) : ''; } catch {}
+    const validTenantCookie = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(selectedTenantId);
+    // Preview defaults to its isolated tenant; production defaults to its configured
+    // tenant. A valid tenant cookie allows an invited member to open their own workspace.
+    const runtimeTenantId = validTenantCookie ? selectedTenantId : (isPreviewHost
       ? (env.RECRUITOS_PREVIEW_TENANT_ID || '')
-      : (env.RECRUITOS_TENANT_ID || '');
+      : (env.RECRUITOS_TENANT_ID || ''));
 
     // Non-secret diagnostics for Preview configuration. This endpoint is
     // deliberately unavailable on production and never returns secret values.
