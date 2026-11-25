@@ -74,12 +74,11 @@ test('allows only the next approval transition and requires an appended audit-hi
   const previous = withIncentive(draft())
   const pending = draft({
     status: 'Pending Approval',
-    history: [...previous.Recruiters[0].incentives, { status: 'Pending Approval', at: '2026-11-26T00:05:00.000Z', by: 'Asha' }],
+    history: [
+      { status: 'Draft', at: '2026-11-26T00:00:00.000Z', by: 'Asha' },
+      { status: 'Pending Approval', at: '2026-11-26T00:05:00.000Z', by: 'Asha' },
+    ],
   })
-  pending.history = [
-    { status: 'Draft', at: '2026-11-26T00:00:00.000Z', by: 'Asha' },
-    { status: 'Pending Approval', at: '2026-11-26T00:05:00.000Z', by: 'Asha' },
-  ]
   const next = withIncentive(pending)
   assert.equal(validateRecruiterIncentives(next, previous), '')
   const skipped = withIncentive(draft({
