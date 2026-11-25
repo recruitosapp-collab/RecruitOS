@@ -214,3 +214,22 @@ test('first-owner setup seeds the same built-in role catalogue as the legacy API
   assert.equal(data.roles[1].id, 'super-admin');
   assert.equal(createdUser.roleId, 'owner');
 });
+
+test('native login seeds default roles for an existing user store without role definitions', async () => {
+  const account = { ...owner, ...await hashPassword('correct horse battery staple') };
+  let savedRoles;
+  const response = await handleAuthSessionRoute(request('/api/auth/login', 'POST', {
+    email: account.email, password: 'correct horse battery staple',
+  }), {
+    stores: {
+      readStore: async (key) => key === 'users' ? [account] : null,
+      writeStore: async (key, value) => { assert.equal(key, 'roles'); savedRoles = value; },
+    },
+    sessions: { create: async () => ({ token: 'z'.repeat(43) }) },
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.user.role, 'Agency Owner');
+  assert.equal(body.user.permissions.modules.includes('AI Assistant'), true);
+  assert.equal(savedRoles.length, 9);
+});
