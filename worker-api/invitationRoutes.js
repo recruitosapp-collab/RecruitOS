@@ -66,7 +66,7 @@ export async function handleInvitationRoute(request,ctx){
    await platformAdmin.writeAudit({actorEmail:email,action:'invite_agency_owner',entityType:'AgencyInvitation',entityId:created.invitationId,targetTenantId:tenant,details:{agencyName,email:inviteEmail,expiresAt}});
    return json({invitation:created,token,acceptUrl:new URL('/invite/accept?token='+encodeURIComponent(token),url.origin).href},201);
   }
-  if(path==='/api/team/invitations'&&request.method==='GET')return json({invitations:await repository.list(tenantId)});
+  if(path==='/api/team/invitations'&&request.method==='GET'){const roles=await stores.readStore('roles'),actorRole=Array.isArray(roles)?roles.find(r=>r?.id===actor.roleId):null;if(!actor.isOwner&&!actorRole?.canManageTeam)return json({error:'Team management permission is required.'},403);return json({invitations:await repository.list(tenantId)})}
   if(path==='/api/team/invitations'&&request.method==='POST'){
    const roles=await stores.readStore('roles'),actorRole=Array.isArray(roles)?roles.find(r=>r?.id===actor.roleId):null;
    if(!actor.isOwner&&!actorRole?.canManageTeam)return json({error:'Team management permission is required.'},403);
