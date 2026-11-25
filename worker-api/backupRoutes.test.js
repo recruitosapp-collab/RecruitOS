@@ -116,3 +116,13 @@ test('restore rolls back persisted stores and removes staged files after a write
   assert.deepEqual(h.data.documents, []);
   assert.deepEqual(h.removed, ['new-file-0']);
 });
+
+test('backup export initializes the default role catalogue when migrating an older workspace', async () => {
+  const h = harness({ initial: { roles: null } });
+  const response = await handleBackupRoute(request(), h);
+  assert.equal(response.status, 200);
+  const { backup } = await response.json();
+  assert.equal(backup.roles[0].id, 'owner');
+  assert.equal(backup.roles.length, 9);
+  assert.equal(h.data.roles[1].id, 'super-admin');
+});
