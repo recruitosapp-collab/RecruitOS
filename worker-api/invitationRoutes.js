@@ -48,9 +48,11 @@ export async function handleInvitationRoute(request,ctx){
    let roles=await targetStores.readStore('roles');if(roles==null){roles=createDefaultRoles();await targetStores.writeStore('roles',roles)}if(!Array.isArray(roles))return json({error:'Workspace role definitions are unavailable.'},503);
    const role=roles.find(r=>r?.id===invite.role_id);if(!role)return json({error:'The invited workspace role is no longer available.'},409);
    const credentials=await hashPassword(password),user={id:globalThis.crypto.randomUUID(),name,email,roleId:invite.role_id,isOwner:invite.role_key==='owner',reportsToId:null,...credentials,active:true,createdAt:new Date(now()).toISOString()};
+   // Create the tenant-scoped session before consuming the one-time invitation.
+   // If session persistence fails, the invitation remains pending and can be retried.
+   const session=await targetSessions.create(user.id,8*60*60*1000);
    const accepted=await repository.accept(tokenDigest,email,user);
    const acceptedType=accepted?.invitationType??accepted?.invitation_type;if(!accepted||acceptedType!==invite.invitation_type)return json({error:'Invitation acceptance could not be confirmed.'},503);
-   const session=await targetSessions.create(user.id,8*60*60*1000);
    const response=json({user:publicUser(user,roles),tenantId:invite.tenant_id,sessionCreated:true},201,{ 'Set-Cookie':cookie(session.token)});response.headers.append('Set-Cookie','recruitos_tenant_id='+encodeURIComponent(invite.tenant_id)+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800; Secure');return response;
   }
   const auth=await authenticate(request,{sessions,stores,now});if(auth.response)return auth.response;
