@@ -1,5 +1,24 @@
 -- Validate the full calendar month at the database boundary for AI usage writes.
--- This is additive: it replaces the existing RPC without changing ledger rows or grants.
+-- NOT VALID avoids blocking rollout on any pre-existing malformed rows while enforcing all new writes.
+-- Audit existing rows and validate this constraint after any legacy values have been reviewed.
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conrelid = 'public.ai_credit_ledger'::regclass
+      and conname = 'ai_credit_ledger_month_calendar_check'
+  ) then
+    alter table public.ai_credit_ledger
+      add constraint ai_credit_ledger_month_calendar_check
+      check (
+        month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'
+        and left(month, 4) <> '0000'
+      ) not valid;
+  end if;
+end;
+$$;
+
 create or replace function public.recruitos_ai_credit_record_usage(
   p_tenant_id uuid,
   p_month text,
@@ -28,6 +47,7 @@ begin
   if p_tenant_id is null
      or p_month is null
      or p_month !~ '^[0-9]{4}-(0[1-9]|1[0-2])$'
+     or left(p_month, 4) = '0000'
      or p_task is null
      or p_task not in ('match', 'jd', 'cv', 'email')
      or p_generation_id is null
