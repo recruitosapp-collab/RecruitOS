@@ -1,0 +1,198 @@
+const WORKSPACE_ARRAYS = ['clients', 'requirements', 'candidates', 'interviews'];
+const WORKSPACE_DATA = ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors'];
+const MODULES = ['Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Documents', 'Collections', 'Recruiters', 'Vendors', 'Reports', 'AI Assistant', 'Settings'];
+const DOCUMENT_TYPES = new Set(['Client Agreement', 'Vendor Agreement', 'Job Description', 'Candidate CV', 'Placement Offer Letter', 'Invoice']);
+const MAX_BACKUP_BYTES = 50_000_000;
+const MAX_FILE_DATA_URL_CHARS = 22_000_000;
+
+function json(body, status = 200) {
+  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+}
+
+function cookieValue(request, name) {
+  const item = String(request.headers.get('cookie') || '').split(';').map((part) => part.trim()).find((part) => part.startsWith(name + '='));
+  if (!item) return '';
+  try { return decodeURIComponent(item.slice(name.length + 1)); } catch { return ''; }
+}
+
+async function authenticate(request, sessions, stores, now) {
+  const token = cookieValue(request, 'recruitos_session');
+  if (!token) return { response: json({ error: 'Sign in required.' }, 401) };
+  const users = await stores.readStore('users');
+  if (users == null) return { fallback: true };
+  if (!Array.isArray(users)) return { response: json({ error: 'Workspace user store is unavailable.' }, 503) };
+  const session = await sessions.get(token);
+  if (!session || !Number.isFinite(session.expiresAt) || session.expiresAt <= now()) return { response: json({ error: 'Sign in required.' }, 401) };
+  const actor = users.find((user) => user.id === session.userId && user.active === true);
+  if (!actor) {
+    await sessions.revoke(token);
+    return { response: json({ error: 'Sign in required.' }, 401) };
+  }
+  return { actor, users };
+}
+
+async function readJson(request) {
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).byteLength > MAX_BACKUP_BYTES) return { error: 'Backup exceeds the 50 MB limit.', status: 413 };
+  try { return { value: raw ? JSON.parse(raw) : {} }; } catch { return { error: 'Invalid JSON.', status: 400 }; }
+}
+
+function validateBackup(payload, users) {
+  if (!payload || payload.schemaVersion !== 'recruitos-backup-v1' || !payload.workspace || typeof payload.workspace !== 'object' || Array.isArray(payload.workspace)) return false;
+  if (!WORKSPACE_ARRAYS.every((key) => Array.isArray(payload.workspace[key]))) return false;
+  if (!payload.workspace.workspaceData || typeof payload.workspace.workspaceData !== 'object' || Array.isArray(payload.workspace.workspaceData)) return false;
+  if (!WORKSPACE_DATA.every((key) => Array.isArray(payload.workspace.workspaceData[key]))) return false;
+  if (!Array.isArray(payload.documents) || payload.documents.some((doc) => !doc || !['string', 'number'].includes(typeof doc.id) || typeof doc.title !== 'string' || !DOCUMENT_TYPES.has(doc.type))) return false;
+  if (payload.documents.some((doc) => typeof doc.fileData === 'string' && doc.fileData.length > MAX_FILE_DATA_URL_CHARS)) return false;
+  if (payload.documents.some((doc) => (doc.privateFile || doc.privateFileKey) && typeof doc.fileData !== 'string')) return false;
+  if (!Array.isArray(payload.roles) || !payload.roles.some((role) => role?.id === 'owner')) return false;
+  if (payload.settings !== undefined && (!payload.settings || typeof payload.settings !== 'object' || Array.isArray(payload.settings))) return false;
+  if (payload.aiCreditLedger !== undefined && (!Array.isArray(payload.aiCreditLedger) || payload.aiCreditLedger.some((entry) => !entry || typeof entry.idempotencyKey !== 'string' || typeof entry.type !== 'string' || typeof entry.bucket !== 'string' || !Number.isInteger(entry.creditsDelta) || typeof entry.month !== 'string'))) return false;
+  const roleIds = new Set();
+  const roleNames = new Set();
+  for (const role of payload.roles) {
+    if (!role || typeof role.id !== 'string' || typeof role.name !== 'string' || !Array.isArray(role.modules) || role.modules.some((module) => !MODULES.includes(module))) return false;
+    if (roleIds.has(role.id) || roleNames.has(role.name.toLowerCase())) return false;
+    roleIds.add(role.id);
+    roleNames.add(role.name.toLowerCase());
+  }
+  return users.every((user) => roleIds.has(user.roleId));
+}
+
+function auditEvent(actor, action, entityType, entityId, changedFields, now) {
+  return {
+    id: globalThis.crypto.randomUUID(),
+    actorId: actor.id,
+    actorName: actor.name || 'Workspace owner',
+    action,
+    entityType,
+    entityId: String(entityId || ''),
+    changedFields,
+    at: new Date(now()).toISOString(),
+  };
+}
+
+async function restoreStore(stores, key, value) {
+  if (value === null) throw new Error('A required workspace store cannot be removed during restore.');
+  await stores.writeStore(key, value);
+}
+
+/** Owner-only backup export and validated restore, preserving user credentials and tenant isolation. */
+export async function handleBackupRoute(request, { sessions, stores, files, now = () => Date.now() }) {
+  const url = new URL(request.url);
+  if (url.pathname !== '/api/backup' && url.pathname !== '/api/backup/restore') return null;
+  const origin = request.headers.get('origin');
+  if (origin) {
+    try { if (new URL(origin).origin !== url.origin) return json({ error: 'Origin is not allowed.' }, 403); }
+    catch { return json({ error: 'Origin is not allowed.' }, 403); }
+  }
+
+  let auth;
+  try { auth = await authenticate(request, sessions, stores, now); }
+  catch { return json({ error: 'Backup access could not be verified. Try again.' }, 503); }
+  if (auth.fallback) return null;
+  if (auth.response) return auth.response;
+  const { actor, users } = auth;
+  if (!actor.isOwner) return json({ error: 'Only the workspace owner can manage backups.' }, 403);
+
+  if (request.method === 'GET' && url.pathname === '/api/backup') {
+    try {
+      const [workspaceValue, documentsValue, roles, settings, auditEvents, aiCreditLedger] = await Promise.all([
+        stores.readStore('workspace'), stores.readStore('documents'), stores.readStore('roles'),
+        stores.readStore('settings'), stores.readStore('audit-events'), stores.readAiCreditLedger(),
+      ]);
+      const workspace = workspaceValue || { clients: [], requirements: [], candidates: [], interviews: [], workspaceData: Object.fromEntries(WORKSPACE_DATA.map((key) => [key, []])) };
+      const documents = documentsValue || [];
+      if (!Array.isArray(documents) || !Array.isArray(roles) || !Array.isArray(aiCreditLedger)) throw new Error('Workspace backup stores are invalid.');
+      const hydrated = await Promise.all(documents.map(async (doc) => doc.privateFile
+        ? { ...doc, fileData: await files.read(doc.privateFileKey || doc.id, doc.mimeType) }
+        : doc));
+      const directory = users.map((user) => {
+        const role = roles.find((item) => item.id === user.roleId);
+        return {
+          id: user.id, name: user.name, email: user.email, role: role?.name || 'Viewer',
+          roleId: role?.id || 'viewer', isOwner: Boolean(user.isOwner), reportsToId: user.reportsToId || null,
+          permissions: { modules: role?.modules || [], canEdit: Boolean(role?.canEdit), canManageTeam: Boolean(role?.canManageTeam) || Boolean(user.isOwner) },
+          active: user.active, createdAt: user.createdAt,
+        };
+      });
+      const backup = {
+        schemaVersion: 'recruitos-backup-v1', exportedAt: new Date(now()).toISOString(),
+        workspace, documents: hydrated, roles, settings: settings || {}, aiCreditLedger,
+        auditEvents: Array.isArray(auditEvents) ? auditEvents : [], userDirectory: directory,
+      };
+      const audit = Array.isArray(auditEvents) ? auditEvents : [];
+      await stores.writeStore('audit-events', [...audit, auditEvent(actor, 'exported', 'Workspace backup', 'main', ['workspace', 'documents', 'settings', 'roles', 'audit_history', 'user_directory', 'ai_credit_ledger'], now)]);
+      return json({ backup });
+    } catch {
+      return json({ error: 'Workspace backup could not be created. Try again.' }, 503);
+    }
+  }
+
+  if (request.method === 'POST' && url.pathname === '/api/backup/restore') {
+    const parsed = await readJson(request);
+    if (parsed.error) return json({ error: parsed.error }, parsed.status);
+    const payload = parsed.value.backup;
+    if (!validateBackup(payload, users)) return json({ error: 'This backup is invalid, incomplete, or incompatible with the current workspace.' }, 400);
+
+    let previous;
+    let previousAudit;
+    let previousRoles;
+    let previousSettings;
+    const stagedFiles = [];
+    try {
+      const [workspace, documents, roles, settings, auditEvents] = await Promise.all([
+        stores.readStore('workspace'), stores.readStore('documents'), stores.readStore('roles'),
+        stores.readStore('settings'), stores.readStore('audit-events'),
+      ]);
+      previous = { workspace, documents, roles, settings };
+      previousAudit = Array.isArray(auditEvents) ? auditEvents : [];
+      previousRoles = roles;
+      previousSettings = settings;
+      const restoredRoles = payload.roles.map((role) => role.id === 'owner'
+        ? { ...role, modules: MODULES, canEdit: true, canManageTeam: true }
+        : role);
+      const restoredDocuments = await Promise.all(payload.documents.map(async (doc) => {
+        if (typeof doc.fileData !== 'string') return doc;
+        const metadata = await files.write(doc.fileData);
+        stagedFiles.push(metadata.privateFileKey);
+        const safe = { ...doc, ...metadata };
+        delete safe.fileData;
+        return safe;
+      }));
+      const restoredSettings = { ...(payload.settings || settings || {}) };
+      restoredSettings.billing = { ...(restoredSettings.billing || {}) };
+      if (Array.isArray(payload.aiCreditLedger)) delete restoredSettings.billing.aiCreditLedger;
+
+      await restoreStore(stores, 'workspace', payload.workspace);
+      await restoreStore(stores, 'documents', restoredDocuments);
+      await restoreStore(stores, 'roles', restoredRoles);
+      await restoreStore(stores, 'settings', restoredSettings);
+      await restoreStore(stores, 'audit-events', [...previousAudit, auditEvent(actor, 'restored', 'Workspace', 'main', ['workspace', 'documents', 'role_definitions', 'ai_credit_ledger'], now)]);
+      if (Array.isArray(payload.aiCreditLedger)) {
+        if (typeof stores.importAiCreditLedger !== 'function') throw new Error('AI credit ledger restore is not available.');
+        await stores.importAiCreditLedger(payload.aiCreditLedger);
+      }
+
+      const retained = new Set(restoredDocuments.filter((doc) => doc.privateFile).map((doc) => String(doc.privateFileKey || doc.id)));
+      await Promise.all((Array.isArray(documents) ? documents : [])
+        .filter((doc) => doc.privateFile && !retained.has(String(doc.privateFileKey || doc.id)))
+        .map((doc) => files.remove(doc.privateFileKey || doc.id)));
+      return json({ ok: true, restoredAt: new Date(now()).toISOString() });
+    } catch {
+      if (previous) {
+        await Promise.allSettled([
+          previous.workspace === null ? Promise.resolve() : stores.writeStore('workspace', previous.workspace),
+          previous.documents === null ? Promise.resolve() : stores.writeStore('documents', previous.documents),
+          previousRoles === null ? Promise.resolve() : stores.writeStore('roles', previousRoles),
+          previousSettings === null ? Promise.resolve() : stores.writeStore('settings', previousSettings),
+          stores.writeStore('audit-events', previousAudit),
+        ]);
+      }
+      await Promise.allSettled(stagedFiles.map((id) => files.remove(id)));
+      return json({ error: 'Workspace restore could not be completed. Existing workspace data was preserved where possible.' }, 503);
+    }
+  }
+
+  return json({ error: 'Not found.' }, 404);
+}
