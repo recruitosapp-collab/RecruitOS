@@ -1,0 +1,41 @@
+# RecruitOS Cloudflare cutover checklist
+
+## Worker-native route coverage
+
+| API area | Worker implementation | Current rollout |
+|---|---|---|
+| Auth setup/login/session/logout | Durable Supabase sessions, atomic owner setup | Flag off |
+| Workspace and documents | Tenant-scoped stores and encrypted private files | Flags off |
+| Roles, users and audit | Atomic user/membership updates and role APIs | Flag off |
+| Agency settings | Owner/finance-aware settings API | Flag off |
+| Billing entitlements, subscription metadata and AI ledger read | Worker billing read routes | Flag off |
+| Backup and restore | Existing recruitos-backup-v1 format, encrypted file rehydration | Flag off; PR #21 |
+| Platform admin | Workspace directory/details, controls, plan, trial, credits, audit | Flag off; PR #21 |
+| AI text generation | Legacy Ollama-backed route | Legacy bridge only |
+| Cashfree order/verification/webhook | Legacy payment service | Legacy bridge only |
+
+## Required before enabling native authentication
+
+1. Merge and validate PR #20, then PR #21; GitHub Actions must actually execute tests/build/lint. A failed job with `runner_id=0`, no assigned runner, no steps and no logs is not a code test result.
+2. Deploy the Node verifier from `server/workerProxyAuth.js` to the legacy API.
+3. Generate one random secret (32+ bytes) and configure the same `RECRUITOS_WORKER_PROXY_AUTH_SECRET` in Render and Cloudflare. Do not store it in source control.
+4. Enable `RECRUITOS_WORKER_PROXY_AUTH_BRIDGE_ENABLED=true` only after both sides have the secret. This lets legacy AI/payment routes accept Worker sessions without forwarding the raw session cookie.
+5. Confirm the production tenant's `users` store is populated and matches the intended owner/team records. Current production audit shows only `roles` and `sessions`; no `users` store or workspace memberships exist. Do not fabricate an owner or copy credentials from an unverified source.
+6. Confirm the document encryption key and Supabase service-role secret are configured in Cloudflare; keep secrets out of logs and source.
+7. Run real browser/API tests for owner setup, login, logout, expired/revoked sessions, roles, users, workspace, settings, documents, backup/restore, billing entitlements, AI credit ledger, platform admin, AI generation and Cashfree payment/webhook.
+8. Verify backup export and restore on a non-production tenant, then prove rollback.
+9. Enable native route flags incrementally, one API group at a time. Monitor errors and audit events.
+10. Switch production API routing to Worker-native only after parity and rollback tests pass. Keep Render available as rollback until the observation window completes.
+
+## Current blockers
+
+- GitHub Actions jobs are failing before runner assignment; tests have not executed.
+- The production tenant has no `users` store or memberships, so owner/user reconciliation cannot be completed without verified account details.
+- The signed session bridge requires the same secret on Render and Cloudflare; it has not been configured.
+- AI generation still depends on an Ollama service on the legacy host. Moving it requires an explicitly configured reachable AI provider.
+- Cashfree checkout and webhook processing remain on the legacy API until the Worker payment implementation and secrets are ready.
+- Render remains active and must not be deleted or suspended yet.
+
+## Rollback
+
+Set the affected Worker feature flag to `false`. Requests then fall through to the configured legacy API origin. Keep the legacy service and its data available until Cloudflare production traffic is stable and a tested rollback has been completed.
