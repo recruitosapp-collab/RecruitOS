@@ -126,3 +126,15 @@ test('backup export initializes the default role catalogue when migrating an old
   assert.equal(backup.roles.length, 9);
   assert.equal(h.data.roles, null);
 });
+
+test('restore rejects null and array JSON bodies with a client error', async () => {
+  const h = harness();
+  const nullBody = await handleBackupRoute(new Request('https://recruitos.test/api/backup/restore', {
+    method: 'POST', headers: { Cookie: 'recruitos_session=' + token, 'Content-Type': 'application/json' }, body: 'null',
+  }), h);
+  const arrayBody = await handleBackupRoute(new Request('https://recruitos.test/api/backup/restore', {
+    method: 'POST', headers: { Cookie: 'recruitos_session=' + token, 'Content-Type': 'application/json' }, body: '[]',
+  }), h);
+  assert.equal(nullBody.status, 400);
+  assert.equal(arrayBody.status, 400);
+});
