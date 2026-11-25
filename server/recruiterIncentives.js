@@ -43,7 +43,7 @@ function historyIsValid(history) {
     entry && INCENTIVE_STATUSES.has(entry.status) && validTimestamp(entry.at) && typeof entry.by === 'string')
 }
 
-export function validateRecruiterIncentives(nextWorkspace = {}, previousWorkspace = {}) {
+export function validateRecruiterIncentives(nextWorkspace = {}, previousWorkspace = {}, actor = null) {
   try {
     const recruiters = rows(nextWorkspace.Recruiters, 'Recruiters')
     const placements = rows(nextWorkspace.Placements, 'Placements')
@@ -100,6 +100,7 @@ export function validateRecruiterIncentives(nextWorkspace = {}, previousWorkspac
             return 'New recruiter incentives must start as a Draft with one creation-history entry.'
           }
           if (incentive.paidAt) return 'A new recruiter incentive cannot already be marked as paid.'
+          if (actor?.name && (incentive.createdBy !== actor.name || incentive.history[0].by !== actor.name)) return 'New incentive creator and history actor must match the authenticated user.'
           const placement = placementById.get(String(incentive.placementId))
           if (!placement || placement.status !== 'Joined' || !placementBelongsToRecruiter(placement, recruiter)) {
             return 'A new incentive must be linked to a joined placement owned by the selected recruiter.'
@@ -123,6 +124,7 @@ export function validateRecruiterIncentives(nextWorkspace = {}, previousWorkspac
             if (!same(incentive.history.slice(0, -1), previous.history || [])) return 'Existing incentive history cannot be edited or removed.'
             const last = incentive.history[incentive.history.length - 1]
             if (last.status !== incentive.status) return 'The latest incentive history entry must match its current status.'
+            if (actor?.name && last.by !== actor.name) return 'Incentive status history actor must match the authenticated user.'
             if (incentive.status === 'Paid') {
               if (!validTimestamp(incentive.paidAt) || incentive.paidAt !== last.at) return 'Marking an incentive paid requires a matching payment timestamp.'
             } else if (incentive.paidAt) {
