@@ -8,6 +8,8 @@ import { handleTeamReadRoute } from './worker-api/teamReadRoutes.js'
 import { handleSettingsRoute } from './worker-api/settingsRoutes.js'
 import { handleBillingReadRoute } from './worker-api/billingReadRoutes.js'
 import { handleBackupRoute } from './worker-api/backupRoutes.js'
+import { createPlatformAdminRepository } from './worker-api/platformAdminStore.js'
+import { handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -120,6 +122,30 @@ export default {
         if (nativeResponse) return nativeResponse;
       } catch {
         return Response.json({ error: 'RecruitOS backup service is not configured correctly.' }, {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
+
+    if (incomingUrl.pathname.startsWith('/api/platform-admin')
+      && env.RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED === 'true'
+      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
+      try {
+        const repositoryConfig = {
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+          tenantId: env.RECRUITOS_TENANT_ID,
+        };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        const platformAdmin = createPlatformAdminRepository(repositoryConfig);
+        const nativeResponse = await handlePlatformAdminRoute(request, {
+          sessions, stores, platformAdmin, currentTenantId: env.RECRUITOS_TENANT_ID,
+        });
+        if (nativeResponse) return nativeResponse;
+      } catch {
+        return Response.json({ error: 'RecruitOS platform administration is not configured correctly.' }, {
           status: 503,
           headers: { 'Cache-Control': 'no-store' },
         });
