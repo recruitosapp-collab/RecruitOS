@@ -134,8 +134,45 @@ test('required mode rejects missing tenant context on scoped endpoints', async (
   assert.match(res.body, /Tenant context is required/)
 })
 
-test('auth and platform routes bypass tenant context middleware', async () => {
-  const wrapped = createTenantRequestHandler({ supabase: mockDb({}), authenticate: () => null, required: true, handler: async () => 'bypass' })
-  assert.equal(await wrapped({ url: '/api/auth/login', headers: { host: 'test' } }, responseMock()), 'bypass')
-  assert.equal(await wrapped({ url: '/api/platform/tenants', headers: { host: 'test' } }, responseMock()), 'bypass')
+test('cloud Platform Admin auth and API routes load inside the explicit Platform Admin tenant context', async () => {
+  const platformTenantId = '33333333-3333-4333-8333-333333333333'
+  const wrapped = createTenantRequestHandler({
+    supabase: mockDb({}),
+    platformTenantId,
+    authenticate: () => null,
+    loadTenantAuthState: async () => ({ users: [{ id: 'platform-user' }], roles: [], sessions: new Map(), loginAttempts: new Map() }),
+    required: true,
+    handler: async () => ({ tenantId: currentTenantId(), userId: currentTenantAuthState().users[0].id }),
+  })
+  for (const path of ['/api/auth/login', '/api/platform/tenants']) {
+    const result = await wrapped({ url: path, headers: { host: 'test' } }, responseMock())
+    assert.deepEqual(result, { tenantId: platformTenantId, userId: 'platform-user' })
+  }
+})
+
+test('cloud Platform Admin routes fail closed when the configured Platform Admin tenant is missing', async () => {
+  const wrapped = createTenantRequestHandler({
+    supabase: mockDb({}),
+    platformTenantId: null,
+    authenticate: () => null,
+    required: true,
+    handler: () => assert.fail('Platform Admin handler must not run without a tenant context'),
+  })
+  const response = responseMock()
+  await wrapped({ url: '/api/platform/tenants', headers: { host: 'test' } }, response)
+  assert.equal(response.statusCode, 503)
+  assert.match(response.body, /explicit valid tenant ID/)
+})
+
+test('Platform Admin routes reject workspace tenant selectors', async () => {
+  const wrapped = createTenantRequestHandler({
+    supabase: mockDb({}),
+    platformTenantId: '33333333-3333-4333-8333-333333333333',
+    authenticate: () => null,
+    handler: () => assert.fail('Platform Admin route must not accept a workspace tenant selector'),
+  })
+  const response = responseMock()
+  await wrapped({ url: '/api/platform/tenants', headers: { host: 'test', 'x-recruitos-tenant-id': tenantA } }, response)
+  assert.equal(response.statusCode, 400)
+  assert.match(response.body, /cannot use a workspace tenant selector/)
 })

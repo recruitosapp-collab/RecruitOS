@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { basename, resolve } from 'node:path'
-import { currentTenantId } from './tenantContext.js'
+import { isValidTenantId, requireTenantId } from './tenantContext.js'
 
 const localDefaultTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
 const storeKeyByFileName = new Map([
@@ -16,10 +16,6 @@ const storeKeyByFileName = new Map([
 const projectUrl = process.env.SUPABASE_URL?.trim()
 const secretKey = process.env.SUPABASE_SECRET_KEY?.trim()
 export const tenantId = process.env.RECRUITOS_PLATFORM_ADMIN_TENANT_ID?.trim() || process.env.RECRUITOS_TENANT_ID?.trim() || (process.env.NODE_ENV === 'production' ? null : localDefaultTenantId)
-
-function activeTenantId() {
-  return currentTenantId() || tenantId
-}
 export const privateDocumentsBucket = process.env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET?.trim() || 'recruitos-private-documents'
 export const cloudPersistenceEnabled = Boolean(projectUrl && secretKey)
 
@@ -43,22 +39,56 @@ export function storeKeyForFile(filePath) {
   return key
 }
 
+/**
+ * Creates the server-side workspace-store adapter. The tenant is resolved for
+ * every operation, after any asynchronous work in the caller, rather than
+ * captured when the adapter is created. Production uses requireTenantId(), so
+ * only the active AsyncLocalStorage request context can select a tenant.
+ */
+export function createCloudStoreRepository({ client, resolveTenantId = requireTenantId } = {}) {
+  if (typeof resolveTenantId !== 'function') throw new TypeError('A tenant-context resolver is required.')
+
+  function tenantForOperation() {
+    const scopedTenantId = resolveTenantId()
+    if (!isValidTenantId(scopedTenantId)) {
+      throw new Error('Tenant context is missing or invalid; refusing tenant-scoped data access.')
+    }
+    return scopedTenantId
+  }
+
+  return Object.freeze({
+    async readStore(filePath) {
+      const scopedTenantId = tenantForOperation()
+      const storeKey = storeKeyForFile(filePath)
+      if (!client) throw new Error('RecruitOS cloud persistence is not configured.')
+      const { data, error } = await client
+        .from('workspace_stores')
+        .select('payload')
+        .eq('tenant_id', scopedTenantId)
+        .eq('store_key', storeKey)
+        .maybeSingle()
+      if (error) throw new Error(`Could not read RecruitOS cloud store (${storeKey}): ${error.message}`)
+      return data?.payload ?? null
+    },
+
+    async writeStore(filePath, payload) {
+      const scopedTenantId = tenantForOperation()
+      const storeKey = storeKeyForFile(filePath)
+      if (!client) throw new Error('RecruitOS cloud persistence is not configured.')
+      const { error } = await client
+        .from('workspace_stores')
+        .upsert({ tenant_id: scopedTenantId, store_key: storeKey, payload, updated_at: new Date().toISOString() }, { onConflict: 'tenant_id,store_key' })
+      if (error) throw new Error(`Could not save RecruitOS cloud store (${storeKey}): ${error.message}`)
+    },
+  })
+}
+
+const cloudStoreRepository = createCloudStoreRepository({ client: supabase })
+
 export async function readCloudStore(filePath) {
-  const storeKey = storeKeyForFile(filePath)
-  const { data, error } = await supabase
-    .from('workspace_stores')
-    .select('payload')
-    .eq('tenant_id', activeTenantId())
-    .eq('store_key', storeKey)
-    .maybeSingle()
-  if (error) throw new Error(`Could not read RecruitOS cloud store (${storeKey}): ${error.message}`)
-  return data?.payload ?? null
+  return cloudStoreRepository.readStore(filePath)
 }
 
 export async function writeCloudStore(filePath, payload) {
-  const storeKey = storeKeyForFile(filePath)
-  const { error } = await supabase
-    .from('workspace_stores')
-    .upsert({ tenant_id: activeTenantId(), store_key: storeKey, payload, updated_at: new Date().toISOString() }, { onConflict: 'tenant_id,store_key' })
-  if (error) throw new Error(`Could not save RecruitOS cloud store (${storeKey}): ${error.message}`)
+  return cloudStoreRepository.writeStore(filePath, payload)
 }
