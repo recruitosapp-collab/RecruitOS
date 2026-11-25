@@ -31,8 +31,9 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, fet
       },
     });
     if (!response.ok) throw new Error('RecruitOS platform administration request failed (HTTP ' + (Number(response.status) || 502) + ').');
-    if (response.status === 204) return null;
-    try { return await response.json(); } catch { throw new Error('RecruitOS platform administration returned an invalid response.'); }
+    const raw = await response.text();
+    if (!raw) return null;
+    try { return JSON.parse(raw); } catch { throw new Error('RecruitOS platform administration returned an invalid response.'); }
   }
 
   function tableUrl(table, params = {}) {
