@@ -156,6 +156,7 @@ test('server audit preserves prior history and server-owned reminder metadata on
       createdBy: 'owner-1',
       reminderSentAt: '2026-11-25T09:00:00.000Z',
       reminderSentBy: 'owner-1',
+      updatedAt: '2026-11-25T08:00:00.000Z',
       history: [{ at: '2026-11-20T10:00:00.000Z', by: 'owner-1', action: 'created' }],
     })],
   })
@@ -191,7 +192,7 @@ test('accepts stale client copies and preserves server-owned interview metadata'
       history: [{ at: '2026-11-20T10:00:00.000Z', by: 'owner-1', action: 'created' }],
     })],
   })
-  const staleClientCopy = workspace({ interviews: [interview({ history: [{ by: 'attacker' }] })] })
+  const staleClientCopy = workspace({ interviews: [interview({ updatedAt: '1900-01-01T00:00:00.000Z', history: [{ by: 'attacker' }] })] })
   assert.equal(validateInterviewWorkspace(staleClientCopy, previous), '')
   const audited = applyInterviewAudit(staleClientCopy, previous, { id: 'owner-1' }, '2026-11-26T11:30:00.000Z')
   const saved = audited.interviews[0]
@@ -199,6 +200,7 @@ test('accepts stale client copies and preserves server-owned interview metadata'
   assert.equal(saved.createdBy, 'owner-1')
   assert.equal(saved.reminderSentAt, '2026-11-25T09:00:00.000Z')
   assert.equal(saved.reminderSentBy, 'owner-1')
+  assert.equal(saved.updatedAt, '2026-11-25T08:00:00.000Z')
   assert.equal(saved.history[0].by, 'owner-1')
   assert.equal(saved.history.some((entry) => entry.by === 'attacker'), false)
 
