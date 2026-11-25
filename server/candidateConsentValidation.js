@@ -60,12 +60,12 @@ export function validateCandidateConsentWorkspace(nextWorkspace, previousWorkspa
         return 'The original consent date cannot be changed when consent is withdrawn.'
       }
       if (previous && previousStatus === 'Withdrawn' && nextStatus === 'Captured') {
-        if (String(candidate.consentDate || '') === String(previous.consentDate || '')) {
-          return 'Re-consent must use a new consent date; the earlier consent date cannot be reused.'
-        }
         const withdrawnDate = dateOnlyFromTimestamp(previous.consentWithdrawnAt)
         if (withdrawnDate && candidate.consentDate < withdrawnDate) {
           return 'The new consent date cannot be earlier than the recorded withdrawal date.'
+        }
+        if (!withdrawnDate && String(candidate.consentDate || '') === String(previous.consentDate || '')) {
+          return 'Re-consent must use a new consent date; the earlier consent date cannot be reused.'
         }
       }
 
