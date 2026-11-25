@@ -272,7 +272,14 @@ export default {
             sessions, stores, tenantId: env.RECRUITOS_TENANT_ID,
             secret: env.RECRUITOS_WORKER_PROXY_AUTH_SECRET,
           });
-          if (assertion) proxyHeaders.set('x-recruitos-worker-auth', assertion);
+          if (assertion) {
+            proxyHeaders.set('x-recruitos-worker-auth', assertion);
+            const remainingCookies = String(proxyHeaders.get('cookie') || '').split(';')
+              .map((part) => part.trim())
+              .filter((part) => part && !part.startsWith('recruitos_session='));
+            if (remainingCookies.length) proxyHeaders.set('cookie', remainingCookies.join('; '));
+            else proxyHeaders.delete('cookie');
+          }
         }
         const bridgedRequest = new Request(upstreamRequest, { headers: proxyHeaders });
         const upstreamResponse = await fetch(bridgedRequest);
