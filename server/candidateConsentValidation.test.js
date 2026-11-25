@@ -72,9 +72,11 @@ test('requires a new consent date after withdrawal before processing can resume'
     consentWithdrawnAt: '2026-11-22T10:00:00.000Z',
     submissions: [submission({ stage: 'Withdrawn' })],
   }))
-  assert.match(validateCandidateConsentWorkspace(workspace(candidate({ consentStatus: 'Captured', consentDate: '2026-11-20', submissions: [submission({ stage: 'Withdrawn' })] })), before), /new consent date/)
+  assert.match(validateCandidateConsentWorkspace(workspace(candidate({ consentStatus: 'Captured', consentDate: '2026-11-20', submissions: [submission({ stage: 'Withdrawn' })] })), before), /earlier than the recorded withdrawal/)
   assert.match(validateCandidateConsentWorkspace(workspace(candidate({ consentStatus: 'Captured', consentDate: '2026-11-21', submissions: [submission({ stage: 'Withdrawn' })] })), before), /earlier than the recorded withdrawal/)
   assert.equal(validateCandidateConsentWorkspace(workspace(candidate({ consentStatus: 'Captured', consentDate: '2026-11-22', submissions: [submission({ stage: 'Withdrawn' })] })), before), '')
+  const withoutWithdrawalTimestamp = workspace(candidate({ consentStatus: 'Withdrawn', consentDate: '2026-11-20', consentWithdrawnAt: '', submissions: [submission({ stage: 'Withdrawn' })] }))
+  assert.match(validateCandidateConsentWorkspace(workspace(candidate({ consentStatus: 'Captured', consentDate: '2026-11-20', submissions: [submission({ stage: 'Withdrawn' })] })), withoutWithdrawalTimestamp), /new consent date/)
 })
 
 test('withdrawal appends actor-attributed history and closes active submissions', () => {
