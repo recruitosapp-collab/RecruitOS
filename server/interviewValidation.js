@@ -206,8 +206,8 @@ export function applyInterviewAudit(nextWorkspace, previousWorkspace, actor, now
     interviews: interviews.map((interview) => {
       const previous = previousById.get(idOf(interview?.id))
       const candidate = candidateFor(interview, candidates)
-      const consentWithdrawn = candidate?.consentStatus === 'Withdrawn'
-      const autoCancelled = consentWithdrawn && ACTIVE_INTERVIEW_STATUSES.has(interview.status)
+      const consentUnavailable = !candidate || candidate.consentStatus !== 'Captured' || !isValidConsentDate(candidate.consentDate)
+      const autoCancelled = consentUnavailable && ACTIVE_INTERVIEW_STATUSES.has(interview.status)
       const next = {
         ...interview,
         ...(candidate?.name ? { candidate: candidate.name } : {}),
@@ -241,7 +241,7 @@ export function applyInterviewAudit(nextWorkspace, previousWorkspace, actor, now
           changes,
           from: safeSnapshot(previous),
           to: safeSnapshot(next),
-          ...(autoCancelled ? { reason: 'Candidate consent withdrawn' } : {}),
+          ...(autoCancelled ? { reason: candidate?.consentStatus === 'Withdrawn' ? 'Candidate consent withdrawn' : 'Candidate consent unavailable' } : {}),
         }],
       }
     }),
