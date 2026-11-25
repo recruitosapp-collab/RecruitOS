@@ -7,6 +7,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSa
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
 import { validateRecruiterIncentives } from './recruiterIncentives.js'
+import { validatePlacementWorkspace } from './placementValidation.js'
 import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, supabase, tenantId } from './cloudStore.js'
 import { createTenantRequestHandler } from './tenantRequest.js'
 import { createTenantAuthStateProxy, replaceTenantAuthStateValue } from './tenantAuthState.js'
@@ -2272,6 +2273,7 @@ const coreRequestHandler = async (request, response) => {
         let denied = false
         let financeError = ''
         let recruiterIncentiveError = ''
+        let placementError = ''
         let planLimitError = ''
         let auditEvents = []
         let changedVendorRecords = []
@@ -2281,6 +2283,8 @@ const coreRequestHandler = async (request, response) => {
           if (!merged) { denied = true; return }
           recruiterIncentiveError = validateRecruiterIncentives(merged.workspaceData, current?.workspaceData, actor)
           if (recruiterIncentiveError) return
+          placementError = validatePlacementWorkspace(merged, current)
+          if (placementError) return
           const currentActiveJobs = activeRequirementCount(current?.requirements)
           const nextActiveJobs = activeRequirementCount(merged.requirements)
           const activeJobLimit = request.tenantEntitlements?.activeJobLimit
@@ -2313,6 +2317,7 @@ const coreRequestHandler = async (request, response) => {
         if (planLimitError) return send(response, 402, { error: planLimitError })
         if (financeError) return send(response, 400, { error: financeError })
         if (recruiterIncentiveError) return send(response, 400, { error: recruiterIncentiveError })
+        if (placementError) return send(response, 400, { error: placementError })
         if (changedVendorRecords.length && tenantId && cloudPersistenceEnabled && supabase) {
           for (const vendor of changedVendorRecords) {
             const vendorRecordId = String(vendor.id)
