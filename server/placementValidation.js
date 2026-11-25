@@ -213,6 +213,23 @@ function previousChecklistItem(previousItems, entry) {
     || null
 }
 
+function checklistEquivalent(previousItems, nextItems) {
+  if (!Array.isArray(previousItems) || !Array.isArray(nextItems) || previousItems.length !== nextItems.length) return false
+  return previousItems.every((old, index) => {
+    const next = nextItems[index]
+    if (!next || typeof next !== 'object' || Array.isArray(next)) return false
+    const oldLabel = String(typeof old === 'string' ? old : old?.label || '').trim()
+    const oldRequired = typeof old?.required === 'boolean' ? old.required : true
+    const oldDone = typeof old?.done === 'boolean' ? old.done : false
+    if (old?.id && String(old.id) !== String(next.id)) return false
+    return oldLabel === String(next.label || '').trim()
+      && oldRequired === next.required
+      && oldDone === next.done
+      && String(old?.completedAt || '') === String(next.completedAt || '')
+      && String(old?.completedBy || '') === String(next.completedBy || '')
+  })
+}
+
 /**
  * Normalize legacy checklist rows and stamp completion metadata on the server.
  * The browser may request a done/undone toggle, but it cannot choose the actor,
@@ -273,7 +290,9 @@ export function applyPlacementChecklistAudit(nextWorkspace, previousWorkspace = 
       }
     })
 
-    const checklistChanged = JSON.stringify(previous?.offerChecklist ?? []) !== JSON.stringify(offerChecklist)
+    const unchanged = previous && placement.status === previous.status && checklistEquivalent(previous.offerChecklist, offerChecklist)
+    if (unchanged) return { ...placement, offerChecklist: previous.offerChecklist }
+    const checklistChanged = !previous || !checklistEquivalent(previous.offerChecklist, offerChecklist)
     return {
       ...placement,
       offerChecklist,
@@ -294,6 +313,7 @@ function validateOfferChecklist(placement, previous, isNew, joiningTransition, b
   if (checklist.length > 30) return 'A placement can contain no more than 30 offer-document checklist items.'
   if (isNew && !bootstrapImport && checklist.length === 0) return 'A new placement must include at least one required offer document.'
   const previousItems = Array.isArray(previous?.offerChecklist) ? previous.offerChecklist : []
+  if (previous && !joiningTransition && checklistEquivalent(previousItems, checklist)) return ''
   const seenIds = new Set()
   const seenLabels = new Set()
   const matchedPrevious = new Set()
@@ -349,8 +369,10 @@ function validateOfferChecklist(placement, previous, isNew, joiningTransition, b
     for (const old of previousItems) {
       if (!matchedPrevious.has(old)) return 'Offer-document checklist items cannot be removed after an offer is extended.'
     }
-  } else if (previousItems.some((item) => item?.done) && previousItems.some((item) => !matchedPrevious.has(item))) {
-    return 'A completed offer document cannot be removed from the checklist.'
+  } else {
+    for (const old of previousItems) {
+      if (old?.done && !matchedPrevious.has(old)) return 'A completed offer document cannot be removed from the checklist.'
+    }
   }
 
   if (joiningTransition && !bootstrapImport) {
