@@ -172,6 +172,14 @@ export function createTenantStoreRepository({
       return { saved: result.saved, reason: result.reason || null };
     },
 
+    async deleteStore(storeKey) {
+      validateStoreKey(storeKey);
+      const url = new URL('/rest/v1/workspace_stores', projectUrl);
+      url.searchParams.set('tenant_id', `eq.${tenantId}`);
+      url.searchParams.set('store_key', `eq.${storeKey}`);
+      await request(url.pathname + url.search, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+    },
+
     async writeStore(storeKey, payload) {
       validateStoreKey(storeKey);
       const url = new URL('/rest/v1/workspace_stores', projectUrl);
