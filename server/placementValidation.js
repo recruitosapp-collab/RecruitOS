@@ -249,6 +249,7 @@ export function applyPlacementChecklistAudit(nextWorkspace, previousWorkspace = 
     if (!placement || typeof placement !== 'object' || Array.isArray(placement)) return placement
     const previous = previousById.get(idOf(placement.id)) || null
     let raw = placement.offerChecklist
+    if (raw == null && previous && previous.offerChecklist == null) return placement
     if (raw == null && previous && Array.isArray(previous.offerChecklist)) raw = previous.offerChecklist
     if (typeof raw === 'string') raw = raw.split(',').map((label) => label.trim()).filter(Boolean)
     if (raw == null) raw = []
@@ -313,6 +314,7 @@ function validateOfferChecklist(placement, previous, isNew, joiningTransition, b
   if (checklist.length > 30) return 'A placement can contain no more than 30 offer-document checklist items.'
   if (isNew && !bootstrapImport && checklist.length === 0) return 'A new placement must include at least one required offer document.'
   const previousItems = Array.isArray(previous?.offerChecklist) ? previous.offerChecklist : []
+  if (previous && !joiningTransition && JSON.stringify(previous.offerChecklist ?? null) === JSON.stringify(checklist ?? null)) return ''
   if (previous && !joiningTransition && checklistEquivalent(previousItems, checklist)) return ''
   const seenIds = new Set()
   const seenLabels = new Set()
