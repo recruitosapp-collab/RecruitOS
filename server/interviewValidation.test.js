@@ -201,6 +201,12 @@ test('accepts stale client copies and preserves server-owned interview metadata'
   assert.equal(saved.reminderSentBy, 'owner-1')
   assert.equal(saved.history[0].by, 'owner-1')
   assert.equal(saved.history.some((entry) => entry.by === 'attacker'), false)
+
+  const legacyPrevious = workspace()
+  const legacyNext = workspace({ interviews: [interview({ createdAt: '1900-01-01T00:00:00.000Z', createdBy: 'attacker' })] })
+  const legacySaved = applyInterviewAudit(legacyNext, legacyPrevious, { id: 'owner-1' }, '2026-11-26T11:45:00.000Z').interviews[0]
+  assert.equal(legacySaved.createdAt, '')
+  assert.equal(legacySaved.createdBy, '')
 })
 
 test('candidate consent withdrawal automatically cancels active interviews with an attributed history event', () => {
