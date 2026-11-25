@@ -31,7 +31,7 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 | `clients` | agency, generated client code, company/legal name, industry, size, source, pipeline status, owner, GSTIN, billing address, notes |
 | `client_contacts` | client, name, title, email, phone, decision-maker flag, preferred channel |
 | `client_activities` | client, actor, activity type, timestamp, summary, next follow-up |
-| `agreements` | client, type (MSA/NDA/SOW), status, effective/expiry dates, currency, payment terms, fee model/rate, replacement guarantee, current version |
+| `agreements` | client, type (MSA/NDA/SOW), status, effective/expiry dates, currency, payment terms, fee model/rate, fixed placement fee, retained-search initial-retainer/shortlist/completion milestone amounts, contract-staffing rate/unit, replacement guarantee, current version |
 | `agreement_versions` | agreement, version number, document asset, terms snapshot, submitted/approved/signed metadata |
 
 ## Recruitment operations
@@ -54,8 +54,8 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 
 | Table | Core fields and relationships |
 | --- | --- |
-| `invoices` | generated editable number, client, agreement, issue/due dates, currency, subtotal/tax/TDS/total/balance, status, approval/sent metadata |
-| `invoice_items` | invoice, candidate/placement/requirement, description, quantity, unit amount, tax rate, agreed-term snapshot, manual adjustment reason |
+| `invoices` | generated editable number, client, agreement and immutable terms snapshot, billing model (placement/retained/staffing), retained milestone/date/amount or staffing period/quantity/unit/rate, issue/due dates, currency, subtotal/tax/TDS/total/balance, status, approval/sent metadata, manual adjustment reason |
+| `invoice_items` | invoice, optional candidate/placement/requirement (required for placement-fee lines), description, quantity, unit, unit rate, amount, tax rate, agreed-term snapshot, manual adjustment reason |
 | `invoice_adjustments` | invoice, credit/debit type and number, reason, gross amount/tax treatment, date, status/approval events, linked document, issued timestamp and actor; issued amounts recalculate invoice due/credit balances |
 | `payments` | client, reference, date, amount, currency, method, receipt document |
 | `payment_allocations` | payment, invoice, amount; supports partial and split allocation |
