@@ -128,6 +128,52 @@ export function createTenantStoreRepository({
       }));
     },
 
+    async addCashfreePendingPayment(pendingPayment) {
+      if (!pendingPayment || typeof pendingPayment !== 'object' || Array.isArray(pendingPayment)
+        || typeof pendingPayment.orderId !== 'string' || !pendingPayment.orderId
+        || pendingPayment.orderId.length > 45 || pendingPayment.status !== 'pending'
+        || typeof pendingPayment.paymentSessionId !== 'string' || !pendingPayment.paymentSessionId) {
+        throw new Error('RecruitOS Cashfree pending payment is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_add_cashfree_pending_payment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_tenant_id: tenantId, p_pending_payment: pendingPayment }),
+      });
+      try {
+        const result = await response.json();
+        if (!result || typeof result.created !== 'boolean') throw new Error();
+        return result;
+      } catch { throw new Error('RecruitOS Cashfree pending payment result is invalid.'); }
+    },
+
+    async finalizeCashfreePayment({ orderId, paymentReference, paidAt, subscription, invoice }) {
+      if (typeof orderId !== 'string' || !orderId || orderId.length > 45
+        || typeof paymentReference !== 'string' || !paymentReference || paymentReference.length > 200
+        || !Number.isFinite(Date.parse(paidAt))
+        || !subscription || typeof subscription !== 'object' || Array.isArray(subscription)
+        || !invoice || typeof invoice !== 'object' || Array.isArray(invoice) || invoice.status !== 'paid') {
+        throw new Error('RecruitOS Cashfree finalization details are invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_finalize_cashfree_payment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenantId,
+          p_order_id: orderId,
+          p_payment_reference: paymentReference,
+          p_paid_at: paidAt,
+          p_subscription: subscription,
+          p_invoice: invoice,
+        }),
+      });
+      try {
+        const result = await response.json();
+        if (!result || typeof result.alreadyPaid !== 'boolean') throw new Error();
+        return result;
+      } catch { throw new Error('RecruitOS Cashfree finalization result is invalid.'); }
+    },
+
     async recordAiCreditUsage({ month, task, generationId, includedCredits, priorUsageCredits = 0, enforcementEnabled = false }) {
       if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(String(month || ''))
         || !['match', 'jd', 'cv', 'email'].includes(task)
