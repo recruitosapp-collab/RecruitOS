@@ -404,3 +404,75 @@ test('retires legacy server-side AI inference endpoints', async () => {
   assert.equal((await models.json()).code, 'LOCAL_AI_ONLY');
   assert.equal((await generate.json()).code, 'LOCAL_AI_ONLY');
 });
+
+
+test('routes owner AI credit ledger adjustments through the tenant-scoped Worker RPC', async () => {
+  const originalFetch = globalThis.fetch;
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const ownerId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
+  const token = 'worker-ai-ledger-session-token-abcdefghijklmnopqrstuvwxyz';
+  const calls = [];
+  let rpcPayload = null;
+  const ledgerRow = {
+    id: 'ledger-adjustment-1',
+    entry_type: 'admin_adjustment',
+    bucket: 'admin',
+    credits_delta: 25,
+    month: '2026-11',
+    idempotency_key: 'admin-adjustment:test-adjustment-001',
+    reason: 'Support credit grant',
+    actor_id: ownerId,
+    created_at: '2026-11-26T00:00:00.000Z',
+  };
+
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    const method = init.method || (input instanceof Request ? input.method : 'GET');
+    calls.push({ url, method });
+    if (url.pathname === '/rest/v1/workspace_stores' && method === 'GET') {
+      const storeKey = url.searchParams.get('store_key');
+      if (storeKey === 'users') return Response.json([{ payload: [{ id: ownerId, name: 'Owner', email: 'owner@example.test', active: true, isOwner: true }] }]);
+      if (storeKey === 'audit-events') return Response.json([{ payload: [] }]);
+    }
+    if (url.pathname === '/rest/v1/recruitos_sessions' && method === 'GET') {
+      return Response.json([{ user_id: ownerId, expires_at: new Date(Date.now() + 60_000).toISOString() }]);
+    }
+    if (url.pathname === '/rest/v1/rpc/recruitos_ai_credit_adjust' && method === 'POST') {
+      rpcPayload = JSON.parse(init.body);
+      return Response.json({ duplicate: false, entry: ledgerRow });
+    }
+    if (url.pathname === '/rest/v1/ai_credit_ledger' && method === 'GET') return Response.json([ledgerRow]);
+    if (url.pathname === '/rest/v1/workspace_stores' && method === 'POST') return new Response(null, { status: 204 });
+    throw new Error('Unexpected test fetch: ' + method + ' ' + url.pathname);
+  };
+
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/billing/ai-ledger', {
+      method: 'POST',
+      headers: { Cookie: 'recruitos_session=' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ creditsDelta: 25, reason: 'Support credit grant', idempotencyKey: 'test-adjustment-001' }),
+    }), {
+      RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      RECRUITOS_TENANT_ID: tenantId,
+    });
+
+    assert.equal(response.status, 201);
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.duplicate, false);
+    assert.equal(body.entry.creditsDelta, 25);
+    assert.equal(body.summary.balanceByBucket.admin, 25);
+    assert.deepEqual(rpcPayload, {
+      p_tenant_id: tenantId,
+      p_credits_delta: 25,
+      p_reason: 'Support credit grant',
+      p_actor_id: ownerId,
+      p_idempotency_key: 'admin-adjustment:test-adjustment-001',
+    });
+    assert.equal(calls.every((call) => call.url.origin === 'https://recruitos-test.supabase.co'), true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
