@@ -115,12 +115,17 @@ test('native login rejects wrong password and unknown account uniformly', async 
   assert.deepEqual(await wrong.json(), await unknown.json());
 });
 
-test('native auth routes fall back to the legacy API until the user store is migrated', async () => {
+test('Cloudflare auth treats a missing tenant user store as a fresh workspace, not a legacy API fallback', async () => {
   const h = { sessions: {}, stores: { readStore: async () => null } };
-  assert.equal(await handleAuthSessionRoute(request('/api/auth/setup-status'), h), null);
-  assert.equal(await handleAuthSessionRoute(request('/api/auth/login', 'POST', { email: 'a@b.com', password: 'pw' }), h), null);
-  assert.equal(await handleAuthSessionRoute(request('/api/auth/session', 'GET', undefined, 'recruitos_session=legacy-token'), h), null);
-  assert.equal(await handleAuthSessionRoute(request('/api/auth/logout', 'POST'), h), null);
+  const setupStatus = await handleAuthSessionRoute(request('/api/auth/setup-status'), h);
+  assert.equal(setupStatus.status, 200);
+  assert.deepEqual(await setupStatus.json(), { setupRequired: true });
+  const login = await handleAuthSessionRoute(request('/api/auth/login', 'POST', { email: 'a@b.com', password: 'pw' }), h);
+  assert.equal(login.status, 401);
+  const session = await handleAuthSessionRoute(request('/api/auth/session', 'GET', undefined, 'recruitos_session=legacy-token'), h);
+  assert.equal(session.status, 401);
+  const logout = await handleAuthSessionRoute(request('/api/auth/logout', 'POST'), h);
+  assert.equal(logout.status, 200);
 });
 
 test('native login rate-limits repeated failed attempts per source IP', async () => {
