@@ -1,4 +1,5 @@
 import { hashPassword } from './passwordAuth.js';
+import { createDefaultRoles } from './defaultRoles.js';
 import { evaluateSeatLimit, resolveWorkspaceEntitlements } from '../server/entitlementService.js';
 
 const allModules = [
@@ -114,7 +115,11 @@ async function authenticate(request, sessions, stores, now) {
     await sessions.revoke(token);
     return { response: json({ error: 'Sign in required.' }, 401) };
   }
-  const roles = await stores.readStore('roles') ?? [];
+  let roles = await stores.readStore('roles');
+  if (roles == null) {
+    roles = createDefaultRoles();
+    await stores.writeStore('roles', roles);
+  }
   if (!Array.isArray(roles)) return { response: json({ error: 'Workspace role store is unavailable.' }, 503) };
   return { actor, roles, users };
 }
