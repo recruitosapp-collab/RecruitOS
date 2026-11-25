@@ -19,7 +19,7 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 | Requirements | Requirement list and detail; create from client; assign recruiter/account manager; track TAT and linked candidates, interviews and placements |
 | Candidates | Searchable ATS register → profile, consent, resume, skills, employment/education, activity, submissions and duplicate review |
 | Interviews | Calendar/list, round detail, interviewer/meeting info, feedback, reminders and reschedule history |
-| Placements | Offer/joining tracker, document checklist, recruiter attribution, fee and replacement guarantee lifecycle |
+| Placements | Offer/joining tracker, required-document checklist with server-audited completion time/actor and a complete-before-Joined gate, recruiter attribution, fee and replacement guarantee lifecycle |
 | Invoices | Register with auto-number, client/agreement mapping and GST/TDS; placement-fee candidate lines, retained-search milestone/date/amount capture, contract-staffing billing period/quantity/unit/rate, documented manual adjustments, approval, PDF and status history |
 | Collections | Client/invoice ageing, partial payment allocation, receipts, follow-up owner/notes, reconciliation and overdue actions |
 | Recruiters | Team profile, owned requirements/candidates, workload, goals and performance breakdown |
