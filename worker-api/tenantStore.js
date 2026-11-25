@@ -128,6 +128,37 @@ export function createTenantStoreRepository({
       }));
     },
 
+    async importAiCreditLedger(entries) {
+      if (!Array.isArray(entries) || entries.length > 10_000) throw new Error('RecruitOS AI credit ledger backup is invalid.');
+      const rows = entries.map((entry) => ({
+        tenant_id: tenantId,
+        entry_type: entry.type,
+        bucket: entry.bucket,
+        credits_delta: entry.creditsDelta,
+        month: entry.month,
+        task: entry.task || null,
+        idempotency_key: entry.idempotencyKey,
+        reference_id: entry.referenceId || null,
+        reason: entry.reason || null,
+        actor_id: entry.actorId || null,
+        created_at: entry.createdAt || now().toISOString(),
+        expires_at: entry.expiresAt || null,
+      }));
+      for (let offset = 0; offset < rows.length; offset += 500) {
+        const url = new URL('/rest/v1/ai_credit_ledger', projectUrl);
+        url.searchParams.set('on_conflict', 'tenant_id,idempotency_key');
+        await request(url.pathname + url.search, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Prefer: 'resolution=ignore-duplicates,return=minimal',
+          },
+          body: JSON.stringify(rows.slice(offset, offset + 500)),
+        });
+      }
+      return { imported: rows.length };
+    },
+
     async replaceUsers(expectedUsers, users) {
       if (!Array.isArray(expectedUsers) || !Array.isArray(users)) throw new Error('RecruitOS user collections must be arrays.');
       const response = await request('/rest/v1/rpc/recruitos_replace_workspace_users', {
