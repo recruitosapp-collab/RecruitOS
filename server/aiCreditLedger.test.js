@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { normalizeAiCreditLedger, appendAiCreditLedgerEntry, getAiCreditLedgerBalances, createIncludedGrant, createAiUsageLedgerEntries, createAiCreditAdjustment } from './aiCreditLedger.js'
 
 const makeEntry = (overrides = {}) => ({ id: 'entry-1', type: 'usage', bucket: 'included', creditsDelta: -1, month: '2026-11', idempotencyKey: 'key-1', createdAt: '2026-11-20T10:00:00.000Z', ...overrides })
@@ -17,6 +18,18 @@ test('append is immutable and idempotent by idempotency key', () => {
 test('included grant is monthly, idempotent, and expires at next month UTC', () => {
   const grant = createIncludedGrant({ month: '2026-11', credits: 50, id: 'grant-1', idempotencyKey: 'included-grant:2026-11', at: new Date('2026-11-20T00:00:00.000Z') })
   assert.equal(grant.creditsDelta, 50); assert.equal(grant.expiresAt, '2026-12-01T00:00:00.000Z')
+})
+test('rejects invalid calendar months before creating grants or usage entries', () => {
+  for (const month of ['2026-1', '2026-00', '2026-13', '26-11', '', null]) {
+    assert.throws(() => createIncludedGrant({
+      month, credits: 50, id: 'grant-invalid', idempotencyKey: 'invalid-month',
+      at: new Date('2026-11-20T00:00:00.000Z'),
+    }), /valid YYYY-MM/)
+    assert.throws(() => createAiUsageLedgerEntries({
+      ledger: [], month, task: 'cv', generationId: 'generation-invalid-month',
+      includedCredits: 0, at: new Date('2026-11-20T00:00:00.000Z'), idFactory: () => 'unused',
+    }), /valid YYYY-MM/)
+  }
 })
 test('balances sum buckets and ignore expired credits', () => {
   const ledger = [
@@ -56,4 +69,12 @@ test('admin adjustment validates amount and reason', () => {
   assert.equal(adjustment.type, 'admin_adjustment'); assert.equal(adjustment.actorId, 'owner-1')
   assert.throws(() => createAiCreditAdjustment({ creditsDelta: 0, reason: 'No-op', id: 'x', idempotencyKey: 'x' }))
   assert.throws(() => createAiCreditAdjustment({ creditsDelta: 2, reason: 'x', id: 'x', idempotencyKey: 'x' }))
+})
+test('AI usage SQL migration enforces calendar-month validation at the RPC boundary', async () => {
+  const migration = await readFile(new URL('../supabase/migrations/20261126100000_recruitos_ai_credit_month_validation.sql', import.meta.url), 'utf8')
+  assert.ok(migration.includes("p_month is null"))
+  assert.ok(migration.includes("p_month !~ '^[0-9]{4}-(0[1-9]|1[0-2])$'"))
+  assert.ok(migration.includes('pg_advisory_xact_lock'))
+  assert.ok(migration.includes("where tenant_id = p_tenant_id and idempotency_key = v_usage_key"))
+  assert.ok(migration.includes('to service_role'))
 })
