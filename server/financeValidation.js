@@ -14,7 +14,7 @@ function invoiceGross(invoice) {
   return Math.max(0, base + (invoice.adjustments || []).reduce((sum, note) => note.status === 'Issued' ? sum + (note.kind === 'Debit' ? 1 : -1) * (Number(note.amount) || 0) : sum, 0))
 }
 
-function validateInvoice(invoice, allInvoices, workspace) {
+function validateInvoice(invoice, allInvoices, workspace, previousInvoice = null) {
   const label = invoice.invoice || idOf(invoice) || 'New invoice'
   if (typeof invoice.invoice !== 'string' || !invoice.invoice.trim()) return `Invoice number is required for ${label}.`
   const duplicates = allInvoices.filter((item) => item !== invoice && String(item.invoice || '').trim().toLowerCase() === invoice.invoice.trim().toLowerCase())
@@ -78,7 +78,7 @@ function validateInvoice(invoice, allInvoices, workspace) {
     }
     if (issuedCredits > Number(invoice.amount) + issuedDebits + 0.01) return `Issued credit notes exceed the available value on invoice ${label}.`
   }
-  const agreementError = validateAgreementInvoice(invoice, workspace)
+  const agreementError = validateAgreementInvoice(invoice, workspace, previousInvoice)
   if (agreementError) return agreementError
   return ''
 }
@@ -94,7 +94,7 @@ export function validateFinanceWorkspace(nextWorkspace, previousWorkspace = null
   for (const invoice of invoices) {
     const previous = previousInvoiceById.get(idOf(invoice))
     if (!previous || changed(previous, invoice)) {
-      const error = validateInvoice(invoice, invoices, nextWorkspace)
+      const error = validateInvoice(invoice, invoices, nextWorkspace, previous)
       if (error) return error
     }
   }
