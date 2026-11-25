@@ -53,8 +53,7 @@ begin
      or p_generation_id is null
      or length(p_generation_id) < 1
      or length(p_generation_id) > 128
-     or p_included_credits is null
-     or p_included_credits < 0
+     or (p_included_credits is not null and p_included_credits < 0)
      or p_prior_usage_credits is null
      or p_prior_usage_credits < 0 then
     raise exception 'Invalid AI credit usage arguments';
@@ -71,14 +70,14 @@ begin
 
   v_grant_expires := ((to_date(p_month || '-01', 'YYYY-MM-DD') + interval '1 month')::timestamp at time zone 'UTC');
 
-  if p_included_credits > 0 then
+  if p_included_credits is not null and p_included_credits > 0 then
     insert into public.ai_credit_ledger (tenant_id, entry_type, bucket, credits_delta, month, idempotency_key, reason, expires_at)
     values (p_tenant_id, 'included_grant', 'included', p_included_credits, p_month, v_grant_key, 'Monthly plan included credits', v_grant_expires)
     on conflict (tenant_id, idempotency_key) do nothing;
   end if;
 
   -- Backfill legacy monthly-meter usage once, when the first cloud grant is created.
-  if p_prior_usage_credits > 0 then
+  if p_included_credits is not null and p_prior_usage_credits > 0 then
     v_included_legacy := least(p_prior_usage_credits, p_included_credits);
     v_legacy_overage := greatest(p_prior_usage_credits - p_included_credits, 0);
     if v_included_legacy > 0 then
@@ -99,7 +98,7 @@ begin
     and bucket = 'included'
     and (expires_at is null or expires_at > now());
 
-  if p_enforcement_enabled and v_included_balance < 1 then
+  if p_enforcement_enabled and p_included_credits is not null and v_included_balance < 1 then
     return jsonb_build_object('blocked', true, 'reason', 'AI credits exhausted');
   end if;
 
