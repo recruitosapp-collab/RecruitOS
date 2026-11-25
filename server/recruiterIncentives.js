@@ -87,14 +87,14 @@ export function validateRecruiterIncentives(nextWorkspace = {}, previousWorkspac
         const previous = oldById.get(id)
         const previousGlobal = previousById.get(id)
         if (previousGlobal && previousGlobal.recruiterId !== String(recruiter.id)) return 'An incentive cannot be moved to another recruiter.'
-        if (!validAmount(incentive.amount)) return 'Incentive amount must be greater than zero and have no more than two decimal places.'
-        if (!INCENTIVE_STATUSES.has(incentive.status)) return 'Choose a valid recruiter incentive status.'
-        if (incentive.dueDate && !validDateOnly(incentive.dueDate)) return 'Incentive due date must be a valid calendar date.'
-        if (typeof incentive.note !== 'string' || incentive.note.length > 500) return 'Incentive notes must be 500 characters or fewer.'
-        if (!validTimestamp(incentive.createdAt)) return 'Every incentive must include a valid creation timestamp.'
-        if (!historyIsValid(incentive.history)) return 'Incentive history must contain valid status, timestamp and actor entries.'
-
         if (!previous) {
+          if (!validAmount(incentive.amount)) return 'Incentive amount must be greater than zero and have no more than two decimal places.'
+          if (!INCENTIVE_STATUSES.has(incentive.status)) return 'Choose a valid recruiter incentive status.'
+          if (incentive.dueDate && !validDateOnly(incentive.dueDate)) return 'Incentive due date must be a valid calendar date.'
+          if (typeof incentive.note !== 'string' || incentive.note.length > 500) return 'Incentive notes must be 500 characters or fewer.'
+          if (!validTimestamp(incentive.createdAt)) return 'Every incentive must include a valid creation timestamp.'
+          if (typeof incentive.createdBy !== 'string' || !incentive.createdBy.trim()) return 'Every incentive must record its creator.'
+          if (!historyIsValid(incentive.history)) return 'Incentive history must contain valid status, timestamp and actor entries.'
           if (previousIds.has(id)) return 'An existing incentive cannot be recreated under another recruiter.'
           if (incentive.status !== 'Draft' || incentive.history.length !== 1 || incentive.history[0].status !== 'Draft') {
             return 'New recruiter incentives must start as a Draft with one creation-history entry.'
@@ -119,6 +119,10 @@ export function validateRecruiterIncentives(nextWorkspace = {}, previousWorkspac
               return 'Incentive history and payment details can change only during a valid status transition.'
             }
           } else {
+            if (!INCENTIVE_STATUSES.has(incentive.status)) return 'Choose a valid recruiter incentive status.'
+            if (incentive.dueDate && !validDateOnly(incentive.dueDate)) return 'Incentive due date must be a valid calendar date.'
+            if (typeof incentive.note !== 'string' || incentive.note.length > 500) return 'Incentive notes must be 500 characters or fewer.'
+            if (!historyIsValid(incentive.history)) return 'Incentive history must contain valid status, timestamp and actor entries.'
             if (NEXT_STATUS[previous.status] !== incentive.status) return 'Recruiter incentives must move Draft → Pending Approval → Approved → Paid.'
             if (incentive.history.length !== (previous.history || []).length + 1) return 'A status transition must append exactly one incentive history entry.'
             if (!same(incentive.history.slice(0, -1), previous.history || [])) return 'Existing incentive history cannot be edited or removed.'
@@ -134,7 +138,7 @@ export function validateRecruiterIncentives(nextWorkspace = {}, previousWorkspac
         }
 
         const placementId = String(incentive.placementId ?? '')
-        totalsByPlacement.set(placementId, (totalsByPlacement.get(placementId) || 0) + Number(incentive.amount))
+        totalsByPlacement.set(placementId, (totalsByPlacement.get(placementId) || 0) + (Number.isFinite(Number(incentive.amount)) ? Number(incentive.amount) : 0))
       }
     }
 
