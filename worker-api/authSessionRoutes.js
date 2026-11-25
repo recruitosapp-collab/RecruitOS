@@ -29,6 +29,16 @@ function json(body, status = 200, headers = {}) {
   });
 }
 
+async function readRoles(stores) {
+  let roles = await stores.readStore('roles');
+  if (roles == null) {
+    roles = createDefaultRoles();
+    await stores.writeStore('roles', roles);
+  }
+  if (!Array.isArray(roles)) throw new Error('Workspace role store is unavailable.');
+  return roles;
+}
+
 function publicUser(user, roles) {
   const role = Array.isArray(roles)
     ? roles.find((item) => item?.id === user.roleId) || roles.find((item) => item?.name === user.role)
@@ -177,7 +187,7 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
       const users = await stores.readStore('users');
       if (users == null) return null;
       if (!Array.isArray(users)) return json({ error: 'Workspace user store is unavailable.' }, 503);
-      const roles = await stores.readStore('roles');
+      const roles = await readRoles(stores);
       const user = users.find((candidate) => candidate?.email === email && candidate.active !== false);
       const valid = await verifyPassword(password, user);
       if (!valid) {
@@ -203,7 +213,7 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
       if (!session || !Number.isFinite(session.expiresAt) || session.expiresAt <= now()) {
         return json({ error: 'Sign in required.' }, 401, { 'Set-Cookie': expiredCookie() });
       }
-      const [roles] = await Promise.all([stores.readStore('roles')]);
+      const roles = await readRoles(stores);
       const user = users.find((candidate) => candidate.id === session.userId && candidate.active !== false);
       if (!user) {
         await sessions.revoke(token);
