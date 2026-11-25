@@ -141,7 +141,9 @@ function validateReplacementCase(placement, previous, isNew) {
   if (!REPLACEMENT_CASE_STATUSES.has(nextStatus)) return 'Choose a valid replacement case status.'
   const caseChanged = previousStatus !== nextStatus
   const caseDetailsChanged = CLAIM_IMMUTABLE_FIELDS.some((field) => changed(previous?.[field], placement[field]))
-  if (!caseChanged && !caseDetailsChanged) return ''
+  const closureChanged = hasValue(previous?.replacementClosedAt) !== hasValue(placement.replacementClosedAt)
+    || (hasValue(previous?.replacementClosedAt) && changed(previous.replacementClosedAt, placement.replacementClosedAt))
+  if (!caseChanged && !caseDetailsChanged && !closureChanged) return ''
 
   if (isNew && nextStatus !== 'Not applicable') return 'A new placement cannot start with an active replacement case.'
   if (caseChanged && !REPLACEMENT_CASE_TRANSITIONS[previousStatus]?.has(nextStatus)) {
@@ -150,7 +152,16 @@ function validateReplacementCase(placement, previous, isNew) {
   if (previousStatus !== 'Not applicable' && caseDetailsChanged) {
     return 'The original replacement report date, reason and requested resolution cannot be rewritten after a claim is reported.'
   }
-  if (nextStatus === 'Not applicable') return ''
+  if (previousStatus !== 'Not applicable' && closureChanged
+    && !(['Resolved', 'Declined'].includes(nextStatus) && !hasValue(previous?.replacementClosedAt) && validDateOnly(placement.replacementClosedAt))) {
+    return 'A replacement case closure date cannot be changed after it is recorded.'
+  }
+  if (nextStatus === 'Not applicable') {
+    if (hasValue(placement.replacementReportedAt) || hasValue(placement.replacementClosedAt) || String(placement.replacementReason || '').trim() || hasValue(placement.requestedResolution)) {
+      return 'A placement without a replacement case cannot carry replacement claim metadata.'
+    }
+    return ''
+  }
 
   const reportedAt = placement.replacementReportedAt
   if (!validDateOnly(reportedAt)) return 'A replacement claim must include a valid report date.'
