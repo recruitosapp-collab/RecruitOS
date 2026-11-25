@@ -222,6 +222,16 @@ test('candidate consent withdrawal automatically cancels active interviews with 
   assert.equal(saved.history.at(-1).by, 'owner-1')
 })
 
+test('cancels active interviews when candidate consent is unavailable, not only when withdrawn', () => {
+  const previous = workspace()
+  const next = workspace({ candidates: [candidate({ consentStatus: 'Not captured', consentDate: '' })] })
+  const audited = applyInterviewAudit(next, previous, { id: 'owner-1' }, '2026-11-26T12:30:00.000Z')
+  const saved = audited.interviews[0]
+  assert.equal(saved.status, 'Cancelled')
+  assert.equal(saved.history.at(-1).action, 'cancelled_consent')
+  assert.equal(saved.history.at(-1).reason, 'Candidate consent unavailable')
+})
+
 test('unchanged legacy interviews without candidate IDs or record codes remain readable', () => {
   const legacy = { id: 'legacy-1', candidate: 'Legacy Candidate', role: 'Recruiter', date: '2026-11-20', time: '09:00', type: 'Video', status: 'Scheduled' }
   const previous = workspace({ candidates: [], requirements: [], interviews: [legacy] })
