@@ -124,5 +124,5 @@ test('backup export initializes the default role catalogue when migrating an old
   const { backup } = await response.json();
   assert.equal(backup.roles[0].id, 'owner');
   assert.equal(backup.roles.length, 9);
-  assert.equal(h.data.roles[1].id, 'super-admin');
+  assert.equal(h.data.roles, null);
 });
