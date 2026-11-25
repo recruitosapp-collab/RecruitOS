@@ -46,7 +46,7 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 | `submissions` | candidate, requirement, client, recruiter/vendor source, submitted time, status, ownership/duplicate decision |
 | `pipeline_events` | submission, from/to stage, actor, timestamp, notes |
 | `interviews` | submission, round, datetime, time zone, interviewer, meeting link, status, feedback and reschedule history |
-| `offers` | submission/placement, offered CTC, currency, decision, dates, status, checklist |
+| `offers` | submission/placement, offered CTC, currency, decision, dates, status, checklist items with stable IDs, required flag, completion state, server completion timestamp and actor; joining requires all required items complete |
 | `placements` | candidate, requirement, client, recruiter attribution, offered CTC, joining date, fee snapshot, status |
 | `replacement_guarantees` | placement, start/end dates, terms snapshot, claim/status, replacement placement |
 
