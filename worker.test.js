@@ -456,7 +456,7 @@ test('can disable all legacy API fallback traffic for the final Render cutover',
       ASSETS: { fetch: () => Response.error() },
     });
     assert.equal(response.status, 503);
-    assert.match((await response.json()).error, /API origin/);
+    assert.match((await response.json()).error, /must be implemented natively/);
     assert.equal(called, false);
   } finally { globalThis.fetch = originalFetch; }
 });
