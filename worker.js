@@ -12,6 +12,7 @@ import { createPlatformAdminRepository } from './worker-api/platformAdminStore.j
 import { handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
 import { handleAiUsageRoute } from './worker-api/aiUsageRoutes.js'
 import { handleCashfreeRoute } from './worker-api/cashfreeRoutes.js'
+import { createInvitationRepository, handleInvitationRoute } from './worker-api/invitationRoutes.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 
@@ -172,6 +173,28 @@ export default {
         return Response.json({ error: 'RecruitOS AI usage service is not configured correctly.' }, {
           status: 503,
           headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
+
+    if ((incomingUrl.pathname.startsWith('/api/team/invitations') || incomingUrl.pathname.startsWith('/api/platform-admin/agencies/invitations'))
+      && env.RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED === 'true'
+      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && runtimeTenantId) {
+      try {
+        const repositoryConfig = { supabaseUrl: env.SUPABASE_URL, serviceRoleKey: env.SUPABASE_SECRET_KEY, tenantId: runtimeTenantId };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        const platformAdmin = createPlatformAdminRepository(repositoryConfig);
+        const invitations = createInvitationRepository(repositoryConfig);
+        const nativeResponse = await handleInvitationRoute(request, {
+          sessions, stores, platformAdmin, repository: invitations, tenantId: runtimeTenantId,
+          createTenantStores: (tenantId) => createTenantStoreRepository({ ...repositoryConfig, tenantId }),
+          createTenantSessions: (tenantId) => createSessionRepository({ ...repositoryConfig, tenantId }),
+        });
+        if (nativeResponse) return nativeResponse;
+      } catch {
+        return Response.json({ error: 'RecruitOS invitation service is not configured correctly.' }, {
+          status: 503, headers: { 'Cache-Control': 'no-store' },
         });
       }
     }
