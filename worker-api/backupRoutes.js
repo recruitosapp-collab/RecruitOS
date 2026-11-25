@@ -39,6 +39,23 @@ async function readJson(request) {
   try { return { value: raw ? JSON.parse(raw) : {} }; } catch { return { error: 'Invalid JSON.', status: 400 }; }
 }
 
+function validLedgerEntry(entry) {
+  const types = new Set(['included_grant', 'usage', 'refund', 'purchase', 'admin_adjustment', 'expiration']);
+  const buckets = new Set(['included', 'purchased', 'admin', 'unmetered']);
+  return Boolean(entry && typeof entry === 'object'
+    && typeof entry.id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(entry.id)
+    && types.has(entry.type) && buckets.has(entry.bucket)
+    && Number.isInteger(entry.creditsDelta) && entry.creditsDelta !== 0
+    && typeof entry.idempotencyKey === 'string' && entry.idempotencyKey.length > 0 && entry.idempotencyKey.length <= 200
+    && typeof entry.month === 'string' && /^\\d{4}-(0[1-9]|1[0-2])$/.test(entry.month)
+    && (entry.createdAt === undefined || Number.isFinite(Date.parse(entry.createdAt)))
+    && (entry.expiresAt === undefined || entry.expiresAt === null || Number.isFinite(Date.parse(entry.expiresAt)))
+    && (entry.task === undefined || typeof entry.task === 'string')
+    && (entry.referenceId === undefined || typeof entry.referenceId === 'string')
+    && (entry.reason === undefined || typeof entry.reason === 'string')
+    && (entry.actorId === undefined || entry.actorId === null || typeof entry.actorId === 'string'));
+}
+
 function validateBackup(payload, users) {
   if (!payload || payload.schemaVersion !== 'recruitos-backup-v1' || !payload.workspace || typeof payload.workspace !== 'object' || Array.isArray(payload.workspace)) return false;
   if (!WORKSPACE_ARRAYS.every((key) => Array.isArray(payload.workspace[key]))) return false;
@@ -49,7 +66,7 @@ function validateBackup(payload, users) {
   if (payload.documents.some((doc) => (doc.privateFile || doc.privateFileKey) && typeof doc.fileData !== 'string')) return false;
   if (!Array.isArray(payload.roles) || !payload.roles.some((role) => role?.id === 'owner')) return false;
   if (payload.settings !== undefined && (!payload.settings || typeof payload.settings !== 'object' || Array.isArray(payload.settings))) return false;
-  if (payload.aiCreditLedger !== undefined && (!Array.isArray(payload.aiCreditLedger) || payload.aiCreditLedger.some((entry) => !entry || typeof entry.idempotencyKey !== 'string' || typeof entry.type !== 'string' || typeof entry.bucket !== 'string' || !Number.isInteger(entry.creditsDelta) || typeof entry.month !== 'string'))) return false;
+  if (payload.aiCreditLedger !== undefined && (!Array.isArray(payload.aiCreditLedger) || payload.aiCreditLedger.length > 10_000 || payload.aiCreditLedger.some((entry) => !validLedgerEntry(entry)))) return false;
   const roleIds = new Set();
   const roleNames = new Set();
   for (const role of payload.roles) {
