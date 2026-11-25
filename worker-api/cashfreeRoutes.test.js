@@ -96,7 +96,7 @@ test('verifies webhook signatures and processes webhook events idempotently', as
   });
   const response = await handleCashfreeRoute(webhook, { ...h, fetchImpl: cashfreeFetch([]), now: () => Date.parse('2026-11-25T00:00:00.000Z') });
   assert.equal(response.status, 200);
-  assert.equal((await response.json()).activated, undefined);
+  assert.equal((await response.json()).paid, true);
   assert.equal(h.calls[0][0], 'finalize');
 });
 
@@ -117,4 +117,26 @@ test('rejects invalid mobile numbers and unavailable Cashfree configuration', as
     ...h, env: { RECRUITOS_TENANT_ID: tenantId },
   });
   assert.equal(disabled.status, 503);
+});
+
+test('rejects invalid Cashfree webhook signatures without contacting Cashfree', async () => {
+  const h = harness();
+  let called = false;
+  const raw = JSON.stringify({ data: { order: { order_id: 'rc_order_1' } } });
+  const response = await handleCashfreeRoute(new Request('https://recruitos.test/api/billing/cashfree/webhook', {
+    method: 'POST', headers: { 'x-webhook-signature': 'invalid', 'x-webhook-timestamp': '1732492800' }, body: raw,
+  }), { ...h, fetchImpl: async () => { called = true; return Response.json({}); } });
+  assert.equal(response.status, 401);
+  assert.equal(called, false);
+});
+
+test('rejects amount mismatches and does not activate the subscription', async () => {
+  const h = harness();
+  const fetchImpl = async (url) => {
+    if (String(url).endsWith('/orders/rc_order_1')) return Response.json({ order_id: 'rc_order_1', order_amount: 1, order_currency: 'INR', order_status: 'PAID' });
+    return Response.json([{ order_id: 'rc_order_1', payment_status: 'SUCCESS', payment_amount: 1, payment_currency: 'INR', cf_payment_id: 'cf-payment-1' }]);
+  };
+  const response = await handleCashfreeRoute(request({ action: 'verify_checkout', orderId: 'rc_order_1' }), { ...h, fetchImpl });
+  assert.equal(response.status, 409);
+  assert.equal(h.calls.length, 0);
 });
