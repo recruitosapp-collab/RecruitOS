@@ -73,7 +73,11 @@ function auditEvent(actor, action, entityType, entityId, changedFields, now) {
 }
 
 async function restoreStore(stores, key, value) {
-  if (value === null) throw new Error('A required workspace store cannot be removed during restore.');
+  if (value === null) {
+    if (typeof stores.deleteStore !== 'function') throw new Error('Workspace store rollback is unavailable.');
+    await stores.deleteStore(key);
+    return;
+  }
   await stores.writeStore(key, value);
 }
 
@@ -175,17 +179,17 @@ export async function handleBackupRoute(request, { sessions, stores, files, now 
       }
 
       const retained = new Set(restoredDocuments.filter((doc) => doc.privateFile).map((doc) => String(doc.privateFileKey || doc.id)));
-      await Promise.all((Array.isArray(documents) ? documents : [])
+      await Promise.allSettled((Array.isArray(documents) ? documents : [])
         .filter((doc) => doc.privateFile && !retained.has(String(doc.privateFileKey || doc.id)))
         .map((doc) => files.remove(doc.privateFileKey || doc.id)));
       return json({ ok: true, restoredAt: new Date(now()).toISOString() });
     } catch {
       if (previous) {
         await Promise.allSettled([
-          previous.workspace === null ? Promise.resolve() : stores.writeStore('workspace', previous.workspace),
-          previous.documents === null ? Promise.resolve() : stores.writeStore('documents', previous.documents),
-          previousRoles === null ? Promise.resolve() : stores.writeStore('roles', previousRoles),
-          previousSettings === null ? Promise.resolve() : stores.writeStore('settings', previousSettings),
+          restoreStore(stores, 'workspace', previous.workspace),
+          restoreStore(stores, 'documents', previous.documents),
+          restoreStore(stores, 'roles', previousRoles),
+          restoreStore(stores, 'settings', previousSettings),
           stores.writeStore('audit-events', previousAudit),
         ]);
       }
