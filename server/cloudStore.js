@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { basename, resolve } from 'node:path'
-import { currentTenantId } from './tenantContext.js'
+import { requireTenantId } from './tenantContext.js'
 
 const localDefaultTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
 const storeKeyByFileName = new Map([
@@ -18,7 +18,9 @@ const secretKey = process.env.SUPABASE_SECRET_KEY?.trim()
 export const tenantId = process.env.RECRUITOS_PLATFORM_ADMIN_TENANT_ID?.trim() || process.env.RECRUITOS_TENANT_ID?.trim() || (process.env.NODE_ENV === 'production' ? null : localDefaultTenantId)
 
 function activeTenantId() {
-  return currentTenantId() || tenantId
+  // Cloud-backed workspace stores must always run inside an explicit request context.
+  // Platform Admin requests establish their configured tenant context at the API boundary.
+  return requireTenantId()
 }
 export const privateDocumentsBucket = process.env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET?.trim() || 'recruitos-private-documents'
 export const cloudPersistenceEnabled = Boolean(projectUrl && secretKey)
