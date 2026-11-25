@@ -32,7 +32,7 @@ test('serves non-API assets through the Cloudflare assets binding', async () => 
 
 test('exposes only non-secret Preview runtime readiness diagnostics', async () => {
   const response = await worker.fetch(new Request('https://' + previewHost + '/api/edge-config-health'), {
-    RECRUITOS_PREVIEW_TENANT_ID: 'preview-tenant',
+    RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
     SUPABASE_URL: 'https://recruitos-test.supabase.co',
     SUPABASE_SECRET_KEY: 'server-only-test-key',
     RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
@@ -48,6 +48,7 @@ test('exposes only non-secret Preview runtime readiness diagnostics', async () =
     tenantConfigured: true,
     tenantSource: 'preview',
     supabaseUrlConfigured: true,
+    supabaseUrlValid: true,
     supabaseSecretConfigured: true,
     authRoutesEnabled: true,
     workspaceRoutesEnabled: true,
@@ -55,6 +56,42 @@ test('exposes only non-secret Preview runtime readiness diagnostics', async () =
     settingsRoutesEnabled: true,
     legacyFallbackDisabled: true,
   });
+});
+
+test('marks invalid Preview tenant and Supabase URL configuration as not ready', async () => {
+  const response = await worker.fetch(new Request('https://' + previewHost + '/api/edge-config-health'), {
+    RECRUITOS_PREVIEW_TENANT_ID: 'not-a-tenant-uuid',
+    SUPABASE_URL: 'http://recruitos-test.supabase.co',
+    SUPABASE_SECRET_KEY: 'server-only-test-key',
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.tenantConfigured, false);
+  assert.equal(body.tenantSource, 'invalid-preview');
+  assert.equal(body.supabaseUrlConfigured, true);
+  assert.equal(body.supabaseUrlValid, false);
+  assert.equal(body.supabaseSecretConfigured, true);
+  assert.equal(JSON.stringify(body).includes('server-only-test-key'), false);
+});
+
+test('reports a valid tenant cookie as the Preview tenant selector', async () => {
+  const selectedTenant = 'a2c9fbe4-4d2a-4f01-8e13-5b8c7a6d9e10';
+  const response = await worker.fetch(new Request('https://' + previewHost + '/api/edge-config-health', {
+    headers: { Cookie: 'recruitos_tenant_id=' + selectedTenant },
+  }), {
+    RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.tenantConfigured, true);
+  assert.equal(body.tenantSource, 'cookie');
+});
+
+test('restricts Preview configuration diagnostics to GET', async () => {
+  const response = await worker.fetch(new Request('https://' + previewHost + '/api/edge-config-health', { method: 'POST' }), {});
+  assert.equal(response.status, 405);
+  assert.equal(response.headers.get('allow'), 'GET');
+  assert.deepEqual(await response.json(), { error: 'Method not allowed.' });
 });
 
 test('reports Cloudflare edge health without contacting the legacy API', async () => {
