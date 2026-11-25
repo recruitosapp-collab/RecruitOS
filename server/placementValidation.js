@@ -139,6 +139,8 @@ function validateReplacementCase(placement, previous, isNew) {
   const previousStatus = previous?.replacementCaseStatus || 'Not applicable'
   const nextStatus = placement.replacementCaseStatus || 'Not applicable'
   if (!REPLACEMENT_CASE_STATUSES.has(nextStatus)) return 'Choose a valid replacement case status.'
+  if (String(placement.replacementReason || '').length > 1000) return 'Replacement claim reasons must be 1,000 characters or fewer.'
+  if (String(placement.replacementNotes || '').length > 1000 || String(placement.resolutionNotes || '').length > 1000) return 'Replacement case notes must be 1,000 characters or fewer.'
   const caseChanged = previousStatus !== nextStatus
   const caseDetailsChanged = CLAIM_IMMUTABLE_FIELDS.some((field) => changed(previous?.[field], placement[field]))
   const closureChanged = hasValue(previous?.replacementClosedAt) !== hasValue(placement.replacementClosedAt)
