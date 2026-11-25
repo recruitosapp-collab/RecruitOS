@@ -94,7 +94,7 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
     setForm((previous) => ({
       ...previous,
       [name]: value,
-      ...(name === 'candidateId' && value ? (() => { const person = candidates.find((entry) => String(entry.id) === value); return { candidate: person?.name || '', candidateCode: person?.recordCode || '', role: person?.role || previous.role } })() : {}),
+      ...(name === 'candidateId' && value ? (() => { const person = candidates.find((entry) => String(entry.id) === value); const requirement = requirements.find((entry) => String(entry.id) === String(previous.requirementId)); return { candidate: person?.name || '', candidateCode: person?.recordCode || '', role: requirement?.role || person?.role || previous.role, client: requirement?.client || previous.client } })() : {}),
       ...(name === 'requirementId' && value ? (() => { const requirement = requirements.find((entry) => String(entry.id) === value); return { role: requirement?.role || previous.role, client: requirement?.client || previous.client } })() : {}),
     }))
   }
@@ -113,7 +113,7 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
     }
     if (setCandidates && user?.permissions?.modules?.includes('Candidates') && candidate) {
       const matchedRequirement = requirements.find((requirement) => String(requirement.id) === String(form.requirementId))
-      const targetStage = form.status === 'Completed' && form.outcome === 'Positive' ? 'Shortlisted' : form.status === 'Completed' && form.outcome === 'Negative' ? 'Rejected' : ['Scheduled', 'Awaiting Feedback'].includes(form.status) ? 'Interview' : ''
+      const targetStage = form.status === 'Completed' && form.outcome === 'Negative' ? 'Rejected' : ['Scheduled', 'Awaiting Feedback'].includes(form.status) ? 'Interview' : ''
       const candidateStatus = ['Scheduled', 'Awaiting Feedback'].includes(form.status) ? 'Interview' : ''
       const at = new Date().toISOString()
       if (targetStage || candidateStatus) setCandidates((items) => items.map((person) => String(person.id) === String(candidate.id) ? {
