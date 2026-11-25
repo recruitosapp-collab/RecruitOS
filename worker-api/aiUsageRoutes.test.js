@@ -74,3 +74,21 @@ test('falls back to legacy API before user data has migrated and blocks cross-or
   const blocked = await handleAiUsageRoute(request({ task: 'cv', generationId }, { Origin: 'https://attacker.example' }), harness());
   assert.equal(blocked.status, 403);
 });
+
+
+test('preserves explicit unlimited AI credits for Enterprise on the Worker usage route', async () => {
+  const h = harness({ settings: { billing: { planId: 'enterprise', enforcementEnabled: true } } })
+  const response = await handleAiUsageRoute(request({ task: 'cv', generationId }), {
+    ...h, now: () => Date.parse('2026-11-25T00:00:00.000Z'),
+  })
+  assert.equal(response.status, 201)
+  assert.equal(h.calls[0].includedCredits, null)
+  assert.equal(h.calls[0].enforcementEnabled, true)
+})
+
+test('rejects malformed AI credit entitlements instead of coercing them to zero or unlimited', async () => {
+  const h = harness({ settings: { billing: { planId: 'free', entitlementOverrides: { includedAiCredits: 'unlimited' }, enforcementEnabled: true } } })
+  const response = await handleAiUsageRoute(request({ task: 'cv', generationId }), h)
+  assert.equal(response.status, 503)
+  assert.equal(h.calls.length, 0)
+})
