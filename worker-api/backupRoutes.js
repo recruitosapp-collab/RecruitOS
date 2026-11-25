@@ -47,7 +47,7 @@ function validLedgerEntry(entry) {
     && types.has(entry.type) && buckets.has(entry.bucket)
     && Number.isInteger(entry.creditsDelta) && entry.creditsDelta !== 0
     && typeof entry.idempotencyKey === 'string' && entry.idempotencyKey.length > 0 && entry.idempotencyKey.length <= 200
-    && typeof entry.month === 'string' && /^\\d{4}-(0[1-9]|1[0-2])$/.test(entry.month)
+    && typeof entry.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(entry.month)
     && (entry.createdAt === undefined || Number.isFinite(Date.parse(entry.createdAt)))
     && (entry.expiresAt === undefined || entry.expiresAt === null || Number.isFinite(Date.parse(entry.expiresAt)))
     && (entry.task === undefined || typeof entry.task === 'string')
