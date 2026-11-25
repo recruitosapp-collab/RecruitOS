@@ -30,6 +30,7 @@ function harness({ actor = owner, users = [owner], initial = {}, failWrite = nul
       if (failWrite === key) throw new Error('write failed');
       data[key] = value;
     },
+    async deleteStore(key) { delete data[key]; },
     async readAiCreditLedger() { return []; },
     async importAiCreditLedger(entries) { imported.push(...entries); },
   };
