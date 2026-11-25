@@ -328,6 +328,9 @@ function validateOfferChecklist(placement, previous, isNew, joiningTransition, b
       if (old.done && item.done && (item.completedAt !== old.completedAt && validTimestamp(old.completedAt) || item.completedBy !== old.completedBy && old.completedBy)) {
         return 'Offer-document completion metadata is server-managed and cannot be rewritten.'
       }
+      if (old.done && (label !== oldLabel || item.required !== oldRequired)) {
+        return 'Completed offer-document labels and required flags cannot be changed.'
+      }
       if (old.done && !item.done && ['Joined', 'Replacement'].includes(previous?.status)) {
         return 'Completed offer documents cannot be reopened after joining is confirmed.'
       }
