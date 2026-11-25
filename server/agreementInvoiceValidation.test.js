@@ -1,0 +1,176 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { validateFinanceWorkspace } from './financeValidation.js'
+
+const agreement = (overrides = {}) => ({
+  id: 'agreement-1',
+  clientId: 'client-1',
+  client: 'Northstar',
+  status: 'Active',
+  startDate: '2026-01-01',
+  endDate: '2026-12-31',
+  feeModel: 'Contingency percentage',
+  feeRate: 10,
+  fixedFee: 0,
+  retainerAmount: 0,
+  shortlistAmount: 0,
+  completionAmount: 0,
+  staffingRate: 0,
+  staffingUnit: '',
+  value: 0,
+  ...overrides,
+})
+
+const candidate = { id: 'candidate-1', name: 'Asha Candidate' }
+const placement = (overrides = {}) => ({
+  id: 'placement-1',
+  candidateId: candidate.id,
+  candidate: candidate.name,
+  client: 'Northstar',
+  status: 'Joined',
+  offerAmount: 10000,
+  ...overrides,
+})
+
+const invoice = (overrides = {}) => ({
+  id: 'invoice-1',
+  invoice: 'INV-001',
+  client: 'Northstar',
+  clientId: 'client-1',
+  amount: 1000,
+  subtotal: 1000,
+  taxRate: 0,
+  gstAmount: 0,
+  tdsRate: 0,
+  tdsAmount: 0,
+  status: 'Draft',
+  lineItems: [{ candidateId: candidate.id, candidateName: candidate.name, description: 'Account Executive', amount: 1000 }],
+  ...overrides,
+})
+
+const workspace = (record, contract = null, placements = [], candidates = [candidate], otherInvoices = []) => ({
+  candidates,
+  workspaceData: {
+    Agreements: contract ? [contract] : [],
+    Placements: placements,
+    Invoices: [...otherInvoices, record],
+    Collections: [],
+  },
+})
+
+test('validates a placement fee against a joined placement and contingency agreement', () => {
+  const contract = agreement()
+  const record = invoice({
+    agreementId: contract.id,
+    billingModel: 'Placement Fee',
+    agreementTermsSnapshot: { feeModel: contract.feeModel, feeRate: contract.feeRate },
+  })
+  assert.equal(validateFinanceWorkspace(workspace(record, contract, [placement()])), '')
+})
+
+test('rejects placement fees without a joined placement for the selected client', () => {
+  const contract = agreement()
+  const record = invoice({ agreementId: contract.id, billingModel: 'Placement Fee' })
+  assert.match(validateFinanceWorkspace(workspace(record, contract, [placement({ status: 'Offer Accepted' })])), /Joined placement/)
+  assert.match(validateFinanceWorkspace(workspace(record, contract, [placement({ client: 'Different Client' })])), /Joined placement/)
+})
+
+test('requires a reason for a placement fee that differs from the agreed percentage', () => {
+  const contract = agreement()
+  const record = invoice({
+    agreementId: contract.id,
+    billingModel: 'Placement Fee',
+    lineItems: [{ candidateId: candidate.id, description: 'Account Executive', amount: 900 }],
+    subtotal: 900,
+    amount: 900,
+  })
+  assert.match(validateFinanceWorkspace(workspace(record, contract, [placement()])), /manual adjustment reason/)
+  assert.equal(validateFinanceWorkspace(workspace({ ...record, manualAdjustmentReason: 'Approved negotiated fee exception' }, contract, [placement()])), '')
+})
+
+test('rejects an agreement linked to a different client or a non-active agreement', () => {
+  const contract = agreement()
+  const record = invoice({ agreementId: contract.id, billingModel: 'Placement Fee' })
+  assert.match(validateFinanceWorkspace(workspace(record, agreement({ client: 'Other Client' }), [placement()])), /does not match/)
+  assert.match(validateFinanceWorkspace(workspace(record, agreement({ status: 'Expired' }), [placement()])), /active client agreement/)
+})
+
+test('validates retained-search milestone amounts against the agreement schedule', () => {
+  const contract = agreement({
+    feeModel: 'Retained search',
+    feeRate: 0,
+    retainerAmount: 10000,
+    shortlistAmount: 15000,
+    completionAmount: 25000,
+    value: 50000,
+  })
+  const record = invoice({
+    agreementId: contract.id,
+    billingModel: 'Retained Search',
+    milestone: 'Initial Retainer',
+    milestoneDate: '2026-11-20',
+    milestoneAmount: 10000,
+    candidateIds: [],
+    candidateNames: [],
+    candidate: '',
+    lineItems: [{ description: 'Initial Retainer milestone', amount: 10000 }],
+    subtotal: 10000,
+    amount: 10000,
+    agreementTermsSnapshot: { feeModel: contract.feeModel, retainerAmount: 10000, shortlistAmount: 15000, completionAmount: 25000 },
+  })
+  assert.equal(validateFinanceWorkspace(workspace(record, contract)), '')
+  const wrongAmount = { ...record, milestoneAmount: 9000, lineItems: [{ description: 'Initial Retainer milestone', amount: 9000 }], subtotal: 9000, amount: 9000 }
+  assert.match(validateFinanceWorkspace(workspace(wrongAmount, contract)), /differs from the agreement schedule/)
+})
+
+test('requires a documented exception for an unpriced retained-search milestone', () => {
+  const contract = agreement({ feeModel: 'Retained search', feeRate: 0 })
+  const record = invoice({
+    agreementId: contract.id,
+    billingModel: 'Retained Search',
+    milestone: 'Custom research milestone',
+    milestoneDate: '2026-11-20',
+    milestoneAmount: 12000,
+    candidateIds: [],
+    candidateNames: [],
+    candidate: '',
+    lineItems: [{ description: 'Custom research milestone', amount: 12000 }],
+    subtotal: 12000,
+    amount: 12000,
+  })
+  assert.match(validateFinanceWorkspace(workspace(record, contract)), /not priced in the agreement/)
+  assert.equal(validateFinanceWorkspace(workspace({ ...record, manualAdjustmentReason: 'Custom milestone approved by client' }, contract)), '')
+})
+
+test('validates contract-staffing period, quantity, unit and agreed rate', () => {
+  const contract = agreement({ feeModel: 'Contract staffing', feeRate: 0, staffingRate: 1500, staffingUnit: 'Days' })
+  const record = invoice({
+    agreementId: contract.id,
+    billingModel: 'Contract Staffing',
+    candidateIds: [],
+    candidateNames: [],
+    candidate: '',
+    billingPeriodStart: '2026-11-01',
+    billingPeriodEnd: '2026-11-30',
+    staffingQuantity: 20,
+    staffingUnit: 'Days',
+    staffingRate: 1500,
+    lineItems: [{ description: 'Contract staffing November 2026', amount: 30000, quantity: 20, unit: 'Days', unitRate: 1500 }],
+    subtotal: 30000,
+    amount: 30000,
+    agreementTermsSnapshot: { feeModel: contract.feeModel, staffingRate: 1500, staffingUnit: 'Days' },
+  })
+  assert.equal(validateFinanceWorkspace(workspace(record, contract)), '')
+  assert.match(validateFinanceWorkspace(workspace({ ...record, billingPeriodEnd: '2026-10-31' }, contract)), /period end cannot be before/)
+  assert.match(validateFinanceWorkspace(workspace({ ...record, staffingRate: 1600, lineItems: [{ description: 'Contract staffing November 2026', amount: 32000 }], subtotal: 32000, amount: 32000 }, contract)), /differs from the agreement/)
+})
+
+test('rejects forged agreement term snapshots', () => {
+  const contract = agreement()
+  const record = invoice({
+    agreementId: contract.id,
+    billingModel: 'Placement Fee',
+    agreementTermsSnapshot: { feeModel: contract.feeModel, feeRate: 99 },
+  })
+  assert.match(validateFinanceWorkspace(workspace(record, contract, [placement()])), /snapshot no longer matches/)
+})
