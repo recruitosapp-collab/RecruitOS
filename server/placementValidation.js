@@ -110,7 +110,7 @@ function validateLinkedRecords(placement, workspace, isNew) {
   return ''
 }
 
-function validatePlacementDates(placement, isJoiningTransition) {
+function validatePlacementDates(placement, isJoiningTransition, requiresOfferDetails) {
   for (const field of ['offerDate', 'joiningDate', 'guaranteeUntil', 'replacementReportedAt', 'replacementClosedAt']) {
     if (hasValue(placement[field]) && !validDateOnly(placement[field])) return `Placement ${field} must be a valid calendar date.`
   }
@@ -120,7 +120,7 @@ function validatePlacementDates(placement, isJoiningTransition) {
   const days = Number(placement.guaranteeDays || 0)
   if (!Number.isInteger(days) || days < 0) return 'Replacement guarantee days must be a non-negative whole number.'
   if (placement.offerDate && placement.joiningDate && placement.offerDate > placement.joiningDate) return 'The offer date cannot be later than the joining date.'
-  if (['Offer Extended', 'Offer Accepted', 'Joined'].includes(placement.status)) {
+  if (requiresOfferDetails) {
     if (!validDateOnly(placement.offerDate)) return 'An extended or accepted offer must include a valid offer date.'
     if (!Number.isFinite(Number(placement.offerAmount)) || Number(placement.offerAmount) <= 0) return 'An extended or accepted offer must include a positive offered salary.'
   }
@@ -163,7 +163,7 @@ function validateReplacementCase(placement, previous, isNew) {
   }
   if (reportedAt < placement.joiningDate || reportedAt > placement.guaranteeUntil) return 'The replacement claim must be reported within the placement guarantee period.'
   if (placement.status !== 'Joined' && placement.status !== 'Replacement') return 'A replacement claim can only be opened against a joined placement.'
-  if (placement.status === 'Replacement' && !['Reported', 'Under review', 'Replacement in progress', 'Resolved'].includes(nextStatus)) {
+  if (placement.status === 'Replacement' && !['Reported', 'Under review', 'Replacement in progress', 'Resolved', 'Declined'].includes(nextStatus)) {
     return 'A placement can only be marked Replacement while an eligible replacement case is active or resolved.'
   }
 
@@ -204,7 +204,8 @@ export function validatePlacementWorkspace(nextWorkspace, previousWorkspace = nu
       if (linkError) return linkError
 
       const joiningTransition = placement.status === 'Joined' && (!previous || previous.status !== 'Joined')
-      const dateError = validatePlacementDates(placement, joiningTransition)
+      const offerTransition = ['Offer Extended', 'Offer Accepted'].includes(placement.status) && (!previous || previous.status !== placement.status)
+      const dateError = validatePlacementDates(placement, joiningTransition, joiningTransition || offerTransition)
       if (dateError) return dateError
 
       if (isNew && placement.status !== 'Offer Draft') return 'New placements must start at Offer Draft and progress through the offer workflow.'
