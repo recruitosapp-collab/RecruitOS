@@ -320,6 +320,20 @@ test('does not permit changing a completed document label even while an offer is
   assert.match(validatePlacementWorkspace(next, previous), /Completed offer-document labels/)
 })
 
+
+test('requires legacy comma-separated offer documents to be completed before joining', () => {
+  const accepted = placement({
+    status: 'Offer Accepted',
+    offerDate: '2026-11-01',
+    offerAmount: 1200000,
+    offerChecklist: 'Offer letter, Joining confirmation',
+  })
+  const requested = joined({ offerChecklist: 'Offer letter, Joining confirmation' })
+  const audited = applyPlacementChecklistAudit(withPlacement(requested), withPlacement(accepted), { id: 'owner-1' }, '2026-11-26T09:00:00.000Z')
+  assert.equal(audited.workspaceData.Placements[0].offerChecklist.length, 2)
+  assert.match(validatePlacementWorkspace(audited, withPlacement(accepted)), /Complete every required offer document/)
+})
+
 test('workspace API invokes placement validation before persisting and returns a client error on invalid lifecycle data', async () => {
   const source = await readFile(join(root, 'server/index.js'), 'utf8')
   const start = source.indexOf("if (url.pathname === '/api/workspace' && request.method === 'PUT')")
