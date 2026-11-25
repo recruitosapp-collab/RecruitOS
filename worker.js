@@ -11,6 +11,7 @@ import { handleBackupRoute } from './worker-api/backupRoutes.js'
 import { createPlatformAdminRepository } from './worker-api/platformAdminStore.js'
 import { handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
 import { createWorkerProxyAssertion } from './worker-api/proxyAuth.js'
+import { handleAiUsageRoute } from './worker-api/aiUsageRoutes.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -123,6 +124,27 @@ export default {
         if (nativeResponse) return nativeResponse;
       } catch {
         return Response.json({ error: 'RecruitOS backup service is not configured correctly.' }, {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
+
+    if (incomingUrl.pathname === '/api/ai/usage'
+      && env.RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED === 'true'
+      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
+      try {
+        const repositoryConfig = {
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+          tenantId: env.RECRUITOS_TENANT_ID,
+        };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        const nativeResponse = await handleAiUsageRoute(request, { sessions, stores });
+        if (nativeResponse) return nativeResponse;
+      } catch {
+        return Response.json({ error: 'RecruitOS AI usage service is not configured correctly.' }, {
           status: 503,
           headers: { 'Cache-Control': 'no-store' },
         });
