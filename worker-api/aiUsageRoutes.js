@@ -1,5 +1,4 @@
 import { getAiUsageMonth, normalizeAiMonthlyUsage } from '../server/aiCreditUsage.js';
-import { getAiCreditLedgerBalances } from '../server/aiCreditLedger.js';
 import { resolveWorkspaceEntitlements } from '../server/entitlementService.js';
 
 function json(body, status = 200) {
@@ -97,12 +96,10 @@ export async function handleAiUsageRoute(request, { sessions, stores, now = () =
     if (result.blocked) return json({ error: 'Monthly AI credits exhausted for this plan.', code: 'AI_CREDITS_EXHAUSTED' }, 429);
     if (!result.entry) return json({ error: 'AI credit usage could not be recorded.' }, 503);
     if (!result.duplicate) await persistAudit(stores, actor, generationId, task, now).catch(() => {});
-    const ledger = await stores.readAiCreditLedger();
     return json({
       ok: true,
       duplicate: result.duplicate === true,
       entry: result.entry,
-      summary: getAiCreditLedgerBalances(ledger, { month, at: new Date(now()) }),
       generatedAt: new Date(now()).toISOString(),
     }, result.duplicate ? 200 : 201);
   } catch {
