@@ -51,7 +51,7 @@ function validBackup(overrides = {}) {
     documents: [],
     roles: structuredClone(roles),
     settings: { legalName: 'Restored Agency' },
-    aiCreditLedger: [{ id: 'ledger-1', type: 'usage', bucket: 'included', creditsDelta: -1, month: '2026-11', idempotencyKey: 'usage-1', createdAt: '2026-11-01T00:00:00.000Z' }],
+    aiCreditLedger: [{ id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445577', type: 'usage', bucket: 'included', creditsDelta: -1, month: '2026-11', idempotencyKey: 'usage-1', createdAt: '2026-11-01T00:00:00.000Z' }],
     ...overrides,
   };
 }
