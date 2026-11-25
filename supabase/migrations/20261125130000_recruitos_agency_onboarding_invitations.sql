@@ -39,7 +39,7 @@ language plpgsql security definer set search_path=public,pg_temp as $$
 declare v_invitation public.workspace_invitations%rowtype;
 begin
   if p_tenant_id is null or length(trim(coalesce(p_agency_name,''))) not between 1 and 200
-    or lower(trim(coalesce(p_email,''))) !~ '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$'
+    or lower(trim(coalesce(p_email,''))) !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'
     or p_token_digest !~ '^[a-f0-9]{64}$' or p_expires_at<=now() then
     raise exception 'invalid agency invitation details' using errcode='22023';
   end if;
@@ -59,7 +59,7 @@ declare v_invitation public.workspace_invitations%rowtype;
 begin
   perform 1 from public.agencies where id=p_tenant_id for update;
   if not found then raise exception 'workspace not found' using errcode='P0002'; end if;
-  if lower(trim(coalesce(p_email,''))) !~ '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$'
+  if lower(trim(coalesce(p_email,''))) !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'
     or p_role_id is null or p_role_id in ('owner','platform-admin')
     or p_role_key not in ('admin','recruiter','viewer')
     or p_token_digest !~ '^[a-f0-9]{64}$' or p_expires_at<=now() then
