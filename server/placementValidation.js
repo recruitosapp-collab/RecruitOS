@@ -1,3 +1,14 @@
+import { randomUUID } from 'node:crypto'
+
+const DEFAULT_OFFER_DOCUMENTS = [
+  'Offer letter',
+  'Compensation details',
+  'Joining date confirmation',
+  'Identity proof',
+  'Education documents',
+  'Background verification',
+  'Employment agreement',
+]
 const PLACEMENT_STATUSES = new Set(['Offer Draft', 'Offer Extended', 'Offer Accepted', 'Joined', 'Replacement', 'Cancelled'])
 const REPLACEMENT_CASE_STATUSES = new Set(['Not applicable', 'Reported', 'Under review', 'Replacement in progress', 'Resolved', 'Declined'])
 const PLACEMENT_TRANSITIONS = {
@@ -187,6 +198,166 @@ function validateReplacementCase(placement, previous, isNew) {
   return ''
 }
 
+
+function validTimestamp(value) {
+  if (typeof value !== 'string' || !value.trim()) return false
+  const parsed = new Date(value)
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString() === value
+}
+
+function previousChecklistItem(previousItems, entry) {
+  const id = typeof entry === 'object' && entry ? idOf(entry.id) : ''
+  const label = String(typeof entry === 'string' ? entry : entry?.label || '').trim().toLowerCase()
+  return (id && previousItems.find((item) => idOf(item?.id) === id))
+    || (label && previousItems.find((item) => String(item?.label || item || '').trim().toLowerCase() === label))
+    || null
+}
+
+/**
+ * Normalize legacy checklist rows and stamp completion metadata on the server.
+ * The browser may request a done/undone toggle, but it cannot choose the actor,
+ * completion timestamp, or a previously assigned checklist item ID.
+ */
+export function applyPlacementChecklistAudit(nextWorkspace, previousWorkspace = null, actor = null, at = new Date().toISOString()) {
+  if (!nextWorkspace || typeof nextWorkspace !== 'object') return nextWorkspace
+  const nextData = nextWorkspace.workspaceData || {}
+  if (!Array.isArray(nextData.Placements)) return nextWorkspace
+  const previousPlacements = Array.isArray(previousWorkspace?.workspaceData?.Placements)
+    ? previousWorkspace.workspaceData.Placements
+    : []
+  const previousById = new Map(previousPlacements.map((item) => [idOf(item?.id), item]))
+  const actorId = String(actor?.id || actor?.userId || 'authenticated-user')
+
+  const Placements = nextData.Placements.map((placement) => {
+    if (!placement || typeof placement !== 'object' || Array.isArray(placement)) return placement
+    const previous = previousById.get(idOf(placement.id)) || null
+    let raw = placement.offerChecklist
+    if (raw == null && previous && Array.isArray(previous.offerChecklist)) raw = previous.offerChecklist
+    if (typeof raw === 'string') raw = raw.split(',').map((label) => label.trim()).filter(Boolean)
+    if (raw == null) raw = []
+    if (!Array.isArray(raw)) return placement
+    if (!previous && placement.status === 'Offer Draft' && raw.length === 0) raw = DEFAULT_OFFER_DOCUMENTS
+
+    const previousItems = Array.isArray(previous?.offerChecklist) ? previous.offerChecklist : []
+    const offerChecklist = raw.map((entry) => {
+      if (typeof entry !== 'string' && (!entry || typeof entry !== 'object' || Array.isArray(entry))) return entry
+      const old = previousChecklistItem(previousItems, entry)
+      const label = String(typeof entry === 'string' ? entry : entry.label ?? '').trim()
+      const requestedDone = typeof entry === 'object' && typeof entry.done === 'boolean'
+        ? entry.done
+        : Boolean(old?.done)
+      const required = typeof entry === 'object' && typeof entry.required === 'boolean'
+        ? entry.required
+        : (typeof old?.required === 'boolean' ? old.required : true)
+      let completedAt = ''
+      let completedBy = ''
+      if (requestedDone) {
+        if (old?.done) {
+          completedAt = validTimestamp(old.completedAt)
+            ? old.completedAt
+            : (validTimestamp(previous?.updatedAt) ? previous.updatedAt : (validTimestamp(previous?.createdAt) ? previous.createdAt : at))
+          completedBy = String(old.completedBy || 'legacy-record')
+        } else if (old) {
+          completedAt = at
+          completedBy = actorId
+        }
+      }
+      return {
+        ...(typeof entry === 'object' ? entry : {}),
+        id: old?.id ? String(old.id) : randomUUID(),
+        label,
+        required,
+        done: requestedDone,
+        completedAt,
+        completedBy,
+      }
+    })
+
+    const checklistChanged = JSON.stringify(previous?.offerChecklist ?? []) !== JSON.stringify(offerChecklist)
+    return {
+      ...placement,
+      offerChecklist,
+      ...(checklistChanged ? { updatedAt: at, updatedBy: actorId } : {}),
+    }
+  })
+
+  return { ...nextWorkspace, workspaceData: { ...nextData, Placements } }
+}
+
+function validateOfferChecklist(placement, previous, isNew, joiningTransition, bootstrapImport) {
+  const checklist = placement.offerChecklist
+  if (checklist == null) {
+    if ((isNew && !bootstrapImport) || joiningTransition) return 'A placement needs an offer-document checklist before it can proceed.'
+    return ''
+  }
+  if (!Array.isArray(checklist)) return 'Offer documents must be stored as a checklist.'
+  if (checklist.length > 30) return 'A placement can contain no more than 30 offer-document checklist items.'
+  if (isNew && !bootstrapImport && checklist.length === 0) return 'A new placement must include at least one required offer document.'
+  const previousItems = Array.isArray(previous?.offerChecklist) ? previous.offerChecklist : []
+  const seenIds = new Set()
+  const seenLabels = new Set()
+  const matchedPrevious = new Set()
+
+  for (const item of checklist) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return 'Each offer-document checklist item must be a structured record.'
+    const id = String(item.id || '').trim()
+    const label = String(item.label || '').trim()
+    if (!id || id.length > 100) return 'Every offer-document checklist item needs a valid stable ID.'
+    if (!label || label.length > 120) return 'Offer-document labels must contain 1–120 characters.'
+    if (typeof item.required !== 'boolean' || typeof item.done !== 'boolean') return 'Offer-document required and completion flags must be boolean values.'
+    if (seenIds.has(id)) return 'Offer-document checklist IDs must be unique within a placement.'
+    const labelKey = label.toLocaleLowerCase()
+    if (seenLabels.has(labelKey)) return 'Offer-document labels must be unique within a placement.'
+    seenIds.add(id)
+    seenLabels.add(labelKey)
+
+    const old = previousChecklistItem(previousItems, item)
+    if (old) matchedPrevious.add(old)
+    if (item.done) {
+      if (!validTimestamp(item.completedAt) || typeof item.completedBy !== 'string' || !item.completedBy.trim()) {
+        return 'Completed offer documents need a server-recorded completion time and actor.'
+      }
+      if (!old) return 'New offer-document checklist items cannot be marked complete before they are saved.'
+    } else if (item.completedAt || item.completedBy) {
+      return 'Incomplete offer documents cannot retain completion metadata.'
+    }
+
+    if (old) {
+      const oldLabel = String(typeof old === 'string' ? old : old.label || '').trim()
+      const oldRequired = typeof old.required === 'boolean' ? old.required : true
+      if (old.done && item.done && (item.completedAt !== old.completedAt && validTimestamp(old.completedAt) || item.completedBy !== old.completedBy && old.completedBy)) {
+        return 'Offer-document completion metadata is server-managed and cannot be rewritten.'
+      }
+      if (old.done && !item.done && ['Joined', 'Replacement'].includes(previous?.status)) {
+        return 'Completed offer documents cannot be reopened after joining is confirmed.'
+      }
+      if (previous?.status !== 'Offer Draft' && (label !== oldLabel || item.required !== oldRequired)) {
+        return 'Offer-document labels and required flags are locked after an offer is extended.'
+      }
+      if (['Joined', 'Replacement'].includes(previous?.status) && item.done !== Boolean(old.done)) {
+        return 'Offer-document completion cannot change after joining is confirmed.'
+      }
+    } else if (previous && previous.status !== 'Offer Draft') {
+      return 'New offer documents cannot be added after an offer is extended.'
+    }
+  }
+
+  if (previous && previous.status !== 'Offer Draft') {
+    for (const old of previousItems) {
+      if (!matchedPrevious.has(old)) return 'Offer-document checklist items cannot be removed after an offer is extended.'
+    }
+  } else if (previousItems.some((item) => item?.done) && previousItems.some((item) => !matchedPrevious.has(item))) {
+    return 'A completed offer document cannot be removed from the checklist.'
+  }
+
+  if (joiningTransition && !bootstrapImport) {
+    const requiredItems = checklist.filter((item) => item.required)
+    if (!requiredItems.length) return 'At least one required offer document must be configured before joining.'
+    if (requiredItems.some((item) => !item.done)) return 'Complete every required offer document before confirming the placement as Joined.'
+  }
+  return ''
+}
+
 function isEmptyWorkspace(workspace) {
   if (!workspace) return true
   const topLevel = ['clients', 'requirements', 'candidates', 'interviews']
@@ -251,6 +422,9 @@ export function validatePlacementWorkspace(nextWorkspace, previousWorkspace = nu
           if (hasValue(previous[field]) && changed(previous[field], placement[field])) return `Joined placement ${field} cannot be changed after joining is confirmed.`
         }
       }
+
+      const checklistError = validateOfferChecklist(placement, previous, enforceCreationRules, joiningTransition, bootstrapImport)
+      if (checklistError) return checklistError
 
       const caseError = validateReplacementCase(placement, previous, enforceCreationRules)
       if (caseError) return caseError
