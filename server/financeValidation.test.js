@@ -8,7 +8,7 @@ const invoice = (overrides = {}) => ({
   subtotal: 1000, taxRate: 18, gstAmount: 180, tdsRate: 10, tdsAmount: 100,
   adjustments: [], ...overrides,
 })
-const workspace = (invoices = [], collections = []) => ({ workspaceData: { Invoices: invoices, Collections: collections } })
+const workspace = (invoices = [], collections = []) => ({ candidates: [{ id: 'candidate-1', name: 'Candidate One' }], workspaceData: { Invoices: invoices, Collections: collections, Agreements: [], Placements: [{ id: 'placement-1', candidateId: 'candidate-1', candidate: 'Candidate One', client: 'Northstar', status: 'Joined', offerAmount: 10000 }] } })
 
 test('accepts invoice totals that reconcile with candidate lines and entered rates', () => {
   assert.equal(validateFinanceWorkspace(workspace([invoice()])), '')
