@@ -10,23 +10,10 @@ import { handleBillingReadRoute } from './worker-api/billingReadRoutes.js'
 import { handleBackupRoute } from './worker-api/backupRoutes.js'
 import { createPlatformAdminRepository } from './worker-api/platformAdminStore.js'
 import { handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
-import { createWorkerProxyAssertion } from './worker-api/proxyAuth.js'
 import { handleAiUsageRoute } from './worker-api/aiUsageRoutes.js'
 import { handleCashfreeRoute } from './worker-api/cashfreeRoutes.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
-const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
-
-function validApiOrigin(value) {
-  try {
-    const url = new URL(value);
-    return ['https:', 'http:'].includes(url.protocol)
-      && !url.username && !url.password
-      && url.pathname === '/' && !url.search && !url.hash;
-  } catch {
-    return false;
-  }
-}
 
 export default {
   async fetch(request, env) {
@@ -49,11 +36,11 @@ export default {
     }
 
     const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev') && incomingUrl.hostname !== PRODUCTION_HOST;
-    const configuredApiOrigin = isPreviewHost
-      ? env.RECRUITOS_PREVIEW_API_ORIGIN
-      : (env.RECRUITOS_DISABLE_LEGACY_API_FALLBACK === 'true'
-        ? ''
-        : (env.RECRUITOS_API_ORIGIN || PRODUCTION_API_ORIGIN));
+    // Preview requests use a dedicated tenant namespace in Supabase. Production
+    // continues to use its configured tenant. No request is proxied to Render.
+    const runtimeTenantId = isPreviewHost
+      ? (env.RECRUITOS_PREVIEW_TENANT_ID || '')
+      : (runtimeTenantId || '');
 
     if (incomingUrl.pathname === '/api/health') {
       if (request.method !== 'GET') return Response.json({ error: 'Method not allowed.' }, {
@@ -77,12 +64,12 @@ export default {
       || (incomingUrl.pathname === '/api/auth/setup-status' && request.method === 'GET')
       || (incomingUrl.pathname === '/api/auth/session' && request.method === 'GET')
       || (incomingUrl.pathname === '/api/auth/logout' && request.method === 'POST');
-    if (isNativeSessionRoute && env.RECRUITOS_WORKER_AUTH_ROUTES_ENABLED === 'true' && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
+    if (isNativeSessionRoute && env.RECRUITOS_WORKER_AUTH_ROUTES_ENABLED === 'true' && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && runtimeTenantId) {
       try {
         const repositoryConfig = {
           supabaseUrl: env.SUPABASE_URL,
           serviceRoleKey: env.SUPABASE_SECRET_KEY,
-          tenantId: env.RECRUITOS_TENANT_ID,
+          tenantId: runtimeTenantId,
         };
         const stores = createTenantStoreRepository(repositoryConfig);
         const sessions = createSessionRepository(repositoryConfig);
@@ -98,13 +85,13 @@ export default {
 
     if (incomingUrl.pathname.startsWith('/api/documents')
       && env.RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED === 'true'
-      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID
+      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && runtimeTenantId
       && env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY) {
       try {
         const repositoryConfig = {
           supabaseUrl: env.SUPABASE_URL,
           serviceRoleKey: env.SUPABASE_SECRET_KEY,
-          tenantId: env.RECRUITOS_TENANT_ID,
+          tenantId: runtimeTenantId,
         };
         const stores = createTenantStoreRepository(repositoryConfig);
         const sessions = createSessionRepository(repositoryConfig);
@@ -125,13 +112,13 @@ export default {
 
     if ((incomingUrl.pathname === '/api/backup' || incomingUrl.pathname === '/api/backup/restore')
       && env.RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED === 'true'
-      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID
+      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && runtimeTenantId
       && env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY) {
       try {
         const repositoryConfig = {
           supabaseUrl: env.SUPABASE_URL,
           serviceRoleKey: env.SUPABASE_SECRET_KEY,
-          tenantId: env.RECRUITOS_TENANT_ID,
+          tenantId: runtimeTenantId,
         };
         const stores = createTenantStoreRepository(repositoryConfig);
         const sessions = createSessionRepository(repositoryConfig);
@@ -152,12 +139,12 @@ export default {
 
     if (incomingUrl.pathname === '/api/ai/usage'
       && env.RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED === 'true'
-      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
+      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && runtimeTenantId) {
       try {
         const repositoryConfig = {
           supabaseUrl: env.SUPABASE_URL,
           serviceRoleKey: env.SUPABASE_SECRET_KEY,
-          tenantId: env.RECRUITOS_TENANT_ID,
+          tenantId: runtimeTenantId,
         };
         const stores = createTenantStoreRepository(repositoryConfig);
         const sessions = createSessionRepository(repositoryConfig);
@@ -173,18 +160,18 @@ export default {
 
     if (incomingUrl.pathname.startsWith('/api/platform-admin')
       && env.RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED === 'true'
-      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
+      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && runtimeTenantId) {
       try {
         const repositoryConfig = {
           supabaseUrl: env.SUPABASE_URL,
           serviceRoleKey: env.SUPABASE_SECRET_KEY,
-          tenantId: env.RECRUITOS_TENANT_ID,
+          tenantId: runtimeTenantId,
         };
         const stores = createTenantStoreRepository(repositoryConfig);
         const sessions = createSessionRepository(repositoryConfig);
         const platformAdmin = createPlatformAdminRepository(repositoryConfig);
         const nativeResponse = await handlePlatformAdminRoute(request, {
-          sessions, stores, platformAdmin, currentTenantId: env.RECRUITOS_TENANT_ID,
+          sessions, stores, platformAdmin, currentTenantId: runtimeTenantId,
         });
         if (nativeResponse) return nativeResponse;
       } catch {
@@ -197,12 +184,12 @@ export default {
 
     if (incomingUrl.pathname === '/api/workspace'
       && env.RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED === 'true'
-      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
+      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && runtimeTenantId) {
       try {
         const repositoryConfig = {
           supabaseUrl: env.SUPABASE_URL,
           serviceRoleKey: env.SUPABASE_SECRET_KEY,
-          tenantId: env.RECRUITOS_TENANT_ID,
+          tenantId: runtimeTenantId,
         };
         const stores = createTenantStoreRepository(repositoryConfig);
         const sessions = createSessionRepository(repositoryConfig);
@@ -218,12 +205,12 @@ export default {
 
     if ((incomingUrl.pathname === '/api/roles' || incomingUrl.pathname.startsWith('/api/roles/') || (incomingUrl.pathname === '/api/users' || incomingUrl.pathname.startsWith('/api/users/')) || (incomingUrl.pathname === '/api/audit' && request.method === 'GET'))
       && env.RECRUITOS_WORKER_TEAM_ROUTES_ENABLED === 'true'
-      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
+      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && runtimeTenantId) {
       try {
         const repositoryConfig = {
           supabaseUrl: env.SUPABASE_URL,
           serviceRoleKey: env.SUPABASE_SECRET_KEY,
-          tenantId: env.RECRUITOS_TENANT_ID,
+          tenantId: runtimeTenantId,
         };
         const stores = createTenantStoreRepository(repositoryConfig);
         const sessions = createSessionRepository(repositoryConfig);
@@ -239,12 +226,12 @@ export default {
 
     if (incomingUrl.pathname === '/api/settings'
       && env.RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED === 'true'
-      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
+      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && runtimeTenantId) {
       try {
         const repositoryConfig = {
           supabaseUrl: env.SUPABASE_URL,
           serviceRoleKey: env.SUPABASE_SECRET_KEY,
-          tenantId: env.RECRUITOS_TENANT_ID,
+          tenantId: runtimeTenantId,
         };
         const stores = createTenantStoreRepository(repositoryConfig);
         const sessions = createSessionRepository(repositoryConfig);
@@ -260,12 +247,12 @@ export default {
 
     if ((incomingUrl.pathname === '/api/billing/cashfree/webhook' || (incomingUrl.pathname === '/api/billing/subscription' && request.method === 'POST'))
       && env.RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED === 'true'
-      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
+      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && runtimeTenantId) {
       try {
         const repositoryConfig = {
           supabaseUrl: env.SUPABASE_URL,
           serviceRoleKey: env.SUPABASE_SECRET_KEY,
-          tenantId: env.RECRUITOS_TENANT_ID,
+          tenantId: runtimeTenantId,
         };
         const stores = createTenantStoreRepository(repositoryConfig);
         const sessions = createSessionRepository(repositoryConfig);
@@ -281,12 +268,12 @@ export default {
 
     if ((incomingUrl.pathname === '/api/billing/entitlements' || incomingUrl.pathname === '/api/billing/subscription' || (incomingUrl.pathname === '/api/billing/ai-ledger' && request.method === 'GET'))
       && env.RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED === 'true'
-      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
+      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && runtimeTenantId) {
       try {
         const repositoryConfig = {
           supabaseUrl: env.SUPABASE_URL,
           serviceRoleKey: env.SUPABASE_SECRET_KEY,
-          tenantId: env.RECRUITOS_TENANT_ID,
+          tenantId: runtimeTenantId,
         };
         const stores = createTenantStoreRepository(repositoryConfig);
         const sessions = createSessionRepository(repositoryConfig);
@@ -305,87 +292,11 @@ export default {
       }
     }
 
-    if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && configuredApiOrigin && !validApiOrigin(configuredApiOrigin)) {
-      return Response.json({ error: 'RecruitOS API origin is misconfigured.' }, {
-        status: 503,
-        headers: { 'Cache-Control': 'no-store' },
-      });
-    }
-
-    if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && !configuredApiOrigin) {
-      return Response.json({
-        error: isPreviewHost
-          ? 'This RecruitOS preview is not connected to an isolated test API yet. Production API access is intentionally blocked.'
-          : 'Legacy API fallback is disabled. This API route must be implemented natively on Cloudflare before production cutover.',
-      }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
-    }
-
     if (incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) {
-      const upstreamUrl = new URL(incomingUrl.pathname + incomingUrl.search, configuredApiOrigin);
-
-      try {
-        const upstreamRequest = new Request(upstreamUrl, request);
-        const proxyHeaders = new Headers(upstreamRequest.headers);
-        // Never trust a client-supplied bridge assertion. Only this Worker may add one.
-        proxyHeaders.delete('x-recruitos-worker-auth');
-        if (env.RECRUITOS_WORKER_PROXY_AUTH_BRIDGE_ENABLED === 'true'
-          && env.RECRUITOS_WORKER_PROXY_AUTH_SECRET
-          && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
-          const repositoryConfig = {
-            supabaseUrl: env.SUPABASE_URL,
-            serviceRoleKey: env.SUPABASE_SECRET_KEY,
-            tenantId: env.RECRUITOS_TENANT_ID,
-          };
-          if (new TextEncoder().encode(env.RECRUITOS_WORKER_PROXY_AUTH_SECRET).byteLength < 32) {
-            return Response.json({ error: 'RecruitOS proxy authentication secret must contain at least 32 bytes.' }, {
-              status: 503,
-              headers: { 'Cache-Control': 'no-store' },
-            });
-          }
-          let assertion = null;
-          try {
-            const stores = createTenantStoreRepository(repositoryConfig);
-            const sessions = createSessionRepository(repositoryConfig);
-            assertion = await createWorkerProxyAssertion(request, {
-              sessions, stores, tenantId: env.RECRUITOS_TENANT_ID,
-              secret: env.RECRUITOS_WORKER_PROXY_AUTH_SECRET,
-            });
-          } catch {
-            // Preserve legacy-cookie compatibility during a temporary Supabase outage.
-          }
-          if (assertion) {
-            proxyHeaders.set('x-recruitos-worker-auth', assertion);
-            const remainingCookies = String(proxyHeaders.get('cookie') || '').split(';')
-              .map((part) => part.trim())
-              .filter((part) => part && !part.startsWith('recruitos_session='));
-            if (remainingCookies.length) proxyHeaders.set('cookie', remainingCookies.join('; '));
-            else proxyHeaders.delete('cookie');
-          }
-        }
-        const bridgedRequest = new Request(upstreamRequest, { headers: proxyHeaders });
-        const upstreamResponse = await fetch(bridgedRequest);
-        if ([204, 205, 304].includes(upstreamResponse.status)) return upstreamResponse;
-        const upstreamBody = await upstreamResponse.clone().text().catch(() => '');
-        try { JSON.parse(upstreamBody); return upstreamResponse; } catch {}
-        const retryAfter = upstreamResponse.headers.get('retry-after');
-        const status = upstreamResponse.ok ? 502 : upstreamResponse.status;
-        const error = upstreamResponse.status === 429
-          ? `RecruitOS API is rate-limited. ${retryAfter ? `Retry in ${retryAfter} seconds.` : 'Please wait and retry.'}`
-          : `RecruitOS API returned a non-JSON response (HTTP ${upstreamResponse.status}).`;
-        return Response.json({ error }, {
-          status,
-          headers: {
-            'Cache-Control': 'no-store',
-            ...(retryAfter ? { 'Retry-After': retryAfter } : {}),
-            ...(upstreamResponse.headers.get('x-request-id') ? { 'X-Request-Id': upstreamResponse.headers.get('x-request-id') } : {}),
-          },
-        });
-      } catch {
-        return Response.json(
-          { error: 'RecruitOS API is temporarily unavailable.' },
-          { status: 502, headers: { 'Cache-Control': 'no-store' } },
-        );
-      }
+      return Response.json({
+        error: 'This API endpoint has not been migrated to the Cloudflare Worker yet.',
+        code: 'CLOUDFLARE_ROUTE_NOT_IMPLEMENTED',
+      }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
     }
 
     const assetResponse = await env.ASSETS.fetch(request);
