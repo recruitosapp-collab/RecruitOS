@@ -9,7 +9,9 @@ const FEATURE_KEYS = new Set([
 ]);
 
 function validTenantId(value) { return TENANT_ID.test(String(value || '')); }
-function cleanEmail(value) { return String(value || '').trim().toLowerCase(); }\n\nfunction ledgerEntryFromRow(row) {
+function cleanEmail(value) { return String(value || '').trim().toLowerCase(); }
+
+function ledgerEntryFromRow(row) {
   if (!row || typeof row !== 'object') return null;
   return {
     id: row.id, type: row.entry_type, bucket: row.bucket, creditsDelta: row.credits_delta,
