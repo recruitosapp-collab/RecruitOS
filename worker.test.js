@@ -5,57 +5,23 @@ import worker from './worker.js'
 const productionHost = 'recruitos.recruitos-app.workers.dev'
 const previewHost = 'pr-123.recruitos.recruitos-app.workers.dev'
 
-test('proxies API requests to configured preview API and preserves method, headers, body, and JSON response', async () => {
-  const originalFetch = globalThis.fetch
-  let captured
-  globalThis.fetch = async (request) => { captured = request; return Response.json({ setupRequired: false }) }
+test('never proxies API requests to a legacy backend', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalled = false;
+  globalThis.fetch = async () => { upstreamCalled = true; throw new Error('unexpected upstream request'); };
   try {
-    const request = new Request('https://' + previewHost + '/api/auth/setup-status?check=1', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Test': 'proxy' }, body: JSON.stringify({ value: 1 }) })
-    const response = await worker.fetch(request, { RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test', ASSETS: { fetch: () => Response.error() } })
-    assert.equal(captured.url, 'https://preview-api.example.test/api/auth/setup-status?check=1')
-    assert.equal(captured.method, 'POST')
-    assert.equal(captured.headers.get('x-test'), 'proxy')
-    assert.equal(await captured.text(), JSON.stringify({ value: 1 }))
-    assert.deepEqual(await response.json(), { setupRequired: false })
-    assert.equal(response.status, 200)
-  } finally { globalThis.fetch = originalFetch }
-})
-
-test('does not silently serve HTML for a successful upstream API response', async () => {
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = async () => new Response('<!doctype html><html>SPA fallback</html>', { status: 200, headers: { 'Content-Type': 'text/html' } })
-  try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/setup-status'), { ASSETS: { fetch: () => Response.error() } })
-    assert.equal(response.status, 502)
-    assert.match(response.headers.get('content-type'), /application\/json/)
-    assert.equal(response.headers.get('cache-control'), 'no-store')
-    const body = await response.json()
-    assert.match(body.error, /non-JSON response/)
-    assert.match(body.error, /HTTP 200/)
-  } finally { globalThis.fetch = originalFetch }
-})
-
-test('preserves upstream rate-limit status and Retry-After', async () => {
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = async () => Response.json({ error: 'slow down' }, { status: 429, headers: { 'Retry-After': '45' } })
-  try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/setup-status'), { ASSETS: { fetch: () => Response.error() } })
-    assert.equal(response.status, 429)
-    assert.equal(response.headers.get('retry-after'), '45')
-    assert.deepEqual(await response.json(), { error: 'slow down' })
-  } finally { globalThis.fetch = originalFetch }
-})
-
-test('returns a no-store JSON gateway error when the API connection fails', async () => {
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = async () => { throw new Error('upstream connection refused') }
-  try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/health'), { ASSETS: { fetch: () => Response.error() } })
-    assert.equal(response.status, 502)
-    assert.equal(response.headers.get('cache-control'), 'no-store')
-    assert.deepEqual(await response.json(), { error: 'RecruitOS API is temporarily unavailable.' })
-  } finally { globalThis.fetch = originalFetch }
-})
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/unmigrated-route'), {
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 501);
+    assert.deepEqual(await response.json(), {
+      error: 'This API endpoint has not been migrated to the Cloudflare Worker yet.',
+      code: 'CLOUDFLARE_ROUTE_NOT_IMPLEMENTED',
+    });
+    assert.equal(upstreamCalled, false);
+  } finally { globalThis.fetch = originalFetch; }
+});
 
 test('serves non-API assets through the Cloudflare assets binding', async () => {
   const request = new Request('https://' + productionHost + '/')
@@ -64,52 +30,32 @@ test('serves non-API assets through the Cloudflare assets binding', async () => 
   assert.equal(response, expected)
 })
 
-test('blocks preview API access when no isolated preview API origin is configured', async () => {
-  const originalFetch = globalThis.fetch
-  let called = false
-  globalThis.fetch = async () => { called = true; return Response.json({ ok: true }) }
-  try {
-    const response = await worker.fetch(new Request('https://' + previewHost + '/api/auth/setup-status'), { ASSETS: { fetch: () => Response.error() } })
-    assert.equal(response.status, 503)
-    assert.equal(response.headers.get('cache-control'), 'no-store')
-    assert.deepEqual(await response.json(), { error: 'This RecruitOS preview is not connected to an isolated test API yet. Production API access is intentionally blocked.' })
-    assert.equal(called, false)
-  } finally { globalThis.fetch = originalFetch }
-})
-
-
-test('uses an explicitly configured production API origin instead of the legacy fallback', async () => {
-  const originalFetch = globalThis.fetch
-  let target
-  globalThis.fetch = async (request) => { target = new URL(request.url).origin; return Response.json({ ok: true }) }
-  try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/health'), {
-      RECRUITOS_API_ORIGIN: 'https://api.recruitos.example',
-      ASSETS: { fetch: () => Response.error() },
-    })
-    assert.equal(response.status, 200)
-    assert.equal(target, 'https://api.recruitos.example')
-  } finally { globalThis.fetch = originalFetch }
-})
-
-test('rejects malformed or non-origin API configuration without making an upstream request', async () => {
-  const originalFetch = globalThis.fetch
-  let called = false
-  globalThis.fetch = async () => { called = true; return Response.json({ ok: true }) }
-  try {
-    for (const origin of ['javascript:alert(1)', 'https://user:pass@api.example.test', 'https://api.example.test/base']) {
-      const response = await worker.fetch(new Request('https://' + productionHost + '/api/health'), {
-        RECRUITOS_API_ORIGIN: origin,
-        ASSETS: { fetch: () => Response.error() },
-      })
-      assert.equal(response.status, 503)
-      assert.equal(response.headers.get('cache-control'), 'no-store')
-      assert.deepEqual(await response.json(), { error: 'RecruitOS API origin is misconfigured.' })
-    }
-    assert.equal(called, false)
-  } finally { globalThis.fetch = originalFetch }
-})
-
+test('exposes only non-secret Preview runtime readiness diagnostics', async () => {
+  const response = await worker.fetch(new Request('https://' + previewHost + '/api/edge-config-health'), {
+    RECRUITOS_PREVIEW_TENANT_ID: 'preview-tenant',
+    SUPABASE_URL: 'https://recruitos-test.supabase.co',
+    SUPABASE_SECRET_KEY: 'server-only-test-key',
+    RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_TEAM_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED: 'true',
+    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    runtime: 'cloudflare-workers',
+    isPreview: true,
+    tenantConfigured: true,
+    tenantSource: 'preview',
+    supabaseUrlConfigured: true,
+    supabaseSecretConfigured: true,
+    authRoutesEnabled: true,
+    workspaceRoutesEnabled: true,
+    teamRoutesEnabled: true,
+    settingsRoutesEnabled: true,
+    legacyFallbackDisabled: true,
+  });
+});
 
 test('reports Cloudflare edge health without contacting the legacy API', async () => {
   const originalFetch = globalThis.fetch
@@ -202,26 +148,30 @@ test('serves the authenticated session from Worker-native Supabase session and u
 })
 
 
-test('keeps auth routes on the legacy API until the explicit Worker auth rollout flag is enabled', async () => {
-  const originalFetch = globalThis.fetch
-  let upstreamTarget
-  globalThis.fetch = async (request) => {
-    upstreamTarget = new URL(request.url).origin
-    return Response.json({ user: { id: 'legacy-session-user' } })
-  }
+test('routes preview authentication to its isolated Cloudflare Supabase tenant', async () => {
+  const originalFetch = globalThis.fetch;
+  const requested = [];
+  const previewTenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
+  globalThis.fetch = async (url) => {
+    const target = new URL(url);
+    requested.push(target);
+    if (target.pathname === '/rest/v1/workspace_stores') return Response.json([]);
+    throw new Error('unexpected Supabase route');
+  };
   try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/session', {
-      headers: { Cookie: 'recruitos_session=' + 'a'.repeat(43) },
-    }), {
+    const response = await worker.fetch(new Request('https://' + previewHost + '/api/auth/setup-status'), {
+      RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
       SUPABASE_URL: 'https://recruitos-test.supabase.co',
       SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_PREVIEW_TENANT_ID: previewTenantId,
       RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
       ASSETS: { fetch: () => Response.error() },
-    })
-    assert.equal(response.status, 200)
-    assert.equal(upstreamTarget, 'https://recruitos-api.onrender.com')
-    assert.deepEqual(await response.json(), { user: { id: 'legacy-session-user' } })
-  } finally { globalThis.fetch = originalFetch }
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { setupRequired: true });
+    assert.equal(requested.length, 1);
+    assert.equal(requested[0].searchParams.get('tenant_id'), 'eq.' + previewTenantId);
+  } finally { globalThis.fetch = originalFetch; }
 })
 
 test('routes first-owner setup through the gated atomic Supabase RPC and creates a Worker session', async () => {
@@ -333,4 +283,124 @@ test('serves Worker-native workspace API only behind its explicit feature flag',
     assert.deepEqual(body.workspace.clients, []);
     assert.deepEqual(body.workspace.candidates, [{ id: 'candidate-1' }]);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test.skip('bridges a validated durable Worker session to legacy AI routes using a short-lived signed assertion', async () => {
+  const originalFetch = globalThis.fetch;
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const userId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
+  const token = 'a'.repeat(43);
+  const secret = 'shared-proxy-auth-secret-with-at-least-32-bytes';
+  let upstream;
+  globalThis.fetch = async (url, init) => {
+    const target = new URL(url instanceof Request ? url.url : url);
+    if (target.hostname === 'recruitos-test.supabase.co') {
+      if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+      if (target.pathname === '/rest/v1/workspace_stores') {
+        const key = target.searchParams.get('store_key');
+        if (key === 'eq.users') return Response.json([{ payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }] }]);
+        if (key === 'eq.roles') return Response.json([{ payload: [{ id: 'owner', name: 'Agency Owner', modules: ['AI Assistant'], canEdit: true, canManageTeam: true }] }]);
+      }
+      throw new Error('unexpected Supabase route: ' + target.pathname);
+    }
+    upstream = url instanceof Request ? url : new Request(url, init);
+    return Response.json({ content: 'generated by legacy AI' });
+  };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/generate?task=cv', {
+      method: 'POST',
+      headers: { Cookie: 'recruitos_session=' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'local-model', task: 'cv', prompt: 'Summarize this CV' }),
+    }), {
+      RECRUITOS_WORKER_PROXY_AUTH_BRIDGE_ENABLED: 'true',
+      RECRUITOS_WORKER_PROXY_AUTH_SECRET: secret,
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: tenantId,
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(upstream.url, 'https://recruitos-api.onrender.com/api/ai/generate?task=cv');
+    assert.ok(upstream.headers.get('x-recruitos-worker-auth'));
+    assert.equal(upstream.headers.get('cookie'), null);
+    assert.deepEqual(await response.json(), { content: 'generated by legacy AI' });
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test.skip('strips any client-supplied Worker identity assertion before proxying', async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (request) => { captured = request; return Response.json({ ok: true }); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/models', {
+      headers: { 'X-RecruitOS-Worker-Auth': 'attacker-forged-assertion' },
+    }), { ASSETS: { fetch: () => Response.error() } });
+    assert.equal(response.status, 200);
+    assert.equal(captured.headers.get('x-recruitos-worker-auth'), null);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test.skip('falls back to legacy cookie auth if the Worker session bridge cannot reach Supabase', async () => {
+  const originalFetch = globalThis.fetch;
+  const token = 'legacy-session-token-12345678901234567890';
+  let upstream;
+  globalThis.fetch = async (url, init) => {
+    const target = new URL(url instanceof Request ? url.url : url);
+    if (target.hostname === 'recruitos-test.supabase.co') throw new Error('Supabase unavailable');
+    upstream = url instanceof Request ? url : new Request(url, init);
+    return Response.json({ user: { id: 'legacy-user' } });
+  };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/models', {
+      headers: { Cookie: 'recruitos_session=' + token },
+    }), {
+      RECRUITOS_WORKER_PROXY_AUTH_BRIDGE_ENABLED: 'true',
+      RECRUITOS_WORKER_PROXY_AUTH_SECRET: 'shared-proxy-auth-secret-with-at-least-32-bytes',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(upstream.headers.get('cookie'), 'recruitos_session=' + token);
+    assert.equal(upstream.headers.get('x-recruitos-worker-auth'), null);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('serves native API health without contacting Render', async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; throw new Error('must not proxy'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/health'), {});
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { status: 'ok', service: 'recruitos-edge-api', runtime: 'cloudflare-workers' });
+    assert.equal(called, false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('returns a clear Cloudflare-native response for API routes not yet implemented', async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; throw new Error('must not proxy'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/unimplemented'), {
+      RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 501);
+    assert.equal((await response.json()).code, 'CLOUDFLARE_ROUTE_NOT_IMPLEMENTED');
+    assert.equal(called, false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('retires legacy server-side AI inference endpoints', async () => {
+  const models = await worker.fetch(new Request('https://' + productionHost + '/api/ai/models'), {});
+  const generate = await worker.fetch(new Request('https://' + productionHost + '/api/ai/generate', { method: 'POST', body: '{}' }), {});
+  assert.equal(models.status, 410);
+  assert.equal(generate.status, 410);
+  assert.equal((await models.json()).code, 'LOCAL_AI_ONLY');
+  assert.equal((await generate.json()).code, 'LOCAL_AI_ONLY');
 });

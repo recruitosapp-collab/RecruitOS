@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { writeDocument } from './documentStorage'
+import { generateWithLocalOllama, listLocalOllamaModels } from './localOllama'
 
 const taskLabels = {
   match: 'Match candidates to a requirement',
@@ -32,13 +33,11 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
 
   const loadModels = useCallback(async () => {
     try {
-      const response = await fetch('/api/ai/models', { credentials: 'same-origin' })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Local AI is unavailable.')
+      const availableModels = await listLocalOllamaModels()
       setError('')
-      setModels(data.models || [])
-      setModel((current) => (data.models || []).includes(current) ? current : data.models?.[0] || '')
-      setModelStatus(data.models?.length ? `${data.models.length} local model${data.models.length === 1 ? '' : 's'} available` : 'Ollama is running, but no model is installed.')
+      setModels(availableModels)
+      setModel((current) => availableModels.includes(current) ? current : availableModels[0] || '')
+      setModelStatus(availableModels.length ? `${availableModels.length} local model${availableModels.length === 1 ? '' : 's'} available on this computer` : 'Ollama is running, but no model is installed.')
     } catch (loadError) {
       setModels([])
       setModel('')
@@ -89,11 +88,16 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     if (!model) { setError('Select an installed local model.'); return }
     setBusy(true)
     try {
-      const response = await fetch('/api/ai/generate', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, prompt, task, idempotencyKey: crypto.randomUUID() }) })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'The local model could not complete this draft.')
+      const generationId = crypto.randomUUID()
+      const data = await generateWithLocalOllama({ model, prompt })
+      const usageResponse = await fetch('/api/ai/usage', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ task, generationId }),
+      })
+      const usage = await usageResponse.json()
+      if (!usageResponse.ok) throw new Error(usage.error || 'AI usage could not be recorded. The generated draft was not retained.')
       setResult(data.content || '')
-      setGeneratedAt(data.generatedAt || new Date().toISOString())
+      setGeneratedAt(new Date().toISOString())
     } catch (generateError) { setError(generateError.message) } finally { setBusy(false) }
   }
 
@@ -115,7 +119,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
       <div className="workspace-module-heading"><div><h2>AI Assistant</h2><p>Local, review-first tools for recruitment work. Generated content stays a draft until you choose what to do with it.</p></div><button type="button" className="secondary-button" onClick={loadModels}>Refresh models</button></div>
       <div className="ai-local-notice"><strong>Private by design</strong><span>RecruitOS sends prompts only to Ollama on this computer. It does not call a paid or cloud AI service. CV text and candidate details are processed locally; candidate matching omits names and contact details.</span></div>
       <div className="ai-model-row"><span>{modelStatus}</span><label>Local model<select value={model} onChange={(event) => setModel(event.target.value)} disabled={!models.length}><option value="">Select an installed model</option>{models.map((name) => <option key={name}>{name}</option>)}</select></label></div>
-      {!models.length && <p className="ai-setup-hint">To use these tools, install Ollama and download a local model on the computer running RecruitOS. This does not require a paid API key. The app will list installed models here.</p>}
+      {!models.length && <p className="ai-setup-hint">To use these tools, install Ollama and download a local model on this computer. Allow this RecruitOS site in Ollama's OLLAMA_ORIGINS setting, then restart Ollama. For the production app, allow https://recruitos.recruitos-app.workers.dev. Prompts go directly from this browser to your own computer; they are not sent through the RecruitOS API or a cloud AI provider.</p>}
       <form onSubmit={generate}>
         <div className="crm-form-grid">
           <label className="form-wide">Tool<select value={task} onChange={(event) => { setTask(event.target.value); setResult(''); setError(''); setSaved(false) }}>{Object.entries(taskLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>

@@ -1,4 +1,5 @@
 import { hashPassword, verifyPassword } from './passwordAuth.js';
+import { createDefaultRoles } from './defaultRoles.js';
 
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const SESSION_TTL_SECONDS = SESSION_TTL_MS / 1000;
@@ -26,6 +27,16 @@ function json(body, status = 200, headers = {}) {
     status,
     headers: { 'Cache-Control': 'no-store', ...headers },
   });
+}
+
+async function readRoles(stores) {
+  let roles = await stores.readStore('roles');
+  if (roles == null) {
+    roles = createDefaultRoles();
+    await stores.writeStore('roles', roles);
+  }
+  if (!Array.isArray(roles)) throw new Error('Workspace role store is unavailable.');
+  return roles;
 }
 
 function publicUser(user, roles) {
@@ -104,7 +115,7 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
   if (url.pathname === '/api/auth/setup-status' && request.method === 'GET') {
     try {
       const users = await stores.readStore('users');
-      if (users == null) return null;
+      if (users == null) return json({ setupRequired: true });
       if (!Array.isArray(users)) return json({ error: 'Workspace user store is unavailable.' }, 503);
       return json({ setupRequired: users.length === 0 });
     } catch {
@@ -116,9 +127,8 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
   if (url.pathname === '/api/auth/setup' && request.method === 'POST') {
     try {
       const users = await stores.readStore('users');
-      if (users == null) return null;
-      if (!Array.isArray(users)) return json({ error: 'Workspace user store is unavailable.' }, 503);
-      if (users.length) return json({ error: 'Workspace admin is already set up.' }, 409);
+      if (users != null && !Array.isArray(users)) return json({ error: 'Workspace user store is unavailable.' }, 503);
+      if (Array.isArray(users) && users.length) return json({ error: 'Workspace admin is already set up.' }, 409);
       if (!setupToken) return json({ error: 'Owner setup is not configured. Contact the workspace administrator.' }, 503);
       const parsed = await readJson(request);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
@@ -128,6 +138,14 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
       const password = String(parsed.value.password || '');
       if (!name || !/^\S+@\S+\.\S+$/.test(email) || password.length < 12 || password.length > 256) {
         return json({ error: 'Enter a name, valid email, and password of at least 12 characters.' }, 400);
+      }
+      let roles = await stores.readStore('roles');
+      if (roles == null) {
+        roles = createDefaultRoles();
+        await stores.writeStore('roles', roles);
+      }
+      if (!Array.isArray(roles) || !roles.some((role) => role?.id === 'owner')) {
+        return json({ error: 'Workspace role definitions are unavailable.' }, 503);
       }
       const credentials = await hashPassword(password);
       const user = {
@@ -146,7 +164,6 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
       });
       await stores.writeStore('audit-events', auditEvents);
       const session = await sessions.create(user.id, SESSION_TTL_MS);
-      const roles = await stores.readStore('roles');
       return json({ user: publicUser(user, roles) }, 201, { 'Set-Cookie': sessionCookie(session.token) });
     } catch {
       return json({ error: 'Workspace owner setup could not be completed. Try again.' }, 503);
@@ -167,9 +184,9 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
 
     try {
       const users = await stores.readStore('users');
-      if (users == null) return null;
+      if (users == null) return json({ error: 'Workspace owner setup is required.' }, 401);
       if (!Array.isArray(users)) return json({ error: 'Workspace user store is unavailable.' }, 503);
-      const roles = await stores.readStore('roles');
+      const roles = await readRoles(stores);
       const user = users.find((candidate) => candidate?.email === email && candidate.active !== false);
       const valid = await verifyPassword(password, user);
       if (!valid) {
@@ -189,13 +206,13 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
     if (!token) return json({ error: 'Sign in required.' }, 401);
     try {
       const users = await stores.readStore('users');
-      if (users == null) return null;
+      if (users == null) return json({ error: 'Sign in required.' }, 401, { 'Set-Cookie': expiredCookie() });
       if (!Array.isArray(users)) return json({ error: 'Workspace user store is unavailable.' }, 503);
       const session = await sessions.get(token);
       if (!session || !Number.isFinite(session.expiresAt) || session.expiresAt <= now()) {
         return json({ error: 'Sign in required.' }, 401, { 'Set-Cookie': expiredCookie() });
       }
-      const [roles] = await Promise.all([stores.readStore('roles')]);
+      const roles = await readRoles(stores);
       const user = users.find((candidate) => candidate.id === session.userId && candidate.active !== false);
       if (!user) {
         await sessions.revoke(token);
@@ -211,7 +228,6 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
     const token = cookieValue(request, 'recruitos_session');
     try {
       const users = await stores.readStore('users');
-      if (users == null) return null;
       if (token) await sessions.revoke(token);
       return json({ ok: true }, 200, { 'Set-Cookie': expiredCookie() });
     } catch {

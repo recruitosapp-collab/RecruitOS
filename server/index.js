@@ -15,6 +15,7 @@ import { cashfreeConfig, createCashfreeOrder, fetchCashfreeOrder, fetchCashfreeP
 import { quotePaidPlan, matchVerifiedCashfreePayment } from './cashfreeSubscriptionService.js'
 import { activatePaidSubscription, createBillingInvoice } from './billingLifecycle.js'
 import { bootstrapPlatformAdmins, syncCurrentTenantMemberships, platformAdminForEmail, listPlatformWorkspaces, getPlatformWorkspaceDetails, getPlatformWorkspaceControls, updatePlatformWorkspaceControls, setPlatformWorkspacePlan, managePlatformWorkspaceTrial, adjustPlatformWorkspaceCredits, listPlatformWorkspaceAudit, writePlatformAdminAudit } from './platformAdmin.js'
+import { verifyWorkerProxyAssertion } from './workerProxyAuth.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -130,7 +131,8 @@ function revokeUserSessions(userId) {
 }
 
 function roleFor(user) {
-  return roles.find((role) => role.id === user.roleId) || roles.find((role) => role.name === user.role) || roles.find((role) => role.id === 'viewer')
+  if (user?.__workerProxyAuthenticated === true && user.__workerProxyRole) return user.__workerProxyRole;
+  return roles.find((role) => role.id === user.roleId) || roles.find((role) => role.name === user.role) || roles.find((role) => role.id === 'viewer');
 }
 
 function publicUser(user) {
@@ -304,6 +306,11 @@ async function deleteRemovedDocumentFiles(previous, next) {
 }
 
 function userForRequest(request) {
+  const bridged = verifyWorkerProxyAssertion(request, {
+    secret: process.env.RECRUITOS_WORKER_PROXY_AUTH_SECRET,
+    tenantId,
+  });
+  if (bridged) return bridged;
   const token = cookieOf(request, 'recruitos_session')
   const digest = token ? sessionDigest(token) : ''
   const session = sessions.get(digest)

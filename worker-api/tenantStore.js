@@ -128,6 +128,125 @@ export function createTenantStoreRepository({
       }));
     },
 
+    async addCashfreePendingPayment(pendingPayment) {
+      if (!pendingPayment || typeof pendingPayment !== 'object' || Array.isArray(pendingPayment)
+        || typeof pendingPayment.orderId !== 'string' || !pendingPayment.orderId
+        || pendingPayment.orderId.length > 45 || pendingPayment.status !== 'pending'
+        || typeof pendingPayment.paymentSessionId !== 'string' || !pendingPayment.paymentSessionId) {
+        throw new Error('RecruitOS Cashfree pending payment is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_add_cashfree_pending_payment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_tenant_id: tenantId, p_pending_payment: pendingPayment }),
+      });
+      try {
+        const result = await response.json();
+        if (!result || typeof result.created !== 'boolean') throw new Error();
+        return result;
+      } catch { throw new Error('RecruitOS Cashfree pending payment result is invalid.'); }
+    },
+
+    async finalizeCashfreePayment({ orderId, paymentReference, paidAt, subscription, invoice }) {
+      if (typeof orderId !== 'string' || !orderId || orderId.length > 45
+        || typeof paymentReference !== 'string' || !paymentReference || paymentReference.length > 200
+        || !Number.isFinite(Date.parse(paidAt))
+        || !subscription || typeof subscription !== 'object' || Array.isArray(subscription)
+        || !invoice || typeof invoice !== 'object' || Array.isArray(invoice) || invoice.status !== 'paid') {
+        throw new Error('RecruitOS Cashfree finalization details are invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_finalize_cashfree_payment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenantId,
+          p_order_id: orderId,
+          p_payment_reference: paymentReference,
+          p_paid_at: paidAt,
+          p_subscription: subscription,
+          p_invoice: invoice,
+        }),
+      });
+      try {
+        const result = await response.json();
+        if (!result || typeof result.alreadyPaid !== 'boolean') throw new Error();
+        return result;
+      } catch { throw new Error('RecruitOS Cashfree finalization result is invalid.'); }
+    },
+
+    async recordAiCreditUsage({ month, task, generationId, includedCredits, priorUsageCredits = 0, enforcementEnabled = false }) {
+      if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(String(month || ''))
+        || !['match', 'jd', 'cv', 'email'].includes(task)
+        || typeof generationId !== 'string' || !generationId || generationId.length > 128
+        || !Number.isInteger(includedCredits) || includedCredits < 0
+        || !Number.isInteger(priorUsageCredits) || priorUsageCredits < 0) {
+        throw new Error('RecruitOS AI usage request is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_ai_credit_record_usage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenantId,
+          p_month: month,
+          p_task: task,
+          p_generation_id: generationId,
+          p_included_credits: includedCredits,
+          p_prior_usage_credits: priorUsageCredits,
+          p_enforcement_enabled: enforcementEnabled === true,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS AI usage result is invalid.'); }
+      if (!result || typeof result !== 'object') throw new Error('RecruitOS AI usage result is invalid.');
+      return {
+        ...result,
+        entry: result.entry ? {
+          id: result.entry.id,
+          type: result.entry.entry_type,
+          bucket: result.entry.bucket,
+          creditsDelta: result.entry.credits_delta,
+          month: result.entry.month,
+          ...(result.entry.task ? { task: result.entry.task } : {}),
+          idempotencyKey: result.entry.idempotency_key,
+          ...(result.entry.reference_id ? { referenceId: result.entry.reference_id } : {}),
+          ...(result.entry.reason ? { reason: result.entry.reason } : {}),
+          createdAt: result.entry.created_at,
+          ...(result.entry.expires_at ? { expiresAt: result.entry.expires_at } : {}),
+        } : null,
+      };
+    },
+
+    async importAiCreditLedger(entries) {
+      if (!Array.isArray(entries) || entries.length > 10_000) throw new Error('RecruitOS AI credit ledger backup is invalid.');
+      const rows = entries.map((entry) => ({
+        tenant_id: tenantId,
+        entry_type: entry.type,
+        bucket: entry.bucket,
+        credits_delta: entry.creditsDelta,
+        month: entry.month,
+        task: entry.task || null,
+        idempotency_key: entry.idempotencyKey,
+        reference_id: entry.referenceId || null,
+        reason: entry.reason || null,
+        actor_id: entry.actorId || null,
+        created_at: entry.createdAt || now().toISOString(),
+        expires_at: entry.expiresAt || null,
+      }));
+      for (let offset = 0; offset < rows.length; offset += 500) {
+        const url = new URL('/rest/v1/ai_credit_ledger', projectUrl);
+        url.searchParams.set('on_conflict', 'tenant_id,idempotency_key');
+        await request(url.pathname + url.search, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Prefer: 'resolution=ignore-duplicates,return=minimal',
+          },
+          body: JSON.stringify(rows.slice(offset, offset + 500)),
+        });
+      }
+      return { imported: rows.length };
+    },
+
     async replaceUsers(expectedUsers, users) {
       if (!Array.isArray(expectedUsers) || !Array.isArray(users)) throw new Error('RecruitOS user collections must be arrays.');
       const response = await request('/rest/v1/rpc/recruitos_replace_workspace_users', {
@@ -139,6 +258,14 @@ export function createTenantStoreRepository({
       try { result = await response.json(); } catch { throw new Error('RecruitOS user update returned an invalid response.'); }
       if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS user update returned an unexpected result.');
       return { saved: result.saved, reason: result.reason || null };
+    },
+
+    async deleteStore(storeKey) {
+      validateStoreKey(storeKey);
+      const url = new URL('/rest/v1/workspace_stores', projectUrl);
+      url.searchParams.set('tenant_id', `eq.${tenantId}`);
+      url.searchParams.set('store_key', `eq.${storeKey}`);
+      await request(url.pathname + url.search, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
     },
 
     async writeStore(storeKey, payload) {

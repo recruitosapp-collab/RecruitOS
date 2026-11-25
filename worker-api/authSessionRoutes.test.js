@@ -115,12 +115,17 @@ test('native login rejects wrong password and unknown account uniformly', async 
   assert.deepEqual(await wrong.json(), await unknown.json());
 });
 
-test('native auth routes fall back to the legacy API until the user store is migrated', async () => {
+test('Cloudflare auth treats a missing tenant user store as a fresh workspace, not a legacy API fallback', async () => {
   const h = { sessions: {}, stores: { readStore: async () => null } };
-  assert.equal(await handleAuthSessionRoute(request('/api/auth/setup-status'), h), null);
-  assert.equal(await handleAuthSessionRoute(request('/api/auth/login', 'POST', { email: 'a@b.com', password: 'pw' }), h), null);
-  assert.equal(await handleAuthSessionRoute(request('/api/auth/session', 'GET', undefined, 'recruitos_session=legacy-token'), h), null);
-  assert.equal(await handleAuthSessionRoute(request('/api/auth/logout', 'POST'), h), null);
+  const setupStatus = await handleAuthSessionRoute(request('/api/auth/setup-status'), h);
+  assert.equal(setupStatus.status, 200);
+  assert.deepEqual(await setupStatus.json(), { setupRequired: true });
+  const login = await handleAuthSessionRoute(request('/api/auth/login', 'POST', { email: 'a@b.com', password: 'pw' }), h);
+  assert.equal(login.status, 401);
+  const session = await handleAuthSessionRoute(request('/api/auth/session', 'GET', undefined, 'recruitos_session=legacy-token'), h);
+  assert.equal(session.status, 401);
+  const logout = await handleAuthSessionRoute(request('/api/auth/logout', 'POST'), h);
+  assert.equal(logout.status, 200);
 });
 
 test('native login rate-limits repeated failed attempts per source IP', async () => {
@@ -190,4 +195,46 @@ test('rejects cross-origin requests to Worker-native authentication endpoints', 
   }), { sessions: {}, stores: { readStore: async () => [] } });
   assert.equal(response.status, 403);
   assert.deepEqual(await response.json(), { error: 'Origin is not allowed.' });
+});
+
+test('first-owner setup seeds the same built-in role catalogue as the legacy API', async () => {
+  const data = { users: [], roles: null, 'audit-events': [] };
+  let createdUser;
+  const h = {
+    setupToken: 'correct-secret',
+    stores: {
+      readStore: async (key) => data[key] ?? null,
+      writeStore: async (key, value) => { data[key] = value; },
+      bootstrapOwner: async (user) => { createdUser = user; data.users = [user]; return { created: true, users: [user] }; },
+    },
+    sessions: { create: async () => ({ token: 'z'.repeat(43) }) },
+  };
+  const response = await handleAuthSessionRoute(request('/api/auth/setup', 'POST', {
+    setupToken: 'correct-secret', name: 'New Owner', email: 'new@example.test', password: 'long-password-123',
+  }), h);
+  assert.equal(response.status, 201);
+  assert.equal(data.roles.length, 9);
+  assert.equal(data.roles[0].id, 'owner');
+  assert.equal(data.roles[0].modules.includes('AI Assistant'), true);
+  assert.equal(data.roles[1].id, 'super-admin');
+  assert.equal(createdUser.roleId, 'owner');
+});
+
+test('native login seeds default roles for an existing user store without role definitions', async () => {
+  const account = { ...owner, ...await hashPassword('correct horse battery staple') };
+  let savedRoles;
+  const response = await handleAuthSessionRoute(request('/api/auth/login', 'POST', {
+    email: account.email, password: 'correct horse battery staple',
+  }), {
+    stores: {
+      readStore: async (key) => key === 'users' ? [account] : null,
+      writeStore: async (key, value) => { assert.equal(key, 'roles'); savedRoles = value; },
+    },
+    sessions: { create: async () => ({ token: 'z'.repeat(43) }) },
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.user.role, 'Agency Owner');
+  assert.equal(body.user.permissions.modules.includes('AI Assistant'), true);
+  assert.equal(savedRoles.length, 9);
 });
