@@ -150,3 +150,10 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - Invitation acceptance now also degrades gracefully when audit persistence fails after the membership transaction is committed: logs a sanitized tenant/invitation reference, still attempts session creation, and returns explicit `auditLogged:false` so the UI offers a continuation rather than falsely failing. HTTP test covers this partial failure.
 - Added HTTP tests for guarded recovery of a stuck `provisioning` tenant only when its tenant-local users store is empty, rejection when existing users are present, and successful retry of owner provisioning.
 - Fixed tenant entitlement evaluation so future `starts_at` subscriptions do not grant workspace or AI access before their start date. Paid plans with missing subscription records now fail closed while Billing recovery remains reachable. Added middleware tests for missing-subscription billing recovery, inactive-plan denial, AI feature gating, and cancelled-subscription workspace access through the paid period with AI disabled. The atomic AI-credit reservation RPC also rejects future-start subscriptions.
+
+## Platform foundation follow-up (2026-11-26)
+
+- Cloud-backed workspace-store reads and writes now require an explicit AsyncLocalStorage tenant context; they no longer fall back to the configured Platform Admin tenant when a request context is absent.
+- Cloud-backed `/api/auth/*` and `/api/platform/*` requests establish the configured Platform Admin tenant context and load its tenant-local auth state. Missing/invalid Platform Admin tenant configuration fails closed; Platform Admin routes reject workspace tenant selectors.
+- Startup hydration is explicitly scoped to the configured Platform Admin tenant, and cloud persistence queues reject missing request context.
+- Added regression coverage for missing-context store reads/writes and Platform Admin request-context routing. CI execution and real Supabase multi-instance/staging validation remain outstanding; no database migration or production change was made.
