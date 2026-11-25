@@ -11,7 +11,11 @@ function cookieValue(request, name) {
 async function readJson(request) {
   const raw = await request.text();
   if (new TextEncoder().encode(raw).byteLength > 16_384) return { error: 'Request is too large.', status: 413 };
-  try { return { value: raw ? JSON.parse(raw) : {} }; } catch { return { error: 'Invalid JSON.', status: 400 }; }
+  try {
+    const value = raw ? JSON.parse(raw) : {};
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'JSON body must be an object.', status: 400 };
+    return { value };
+  } catch { return { error: 'Invalid JSON.', status: 400 }; }
 }
 
 async function authenticate(request, sessions, stores, now) {
