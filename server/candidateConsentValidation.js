@@ -9,6 +9,15 @@ const rows = (value, label) => {
 const idOf = (value) => value == null ? '' : String(value)
 const changed = (before, after) => JSON.stringify(before ?? null) !== JSON.stringify(after ?? null)
 const consentStatusOf = (candidate) => String(candidate?.consentStatus || 'Not captured').trim() || 'Not captured'
+const VALID_SUBMISSION_STAGES = new Set(['Submitted', 'Screening', 'Shortlisted', 'Interview', 'Offer', 'Placed', 'Rejected', 'Withdrawn'])
+const PIPELINE_STAGES = ['Submitted', 'Screening', 'Shortlisted', 'Interview', 'Offer', 'Placed']
+
+function onlyWithdrawalTransition(previous, next) {
+  if (!ACTIVE_SUBMISSION_STAGES.has(previous?.stage) || next?.stage !== 'Withdrawn') return false
+  const allowedFields = new Set(['stage', 'updatedAt', 'stageHistory'])
+  const keys = new Set([...Object.keys(previous || {}), ...Object.keys(next || {})])
+  return [...keys].every((key) => allowedFields.has(key) || !changed(previous?.[key], next?.[key]))
+}
 
 function validDateOnly(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
@@ -75,6 +84,9 @@ export function validateCandidateConsentWorkspace(nextWorkspace, previousWorkspa
       const previousAnonymous = previousSubmissions.filter((submission) => submission?.id == null)
       let anonymousIndex = 0
       const seenSubmissionIds = new Set()
+      const previousRequirementIds = new Set(previousSubmissions.map((submission) => idOf(submission?.requirementId).trim()).filter(Boolean))
+      const seenNewRequirementIds = new Set()
+      const requirementIds = new Set(rows(nextWorkspace?.requirements, 'Requirements').map((requirement) => idOf(requirement?.id)).filter(Boolean))
 
       for (const submission of nextSubmissions) {
         if (!submission || typeof submission !== 'object' || Array.isArray(submission)) return 'A candidate submission record is invalid.'
@@ -83,11 +95,31 @@ export function validateCandidateConsentWorkspace(nextWorkspace, previousWorkspa
         if (submissionId) seenSubmissionIds.add(submissionId)
         const earlier = submissionId ? previousSubmissionsById.get(submissionId) : previousAnonymous[anonymousIndex++]
         if (!earlier) {
+          if (!submissionId) return 'Every new candidate submission must have a unique record ID.'
           if (nextStatus !== 'Captured' || !validDateOnly(candidate.consentDate)) {
             return 'A valid, dated Captured consent is required before creating a requirement submission.'
           }
-        } else if (changed(earlier, submission) && nextStatus !== 'Captured' && submission.stage !== 'Withdrawn') {
-          return 'A candidate without active consent cannot progress a submission. Move it to Withdrawn or capture fresh consent first.'
+          const requirementId = idOf(submission.requirementId).trim()
+          if (!requirementId || !requirementIds.has(requirementId)) return 'A new candidate submission must link to an existing requirement in this workspace.'
+          const previousForRequirement = previousSubmissions.filter((item) => idOf(item?.requirementId) === requirementId)
+          if (previousForRequirement.some((item) => item.stage !== 'Withdrawn') || seenNewRequirementIds.has(requirementId)) {
+            return 'This candidate already has a submission for the selected requirement.'
+          }
+          if (submission.stage !== 'Submitted') return 'New candidate submissions must start at Submitted.'
+          if (!VALID_SUBMISSION_STAGES.has(submission.stage)) return 'Choose a valid candidate submission stage.'
+          seenNewRequirementIds.add(requirementId)
+        } else {
+          if (changed(earlier.requirementId, submission.requirementId)) return 'An existing candidate submission cannot be reassigned to another requirement.'
+          if (changed(earlier.stage, submission.stage)) {
+            if (!VALID_SUBMISSION_STAGES.has(submission.stage)) return 'Choose a valid candidate submission stage.'
+            if (['Rejected', 'Withdrawn', 'Placed'].includes(earlier.stage)) return 'A closed or placed candidate submission cannot be reopened or progressed.'
+            const earlierIndex = PIPELINE_STAGES.indexOf(earlier.stage)
+            const nextIndex = PIPELINE_STAGES.indexOf(submission.stage)
+            if (nextIndex >= 0 && earlierIndex >= 0 && nextIndex < earlierIndex) return 'Candidate submission stages cannot move backwards.'
+          }
+          if (changed(earlier, submission) && nextStatus !== 'Captured' && !onlyWithdrawalTransition(earlier, submission)) {
+            return 'A candidate without active consent cannot progress or edit a submission. Only an active submission may be moved to Withdrawn.'
+          }
         }
       }
     }
@@ -131,35 +163,42 @@ export function applyCandidateConsentAudit(nextWorkspace, previousWorkspace, act
           next.consentHistory = []
         }
         if (nextStatus === 'Withdrawn') next.consentWithdrawnAt = now
-        return next
+      } else if (previousStatus !== nextStatus) {
+        const event = { status: nextStatus, recordedAt: now, recordedBy: actorId }
+        if (nextStatus === 'Withdrawn') {
+          next.consentWithdrawnAt = now
+          next.consentHistory = [...history, event]
+        } else if (nextStatus === 'Captured') {
+          next.consentHistory = [...history, { ...event, consentDate: candidate.consentDate }]
+          if (previousStatus === 'Withdrawn') {
+            next.consentReinstatedAt = now
+            next.consentReinstatedBy = actorId
+          }
+        } else {
+          next.consentHistory = [...history, event]
+        }
       }
 
-      if (previousStatus === nextStatus) return next
-
-      const event = { status: nextStatus, recordedAt: now, recordedBy: actorId }
-      if (nextStatus === 'Withdrawn') {
-        next.consentWithdrawnAt = now
-        next.consentHistory = [...history, event]
-        next.submissions = rows(candidate.submissions, 'Candidate submissions').map((submission) => {
-          if (!ACTIVE_SUBMISSION_STAGES.has(submission.stage)) return submission
+      if (nextStatus !== 'Captured' && Array.isArray(candidate.submissions)) {
+        const previousSubmissionsById = new Map(rows(previous?.submissions, 'Previous candidate submissions')
+          .filter((submission) => submission?.id != null)
+          .map((submission) => [idOf(submission.id), submission]))
+        next.submissions = candidate.submissions.map((submission) => {
+          const previousSubmission = submission?.id == null ? null : previousSubmissionsById.get(idOf(submission.id))
+          const transitionedByClient = previousSubmission && ACTIVE_SUBMISSION_STAGES.has(previousSubmission.stage) && submission.stage === 'Withdrawn'
+          if (!ACTIVE_SUBMISSION_STAGES.has(submission.stage) && !transitionedByClient) return submission
+          const stageHistory = Array.isArray(submission.stageHistory) ? submission.stageHistory : []
+          const lastEntry = stageHistory.at(-1)
+          const serverEntry = { stage: 'Withdrawn', at: now, by: actorLabel, reason: 'Candidate consent unavailable' }
+          const replaceClientEntry = transitionedByClient && lastEntry?.stage === 'Withdrawn'
+            && lastEntry?.reason === 'Candidate consent withdrawn'
           return {
             ...submission,
             stage: 'Withdrawn',
             updatedAt: now,
-            stageHistory: [
-              ...(Array.isArray(submission.stageHistory) ? submission.stageHistory : []),
-              { stage: 'Withdrawn', at: now, by: actorLabel, reason: 'Candidate consent withdrawn' },
-            ],
+            stageHistory: replaceClientEntry ? [...stageHistory.slice(0, -1), serverEntry] : [...stageHistory, serverEntry],
           }
         })
-      } else if (nextStatus === 'Captured') {
-        next.consentHistory = [...history, { ...event, consentDate: candidate.consentDate }]
-        if (previousStatus === 'Withdrawn') {
-          next.consentReinstatedAt = now
-          next.consentReinstatedBy = actorId
-        }
-      } else {
-        next.consentHistory = [...history, event]
       }
       return next
     }),
