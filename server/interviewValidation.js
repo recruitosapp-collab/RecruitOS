@@ -158,7 +158,7 @@ export function validateInterviewWorkspace(nextWorkspace, previousWorkspace = nu
         if (interview.requirementId != null && interview.requirementId !== '' && !requirement) {
           return 'Interview must reference an existing requirement in this workspace.'
         }
-        const needsActiveSubmission = isNew || businessChanges.some((field) => ['date', 'time', 'status'].includes(field))
+        const needsActiveSubmission = interview.status !== 'Cancelled' && (isNew || businessChanges.some((field) => ['date', 'time', 'status'].includes(field)))
         if (requirement && candidate) {
           if (requirement.role && String(interview.role).trim() !== String(requirement.role).trim()) {
             return 'Interview position must match the linked requirement.'
