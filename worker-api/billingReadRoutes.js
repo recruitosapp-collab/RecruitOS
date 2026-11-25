@@ -80,7 +80,9 @@ async function expireTrialIfNeeded(saved, actor, stores, now) {
 }
 
 /** Worker-native read/limited-write billing routes; payment gateway actions stay on the legacy API. */
-export async function handleBillingReadRoute(request, { sessions, stores, now = () => Date.now() }) {
+export async function handleBillingReadRoute(request, {
+  sessions, stores, now = () => Date.now(), checkoutAvailable = false, checkoutMode = 'unavailable',
+}) {
   const url = new URL(request.url);
   const isEntitlements = url.pathname === '/api/billing/entitlements' && request.method === 'GET';
   const isSubscription = url.pathname === '/api/billing/subscription';
@@ -158,8 +160,8 @@ export async function handleBillingReadRoute(request, { sessions, stores, now = 
         plan: { id: plan.id, name: plan.name },
         entitlements,
         publicPlans: getPublicDraftPlans(),
-        checkoutAvailable: false,
-        checkoutMode: 'unavailable',
+        checkoutAvailable: checkoutAvailable === true,
+        checkoutMode: checkoutAvailable === true ? checkoutMode : 'unavailable',
         billingInvoices: billing.invoices || [],
         trialPolicy: { days: 14, noCardRequired: true, automaticDowngrade: 'free', autoCharge: false },
       });
