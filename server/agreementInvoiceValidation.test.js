@@ -70,7 +70,7 @@ test('validates a placement fee against a joined placement and contingency agree
 
 test('rejects placement fees without a joined placement for the selected client', () => {
   const contract = agreement()
-  const record = invoice({ agreementId: contract.id, billingModel: 'Placement Fee' })
+  const record = invoice({ agreementId: contract.id, billingModel: 'Placement Fee', agreementTermsSnapshot: { feeModel: contract.feeModel, feeRate: contract.feeRate } })
   assert.match(validateFinanceWorkspace(workspace(record, contract, [placement({ status: 'Offer Accepted' })])), /Joined placement/)
   assert.match(validateFinanceWorkspace(workspace(record, contract, [placement({ client: 'Different Client' })])), /Joined placement/)
 })
@@ -80,6 +80,7 @@ test('requires a reason for a placement fee that differs from the agreed percent
   const record = invoice({
     agreementId: contract.id,
     billingModel: 'Placement Fee',
+    agreementTermsSnapshot: { feeModel: contract.feeModel, feeRate: contract.feeRate },
     lineItems: [{ candidateId: candidate.id, description: 'Account Executive', amount: 900 }],
     subtotal: 900,
     amount: 900,
@@ -128,6 +129,7 @@ test('requires a documented exception for an unpriced retained-search milestone'
   const record = invoice({
     agreementId: contract.id,
     billingModel: 'Retained Search',
+    agreementTermsSnapshot: { feeModel: contract.feeModel, retainerAmount: 0, shortlistAmount: 0, completionAmount: 0 },
     milestone: 'Custom research milestone',
     milestoneDate: '2026-11-20',
     milestoneAmount: 12000,
@@ -173,4 +175,29 @@ test('rejects forged agreement term snapshots', () => {
     agreementTermsSnapshot: { feeModel: contract.feeModel, feeRate: 99 },
   })
   assert.match(validateFinanceWorkspace(workspace(record, contract, [placement()])), /snapshot no longer matches/)
+})
+
+
+test('allows an existing invoice to retain its captured terms after the agreement expires', () => {
+  const activeContract = agreement()
+  const captured = { feeModel: activeContract.feeModel, feeRate: activeContract.feeRate, startDate: activeContract.startDate, endDate: activeContract.endDate }
+  const existing = invoice({
+    agreementId: activeContract.id,
+    billingModel: 'Placement Fee',
+    status: 'Sent',
+    issued: '2026-11-20',
+    agreementTermsSnapshot: captured,
+  })
+  const updated = { ...existing, status: 'Paid' }
+  const previousWorkspace = workspace(existing, activeContract, [placement()])
+  const nextWorkspace = workspace(updated, agreement({ status: 'Expired', feeRate: 12 }), [placement()])
+  assert.equal(validateFinanceWorkspace(nextWorkspace, previousWorkspace), '')
+})
+
+test('does not allow changing a captured agreement snapshot during invoice edits', () => {
+  const contract = agreement()
+  const captured = { feeModel: contract.feeModel, feeRate: contract.feeRate, startDate: contract.startDate, endDate: contract.endDate }
+  const existing = invoice({ agreementId: contract.id, billingModel: 'Placement Fee', agreementTermsSnapshot: captured })
+  const changed = { ...existing, agreementTermsSnapshot: { ...captured, feeRate: 12 } }
+  assert.match(validateFinanceWorkspace(workspace(changed, contract, [placement()]), workspace(existing, contract, [placement()])), /snapshot cannot be changed/)
 })
