@@ -7,7 +7,28 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/api", "/api/*"],
+    "run_worker_first": [
+      "/api",
+      "/api/*"
+    ],
     "not_found_handling": "single-page-application"
+  },
+  "vars": {
+    "SUPABASE_URL": "https://smabksaqfsnycavanyyv.supabase.co",
+    "RECRUITOS_TENANT_ID": "9d2aa51c-c29c-4602-8d2c-60a19c482218",
+    "RECRUITOS_PRIVATE_DOCUMENTS_BUCKET": "recruitos-private-documents",
+    "RECRUITOS_DISABLE_LEGACY_API_FALLBACK": "false",
+    "RECRUITOS_API_ORIGIN": "https://recruitos-api.onrender.com",
+    "RECRUITOS_WORKER_AUTH_ROUTES_ENABLED": "false",
+    "RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED": "false",
+    "RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED": "false",
+    "RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED": "false",
+    "RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED": "false",
+    "RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED": "false",
+    "RECRUITOS_WORKER_TEAM_ROUTES_ENABLED": "false",
+    "RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED": "false",
+    "RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED": "false",
+    "RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED": "false",
+    "RECRUITOS_WORKER_PROXY_AUTH_BRIDGE_ENABLED": "false"
   }
 }
