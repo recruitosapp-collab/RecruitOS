@@ -90,7 +90,7 @@ test('requires new interviews to start Scheduled and completed interviews to hav
 
 test('does not permit a final outcome while an interview is still active', () => {
   assert.match(validateInterviewWorkspace(workspace({ interviews: [interview({ outcome: 'Positive' })] })), /only be recorded when the interview is Completed/)
-  assert.match(validateInterviewWorkspace(workspace({ interviews: [interview({ status: 'Cancelled', outcome: 'Negative' })] })), /cancelled interview cannot retain/)
+  assert.match(validateInterviewWorkspace(workspace({ interviews: [interview({ status: 'Cancelled', outcome: 'Negative' })] })), /only be recorded when the interview is Completed/)
 })
 
 test('prevents reopening completed or cancelled interviews', () => {
