@@ -1,7 +1,7 @@
 import { hashPassword } from './passwordAuth.js';
 
 const TTL_DEFAULT_DAYS = 7;
-const ROLE_KEYS = new Map([['owner','owner'],['admin','admin'],['recruiter','recruiter'],['viewer','viewer']]);
+function roleKeyFor(role){if(role?.id==='owner')return 'owner';if(role?.id==='viewer')return 'viewer';return role?.canManageTeam?'admin':'recruiter'}
 
 function json(body,status=200){return Response.json(body,{status,headers:{'Cache-Control':'no-store'}})}
 function cookieValue(request,name){const part=String(request.headers.get('cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='));if(!part)return '';try{return decodeURIComponent(part.slice(name.length+1))}catch{return ''}}
@@ -48,7 +48,7 @@ export async function handleInvitationRoute(request,ctx){
    const role=roles.find(r=>r?.id===invite.role_id);if(!role)return json({error:'The invited workspace role is no longer available.'},409);
    const credentials=await hashPassword(password),user={id:globalThis.crypto.randomUUID(),name,email,roleId:invite.role_id,isOwner:invite.role_key==='owner',reportsToId:null,...credentials,active:true,createdAt:new Date(now()).toISOString()};
    const accepted=await repository.accept(tokenDigest,email,user);
-   if(!accepted||accepted.invitationType!==invite.invitation_type&&accepted.invitation_type!==invite.invitation_type)return json({error:'Invitation acceptance could not be confirmed.'},503);
+   const acceptedType=accepted?.invitationType??accepted?.invitation_type;if(!accepted||acceptedType!==invite.invitation_type)return json({error:'Invitation acceptance could not be confirmed.'},503);
    const session=await targetSessions.create(user.id,8*60*60*1000);
    return json({user:publicUser(user,roles),tenantId:invite.tenant_id,sessionCreated:true},201,{ 'Set-Cookie':cookie(session.token)});
   }
@@ -71,8 +71,8 @@ export async function handleInvitationRoute(request,ctx){
    if(!actor.isOwner&&!actorRole?.canManageTeam)return json({error:'Team management permission is required.'},403);
    const parsed=await readBody(request);if(parsed.error)return json({error:parsed.error},parsed.status);
    const inviteEmail=cleanEmail(parsed.value.email),roleId=String(parsed.value.roleId||'');
-   const role=Array.isArray(roles)?roles.find(r=>r?.id===roleId):null,roleKey=ROLE_KEYS.get(String(role?.id||'').toLowerCase());
-   if(!validEmail(inviteEmail)||!role||!roleKey||roleKey==='owner'||roleKey==='platform-admin')return json({error:'Choose a valid team email and an allowed non-owner role.'},400);
+   const role=Array.isArray(roles)?roles.find(r=>r?.id===roleId):null,roleKey=roleKeyFor(role);
+   if(!validEmail(inviteEmail)||!role||!roleKey||roleKey==='owner')return json({error:'Choose a valid team email and an allowed non-owner role.'},400);
    const token=randomToken(),expiresAt=expiry(parsed.value.expiresInDays,now);
    const created=await repository.createTeam({tenantId,email:inviteEmail,roleId,roleKey,tokenDigest:await digest(token),invitedByUserId:actor.id,invitedByEmail:email,expiresAt});
    return json({invitation:created,token,acceptUrl:new URL('/invite/accept?token='+encodeURIComponent(token),url.origin).href},201);
