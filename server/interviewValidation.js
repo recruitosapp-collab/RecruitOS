@@ -103,7 +103,7 @@ export function validateInterviewWorkspace(nextWorkspace, previousWorkspace = nu
         }
       } else {
         if (!isNew) {
-          for (const field of ['candidateId', 'requirementId', 'recordCode', 'createdAt', 'createdBy']) {
+          for (const field of ['candidateId', 'requirementId', 'recordCode']) {
             if (changed(previous[field], interview[field])) return `Interview ${id} cannot change its ${field} after creation.`
           }
           if (TERMINAL_INTERVIEW_STATUSES.has(previous.status) && interview.status !== previous.status) {
