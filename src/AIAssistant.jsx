@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { writeDocument } from './documentStorage'
+import { generateWithLocalOllama, listLocalOllamaModels } from './localOllama'
 
 const taskLabels = {
   match: 'Match candidates to a requirement',
@@ -32,13 +33,11 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
 
   const loadModels = useCallback(async () => {
     try {
-      const response = await fetch('/api/ai/models', { credentials: 'same-origin' })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Local AI is unavailable.')
+      const availableModels = await listLocalOllamaModels()
       setError('')
-      setModels(data.models || [])
-      setModel((current) => (data.models || []).includes(current) ? current : data.models?.[0] || '')
-      setModelStatus(data.models?.length ? `${data.models.length} local model${data.models.length === 1 ? '' : 's'} available` : 'Ollama is running, but no model is installed.')
+      setModels(availableModels)
+      setModel((current) => availableModels.includes(current) ? current : availableModels[0] || '')
+      setModelStatus(availableModels.length ? `${availableModels.length} local model${availableModels.length === 1 ? '' : 's'} available on this computer` : 'Ollama is running, but no model is installed.')
     } catch (loadError) {
       setModels([])
       setModel('')
@@ -89,11 +88,16 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     if (!model) { setError('Select an installed local model.'); return }
     setBusy(true)
     try {
-      const response = await fetch('/api/ai/generate', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, prompt, task, idempotencyKey: crypto.randomUUID() }) })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'The local model could not complete this draft.')
+      const generationId = crypto.randomUUID()
+      const data = await generateWithLocalOllama({ model, prompt })
+      const usageResponse = await fetch('/api/ai/usage', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ task, generationId }),
+      })
+      const usage = await usageResponse.json()
+      if (!usageResponse.ok) throw new Error(usage.error || 'AI usage could not be recorded. The generated draft was not retained.')
       setResult(data.content || '')
-      setGeneratedAt(data.generatedAt || new Date().toISOString())
+      setGeneratedAt(new Date().toISOString())
     } catch (generateError) { setError(generateError.message) } finally { setBusy(false) }
   }
 
