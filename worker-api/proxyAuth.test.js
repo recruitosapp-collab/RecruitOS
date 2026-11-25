@@ -51,3 +51,16 @@ test('falls back when tenant user store has not been migrated and rejects short 
   assert.equal(await createWorkerProxyAssertion(request(), { ...h, tenantId, secret: 'x'.repeat(32) }), null);
   await assert.rejects(createWorkerProxyAssertion(request(), { ...harness(), tenantId, secret: 'short' }), /at least 32 bytes/);
 });
+
+test('proxy bridge seeds default roles before signing a migrated owner identity', async () => {
+  const h = harness();
+  let saved;
+  h.stores.readStore = async (key) => key === 'users' ? [owner] : null;
+  h.stores.writeStore = async (key, value) => { assert.equal(key, 'roles'); saved = value; };
+  const assertion = await createWorkerProxyAssertion(request(), {
+    ...h, tenantId, secret: 'test-proxy-auth-secret-with-at-least-32-bytes', now: () => 1_700_000_000_000,
+  });
+  assert.ok(assertion);
+  assert.equal(saved[0].id, 'owner');
+  assert.equal(saved[0].modules.includes('AI Assistant'), true);
+});
