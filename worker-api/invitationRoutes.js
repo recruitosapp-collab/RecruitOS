@@ -1,4 +1,5 @@
 import { hashPassword } from './passwordAuth.js';
+import { createDefaultRoles } from './defaultRoles.js';
 
 const TTL_DEFAULT_DAYS = 7;
 function roleKeyFor(role){if(role?.id==='owner')return 'owner';if(role?.id==='viewer')return 'viewer';return role?.canManageTeam?'admin':'recruiter'}
@@ -44,7 +45,7 @@ export async function handleInvitationRoute(request,ctx){
    if(!invite||invite.status!=='pending')return json({error:'Invitation is invalid, expired, or already used.'},410);
    if(Date.parse(invite.expires_at)<=now())return json({error:'Invitation has expired. Ask the administrator to send a new one.'},410);
    const email=cleanEmail(invite.email),targetStores=createTenantStores(invite.tenant_id),targetSessions=createTenantSessions(invite.tenant_id);
-   const roles=await targetStores.readStore('roles');if(!Array.isArray(roles))return json({error:'Workspace role definitions are unavailable.'},503);
+   let roles=await targetStores.readStore('roles');if(roles==null){roles=createDefaultRoles();await targetStores.writeStore('roles',roles)}if(!Array.isArray(roles))return json({error:'Workspace role definitions are unavailable.'},503);
    const role=roles.find(r=>r?.id===invite.role_id);if(!role)return json({error:'The invited workspace role is no longer available.'},409);
    const credentials=await hashPassword(password),user={id:globalThis.crypto.randomUUID(),name,email,roleId:invite.role_id,isOwner:invite.role_key==='owner',reportsToId:null,...credentials,active:true,createdAt:new Date(now()).toISOString()};
    const accepted=await repository.accept(tokenDigest,email,user);
