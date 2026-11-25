@@ -51,7 +51,26 @@ export default {
     const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev') && incomingUrl.hostname !== PRODUCTION_HOST;
     const configuredApiOrigin = isPreviewHost
       ? env.RECRUITOS_PREVIEW_API_ORIGIN
-      : (env.RECRUITOS_API_ORIGIN || PRODUCTION_API_ORIGIN);
+      : (env.RECRUITOS_DISABLE_LEGACY_API_FALLBACK === 'true'
+        ? ''
+        : (env.RECRUITOS_API_ORIGIN || PRODUCTION_API_ORIGIN));
+
+    if (incomingUrl.pathname === '/api/health') {
+      if (request.method !== 'GET') return Response.json({ error: 'Method not allowed.' }, {
+        status: 405, headers: { 'Allow': 'GET', 'Cache-Control': 'no-store' },
+      });
+      return Response.json({ status: 'ok', service: 'recruitos-edge-api', runtime: 'cloudflare-workers' }, {
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    }
+
+    // Legacy AI API endpoints are intentionally retired: prompts are sent from the browser
+    // directly to Ollama on the user's computer, and only usage metadata reaches this Worker.
+    if (incomingUrl.pathname === '/api/ai/models' || incomingUrl.pathname === '/api/ai/generate') {
+      return Response.json({ error: 'AI inference is local to your browser. Update RecruitOS and use the AI Assistant module.', code: 'LOCAL_AI_ONLY' }, {
+        status: 410, headers: { 'Cache-Control': 'no-store' },
+      });
+    }
 
     const isNativeSessionRoute = (incomingUrl.pathname === '/api/auth/setup' && request.method === 'POST')
       || (incomingUrl.pathname === '/api/auth/login' && request.method === 'POST')
