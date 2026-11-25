@@ -169,8 +169,6 @@ function validateReplacementCase(placement, previous, isNew) {
   if (!validDateOnly(reportedAt)) return 'A replacement claim must include a valid report date.'
   if (!String(placement.replacementReason || '').trim()) return 'Add the reason for the replacement claim.'
   if (!['Replacement candidate', 'Fee credit', 'Other'].includes(placement.requestedResolution)) return 'Choose a valid requested replacement resolution.'
-  if (String(placement.replacementReason).length > 1000) return 'Replacement claim reasons must be 1,000 characters or fewer.'
-  if (String(placement.replacementNotes || '').length > 1000 || String(placement.resolutionNotes || '').length > 1000) return 'Replacement case notes must be 1,000 characters or fewer.'
   if (!validDateOnly(placement.joiningDate) || !validDateOnly(placement.guaranteeUntil) || Number(placement.guaranteeDays) <= 0) {
     return 'A replacement claim requires a joined placement with an active guarantee period.'
   }
@@ -188,13 +186,21 @@ function validateReplacementCase(placement, previous, isNew) {
   return ''
 }
 
-export function validatePlacementWorkspace(nextWorkspace, previousWorkspace = null) {
+function isEmptyWorkspace(workspace) {
+  if (!workspace) return true
+  const topLevel = ['clients', 'requirements', 'candidates', 'interviews']
+  if (!topLevel.every((key) => !Array.isArray(workspace[key]) || workspace[key].length === 0)) return false
+  return Object.values(workspace.workspaceData || {}).every((value) => !Array.isArray(value) || value.length === 0)
+}
+
+export function validatePlacementWorkspace(nextWorkspace, previousWorkspace = null, actor = null) {
   try {
     const nextData = nextWorkspace?.workspaceData || {}
     const previousData = previousWorkspace?.workspaceData || {}
     const placements = rows(nextData.Placements, 'Placements')
     const previousPlacements = rows(previousData.Placements, 'Previous placements')
     const previousById = new Map(previousPlacements.map((item) => [idOf(item?.id), item]))
+    const bootstrapImport = Boolean(actor?.isOwner && isEmptyWorkspace(previousWorkspace))
     const seenIds = new Set()
     const nextIds = new Set()
 
@@ -208,6 +214,7 @@ export function validatePlacementWorkspace(nextWorkspace, previousWorkspace = nu
 
       const previous = previousById.get(id)
       const isNew = !previous
+      const enforceCreationRules = isNew && !bootstrapImport
       if (previous && !changed(previous, placement)) continue
 
       if (typeof placement.candidate !== 'string' || !placement.candidate.trim()) return 'A placement must include a candidate.'
@@ -215,16 +222,16 @@ export function validatePlacementWorkspace(nextWorkspace, previousWorkspace = nu
       if (typeof placement.client !== 'string' || !placement.client.trim()) return 'A placement must include a client.'
       if (!PLACEMENT_STATUSES.has(placement.status)) return 'Choose a valid placement status.'
 
-      const linkError = validateLinkedRecords(placement, nextWorkspace, isNew)
+      const linkError = validateLinkedRecords(placement, nextWorkspace, enforceCreationRules)
       if (linkError) return linkError
 
-      const joiningTransition = placement.status === 'Joined' && (!previous || previous.status !== 'Joined')
-      const offerTransition = ['Offer Extended', 'Offer Accepted'].includes(placement.status) && (!previous || previous.status !== placement.status)
+      const joiningTransition = !bootstrapImport && placement.status === 'Joined' && (!previous || previous.status !== 'Joined')
+      const offerTransition = !bootstrapImport && ['Offer Extended', 'Offer Accepted'].includes(placement.status) && (!previous || previous.status !== placement.status)
       const dateError = validatePlacementDates(placement, joiningTransition, joiningTransition || offerTransition)
       if (dateError) return dateError
 
-      if (isNew && placement.status !== 'Offer Draft') return 'New placements must start at Offer Draft and progress through the offer workflow.'
-      if (previous && previous.status !== placement.status && !PLACEMENT_TRANSITIONS[previous.status]?.has(placement.status)) {
+      if (enforceCreationRules && placement.status !== 'Offer Draft') return 'New placements must start at Offer Draft and progress through the offer workflow.'
+      if (!bootstrapImport && previous && previous.status !== placement.status && !PLACEMENT_TRANSITIONS[previous.status]?.has(placement.status)) {
         return 'Placements must move Offer Draft → Offer Extended → Offer Accepted → Joined; cancellation is allowed before joining.'
       }
       if (previous && ['Joined', 'Replacement'].includes(previous.status) && ['Joined', 'Replacement'].includes(placement.status)) {
@@ -233,7 +240,7 @@ export function validatePlacementWorkspace(nextWorkspace, previousWorkspace = nu
         }
       }
 
-      const caseError = validateReplacementCase(placement, previous, isNew)
+      const caseError = validateReplacementCase(placement, previous, enforceCreationRules)
       if (caseError) return caseError
       if (placement.status === 'Replacement' && placement.replacementCaseStatus === 'Not applicable') {
         return 'A placement cannot enter Replacement status without a recorded replacement case.'
