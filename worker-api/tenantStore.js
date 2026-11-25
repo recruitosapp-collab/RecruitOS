@@ -128,6 +128,52 @@ export function createTenantStoreRepository({
       }));
     },
 
+    async adjustAiCreditLedger({ creditsDelta, reason, actorId, idempotencyKey }) {
+      const cleanReason = String(reason || '').trim();
+      const cleanIdempotencyKey = String(idempotencyKey || '').trim();
+      if (!Number.isInteger(creditsDelta) || creditsDelta === 0 || Math.abs(creditsDelta) > 10_000
+        || cleanReason.length < 3 || cleanReason.length > 300
+        || cleanIdempotencyKey.length < 1 || cleanIdempotencyKey.length > 128) {
+        throw new Error('RecruitOS AI credit adjustment is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_ai_credit_adjust', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenantId,
+          p_credits_delta: creditsDelta,
+          p_reason: cleanReason,
+          p_actor_id: actorId || null,
+          p_idempotency_key: cleanIdempotencyKey,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS AI credit adjustment result is invalid.'); }
+      if (!result || typeof result !== 'object' || typeof result.duplicate !== 'boolean'
+        || !result.entry || typeof result.entry !== 'object') {
+        throw new Error('RecruitOS AI credit adjustment result is invalid.');
+      }
+      const row = result.entry;
+      if (typeof row.id !== 'string' || row.entry_type !== 'admin_adjustment' || row.bucket !== 'admin'
+        || !Number.isInteger(row.credits_delta) || typeof row.idempotency_key !== 'string') {
+        throw new Error('RecruitOS AI credit adjustment entry is invalid.');
+      }
+      return {
+        duplicate: result.duplicate,
+        entry: {
+          id: row.id,
+          type: row.entry_type,
+          bucket: row.bucket,
+          creditsDelta: row.credits_delta,
+          month: row.month,
+          idempotencyKey: row.idempotency_key,
+          ...(row.reason ? { reason: row.reason } : {}),
+          ...(row.actor_id ? { actorId: row.actor_id } : {}),
+          createdAt: row.created_at,
+        },
+      };
+    },
+
     async addCashfreePendingPayment(pendingPayment) {
       if (!pendingPayment || typeof pendingPayment !== 'object' || Array.isArray(pendingPayment)
         || typeof pendingPayment.orderId !== 'string' || !pendingPayment.orderId
