@@ -188,16 +188,18 @@ export function applyCandidateConsentAudit(nextWorkspace, previousWorkspace, act
           const previousSubmission = submission?.id == null ? null : previousSubmissionsById.get(idOf(submission.id))
           const transitionedByClient = previousSubmission && ACTIVE_SUBMISSION_STAGES.has(previousSubmission.stage) && submission.stage === 'Withdrawn'
           if (!ACTIVE_SUBMISSION_STAGES.has(submission.stage) && !transitionedByClient) return submission
-          const stageHistory = Array.isArray(submission.stageHistory) ? submission.stageHistory : []
-          const lastEntry = stageHistory.at(-1)
-          const serverEntry = { stage: 'Withdrawn', at: now, by: actorLabel, reason: 'Candidate consent unavailable' }
-          const replaceClientEntry = transitionedByClient && lastEntry?.stage === 'Withdrawn'
-            && lastEntry?.reason === 'Candidate consent withdrawn'
+          const previousHistory = Array.isArray(previousSubmission?.stageHistory) ? previousSubmission.stageHistory : []
+          const serverEntry = {
+            stage: 'Withdrawn',
+            at: now,
+            by: actorLabel,
+            reason: nextStatus === 'Withdrawn' ? 'Candidate consent withdrawn' : 'Candidate consent unavailable',
+          }
           return {
             ...submission,
             stage: 'Withdrawn',
             updatedAt: now,
-            stageHistory: replaceClientEntry ? [...stageHistory.slice(0, -1), serverEntry] : [...stageHistory, serverEntry],
+            stageHistory: [...previousHistory, serverEntry],
           }
         })
       }
