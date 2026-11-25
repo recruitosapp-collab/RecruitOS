@@ -204,12 +204,13 @@ test('records AI credit usage through the tenant-scoped atomic RPC', async () =>
   });
 });
 
-test('rejects invalid AI usage values before contacting Supabase', async () => {
+test('rejects malformed and out-of-range AI usage months before contacting Supabase', async () => {
   let called = false;
   const repository = createTenantStoreRepository({ ...config, fetchImpl: async () => { called = true; return Response.json({}); } });
-  await assert.rejects(repository.recordAiCreditUsage({
-    month: '2026-13', task: 'unknown', generationId: '', includedCredits: -1,
-  }), /AI usage request is invalid/);
+  const validFields = { task: 'cv', generationId: 'generation-1', includedCredits: 50 };
+  await assert.rejects(repository.recordAiCreditUsage({ ...validFields, month: '2026-1' }), /AI usage request is invalid/);
+  await assert.rejects(repository.recordAiCreditUsage({ ...validFields, month: '2026-00' }), /AI usage request is invalid/);
+  await assert.rejects(repository.recordAiCreditUsage({ ...validFields, month: '2026-13' }), /AI usage request is invalid/);
   assert.equal(called, false);
 });
 
@@ -262,3 +263,36 @@ test('rejects malformed Cashfree payment records before calling Supabase', async
   }), /finalization details are invalid/);
   assert.equal(called, false);
 });
+
+
+test('passes explicit null AI credit entitlement through as unlimited', async () => {
+  let captured
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init }
+      return Response.json({ duplicate: false, entry: null })
+    },
+  })
+  await repository.recordAiCreditUsage({
+    month: '2026-11', task: 'cv', generationId: 'enterprise-generation',
+    includedCredits: null, priorUsageCredits: 0, enforcementEnabled: true,
+  })
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_ai_credit_record_usage')
+  assert.equal(JSON.parse(captured.init.body).p_included_credits, null)
+})
+
+test('rejects missing or malformed AI credit entitlement before calling Supabase', async () => {
+  let called = false
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => { called = true; return Response.json({}) },
+  })
+  for (const includedCredits of [undefined, 'unlimited', -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    await assert.rejects(repository.recordAiCreditUsage({
+      month: '2026-11', task: 'cv', generationId: 'invalid-generation',
+      includedCredits, priorUsageCredits: 0, enforcementEnabled: true,
+    }), /AI usage request is invalid/)
+  }
+  assert.equal(called, false)
+})

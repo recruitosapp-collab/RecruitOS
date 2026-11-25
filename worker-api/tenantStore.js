@@ -175,11 +175,11 @@ export function createTenantStoreRepository({
     },
 
     async recordAiCreditUsage({ month, task, generationId, includedCredits, priorUsageCredits = 0, enforcementEnabled = false }) {
-      if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(String(month || ''))
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month || ''))
         || !['match', 'jd', 'cv', 'email'].includes(task)
         || typeof generationId !== 'string' || !generationId || generationId.length > 128
-        || !Number.isInteger(includedCredits) || includedCredits < 0
-        || !Number.isInteger(priorUsageCredits) || priorUsageCredits < 0) {
+        || (includedCredits !== null && (!Number.isSafeInteger(includedCredits) || includedCredits < 0))
+        || !Number.isSafeInteger(priorUsageCredits) || priorUsageCredits < 0) {
         throw new Error('RecruitOS AI usage request is invalid.');
       }
       const response = await request('/rest/v1/rpc/recruitos_ai_credit_record_usage', {

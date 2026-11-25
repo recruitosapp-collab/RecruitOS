@@ -140,3 +140,45 @@ test('expired trial resolves to Free entitlements without deleting trial history
   assert.equal(resolved.entitlements.limits.activeJobs, 3)
   assert.equal(resolved.subscription.trialUsed, true)
 })
+
+
+test('seat and active-job limits fail closed for missing or malformed entitlements', () => {
+  const currentRequirements = [{ id: 'one', status: 'Open' }]
+  const nextRequirements = [...currentRequirements, { id: 'two', status: 'Open' }]
+  for (const invalidLimit of [undefined, 'not-a-limit', -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    const entitlements = { limits: { seats: invalidLimit, activeJobs: invalidLimit } }
+    assert.equal(evaluateSeatLimit(entitlements, 1, 2).allowed, false)
+    assert.equal(evaluateSeatLimit(entitlements, 1, 2).valid, false)
+    assert.equal(evaluateActiveJobLimit(entitlements, currentRequirements, nextRequirements).allowed, false)
+    assert.equal(evaluateActiveJobLimit(entitlements, currentRequirements, nextRequirements).valid, false)
+    const status = getLimitStatus(entitlements, { seats: 1, activeJobs: 1 })
+    assert.equal(status.seats.unlimited, false)
+    assert.equal(status.seats.canAdd, false)
+    assert.equal(status.activeJobs.unlimited, false)
+    assert.equal(status.activeJobs.canAdd, false)
+  }
+})
+
+test('only explicit null seat and active-job limits mean unlimited', () => {
+  const entitlements = { limits: { seats: null, activeJobs: null } }
+  assert.equal(evaluateSeatLimit(entitlements, 100, 101).allowed, true)
+  assert.equal(evaluateActiveJobLimit(entitlements, [{ status: 'Open' }], [{ status: 'Open' }, { status: 'Open' }]).allowed, true)
+  const status = getLimitStatus(entitlements, { seats: 100, activeJobs: 100 })
+  assert.equal(status.seats.unlimited, true)
+  assert.equal(status.activeJobs.unlimited, true)
+  assert.equal(status.seats.canAdd, true)
+})
+
+test('seat and active-job checks preserve reductions while already above a valid cap', () => {
+  const entitlements = { limits: { seats: 1, activeJobs: 1 } }
+  assert.equal(evaluateSeatLimit(entitlements, 2, 1).allowed, true)
+  assert.equal(evaluateActiveJobLimit(entitlements, [{ status: 'Open' }, { status: 'Open' }], [{ status: 'Open' }]).allowed, true)
+})
+
+test('limit status rejects fractional and malformed usage values', () => {
+  const status = getLimitStatus({ limits: { seats: 2, activeJobs: 2 } }, { seats: 0.5, activeJobs: 'unknown' })
+  assert.equal(status.seats.withinLimit, false)
+  assert.equal(status.seats.canAdd, false)
+  assert.equal(status.activeJobs.withinLimit, false)
+  assert.equal(status.activeJobs.canAdd, false)
+})

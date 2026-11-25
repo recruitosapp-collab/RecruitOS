@@ -1,5 +1,8 @@
 const ledgerEntryTypes = new Set(['included_grant', 'usage', 'refund', 'purchase', 'admin_adjustment', 'expiration'])
 const ledgerBuckets = new Set(['included', 'purchased', 'admin', 'unmetered'])
+const validMonth = (value) => typeof value === 'string'
+  && /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(value)
+  && value.slice(0, 4) !== '0000'
 
 export function normalizeAiCreditLedger(ledger = []) {
   if (!Array.isArray(ledger)) return []
@@ -35,6 +38,7 @@ export function getAiCreditLedgerBalances(ledger = [], { month, at = new Date() 
 }
 
 export function createIncludedGrant({ month, credits, id, idempotencyKey, at = new Date() }) {
+  if (!validMonth(month)) throw new TypeError('Included AI credit month must be a valid YYYY-MM value.')
   if (!Number.isInteger(credits) || credits < 0) throw new TypeError('Included AI credits must be a non-negative integer.')
   const [year, monthNumber] = month.split('-').map(Number)
   const expiresAt = new Date(Date.UTC(year, monthNumber, 1)).toISOString()
@@ -43,10 +47,14 @@ export function createIncludedGrant({ month, credits, id, idempotencyKey, at = n
 }
 
 export function createAiUsageLedgerEntries({ ledger = [], month, task, generationId, includedCredits, priorUsageCredits = 0, at = new Date(), idFactory }) {
+  if (!validMonth(month)) throw new TypeError('AI usage month must be a valid YYYY-MM value.')
+  if (includedCredits !== null && (!Number.isSafeInteger(includedCredits) || includedCredits < 0)) {
+    throw new TypeError('Included AI credits must be a non-negative safe integer or explicit null for unlimited.')
+  }
   let nextLedger = normalizeAiCreditLedger(ledger)
   const grantKey = 'included-grant:' + month
   const hasGrant = nextLedger.some((entry) => entry.idempotencyKey === grantKey)
-  if (Number.isInteger(includedCredits) && includedCredits > 0 && !hasGrant) {
+  if (Number.isSafeInteger(includedCredits) && includedCredits > 0 && !hasGrant) {
     const grant = createIncludedGrant({ month, credits: includedCredits, id: idFactory(), idempotencyKey: grantKey, at })
     nextLedger = appendAiCreditLedgerEntry(nextLedger, grant).ledger
     const legacyUsed = Math.max(0, Math.floor(Number(priorUsageCredits) || 0))

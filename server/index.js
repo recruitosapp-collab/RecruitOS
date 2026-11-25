@@ -378,7 +378,11 @@ async function commitAiCreditUsage(month, task, generationId) {
       const billing = settings.billing || {}
       const { entitlements } = resolveWorkspaceEntitlements(settings)
       const priorUsage = normalizeAiMonthlyUsage(billing, month).creditsUsed
-      const cloudResult = await recordCloudAiCreditUsage({ month, task, generationId, includedCredits: entitlements.includedAiCredits ?? 0, priorUsageCredits: priorUsage, enforcementEnabled: billing.enforcementEnabled === true })
+      const includedCredits = entitlements.includedAiCredits
+      if (includedCredits !== null && (!Number.isSafeInteger(includedCredits) || includedCredits < 0)) {
+        throw new Error('AI credit entitlement is invalid.')
+      }
+      const cloudResult = await recordCloudAiCreditUsage({ month, task, generationId, includedCredits, priorUsageCredits: priorUsage, enforcementEnabled: billing.enforcementEnabled === true })
       return { duplicate: cloudResult.duplicate, blocked: cloudResult.blocked === true, entry: cloudResult.entry }
     }
     const settings = await readStore(settingsFile) || {}

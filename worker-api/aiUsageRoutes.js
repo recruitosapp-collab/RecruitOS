@@ -87,7 +87,10 @@ export async function handleAiUsageRoute(request, { sessions, stores, now = () =
     const { entitlements } = resolveWorkspaceEntitlements(saved, new Date(now()));
     const month = getAiUsageMonth(new Date(now()));
     const priorUsage = normalizeAiMonthlyUsage(billing, month).creditsUsed;
-    const includedCredits = Number.isInteger(entitlements.includedAiCredits) ? Math.max(0, entitlements.includedAiCredits) : 0;
+    const includedCredits = entitlements.includedAiCredits;
+    if (includedCredits !== null && (!Number.isSafeInteger(includedCredits) || includedCredits < 0)) {
+      return json({ error: 'AI credit entitlement could not be verified.' }, 503);
+    }
     const result = await stores.recordAiCreditUsage({
       month, task, generationId, includedCredits,
       priorUsageCredits: priorUsage,
