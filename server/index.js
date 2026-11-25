@@ -6,6 +6,7 @@ import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
+import { validateRecruiterIncentives } from './recruiterIncentives.js'
 import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, supabase, tenantId } from './cloudStore.js'
 import { createTenantRequestHandler } from './tenantRequest.js'
 import { createTenantAuthStateProxy, replaceTenantAuthStateValue } from './tenantAuthState.js'
@@ -2270,6 +2271,7 @@ const coreRequestHandler = async (request, response) => {
         if (!input.workspace || typeof input.workspace !== 'object' || Array.isArray(input.workspace)) return send(response, 400, { error: 'Workspace data is invalid.' })
         let denied = false
         let financeError = ''
+        let recruiterIncentiveError = ''
         let planLimitError = ''
         let auditEvents = []
         let changedVendorRecords = []
@@ -2277,6 +2279,8 @@ const coreRequestHandler = async (request, response) => {
           const current = await readStore(workspaceFile)
           const merged = mergeWorkspaceForRole(input.workspace, current, actor, request.tenantEntitlements)
           if (!merged) { denied = true; return }
+          recruiterIncentiveError = validateRecruiterIncentives(merged.workspaceData, current?.workspaceData)
+          if (recruiterIncentiveError) return
           const currentActiveJobs = activeRequirementCount(current?.requirements)
           const nextActiveJobs = activeRequirementCount(merged.requirements)
           const activeJobLimit = request.tenantEntitlements?.activeJobLimit
@@ -2308,6 +2312,7 @@ const coreRequestHandler = async (request, response) => {
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
         if (planLimitError) return send(response, 402, { error: planLimitError })
         if (financeError) return send(response, 400, { error: financeError })
+        if (recruiterIncentiveError) return send(response, 400, { error: recruiterIncentiveError })
         if (changedVendorRecords.length && tenantId && cloudPersistenceEnabled && supabase) {
           for (const vendor of changedVendorRecords) {
             const vendorRecordId = String(vendor.id)
