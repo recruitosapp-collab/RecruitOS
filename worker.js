@@ -266,12 +266,23 @@ export default {
             serviceRoleKey: env.SUPABASE_SECRET_KEY,
             tenantId: env.RECRUITOS_TENANT_ID,
           };
-          const stores = createTenantStoreRepository(repositoryConfig);
-          const sessions = createSessionRepository(repositoryConfig);
-          const assertion = await createWorkerProxyAssertion(request, {
-            sessions, stores, tenantId: env.RECRUITOS_TENANT_ID,
-            secret: env.RECRUITOS_WORKER_PROXY_AUTH_SECRET,
-          });
+          if (new TextEncoder().encode(env.RECRUITOS_WORKER_PROXY_AUTH_SECRET).byteLength < 32) {
+            return Response.json({ error: 'RecruitOS proxy authentication secret must contain at least 32 bytes.' }, {
+              status: 503,
+              headers: { 'Cache-Control': 'no-store' },
+            });
+          }
+          let assertion = null;
+          try {
+            const stores = createTenantStoreRepository(repositoryConfig);
+            const sessions = createSessionRepository(repositoryConfig);
+            assertion = await createWorkerProxyAssertion(request, {
+              sessions, stores, tenantId: env.RECRUITOS_TENANT_ID,
+              secret: env.RECRUITOS_WORKER_PROXY_AUTH_SECRET,
+            });
+          } catch {
+            // Preserve legacy-cookie compatibility during a temporary Supabase outage.
+          }
           if (assertion) {
             proxyHeaders.set('x-recruitos-worker-auth', assertion);
             const remainingCookies = String(proxyHeaders.get('cookie') || '').split(';')
