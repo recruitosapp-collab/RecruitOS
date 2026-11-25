@@ -175,3 +175,40 @@ test('rejects invalid AI credit ledger limits', async () => {
   const repository = createTenantStoreRepository({ ...config, fetchImpl: async () => Response.json([]) });
   await assert.rejects(repository.readAiCreditLedger(0), /limit is invalid/i);
 });
+
+test('records AI credit usage through the tenant-scoped atomic RPC', async () => {
+  let captured;
+  const entry = { id: 'ledger-2', entry_type: 'usage', bucket: 'included', credits_delta: -1, month: '2026-11', task: 'cv', idempotency_key: 'ai-generation:abc', created_at: '2026-11-25T00:00:00.000Z' };
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return Response.json({ duplicate: false, entry });
+    },
+  });
+  const result = await repository.recordAiCreditUsage({
+    month: '2026-11', task: 'cv', generationId: 'abc', includedCredits: 50,
+    priorUsageCredits: 2, enforcementEnabled: true,
+  });
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_ai_credit_record_usage');
+  assert.equal(captured.init.method, 'POST');
+  assert.deepEqual(JSON.parse(captured.init.body), {
+    p_tenant_id: config.tenantId, p_month: '2026-11', p_task: 'cv',
+    p_generation_id: 'abc', p_included_credits: 50,
+    p_prior_usage_credits: 2, p_enforcement_enabled: true,
+  });
+  assert.deepEqual(result.entry, {
+    id: 'ledger-2', type: 'usage', bucket: 'included', creditsDelta: -1,
+    month: '2026-11', task: 'cv', idempotencyKey: 'ai-generation:abc',
+    createdAt: '2026-11-25T00:00:00.000Z',
+  });
+});
+
+test('rejects invalid AI usage values before contacting Supabase', async () => {
+  let called = false;
+  const repository = createTenantStoreRepository({ ...config, fetchImpl: async () => { called = true; return Response.json({}); } });
+  await assert.rejects(repository.recordAiCreditUsage({
+    month: '2026-13', task: 'unknown', generationId: '', includedCredits: -1,
+  }), /AI usage request is invalid/);
+  assert.equal(called, false);
+});
