@@ -31,7 +31,7 @@ const draft = (overrides = {}) => ({
   note: 'Joining incentive',
   status: 'Draft',
   createdAt: '2026-11-26T00:00:00.000Z',
-  createdBy: 'owner-1',
+  createdBy: 'Asha',
   history: [{ status: 'Draft', at: '2026-11-26T00:00:00.000Z', by: 'Asha' }],
   ...overrides,
 })
@@ -42,7 +42,7 @@ const withIncentive = (incentive) => {
 }
 
 test('accepts a new draft incentive for a joined placement owned by the recruiter', () => {
-  assert.equal(validateRecruiterIncentives(withIncentive(draft()), base()), '')
+  assert.equal(validateRecruiterIncentives(withIncentive(draft()), base(), { name: 'Asha' }), '')
 })
 
 test('rejects zero, negative, non-finite and sub-paisa incentive amounts', () => {
@@ -80,7 +80,7 @@ test('allows only the next approval transition and requires an appended audit-hi
     ],
   })
   const next = withIncentive(pending)
-  assert.equal(validateRecruiterIncentives(next, previous), '')
+  assert.equal(validateRecruiterIncentives(next, previous, { name: 'Asha' }), '')
   const skipped = withIncentive(draft({
     status: 'Paid',
     paidAt: '2026-11-26T00:05:00.000Z',
@@ -111,7 +111,7 @@ test('prevents deleting an incentive record and requires a paid timestamp for Pa
       { status: 'Paid', at: '2026-11-26T00:15:00.000Z', by: 'Finance' },
     ],
   }))
-  assert.equal(validateRecruiterIncentives(paidNext, paidPrevious), '')
+  assert.equal(validateRecruiterIncentives(paidNext, paidPrevious, { name: 'Finance' }), '')
   const missingPayment = withIncentive(draft({
     status: 'Paid',
     history: [
@@ -119,7 +119,7 @@ test('prevents deleting an incentive record and requires a paid timestamp for Pa
       { status: 'Paid', at: '2026-11-26T00:15:00.000Z', by: 'Finance' },
     ],
   }))
-  assert.match(validateRecruiterIncentives(missingPayment, paidPrevious), /payment timestamp/)
+  assert.match(validateRecruiterIncentives(missingPayment, paidPrevious, { name: 'Finance' }), /payment timestamp/)
 })
 
 test('workspace API calls the incentive validator before persisting workspace data', async () => {
@@ -131,4 +131,18 @@ test('workspace API calls the incentive validator before persisting workspace da
   assert.match(source, /import \{ validateRecruiterIncentives \} from '\.\/recruiterIncentives\.js'/)
   assert.match(route, /validateRecruiterIncentives\(merged\.workspaceData, current\?\.workspaceData\)/)
   assert.match(route, /if \(recruiterIncentiveError\) return send\(response, 400/)
+})
+
+test('rejects spoofed creator and status-history attribution', () => {
+  const next = withIncentive(draft())
+  assert.match(validateRecruiterIncentives(next, base(), { name: 'Another User' }), /must match the authenticated user/)
+  const previous = withIncentive(draft())
+  const changed = withIncentive(draft({
+    status: 'Pending Approval',
+    history: [
+      { status: 'Draft', at: '2026-11-26T00:00:00.000Z', by: 'Asha' },
+      { status: 'Pending Approval', at: '2026-11-26T00:05:00.000Z', by: 'Another User' },
+    ],
+  }))
+  assert.match(validateRecruiterIncentives(changed, previous, { name: 'Asha' }), /history actor must match/)
 })
