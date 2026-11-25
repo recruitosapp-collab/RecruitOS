@@ -52,6 +52,7 @@ function appendExpected(ledger, entry, expected) {
       && result.entry.bucket === expected.bucket
       && result.entry.creditsDelta === expected.creditsDelta
       && result.entry.month === expected.month
+      && result.entry.task === expected.task
       && result.entry.referenceId === expected.referenceId
     if (!same) throw new Error('AI credit idempotency key was reused with different reservation details.')
   }
