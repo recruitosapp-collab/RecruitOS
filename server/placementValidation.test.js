@@ -180,6 +180,12 @@ test('prevents deleting joined placements and their replacement history', () => 
   assert.match(validatePlacementWorkspace(base(), previous), /cannot be deleted/)
 })
 
+test('allows owner bootstrap import of legacy joined placements without weakening new placement creation', () => {
+  const imported = joined({ candidateId: undefined, clientId: undefined })
+  assert.equal(validatePlacementWorkspace(withPlacement(imported), null, { isOwner: true }), '')
+  assert.match(validatePlacementWorkspace(withPlacement(joined()), null, { isOwner: false }), /must start at Offer Draft/)
+})
+
 test('does not block unrelated workspace saves for unchanged legacy placement records', () => {
   const legacy = { id: 'legacy-1', candidate: 'Old Candidate', role: 'Old role', client: 'Old client', status: 'Legacy' }
   const previous = withPlacement(legacy)
