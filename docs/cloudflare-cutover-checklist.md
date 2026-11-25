@@ -11,7 +11,7 @@
 | Billing entitlements, subscription metadata and AI ledger read | Worker billing read routes | Flag off |
 | Backup and restore | Existing recruitos-backup-v1 format, encrypted file rehydration | Flag off; PR #21 |
 | Platform admin | Workspace directory/details, controls, plan, trial, credits, audit | Flag off; PR #21 |
-| AI text generation | Legacy Ollama-backed route | Legacy bridge only |
+| AI text generation | Browser-local Ollama; Worker records successful usage via Supabase RPC | Code added in PR #21; usage flag off |
 | Cashfree order/verification/webhook | Legacy payment service | Legacy bridge only |
 
 ## Required before enabling native authentication
@@ -22,17 +22,19 @@
 4. Enable `RECRUITOS_WORKER_PROXY_AUTH_BRIDGE_ENABLED=true` only after both sides have the secret. This lets legacy AI/payment routes accept Worker sessions without forwarding the raw session cookie.
 5. Confirm the production tenant's `users` store is populated and matches the intended owner/team records. Current production audit shows only `roles` and `sessions`; no `users` store or workspace memberships exist. Do not fabricate an owner or copy credentials from an unverified source.
 6. Confirm the document encryption key and Supabase service-role secret are configured in Cloudflare; keep secrets out of logs and source.
-7. Run real browser/API tests for owner setup, login, logout, expired/revoked sessions, roles, users, workspace, settings, documents, backup/restore, billing entitlements, AI credit ledger, platform admin, AI generation and Cashfree payment/webhook.
-8. Verify backup export and restore on a non-production tenant, then prove rollback.
-9. Enable native route flags incrementally, one API group at a time. Monitor errors and audit events.
-10. Switch production API routing to Worker-native only after parity and rollback tests pass. Keep Render available as rollback until the observation window completes.
+7. Configure Ollama `OLLAMA_ORIGINS` for the production app origin on each user's computer, then verify model discovery and a local generation from the browser.
+8. Enable `RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED=true` only after the Worker session store is populated and the AI usage RPC test passes.
+9. Run real browser/API tests for owner setup, login, logout, expired/revoked sessions, roles, users, workspace, settings, documents, backup/restore, billing entitlements, AI credit ledger, platform admin, AI generation and Cashfree payment/webhook.
+10. Verify backup export and restore on a non-production tenant, then prove rollback.
+11. Enable native route flags incrementally, one API group at a time. Monitor errors and audit events.
+12. Switch production API routing to Worker-native only after parity and rollback tests pass. Keep Render available as rollback until the observation window completes.
 
 ## Current blockers
 
 - GitHub Actions jobs are failing before runner assignment; tests have not executed.
 - The production tenant has no `users` store or memberships, so owner/user reconciliation cannot be completed without verified account details.
 - The signed session bridge requires the same secret on Render and Cloudflare; it has not been configured.
-- AI generation still depends on an Ollama service on the legacy host. Moving it requires an explicitly configured reachable AI provider.
+- AI inference has been moved in code to the user's browser and local Ollama, preserving the local-only privacy model. The Worker usage route is gated and requires the Supabase service-role secret and verified durable sessions. Configure Ollama's exact `OLLAMA_ORIGINS` value as documented in `docs/local-ollama-browser.md`.
 - Cashfree checkout and webhook processing remain on the legacy API until the Worker payment implementation and secrets are ready.
 - Render remains active and must not be deleted or suspended yet.
 
