@@ -50,7 +50,7 @@ test('returns a no-store JSON gateway error when the API connection fails', asyn
   const originalFetch = globalThis.fetch
   globalThis.fetch = async () => { throw new Error('upstream connection refused') }
   try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/health'), { ASSETS: { fetch: () => Response.error() } })
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/legacy-check'), { ASSETS: { fetch: () => Response.error() } })
     assert.equal(response.status, 502)
     assert.equal(response.headers.get('cache-control'), 'no-store')
     assert.deepEqual(await response.json(), { error: 'RecruitOS API is temporarily unavailable.' })
@@ -83,7 +83,7 @@ test('uses an explicitly configured production API origin instead of the legacy 
   let target
   globalThis.fetch = async (request) => { target = new URL(request.url).origin; return Response.json({ ok: true }) }
   try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/health'), {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/legacy-check'), {
       RECRUITOS_API_ORIGIN: 'https://api.recruitos.example',
       ASSETS: { fetch: () => Response.error() },
     })
@@ -98,7 +98,7 @@ test('rejects malformed or non-origin API configuration without making an upstre
   globalThis.fetch = async () => { called = true; return Response.json({ ok: true }) }
   try {
     for (const origin of ['javascript:alert(1)', 'https://user:pass@api.example.test', 'https://api.example.test/base']) {
-      const response = await worker.fetch(new Request('https://' + productionHost + '/api/health'), {
+      const response = await worker.fetch(new Request('https://' + productionHost + '/api/legacy-check'), {
         RECRUITOS_API_ORIGIN: origin,
         ASSETS: { fetch: () => Response.error() },
       })
@@ -431,4 +431,41 @@ test('rejects an undersized proxy secret instead of silently accepting native se
     ASSETS: { fetch: () => Response.error() },
   });
   assert.equal(response.status, 503);
+});
+
+
+test('serves native API health without contacting Render', async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; throw new Error('must not proxy'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/health'), {});
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { status: 'ok', service: 'recruitos-edge-api', runtime: 'cloudflare-workers' });
+    assert.equal(called, false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('can disable all legacy API fallback traffic for the final Render cutover', async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; return Response.json({ ok: true }); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/legacy-check'), {
+      RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /API origin/);
+    assert.equal(called, false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('retires legacy server-side AI inference endpoints', async () => {
+  const models = await worker.fetch(new Request('https://' + productionHost + '/api/ai/models'), {});
+  const generate = await worker.fetch(new Request('https://' + productionHost + '/api/ai/generate', { method: 'POST', body: '{}' }), {});
+  assert.equal(models.status, 410);
+  assert.equal(generate.status, 410);
+  assert.equal((await models.json()).code, 'LOCAL_AI_ONLY');
+  assert.equal((await generate.json()).code, 'LOCAL_AI_ONLY');
 });
