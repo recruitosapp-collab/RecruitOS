@@ -15,6 +15,25 @@ import { handleCashfreeRoute } from './worker-api/cashfreeRoutes.js'
 import { createInvitationRepository, handleInvitationRoute } from './worker-api/invitationRoutes.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isValidTenantId(value) {
+  return UUID_PATTERN.test(String(value || '').trim());
+}
+
+function isValidProjectOrigin(value) {
+  try {
+    const url = new URL(String(value || '').trim());
+    return url.protocol === 'https:'
+      && !url.username
+      && !url.password
+      && url.pathname === '/'
+      && !url.search
+      && !url.hash;
+  } catch {
+    return false;
+  }
+}
 
 export default {
   async fetch(request, env) {
@@ -42,23 +61,39 @@ export default {
     const tenantCookie = String(request.headers.get('cookie') || '').split(';').map((part) => part.trim()).find((part) => part.startsWith('recruitos_tenant_id='));
     let selectedTenantId = '';
     try { selectedTenantId = tenantCookie ? decodeURIComponent(tenantCookie.slice('recruitos_tenant_id='.length)) : ''; } catch {}
-    const validTenantCookie = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(selectedTenantId);
+    const validTenantCookie = isValidTenantId(selectedTenantId);
+    const configuredTenantId = String((isPreviewHost
+      ? env.RECRUITOS_PREVIEW_TENANT_ID
+      : env.RECRUITOS_TENANT_ID) || '').trim();
     // Preview defaults to its isolated tenant; production defaults to its configured
-    // tenant. A valid tenant cookie allows an invited member to open their own workspace.
-    const runtimeTenantId = validTenantCookie ? selectedTenantId : (isPreviewHost
-      ? (env.RECRUITOS_PREVIEW_TENANT_ID || '')
-      : (env.RECRUITOS_TENANT_ID || ''));
+    // tenant. A valid tenant cookie is only a selector: each protected route must still
+    // validate the session in that tenant's own durable session store.
+    const runtimeTenantId = validTenantCookie ? selectedTenantId : configuredTenantId;
 
     // Non-secret diagnostics for Preview configuration. This endpoint is
     // deliberately unavailable on production and never returns secret values.
     if (isPreviewHost && incomingUrl.pathname === '/api/edge-config-health') {
+      if (request.method !== 'GET') {
+        return Response.json({ error: 'Method not allowed.' }, {
+          status: 405,
+          headers: { 'Allow': 'GET', 'Cache-Control': 'no-store' },
+        });
+      }
+      const tenantSource = validTenantCookie
+        ? 'cookie'
+        : isValidTenantId(configuredTenantId)
+          ? 'preview'
+          : configuredTenantId
+            ? 'invalid-preview'
+            : 'missing';
       return Response.json({
         runtime: 'cloudflare-workers',
         isPreview: true,
-        tenantConfigured: Boolean(runtimeTenantId),
-        tenantSource: env.RECRUITOS_PREVIEW_TENANT_ID ? 'preview' : 'missing',
-        supabaseUrlConfigured: Boolean(env.SUPABASE_URL),
-        supabaseSecretConfigured: Boolean(env.SUPABASE_SECRET_KEY),
+        tenantConfigured: isValidTenantId(runtimeTenantId),
+        tenantSource,
+        supabaseUrlConfigured: Boolean(String(env.SUPABASE_URL || '').trim()),
+        supabaseUrlValid: isValidProjectOrigin(env.SUPABASE_URL),
+        supabaseSecretConfigured: Boolean(String(env.SUPABASE_SECRET_KEY || '').trim()),
         authRoutesEnabled: env.RECRUITOS_WORKER_AUTH_ROUTES_ENABLED === 'true',
         workspaceRoutesEnabled: env.RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED === 'true',
         teamRoutesEnabled: env.RECRUITOS_WORKER_TEAM_ROUTES_ENABLED === 'true',
