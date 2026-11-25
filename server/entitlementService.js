@@ -128,6 +128,7 @@ export function getLimitStatus(entitlements, usage = {}) {
     const unlimited = rawLimit === null
     const normalizedLimit = unlimited ? null : safeNonNegativeInteger(rawLimit)
     const validLimit = unlimited || normalizedLimit !== null
+    const hasUsage = rawCurrent != null
     const validUsage = current !== null
     return [key, {
       limit: validLimit ? normalizedLimit : null,
@@ -135,7 +136,7 @@ export function getLimitStatus(entitlements, usage = {}) {
       remaining: validUsage && validLimit && !unlimited ? Math.max(0, normalizedLimit - current) : null,
       unlimited: validLimit && unlimited,
       valid: validLimit && validUsage,
-      withinLimit: !validUsage ? null : validLimit && (unlimited || current <= normalizedLimit),
+      withinLimit: !hasUsage ? null : validLimit && validUsage && (unlimited || current <= normalizedLimit),
       canAdd: validUsage && validLimit && (unlimited || current < normalizedLimit),
     }]
   }))
