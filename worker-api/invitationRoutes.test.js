@@ -44,3 +44,12 @@ test('valid owner invitation creates tenant user and tenant-bound session cookie
  assert.match(response.headers.get('set-cookie'),/recruitos_tenant_id=/);
  assert.equal(writes[0][0],'roles');assert.equal((await response.json()).tenantId,tenant);
 });
+
+test('session persistence failure leaves a valid invitation unconsumed',async()=>{
+ const h=context(),token='c'.repeat(64);let acceptCalls=0;
+ h.ctx.repository.findByDigest=async()=>({id:'invite-team',tenant_id:tenant,email:'new@agency.example',role_id:'recruiter',role_key:'recruiter',invitation_type:'team_member',status:'pending',expires_at:new Date(Date.now()+60000).toISOString()});
+ h.ctx.repository.accept=async()=>{acceptCalls++;return {invitationType:'team_member'}};
+ h.ctx.createTenantSessions=()=>({async create(){throw new Error('session store unavailable')}});
+ const response=await handleInvitationRoute(req('/api/team/invitations/accept','POST',{token,name:'New Recruiter',password:'a-very-long-password-123'}),h.ctx);
+ assert.equal(response.status,503);assert.equal(acceptCalls,0);
+});
