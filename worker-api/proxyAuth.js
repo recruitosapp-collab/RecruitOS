@@ -1,3 +1,5 @@
+import { createDefaultRoles } from './defaultRoles.js';
+
 function base64Url(bytes) {
   let binary = '';
   for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
@@ -37,7 +39,10 @@ export async function createWorkerProxyAssertion(request, {
   if (!actor) return null;
 
   let roles = await stores.readStore('roles');
-  if (roles == null) roles = [];
+  if (roles == null) {
+    roles = createDefaultRoles();
+    await stores.writeStore('roles', roles);
+  }
   if (!Array.isArray(roles)) throw new Error('RecruitOS role store is unavailable.');
   const role = roles.find((item) => item.id === actor.roleId) || roles.find((item) => item.name === actor.role)
     || roles.find((item) => item.id === 'viewer') || { id: 'viewer', name: 'Viewer', modules: [], canEdit: false, canManageTeam: false };
