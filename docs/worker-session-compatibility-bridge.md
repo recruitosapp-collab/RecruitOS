@@ -6,7 +6,7 @@ The Worker-native session store is not compatible with the legacy Node process's
 
 - Worker validates the HttpOnly `recruitos_session` cookie against the tenant-scoped `recruitos_sessions` table and active `workspace_stores.users` record.
 - Worker signs a maximum 60-second HMAC-SHA256 assertion containing tenant UUID, user ID/email/owner state, role permissions, HTTP method, and exact request path/query.
-- The Worker removes any client-supplied `x-recruitos-worker-auth` header before adding its own.
+- The Worker removes any client-supplied `x-recruitos-worker-auth` header before adding its own, and strips the native `recruitos_session` cookie before forwarding the request to Render.
 - Node verifies the HMAC using constant-time comparison, checks tenant, expiry, method and path, and uses the signed role snapshot for authorization.
 - Invalid or expired assertions are rejected as identities; the existing Render cookie-session path remains available for legacy logins.
 
