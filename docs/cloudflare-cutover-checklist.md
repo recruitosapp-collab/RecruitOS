@@ -42,4 +42,4 @@
 
 ## Rollback
 
-Set the affected Worker feature flag to `false`. Requests then fall through to the configured legacy API origin. Keep the legacy service and its data available until Cloudflare production traffic is stable and a tested rollback has been completed.
+If the final cutover switch is active, first set `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false` and confirm the legacy Render API is healthy. Then set the affected Worker-native feature flag(s) to `false` so requests return to the configured legacy API origin. Keep Render and its data available until Cloudflare production traffic is stable and a tested rollback has been completed.
