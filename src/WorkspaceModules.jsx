@@ -582,7 +582,7 @@ function ReportsPanel({ requirements, candidates, interviews, placements, invoic
 
 function agreementTerms(record) {
   return {
-    agreement: record.agreement || '', client: record.client || '', type: record.type || '',
+    agreement: record.agreement || '', client: record.client || '', clientId: record.clientId || '', type: record.type || '',
     feeModel: record.feeModel || '', feeRate: Number(record.feeRate) || 0, fixedFee: Number(record.fixedFee) || 0,
     retainerAmount: Number(record.retainerAmount) || 0, shortlistAmount: Number(record.shortlistAmount) || 0,
     completionAmount: Number(record.completionAmount) || 0, staffingRate: Number(record.staffingRate) || 0,
@@ -737,7 +737,7 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
       record.agreementId = selectedAgreement?.id || null
       record.agreement = selectedAgreement?.agreement || ''
       record.billingModel = record.billingModel || (selectedAgreement ? agreementModel : 'Placement Fee')
-      record.agreementTermsSnapshot = selectedAgreement ? { ...agreementTerms(selectedAgreement), capturedAt: new Date().toISOString() } : null
+      record.agreementTermsSnapshot = selectedAgreement ? (editing && String(editing.agreementId) === String(selectedAgreement.id) && editing.agreementTermsSnapshot ? editing.agreementTermsSnapshot : { ...agreementTerms(selectedAgreement), capturedAt: new Date().toISOString() }) : null
       if (record.billingModel === 'Placement Fee') {
         record.candidateIds = selectedInvoiceCandidateIds
         record.candidateNames = candidates.filter((candidate) => record.candidateIds.includes(candidate.id)).map((candidate) => candidate.name)
