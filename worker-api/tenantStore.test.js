@@ -204,12 +204,13 @@ test('records AI credit usage through the tenant-scoped atomic RPC', async () =>
   });
 });
 
-test('rejects invalid AI usage values before contacting Supabase', async () => {
+test('rejects malformed and out-of-range AI usage months before contacting Supabase', async () => {
   let called = false;
   const repository = createTenantStoreRepository({ ...config, fetchImpl: async () => { called = true; return Response.json({}); } });
-  await assert.rejects(repository.recordAiCreditUsage({
-    month: '2026-13', task: 'unknown', generationId: '', includedCredits: -1,
-  }), /AI usage request is invalid/);
+  const validFields = { task: 'cv', generationId: 'generation-1', includedCredits: 50 };
+  await assert.rejects(repository.recordAiCreditUsage({ ...validFields, month: '2026-1' }), /AI usage request is invalid/);
+  await assert.rejects(repository.recordAiCreditUsage({ ...validFields, month: '2026-00' }), /AI usage request is invalid/);
+  await assert.rejects(repository.recordAiCreditUsage({ ...validFields, month: '2026-13' }), /AI usage request is invalid/);
   assert.equal(called, false);
 });
 
