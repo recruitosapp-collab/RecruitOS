@@ -121,26 +121,29 @@ test('serves the authenticated session from Worker-native Supabase session and u
 })
 
 
-test('routes authentication setup status to the Cloudflare-native Supabase store', async () => {
+test('routes preview authentication to its isolated Cloudflare Supabase tenant', async () => {
   const originalFetch = globalThis.fetch;
   const requested = [];
+  const previewTenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
   globalThis.fetch = async (url) => {
     const target = new URL(url);
     requested.push(target);
-    if (target.pathname === '/rest/v1/workspace_stores') return Response.json([{ payload: [] }]);
+    if (target.pathname === '/rest/v1/workspace_stores') return Response.json([]);
     throw new Error('unexpected Supabase route');
   };
   try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/setup-status'), {
+    const response = await worker.fetch(new Request('https://' + previewHost + '/api/auth/setup-status'), {
       RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
       SUPABASE_URL: 'https://recruitos-test.supabase.co',
       SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_PREVIEW_TENANT_ID: previewTenantId,
       RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
       ASSETS: { fetch: () => Response.error() },
     });
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { setupRequired: true });
     assert.equal(requested.length, 1);
+    assert.equal(requested[0].searchParams.get('tenant_id'), 'eq.' + previewTenantId);
   } finally { globalThis.fetch = originalFetch; }
 })
 
