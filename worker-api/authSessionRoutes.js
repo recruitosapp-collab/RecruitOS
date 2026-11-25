@@ -1,4 +1,5 @@
 import { hashPassword, verifyPassword } from './passwordAuth.js';
+import { createDefaultRoles } from './defaultRoles.js';
 
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const SESSION_TTL_SECONDS = SESSION_TTL_MS / 1000;
@@ -129,6 +130,14 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
       if (!name || !/^\S+@\S+\.\S+$/.test(email) || password.length < 12 || password.length > 256) {
         return json({ error: 'Enter a name, valid email, and password of at least 12 characters.' }, 400);
       }
+      let roles = await stores.readStore('roles');
+      if (roles == null) {
+        roles = createDefaultRoles();
+        await stores.writeStore('roles', roles);
+      }
+      if (!Array.isArray(roles) || !roles.some((role) => role?.id === 'owner')) {
+        return json({ error: 'Workspace role definitions are unavailable.' }, 503);
+      }
       const credentials = await hashPassword(password);
       const user = {
         id: globalThis.crypto.randomUUID(), name, email, roleId: 'owner', isOwner: true,
@@ -146,7 +155,6 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
       });
       await stores.writeStore('audit-events', auditEvents);
       const session = await sessions.create(user.id, SESSION_TTL_MS);
-      const roles = await stores.readStore('roles');
       return json({ user: publicUser(user, roles) }, 201, { 'Set-Cookie': sessionCookie(session.token) });
     } catch {
       return json({ error: 'Workspace owner setup could not be completed. Try again.' }, 503);
