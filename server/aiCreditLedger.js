@@ -48,10 +48,13 @@ export function createIncludedGrant({ month, credits, id, idempotencyKey, at = n
 
 export function createAiUsageLedgerEntries({ ledger = [], month, task, generationId, includedCredits, priorUsageCredits = 0, at = new Date(), idFactory }) {
   if (!validMonth(month)) throw new TypeError('AI usage month must be a valid YYYY-MM value.')
+  if (includedCredits !== null && (!Number.isSafeInteger(includedCredits) || includedCredits < 0)) {
+    throw new TypeError('Included AI credits must be a non-negative safe integer or explicit null for unlimited.')
+  }
   let nextLedger = normalizeAiCreditLedger(ledger)
   const grantKey = 'included-grant:' + month
   const hasGrant = nextLedger.some((entry) => entry.idempotencyKey === grantKey)
-  if (Number.isInteger(includedCredits) && includedCredits > 0 && !hasGrant) {
+  if (Number.isSafeInteger(includedCredits) && includedCredits > 0 && !hasGrant) {
     const grant = createIncludedGrant({ month, credits: includedCredits, id: idFactory(), idempotencyKey: grantKey, at })
     nextLedger = appendAiCreditLedgerEntry(nextLedger, grant).ledger
     const legacyUsed = Math.max(0, Math.floor(Number(priorUsageCredits) || 0))
