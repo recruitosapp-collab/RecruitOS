@@ -1,3 +1,5 @@
+import { createDefaultRoles } from './defaultRoles.js';
+
 const WORKSPACE_ARRAYS = ['clients', 'requirements', 'candidates', 'interviews'];
 const WORKSPACE_DATA = ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors'];
 const MODULES = ['Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Documents', 'Collections', 'Recruiters', 'Vendors', 'Reports', 'AI Assistant', 'Settings'];
@@ -101,12 +103,14 @@ export async function handleBackupRoute(request, { sessions, stores, files, now 
 
   if (request.method === 'GET' && url.pathname === '/api/backup') {
     try {
-      const [workspaceValue, documentsValue, roles, settings, auditEvents, aiCreditLedger] = await Promise.all([
+      const [workspaceValue, documentsValue, rolesValue, settings, auditEvents, aiCreditLedger] = await Promise.all([
         stores.readStore('workspace'), stores.readStore('documents'), stores.readStore('roles'),
         stores.readStore('settings'), stores.readStore('audit-events'), stores.readAiCreditLedger(),
       ]);
       const workspace = workspaceValue || { clients: [], requirements: [], candidates: [], interviews: [], workspaceData: Object.fromEntries(WORKSPACE_DATA.map((key) => [key, []])) };
       const documents = documentsValue || [];
+      const roles = rolesValue == null ? createDefaultRoles() : rolesValue;
+      if (rolesValue == null) await stores.writeStore('roles', roles);
       if (!Array.isArray(documents) || !Array.isArray(roles) || !Array.isArray(aiCreditLedger)) throw new Error('Workspace backup stores are invalid.');
       const hydrated = await Promise.all(documents.map(async (doc) => doc.privateFile
         ? { ...doc, fileData: await files.read(doc.privateFileKey || doc.id, doc.mimeType) }
