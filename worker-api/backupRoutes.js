@@ -127,7 +127,6 @@ export async function handleBackupRoute(request, { sessions, stores, files, now 
       const workspace = workspaceValue || { clients: [], requirements: [], candidates: [], interviews: [], workspaceData: Object.fromEntries(WORKSPACE_DATA.map((key) => [key, []])) };
       const documents = documentsValue || [];
       const roles = rolesValue == null ? createDefaultRoles() : rolesValue;
-      if (rolesValue == null) await stores.writeStore('roles', roles);
       if (!Array.isArray(documents) || !Array.isArray(roles) || !Array.isArray(aiCreditLedger)) throw new Error('Workspace backup stores are invalid.');
       const hydrated = await Promise.all(documents.map(async (doc) => doc.privateFile
         ? { ...doc, fileData: await files.read(doc.privateFileKey || doc.id, doc.mimeType) }
