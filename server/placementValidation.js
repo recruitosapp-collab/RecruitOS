@@ -256,7 +256,9 @@ export function applyPlacementChecklistAudit(nextWorkspace, previousWorkspace = 
     if (!Array.isArray(raw)) return placement
     if (!previous && placement.status === 'Offer Draft' && raw.length === 0) raw = DEFAULT_OFFER_DOCUMENTS
 
-    const previousItems = Array.isArray(previous?.offerChecklist) ? previous.offerChecklist : []
+    const previousItems = Array.isArray(previous?.offerChecklist)
+      ? previous.offerChecklist
+      : (typeof previous?.offerChecklist === 'string' ? previous.offerChecklist.split(',').map((label) => label.trim()).filter(Boolean) : [])
     const offerChecklist = raw.map((entry) => {
       if (typeof entry !== 'string' && (!entry || typeof entry !== 'object' || Array.isArray(entry))) return entry
       const old = previousChecklistItem(previousItems, entry)
@@ -291,9 +293,9 @@ export function applyPlacementChecklistAudit(nextWorkspace, previousWorkspace = 
       }
     })
 
-    const unchanged = previous && placement.status === previous.status && checklistEquivalent(previous.offerChecklist, offerChecklist)
+    const unchanged = previous && placement.status === previous.status && checklistEquivalent(previousItems, offerChecklist)
     if (unchanged) return { ...placement, offerChecklist: previous.offerChecklist }
-    const checklistChanged = !previous || !checklistEquivalent(previous.offerChecklist, offerChecklist)
+    const checklistChanged = !previous || !checklistEquivalent(previousItems, offerChecklist)
     return {
       ...placement,
       offerChecklist,
@@ -313,7 +315,9 @@ function validateOfferChecklist(placement, previous, isNew, joiningTransition, b
   if (!Array.isArray(checklist)) return 'Offer documents must be stored as a checklist.'
   if (checklist.length > 30) return 'A placement can contain no more than 30 offer-document checklist items.'
   if (isNew && !bootstrapImport && checklist.length === 0) return 'A new placement must include at least one required offer document.'
-  const previousItems = Array.isArray(previous?.offerChecklist) ? previous.offerChecklist : []
+  const previousItems = Array.isArray(previous?.offerChecklist)
+    ? previous.offerChecklist
+    : (typeof previous?.offerChecklist === 'string' ? previous.offerChecklist.split(',').map((label) => label.trim()).filter(Boolean) : [])
   if (previous && !joiningTransition && JSON.stringify(previous.offerChecklist ?? null) === JSON.stringify(checklist ?? null)) return ''
   if (previous && !joiningTransition && checklistEquivalent(previousItems, checklist)) return ''
   const seenIds = new Set()
