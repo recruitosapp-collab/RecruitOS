@@ -74,36 +74,69 @@ export function countActiveJobs(requirements = []) {
 }
 
 
+const safeNonNegativeInteger = (value) => {
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0 ? value : null
+  if (typeof value !== 'string' || !/^(0|[1-9][0-9]*)$/.test(value.trim())) return null
+  const parsed = Number(value)
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null
+}
+
 export function evaluateSeatLimit(entitlements, currentActiveSeats, nextActiveSeats) {
-  const limit = entitlements?.limits?.seats ?? null
-  const current = Number(currentActiveSeats)
-  const next = Number(nextActiveSeats)
-  const valid = Number.isFinite(current) && current >= 0 && Number.isFinite(next) && next >= 0
-  const exceeded = valid && limit !== null && Number.isFinite(Number(limit)) && next > Number(limit) && next > current
-  return { allowed: valid && !exceeded, limit, current: valid ? current : null, next: valid ? next : null, added: valid ? Math.max(0, next - current) : null, exceeded }
+  const rawLimit = entitlements?.limits?.seats
+  const unlimited = rawLimit === null
+  const limit = unlimited ? null : safeNonNegativeInteger(rawLimit)
+  const current = safeNonNegativeInteger(currentActiveSeats)
+  const next = safeNonNegativeInteger(nextActiveSeats)
+  const valid = (unlimited || limit !== null) && current !== null && next !== null
+  const exceeded = valid && !unlimited && next > limit && next > current
+  return {
+    allowed: valid && !exceeded,
+    valid,
+    unlimited: valid && unlimited,
+    limit: valid ? limit : null,
+    current,
+    next,
+    added: valid ? Math.max(0, next - current) : null,
+    exceeded,
+  }
 }
 
 export function evaluateActiveJobLimit(entitlements, currentRequirements = [], nextRequirements = []) {
-  const limit = entitlements?.limits?.activeJobs ?? null
+  const rawLimit = entitlements?.limits?.activeJobs
+  const unlimited = rawLimit === null
+  const limit = unlimited ? null : safeNonNegativeInteger(rawLimit)
   const current = countActiveJobs(currentRequirements)
   const next = countActiveJobs(nextRequirements)
-  const exceeded = limit !== null && Number.isFinite(Number(limit)) && next > Number(limit) && next > current
-  return { allowed: !exceeded, limit, current, next, added: Math.max(0, next - current), exceeded }
+  const valid = unlimited || limit !== null
+  const exceeded = valid && !unlimited && next > limit && next > current
+  return {
+    allowed: valid && !exceeded,
+    valid,
+    unlimited: valid && unlimited,
+    limit: valid ? limit : null,
+    current,
+    next,
+    added: Math.max(0, next - current),
+    exceeded,
+  }
 }
 
 export function getLimitStatus(entitlements, usage = {}) {
-  return Object.fromEntries(Object.entries(entitlements?.limits ?? {}).map(([key, limit]) => {
+  return Object.fromEntries(Object.entries(entitlements?.limits ?? {}).map(([key, rawLimit]) => {
     const rawCurrent = usage[key]
-    const current = rawCurrent == null ? null : Number(rawCurrent)
-    const unlimited = limit == null
-    const validUsage = current !== null && Number.isFinite(current) && current >= 0
+    const current = rawCurrent == null ? null : safeNonNegativeInteger(rawCurrent)
+    const unlimited = rawLimit === null
+    const normalizedLimit = unlimited ? null : safeNonNegativeInteger(rawLimit)
+    const validLimit = unlimited || normalizedLimit !== null
+    const validUsage = current !== null
     return [key, {
-      limit,
+      limit: validLimit ? normalizedLimit : null,
       current,
-      remaining: !validUsage || unlimited ? null : Math.max(0, Number(limit) - current),
-      unlimited,
-      withinLimit: !validUsage ? null : unlimited || current <= Number(limit),
-      canAdd: validUsage && (unlimited || current < Number(limit)),
+      remaining: validUsage && validLimit && !unlimited ? Math.max(0, normalizedLimit - current) : null,
+      unlimited: validLimit && unlimited,
+      valid: validLimit && validUsage,
+      withinLimit: !validUsage ? null : validLimit && (unlimited || current <= normalizedLimit),
+      canAdd: validUsage && validLimit && (unlimited || current < normalizedLimit),
     }]
   }))
 }
