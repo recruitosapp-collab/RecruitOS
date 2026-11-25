@@ -23,7 +23,8 @@ export function getAiUsageMonth(date = new Date()) {
 export function normalizeAiMonthlyUsage(billing = {}, month = getAiUsageMonth()) {
   if (!validMonth(month)) throw new TypeError('AI usage month must be a valid YYYY-MM value.')
   const stored = billing?.aiUsageMonthly?.[month]
-  const creditsUsed = safeCount(stored?.creditsUsed ?? 0)
+  const rawCreditsUsed = stored?.creditsUsed === undefined ? 0 : stored.creditsUsed
+  const creditsUsed = safeCount(rawCreditsUsed)
   if (creditsUsed === null) throw new TypeError('Stored AI monthly usage must be a non-negative safe integer.')
   return {
     month,
@@ -38,13 +39,19 @@ export function recordAiCreditUsage(billing = {}, task, month = getAiUsageMonth(
     throw new TypeError('AI usage task must be a non-empty string of at most 50 characters.')
   }
   const usage = normalizeAiMonthlyUsage(billing, month)
-  const taskUsed = safeCount(usage.byTask[task] ?? 0)
+  const rawTaskUsed = usage.byTask[task] === undefined ? 0 : usage.byTask[task]
+  const taskUsed = safeCount(rawTaskUsed)
   if (taskUsed === null) throw new TypeError('Stored AI task usage must be a non-negative safe integer.')
+  const nextCreditsUsed = usage.creditsUsed + 1
+  const nextTaskUsed = taskUsed + 1
+  if (!Number.isSafeInteger(nextCreditsUsed) || !Number.isSafeInteger(nextTaskUsed)) {
+    throw new TypeError('AI usage counter exceeds the supported safe integer range.')
+  }
   const timestamp = new Date(at)
   if (!Number.isFinite(timestamp.getTime())) throw new TypeError('AI usage timestamp is invalid.')
-  const byTask = { ...usage.byTask, [task]: taskUsed + 1 }
+  const byTask = { ...usage.byTask, [task]: nextTaskUsed }
   const aiUsageMonthly = { ...(billing.aiUsageMonthly || {}) }
-  aiUsageMonthly[month] = { month, creditsUsed: usage.creditsUsed + 1, byTask, updatedAt: timestamp.toISOString() }
+  aiUsageMonthly[month] = { month, creditsUsed: nextCreditsUsed, byTask, updatedAt: timestamp.toISOString() }
   // Keep the latest 12 monthly buckets to prevent the settings store growing forever.
   const months = Object.keys(aiUsageMonthly).sort()
   for (const oldMonth of months.slice(0, Math.max(0, months.length - 12))) delete aiUsageMonthly[oldMonth]
