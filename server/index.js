@@ -9,6 +9,7 @@ import { validateFinanceWorkspace } from './financeValidation.js'
 import { validateRecruiterIncentives } from './recruiterIncentives.js'
 import { validatePlacementWorkspace } from './placementValidation.js'
 import { applyCandidateConsentAudit, isValidConsentDate, validateCandidateConsentWorkspace } from './candidateConsentValidation.js'
+import { applyInterviewAudit, validateInterviewWorkspace } from './interviewValidation.js'
 import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, supabase, tenantId } from './cloudStore.js'
 import { createTenantRequestHandler } from './tenantRequest.js'
 import { createTenantAuthStateProxy, replaceTenantAuthStateValue } from './tenantAuthState.js'
@@ -2246,10 +2247,11 @@ const coreRequestHandler = async (request, response) => {
       const interview = (workspace.interviews || []).find(item => String(item.id) === interviewId)
       if (!interview) return send(response, 404, { error: 'Interview record not found.' })
       if (!['Scheduled','Awaiting Feedback'].includes(interview.status)) return send(response, 409, { error: 'Only scheduled interviews can receive reminders.' })
-      const candidate = (workspace.candidates || []).find(person => String(person.id) === String(interview.candidateId)) || (workspace.candidates || []).find(person => person.name === interview.candidate)
+      const candidate = (workspace.candidates || []).find(person => String(person.id) === String(interview.candidateId))
+      if (!candidate) return send(response, 409, { error: 'Interview must link to an existing candidate record before a reminder can be sent.' })
       const email = String(candidate?.email || '').trim()
       if (!/^\S+@\S+\.\S+$/.test(email)) return send(response, 400, { error: 'The linked candidate does not have a valid email address.' })
-      if (candidate?.consentStatus === 'Withdrawn') return send(response, 403, { error: 'Candidate consent is withdrawn; email reminder is blocked.' })
+      if (candidate.consentStatus !== 'Captured' || !isValidConsentDate(candidate.consentDate)) return send(response, 403, { error: 'A valid, dated candidate consent is required before sending an interview reminder.' })
       const appName = process.env.RECRUITOS_EMAIL_BRAND || 'RecruitOS'
       const safe = value => String(value || '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))
       const dateLabel = interview.date ? new Date(interview.date + 'T00:00:00').toLocaleDateString('en-IN',{dateStyle:'full',timeZone:'Asia/Kolkata'}) : 'Date to be confirmed'
@@ -2299,6 +2301,7 @@ const coreRequestHandler = async (request, response) => {
         let recruiterIncentiveError = ''
         let placementError = ''
         let candidateConsentError = ''
+        let interviewError = ''
         let planLimitError = ''
         let auditEvents = []
         let changedVendorRecords = []
@@ -2308,6 +2311,8 @@ const coreRequestHandler = async (request, response) => {
           if (!merged) { denied = true; return }
           candidateConsentError = validateCandidateConsentWorkspace(merged, current)
           if (candidateConsentError) return
+          interviewError = validateInterviewWorkspace(merged, current)
+          if (interviewError) return
           recruiterIncentiveError = validateRecruiterIncentives(merged.workspaceData, current?.workspaceData, actor)
           if (recruiterIncentiveError) return
           placementError = validatePlacementWorkspace(merged, current, actor)
@@ -2338,8 +2343,9 @@ const coreRequestHandler = async (request, response) => {
           financeError = validateFinanceWorkspace(merged, current)
           if (financeError) return
           const consentAudited = applyCandidateConsentAudit(merged, current, actor)
-          await writeStore(workspaceFile, consentAudited)
-          auditEvents = workspaceAuditDiff(current, consentAudited, actor)
+          const interviewAudited = applyInterviewAudit(consentAudited, current, actor)
+          await writeStore(workspaceFile, interviewAudited)
+          auditEvents = workspaceAuditDiff(current, interviewAudited, actor)
         })
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
         if (planLimitError) return send(response, 402, { error: planLimitError })
@@ -2347,6 +2353,7 @@ const coreRequestHandler = async (request, response) => {
         if (recruiterIncentiveError) return send(response, 400, { error: recruiterIncentiveError })
         if (placementError) return send(response, 400, { error: placementError })
         if (candidateConsentError) return send(response, 400, { error: candidateConsentError })
+        if (interviewError) return send(response, 400, { error: interviewError })
         if (changedVendorRecords.length && tenantId && cloudPersistenceEnabled && supabase) {
           for (const vendor of changedVendorRecords) {
             const vendorRecordId = String(vendor.id)
