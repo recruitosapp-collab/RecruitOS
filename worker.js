@@ -40,7 +40,7 @@ export default {
     // continues to use its configured tenant. No request is proxied to Render.
     const runtimeTenantId = isPreviewHost
       ? (env.RECRUITOS_PREVIEW_TENANT_ID || '')
-      : (runtimeTenantId || '');
+      : (env.RECRUITOS_TENANT_ID || '');
 
     if (incomingUrl.pathname === '/api/health') {
       if (request.method !== 'GET') return Response.json({ error: 'Method not allowed.' }, {
