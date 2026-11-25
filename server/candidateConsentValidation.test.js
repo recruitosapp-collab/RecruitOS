@@ -90,7 +90,7 @@ test('blocks new submissions and pipeline progression after consent withdrawal',
   const newSubmission = workspace(candidate({ consentStatus: 'Withdrawn', consentWithdrawnAt: '2026-11-22T10:00:00.000Z', submissions: [submission({ stage: 'Withdrawn' }), submission({ id: 'submission-2', stage: 'Submitted' })] }))
   assert.match(validateCandidateConsentWorkspace(newSubmission, previous), /dated Captured consent is required/)
   const progressed = workspace(candidate({ consentStatus: 'Withdrawn', consentWithdrawnAt: '2026-11-22T10:00:00.000Z', submissions: [submission({ stage: 'Interview', updatedAt: '2026-11-23T10:00:00.000Z' })] }))
-  assert.match(validateCandidateConsentWorkspace(progressed, previous), /cannot progress a submission/)
+  assert.match(validateCandidateConsentWorkspace(progressed, previous), /cannot progress or edit a submission/)
 })
 
 test('allows existing submissions to be explicitly withdrawn after consent is unavailable', () => {
