@@ -9,6 +9,7 @@ import { nextRecordCode } from './recordIds'
 import AuthGate from './AuthGate'
 import PlatformAdmin from './PlatformAdmin'
 import Billing from './Billing'
+import InvitationAccept from './InvitationAccept'
 
 import { useEffect, useState } from 'react'
 import { readDocuments } from './documentStorage'
@@ -57,6 +58,7 @@ const dateInputValue = (date) => [date.getFullYear(), String(date.getMonth() + 1
 const defaultWorkspaceSettings = { workspace: 'My Workspace', legalName: '', businessAddress: '', gstin: '', bankDetails: '', paymentTerms: 'Payment due within 30 days of invoice date.', timezone: 'Asia/Kolkata', fiscalYear: 'April – March', currency: 'INR (₹)', notifications: 'Daily summary', followUpReminder: '2 days before' }
 
 function App() {
+  if (window.location.pathname === '/invite/accept') return <InvitationAccept />
   const [authState, setAuthState] = useState({ status: 'loading', user: null, setupRequired: false, error: '' })
   const [authRetry, setAuthRetry] = useState(0)
 
