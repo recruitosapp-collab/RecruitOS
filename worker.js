@@ -10,6 +10,7 @@ import { handleBillingReadRoute } from './worker-api/billingReadRoutes.js'
 import { handleBackupRoute } from './worker-api/backupRoutes.js'
 import { createPlatformAdminRepository } from './worker-api/platformAdminStore.js'
 import { handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
+import { createWorkerProxyAssertion } from './worker-api/proxyAuth.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -254,7 +255,27 @@ export default {
 
       try {
         const upstreamRequest = new Request(upstreamUrl, request);
-        const upstreamResponse = await fetch(upstreamRequest);
+        const proxyHeaders = new Headers(upstreamRequest.headers);
+        // Never trust a client-supplied bridge assertion. Only this Worker may add one.
+        proxyHeaders.delete('x-recruitos-worker-auth');
+        if (env.RECRUITOS_WORKER_PROXY_AUTH_BRIDGE_ENABLED === 'true'
+          && env.RECRUITOS_WORKER_PROXY_AUTH_SECRET
+          && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
+          const repositoryConfig = {
+            supabaseUrl: env.SUPABASE_URL,
+            serviceRoleKey: env.SUPABASE_SECRET_KEY,
+            tenantId: env.RECRUITOS_TENANT_ID,
+          };
+          const stores = createTenantStoreRepository(repositoryConfig);
+          const sessions = createSessionRepository(repositoryConfig);
+          const assertion = await createWorkerProxyAssertion(request, {
+            sessions, stores, tenantId: env.RECRUITOS_TENANT_ID,
+            secret: env.RECRUITOS_WORKER_PROXY_AUTH_SECRET,
+          });
+          if (assertion) proxyHeaders.set('x-recruitos-worker-auth', assertion);
+        }
+        const bridgedRequest = new Request(upstreamRequest, { headers: proxyHeaders });
+        const upstreamResponse = await fetch(bridgedRequest);
         if ([204, 205, 304].includes(upstreamResponse.status)) return upstreamResponse;
         const upstreamBody = await upstreamResponse.clone().text().catch(() => '');
         try { JSON.parse(upstreamBody); return upstreamResponse; } catch {}
