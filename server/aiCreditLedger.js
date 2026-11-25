@@ -1,4 +1,4 @@
-const ledgerEntryTypes = new Set(['included_grant', 'usage', 'refund', 'purchase', 'admin_adjustment', 'expiration'])
+const ledgerEntryTypes = new Set(['included_grant', 'usage', 'refund', 'purchase', 'admin_adjustment', 'expiration', 'reservation', 'reservation_release'])
 const ledgerBuckets = new Set(['included', 'purchased', 'admin', 'unmetered'])
 const validMonth = (value) => typeof value === 'string'
   && /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(value)
@@ -27,11 +27,19 @@ export function getAiCreditLedgerBalances(ledger = [], { month, at = new Date() 
   const now = at.toISOString()
   const entries = normalized.filter((entry) => !entry.expiresAt || entry.expiresAt > now)
   const balanceByBucket = Object.fromEntries([...ledgerBuckets].map((bucket) => [bucket, 0]))
-  for (const entry of entries) balanceByBucket[entry.bucket] += entry.creditsDelta
+  const reservedByBucket = Object.fromEntries([...ledgerBuckets].map((bucket) => [bucket, 0]))
+  for (const entry of entries) {
+    balanceByBucket[entry.bucket] += entry.creditsDelta
+    if (entry.type === 'reservation') reservedByBucket[entry.bucket] += Math.max(0, -entry.creditsDelta)
+    if (entry.type === 'reservation_release') reservedByBucket[entry.bucket] -= Math.max(0, entry.creditsDelta)
+  }
+  for (const bucket of ledgerBuckets) reservedByBucket[bucket] = Math.max(0, reservedByBucket[bucket])
   const monthEntries = month ? entries.filter((entry) => entry.month === month) : entries
   return {
     total: Object.values(balanceByBucket).reduce((sum, value) => sum + value, 0),
     balanceByBucket,
+    availableByBucket: { ...balanceByBucket },
+    reservedByBucket,
     monthly: month ? monthEntries.reduce((sum, entry) => sum + entry.creditsDelta, 0) : null,
     entriesCount: normalized.length,
   }
@@ -79,6 +87,7 @@ export function createAiUsageLedgerEntries({ ledger = [], month, task, generatio
   const appended = appendAiCreditLedgerEntry(nextLedger, entry)
   return { ledger: appended.ledger, usageEntry: appended.entry, duplicate: appended.duplicate }
 }
+
 export function createAiCreditAdjustment({ creditsDelta, reason, actorId, id, idempotencyKey, at = new Date() }) {
   if (!Number.isInteger(creditsDelta) || creditsDelta === 0 || Math.abs(creditsDelta) > 10_000) throw new TypeError('Adjustment must be a non-zero integer between -10,000 and 10,000.')
   const cleanReason = String(reason || '').trim()
