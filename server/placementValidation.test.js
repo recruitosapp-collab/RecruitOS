@@ -3,7 +3,7 @@ import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import { validatePlacementWorkspace } from './placementValidation.js'
+import { applyPlacementChecklistAudit, validatePlacementWorkspace } from './placementValidation.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const base = () => ({
@@ -16,6 +16,16 @@ const base = () => ({
     Placements: [],
   },
 })
+const checklist = () => [
+  { id: 'doc-offer', label: 'Offer letter', required: true, done: false, completedAt: '', completedBy: '' },
+  { id: 'doc-joining', label: 'Joining confirmation', required: true, done: false, completedAt: '', completedBy: '' },
+]
+const completedChecklist = () => checklist().map((item) => ({
+  ...item,
+  done: true,
+  completedAt: '2026-11-26T08:00:00.000Z',
+  completedBy: 'user-1',
+}))
 const placement = (overrides = {}) => ({
   id: 'placement-1',
   recordCode: 'PLC-0001',
@@ -35,7 +45,7 @@ const placement = (overrides = {}) => ({
   fee: 0,
   guaranteeDays: 0,
   guaranteeUntil: '',
-  offerChecklist: [],
+  offerChecklist: checklist(),
   replacementCaseStatus: 'Not applicable',
   status: 'Offer Draft',
   ...overrides,
@@ -52,6 +62,7 @@ const joined = (overrides = {}) => placement({
   fee: 100000,
   guaranteeDays: 90,
   guaranteeUntil: '2027-02-24',
+  offerChecklist: completedChecklist(),
   ...overrides,
 })
 
@@ -94,7 +105,7 @@ test('enforces the offer progression and required offer details before joining',
   assert.equal(validatePlacementWorkspace(withPlacement(extended), withPlacement(draft)), '')
   const accepted = placement({ offerDate: '2026-11-01', offerAmount: 1200000, status: 'Offer Accepted' })
   assert.equal(validatePlacementWorkspace(withPlacement(accepted), withPlacement(extended)), '')
-  const skipped = placement({ offerDate: '2026-11-01', offerAmount: 1200000, joiningDate: '2026-11-26', status: 'Joined' })
+  const skipped = joined()
   assert.match(validatePlacementWorkspace(withPlacement(skipped), withPlacement(draft)), /Offer Draft → Offer Extended/)
   const joinedPlacement = joined()
   assert.equal(validatePlacementWorkspace(withPlacement(joinedPlacement), withPlacement(accepted)), '')
@@ -102,7 +113,7 @@ test('enforces the offer progression and required offer details before joining',
 
 test('requires joining date and matching guarantee end date when confirming a placement', () => {
   const accepted = placement({ offerDate: '2026-11-01', offerAmount: 1200000, status: 'Offer Accepted' })
-  assert.match(validatePlacementWorkspace(withPlacement(placement({ ...accepted, status: 'Joined' })), withPlacement(accepted)), /joining date/)
+  assert.match(validatePlacementWorkspace(withPlacement(placement({ ...accepted, status: 'Joined', offerChecklist: completedChecklist() })), withPlacement(accepted)), /joining date/)
   assert.match(validatePlacementWorkspace(withPlacement(joined({ guaranteeUntil: '2027-02-25' })), withPlacement(placement({ offerDate: '2026-11-01', offerAmount: 1200000, status: 'Offer Accepted' }))), /end date must match/)
 })
 
@@ -207,13 +218,81 @@ test('does not block unrelated workspace saves for unchanged legacy placement re
   assert.equal(validatePlacementWorkspace(next, previous), '')
 })
 
+
+test('adds the default required document checklist to a new offer draft', () => {
+  const at = '2026-11-26T08:30:00.000Z'
+  const next = applyPlacementChecklistAudit(withPlacement(placement({ offerChecklist: [] })), null, { id: 'owner-1' }, at)
+  const items = next.workspaceData.Placements[0].offerChecklist
+  assert.equal(items.length, 7)
+  assert.ok(items.every((item) => item.required === true && item.done === false))
+  assert.ok(items.every((item) => item.id && item.completedAt === '' && item.completedBy === ''))
+  assert.equal(validatePlacementWorkspace(next), '')
+})
+
+test('records checklist completion time and actor on the server, ignoring client-supplied metadata', () => {
+  const previous = withPlacement(placement())
+  const requested = placement({
+    offerChecklist: checklist().map((item, index) => index === 0
+      ? { ...item, done: true, completedAt: '2000-01-01T00:00:00.000Z', completedBy: 'attacker' }
+      : item),
+  })
+  const next = applyPlacementChecklistAudit(withPlacement(requested), previous, { id: 'recruiter-7' }, '2026-11-26T09:00:00.000Z')
+  const completed = next.workspaceData.Placements[0].offerChecklist[0]
+  assert.equal(completed.completedAt, '2026-11-26T09:00:00.000Z')
+  assert.equal(completed.completedBy, 'recruiter-7')
+  assert.equal(validatePlacementWorkspace(next, previous), '')
+})
+
+test('does not allow new checklist items to be pre-completed at creation', () => {
+  const requested = placement({ offerChecklist: checklist().map((item, index) => index === 0 ? { ...item, done: true } : item) })
+  const next = applyPlacementChecklistAudit(withPlacement(requested), null, { id: 'owner-1' }, '2026-11-26T09:00:00.000Z')
+  assert.match(validatePlacementWorkspace(next), /cannot be marked complete before they are saved/)
+})
+
+test('blocks joining until every required offer document is complete', () => {
+  const accepted = placement({ offerDate: '2026-11-01', offerAmount: 1200000, status: 'Offer Accepted' })
+  const incomplete = placement({ ...joined(), offerChecklist: checklist() })
+  assert.match(validatePlacementWorkspace(withPlacement(incomplete), withPlacement(accepted)), /Complete every required offer document/)
+  const complete = applyPlacementChecklistAudit(
+    withPlacement(joined({ offerChecklist: checklist().map((item) => ({ ...item, done: true })) })),
+    withPlacement(accepted),
+    { id: 'owner-1' },
+    '2026-11-26T09:00:00.000Z',
+  )
+  assert.equal(validatePlacementWorkspace(complete, withPlacement(accepted)), '')
+})
+
+test('locks checklist definitions after an offer is extended and preserves completed items', () => {
+  const extended = placement({ offerDate: '2026-11-01', offerAmount: 1200000, status: 'Offer Extended' })
+  const renamed = placement({
+    ...extended,
+    offerChecklist: checklist().map((item, index) => index === 0 ? { ...item, label: 'Replaced offer letter' } : item),
+  })
+  assert.match(validatePlacementWorkspace(withPlacement(renamed), withPlacement(extended)), /locked after an offer is extended/)
+  const removed = placement({ ...extended, offerChecklist: [checklist()[1]] })
+  assert.match(validatePlacementWorkspace(withPlacement(removed), withPlacement(extended)), /cannot be removed after an offer is extended/)
+})
+
+test('keeps optional documents from blocking joining but validates their completion metadata', () => {
+  const accepted = placement({ offerDate: '2026-11-01', offerAmount: 1200000, status: 'Offer Accepted' })
+  const requested = joined({
+    offerChecklist: [
+      ...checklist().map((item) => ({ ...item, done: true })),
+      { id: 'doc-optional', label: 'Optional reference letter', required: false, done: false, completedAt: '', completedBy: '' },
+    ],
+  })
+  const next = applyPlacementChecklistAudit(withPlacement(requested), withPlacement(accepted), { id: 'owner-1' }, '2026-11-26T09:00:00.000Z')
+  assert.equal(validatePlacementWorkspace(next, withPlacement(accepted)), '')
+})
+
 test('workspace API invokes placement validation before persisting and returns a client error on invalid lifecycle data', async () => {
   const source = await readFile(join(root, 'server/index.js'), 'utf8')
   const start = source.indexOf("if (url.pathname === '/api/workspace' && request.method === 'PUT')")
   const end = source.indexOf("if (url.pathname === '/api/documents' && request.method === 'GET')", start)
   assert.ok(start >= 0 && end > start, 'workspace write route must exist')
   const route = source.slice(start, end)
-  assert.match(source, /import \{ validatePlacementWorkspace \} from '\.\/placementValidation\.js'/)
+  assert.match(source, /import \{ applyPlacementChecklistAudit, validatePlacementWorkspace \} from '\.\/placementValidation\.js'/)
+  assert.match(route, /applyPlacementChecklistAudit\(roleMerged, current, actor\)/)
   assert.match(route, /validatePlacementWorkspace\(merged, current, actor\)/)
   assert.match(route, /if \(placementError\) return send\(response, 400/)
 })
