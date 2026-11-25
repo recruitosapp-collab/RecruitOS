@@ -8,6 +8,7 @@ import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateF
 import { validateFinanceWorkspace } from './financeValidation.js'
 import { validateRecruiterIncentives } from './recruiterIncentives.js'
 import { validatePlacementWorkspace } from './placementValidation.js'
+import { applyCandidateConsentAudit, validateCandidateConsentWorkspace } from './candidateConsentValidation.js'
 import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, supabase, tenantId } from './cloudStore.js'
 import { createTenantRequestHandler } from './tenantRequest.js'
 import { createTenantAuthStateProxy, replaceTenantAuthStateValue } from './tenantAuthState.js'
@@ -2274,6 +2275,7 @@ const coreRequestHandler = async (request, response) => {
         let financeError = ''
         let recruiterIncentiveError = ''
         let placementError = ''
+        let candidateConsentError = ''
         let planLimitError = ''
         let auditEvents = []
         let changedVendorRecords = []
@@ -2281,6 +2283,8 @@ const coreRequestHandler = async (request, response) => {
           const current = await readStore(workspaceFile)
           const merged = mergeWorkspaceForRole(input.workspace, current, actor, request.tenantEntitlements)
           if (!merged) { denied = true; return }
+          candidateConsentError = validateCandidateConsentWorkspace(merged, current)
+          if (candidateConsentError) return
           recruiterIncentiveError = validateRecruiterIncentives(merged.workspaceData, current?.workspaceData, actor)
           if (recruiterIncentiveError) return
           placementError = validatePlacementWorkspace(merged, current, actor)
@@ -2310,14 +2314,16 @@ const coreRequestHandler = async (request, response) => {
           }
           financeError = validateFinanceWorkspace(merged, current)
           if (financeError) return
-          await writeStore(workspaceFile, merged)
-          auditEvents = workspaceAuditDiff(current, merged, actor)
+          const consentAudited = applyCandidateConsentAudit(merged, current, actor)
+          await writeStore(workspaceFile, consentAudited)
+          auditEvents = workspaceAuditDiff(current, consentAudited, actor)
         })
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
         if (planLimitError) return send(response, 402, { error: planLimitError })
         if (financeError) return send(response, 400, { error: financeError })
         if (recruiterIncentiveError) return send(response, 400, { error: recruiterIncentiveError })
         if (placementError) return send(response, 400, { error: placementError })
+        if (candidateConsentError) return send(response, 400, { error: candidateConsentError })
         if (changedVendorRecords.length && tenantId && cloudPersistenceEnabled && supabase) {
           for (const vendor of changedVendorRecords) {
             const vendorRecordId = String(vendor.id)
