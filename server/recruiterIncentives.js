@@ -64,7 +64,7 @@ export function validateRecruiterIncentives(nextWorkspace = {}, previousWorkspac
     const seenIds = new Set()
     const seenNumbers = new Set()
     const totalsByPlacement = new Map()
-    const newlyAddedByPlacement = new Set()
+    const newlyAddedByPlacement = new Map()
     const nextById = new Set()
 
     for (const recruiter of recruiters) {
@@ -107,7 +107,7 @@ export function validateRecruiterIncentives(nextWorkspace = {}, previousWorkspac
           if (placement.candidateId != null && incentive.candidateId != null && String(placement.candidateId) !== String(incentive.candidateId)) {
             return 'The incentive candidate must match the linked placement.'
           }
-          newlyAddedByPlacement.add(String(incentive.placementId))
+          newlyAddedByPlacement.set(String(incentive.placementId), String(recruiter.id))
         } else {
           for (const field of IMMUTABLE_FIELDS) {
             if (!same(incentive[field], previous[field])) return `An existing incentive's ${field} cannot be changed after it is recorded.`
@@ -136,12 +136,12 @@ export function validateRecruiterIncentives(nextWorkspace = {}, previousWorkspac
       }
     }
 
-    for (const [id, previous] of previousById) {
+    for (const id of previousById.keys()) {
       if (!nextById.has(id)) return 'Recorded recruiter incentives cannot be deleted; preserve their approval and payment history.'
     }
 
-    for (const placementId of newlyAddedByPlacement) {
-      const recruiter = recruiters.find((item) => rows(item?.incentives, 'Recruiter incentives').some((incentive) => String(incentive.placementId) === placementId))
+    for (const [placementId, recruiterId] of newlyAddedByPlacement) {
+      const recruiter = recruiters.find((item) => String(item.id) === recruiterId)
       const cap = Number(recruiter?.incentivePerPlacement)
       const total = totalsByPlacement.get(placementId) || 0
       if (Number.isFinite(cap) && cap > 0 && total > cap + 0.005) {
