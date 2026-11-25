@@ -31,15 +31,20 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, fet
   if (!secret || typeof fetchImpl !== 'function') throw new Error('RecruitOS platform administration is not configured.');
 
   async function call(path, init = {}) {
-    const response = await fetchImpl(new URL(path, projectUrl), {
-      ...init,
-      headers: {
-        apikey: secret,
-        Authorization: 'Bearer ' + secret,
-        Accept: 'application/json',
-        ...init.headers,
-      },
-    });
+    let response;
+    try {
+      response = await fetchImpl(new URL(path, projectUrl), {
+        ...init,
+        headers: {
+          apikey: secret,
+          Authorization: 'Bearer ' + secret,
+          Accept: 'application/json',
+          ...init.headers,
+        },
+      });
+    } catch {
+      throw new Error('RecruitOS platform administration connection failed.');
+    }
     if (!response.ok) throw new Error('RecruitOS platform administration request failed (HTTP ' + (Number(response.status) || 502) + ').');
     const raw = await response.text();
     if (!raw) return null;
