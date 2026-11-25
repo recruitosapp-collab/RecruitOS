@@ -224,7 +224,7 @@ test('interview reminders require a linked candidate with valid captured consent
 })
 
 test('positive interview feedback does not regress the candidate submission from Interview to Shortlisted', async () => {
-  const source = await readFile(join(root, '../src/Interviews.jsx'), 'utf8')
+  const source = await readFile(join(root, 'src/Interviews.jsx'), 'utf8')
   assert.match(source, /form\.status === 'Completed' && form\.outcome === 'Negative' \? 'Rejected'/)
   assert.doesNotMatch(source, /form\.status === 'Completed' && form\.outcome === 'Positive' \? 'Shortlisted'/)
 })
