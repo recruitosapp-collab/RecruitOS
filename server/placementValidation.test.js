@@ -286,6 +286,40 @@ test('keeps optional documents from blocking joining but validates their complet
   assert.equal(validatePlacementWorkspace(audited, withPlacement(accepted)), '')
 })
 
+
+test('rejects duplicate checklist labels and malformed required/completion flags', () => {
+  const duplicate = placement({ offerChecklist: [checklist()[0], { ...checklist()[1], label: 'Offer letter' }] })
+  assert.match(validatePlacementWorkspace(withPlacement(duplicate)), /labels must be unique/)
+  const malformed = placement({ offerChecklist: [{ ...checklist()[0], done: 'yes' }] })
+  const audited = applyPlacementChecklistAudit(withPlacement(malformed), null, { id: 'owner-1' }, '2026-11-26T09:00:00.000Z')
+  assert.match(validatePlacementWorkspace(audited), /flags must be boolean/)
+})
+
+test('does not rewrite an unchanged legacy string checklist during unrelated workspace edits', () => {
+  const legacy = placement({ status: 'Offer Extended', offerChecklist: ['Offer letter', 'Joining confirmation'] })
+  const previous = withPlacement(legacy)
+  const requested = withPlacement({ ...legacy, replacementNotes: 'Client asked for a status update.' })
+  const audited = applyPlacementChecklistAudit(requested, previous, { id: 'owner-1' }, '2026-11-26T09:00:00.000Z')
+  assert.deepEqual(audited.workspaceData.Placements[0].offerChecklist, legacy.offerChecklist)
+  assert.equal(audited.workspaceData.Placements[0].updatedBy, undefined)
+  assert.equal(validatePlacementWorkspace(audited, previous), '')
+})
+
+test('does not permit changing a completed document label even while an offer is still a draft', () => {
+  const previous = withPlacement(placement({
+    offerChecklist: checklist().map((item, index) => index === 0
+      ? { ...item, done: true, completedAt: '2026-11-26T08:00:00.000Z', completedBy: 'user-1' }
+      : item),
+  }))
+  const next = withPlacement(placement({
+    offerChecklist: [
+      { ...previous.workspaceData.Placements[0].offerChecklist[0], label: 'Different document' },
+      previous.workspaceData.Placements[0].offerChecklist[1],
+    ],
+  }))
+  assert.match(validatePlacementWorkspace(next, previous), /Completed offer-document labels/)
+})
+
 test('workspace API invokes placement validation before persisting and returns a client error on invalid lifecycle data', async () => {
   const source = await readFile(join(root, 'server/index.js'), 'utf8')
   const start = source.indexOf("if (url.pathname === '/api/workspace' && request.method === 'PUT')")
