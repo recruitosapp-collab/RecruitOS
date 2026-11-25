@@ -24,6 +24,11 @@ create index if not exists workspace_invitations_tenant_status_idx
   on public.workspace_invitations(tenant_id,status,created_at desc);
 create index if not exists workspace_invitations_expiry_idx
   on public.workspace_invitations(expires_at) where status='pending';
+
+-- The acceptance RPC uses ON CONFLICT (tenant_id,user_id); the existing
+-- membership table has only a surrogate primary key, so enforce that key.
+create unique index if not exists workspace_memberships_tenant_user_uidx
+  on public.workspace_memberships(tenant_id,user_id);
 create unique index if not exists workspace_invitations_pending_email_idx
   on public.workspace_invitations(tenant_id,email) where status='pending';
 
