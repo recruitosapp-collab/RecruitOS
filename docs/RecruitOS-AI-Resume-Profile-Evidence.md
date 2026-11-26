@@ -22,6 +22,7 @@ Evidence paths use stable indexes such as skills.0, employment.0.employer and ed
 - The evidence value must equal the structured field.
 - The quoted text must occur in the reviewed resume preview after Unicode, case and whitespace normalization.
 - The quote must contain the claimed value.
+- Evidence paths must match the fixed profile schema; model-controlled paths are never echoed into warnings.
 - Duplicate, missing, mismatched and orphan evidence is surfaced as a warning.
 - Empty profiles, malformed JSON, unsupported fields, invalid types and oversized inputs are not marked review-ready.
 - Warning messages contain field paths and reason codes, never resume values or quoted personal data.
