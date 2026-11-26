@@ -67,6 +67,14 @@ replace PostgreSQL RLS or real two-tenant staging verification; the service-role
 credential bypasses ordinary RLS policies, so adapter-level scope checks remain
 important.
 
+## Workspace and ledger response integrity
+
+The Worker tenant-store repository normalizes the request-scoped tenant UUID once and reuses it for workspace filters, writes, deletes, and tenant-bound RPC arguments. A tenant ID from a cookie or request body is never substituted for this closed-over repository context.
+
+Workspace reads select `tenant_id,store_key,payload` and verify both returned scope columns before exposing the payload. AI credit-ledger reads retain the tenant filter and reject the entire response if any returned row has a different or missing `tenant_id`, before mapping entries into a backup/export shape.
+
+These adapter checks are defense in depth around service-role PostgREST access. They do not replace PostgreSQL RLS, tenant-aware RPC authorization, or disposable two-tenant database verification.
+
 ## Routes that cannot use the selector
 
 - One-time owner setup (`POST /api/auth/setup`) remains pinned to the configured tenant because it uses a shared one-time setup credential; tenant onboarding must use a separately authorized provisioning flow.
