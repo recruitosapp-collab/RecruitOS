@@ -166,3 +166,14 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - [ ] Add tenant-scoped normalized client/invoice/invoice-item/adjustment tables and composite foreign keys from payment allocations.
 - [ ] Add transactional projection/backfill and a bounded relational invoice read model while preserving the workspace compatibility snapshot.
 - [ ] Execute PostgreSQL rollback, concurrent-write and legacy-allocation tests before schema-readiness approval.
+
+
+## Client CRM relational persistence (2026-11-27)
+- [x] Add tenant-scoped clients, client_contacts, client_activities and client_events with RLS, composite keys, immutable client identity, retained contact records and append-only activity/event history.
+- [x] Add server-attributed client audit stamping and a bounded validator for IDs, codes, status, follow-up dates, contact shape and immutable history.
+- [x] Add service-role-only atomic client registry projection; compose the existing collection/bank-statement finance RPC in the same transaction whenever those registers change.
+- [x] Add read-only client identity preflight and postflight checks; reject unresolved invoice/payment client references rather than guessing by company name.
+- [ ] Apply and verify the migration only in a disposable non-production PostgreSQL project after a clean client/payment preflight.
+- [ ] Backfill and manually reconcile legacy client IDs; validate payments_client_fk after all client references resolve.
+- [ ] Add relational client list/detail reads, indexed server-side search/pagination, and client-contact/activity API cutover.
+- [ ] Normalize invoices, invoice_items and invoice_adjustments; add the payment-allocation invoice foreign key and bounded relational invoice read model.
