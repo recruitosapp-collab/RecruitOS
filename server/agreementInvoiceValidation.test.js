@@ -285,3 +285,10 @@ test('legacy invoice with the same agreement can retain its captured company sna
   const updated = { ...existing, status: 'Paid' }
   assert.equal(validateFinanceWorkspace(workspace(updated, contract, [placement()]), workspace(existing, contract, [placement()])), '')
 })
+
+
+test('new agreement-linked invoice may omit browser snapshot because the server stamps it', () => {
+  const contract = agreement()
+  const record = invoice({ agreementId: contract.id, billingModel: 'Placement Fee', agreementTermsSnapshot: undefined })
+  assert.equal(validateFinanceWorkspace(workspace(record, contract, [placement()])), '')
+})
