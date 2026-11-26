@@ -416,6 +416,7 @@ function validBackupPayload(payload) {
   for (const role of payload.roles) {
     if (!role || typeof role.id !== 'string' || typeof role.name !== 'string' || !Array.isArray(role.modules) || role.modules.some((module) => !allModules.includes(module))) return false
     if (role.canApproveFinance !== undefined && typeof role.canApproveFinance !== 'boolean') return false
+    if (role.canApproveFinance === true && (!role.canEdit || !role.modules.includes('Invoices'))) return false
     if (roleIds.has(role.id) || roleNames.has(role.name.toLowerCase())) return false
     roleIds.add(role.id); roleNames.add(role.name.toLowerCase())
   }
@@ -1965,7 +1966,7 @@ const coreRequestHandler = async (request, response) => {
         const role = { id: randomUUID(), name, description: String(input.description || '').trim().slice(0, 240), modules, canEdit, canManageTeam: Boolean(input.canManageTeam), canApproveFinance, builtIn: false }
         roles.push(role)
         await writeStore(rolesFile, roles)
-        await persistAuditEvents([auditEvent(actor, 'created', 'Role', role.id, ['name', 'description', 'modules', 'canEdit', 'canManageTeam'])])
+        await persistAuditEvents([auditEvent(actor, 'created', 'Role', role.id, ['name', 'description', 'modules', 'canEdit', 'canManageTeam', 'canApproveFinance'])])
         return send(response, 201, { role })
       }
       const roleMatch = url.pathname.match(/^\/api\/roles\/([\w-]+)$/)
