@@ -136,12 +136,15 @@ export async function recordCloudPlacementWorkflow({
   expectedWorkspace, workspace, auditEvents, submissions = [], pipelineEvents = [],
   interviews = [], interviewEvents = [], placementRows = [], offerDocumentRows = [],
   offerDocumentEvents = [], guaranteeRows = [], guaranteeEvents = [], deletedPlacementIds = [],
+  incentiveRows = [], incentiveEvents = [],
 }) {
   if (!cloudPersistenceEnabled || !workspace || typeof workspace !== 'object'
     || !Array.isArray(auditEvents) || !Array.isArray(submissions) || !Array.isArray(pipelineEvents)
     || !Array.isArray(interviews) || !Array.isArray(interviewEvents) || !Array.isArray(placementRows)
     || !Array.isArray(offerDocumentRows) || !Array.isArray(offerDocumentEvents)
-    || !Array.isArray(guaranteeRows) || !Array.isArray(guaranteeEvents) || !Array.isArray(deletedPlacementIds)) {
+    || !Array.isArray(guaranteeRows) || !Array.isArray(guaranteeEvents) || !Array.isArray(deletedPlacementIds)
+    || !Array.isArray(incentiveRows) || !Array.isArray(incentiveEvents)
+    || (incentiveRows.length > 0 && incentiveRows.length !== incentiveEvents.length)) {
     throw new Error('RecruitOS placement transaction is unavailable or invalid.')
   }
   const submissionRows = submissions.map((row) => ({
@@ -195,6 +198,8 @@ export async function recordCloudPlacementWorkflow({
     p_guarantees: guaranteeRows,
     p_guarantee_events: guaranteeEvents,
     p_deleted_placement_ids: deletedPlacementIds,
+    p_recruiter_incentives: incentiveRows,
+    p_recruiter_incentive_events: incentiveEvents,
   })
   if (error) throw new Error('Could not atomically save RecruitOS offer and placement changes.')
   if (!data || typeof data.saved !== 'boolean') throw new Error('RecruitOS placement workflow RPC returned an invalid result.')
