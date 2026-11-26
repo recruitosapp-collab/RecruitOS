@@ -51,8 +51,8 @@ function normalized(value) {
 
 function invoiceClientId(invoice, clients) {
   if (invoice?.clientId != null && String(invoice.clientId).trim()) return String(invoice.clientId)
-  const match = clients.find((client) => normalized(client.company) === normalized(invoice?.client))
-  return match ? idOf(match) : ''
+  const matches = clients.filter((client) => normalized(client.company) === normalized(invoice?.client))
+  return matches.length === 1 ? idOf(matches[0]) : ''
 }
 
 export function validateCollectionFollowUps(nextWorkspace = {}, previousWorkspace = {}, actor = null, at = new Date().toISOString()) {

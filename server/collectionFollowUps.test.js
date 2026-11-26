@@ -44,6 +44,13 @@ test('rejects a client ID that does not match the invoice client even when names
   assert.match(validateCollectionFollowUps(withFollowUp(draft({ clientId: 'client-2' }), workspace), workspace, actor, at), /must match the linked invoice client/)
 })
 
+test('rejects ambiguous legacy invoice-to-client name links', () => {
+  const workspace = base()
+  delete workspace.workspaceData.Invoices[0].clientId
+  workspace.clients.push({ id: 'client-2', company: 'Acme Ltd' })
+  assert.match(validateCollectionFollowUps(withFollowUp(draft(), workspace), workspace, actor, at), /must match the linked invoice client/)
+})
+
 test('rejects drafts, cancelled, credited and fully paid invoices', () => {
   for (const status of ['Draft', 'Approved', 'Cancelled', 'Credited', 'Paid']) {
     const workspace = base()
@@ -144,4 +151,11 @@ test('workspace API validates and returns stamped follow-ups before persisting t
   const persistIndex = source.indexOf('await writeStore(workspaceFile, interviewAudited)')
   const responseIndex = source.indexOf('collectionFollowUps: savedCollectionFollowUps')
   assert.ok(validationIndex >= 0 && auditIndex > validationIndex && persistIndex > auditIndex && responseIndex > persistIndex)
+  const storage = await readFile(join(root, 'src/workspaceStorage.js'), 'utf8')
+  const app = await readFile(join(root, 'src/App.jsx'), 'utf8')
+  const ui = await readFile(join(root, 'src/WorkspaceModules.jsx'), 'utf8')
+  assert.match(storage, /return result/)
+  assert.match(app, /savedById/)
+  assert.match(ui, /Invoice follow-up log/)
+  assert.match(ui, /Collection follow-ups due/)
 })
