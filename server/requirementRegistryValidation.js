@@ -148,7 +148,10 @@ export function validateRequirementWorkspace(nextWorkspace, previousWorkspace = 
       if (previousAgreementId && previousAgreementId !== agreementId) return 'A requirement agreement link is immutable after it is established; create a new requirement for a different contract.'
       const version = Number(row.agreementVersion)
       if (!Number.isInteger(version) || version < 1 || !isRecord(row.agreementSnapshot)) return 'An agreement-linked requirement requires an immutable version number and terms snapshot; reconcile legacy links before editing.'
-      if (!Array.isArray(agreement.versions) || !agreement.versions.some(entry => Number(entry?.version) === version)) return 'The captured agreement version does not exist in the tenant agreement register.'
+      if (agreement.versions != null && !Array.isArray(agreement.versions)) return 'The tenant agreement version history is invalid.'
+      const agreementVersions = Array.isArray(agreement.versions) ? agreement.versions : []
+      const versionExists = agreementVersions.length === 0 ? version === 1 : agreementVersions.some(entry => Number(entry?.version) === version)
+      if (!versionExists) return 'The captured agreement version does not exist in the tenant agreement register.'
       if (text(row.agreementSnapshot.currency || 'INR').toUpperCase() !== currency) return 'Requirement currency must match its captured agreement version.'
       if (previous && previousAgreementId === agreementId) {
         if (Number(previous.agreementVersion) !== version || JSON.stringify(previous.agreementSnapshot) !== JSON.stringify(row.agreementSnapshot)) return 'An existing requirement agreement version and terms snapshot are immutable.'
