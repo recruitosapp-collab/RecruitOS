@@ -298,3 +298,46 @@ test('rejects cross-origin document API requests', async () => {
   const response = await handleDocumentRoute(request('/api/documents', 'GET', undefined, { Origin: 'https://attacker.example' }), h);
   assert.equal(response.status, 403);
 });
+
+
+const vendorInvoiceWorkspace = { candidates: [], workspaceData: { Vendors: [{ id: 'vendor-1', name: 'Vendor One', payouts: [{ id: 'payout-1', payoutNumber: 'VPO-2026-ONE', vendorInvoiceId: 'invoice-1', status: 'Draft' }] }] } };
+const linkedVendorInvoice = (overrides = {}) => ({ id: 'invoice-1', title: 'Vendor bill', type: 'Invoice', relatedRecordType: 'Vendors', relatedRecordId: 'vendor-1', vendorId: 'vendor-1', amount: 1000, currency: 'INR', privateFile: true, privateFileKey: 'invoice-private-key', mimeType: 'text/plain', ...overrides });
+
+test('DELETE refuses to remove a vendor invoice referenced by payout history', async () => {
+  const h = harness({ docs: [linkedVendorInvoice()], workspace: vendorInvoiceWorkspace });
+  const response = await handleDocumentRoute(request('/api/documents/invoice-1', 'DELETE'), h);
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).code, 'VENDOR_INVOICE_DOCUMENT_LOCKED');
+  assert.equal(h.data.documents.length, 1);
+  assert.deepEqual(h.fileCalls.remove, []);
+  assert.equal(h.writes.length, 0);
+});
+
+test('POST refuses to replace a payout-linked vendor invoice', async () => {
+  const h = harness({ docs: [linkedVendorInvoice()], workspace: vendorInvoiceWorkspace });
+  const response = await handleDocumentRoute(request('/api/documents', 'POST', { document: linkedVendorInvoice({ amount: 900, fileData: 'data:text/plain;base64,NEW' }) }), h);
+  assert.equal(response.status, 409);
+  assert.equal(h.fileCalls.write.length, 0);
+  assert.equal(h.data.documents[0].amount, 1000);
+  assert.equal(h.writes.length, 0);
+});
+
+test('PUT refuses to remove a payout-linked invoice from the document register', async () => {
+  const h = harness({ docs: [linkedVendorInvoice()], workspace: vendorInvoiceWorkspace });
+  const response = await handleDocumentRoute(request('/api/documents', 'PUT', { documents: [] }), h);
+  assert.equal(response.status, 409);
+  assert.equal(h.data.documents.length, 1);
+  assert.equal(h.writes.length, 0);
+});
+
+test('PUT retains an unchanged payout-linked invoice without re-uploading its private file', async () => {
+  const h = harness({ docs: [linkedVendorInvoice()], workspace: vendorInvoiceWorkspace });
+  const response = await handleDocumentRoute(request('/api/documents', 'PUT', { documents: [
+    { ...linkedVendorInvoice(), fileData: 'data:text/plain;base64,aGVsbG8=' },
+    { id: 'vendor-agreement-2', title: 'New vendor agreement', type: 'Vendor Agreement', relatedRecordType: 'Vendors', relatedRecordId: 'vendor-1', vendorId: 'vendor-1' },
+  ] }), h);
+  assert.equal(response.status, 200);
+  assert.equal(h.data.documents.length, 2);
+  assert.equal(h.data.documents.find((document) => document.id === 'invoice-1').privateFileKey, 'invoice-private-key');
+  assert.equal(h.fileCalls.write.length, 0);
+});
