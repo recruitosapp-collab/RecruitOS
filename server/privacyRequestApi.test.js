@@ -173,7 +173,7 @@ test('local API mounts privacy routes behind session auth and a bounded request 
 })
 
 test('browser entrypoint does not import the server-only privacy repository or service key', () => {
-  const source = readFileSync(new URL('../../src/App.jsx', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /privacyRequestStore|SUPABASE_SECRET_KEY/)
 })
 
