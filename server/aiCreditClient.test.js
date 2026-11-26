@@ -18,7 +18,7 @@ test('reserves before local inference and settles only after a usable draft', as
   assert.equal(result.content, '{"name":"Candidate"}')
 })
 
-test('releases a reservation when local inference fails before a usable draft', async () => {
+test('does not automatically release a hold when browser-local inference fails', async () => {
   const order = []
   const result = await generateWithReservedCredits({
     task: 'match',
@@ -26,9 +26,9 @@ test('releases a reservation when local inference fails before a usable draft', 
     requestAction: async ({ action }) => { order.push(action); return { ok: true } },
     generate: async () => { order.push('generate'); throw new Error('Ollama unavailable') },
   })
-  assert.deepEqual(order, ['reserve', 'generate', 'release'])
+  assert.deepEqual(order, ['reserve', 'generate'])
   assert.equal(result.ok, false)
-  assert.equal(result.pendingAction, null)
+  assert.equal(result.pendingAction, 'release')
   assert.match(result.error.message, /Ollama unavailable/)
 })
 
@@ -61,22 +61,7 @@ test('does not run inference when reservation is denied', async () => {
   assert.equal(generated, false)
 })
 
-test('marks failed reservation release for retry after a model failure', async () => {
-  const result = await generateWithReservedCredits({
-    task: 'cv',
-    generationId,
-    requestAction: async ({ action }) => {
-      if (action === 'release') throw new Error('Release RPC unavailable')
-      return { ok: true }
-    },
-    generate: async () => { throw new Error('Model failed') },
-  })
-  assert.equal(result.ok, false)
-  assert.equal(result.pendingAction, 'release')
-  assert.match(result.pendingError.message, /Release RPC unavailable/)
-})
-
-test('attempts idempotent release when the reserve response is lost on the network', async () => {
+test('keeps an ambiguous reservation held for owner review when reserve response is lost', async () => {
   const actions = []
   const result = await generateWithReservedCredits({
     task: 'email',
@@ -88,12 +73,12 @@ test('attempts idempotent release when the reserve response is lost on the netwo
     },
     generate: async () => { assert.fail('generation must not start') },
   })
-  assert.deepEqual(actions, ['reserve', 'release'])
+  assert.deepEqual(actions, ['reserve'])
   assert.equal(result.ok, false)
-  assert.equal(result.pendingAction, null)
+  assert.equal(result.pendingAction, 'release')
 })
 
-test('posts only action, task and generation identity to the Worker', async () => {
+test('posts only action, task and generation identity for a reservation', async () => {
   let captured
   const result = await requestAiCreditAction({
     action: 'reserve',
@@ -108,6 +93,25 @@ test('posts only action, task and generation identity to the Worker', async () =
   assert.equal(captured.options.credentials, 'same-origin')
   assert.deepEqual(JSON.parse(captured.options.body), { action: 'reserve', task: 'cv', generationId })
   assert.equal(result.status, 'reserved')
+})
+
+test('requires and sends an explicit release reason and approval reference', async () => {
+  await assert.rejects(requestAiCreditAction({ action: 'release', task: 'cv', generationId }), /details are invalid/)
+  let body
+  await requestAiCreditAction({
+    action: 'release', task: 'cv', generationId,
+    reason: 'Ollama failed before a usable response',
+    approvalReference: 'OWNER-REVIEW-2026-11-26',
+    fetchImpl: async (_url, options) => {
+      body = JSON.parse(options.body)
+      return Response.json({ ok: true, action: 'release', status: 'released' })
+    },
+  })
+  assert.deepEqual(body, {
+    action: 'release', task: 'cv', generationId,
+    reason: 'Ollama failed before a usable response',
+    approvalReference: 'OWNER-REVIEW-2026-11-26',
+  })
 })
 
 test('surfaces Worker denial without silently proceeding', async () => {
