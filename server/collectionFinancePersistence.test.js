@@ -110,6 +110,8 @@ test('migration binds bank statement matches to normalized tenant payments', asy
   assert.match(sql, /references public\.payments \(tenant_id, payment_id\)/i)
   assert.match(sql, /recruitos_link_bank_statement_payment/i)
   assert.match(sql, /recruitos_link_bank_statement_event_payment/i)
+  assert.match(sql, /bank_statement_event_payment_links/i)
+  assert.match(sql, /legacy_projection/i)
 })
 
 test('migration uses one service-role RPC for workspace, allocations and bank matching', async () => {
@@ -145,5 +147,6 @@ test('legacy payment projection preflight is read-only and reports unresolved in
   assert.match(sql, /Allocation does not resolve to exactly one invoice/)
   assert.match(sql, /Payment allocations do not sum to the receipt amount/)
   assert.match(sql, /Matched bank row has no workspace receipt/)
+  assert.match(sql, /Bank statement event has no workspace receipt/)
   assert.doesNotMatch(sql, /\b(insert into|update public|delete from|alter table|create table|drop table)\b/i)
 })
