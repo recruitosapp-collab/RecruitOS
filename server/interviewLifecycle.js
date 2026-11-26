@@ -9,7 +9,7 @@ const TRANSITIONS = {
 };
 const TRACKED_FIELDS = [
   'candidateId', 'requirementId', 'clientId', 'candidate', 'role', 'client',
-  'date', 'time', 'timeZone', 'type', 'interviewer', 'meetingLink',
+  'round', 'date', 'time', 'timeZone', 'type', 'interviewer', 'meetingLink',
   'status', 'outcome', 'feedback', 'followUpDate',
 ];
 
@@ -165,6 +165,8 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
 
     const role = String(requirement?.role || source.role || previous?.role || '').trim();
     if (!role || role.length > 200) return fail('Interview position is required and cannot exceed 200 characters.');
+    const round = String(source.round ?? previous?.round ?? (previous ? '' : 'Round 1')).trim();
+    if ((!previous && !round) || round.length > 80) return fail('Interview round is required and cannot exceed 80 characters.');
     const date = String(source.date || previous?.date || '');
     const time = String(source.time || previous?.time || '');
     const timeZone = String(source.timeZone || previous?.timeZone || defaultTimeZone).trim();
@@ -210,7 +212,7 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
     if (previous && !TRANSITIONS[previousStatus]?.has(status)) return fail('Interview status must follow the allowed scheduling lifecycle.');
     if (previous && ['Completed', 'Cancelled'].includes(previousStatus)) {
       const oldSnapshot = safeSnapshot(previous);
-      const newSnapshot = { ...safeSnapshot(source), candidateId, requirementId, clientId, candidate: String(candidate.name || ''), role, client: String(client?.company || client?.name || source.client || previous?.client || '').trim(), date, time, timeZone, type, interviewer, meetingLink, status, outcome, feedback, followUpDate };
+      const newSnapshot = { ...safeSnapshot(source), candidateId, requirementId, clientId, candidate: String(candidate.name || ''), role, client: String(client?.company || client?.name || source.client || previous?.client || '').trim(), round, date, time, timeZone, type, interviewer, meetingLink, status, outcome, feedback, followUpDate };
       if (changed(oldSnapshot, newSnapshot)) return fail('Completed or cancelled interviews are immutable; create a new interview for another round.');
     }
     if (previous && previousStatus !== 'Scheduled' && ['candidateId', 'requirementId', 'clientId'].some((field) => changed(previous[field] || '', field === 'candidateId' ? candidateId : field === 'requirementId' ? requirementId : clientId))) {
@@ -238,6 +240,7 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
       clientId,
       role,
       client: String(client?.company || client?.name || source.client || previous?.client || '').trim(),
+      round,
       date,
       time,
       timeZone,
