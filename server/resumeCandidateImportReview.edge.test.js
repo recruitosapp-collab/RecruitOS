@@ -40,10 +40,12 @@ function input(overrides = {}) {
   }
 }
 
-test('preserves extracted employment highlights in the candidate preview', () => {
+test('preserves extracted employment highlights and original contact formatting', () => {
   const result = prepareResumeCandidateImportReview(input())
   assert.equal(result.ok, true)
   assert.match(result.proposedCandidate.workHistory[0], /Built sourcing pipeline; Reduced time to hire/)
+  assert.equal(result.proposedCandidate.email, 'rajesh@example.com')
+  assert.equal(result.proposedCandidate.phone, '+91 98765 43210')
 })
 
 test('flags recruiter ID and recruiter name disagreement as unresolved ownership', () => {
@@ -70,5 +72,5 @@ test('requires manual review when one contact value is malformed even if the oth
   const result = prepareResumeCandidateImportReview({ ...draft, content: JSON.stringify(parsed) })
   assert.equal(result.reviewStatus, 'manual_identity_review')
   assert.equal(result.proposedCandidate.email, '')
-  assert.equal(result.proposedCandidate.phone, '919876543210')
+  assert.equal(result.proposedCandidate.phone, '+91 98765 43210')
 })
