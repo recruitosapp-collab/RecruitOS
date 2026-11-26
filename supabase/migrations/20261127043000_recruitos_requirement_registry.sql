@@ -292,6 +292,9 @@ begin
       v_recruiter_name,v_manager_id,v_manager_name,v_created_at,v_created_by,v_updated_at,v_updated_by,v_row
     )
     on conflict (tenant_id,requirement_id) do update set
+      agreement_id=excluded.agreement_id,agreement_version=excluded.agreement_version,
+      agreement_name_snapshot=excluded.agreement_name_snapshot,agreement_terms_snapshot=excluded.agreement_terms_snapshot,
+      agreement_linked_at=excluded.agreement_linked_at,agreement_linked_by_id=excluded.agreement_linked_by_id,
       title=excluded.title,status=excluded.status,priority=excluded.priority,location=excluded.location,
       openings=excluded.openings,skills=excluded.skills,min_experience_years=excluded.min_experience_years,
       max_experience_years=excluded.max_experience_years,salary_min_minor=excluded.salary_min_minor,
