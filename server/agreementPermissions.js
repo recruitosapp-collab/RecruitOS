@@ -2,8 +2,10 @@ const DEFAULT_AGREEMENT_APPROVER_ROLE_IDS = new Set(['owner', 'super-admin'])
 
 export function roleCanApproveAgreements(role) {
   if (!role) return false
-  if (typeof role.canApproveAgreements === 'boolean') return role.canApproveAgreements
-  return Boolean(role.builtIn && DEFAULT_AGREEMENT_APPROVER_ROLE_IDS.has(role.id))
+  const configured = typeof role.canApproveAgreements === 'boolean'
+    ? role.canApproveAgreements
+    : Boolean(role.builtIn && DEFAULT_AGREEMENT_APPROVER_ROLE_IDS.has(role.id))
+  return Boolean(configured && role.canEdit && Array.isArray(role.modules) && role.modules.includes('Agreements'))
 }
 
 export function userCanApproveAgreements(user, role) {
