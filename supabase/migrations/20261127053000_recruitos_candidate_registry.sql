@@ -362,8 +362,8 @@ begin
       raise exception using errcode = '23503', message = 'Candidate ownership vendor must resolve inside the same workspace.';
     end if;
 
-    v_profile := v_row - array['activities','submissions','skills','workHistory','education','consentHistory','createdAt','createdBy','updatedAt','updatedBy'];
-    v_source_snapshot := v_row - array['activities','submissions','skills','workHistory','education','consentHistory'];
+    v_profile := v_row - array['activities','submissions','skills','workHistory','education','consentHistory','createdAt','createdBy','updatedAt','updatedBy','registryVersion'];
+    v_source_snapshot := v_row - array['activities','submissions','skills','workHistory','education','consentHistory','registryVersion'];
     insert into public.candidates (
       tenant_id,candidate_id,candidate_code,full_name,target_role,email,phone,location,experience_text,status,source,
       recruiter_id,recruiter_name_snapshot,vendor_id,vendor_name_snapshot,ownership_vendor_id,ownership_vendor_name_snapshot,
@@ -486,7 +486,7 @@ begin
     v_event_id := (v_event ->> 'id')::uuid;
     select coalesce(array_agg(distinct value order by value),'{}') into v_changed_fields
     from jsonb_array_elements_text(coalesce(v_event -> 'changedFields','[]'::jsonb)) item(value)
-    where value not in ('activities','submissions','consentHistory','createdAt','createdBy','updatedAt','updatedBy');
+    where value not in ('activities','submissions','consentHistory','createdAt','createdBy','updatedAt','updatedBy','registryVersion');
     v_event_type := case
       when v_event ->> 'action' = 'created' then 'created'
       when v_changed_fields && array['consentStatus','consentDate','consentWithdrawnAt'] then 'consent_changed'
