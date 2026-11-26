@@ -18,7 +18,7 @@ Status: proposed implementation target derived from PRD v1.0 and the approved ow
 | `agencies` | `id`, `name`, `legal_name`, GSTIN, billing address, currency, time zone, fiscal year, settings, status. Local prototype persists shared settings server-side; owner writes them while API reads are field-filtered by role. |
 | `users` | `id`, `tenant_id`, name, email, password hash / identity provider subject, status, `role_id`, `reports_to_user_id`, last login |
 | `roles` | `id`, `tenant_id`, name, description, built-in flag, active flag; owner can create, rename and retire custom roles |
-| `role_permissions` | `role_id`, module key, action (`read`, `create`, `update`, `delete`, `approve`, `export`, `manage`), scope (`agency`, `team`, `owned`) |
+| `role_permissions` | `role_id`, module key, action (`read`, `create`, `update`, `delete`, `approve`, `export`, `manage`), scope (`agency`, `team`, `owned`). The current role-JSON compatibility model also stores an explicit `canApproveFinance` capability; it is effective only when the role can edit and includes Invoices. Owner, Super Admin and Finance Manager retain the legacy default unless the owner explicitly overrides a built-in role. This capability is enforced by the server for invoice approval/issue and credit/debit-note approval/issue; a normalized role-permission row migration remains future work. |
 | `sessions` | hashed session token, user, expiry, revocation time, device metadata |
 | `audit_events` | tenant, actor, action, entity type/id, changed fields, timestamp, request metadata; append only |
 
