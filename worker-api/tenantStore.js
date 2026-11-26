@@ -290,10 +290,12 @@ export function createTenantStoreRepository({
       return { duplicate: result.duplicate, status: result.status, entry: mapAiCreditRpcEntry(result.entry) };
     },
 
-    async releaseAiCredit({ task, generationId, reason, actorId = null }) {
+    async releaseAiCredit({ task, generationId, reason, approvalReference, actorId }) {
       if (!AI_TASKS.has(task) || !AI_GENERATION_UUID_PATTERN.test(String(generationId || ''))
-        || typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 300) {
-        throw new Error('RecruitOS AI release request is invalid.');
+        || typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 160
+        || typeof approvalReference !== 'string' || approvalReference.trim().length < 1 || approvalReference.trim().length > 80
+        || typeof actorId !== 'string' || !actorId.trim() || actorId.length > 128) {
+        throw new Error('RecruitOS AI release approval is invalid.');
       }
       validateAiActorId(actorId);
       const response = await request('/rest/v1/rpc/recruitos_ai_credit_release', {
@@ -301,7 +303,8 @@ export function createTenantStoreRepository({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           p_tenant_id: tenantId, p_generation_id: generationId,
-          p_reason: reason.trim(), p_actor_id: actorId || null,
+          p_reason: reason.trim(), p_approved_by: actorId.trim(),
+          p_approval_reference: approvalReference.trim(),
         }),
       });
       let result;
