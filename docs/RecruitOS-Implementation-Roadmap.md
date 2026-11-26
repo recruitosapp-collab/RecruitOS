@@ -12,6 +12,7 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 - Worker Preview isolation guard: Preview requests fail closed unless both Preview and production tenant UUIDs are valid and distinct (case-insensitive); regression coverage verifies missing/invalid/colliding configuration, diagnostics and rejection before Supabase access. Actual Cloudflare binding values and a separate staging database still require release-time verification.
 - Wrangler Preview is intentionally disconnected from production Supabase: its checked-in `SUPABASE_URL` is empty, every tenant-backed route flag is false, and the production tenant UUID is retained only as the comparison reference for the Preview collision guard. A dedicated non-production Supabase project, secure Preview credentials and staging validation are still required before enabling any Preview route.
 - Acceptance: two agency fixtures cannot read/write one another; owner can configure role and reporting tree; critical operations are auditable.
+- Cloudflare Worker enabled-route configuration is now preflighted by route group: missing/invalid Supabase project origin, service-role key, request runtime tenant UUID, private-document encryption key, or Cashfree credentials returns HTTP 503 before handler construction, storage access, upstream fetch, or SPA fallback. Unit and Worker integration regression coverage is committed; live Cloudflare bindings and isolated Supabase staging validation remain.
 
 ## Phase 1 — Core workspace (MVP)
 
