@@ -61,6 +61,8 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 | `payment_allocations` | payment, invoice, amount; supports partial and split allocation |
 
 The current local JSON prototype represents one immutable payment/receipt in `Collections` with an `allocations` array of `{ invoiceId, invoice, amount }` entries. The server validates unique invoice links, same-client and same-currency allocation, exact allocation totals, and per-invoice balance caps. Voiding a payment reverses every allocation while retaining actor-attributed history. The future relational migration should normalize these entries into `payments` and `payment_allocations` rows in one transaction.
+
+The local JSON prototype now represents `collection_followups` as `CollectionFollowUps` workspace records linked to an invoice and client. Each contact outcome is append-only; the workspace API verifies tenant-local invoice/client links and outstanding balances, then stamps owner, contact time, snapshots and audit history server-side. Promise-to-pay dates, disputed/escalated reasons and next-action dates are validated. A dedicated tenant-scoped relational migration and transactional follow-up API remain required before moving this register out of the workspace JSON store.
 | `collection_followups` | invoice/client, owner, due date, note, outcome, next follow-up |
 | `recruiters` | linked user, specialties, targets, incentive rules and status |
 | `recruiter_incentives` | recruiter, joined placement, amount, due date, draft/approval/payment status, actor/time history |

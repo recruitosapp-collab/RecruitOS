@@ -524,7 +524,7 @@ function RoleEditor({ role, creating = false, modules, busy, onSave, onDelete, o
   </form>
 }
 
-function ReportsPanel({ requirements, candidates, interviews, placements, invoices, collections, recruiters, vendors, clients }) {
+function ReportsPanel({ requirements, candidates, interviews, placements, invoices, collections, recruiters, vendors, clients, collectionFollowUpsLog = [] }) {
   const [period, setPeriod] = useState('This month')
   const [reportNow] = useState(() => new Date())
   const [customStart, setCustomStart] = useState(() => [reportNow.getFullYear(), String(reportNow.getMonth() + 1).padStart(2, '0'), String(reportNow.getDate()).padStart(2, '0')].join('-'))
@@ -552,6 +552,14 @@ function ReportsPanel({ requirements, candidates, interviews, placements, invoic
   const periodPlacements = placements.filter((item) => item.status === 'Joined' && inPeriod(item.joiningDate))
   const periodInvoices = invoices.filter((item) => inPeriod(item.issued))
   const periodCollections = collections.filter((item) => !item.voidedAt && item.status !== 'Voided' && inPeriod(item.receivedDate || item.createdAt))
+  const reportToday = localDateString(reportNow)
+  const latestFollowUpByInvoice = new Map()
+  for (const followUp of [...collectionFollowUpsLog].sort((left, right) => new Date(left.contactedAt || left.createdAt || 0) - new Date(right.contactedAt || right.createdAt || 0))) latestFollowUpByInvoice.set(String(followUp.invoiceId), followUp)
+  const collectionFollowUpsDue = [...latestFollowUpByInvoice.values()].filter((followUp) => {
+    const invoice = invoices.find((item) => String(item.id) === String(followUp.invoiceId))
+    return Boolean(invoice && followUp.nextFollowUpDate && followUp.nextFollowUpDate <= reportToday
+      && Math.max(0, invoiceAdjustedTotal(invoice) - invoiceCollectedAmount(invoice, collections)) > 0.009)
+  })
   const closedRequirements = requirements.filter((item) => ['Closed', 'Filled'].includes(item.status)).length
   const requirementClosureRate = requirements.length ? Math.round(closedRequirements / requirements.length * 100) : 0
   const placedCandidateIds = new Set(placements.filter((item) => item.status === 'Joined' && inPeriod(item.joiningDate)).map((item) => String(item.candidateId || item.candidate)))
@@ -574,6 +582,7 @@ function ReportsPanel({ requirements, candidates, interviews, placements, invoic
     ['Average time to hire', averageTimeToHire, timeToHireDays.length ? `${timeToHireDays.length} placements with linked requirement dates (days)` : 'Needs linked requirement and joining dates'],
     ['Invoices outstanding', periodInvoices.filter((item) => !['Paid', 'Credited'].includes(item.status)).length, `${periodInvoices.length} issued in range`],
     ['Collections received', periodCollections.reduce((sum, item) => sum + (Number(item.received) || 0), 0), `${period} receipts (₹)`],
+    ['Collection follow-ups due', collectionFollowUpsDue.length, 'Latest invoice action overdue or due today'],
     ['Active recruiters', recruiters.filter((item) => item.status === 'Active').length, 'Current roster'],
     ['Active vendors', vendors.filter((item) => item.status === 'Active').length, 'Current partners'],
   ]
@@ -655,6 +664,9 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
   const [voidingReceipt, setVoidingReceipt] = useState(null)
   const [voidReason, setVoidReason] = useState('')
   const [voidError, setVoidError] = useState('')
+  const [followUpDraft, setFollowUpDraft] = useState({ invoiceId: '', outcome: 'No Answer', note: '', nextFollowUpDate: '', promisedPaymentDate: '' })
+  const [followUpError, setFollowUpError] = useState('')
+  const [followUpNotice, setFollowUpNotice] = useState('')
   const [moduleToday] = useState(() => new Date())
   const [expanded, setExpanded] = useState(null)
   const [candidateSearch, setCandidateSearch] = useState('')
@@ -663,6 +675,9 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
   const tabDocumentTypes = { Agreements: 'Client Agreement', Candidates: 'Candidate CV', Placements: 'Placement Offer Letter', Invoices: 'Invoice', Vendors: 'Vendor Agreement' }[activePage]
   const rows = workspaceData[activePage] || EMPTY_ROWS
   const recruiters = workspaceData.Recruiters || EMPTY_ROWS
+  const collectionFollowUpEvents = workspaceData.CollectionFollowUps || EMPTY_ROWS
+  const outstandingFollowUpInvoices = (workspaceData.Invoices || EMPTY_ROWS).filter((invoice) => ['Sent', 'Partially Paid', 'Overdue'].includes(invoice.status)
+    && Math.max(0, invoiceAdjustedTotal(invoice) - invoiceCollectedAmount(invoice, rows)) > 0.009)
   const codePrefixes = { Agreements: 'AGR', Placements: 'PLC', Collections: 'COL', Recruiters: 'RCR', Vendors: 'VND' }
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -675,7 +690,7 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
   const setPage = (nextPage) => setModulePages((pages) => ({ ...pages, [activePage]: typeof nextPage === 'function' ? nextPage(pages[activePage] || 1) : nextPage }))
   const currentPage = Math.min(page, pageCount)
   const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
-  if (activePage === 'Reports') return <ReportsPanel requirements={requirements} candidates={candidates} interviews={interviews} placements={workspaceData.Placements} invoices={workspaceData.Invoices} collections={workspaceData.Collections} recruiters={workspaceData.Recruiters} vendors={workspaceData.Vendors} clients={clients} />
+  if (activePage === 'Reports') return <ReportsPanel requirements={requirements} candidates={candidates} interviews={interviews} placements={workspaceData.Placements} invoices={workspaceData.Invoices} collections={workspaceData.Collections} recruiters={workspaceData.Recruiters} vendors={workspaceData.Vendors} clients={clients} collectionFollowUpsLog={collectionFollowUpEvents} />
   if (activePage === 'Settings') return <SettingsPanel settings={settings} setSettings={setSettings} user={user} />
 
   const statuses = config.fields.find(([key]) => key === 'status')?.[4] || []
@@ -696,6 +711,47 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
     setFormOpen(true)
   }
   const updateField = (event) => setForm((previous) => ({ ...previous, [event.target.name]: event.target.value }))
+  const recordCollectionFollowUp = (event) => {
+    event.preventDefault()
+    setFollowUpError('')
+    setFollowUpNotice('')
+    if (user?.permissions?.canEdit === false) { setFollowUpError('You do not have permission to record collection follow-ups.'); return }
+    const invoice = outstandingFollowUpInvoices.find((item) => String(item.id) === String(followUpDraft.invoiceId))
+    if (!invoice) { setFollowUpError('Select an invoice with an outstanding balance.'); return }
+    const client = invoice.clientId
+      ? clients.find((item) => String(item.id) === String(invoice.clientId))
+      : clients.find((item) => item.company === invoice.client)
+    if (!client) { setFollowUpError('The invoice must link to a client in this workspace.'); return }
+    const today = localDateString(new Date())
+    const validDate = (value) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return false
+      const parsed = new Date(value + 'T00:00:00.000Z')
+      return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+    }
+    const note = String(followUpDraft.note || '').trim()
+    if (note.length > 1000) { setFollowUpError('Follow-up notes must be 1,000 characters or fewer.'); return }
+    if (followUpDraft.nextFollowUpDate && (!validDate(followUpDraft.nextFollowUpDate) || followUpDraft.nextFollowUpDate < today)) {
+      setFollowUpError('Choose a valid next follow-up date today or later.'); return
+    }
+    if (followUpDraft.outcome === 'Promise to Pay') {
+      if (!validDate(followUpDraft.promisedPaymentDate) || followUpDraft.promisedPaymentDate < today) { setFollowUpError('Enter a valid promised payment date today or later.'); return }
+      if (followUpDraft.nextFollowUpDate && followUpDraft.nextFollowUpDate < followUpDraft.promisedPaymentDate) { setFollowUpError('The next follow-up cannot be earlier than the promised payment date.'); return }
+    } else if (followUpDraft.promisedPaymentDate) { setFollowUpError('A promised payment date is only used with Promise to Pay.'); return }
+    if (['Disputed', 'Escalated'].includes(followUpDraft.outcome) && (note.length < 8 || !followUpDraft.nextFollowUpDate)) {
+      setFollowUpError('Disputed or escalated collections need an 8-character reason and a next follow-up date.'); return
+    }
+    const followUp = {
+      invoiceId: String(invoice.id),
+      clientId: String(client.id),
+      outcome: followUpDraft.outcome,
+      note,
+      nextFollowUpDate: followUpDraft.nextFollowUpDate || '',
+      promisedPaymentDate: followUpDraft.outcome === 'Promise to Pay' ? followUpDraft.promisedPaymentDate : '',
+    }
+    setWorkspaceData((previous) => ({ ...previous, CollectionFollowUps: [...(previous.CollectionFollowUps || []), followUp] }))
+    setFollowUpDraft({ invoiceId: '', outcome: 'No Answer', note: '', nextFollowUpDate: '', promisedPaymentDate: '' })
+    setFollowUpNotice('Follow-up recorded. The server will stamp the owner, contact time and audit history.')
+  }
   const clientPlacements = workspaceData.Placements.filter((p) => p.status === 'Joined' && (!form.client || p.client === form.client))
   const candidateIdsFromPlacements = new Set(clientPlacements.flatMap((placement) => {
     if (placement.candidateId) return [placement.candidateId]
@@ -1007,6 +1063,14 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
   const renewalAlerts = activePage === 'Agreements' ? rows.map((agreement) => ({ agreement, days: daysUntilDate(agreement.endDate, moduleToday) })).filter(({ days }) => days !== null && days <= 30).sort((a, b) => a.days - b.days) : []
   const relatedOwner = expanded?.kind === 'vendor' ? (workspaceData.Vendors || []).find((vendor) => vendor.id === expanded.id) || expanded.owner : clients.find((client) => client.id === expanded?.id) || expanded?.owner
   const collectionFollowUps = activePage === 'Collections' ? rows.filter((item) => !item.voidedAt && item.status !== 'Voided' && item.followUpDate && item.followUpDate <= localDateString(moduleToday) && item.status !== 'Collected').sort((a, b) => a.followUpDate.localeCompare(b.followUpDate)) : []
+  const latestCollectionFollowUpByInvoice = new Map()
+  for (const followUp of [...collectionFollowUpEvents].sort((left, right) => new Date(left.contactedAt || left.createdAt || 0) - new Date(right.contactedAt || right.createdAt || 0))) latestCollectionFollowUpByInvoice.set(String(followUp.invoiceId), followUp)
+  const dueCollectionFollowUpEvents = [...latestCollectionFollowUpByInvoice.values()].filter((followUp) => {
+    const invoice = (workspaceData.Invoices || EMPTY_ROWS).find((item) => String(item.id) === String(followUp.invoiceId))
+    return Boolean(invoice && followUp.nextFollowUpDate && followUp.nextFollowUpDate <= localDateString(moduleToday)
+      && Math.max(0, invoiceAdjustedTotal(invoice) - invoiceCollectedAmount(invoice, rows)) > 0.009)
+  }).sort((left, right) => String(left.nextFollowUpDate).localeCompare(String(right.nextFollowUpDate)))
+  const recentCollectionFollowUpEvents = [...collectionFollowUpEvents].sort((left, right) => new Date(right.contactedAt || right.createdAt || 0) - new Date(left.contactedAt || left.createdAt || 0)).slice(0, 10)
   const ageingBuckets = activePage === 'Collections' ? [
     { label: '0–30 days', min: 0, max: 30, total: 0 }, { label: '31–60 days', min: 31, max: 60, total: 0 }, { label: '61–90 days', min: 61, max: 90, total: 0 }, { label: '90+ days', min: 91, max: Infinity, total: 0 },
   ].map((bucket) => ({ ...bucket, total: (workspaceData.Invoices || []).reduce((sum, invoice) => {
@@ -1020,6 +1084,25 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
       <div className="workspace-module-summary">{metricLabels.map((label, index) => <div className="workspace-module-stat panel" key={label}><span>{label}</span><strong>{index === 3 ? '₹' + metrics[index].toLocaleString('en-IN') : metrics[index]}</strong><small>{index === 2 ? 'Items to review or follow up' : index === 3 ? 'Recorded value' : 'In this workspace'}</small></div>)}</div>
       {renewalAlerts.length > 0 && <section className="panel agreement-renewal-alerts"><div className="workspace-module-heading"><div><h2>Renewals due</h2><p>Review agreements ending within 30 days or already past their end date.</p></div><strong>{renewalAlerts.length}</strong></div><div>{renewalAlerts.map(({ agreement, days }) => <article key={agreement.id}><div><strong>{agreement.agreement}</strong><small>{agreement.client} · {agreement.endDate}</small></div><span>{days < 0 ? `Overdue by ${Math.abs(days)} days` : days === 0 ? 'Ends today' : `Due in ${days} days`}</span><button className="text-button" onClick={() => openForm(agreement)}>Review</button></article>)}</div></section>}
       {activePage === 'Collections' && <section className="panel collection-ageing"><div className="workspace-module-heading"><div><h2>Overdue invoice ageing</h2><p>Outstanding balances grouped from invoice due dates and recorded receipts.</p></div></div><div className="collection-ageing-grid">{ageingBuckets.map((bucket) => <article key={bucket.label}><span>{bucket.label}</span><strong>₹{bucket.total.toLocaleString('en-IN')}</strong></article>)}</div></section>}
+      {activePage === 'Collections' && <section className="panel report-summary collection-followup-log">
+        <div className="workspace-module-heading"><div><h2>Invoice follow-up log</h2><p>Record a dated collection outcome against an outstanding invoice. The signed-in user is recorded as the owner.</p></div><strong>{dueCollectionFollowUpEvents.length} due</strong></div>
+        {followUpError && <p className="document-error" role="alert">{followUpError}</p>}
+        {followUpNotice && <p className="team-access-note" role="status">{followUpNotice}</p>}
+        <form className="crm-form-grid" onSubmit={recordCollectionFollowUp}>
+          <label className="form-wide">Outstanding invoice<select required value={followUpDraft.invoiceId} disabled={user?.permissions?.canEdit === false || !outstandingFollowUpInvoices.length} onChange={(event) => setFollowUpDraft((previous) => ({ ...previous, invoiceId: event.target.value }))}><option value="">Select invoice</option>{outstandingFollowUpInvoices.map((invoice) => <option key={invoice.id} value={invoice.id}>{invoice.invoice} · {invoice.client} · Balance ₹{Math.max(0, invoiceAdjustedTotal(invoice) - invoiceCollectedAmount(invoice, rows)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</option>)}</select></label>
+          <label>Contact outcome<select required value={followUpDraft.outcome} disabled={user?.permissions?.canEdit === false} onChange={(event) => setFollowUpDraft((previous) => ({ ...previous, outcome: event.target.value, promisedPaymentDate: event.target.value === 'Promise to Pay' ? previous.promisedPaymentDate : '' }))}><option>No Answer</option><option>Left Message</option><option>Spoke to Client</option><option>Promise to Pay</option><option>Disputed</option><option>Escalated</option></select></label>
+          {followUpDraft.outcome === 'Promise to Pay' && <label>Promised payment date<input required type="date" min={localDateString(moduleToday)} value={followUpDraft.promisedPaymentDate} disabled={user?.permissions?.canEdit === false} onChange={(event) => setFollowUpDraft((previous) => ({ ...previous, promisedPaymentDate: event.target.value }))} /></label>}
+          <label>Next follow-up date<input type="date" min={localDateString(moduleToday)} required={['Disputed', 'Escalated'].includes(followUpDraft.outcome)} value={followUpDraft.nextFollowUpDate} disabled={user?.permissions?.canEdit === false} onChange={(event) => setFollowUpDraft((previous) => ({ ...previous, nextFollowUpDate: event.target.value }))} /></label>
+          <label className="form-wide">Contact notes<textarea rows="2" maxLength={1000} value={followUpDraft.note} disabled={user?.permissions?.canEdit === false} onChange={(event) => setFollowUpDraft((previous) => ({ ...previous, note: event.target.value }))} placeholder="Record the discussion, promise or dispute details." /></label>
+          <div className="crm-form-actions form-wide"><button type="submit" className="primary-button" disabled={user?.permissions?.canEdit === false || !outstandingFollowUpInvoices.length}>Record follow-up</button><small>Owner and contact timestamp are assigned by the server.</small></div>
+        </form>
+        <div className="workspace-module-heading"><div><h3>Due next actions</h3><p>Only the latest follow-up per invoice is shown here.</p></div></div>
+        <div className="crm-follow-up-list">{dueCollectionFollowUpEvents.slice(0, 8).map((followUp) => {
+          const invoice = (workspaceData.Invoices || EMPTY_ROWS).find((item) => String(item.id) === String(followUp.invoiceId))
+          return <article key={followUp.id}><div><strong>{followUp.invoiceNumberSnapshot || invoice?.invoice || 'Invoice'} · {followUp.clientNameSnapshot || invoice?.client || 'Client'}</strong><small>{followUp.outcome} · {followUp.ownerName || 'Workspace user'} · {followUp.note || 'No note'}</small></div><span>{followUp.nextFollowUpDate < localDateString(moduleToday) ? 'Overdue' : 'Due today'} · {followUp.nextFollowUpDate}</span></article>
+        })}{!dueCollectionFollowUpEvents.length && <small>No invoice follow-ups are due today or overdue.</small>}</div>
+        <details className="agreement-history"><summary>Follow-up history · {collectionFollowUpEvents.length}</summary><div>{recentCollectionFollowUpEvents.map((followUp) => <article key={followUp.id}><strong>{followUp.invoiceNumberSnapshot || followUp.invoiceId} · {followUp.outcome}</strong><small>{followUp.contactedAt ? new Date(followUp.contactedAt).toLocaleString('en-IN') : 'Time not recorded'} · {followUp.ownerName || 'Workspace user'}</small><span>{followUp.clientNameSnapshot || 'Client'} · {followUp.note || 'No note'}</span>{followUp.promisedPaymentDate && <small>Promised payment: {followUp.promisedPaymentDate}</small>}{followUp.nextFollowUpDate && <small>Next follow-up: {followUp.nextFollowUpDate}</small>}</article>)}{!recentCollectionFollowUpEvents.length && <small>No follow-up events have been recorded.</small>}</div></details>
+      </section>}
       {collectionFollowUps.length > 0 && <section className="panel crm-follow-up-alerts"><div className="panel-heading"><div><h3>Collection follow-ups due</h3><p>Assigned invoices that need a payment follow-up.</p></div><strong>{collectionFollowUps.length}</strong></div><div className="crm-follow-up-list">{collectionFollowUps.slice(0, 6).map((item) => <article key={item.id}><div><strong>{item.invoice} · {item.client}</strong><small>{item.followUpNote || 'No follow-up note'} · {item.followUpOwner || 'Unassigned'}</small></div><span>{item.followUpDate < localDateString(moduleToday) ? 'Overdue' : 'Due today'} · {item.followUpDate}</span><button className="text-button" onClick={() => openForm(item)}>Update</button></article>)}</div></section>}
       {activePage === 'Vendors' && user?.permissions?.canManageTeam && <VendorSubmissions />}
       <section className="panel workspace-register">
