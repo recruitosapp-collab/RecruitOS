@@ -4,6 +4,7 @@ import { applyReplacementGuaranteeLifecycle } from '../server/replacementGuarant
 import { applyOfferDocumentLifecycle } from '../server/offerDocumentLifecycle.js';
 import { applyInterviewLifecycle } from '../server/interviewLifecycle.js';
 import { applyCandidateSubmissionLifecycle } from '../server/candidateSubmissionLifecycle.js';
+import { applyCandidateRegistryLifecycle } from '../server/candidateRegistryValidation.js';
 
 const MAX_BODY_BYTES = 10_000_000;
 const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors'];
@@ -244,22 +245,32 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
         idFactory: () => globalThis.crypto.randomUUID(),
       });
       if (!interviewResult.ok) return { status: interviewResult.status || 400, body: { error: interviewResult.error } };
-      const validatedWorkspace = interviewResult.workspace;
+      const candidateResult = applyCandidateRegistryLifecycle(interviewResult.workspace, current, actor, {
+        at: instant.toISOString(),
+        idFactory: () => globalThis.crypto.randomUUID(),
+      });
+      if (!candidateResult.ok) return { status: candidateResult.status || 400, body: { error: candidateResult.error } };
+      const validatedWorkspace = candidateResult.workspace;
       const financeError = validateFinanceWorkspace(validatedWorkspace, current);
       if (financeError) return { status: 400, body: { error: financeError } };
       const auditEvents = workspaceAuditDiff(current, validatedWorkspace, actor);
-      if (submissionResult.events.length) {
+      if (candidateResult.candidateEvents.length || submissionResult.events.length) {
         if (typeof stores.recordCandidatePipeline !== 'function') {
-          return { status: 503, body: { error: 'Candidate pipeline relational persistence is not installed. Apply the candidate pipeline migration before recording submissions.', code: 'CANDIDATE_PIPELINE_PERSISTENCE_UNAVAILABLE' } };
+          return { status: 503, body: { error: 'Candidate relational persistence is not installed. Apply the candidate registry and pipeline migrations before changing candidate profiles or submissions.', code: 'CANDIDATE_WORKFLOW_PERSISTENCE_UNAVAILABLE' } };
         }
         const persisted = await stores.recordCandidatePipeline({
           expectedWorkspace: current,
           workspace: validatedWorkspace,
           auditEvents,
+          candidateRows: candidateResult.candidateRows,
+          candidateSkills: candidateResult.candidateSkills,
+          candidateEmployments: candidateResult.candidateEmployments,
+          candidateEducation: candidateResult.candidateEducation,
+          candidateEvents: candidateResult.candidateEvents,
           submissions: submissionResult.changedSubmissions,
           pipelineEvents: submissionResult.events,
         });
-        if (!persisted.saved) return { status: 409, body: { error: 'Workspace changed while the candidate pipeline was being saved. Reload and retry.', code: 'WORKSPACE_CONFLICT' } };
+        if (!persisted.saved) return { status: 409, body: { error: 'Workspace changed while candidate profile or pipeline data was being saved. Reload and retry.', code: 'WORKSPACE_CONFLICT' } };
       } else {
         await stores.writeStore('workspace', validatedWorkspace);
         await persistAudit(stores, auditEvents);
