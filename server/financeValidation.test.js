@@ -216,3 +216,9 @@ test('rejects adjustment amounts with precision beyond paise', () => {
   const invalid = { id: 'credit-sub-paise', number: 'CN-SUB-PAISE', kind: 'Credit', date: '2026-11-21', reason: 'Precision validation', status: 'Draft', ...tax, amount: 100.001 }
   assert.match(validateFinanceWorkspace(workspace([issued({ adjustments: [invalid] })])), /inconsistent credit\/debit note tax snapshot/)
 })
+
+
+test('requires complete invoice tax totals when GST or TDS rates are non-zero', () => {
+  const incomplete = invoice({ subtotal: undefined, gstAmount: undefined, tdsAmount: undefined })
+  assert.match(validateFinanceWorkspace(workspace([incomplete])), /incomplete tax totals/)
+})
