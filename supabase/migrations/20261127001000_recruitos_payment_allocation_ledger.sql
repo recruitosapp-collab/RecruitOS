@@ -25,6 +25,7 @@ create table if not exists public.payments (
   amount_minor bigint not null check (amount_minor > 0),
   currency text not null check (currency ~ '^[A-Z]{3}$'),
   payment_method text not null check (payment_method in ('Bank Transfer', 'UPI', 'Cheque', 'Cash', 'Other')),
+  receipt_document_id text check (receipt_document_id is null or char_length(receipt_document_id) <= 120),
   status text not null check (status in ('Recorded', 'Voided')),
   voided_at timestamptz,
   voided_by text,
@@ -100,11 +101,11 @@ begin
   if row(
     old.tenant_id, old.payment_id, old.client_id, old.client_name_snapshot,
     old.payment_reference, old.received_on, old.amount_minor, old.currency,
-    old.payment_method, old.created_at, old.created_by, old.source_snapshot
+    old.payment_method, old.receipt_document_id, old.created_at, old.created_by, old.source_snapshot
   ) is distinct from row(
     new.tenant_id, new.payment_id, new.client_id, new.client_name_snapshot,
     new.payment_reference, new.received_on, new.amount_minor, new.currency,
-    new.payment_method, new.created_at, new.created_by, new.source_snapshot
+    new.payment_method, new.receipt_document_id, new.created_at, new.created_by, new.source_snapshot
   ) then
     raise exception using errcode = '55000', message = 'Recorded payment facts and allocation source snapshots are immutable.';
   end if;
@@ -281,6 +282,7 @@ declare
   v_first_currency text;
   v_method text;
   v_reference text;
+  v_receipt_document_id text;
   v_received numeric;
   v_received_on date;
   v_amount_minor bigint;
@@ -392,6 +394,10 @@ begin
     end if;
     v_received_on := substring(v_receipt ->> 'receivedDate' from 1 for 10)::date;
     v_method := nullif(trim(v_receipt ->> 'paymentMethod'), '');
+    v_receipt_document_id := nullif(trim(v_receipt ->> 'receiptDocumentId'), '');
+    if char_length(coalesce(v_receipt_document_id, '')) > 120 then
+      raise exception using errcode = '22023', message = 'The payment receipt document reference is invalid.';
+    end if;
     if v_method not in ('Bank Transfer', 'UPI', 'Cheque', 'Cash', 'Other') then
       raise exception using errcode = '22023', message = 'The payment method is not supported.';
     end if;
@@ -556,9 +562,9 @@ begin
       'client', v_client_name,
       'paymentReference', v_reference,
       'paymentMethod', v_method,
+      'receiptDocumentId', v_receipt_document_id,
       'receivedDate', v_receipt ->> 'receivedDate',
       'received', v_received,
-      'amount', nullif(v_receipt ->> 'amount', '')::numeric,
       'currency', v_currency,
       'allocations', v_allocations
     );
@@ -579,7 +585,7 @@ begin
         created_by, updated_at, updated_by, source_snapshot
       ) values (
         p_tenant_id, v_payment_id, v_client_id, v_client_name, v_reference,
-        v_received_on, v_amount_minor, v_currency, v_method, 'Recorded', v_created_at,
+        v_received_on, v_amount_minor, v_currency, v_method, v_receipt_document_id, 'Recorded', v_created_at,
         v_created_by, v_updated_at, v_updated_by, v_source_snapshot
       );
       v_event_id := md5(p_tenant_id::text || ':' || v_payment_id || ':recorded')::uuid;
@@ -592,11 +598,11 @@ begin
       if row(
         v_existing.client_id, v_existing.client_name_snapshot, v_existing.payment_reference,
         v_existing.received_on, v_existing.amount_minor, v_existing.currency,
-        v_existing.payment_method, v_existing.created_at, v_existing.created_by,
+        v_existing.payment_method, v_existing.receipt_document_id, v_existing.created_at, v_existing.created_by,
         v_existing.source_snapshot
       ) is distinct from row(
         v_client_id, v_client_name, v_reference, v_received_on, v_amount_minor,
-        v_currency, v_method, v_created_at, v_created_by, v_source_snapshot
+        v_currency, v_method, v_receipt_document_id, v_created_at, v_created_by, v_source_snapshot
       ) then
         raise exception using errcode = '55000', message = 'Recorded payment details and invoice allocations are immutable. Void and record a corrected payment.';
       end if;
@@ -625,7 +631,8 @@ begin
 
     v_payment_meta := v_payment_meta || jsonb_build_array(jsonb_build_object(
       'paymentId', v_payment_id,
-      'clientKey', lower(coalesce(v_client_id, v_client_name)),
+      'clientId', v_client_id,
+      'clientName', lower(v_client_name),
       'reference', lower(v_reference),
       'active', not v_voided,
       'isSplit', jsonb_typeof(v_receipt -> 'allocations') = 'array'
@@ -675,7 +682,8 @@ begin
   if exists (
     with meta as (
       select value ->> 'paymentId' as payment_id,
-             value ->> 'clientKey' as client_key,
+             value ->> 'clientId' as client_id,
+             value ->> 'clientName' as client_name,
              value ->> 'reference' as reference,
              (value ->> 'active')::boolean as active,
              (value ->> 'isSplit')::boolean as is_split
@@ -684,7 +692,8 @@ begin
     select 1
     from meta a
     join meta b on a.payment_id < b.payment_id
-      and a.client_key = b.client_key
+      and ((a.client_id is not null and b.client_id is not null and a.client_id = b.client_id)
+        or ((a.client_id is null or b.client_id is null) and a.client_name = b.client_name))
       and a.reference <> ''
       and a.reference = b.reference
       and a.active and b.active
