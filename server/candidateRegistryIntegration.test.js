@@ -8,6 +8,8 @@ const persistence = readFileSync(new URL('./candidateRegistryPersistence.js', im
 
 test('workspace writes validate and server-stamp candidate profile changes before persistence', () => {
   assert.match(server, /validateCandidateRegistryWorkspace\(consentAudited, current\)/);
+  assert.match(server, /candidatePayloadChanged = JSON\.stringify\(consentAudited\?\.candidates/);
+  assert.match(server, /forceProjection: candidatePayloadChanged/);
   assert.match(server, /applyCandidateRegistryAudit\(consentAudited, current, actor/);
   assert.match(server, /const candidatesChanged = JSON\.stringify\(current\?\.candidates/);
   assert.match(server, /writeCloudCandidateRegistryWorkspace\(current, requirementAuditedWorkspace, actor\.id, auditEvents\)/);
