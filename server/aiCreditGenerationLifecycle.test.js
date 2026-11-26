@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { getAiCreditLedgerBalances } from './aiCreditLedger.js'
 import {
   reserveLocalAiGeneration,
@@ -161,3 +162,15 @@ test('unlimited plan credits use the unmetered bucket while still recording rese
   assert.equal(reservation.bucket, 'unmetered')
   assert.equal(reservation.creditsDelta, -1)
 });
+
+test('AI generation route reserves before Ollama and fails closed for cloud persistence', async () => {
+  const source = await readFile(new URL('./index.js', import.meta.url), 'utf8')
+  const reservation = source.indexOf('const reservation = await reserveAiCredit(usageMonth, task, generationId)')
+  const ollama = source.indexOf("fetch('http://127.0.0.1:11434/api/chat'")
+  const settlement = source.indexOf('const usageCommit = await commitAiCreditUsage(usageMonth, task, generationId)')
+  assert.ok(reservation >= 0 && ollama > reservation && settlement > ollama)
+  assert.match(source, /AI_CREDIT_RESERVATION_UNAVAILABLE/)
+  assert.doesNotMatch(source, /const aiCreditReservations = new Map\\(\\)/)
+  assert.match(source, /auditEvent\\(actor, 'reserved', 'AI credit reservation'/)
+  assert.match(source, /auditEvent\\(actor, 'released', 'AI credit reservation'/)
+})
