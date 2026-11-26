@@ -292,6 +292,11 @@ begin
     raise exception using errcode = '22023', message = 'A workspace with client and agreement registers is required.';
   end if;
 
+  perform 1 from public.agencies where id = p_tenant_id for update;
+  if not found then
+    raise exception using errcode = '23503', message = 'The agreement registry tenant does not exist.';
+  end if;
+
   -- Reuse the client/finance transaction as a nested operation. PostgreSQL
   -- keeps both projections and the workspace compare-and-swap in one transaction.
   v_client_result := public.recruitos_record_client_registry(p_tenant_id, p_expected_workspace, p_next_workspace, p_actor_id);
