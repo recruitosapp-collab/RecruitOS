@@ -183,3 +183,15 @@ test('requires explicit owner approval and a reference before releasing a reserv
   assert.equal(denied.status, 403);
   assert.equal(nonOwner.calls.length, 0);
 });
+
+test('allows the reserving actor to settle without rereading mutable role or billing settings', async () => {
+  const h = harness();
+  h.stores.readStore = async (key) => {
+    if (key === 'users') return [user];
+    if (key === 'audit-events') return [];
+    throw new Error('Mutable settings unavailable after generation');
+  };
+  const response = await handleAiUsageRoute(request({ action: 'settle', task: 'cv', generationId }), { ...h, now });
+  assert.equal(response.status, 200);
+  assert.equal(h.calls[0].input.actorId, user.id);
+});
