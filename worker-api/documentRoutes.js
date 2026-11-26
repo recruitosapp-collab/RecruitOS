@@ -131,7 +131,7 @@ function candidateCvLinkError(document, existing, candidates = []) {
   return '';
 }
 
-function auditEvent(actor, action, entityType, entityId, changedFields = []) {
+function auditEvent(actor, action, entityType, entityId, changedFields = [], at = new Date().toISOString()) {
   return {
     id: globalThis.crypto.randomUUID(),
     actorId: actor.id,
@@ -140,7 +140,7 @@ function auditEvent(actor, action, entityType, entityId, changedFields = []) {
     entityType,
     entityId: String(entityId || ''),
     changedFields: [...new Set(changedFields)],
-    at: new Date().toISOString(),
+    at,
   };
 }
 
@@ -357,8 +357,21 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
         retentionReason: parsed.value.status === 'Reviewed' ? 'Owner completed review' : parsed.value.reason === 'Candidate consent withdrawn' ? 'Candidate consent withdrawn' : 'Review reopened',
       };
       const next = documents.map((item) => String(item.id) === id ? updated : item);
+      const events = documentAuditDiff(documents, next, actor);
+      events.push(auditEvent(
+        actor,
+        parsed.value.status === 'Reviewed'
+          ? 'candidate_cv_retention_reviewed'
+          : target.retentionStatus === 'Reviewed'
+            ? 'candidate_cv_retention_review_reopened'
+            : 'candidate_cv_retention_review_requested',
+        'Document',
+        id,
+        ['retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason'],
+        at,
+      ));
       await stores.writeStore('documents', next);
-      await persistAudit(stores, documentAuditDiff(documents, next, actor));
+      await persistAudit(stores, events);
       return json({ document: updated });
     }
 
@@ -380,8 +393,15 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
         if (candidate.retentionUntil > today) return json({ error: 'The candidate retention review date has not been reached.' }, 409);
         const reviewer = users.find((user) => user.id === target.retentionReviewBy && user.isOwner && user.active === true);
         const reviewedAt = Date.parse(target.retentionReviewAt);
-        if (target.retentionStatus !== 'Reviewed' || !reviewer || !Number.isFinite(reviewedAt) || reviewedAt > instant) {
-          return json({ error: 'An active workspace owner must complete a server-recorded CV review before deletion.' }, 409);
+        const auditEvents = await stores.readStore('audit-events') ?? [];
+        const hasReviewAudit = Array.isArray(auditEvents) && auditEvents.some((event) =>
+          event?.action === 'candidate_cv_retention_reviewed'
+          && event.entityType === 'Document'
+          && String(event.entityId) === id
+          && event.actorId === target.retentionReviewBy
+          && event.at === target.retentionReviewAt);
+        if (target.retentionStatus !== 'Reviewed' || !reviewer || !Number.isFinite(reviewedAt) || reviewedAt > instant || !hasReviewAudit) {
+          return json({ error: 'An active workspace owner must complete an audited server-recorded CV review before deletion.' }, 409);
         }
       }
       const next = documents.filter((item) => String(item.id) !== id);
