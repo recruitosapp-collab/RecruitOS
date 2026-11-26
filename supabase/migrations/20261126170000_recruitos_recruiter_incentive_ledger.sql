@@ -132,7 +132,8 @@ begin
       raise exception 'A placement linked to recruiter incentives cannot be changed or reassigned' using errcode='55000';
     end if;
   end if;
-  return case when tg_op='DELETE' then old else new end;
+  if tg_op='DELETE' then return old; end if;
+  return new;
 end;
 $;
 drop trigger if exists placements_guard_recruiter_incentive_link on public.placements;
