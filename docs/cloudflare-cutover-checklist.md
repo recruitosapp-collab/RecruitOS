@@ -9,7 +9,7 @@
 | Roles, users and audit | Atomic user/membership updates and role APIs | Flag off |
 | Agency settings | Owner/finance-aware settings API | Flag off |
 | Billing entitlements, subscription metadata and AI ledger read | Worker billing read routes | Flag off |
-| Backup and restore | Existing recruitos-backup-v1 format, encrypted file rehydration | Flag off; PR #21 |
+| Backup and restore | Existing recruitos-backup-v1 format, encrypted file rehydration, count-verified tenant ledger paging (max 10,000) and one bounded ledger import statement (max 10 MB) | Flag off; PR #21 + ledger-integrity follow-up |
 | Platform admin | Workspace directory/details, controls, plan, trial, credits, audit | Flag off; PR #21 |
 | AI text generation | Browser-local Ollama; Worker records successful usage via Supabase RPC | Code added in PR #21; usage flag off |
 | Cashfree order/verification/webhook | Worker-native routes + atomic Supabase RPCs | Code/migrations added in PR #21; secrets and flag pending |
@@ -33,6 +33,7 @@
 ## Current blockers
 
 - GitHub Actions jobs are failing before runner assignment; tests have not executed.
+- Backup ledger export/restore now has source-level pagination, overflow and single-request import safeguards with regression tests; GitHub CI and a non-production signed-in restore/rollback drill still need to execute before enabling the backup route.
 - Production Cloudflare Worker is still on version 20 with only the ASSETS binding, no Supabase/Cashfree secrets, and no Cloudflare Builds configuration attached to the `recruitos` script. The new code is not deployed. No Worker-native routes can be enabled until a verified deploy path and the Supabase service-role key, document encryption key, one-time setup token (if a first owner must be created), Cashfree sandbox secrets and tenant settings are securely configured.
 - The production tenant has no `users` store or memberships, so owner/user reconciliation cannot be completed without verified account details.
 - The signed session bridge secret is not configured. It is only required if a staged rollout still proxies any authenticated route to Render; it is not required for the final all-native cutover.
