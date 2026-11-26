@@ -1,29 +1,25 @@
 # Worker session compatibility bridge
 
-The Worker-native session store is not compatible with the legacy Node process's in-memory session map. This bridge allows the Worker to authenticate a durable Supabase session and send the legacy API a short-lived signed identity assertion, so remaining legacy endpoints (currently AI generation and Cashfree checkout/webhook-adjacent flows) can continue to authenticate without sharing raw session tokens.
+## Status: dormant / not wired into the Worker router
 
-## Protocol
+The current Worker revision in this branch does **not** proxy API requests to Render and does not activate a Worker-to-legacy session bridge.
 
-- Worker validates the HttpOnly `recruitos_session` cookie against the tenant-scoped `recruitos_sessions` table and active `workspace_stores.users` record.
-- Worker signs a maximum 60-second HMAC-SHA256 assertion containing tenant UUID, user ID/email/owner state, role permissions, HTTP method, and exact request path/query.
-- The Worker removes any client-supplied `x-recruitos-worker-auth` header before adding its own, and strips the native `recruitos_session` cookie before forwarding the request to Render.
-- Node verifies the HMAC using constant-time comparison, checks tenant, expiry, method and path, and uses the signed role snapshot for authorization.
-- Invalid or expired assertions are rejected as identities; the existing Render cookie-session path remains available for legacy logins.
+Two helper modules exist:
 
-## Required secret configuration
+- `worker-api/proxyAuth.js` can create a short-lived, method/path-bound HMAC assertion.
+- `server/workerProxyAuth.js` can verify that assertion inside the legacy Node API.
 
-Generate a random secret with at least 32 bytes, for example:
+However, `worker.js` does not import or call the signing helper, and the bridge-specific proxy tests in `worker.test.js` are skipped. The presence of these helpers is not evidence of an active bridge. Do not configure `RECRUITOS_WORKER_PROXY_AUTH_BRIDGE_ENABLED` or `RECRUITOS_WORKER_PROXY_AUTH_SECRET` on the assumption that this Worker forwards authenticated requests.
 
-```bash
-openssl rand -base64 48
-```
+## Actual request behavior
 
-Set the exact same value as:
-- Render API environment variable: `RECRUITOS_WORKER_PROXY_AUTH_SECRET`
-- Cloudflare Worker secret: `RECRUITOS_WORKER_PROXY_AUTH_SECRET`
+- Worker-native API handlers run only when their own feature flag and required bindings are configured.
+- A request not handled by an enabled native route returns `501 CLOUDFLARE_ROUTE_NOT_IMPLEMENTED`.
+- The Worker does not read a legacy API origin, forward the session cookie, or fetch Render.
+- Disabling a native route flag therefore produces a fail-closed 501 response; it does not restore legacy API behavior.
 
-Then set the Worker variable `RECRUITOS_WORKER_PROXY_AUTH_BRIDGE_ENABLED=true`. Do not paste the secret into source code, GitHub, Notion, or ChatGPT.
+This is intentional for the Render-removal workstream. Do not wire the compatibility bridge as a shortcut around missing Worker-native routes.
 
-## Rollout
+## Future bridge requirements (only if separately approved)
 
-Keep the bridge disabled until the same secret is configured in both environments and the legacy Node release containing `server/workerProxyAuth.js` is deployed. Test a Worker-native login followed by `GET /api/ai/models` and the configured AI generation route. Disable the bridge by setting the Worker flag to `false`; legacy cookie sessions continue to work. The bridge does not make Render removable: AI execution and payment routes still need a Cloudflare-native provider/payment implementation or an approved upstream replacement.
+If a temporary bridge is ever required for a staged migration, implement it as a separate reviewed change. It must include active Worker routing, assertion signing, client-header stripping, raw session-cookie stripping, tenant/user/method/path binding, expiry enforcement, legacy-side signature verification, and non-skipped end-to-end tests. It must not be represented as a completed Render cutover or as a rollback mechanism.

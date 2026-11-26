@@ -21,7 +21,7 @@ Set `RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED=true` only after the Worker auth/ses
 - `RECRUITOS_DOCUMENT_ENCRYPTION_KEY`
 - `RECRUITOS_PRIVATE_DOCUMENTS_BUCKET` (optional; defaults to `recruitos-private-documents`)
 
-Do not enable this flag while requests can still authenticate through the legacy Render session store. Roll back by setting the flag to `false`; requests then continue through the configured legacy API origin.
+Do not enable this flag while requests can still authenticate through the legacy Render session store. If the flag is `false`, the Worker does not invoke the backup handler and returns `501 CLOUDFLARE_ROUTE_NOT_IMPLEMENTED` for this API path; it does **not** continue to Render. This Worker revision has no legacy API proxy. Roll back a deployed cutover by restoring a previously validated Cloudflare Worker version (or the prior edge routing configuration), not by toggling this route flag.
 
 ## Validation and safety
 

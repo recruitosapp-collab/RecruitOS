@@ -14,12 +14,16 @@
 | AI text generation | Browser-local Ollama; Worker records successful usage via Supabase RPC | Code added in PR #21; usage flag off |
 | Cashfree order/verification/webhook | Worker-native routes + atomic Supabase RPCs | Code/migrations added in PR #21; secrets and flag pending |
 
+## Worker routing contract
+
+The current `worker.js` has no legacy API origin and no `fetch()` proxy to Render. Native feature flags gate only the Worker handlers. If a request is not handled by an enabled native route, it ends in a fail-closed `501 CLOUDFLARE_ROUTE_NOT_IMPLEMENTED` response. The deprecated `RECRUITOS_DISABLE_LEGACY_API_FALLBACK` variable does not control routing; Preview diagnostics report the fixed no-fallback state.
+
 ## Required before enabling native authentication
 
 1. Merge and validate PR #20, then PR #21; GitHub Actions must actually execute tests/build/lint. A failed job with `runner_id=0`, no assigned runner, no steps and no logs is not a code test result.
 2. Reconcile the current tenant's user directory before enabling native auth. If there are no existing legacy users to import, configure a one-time `RECRUITOS_SETUP_TOKEN` Worker secret and create the owner account through the setup screen using a new password.
-3. The signed Worker-to-legacy session bridge is optional during a staged rollout only. If any legacy endpoint remains, deploy `server/workerProxyAuth.js` to Render and configure the same random 32+ byte `RECRUITOS_WORKER_PROXY_AUTH_SECRET` in Render and Cloudflare. Do not store it in source control.
-4. If every API route is native and the fallback is disabled, do not enable the session bridge and do not configure its secret; Render is no longer in the request path.
+3. The Worker-to-legacy session bridge is **not active or wired** in this revision: `worker.js` does not call the signing helper, and the bridge proxy tests are skipped. Do not deploy/configure `RECRUITOS_WORKER_PROXY_AUTH_SECRET` on the assumption that a bridge exists.
+4. This Worker has no legacy API fallback at all. Enabled native handlers serve their routes; an unimplemented or flag-disabled API route returns `501 CLOUDFLARE_ROUTE_NOT_IMPLEMENTED`. Do not interpret a disabled feature flag as routing back to Render.
 5. Confirm the production tenant's `users` store is populated and matches the intended owner/team records. Current production audit shows only `roles` and `sessions`; no `users` store or workspace memberships exist. Do not fabricate an owner or copy credentials from an unverified source.
 6. Confirm the document encryption key and Supabase service-role secret are configured in Cloudflare; keep secrets out of logs and source.
 7. Configure Ollama `OLLAMA_ORIGINS` for the production app origin on each user's computer, then verify model discovery and a local generation from the browser.
@@ -27,19 +31,29 @@
 9. Run real browser/API tests for owner setup, login, logout, expired/revoked sessions, roles, users, workspace, settings, documents, backup/restore, billing entitlements, AI credit ledger, platform admin, AI generation and Cashfree payment/webhook.
 10. Verify backup export and restore on a non-production tenant, then prove rollback.
 11. Enable native route flags incrementally, one API group at a time. Monitor errors and audit events.
-12. Switch production API routing to Worker-native only after parity and rollback tests pass. Set `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true` to make unimplemented API routes fail closed instead of reaching Render.
-13. Keep Render available as rollback until the observation window completes; then remove the Render service after production Worker traffic is stable and all rollback tests pass.
+12. Switch production API routing to Worker-native only after parity and rollback tests pass. The router already fails closed for unimplemented routes with `501`; `RECRUITOS_DISABLE_LEGACY_API_FALLBACK` is not a routing control and must not be used as a cutover switch.
+13. Keep Render running and healthy during the observation window, but note that this Worker cannot switch back to it by environment flag. A rollback requires restoring a previously validated Cloudflare Worker version or the prior edge routing configuration. Only decommission Render after Worker-native parity, production observation and that rollback procedure have been tested.
 
 ## Current blockers
 
 - GitHub Actions jobs are failing before runner assignment; tests have not executed.
 - Production Cloudflare Worker is still on version 20 with only the ASSETS binding, no Supabase/Cashfree secrets, and no Cloudflare Builds configuration attached to the `recruitos` script. The new code is not deployed. No Worker-native routes can be enabled until a verified deploy path and the Supabase service-role key, document encryption key, one-time setup token (if a first owner must be created), Cashfree sandbox secrets and tenant settings are securely configured.
 - The production tenant has no `users` store or memberships, so owner/user reconciliation cannot be completed without verified account details.
-- The signed session bridge secret is not configured. It is only required if a staged rollout still proxies any authenticated route to Render; it is not required for the final all-native cutover.
+- The session bridge is not wired into this Worker, so no bridge secret is required or consumed. Unsupported API paths return 501 instead of being proxied to Render.
 - AI inference has been moved in code to the user's browser and local Ollama, preserving the local-only privacy model. The Worker usage route is gated and requires the Supabase service-role secret and verified durable sessions. Configure Ollama's exact `OLLAMA_ORIGINS` value as documented in `docs/local-ollama-browser.md`.
 - Worker-native Cashfree checkout, verification and webhook routes plus atomic payment finalization RPCs are now implemented behind a feature flag. The production Worker has no Cashfree secrets configured, so sandbox checkout/webhook end-to-end testing and activation remain pending. See `docs/cloudflare-cashfree-rollout.md`.
 - Render remains active and must not be deleted or suspended yet.
 
 ## Rollback
 
-If the final cutover switch is active, first set `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false` and confirm the legacy Render API is healthy. Then set the affected Worker-native feature flag(s) to `false` so requests return to the configured legacy API origin. Keep Render and its data available until Cloudflare production traffic is stable and a tested rollback has been completed.
+This Worker revision has no Render proxy fallback. Setting `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false` does not restore one; the router does not use that variable. Turning a native route flag off makes that route return `501 CLOUDFLARE_ROUTE_NOT_IMPLEMENTED`.
+
+Before any production cutover, rehearse rollback in non-production by restoring a previously validated Cloudflare Worker version (or the previous edge routing configuration) and confirming the old route is healthy. Keep Render and its data available during the observation window. Do not treat feature-flag disablement as a legacy rollback.
+
+## Disabled-route regression matrix
+
+`worker.test.js` now exercises representative methods for all ten Worker-native route groups while every route flag is explicitly `false`. The test also supplies the deprecated Render API origin and sets `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false` to prove those legacy settings cannot restore proxy behavior.
+
+The matrix covers auth, documents, backup/restore, AI usage, Platform Admin, workspace, roles/users/audit, settings, Cashfree, and billing read routes. Every request must return `501 CLOUDFLARE_ROUTE_NOT_IMPLEMENTED`; the test asserts that neither the network fetch nor the SPA assets binding is called.
+
+This is a routing-contract regression, not a production cutover approval. Native route parity, isolated Supabase validation, a real backup/restore drill, and a rehearsed Worker-version rollback remain release gates.
