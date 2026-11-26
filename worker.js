@@ -12,6 +12,7 @@ import { createPlatformAdminRepository } from './worker-api/platformAdminStore.j
 import { handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
 import { handleAiUsageRoute } from './worker-api/aiUsageRoutes.js'
 import { handleCashfreeRoute } from './worker-api/cashfreeRoutes.js'
+import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const TENANT_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -113,11 +114,26 @@ export default {
       || (incomingUrl.pathname === '/api/auth/setup-status' && request.method === 'GET')
       || (incomingUrl.pathname === '/api/auth/session' && request.method === 'GET')
       || (incomingUrl.pathname === '/api/auth/logout' && request.method === 'POST');
-    if (isNativeSessionRoute && env.RECRUITOS_WORKER_AUTH_ROUTES_ENABLED === 'true'
-      && (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY || !runtimeTenantId)) {
+    const routeConfig = resolveEnabledRouteConfig({
+      pathname: incomingUrl.pathname,
+      method: request.method,
+      env,
+      tenantId: runtimeTenantId,
+      isPreview: isPreviewHost,
+    });
+    if (routeConfig && !routeConfig.ready) {
+      if (routeConfig.group === 'auth') {
+        return Response.json({
+          error: 'RecruitOS authentication service is not configured for this environment.',
+          code: 'WORKER_AUTH_CONFIGURATION_INCOMPLETE',
+        }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      }
       return Response.json({
-        error: 'RecruitOS authentication service is not configured for this environment.',
-        code: 'WORKER_AUTH_CONFIGURATION_INCOMPLETE',
+        error: 'The enabled Cloudflare API route is missing or has invalid runtime configuration.',
+        code: 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE',
+        routeGroup: routeConfig.group,
+        missingBindings: routeConfig.missingBindings,
+        invalidBindings: routeConfig.invalidBindings,
       }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
 
