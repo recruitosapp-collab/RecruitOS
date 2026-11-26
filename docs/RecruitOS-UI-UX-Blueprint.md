@@ -54,3 +54,9 @@ Keyboard-operable menus/dialogs, visible focus, labels and validation messages; 
 - Voiding requires a reason and shows the original receipt plus its append-only event history; allocation evidence is retained and excluded from active invoice balances.
 - Bank statement matches display the normalized payment reference while preserving the imported statement row as immutable evidence.
 - Until relational read-side cutover is complete, the workspace remains the compatibility display model; the payment ledger is a write-side projection and must not be presented as a fully reconciled accounting ledger.
+
+
+## Finance approval permissions
+- The owner-managed role editor exposes a separate `Can approve and issue invoices and credit/debit notes` capability. It can be enabled only when the role also has invoice access and record-edit permission.
+- Invoice editors may create drafts and request approval. Only finance approvers can approve invoices or mark them sent; only finance approvers can approve or issue credit/debit notes. The API enforces the same boundary even if a client forges a status transition.
+- Legacy built-in Owner, Super Admin and Finance Manager roles retain their approval capability unless the owner explicitly disables it. Custom roles default to no finance approval.
