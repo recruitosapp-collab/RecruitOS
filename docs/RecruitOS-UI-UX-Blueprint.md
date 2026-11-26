@@ -17,7 +17,7 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 | Client CRM | Compact client register → client detail with Overview, Contacts, Activity, Requirements, Agreements, Invoices, Documents; create lead → track pipeline → convert to client |
 | Agreements | Agreement register → client-mapped create/upload/view/edit/version; commercial terms and approval/renewal history |
 | Requirements | Requirement list and detail; create from client; assign recruiter/account manager; track TAT and linked candidates, interviews and placements |
-| Candidates | Searchable ATS register → profile, consent, resume, skills, employment/education, activity, submissions and duplicate review |
+| Candidates | Searchable ATS register → profile, server-recorded consent evidence (capture method, purposes, notice version, optional evidence reference, actor/time and append-only history), withdrawal action, resume/retention, skills, employment/education, activity, submissions and duplicate review. Consent is not editable in the general profile form. |
 | Interviews | Calendar/list, round detail, interviewer/meeting info, feedback, reminders and reschedule history |
 | Placements | Offer/joining tracker, document checklist, recruiter attribution, fee and replacement guarantee lifecycle |
 | Invoices | Register with auto-number, editable line items and multiple candidates, client/agreement mapping, GST/TDS, approval, PDF and status history |
