@@ -257,6 +257,31 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       return json({ ok: true });
     }
 
+    if (url.pathname === '/api/documents/retention/review-required' && request.method === 'POST') {
+      const parsed = await readJson(request);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const ids = parsed.value.documentIds;
+      if (!Array.isArray(ids) || ids.length < 1 || ids.length > 100
+        || ids.some((id) => (typeof id !== 'string' && typeof id !== 'number') || !String(id).trim())
+        || new Set(ids.map(String)).size !== ids.length) {
+        return json({ error: 'Provide 1–100 unique candidate CV document IDs.' }, 400);
+      }
+      if (!roleCan(actor, roles, 'Candidates', 'write')) return json({ error: 'This role cannot manage candidate CV retention.' }, 403);
+      const selected = ids.map((id) => documents.find((document) => String(document.id) === String(id)));
+      if (selected.some((document) => !document || document.type !== 'Candidate CV' || !documentAllowed(document, actor, roles, 'write'))) {
+        return json({ error: 'One or more candidate CV documents were not found or cannot be updated.' }, 404);
+      }
+      const at = new Date(now()).toISOString();
+      if (!Number.isFinite(Date.parse(at))) return json({ error: 'Current time could not be verified.' }, 503);
+      const selectedIds = new Set(ids.map(String));
+      const next = documents.map((document) => selectedIds.has(String(document.id))
+        ? { ...document, retentionStatus: 'Review Required', retentionReviewAt: at, retentionReviewBy: null, retentionReason: 'Candidate consent withdrawn' }
+        : document);
+      await stores.writeStore('documents', next);
+      await persistAudit(stores, documentAuditDiff(documents, next, actor));
+      return json({ documents: next.filter((document) => selectedIds.has(String(document.id))) });
+    }
+
     const retentionMatch = url.pathname.match(/^\/api\/documents\/([^/]+)\/retention$/);
     if (retentionMatch && request.method === 'PATCH') {
       const parsed = await readJson(request);
