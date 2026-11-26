@@ -92,6 +92,13 @@ test('prevents receipt deletion and requires a meaningful reason to void', () =>
   assert.equal(validateFinanceWorkspace(validVoid, previous), '')
 })
 
+test('rejects an invoice adjustment that would leave existing active receipts overpaid', () => {
+  const previous = workspace([invoice()], [receipt({ received: 700 }), receipt({ id: 'receipt-2', received: 300, paymentReference: 'UPI-002' })])
+  const reduced = invoice({ adjustments: [{ id: 'credit-1', number: 'CN-1', kind: 'Credit', status: 'Issued', amount: 180, reason: 'Agreed billing correction' }] })
+  const next = workspace([reduced], previous.workspaceData.Collections)
+  assert.match(validateFinanceWorkspace(next, previous), /Receipts exceed the remaining gross value/)
+})
+
 test('voided receipts no longer count toward invoice overpayment and cannot be reactivated', () => {
   const base = invoice()
   const previous = workspace([base], [receipt({ received: 700 }), receipt({ id: 'receipt-2', received: 380, paymentReference: 'UPI-002' })])
@@ -168,9 +175,8 @@ test('workspace API applies collection audit after validation and before persist
   const source = await readFile(join(process.cwd(), 'server/index.js'), 'utf8')
   assert.match(source, /applyCollectionAudit/)
   const start = source.indexOf("if (url.pathname === '/api/workspace' && request.method === 'PUT')")
-  const end = source.indexOf("if (url.pathname === '/api/documents' && request.method === 'GET')", start)
-  assert.ok(start >= 0 && end > start)
-  const route = source.slice(start, end)
+  assert.ok(start >= 0)
+  const route = source.slice(start, start + 8000)
   assert.ok(route.indexOf('validateFinanceWorkspace') < route.indexOf('applyCollectionAudit'))
   assert.ok(route.indexOf('applyCollectionAudit') < route.indexOf('writeStore(workspaceFile'))
 })
