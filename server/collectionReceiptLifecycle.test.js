@@ -155,8 +155,7 @@ test('voiding stamps server actor and timestamp and reconciles invoice and recei
 })
 
 test('workspace API applies collection audit after validation and before persistence', async () => {
-  const source = await readFile(join(process.cwd(), 'server/index.js'), 'utf8').catch(() => '')
-  if (!source) return
+  const source = await readFile(join(process.cwd(), 'server/index.js'), 'utf8')
   assert.match(source, /applyCollectionAudit/)
   const start = source.indexOf("if (url.pathname === '/api/workspace' && request.method === 'PUT')")
   const end = source.indexOf("if (url.pathname === '/api/documents' && request.method === 'GET')", start)
