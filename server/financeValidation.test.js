@@ -119,3 +119,26 @@ test('server stamps invoice and credit/debit note audit metadata', async () => {
   assert.equal(saved.adjustments[0].createdAt, '2026-11-21T12:00:00.000Z')
   assert.deepEqual(saved.adjustments[0].history, [{ status: 'Draft', at: '2026-11-21T12:00:00.000Z', by: 'owner-1' }])
 })
+
+
+test('new credit/debit notes must start in Draft and use the approval sequence', () => {
+  const fresh = invoice({ status: 'Draft', adjustments: [{ id: 'note-new', number: 'CN-NEW', kind: 'Credit', amount: 10, date: '2026-11-21', reason: 'Approved correction', status: 'Issued' }] })
+  assert.match(validateFinanceWorkspace(workspace([fresh])), /must start in Draft/)
+  const previous = workspace([invoice({ status: 'Draft', adjustments: [{ id: 'note-new', number: 'CN-NEW', kind: 'Credit', amount: 10, date: '2026-11-21', reason: 'Approved correction', status: 'Draft' }] })])
+  const skipped = invoice({ status: 'Draft', adjustments: [{ id: 'note-new', number: 'CN-NEW', kind: 'Credit', amount: 10, date: '2026-11-21', reason: 'Approved correction', status: 'Issued' }] })
+  assert.match(validateFinanceWorkspace(workspace([skipped]), previous), /must advance through Draft/)
+})
+
+test('server owns adjustment issue timestamps and history on status transitions', async () => {
+  const { applyInvoiceAudit } = await import('./financeValidation.js')
+  const before = { id: 'note-4', number: 'CN-4', kind: 'Credit', amount: 10, date: '2026-11-21', reason: 'Approved adjustment', status: 'Approved', createdAt: '2026-11-21T10:00:00.000Z', createdBy: 'owner-1', history: [{ status: 'Draft', at: '2026-11-21T09:00:00.000Z', by: 'owner-1' }, { status: 'Pending Approval', at: '2026-11-21T09:30:00.000Z', by: 'manager-1' }, { status: 'Approved', at: '2026-11-21T10:00:00.000Z', by: 'owner-1' }] }
+  const previous = workspace([issued({ adjustments: [before] })])
+  const next = workspace([issued({ adjustments: [{ ...before, status: 'Issued', issuedAt: 'forged', issuedBy: 'browser', history: [{ status: 'forged' }] }] })])
+  const audited = applyInvoiceAudit(next, previous, { id: 'finance-1' }, { at: '2026-11-21T12:00:00.000Z', createId: () => 'unused' })
+  const saved = audited.workspaceData.Invoices[0].adjustments[0]
+  assert.equal(saved.issuedAt, '2026-11-21T12:00:00.000Z')
+  assert.equal(saved.issuedBy, 'finance-1')
+  assert.equal(saved.history.length, 4)
+  assert.equal(saved.history[3].status, 'Issued')
+  assert.equal(saved.history[3].by, 'finance-1')
+})
