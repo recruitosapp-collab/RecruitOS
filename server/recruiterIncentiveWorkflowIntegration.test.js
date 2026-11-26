@@ -39,4 +39,5 @@ test('App reconciles server-stamped recruiter metadata without overwriting newer
   assert.match(app, /const submittedRecruiters = workspaceData\.Recruiters \|\| \[\]/);
   assert.match(app, /const savedRecruiters = savedWorkspace\?\.workspaceData\?\.Recruiters/);
   assert.match(app, /JSON\.stringify\(current\.Recruiters \|\| \[\]\) === JSON\.stringify\(submittedRecruiters\)/);
+  assert.match(app, /const latestRecruiters = latestWorkspace\?\.workspaceData\?\.Recruiters/);
 });
