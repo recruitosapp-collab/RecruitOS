@@ -237,7 +237,7 @@ export function applyInvoiceAudit(nextWorkspace, previousWorkspace, actor, { at 
       const identity = adjustmentIdentity(note, index)
       const before = previousAdjustmentsByIdentity.get(identity)
       if (!before) {
-        const generatedId = typeof createId === 'function' ? createId() : ''
+        const generatedId = note.id ? '' : (typeof createId === 'function' ? createId() : '')
         const id = note.id || (generatedId ? `ADJ-${generatedId}` : `ADJ-${at.replace(/[^0-9]/g, '').slice(0, 14)}-${index}`)
         return {
           ...note,
