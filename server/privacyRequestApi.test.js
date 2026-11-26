@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createPrivacyRequestApi } from './privacyRequestApi.js'
 
 const tenantId = '11111111-1111-4111-8111-111111111111'
@@ -159,6 +160,21 @@ test('API refuses all fulfilment claims until delivery and erasure executors are
   })
   assert.equal(response.status, 409)
   assert.equal(response.body.code, 'PRIVACY_FULFILMENT_NOT_READY')
+})
+
+
+test('local API mounts privacy routes behind session auth and a bounded request body', () => {
+  const source = readFileSync(new URL('./index.js', import.meta.url), 'utf8')
+  assert.match(source, /createPrivacyRequestRepository/)
+  assert.match(source, /serviceRoleKey:\s*process\.env\.SUPABASE_SECRET_KEY/)
+  assert.match(source, /const actor = userForRequest\(request\)[\s\S]{0,260}handlePrivacyRequestApi/)
+  assert.match(source, /bodyOf\(request, 32_000\)/)
+  assert.match(source, /privacyRequestRepository = cloudPersistenceEnabled/)
+})
+
+test('browser entrypoint does not import the server-only privacy repository or service key', () => {
+  const source = readFileSync(new URL('../../src/App.jsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /privacyRequestStore|SUPABASE_SECRET_KEY/)
 })
 
 test('unknown privacy paths are not handled by the privacy API', async () => {
