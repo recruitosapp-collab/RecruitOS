@@ -184,7 +184,11 @@ test('Worker records consent withdrawal with server actor and immutable history'
     consentCapturedAt: '2026-11-25T10:00:00.000Z',
     consentHistory: [{ id: 'capture-1', action: 'captured', actorId: owner.id }],
   };
-  const h = harness({ workspace: { ...baseWorkspace(), candidates: [candidate] } });
+  const h = harness({ workspace: {
+    ...baseWorkspace(),
+    candidates: [candidate],
+    interviews: [{ id: 'interview-1', candidateId: 'candidate-1', status: 'Awaiting Feedback', outcome: '', followUpDate: '2026-11-28', history: [] }],
+  } });
   const response = await handleWorkspaceRoute(consentRequest('candidate-1', {
     action: 'withdraw', reason: 'Candidate requested withdrawal',
   }), { ...h, now: () => Date.parse('2026-11-26T12:00:00.000Z') });
@@ -195,7 +199,11 @@ test('Worker records consent withdrawal with server actor and immutable history'
   assert.equal(saved.consentHistory.length, 2);
   assert.equal(saved.consentHistory[0].action, 'captured');
   assert.equal(saved.consentHistory[1].action, 'withdrawn');
-  assert.equal(h.data['audit-events'][0].action, 'consent_withdrawn');
+  assert.equal(h.data.workspace.interviews[0].status, 'Cancelled');
+  assert.equal(h.data.workspace.interviews[0].followUpDate, '');
+  assert.equal(h.data.workspace.interviews[0].history.at(-1).action, 'cancelled_consent');
+  assert.ok(h.data['audit-events'].some((event) => event.action === 'consent_withdrawn'));
+  assert.ok(h.data['audit-events'].some((event) => event.action === 'cancelled_consent'));
 });
 
 test('Worker generic workspace writes cannot forge or erase existing consent evidence', async () => {
