@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 const IMPORT_FIELDS = new Set([
   'id', 'fileName', 'accountLabel', 'currency', 'rows',
   'importedAt', 'importedBy', 'importedByName', 'createdAt', 'createdBy',
-  'history', 'status', 'matchedCount', 'unmatchedCount', 'ignoredCount', 'duplicateCount',
+  'history', 'status', 'matchedCount', 'unmatchedCount', 'ignoredCount', 'duplicateCount', 'reversedCount',
 ])
 const ROW_FIELDS = new Set([
   'id', 'transactionDate', 'valueDate', 'description', 'reference', 'amount',
@@ -14,7 +14,7 @@ const ROW_FIELDS = new Set([
 ])
 const IMPORT_SERVER_FIELDS = [
   'importedAt', 'importedBy', 'importedByName', 'createdAt', 'createdBy',
-  'history', 'status', 'matchedCount', 'unmatchedCount', 'ignoredCount', 'duplicateCount',
+  'history', 'status', 'matchedCount', 'unmatchedCount', 'ignoredCount', 'duplicateCount', 'reversedCount',
 ]
 const ROW_SERVER_FIELDS = [
   'matchedAt', 'matchedBy', 'matchedByName', 'matchMethod',
@@ -179,6 +179,9 @@ export function validateBankStatementImports(nextWorkspace = {}, previousWorkspa
           if (oldStatus === 'Unmatched' && nextStatus === 'Matched') {
             const matchError = validateReceiptMatch(row, statement, collections, previousImports, id, actor)
             if (matchError) return matchError
+          } else if (oldStatus === 'Reversed' && nextStatus === 'Matched') {
+            const matchError = validateReceiptMatch(row, statement, collections, previousImports, id, actor)
+            if (matchError) return matchError
           } else if ((oldStatus === 'Unmatched' || oldStatus === 'Duplicate') && nextStatus === 'Ignored') {
             const reason = String(row.ignoreReason || '').trim()
             if (reason.length < 8 || reason.length > 500) return 'Ignoring a bank statement row needs a reason of 8–500 characters.'
@@ -231,16 +234,17 @@ function findAutomaticReceipt(row, statement, collections, usedReceiptIds) {
 }
 
 function summarizeRows(rows) {
-  const summary = { matchedCount: 0, unmatchedCount: 0, ignoredCount: 0, duplicateCount: 0 }
+  const summary = { matchedCount: 0, unmatchedCount: 0, ignoredCount: 0, duplicateCount: 0, reversedCount: 0 }
   for (const row of rows) {
     if (row.status === 'Matched') summary.matchedCount += 1
     else if (row.status === 'Unmatched') summary.unmatchedCount += 1
     else if (row.status === 'Ignored' || row.status === 'Not Applicable') summary.ignoredCount += 1
     else if (row.status === 'Duplicate') summary.duplicateCount += 1
+    else if (row.status === 'Reversed') summary.reversedCount += 1
   }
   return {
     ...summary,
-    status: summary.unmatchedCount || summary.duplicateCount ? 'Needs Review' : 'Reconciled',
+    status: summary.unmatchedCount || summary.duplicateCount || summary.reversedCount ? 'Needs Review' : 'Reconciled',
   }
 }
 
