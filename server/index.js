@@ -1182,13 +1182,13 @@ const server = createServer(async (request, response) => {
           const result = applyCandidateConsentAction(current, candidateId, input, actor, Date.now, settings.timezone || 'Asia/Kolkata')
           if (!result.ok) { consentFailure = { status: result.status, error: result.error }; return }
           await writeStore(workspaceFile, result.workspace)
-          consentResult = result.candidate
-          auditEvents = [result.auditEvent]
+          consentResult = { candidate: result.candidate, interviews: result.interviews }
+          auditEvents = result.auditEvents
         })
         if (consentFailure) return send(response, consentFailure.status, { error: consentFailure.error })
         if (!consentResult) return send(response, 503, { error: 'Candidate consent could not be saved. Try again.' })
         await persistAuditEvents(auditEvents)
-        return send(response, 200, { candidate: consentResult })
+        return send(response, 200, consentResult)
       }
       if (url.pathname === '/api/workspace' && request.method === 'GET') {
         const billingSettings = await readStore(settingsFile) || {}
