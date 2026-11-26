@@ -176,7 +176,7 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
     if (feedback.length > 5000) return fail('Interview feedback cannot exceed 5,000 characters.');
     if (meetingLink.length > 2048) return fail('Meeting link cannot exceed 2,048 characters.');
     if (meetingLink) {
-      const match = /^https?:\\/\\/([a-z0-9.-]+|\\[[0-9a-f:]+\\])(?::([0-9]{1,5}))?(?:[/?#][^\\s]*)?$/i.exec(meetingLink);
+      const match = /^https?:\/\/([a-z0-9.-]+|\[[0-9a-f:]+\])(?::([0-9]{1,5}))?(?:[/?#][^\s]*)?$/i.exec(meetingLink);
       const host = match?.[1] || '';
       const port = match?.[2] ? Number(match[2]) : null;
       if (!match || !host || host.includes('..') || host.startsWith('.') || host.endsWith('.') || (port !== null && (port < 1 || port > 65535))) {
