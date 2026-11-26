@@ -58,7 +58,7 @@ export function validateCandidateRegistryWorkspace(nextWorkspace, previousWorksp
   if (!isRecord(nextWorkspace) || !Array.isArray(nextWorkspace.candidates) || nextWorkspace.candidates.length > 10000) {
     return 'Candidate register must contain at most 10,000 valid records.';
   }
-  if (!isRecord(nextWorkspace.workspaceData)
+  if (!isRecord(nextWorkspace.workspaceData) || !Array.isArray(nextWorkspace.workspaceData.Agreements)
     || (nextWorkspace.workspaceData.Recruiters != null && !Array.isArray(nextWorkspace.workspaceData.Recruiters))
     || (nextWorkspace.workspaceData.Vendors != null && !Array.isArray(nextWorkspace.workspaceData.Vendors))) {
     return 'Candidate recruiter and vendor references require valid workspace registers.';
