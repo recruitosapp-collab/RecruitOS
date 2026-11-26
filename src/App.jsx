@@ -313,12 +313,12 @@ const convertToClient = (id) => {
   const amount = (value) => Number(value) || 0
   const money = (value) => 'â‚¹' + amount(value).toLocaleString('en-IN', { maximumFractionDigits: 0 })
   const invoiceBalance = (invoice) => {
-    const collected = collections.filter((row) => !row.voidedAt && (row.invoiceId ? String(row.invoiceId) === String(invoice.id) : row.invoice === invoice.invoice)).reduce((sum, row) => sum + amount(row.received), 0)
+    const collected = collections.filter((row) => !row.voidedAt && row.status !== 'Voided' && (row.invoiceId ? String(row.invoiceId) === String(invoice.id) : row.invoice === invoice.invoice)).reduce((sum, row) => sum + amount(row.received), 0)
     return Math.max(0, invoiceAdjustedTotal(invoice) - collected)
   }
   const outstanding = invoices.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0)
   const overdueInvoices = invoices.filter((invoice) => invoice.status === 'Overdue' || (invoiceBalance(invoice) > 0 && invoice.dueDate && new Date(invoice.dueDate + 'T23:59:59') < dashboardNow))
-  const totalReceived = collections.filter((row) => !row.voidedAt).reduce((sum, row) => sum + amount(row.received), 0)
+  const totalReceived = collections.filter((row) => !row.voidedAt && row.status !== 'Voided').reduce((sum, row) => sum + amount(row.received), 0)
   const recentActivities = [
     ...clients.flatMap((client) => (client.activities || []).map((item) => ({ id: item.id, title: item.action || 'Client updated', detail: [client.company, item.details].filter(Boolean).join(' Â· '), at: item.at, icon: 'â–£' }))),
     ...candidates.flatMap((candidate) => (candidate.activities || []).map((item) => ({ id: item.id, title: item.action || 'Candidate updated', detail: [candidate.name, item.details].filter(Boolean).join(' Â· '), at: item.at, icon: 'â™™' }))),
