@@ -738,3 +738,55 @@ test('rejects request tenant overrides on Platform Admin before constructing rep
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('does not replay a default-tenant session into a different request-selected tenant', async () => {
+  const originalFetch = globalThis.fetch;
+  const defaultTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const selectedTenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
+  const calls = [];
+
+  globalThis.fetch = async (url) => {
+    const target = new URL(url);
+    calls.push(target);
+    if (target.pathname === '/rest/v1/workspace_stores') {
+      assert.equal(target.searchParams.get('tenant_id'), 'eq.' + selectedTenantId);
+      if (target.searchParams.get('store_key') === 'eq.users') {
+        return Response.json([{ payload: [{
+          id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566',
+          name: 'Tenant B User', email: 'user-b@example.test', active: true,
+        }] }]);
+      }
+    }
+    if (target.pathname === '/rest/v1/recruitos_sessions') {
+      // The same raw token exists only in tenant A; the tenant-B composite lookup
+      // must return no row rather than searching globally by token digest.
+      assert.equal(target.searchParams.get('tenant_id'), 'eq.' + selectedTenantId);
+      return Response.json([]);
+    }
+    throw new Error('unexpected Supabase request');
+  };
+
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/session', {
+      headers: {
+        Cookie: 'recruitos_session=' + 'c'.repeat(43),
+        'X-RecruitOS-Tenant-ID': selectedTenantId,
+      },
+    }), {
+      RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED: 'true',
+      RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: defaultTenantId,
+      ASSETS: { fetch: () => Response.error() },
+    });
+
+    assert.equal(response.status, 401);
+    assert.equal(calls.length, 2);
+    assert.ok(calls.every((target) => target.searchParams.get('tenant_id') === 'eq.' + selectedTenantId));
+    assert.equal(calls.some((target) => target.searchParams.get('store_key') === 'eq.roles'), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
