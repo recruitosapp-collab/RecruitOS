@@ -28,10 +28,12 @@ function getDocxXml(bytes) {
   let end = -1
   for (let i = bytes.length - 22; i >= min; i -= 1) if (bytes.readUInt32LE(i) === 0x06054b50) { end = i; break }
   if (end < 0 || end + 22 > bytes.length) fail('The DOCX archive is malformed.')
+  const entriesOnDisk = bytes.readUInt16LE(end + 8)
   const entries = bytes.readUInt16LE(end + 10)
+  const commentLength = bytes.readUInt16LE(end + 20)
   const size = bytes.readUInt32LE(end + 12)
   const offset = bytes.readUInt32LE(end + 16)
-  if (bytes.readUInt16LE(end + 4) || bytes.readUInt16LE(end + 6) || entries === 0xffff || size === 0xffffffff || offset === 0xffffffff || entries > 4096 || offset + size > end) fail('Multi-disk and ZIP64 DOCX archives are not supported.')
+  if (bytes.readUInt16LE(end + 4) || bytes.readUInt16LE(end + 6) || entriesOnDisk !== entries || end + 22 + commentLength > bytes.length || entries === 0xffff || size === 0xffffffff || offset === 0xffffffff || entries > 4096 || offset + size > end) fail('Multi-disk and ZIP64 DOCX archives are not supported.')
   let cursor = offset, xml = null
   for (let i = 0; i < entries; i += 1) {
     if (cursor + 46 > bytes.length || bytes.readUInt32LE(cursor) !== 0x02014b50) fail('The DOCX archive directory is malformed.')
@@ -54,6 +56,7 @@ function getDocxXml(bytes) {
     const start = localOffset + 30 + localNameLength + localExtraLength
     if (start + compressedSize > bytes.length) fail('The DOCX document entry is truncated.')
     const compressed = bytes.subarray(start, start + compressedSize)
+    if (method !== 0 && method !== 8) fail('This DOCX uses an unsupported compression method.')
     try { xml = method === 0 ? Buffer.from(compressed) : method === 8 ? inflateRawSync(compressed, { maxOutputLength: 12 * 1024 * 1024 }) : null }
     catch { fail('The DOCX document stream is invalid or exceeds extraction limits.') }
     if (!xml || xml.length !== plainSize || crc32(xml) !== expectedCrc) fail('The DOCX document failed its integrity check.')
