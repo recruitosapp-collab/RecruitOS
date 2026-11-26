@@ -19,6 +19,7 @@ export default function InvoiceAdjustments({ invoice, allInvoices, workspaceData
     event.preventDefault()
     const amount = Number(form.amount)
     if (!Number.isFinite(amount) || amount <= 0 || form.reason.trim().length < 8 || form.reason.trim().length > 500) { setError('Enter an adjustment reason between 8 and 500 characters.'); return }
+    setError('')
     const year = new Date().getFullYear()
     const prefix = form.kind === 'Credit' ? 'CN' : 'DN'
     const existingNumbers = allInvoices.flatMap((item) => item.adjustments || []).map((item) => item.number)
