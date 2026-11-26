@@ -196,8 +196,32 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       }
       const result = applyCandidateConsentAction(current, candidateId, parsed.value, actor, now, settings.timezone || 'Asia/Kolkata');
       if (!result.ok) return { status: result.status, body: { error: result.error } };
-      await stores.writeStore('workspace', result.workspace);
-      await persistAudit(stores, result.auditEvents);
+      const historyEvent = result.candidate.consentHistory?.at(-1);
+      if (!historyEvent || !['captured', 'withdrawn'].includes(historyEvent.action)
+        || historyEvent.actorId !== actor.id || !historyEvent.id || !historyEvent.at) {
+        return { status: 409, body: { error: 'Candidate consent event could not be verified.' } };
+      }
+      if (typeof stores.writeCandidateConsentAndAudit !== 'function') {
+        return { status: 503, body: { error: 'Atomic candidate consent persistence is not configured.' } };
+      }
+      const consentEvent = {
+        event_id: historyEvent.id,
+        candidate_record_id: candidateId,
+        action: historyEvent.action,
+        method: historyEvent.method || null,
+        purpose_codes: Array.isArray(historyEvent.purposes) ? historyEvent.purposes : [],
+        notice_version: historyEvent.noticeVersion || null,
+        evidence_reference: historyEvent.evidenceReference || null,
+        consent_date: historyEvent.consentDate || null,
+        reason: historyEvent.reason || null,
+        actor_id: actor.id,
+        actor_name: String(actor.name || 'Workspace member').slice(0, 120),
+        occurred_at: historyEvent.at,
+      };
+      const persisted = await stores.writeCandidateConsentAndAudit(current, result.workspace, result.auditEvents, consentEvent);
+      if (!persisted?.saved) {
+        return { status: 409, body: { error: 'Candidate workspace changed while recording consent. Reload and retry.' } };
+      }
       const canReadInterviews = roleCan(actor, roles, 'Interviews')
         && (!enforcementEnabled || isModuleEnabled(entitlements, 'Interviews'));
       return { status: 200, body: { candidate: result.candidate, interviews: canReadInterviews ? result.interviews : null } };
