@@ -88,7 +88,7 @@ function InvoiceLineItems({ candidates, candidateIds, form, setForm }) {
 }
 function CollectionAllocationEditor({ invoices, collections, clients, clientId, clientName, allocations = [], setAllocations, disabled = false, legacyInvoice = '', editingReceiptId = '' }) {
   const collectionsForBalance = (collections || []).filter((receipt) => !editingReceiptId || String(receipt.id) !== String(editingReceiptId))
-  const selectedClient = clients.find((client) => String(client.id) === String(clientId) || client.company === clientName)
+  const selectedClient = clientId ? clients.find((client) => String(client.id) === String(clientId)) : clients.find((client) => client.company === clientName)
   const selected = Array.isArray(allocations) ? allocations : []
   const selectedIds = new Set(selected.map((allocation) => String(allocation.invoiceId)))
   const eligible = (invoices || []).filter((invoice) => {
@@ -139,7 +139,7 @@ const configs = {
     columns: [['invoice', 'INVOICE'], ['client', 'CLIENT'], ['billingModel', 'BILLING MODEL'], ['candidate', 'CANDIDATES / MILESTONE'], ['issued', 'ISSUED'], ['dueDate', 'DUE DATE'], ['amount', 'AMOUNT'], ['status', 'STATUS']],
   },
   Collections: {
-    title: 'Collections tracker', subtitle: 'Monitor receipts and follow up outstanding client balances.', add: 'Add collection', search: 'Search invoice or client',
+    title: 'Collections tracker', subtitle: 'Allocate client payments across invoices and follow up outstanding balances.', add: 'Add collection', search: 'Search invoice or client',
     fields: [['client', 'Client', 'text', true], ['amount', 'Payment amount (₹)', 'number', true], ['receivedDate', 'Payment date', 'date', true], ['paymentReference', 'Payment reference', 'text'], ['paymentMethod', 'Payment method', 'select', true, ['Bank Transfer', 'UPI', 'Cheque', 'Cash', 'Other']], ['followUpDate', 'Next follow-up', 'date'], ['followUpOwner', 'Collection owner', 'text'], ['followUpNote', 'Follow-up note', 'text'], ['status', 'Status', 'select', true, ['Pending', 'Partial', 'Collected', 'Overdue', 'Voided']]],
     columns: [['invoice', 'INVOICE ALLOCATION'], ['client', 'CLIENT'], ['amount', 'PAYMENT AMOUNT'], ['receivedDate', 'PAYMENT DATE'], ['paymentReference', 'REFERENCE'], ['followUpDate', 'NEXT FOLLOW-UP'], ['followUpOwner', 'OWNER'], ['status', 'STATUS']],
   },
@@ -775,7 +775,7 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
       } else {
         const allocations = Array.isArray(record.allocations) ? record.allocations : []
         if (!allocations.length) { setFormError('Select at least one invoice and allocate the payment amount.'); return }
-        const client = clients.find((item) => String(item.id) === String(record.clientId) || item.company === record.client)
+        const client = record.clientId ? clients.find((item) => String(item.id) === String(record.clientId)) : clients.find((item) => item.company === record.client)
         if (!client) { setFormError('Select a valid client before allocating the payment.'); return }
         const enriched = []
         for (const allocation of allocations) {
