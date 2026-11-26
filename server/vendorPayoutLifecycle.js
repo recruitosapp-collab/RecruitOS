@@ -151,7 +151,7 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
             }
           }
           if (submittedOldIds.size !== oldPayments.length) throw new Error('Existing vendor payment history cannot be removed.');
-          if (newPaymentInputs.length > 10) throw new Error('At most ten vendor payments may be recorded in one request.');
+          if (newPaymentInputs.length > 1) throw new Error('Record one vendor payment per request so each settlement event has an exact balance transition.');
           let status = oldStatus;
           const newEvents = [];
           const newPayments = [];
@@ -164,6 +164,8 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
             const action = requestedStatus === 'Cancelled' ? 'cancelled' : 'status_changed';
             newEvents.push(eventFactory(idFactory, actor, at, incomingId, vendorId, action, oldStatus, status, requestedStatus === 'Cancelled' ? 'Payout cancelled before payment.' : ''));
           }
+          const payoutMinor = facts.amountMinor;
+          let paidSoFar = oldPayments.reduce((sum, item) => sum + minor(item.amount, 'Vendor payment amount'), 0);
           if (newPaymentInputs.length) {
             if (!actor.isOwner) throw new Error('Only the agency owner can record vendor payout payments.');
             if (!['Approved', 'Partially Paid'].includes(oldStatus) || requestedStatus !== oldStatus) {
@@ -194,13 +196,17 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
                 actorName: actor.name,
                 recordedAt: at,
               };
+              const nextPaid = paidSoFar + amountMinor;
+              if (nextPaid > payoutMinor) throw new Error('Vendor payments cannot exceed the approved net payable amount.');
+              const nextStatus = nextPaid === payoutMinor ? 'Paid' : 'Partially Paid';
               newPayments.push(payment);
               paymentRows.push({ vendorId, payoutId: incomingId, payment });
-              newEvents.push(eventFactory(idFactory, actor, at, incomingId, vendorId, 'payment_recorded', status, status, note, paymentId));
+              newEvents.push(eventFactory(idFactory, actor, at, incomingId, vendorId, 'payment_recorded', status, nextStatus, note, paymentId));
+              status = nextStatus;
+              paidSoFar = nextPaid;
             }
           }
           const paidMinor = [...oldPayments, ...newPayments].reduce((sum, item) => sum + minor(item.amount, 'Vendor payment amount'), 0);
-          const payoutMinor = facts.amountMinor;
           if (paidMinor > payoutMinor) throw new Error('Vendor payments cannot exceed the approved net payable amount.');
           if (oldStatus === 'Paid' && oldPayments.length === 0) {
             if (newPayments.length || requestedStatus !== oldStatus) throw new Error('Legacy paid vendor payouts are preserved and cannot be rewritten.');
