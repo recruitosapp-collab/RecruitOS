@@ -53,6 +53,7 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 ## Phase 5 — Reliability, compliance and release
 
 - [ ] Private document storage, encryption in transit/at rest, backup/restore drill and operational error logging. Local uploads now use AES-256-GCM encrypted private files, and owner-only export includes portable document contents; restore validates data and downloads a safety copy first. Signed-in restore drill, cloud key management, HTTPS termination, production logging and backup automation remain.
+- Worker backup ledger export now uses count-verified 500-row pages, rejects incomplete/changed results and refuses more than 10,000 entries; restore submits the bounded ledger in one atomic PostgREST insert (10 MB maximum) rather than multiple independently committed chunks. Regression tests cover paging, overflow, one-request import and workspace rollback; CI execution and an isolated staging restore drill remain pending.
 - [ ] DPDP consent/retention workflows and GST invoice validation.
 - [ ] Search/indexing, pagination, responsive/accessibility review and release checklist. Shared registers, client/lead, requirement, candidate, interview and document lists now page 25 records at a time; search/indexing and accessibility/release review remain.
 - Acceptance: restore a backup; export an agency dataset; verify expired/disabled users and role changes take effect; document retention and consent actions are auditable.
