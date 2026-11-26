@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { nextRecordCode } from './recordIds'
+import { advanceRequirementStatus } from './requirementStatus'
 import { updateDocumentRetention } from './documentStorage'
 import { linkedCandidateForDocument } from './candidateCvRetention'
 
@@ -178,7 +179,8 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
       const stageStatus = { Screening: 'In Progress', Shortlisted: 'In Progress', Interview: 'Interview', Offer: 'Offer', Submitted: 'Candidates Submitted' }[stage]
       const placedCount = candidates.reduce((sum, person) => sum + (person.submissions || []).filter((item) => String(item.requirementId) === String(requirement.id) && (person.id === selected?.id && item.id === submissionId ? stage : item.stage) === 'Placed').length, 0)
       const nextStatus = stage === 'Placed' ? (placedCount >= (Number(requirement.openings) || 1) ? 'Filled' : 'Offer') : stageStatus
-      if (nextStatus) setRequirements((items) => items.map((item) => item.id === requirement.id ? { ...item, status: nextStatus } : item))
+      const advancedStatus = advanceRequirementStatus(requirement.status, nextStatus)
+      if (advancedStatus && advancedStatus !== requirement.status) setRequirements((items) => items.map((item) => item.id === requirement.id ? { ...item, status: advancedStatus } : item))
     }
     setCandidates((items) => items.map((person) => person.id === selected?.id ? { ...person, submissions: (person.submissions || []).map((submission) => submission.id === submissionId ? { ...submission, stage, updatedAt: at, stageHistory: [...(submission.stageHistory || []), { stage, at, by: user?.name || '' }] } : submission), activities: [{ id: 'ACT-' + timestampNow(), action: 'Submission stage changed', details: stage, at }, ...(person.activities || [])] } : person))
   }

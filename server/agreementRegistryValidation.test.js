@@ -198,3 +198,50 @@ test('legacy requirement links without a snapshot cannot accept browser-forged v
   assert.equal(saved.agreementLinkedBy, '')
   assert.equal(saved.agreementLinkedById, '')
 })
+
+
+test('new requirement links use the immutable version terms rather than mutable current agreement status', () => {
+  const agreementRecord = agreement({
+    status: 'Active',
+    versions: [{ version: 1, terms: { clientId: 'client-1', currency: 'INR', paymentTerms: 'Net 30', status: 'Pending' } }],
+  })
+  const input = {
+    clients: [client],
+    requirements: [{ id: 'req-version-1', clientId: 'client-1', agreementId: 'agreement-1' }],
+    workspaceData: { Agreements: [agreementRecord] },
+  }
+  const saved = applyRequirementAgreementSnapshots(input, null, { id: 'actor-1' }, { at: '2026-11-27T00:00:00.000Z' })
+  assert.equal(saved.requirements[0].agreementVersion, 1)
+  assert.deepEqual(saved.requirements[0].agreementSnapshot, agreementRecord.versions[0].terms)
+  assert.equal(saved.requirements[0].agreementSnapshot.status, 'Pending')
+})
+
+test('new requirement links select the highest immutable agreement version', () => {
+  const termsV1 = { clientId: 'client-1', currency: 'INR', paymentTerms: 'Net 30', feeRate: 8.33 }
+  const termsV2 = { clientId: 'client-1', currency: 'INR', paymentTerms: 'Net 45', feeRate: 9.5 }
+  const agreementRecord = agreement({
+    status: 'Active',
+    paymentTerms: 'Net 45',
+    feeRate: 9.5,
+    versions: [{ version: 1, terms: termsV1 }, { version: 2, terms: termsV2 }],
+  })
+  const input = {
+    clients: [client],
+    requirements: [{ id: 'req-version-2', clientId: 'client-1', agreementId: 'agreement-1' }],
+    workspaceData: { Agreements: [agreementRecord] },
+  }
+  const saved = applyRequirementAgreementSnapshots(input, null, { id: 'actor-1' })
+  assert.equal(saved.requirements[0].agreementVersion, 2)
+  assert.deepEqual(saved.requirements[0].agreementSnapshot, termsV2)
+})
+
+
+test('unchanged legacy agreement links do not acquire invented version or audit metadata', () => {
+  const legacyRequirement = { id: 'req-legacy-link', clientId: 'client-1', agreementId: 'agreement-1', role: 'Analyst', status: 'Active' }
+  const previous = { clients: [client], requirements: [legacyRequirement], workspaceData: { Agreements: [agreement] } }
+  const next = { clients: [client], requirements: [{ ...legacyRequirement, agreementVersion: 99, agreementSnapshot: { forged: true }, agreementLinkedById: 'attacker' }], workspaceData: { Agreements: [agreement] } }
+  const saved = applyRequirementAgreementSnapshots(next, previous, { id: 'actor-1' })
+  assert.equal(Object.prototype.hasOwnProperty.call(saved.requirements[0], 'agreementVersion'), false)
+  assert.equal(Object.prototype.hasOwnProperty.call(saved.requirements[0], 'agreementSnapshot'), false)
+  assert.equal(Object.prototype.hasOwnProperty.call(saved.requirements[0], 'agreementLinkedById'), false)
+})

@@ -219,34 +219,38 @@ export function validateAgreementWorkspace(nextWorkspace, previousWorkspace = nu
 export function applyRequirementAgreementSnapshots(nextWorkspace, previousWorkspace, actor, { at = new Date().toISOString() } = {}) {
   if (!isRecord(nextWorkspace) || !Array.isArray(nextWorkspace.requirements)) return nextWorkspace
   const agreementsById = new Map((Array.isArray(nextWorkspace.workspaceData?.Agreements) ? nextWorkspace.workspaceData.Agreements : []).map((item) => [idOf(item?.id), item]))
-  const previousById = new Map((Array.isArray(previousWorkspace?.requirements) ? previousWorkspace.requirements : []).map((item) => [idOf(item?.id), item]))
+  const previousRows = Array.isArray(previousWorkspace?.requirements) ? previousWorkspace.requirements : []
+  const previousById = new Map(previousRows.map((item) => [idOf(item?.id), item]))
   const actorId = text(actor?.id) || 'system'
   const actorName = text(actor?.name) || 'Workspace user'
-  const requirements = nextWorkspace.requirements.map((input) => {
+  const requirements = nextWorkspace.requirements.map((input, index) => {
     if (!isRecord(input)) return input
     const agreementId = idOf(input.agreementId)
     if (!agreementId) return input
-    const previous = previousById.get(idOf(input.id)) || null
+    const inputId = idOf(input.id)
+    const previous = (inputId ? previousById.get(inputId) : previousRows[index]) || null
     if (previous && idOf(previous.agreementId) === agreementId) {
-      return {
-        ...input,
-        agreementName: previous.agreementName || '',
-        agreementVersion: previous.agreementVersion ?? null,
-        agreementSnapshot: previous.agreementSnapshot ?? null,
-        agreementLinkedAt: previous.agreementLinkedAt || '',
-        agreementLinkedBy: previous.agreementLinkedBy || '',
-        agreementLinkedById: previous.agreementLinkedById || '',
+      const preserved = { ...input }
+      for (const field of ['agreementName','agreementVersion','agreementSnapshot','agreementLinkedAt','agreementLinkedBy','agreementLinkedById']) {
+        if (Object.prototype.hasOwnProperty.call(previous, field)) preserved[field] = previous[field]
+        else delete preserved[field]
       }
+      return preserved
     }
     const agreement = agreementsById.get(agreementId)
     if (!agreement || agreement.status !== 'Active') return input
     const history = versions(agreement)
-    const latest = history.reduce((max, entry) => Math.max(max, Number(entry?.version) || 0), 0) || 1
+    const latestEntry = history.reduce((selected, entry) =>
+      !selected || (Number(entry?.version) || 0) > (Number(selected?.version) || 0) ? entry : selected, null)
+    const latest = Number(latestEntry?.version) || 1
+    // Approval/status can change without a commercial version. Capture the exact
+    // immutable terms stored for the selected version, not the mutable current row.
+    const snapshot = isRecord(latestEntry?.terms) ? latestEntry.terms : terms(agreement)
     return {
       ...input,
       agreementName: text(agreement.agreement),
       agreementVersion: latest,
-      agreementSnapshot: terms(agreement),
+      agreementSnapshot: snapshot,
       agreementLinkedAt: at,
       agreementLinkedBy: actorName,
       agreementLinkedById: actorId,
