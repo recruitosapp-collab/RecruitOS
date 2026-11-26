@@ -2,6 +2,14 @@ import { useMemo, useState } from 'react'
 import { InlineDocumentActions } from './Documents'
 
 const currentTimestamp = () => new Date().toISOString()
+const roundMoney = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100
+const payoutTaxTotals = (payout) => {
+  const base = Number(payout?.amount) || 0
+  const gstAmount = roundMoney(base * (Number(payout?.gstRate) || 0) / 100)
+  const tdsAmount = roundMoney(base * (Number(payout?.tdsRate) || 0) / 100)
+  const grossAmount = roundMoney(base + gstAmount)
+  return { gstAmount, tdsAmount, grossAmount, netPayable: roundMoney(grossAmount - tdsAmount) }
+}
 
 const tabsFor = (kind) => kind === 'client'
   ? ['Overview', 'Contacts', 'Activity', 'Requirements', 'Agreements', 'Invoices', 'Placements', 'Documents']
@@ -35,7 +43,7 @@ export default function RelatedRecordsPanel({ kind, owner, workspaceData, setWor
   const placements = (workspaceData.Placements || []).filter((record) => isClient ? ownerMatch(record) : (record.vendorId && String(record.vendorId) === String(owner.id)) || record.vendor === ownerName)
   const vendorCandidates = candidates.filter((person) => (person.vendorId && String(person.vendorId) === String(owner.id)) || person.vendorName === ownerName)
   const vendorPayouts = owner.payouts || []
-  const vendorInvoicePaid = (invoice) => vendorPayouts.filter((item) => String(item.vendorInvoiceId || '') === String(invoice.id) && item.status === 'Paid').reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+  const vendorInvoicePaid = (invoice) => vendorPayouts.filter((item) => String(item.vendorInvoiceId || '') === String(invoice.id) && item.status === 'Paid').reduce((sum, item) => sum + payoutTaxTotals(item).grossAmount, 0)
   const relatedRequirements = requirements.filter(ownerMatch)
   const relatedDocuments = useMemo(() => documents.filter((doc) => {
     if (isClient) {
@@ -55,15 +63,49 @@ export default function RelatedRecordsPanel({ kind, owner, workspaceData, setWor
     event.preventDefault()
     if (!setWorkspaceData) return
     const placement = placements.find((item) => String(item.id) === String(payoutForm.placementId))
-    if (!placement) return
+    if (!placement) return setPayoutError('Select a valid joined placement.')
+    const baseAmount = Number(payoutForm.amount)
+    if (!Number.isFinite(baseAmount) || baseAmount <= 0) return setPayoutError('Enter a positive commission base amount.')
+    if (!payoutForm.dueDate) return setPayoutError('Choose a payout due date.')
+    const tax = payoutTaxTotals(payoutForm)
+    if (tax.netPayable < 0) return setPayoutError('TDS cannot exceed the gross vendor invoice amount.')
     const commissionCap = (Number(placement.fee) || 0) * (Number(owner.commissionRate) || 0) / 100
     const alreadyRecorded = vendorPayouts.filter((item) => String(item.placementId) === String(placement.id)).reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
-    if (Number(owner.commissionRate) > 0 && Number(payoutForm.amount) + alreadyRecorded > commissionCap + 0.005) { setPayoutError(`Payouts for this placement cannot exceed the estimated commission balance of ₹${Math.max(0, commissionCap - alreadyRecorded).toLocaleString('en-IN')}.`); return }
+    if (roundMoney(baseAmount + alreadyRecorded) > roundMoney(commissionCap) + 0.005) {
+      setPayoutError(\`Payouts for this placement cannot exceed the commission balance of ₹\${Math.max(0, commissionCap - alreadyRecorded).toLocaleString('en-IN')}.\`)
+      return
+    }
     const vendorInvoice = vendorInvoices.find((doc) => String(doc.id) === String(payoutForm.vendorInvoiceId))
-    const alreadyReconciled = vendorPayouts.filter((item) => String(item.vendorInvoiceId || '') === String(payoutForm.vendorInvoiceId || '') && item.status !== 'Cancelled').reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
-    if (vendorInvoice && Number(vendorInvoice.amount) > 0 && Number(payoutForm.amount) + alreadyReconciled > Number(vendorInvoice.amount) + 0.005) { setPayoutError(`This payout would exceed the linked vendor invoice balance of ₹${Math.max(0, Number(vendorInvoice.amount) - alreadyReconciled).toLocaleString('en-IN')}.`); return }
+    const manualReference = String(payoutForm.vendorInvoice || '').trim()
+    if (!vendorInvoice && !manualReference) return setPayoutError('Link a vendor invoice or enter its reference.')
+    if (Number(payoutForm.gstRate) > 0 && (!vendorInvoice || !owner.gstin)) return setPayoutError('GST requires the vendor GSTIN and an uploaded invoice with a recorded amount.')
+    if (Number(payoutForm.tdsRate) > 0 && (!owner.pan || !String(payoutForm.tdsSection || '').trim())) return setPayoutError('TDS requires the vendor PAN and applicable TDS section.')
+    const alreadyReconciled = vendorPayouts.filter((item) => String(item.vendorInvoiceId || '') === String(payoutForm.vendorInvoiceId || '') && item.status !== 'Cancelled').reduce((sum, item) => sum + payoutTaxTotals(item).grossAmount, 0)
+    if (vendorInvoice && Number(vendorInvoice.amount) > 0 && roundMoney(alreadyReconciled + tax.grossAmount) > roundMoney(vendorInvoice.amount) + 0.005) {
+      setPayoutError(\`This payout would exceed the linked vendor invoice balance of ₹\${Math.max(0, Number(vendorInvoice.amount) - alreadyReconciled).toLocaleString('en-IN')}.\`)
+      return
+    }
     const at = currentTimestamp()
-    const payout = { id: 'VPO-' + at, payoutNumber: `VPO-${at.slice(0, 4)}-${at.replace(/\D/g, '').slice(0, 14)}`, placementId: placement.id, candidateId: placement.candidateId || null, candidate: placement.candidate, client: placement.client, role: placement.role, amount: Number(payoutForm.amount) || 0, dueDate: payoutForm.dueDate, vendorInvoiceId: vendorInvoice?.id || null, vendorInvoice: vendorInvoice?.reference || vendorInvoice?.title || payoutForm.vendorInvoice.trim(), note: payoutForm.note.trim(), status: 'Draft', createdAt: at, history: [{ status: 'Draft', at, by: user?.name || '' }] }
+    const suffix = String(Date.now())
+    const payout = {
+      id: 'VPO-' + suffix,
+      payoutNumber: \`VPO-\${at.slice(0, 4)}-\${suffix}\`,
+      placementId: placement.id,
+      candidateId: placement.candidateId || null,
+      candidate: placement.candidate,
+      client: placement.client,
+      role: placement.role,
+      amount: roundMoney(baseAmount),
+      gstRate: Number(payoutForm.gstRate) || 0,
+      tdsRate: Number(payoutForm.tdsRate) || 0,
+      tdsSection: String(payoutForm.tdsSection || '').trim(),
+      dueDate: payoutForm.dueDate,
+      vendorInvoiceId: vendorInvoice?.id || null,
+      vendorInvoice: vendorInvoice?.reference || vendorInvoice?.title || manualReference,
+      note: String(payoutForm.note || '').trim(),
+      status: 'Draft',
+      history: [],
+    }
     setWorkspaceData((data) => ({ ...data, Vendors: (data.Vendors || []).map((vendor) => vendor.id === owner.id ? { ...vendor, payouts: [...(vendor.payouts || []), payout] } : vendor) }))
     setPayoutForm(null)
     setPayoutError('')
@@ -81,6 +123,7 @@ export default function RelatedRecordsPanel({ kind, owner, workspaceData, setWor
       <div><span>Placements</span><strong>{placements.length}</strong></div>
       <div><span>Documents</span><strong>{relatedDocuments.length}</strong></div>
       <p>{isClient ? `${owner.contact || 'No primary contact'} · ${owner.email || 'No email on file'} · ${owner.city || 'Location not set'}` : `${owner.contact || 'No primary contact'} · ${owner.email || 'No email on file'} · ${owner.specialty || 'Specialty not set'}`}</p>
+      {!isClient && <p>{owner.pan ? 'PAN ' + owner.pan : 'PAN not set'} · {owner.gstin ? 'GSTIN ' + owner.gstin : 'GSTIN not set'}</p>}
       {isClient && <p>{owner.ownerName ? `Owner: ${owner.ownerName} · ` : 'Owner unassigned · '}{owner.companySize || 'Company size not set'}{owner.gstin ? ' · GSTIN ' + owner.gstin : ''}</p>}
       {isClient && owner.billingAddress && <p>Billing address: {owner.billingAddress}</p>}
       {isClient && <div className="related-overview-actions"><button className="text-button" onClick={() => onEdit?.(owner)}>Edit client details</button>{owner.status === 'Lead' && <button className="text-button" onClick={() => onConvert?.(owner.id)}>Convert to client</button>}</div>}
@@ -102,7 +145,58 @@ export default function RelatedRecordsPanel({ kind, owner, workspaceData, setWor
       { key: 'name', label: 'CANDIDATE', render: (person) => <><strong>{person.name}</strong><small>{person.recordCode || person.email || ''}</small></> },
       { key: 'role', label: 'TARGET ROLE' }, { key: 'source', label: 'SOURCE' }, { key: 'status', label: 'STATUS' },
     ]} rows={vendorCandidates} empty="No candidates have been linked to this vendor yet. Add the vendor as the source partner on a candidate profile." />
-    if (tab === 'Payouts' && !isClient) return <div className="vendor-payouts"><div className="related-subheading"><div><strong>Vendor payouts</strong><span>Track approved partner commission against a joined placement.</span></div>{user?.permissions?.canEdit !== false && <button className="secondary-button" onClick={() => { setPayoutError(''); setPayoutForm({ placementId: '', amount: '', dueDate: '', vendorInvoiceId: '', vendorInvoice: '', note: '' }) }}>＋ Record payout</button>}</div>{vendorPayouts.length ? <div className="table-wrap related-table-wrap"><table className="related-record-table"><thead><tr><th>PAYOUT</th><th>PLACEMENT</th><th>AMOUNT</th><th>DUE</th><th>STATUS</th><th>VENDOR INVOICE</th><th>ACTIONS</th></tr></thead><tbody>{vendorPayouts.map((payout) => <tr key={payout.id}><td>{payout.payoutNumber}</td><td>{payout.candidate} · {payout.role}</td><td>₹{(Number(payout.amount) || 0).toLocaleString('en-IN')}</td><td>{payout.dueDate || '—'}</td><td>{payout.status}{payout.paidAt && <small>{new Date(payout.paidAt).toLocaleDateString('en-IN')}</small>}</td><td>{payout.vendorInvoice || '—'}</td><td><div className="register-row-actions">{user?.permissions?.canEdit !== false && payout.status === 'Draft' && <button className="text-button" onClick={() => transitionVendorPayout(payout, 'Pending Approval')}>Request approval</button>}{user?.permissions?.canEdit !== false && payout.status === 'Pending Approval' && <button className="text-button" onClick={() => transitionVendorPayout(payout, 'Approved')}>Approve</button>}{user?.permissions?.canEdit !== false && payout.status === 'Approved' && <button className="text-button" onClick={() => transitionVendorPayout(payout, 'Paid')}>Mark paid</button>}</div></td></tr>)}</tbody></table></div> : <div className="related-empty">No payouts recorded for this vendor yet.</div>}{payoutForm && <div className="crm-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPayoutForm(null) }}><section className="crm-modal" role="dialog" aria-modal="true" aria-labelledby="vendor-payout-title"><div className="related-subheading"><div><strong id="vendor-payout-title">Record vendor payout</strong><span>Select a joined placement; commission is prefilled from the vendor rate.</span></div><button className="crm-row-action" onClick={() => setPayoutForm(null)}>×</button></div><form onSubmit={createVendorPayout}><div className="crm-form-grid">{payoutError && <div role="alert" className="document-error form-wide">{payoutError}</div>}<label className="form-wide">Joined placement<select required value={payoutForm.placementId} onChange={(event) => { const placement = placements.find((item) => String(item.id) === event.target.value); const amount = (Number(placement?.fee) || 0) * (Number(owner.commissionRate) || 0) / 100; setPayoutForm({ ...payoutForm, placementId: event.target.value, amount: amount ? amount.toFixed(2) : '' }) }}><option value="">Select placement</option>{placements.filter((item) => item.status === 'Joined').map((item) => <option key={item.id} value={item.id}>{item.candidate} · {item.role} · ₹{(Number(item.fee) || 0).toLocaleString('en-IN')}</option>)}</select></label><label>Payout amount (₹)<input required type="number" min="0.01" step="0.01" value={payoutForm.amount} onChange={(event) => setPayoutForm({ ...payoutForm, amount: event.target.value })} /></label><label>Due date<input type="date" value={payoutForm.dueDate} onChange={(event) => setPayoutForm({ ...payoutForm, dueDate: event.target.value })} /></label><label>Linked vendor invoice<select value={payoutForm.vendorInvoiceId} onChange={(event) => { const doc = vendorInvoices.find((item) => String(item.id) === event.target.value); setPayoutForm({ ...payoutForm, vendorInvoiceId: event.target.value, vendorInvoice: doc?.reference || doc?.title || '' }) }}><option value="">Use manual reference</option>{vendorInvoices.map((doc) => <option key={doc.id} value={doc.id}>{doc.reference || doc.title}{Number(doc.amount) > 0 ? ` · ₹${Number(doc.amount).toLocaleString('en-IN')}` : ''}</option>)}</select></label>{!payoutForm.vendorInvoiceId && <label>Manual vendor invoice reference<input value={payoutForm.vendorInvoice} onChange={(event) => setPayoutForm({ ...payoutForm, vendorInvoice: event.target.value })} /></label>}<label>Note<input value={payoutForm.note} onChange={(event) => setPayoutForm({ ...payoutForm, note: event.target.value })} /></label></div><div className="crm-form-actions"><button type="button" className="secondary-button" onClick={() => setPayoutForm(null)}>Cancel</button><button className="primary-button">Save draft payout</button></div></form></section></div>}</div>
+    if (tab === 'Payouts' && !isClient) return <div className="vendor-payouts">
+      <div className="related-subheading">
+        <div><strong>Vendor payouts</strong><span>Commission base, invoice GST, TDS withholding and net payable against a joined placement.</span></div>
+        {user?.permissions?.canEdit !== false && <button className="secondary-button" onClick={() => { setPayoutError(''); setPayoutForm({ placementId: '', amount: '', dueDate: '', vendorInvoiceId: '', vendorInvoice: '', gstRate: '0', tdsRate: '0', tdsSection: '', note: '' }) }}>＋ Record payout</button>}
+      </div>
+      {vendorPayouts.length ? <div className="table-wrap related-table-wrap"><table className="related-record-table">
+        <thead><tr><th>PAYOUT</th><th>PLACEMENT</th><th>COMMISSION BASE</th><th>GST</th><th>TDS</th><th>NET PAYABLE</th><th>DUE / STATUS</th><th>VENDOR INVOICE</th><th>ACTIONS</th></tr></thead>
+        <tbody>{vendorPayouts.map((payout) => {
+          const tax = payoutTaxTotals(payout)
+          return <tr key={payout.id}>
+            <td>{payout.payoutNumber}</td>
+            <td>{payout.candidate} · {payout.role}</td>
+            <td>₹{(Number(payout.amount) || 0).toLocaleString('en-IN')}</td>
+            <td>₹{tax.gstAmount.toLocaleString('en-IN')}<small>{Number(payout.gstRate) || 0}%</small></td>
+            <td>₹{tax.tdsAmount.toLocaleString('en-IN')}<small>{payout.tdsSection || 'Not applied'}{Number(payout.tdsRate) ? ' · ' + payout.tdsRate + '%' : ''}</small></td>
+            <td>₹{tax.netPayable.toLocaleString('en-IN')}<small>Gross settlement ₹{tax.grossAmount.toLocaleString('en-IN')}</small></td>
+            <td>{payout.dueDate || '—'}<small>{payout.status}{payout.paidAt ? ' · ' + new Date(payout.paidAt).toLocaleDateString('en-IN') : ''}</small></td>
+            <td>{payout.vendorInvoice || '—'}</td>
+            <td><div className="register-row-actions">
+              {user?.permissions?.canEdit !== false && payout.status === 'Draft' && <button className="text-button" onClick={() => transitionVendorPayout(payout, 'Pending Approval')}>Request approval</button>}
+              {user?.isOwner && user?.permissions?.canEdit !== false && payout.status === 'Pending Approval' && <button className="text-button" onClick={() => transitionVendorPayout(payout, 'Approved')}>Approve</button>}
+              {user?.isOwner && user?.permissions?.canEdit !== false && payout.status === 'Approved' && <button className="text-button" onClick={() => transitionVendorPayout(payout, 'Paid')}>Mark paid</button>}
+              <details><summary>History ({(payout.history || []).length})</summary><ul>{(payout.history || []).map((entry, index) => <li key={index}>{entry.status} · {entry.by || 'User'} · {entry.at ? new Date(entry.at).toLocaleString('en-IN') : 'Timestamp pending'}</li>)}</ul></details>
+            </div></td>
+          </tr>
+        })}</tbody>
+      </table></div> : <div className="related-empty">No payouts recorded for this vendor yet.</div>}
+      {payoutForm && <div className="crm-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPayoutForm(null) }}>
+        <section className="crm-modal" role="dialog" aria-modal="true" aria-labelledby="vendor-payout-title">
+          <div className="related-subheading"><div><strong id="vendor-payout-title">Record vendor payout</strong><span>Commission is calculated from the joined placement and vendor rate.</span></div><button className="crm-row-action" onClick={() => setPayoutForm(null)}>×</button></div>
+          <form onSubmit={createVendorPayout}>
+            <div className="crm-form-grid">
+              {payoutError && <div role="alert" className="document-error form-wide">{payoutError}</div>}
+              <label className="form-wide">Joined placement<select required value={payoutForm.placementId} onChange={(event) => { const placement = placements.find((item) => String(item.id) === event.target.value); const amount = (Number(placement?.fee) || 0) * (Number(owner.commissionRate) || 0) / 100; setPayoutForm({ ...payoutForm, placementId: event.target.value, amount: amount ? roundMoney(amount).toFixed(2) : '' }) }}><option value="">Select placement</option>{placements.filter((item) => item.status === 'Joined').map((item) => <option key={item.id} value={item.id}>{item.candidate} · {item.role} · ₹{(Number(item.fee) || 0).toLocaleString('en-IN')}</option>)}</select></label>
+              <label>Commission base (₹)<input required type="number" min="0.01" step="0.01" value={payoutForm.amount} onChange={(event) => setPayoutForm({ ...payoutForm, amount: event.target.value })} /></label>
+              <label>Due date<input required type="date" value={payoutForm.dueDate} onChange={(event) => setPayoutForm({ ...payoutForm, dueDate: event.target.value })} /></label>
+              <label>Linked vendor invoice<select value={payoutForm.vendorInvoiceId} onChange={(event) => { const doc = vendorInvoices.find((item) => String(item.id) === event.target.value); setPayoutForm({ ...payoutForm, vendorInvoiceId: event.target.value, vendorInvoice: doc?.reference || doc?.title || '' }) }}><option value="">Use manual reference</option>{vendorInvoices.filter((doc) => Number(doc.amount) > 0).map((doc) => <option key={doc.id} value={doc.id}>{doc.reference || doc.title}{Number(doc.amount) > 0 ? ' · ₹' + Number(doc.amount).toLocaleString('en-IN') : ''}</option>)}</select></label>
+              {!payoutForm.vendorInvoiceId && <label>Manual vendor invoice reference<input required maxLength="120" value={payoutForm.vendorInvoice} onChange={(event) => setPayoutForm({ ...payoutForm, vendorInvoice: event.target.value })} /></label>}
+              <label>GST rate (%)<input type="number" min="0" max="100" step="0.01" value={payoutForm.gstRate} onChange={(event) => setPayoutForm({ ...payoutForm, gstRate: event.target.value })} /></label>
+              <label>TDS rate (%)<input type="number" min="0" max="100" step="0.01" value={payoutForm.tdsRate} onChange={(event) => setPayoutForm({ ...payoutForm, tdsRate: event.target.value })} /></label>
+              <label>TDS section<input maxLength="32" required={Number(payoutForm.tdsRate) > 0} value={payoutForm.tdsSection} onChange={(event) => setPayoutForm({ ...payoutForm, tdsSection: event.target.value })} placeholder="e.g. 194C / 194J" /></label>
+              <label>Vendor PAN<input readOnly value={owner.pan || 'Add PAN in vendor profile'} /></label>
+              <label>Vendor GSTIN<input readOnly value={owner.gstin || 'Add GSTIN in vendor profile'} /></label>
+              <label className="form-wide">Tax calculation (rates must match the vendor invoice and approved tax classification)<div className="related-overview-grid"><div><span>GST amount</span><strong>₹{payoutTaxTotals(payoutForm).gstAmount.toLocaleString('en-IN')}</strong></div><div><span>TDS withheld</span><strong>₹{payoutTaxTotals(payoutForm).tdsAmount.toLocaleString('en-IN')}</strong></div><div><span>Gross settlement</span><strong>₹{payoutTaxTotals(payoutForm).grossAmount.toLocaleString('en-IN')}</strong></div><div><span>Net payable</span><strong>₹{payoutTaxTotals(payoutForm).netPayable.toLocaleString('en-IN')}</strong></div></div></label>
+              <label className="form-wide">Note<input maxLength="500" value={payoutForm.note} onChange={(event) => setPayoutForm({ ...payoutForm, note: event.target.value })} /></label>
+              <p className="form-wide">No statutory tax rate is assumed by RecruitOS. Confirm the vendor invoice, PAN/GSTIN and applicable TDS classification before requesting approval.</p>
+            </div>
+            <div className="crm-form-actions"><button type="button" className="secondary-button" onClick={() => setPayoutForm(null)}>Cancel</button><button className="primary-button">Save draft payout</button></div>
+          </form>
+        </section>
+      </div>}
+    </div>
     if (tab === 'Invoices') return <RelatedTable columns={[
       { key: 'invoice', label: 'INVOICE' }, { key: 'issued', label: 'ISSUED' }, { key: 'dueDate', label: 'DUE DATE' }, { key: 'amount', label: 'AMOUNT', render: (row) => `₹${(Number(row.amount) || 0).toLocaleString('en-IN')}` }, { key: 'status', label: 'STATUS' },
     ]} rows={invoices} renderActions={(record) => docAction('Invoices', record, 'Invoice')} empty="No invoices sent to this client yet." />
