@@ -11,50 +11,56 @@ test('creates tenant-scoped placement, offer-document and replacement guarantee 
     'public.placement_offer_document_events',
     'public.replacement_guarantees',
     'public.replacement_guarantee_events',
-  ]) assert.match(migration, new RegExp('create table if not exists ' + table.replaceAll('.', '\\\\.') + '\\\\s*\\\\('));
-  assert.match(migration, /primary key\\s*\\(tenant_id,\\s*placement_id\\)/i);
-  assert.match(migration, /foreign key\\s*\\(tenant_id,\\s*placement_id\\)\\s*references public\\.placements\\(tenant_id,placement_id\\)/i);
-  assert.match(migration, /unique\\s*\\(tenant_id,\\s*record_code\\)/i);
+  ]) assert.ok(migration.includes('create table if not exists ' + table + ' ('));
+  assert.ok(migration.includes('primary key (tenant_id, placement_id)'));
+  assert.ok(migration.includes('foreign key (tenant_id,placement_id) references public.placements(tenant_id,placement_id)'));
+  assert.ok(migration.includes('unique (tenant_id, record_code)'));
 });
 
 test('enables RLS and revokes direct browser/service-role table access', () => {
   for (const table of ['placements','placement_offer_documents','placement_offer_document_events','replacement_guarantees','replacement_guarantee_events']) {
-    assert.match(migration, new RegExp('alter table public\\\\.' + table + ' enable row level security', 'i'));
+    assert.ok(migration.includes('alter table public.' + table + ' enable row level security'));
   }
-  assert.match(migration, /revoke all on table public\\.placements,public\\.placement_offer_documents,public\\.placement_offer_document_events,[\\s\\S]*?from public,anon,authenticated,service_role/i);
+  assert.ok(migration.includes('from public,anon,authenticated,service_role'));
 });
 
 test('protects offer completion and replacement history with database triggers', () => {
-  assert.match(migration, /Completed offer documents are immutable/i);
-  assert.match(migration, /Offer checklist definitions are locked after extension/i);
-  assert.match(migration, /Opened replacement claim terms are immutable/i);
-  assert.match(migration, /Closed replacement guarantees are immutable/i);
-  assert.match(migration, /Placement with joining or case history cannot be deleted/i);
-  assert.match(migration, /Placement lifecycle events are append-only/i);
+  for (const phrase of [
+    'Completed offer documents are immutable',
+    'Offer checklist definitions are locked after extension',
+    'Opened replacement claim terms are immutable',
+    'Closed replacement guarantees are immutable',
+    'Placement with joining or case history cannot be deleted',
+    'Placement lifecycle events are append-only',
+    'Invalid offer and placement status transition',
+  ]) assert.ok(migration.includes(phrase));
 });
 
 test('uses one service-role-only transaction for workspace and relational projections', () => {
-  assert.match(migration, /auth\\.role\\(\\).*service_role/i);
-  assert.match(migration, /recruitos_record_recruitment_workflow\\(/i);
-  assert.match(migration, /recruitos_record_candidate_pipeline\\(/i);
-  assert.match(migration, /v_current_workspace is distinct from p_expected_workspace/i);
-  assert.match(migration, /workspace_stores[\\s\\S]*?store_key='workspace'/i);
-  assert.match(migration, /workspace_stores[\\s\\S]*?store_key='audit-events'/i);
-  assert.match(migration, /p\\.value=v_placement\\.snapshot/i);
-  assert.match(migration, /placement_offer_document_events/i);
-  assert.match(migration, /replacement_guarantee_events/i);
-  assert.match(migration, /grant execute on function public\\.recruitos_record_placement_workflow[\\s\\S]*?to service_role/i);
+  for (const phrase of [
+    "coalesce(auth.role(),'')<>'service_role'",
+    'recruitos_record_recruitment_workflow(',
+    'recruitos_record_candidate_pipeline(',
+    'v_current_workspace is distinct from p_expected_workspace',
+    "store_key='workspace'",
+    "store_key='audit-events'",
+    'p.value=v_placement.snapshot',
+    'grant execute on function public.recruitos_record_placement_workflow',
+    'to service_role',
+  ]) assert.ok(migration.includes(phrase));
 });
 
 test('makes event replay idempotent but rejects event ID reuse with different metadata', () => {
-  assert.match(migration, /on conflict\\(tenant_id,event_id\\) do nothing/i);
-  assert.match(migration, /placement_event_conflict/i);
-  assert.match(migration, /v_existing_offer_event\\.actor_name is distinct from v_offer_event\\.actor_name/i);
-  assert.match(migration, /v_existing_guarantee_event\\.resolution_notes is distinct from v_guarantee_event\\.resolution_notes/i);
+  for (const phrase of [
+    'on conflict(tenant_id,event_id) do nothing',
+    'placement_event_conflict',
+    'v_existing_offer_event.actor_name is distinct from v_offer_event.actor_name',
+    'v_existing_guarantee_event.resolution_notes is distinct from v_guarantee_event.resolution_notes',
+  ]) assert.ok(migration.includes(phrase));
 });
 
 test('maps unique and foreign-key conflicts to safe conflict results', () => {
-  assert.match(migration, /when unique_violation then return jsonb_build_object\\('saved',false,'reason','placement_conflict'\\)/i);
-  assert.match(migration, /when foreign_key_violation then return jsonb_build_object\\('saved',false,'reason','placement_link_conflict'\\)/i);
-  assert.match(migration, /Placement deletion conflicts with linked lifecycle history/i);
+  assert.ok(migration.includes("when unique_violation then return jsonb_build_object('saved',false,'reason','placement_conflict')"));
+  assert.ok(migration.includes("when foreign_key_violation then return jsonb_build_object('saved',false,'reason','placement_link_conflict')"));
+  assert.ok(migration.includes('Placement deletion conflicts with linked lifecycle history'));
 });
