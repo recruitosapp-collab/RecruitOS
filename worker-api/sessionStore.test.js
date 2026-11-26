@@ -34,14 +34,99 @@ test('looks up only a live session inside the configured tenant', async () => {
     ...config,
     fetchImpl: async (url) => {
       requested = new URL(url)
-      return Response.json([{ user_id: userId, expires_at: '2026-11-24T11:00:00.000Z' }])
+      const tokenHash = requested.searchParams.get('token_hash').replace(/^eq\./, '')
+      return Response.json([{
+        tenant_id: config.tenantId,
+        token_hash: tokenHash,
+        user_id: userId,
+        expires_at: '2026-11-24T11:00:00.000Z',
+      }])
     },
   })
   const session = await repository.get('a'.repeat(43))
   assert.deepEqual(session, { userId, expiresAt: Date.parse('2026-11-24T11:00:00.000Z') })
   assert.equal(requested.searchParams.get('tenant_id'), `eq.${config.tenantId}`)
+  assert.equal(requested.searchParams.get('select'), 'tenant_id,token_hash,user_id,expires_at')
   assert.equal(requested.searchParams.get('expires_at'), 'gt.2026-11-24T10:00:00.000Z')
   assert.match(requested.searchParams.get('token_hash'), /^eq\.[a-f0-9]{64}$/)
+})
+
+test('fails closed when Supabase returns a session from another tenant', async () => {
+  const repository = createSessionRepository({
+    ...config,
+    fetchImpl: async (url) => {
+      const requested = new URL(url)
+      return Response.json([{
+        tenant_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        token_hash: requested.searchParams.get('token_hash').replace(/^eq\./, ''),
+        user_id: userId,
+        expires_at: '2026-11-24T11:00:00.000Z',
+      }])
+    },
+  })
+  await assert.rejects(repository.get('a'.repeat(43)), /outside the requested tenant\/session scope/)
+})
+
+test('fails closed when Supabase returns a different token digest in the selected tenant', async () => {
+  const repository = createSessionRepository({
+    ...config,
+    fetchImpl: async () => Response.json([{
+      tenant_id: config.tenantId,
+      token_hash: '0'.repeat(64),
+      user_id: userId,
+      expires_at: '2026-11-24T11:00:00.000Z',
+    }]),
+  })
+  await assert.rejects(repository.get('a'.repeat(43)), /outside the requested tenant\/session scope/)
+})
+
+test('rejects malformed user identities, invalid expiries and stale session rows', async () => {
+  const invalidRows = [
+    { user_id: 'not-a-uuid', expires_at: '2026-11-24T11:00:00.000Z' },
+    { user_id: userId, expires_at: 'not-a-date' },
+    { user_id: userId, expires_at: '2026-11-24T09:59:59.999Z' },
+  ]
+  for (const invalid of invalidRows) {
+    const repository = createSessionRepository({
+      ...config,
+      fetchImpl: async (url) => {
+        const requested = new URL(url)
+        return Response.json([{
+          tenant_id: config.tenantId,
+          token_hash: requested.searchParams.get('token_hash').replace(/^eq\./, ''),
+          ...invalid,
+        }])
+      },
+    })
+    await assert.rejects(repository.get('a'.repeat(43)), /unexpected result/)
+  }
+})
+
+test('normalizes uppercase tenant UUIDs before session reads and writes', async () => {
+  const uppercaseTenant = config.tenantId.toUpperCase()
+  const requests = []
+  const repository = createSessionRepository({
+    ...config,
+    tenantId: uppercaseTenant,
+    fetchImpl: async (url, init = {}) => {
+      const target = new URL(url)
+      requests.push({ target, init })
+      if (init.method === 'POST') return new Response(null, { status: 201 })
+      if (init.method === 'DELETE') return new Response(null, { status: 204 })
+      return Response.json([{
+        tenant_id: uppercaseTenant,
+        token_hash: target.searchParams.get('token_hash').replace(/^eq\./, ''),
+        user_id: userId,
+        expires_at: '2026-11-24T11:00:00.000Z',
+      }])
+    },
+  })
+  const created = await repository.create(userId)
+  assert.equal(JSON.parse(requests[0].init.body).tenant_id, config.tenantId)
+  assert.equal((await repository.get(created.token)).userId, userId)
+  await repository.revoke(created.token)
+  await repository.revokeUser(userId)
+  assert.ok(requests.every(({ target }) => target.searchParams.get('tenant_id') === `eq.${config.tenantId}`))
 })
 
 test('returns null for malformed tokens or absent sessions', async () => {

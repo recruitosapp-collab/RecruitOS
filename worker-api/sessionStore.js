@@ -1,5 +1,4 @@
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const HASH_PATTERN = /^[0-9a-f]{64}$/;
 
 function projectOrigin(value) {
   let url;
@@ -13,7 +12,7 @@ function projectOrigin(value) {
 function validUuid(value, label) {
   const id = String(value || '').trim();
   if (!UUID_PATTERN.test(id)) throw new Error(`RecruitOS ${label} must be a valid UUID.`);
-  return id;
+  return id.toLowerCase();
 }
 
 function base64Url(bytes) {
@@ -85,17 +84,28 @@ export function createSessionRepository({
     async get(token) {
       if (typeof token !== 'string' || token.length < 32 || token.length > 128) return null;
       const tokenHash = await digestToken(token);
+      const checkedAt = now();
       const url = sessionUrl();
-      url.searchParams.set('select', 'user_id,expires_at');
+      url.searchParams.set('select', 'tenant_id,token_hash,user_id,expires_at');
       url.searchParams.set('tenant_id', `eq.${tenant}`);
       url.searchParams.set('token_hash', `eq.${tokenHash}`);
-      url.searchParams.set('expires_at', `gt.${now().toISOString()}`);
+      url.searchParams.set('expires_at', `gt.${checkedAt.toISOString()}`);
       const response = await request(url);
       let rows;
       try { rows = await response.json(); } catch { throw new Error('RecruitOS session store returned an invalid response.'); }
       if (!Array.isArray(rows) || rows.length > 1) throw new Error('RecruitOS session store returned an unexpected result.');
       const row = rows[0];
-      return row ? { userId: row.user_id, expiresAt: Date.parse(row.expires_at) } : null;
+      if (!row) return null;
+      if (String(row.tenant_id || '').trim().toLowerCase() !== tenant
+        || String(row.token_hash || '').trim().toLowerCase() !== tokenHash) {
+        throw new Error('RecruitOS session store returned a row outside the requested tenant/session scope.');
+      }
+      const userId = String(row.user_id || '').trim().toLowerCase();
+      const expiresAt = Date.parse(row.expires_at);
+      if (!UUID_PATTERN.test(userId) || !Number.isFinite(expiresAt) || expiresAt <= checkedAt.getTime()) {
+        throw new Error('RecruitOS session store returned an unexpected result.');
+      }
+      return { userId, expiresAt };
     },
 
     async revoke(token) {

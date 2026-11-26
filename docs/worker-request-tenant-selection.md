@@ -49,6 +49,32 @@ across Cloudflare isolates or points of presence and may reset when an isolate
 is evicted. It does not replace a Cloudflare distributed rate-limiting rule or a
 tenant-keyed Durable Object for production-grade brute-force controls.
 
+## Durable session response integrity
+
+The Worker session repository is constructed from the request's already-resolved
+tenant UUID. Session lookup remains filtered by both that tenant and the
+SHA-256 digest of the HttpOnly cookie. The adapter also selects and independently
+checks the returned `tenant_id` and `token_hash`; a row that does not match
+both values is rejected before its user ID can be used for authentication.
+
+Returned user IDs must be valid UUIDs, and the expiry must be a valid future
+timestamp relative to the same request-time check used in the PostgREST filter.
+Tenant UUIDs are normalized to lowercase before reads, creates and revocations.
+The raw session token is never selected from or persisted to the database.
+
+These checks are defense in depth around the tenant-scoped query. They do not
+replace PostgreSQL RLS or real two-tenant staging verification; the service-role
+credential bypasses ordinary RLS policies, so adapter-level scope checks remain
+important.
+
+## Workspace and ledger response integrity
+
+The Worker tenant-store repository normalizes the request-scoped tenant UUID once and reuses it for workspace filters, writes, deletes, and tenant-bound RPC arguments. A tenant ID from a cookie or request body is never substituted for this closed-over repository context.
+
+Workspace reads select `tenant_id,store_key,payload` and verify both returned scope columns before exposing the payload. AI credit-ledger reads retain the tenant filter and reject the entire response if any returned row has a different or missing `tenant_id`, before mapping entries into a backup/export shape.
+
+These adapter checks are defense in depth around service-role PostgREST access. They do not replace PostgreSQL RLS, tenant-aware RPC authorization, or disposable two-tenant database verification.
+
 ## Routes that cannot use the selector
 
 - One-time owner setup (`POST /api/auth/setup`) remains pinned to the configured tenant because it uses a shared one-time setup credential; tenant onboarding must use a separately authorized provisioning flow.

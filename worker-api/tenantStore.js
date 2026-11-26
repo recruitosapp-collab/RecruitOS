@@ -48,7 +48,9 @@ export function createTenantStoreRepository({
   const projectUrl = normalizeProjectUrl(supabaseUrl);
   const secret = String(serviceRoleKey || '').trim();
   if (!secret) throw new Error('RecruitOS Supabase service key is required.');
-  if (!UUID_PATTERN.test(String(tenantId || '').trim())) throw new Error('RecruitOS tenant ID must be a valid UUID.');
+  const configuredTenantId = String(tenantId || '').trim();
+  if (!UUID_PATTERN.test(configuredTenantId)) throw new Error('RecruitOS tenant ID must be a valid UUID.');
+  const tenant = configuredTenantId.toLowerCase();
   if (typeof fetchImpl !== 'function') throw new Error('RecruitOS cloud store fetch implementation is unavailable.');
 
   async function request(path, init) {
@@ -69,8 +71,8 @@ export function createTenantStoreRepository({
     async readStore(storeKey) {
       validateStoreKey(storeKey);
       const url = new URL('/rest/v1/workspace_stores', projectUrl);
-      url.searchParams.set('select', 'payload');
-      url.searchParams.set('tenant_id', `eq.${tenantId}`);
+      url.searchParams.set('select', 'tenant_id,store_key,payload');
+      url.searchParams.set('tenant_id', `eq.${tenant}`);
       url.searchParams.set('store_key', `eq.${storeKey}`);
       const response = await request(url.pathname + url.search, { method: 'GET' });
       let rows;
@@ -80,7 +82,12 @@ export function createTenantStoreRepository({
         throw new Error('RecruitOS cloud store returned an invalid response.');
       }
       if (!Array.isArray(rows) || rows.length > 1) throw new Error('RecruitOS cloud store returned an unexpected result.');
-      return rows[0]?.payload ?? null;
+      const row = rows[0];
+      if (!row) return null;
+      if (String(row.tenant_id || '').trim().toLowerCase() !== tenant || row.store_key !== storeKey) {
+        throw new Error('RecruitOS cloud store returned a row outside the requested tenant scope.');
+      }
+      return row.payload ?? null;
     },
 
 
@@ -89,7 +96,7 @@ export function createTenantStoreRepository({
       const response = await request('/rest/v1/rpc/recruitos_bootstrap_workspace_owner', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_tenant_id: tenantId, p_user: user }),
+        body: JSON.stringify({ p_tenant_id: tenant, p_user: user }),
       });
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS owner bootstrap returned an invalid response.'); }
@@ -105,13 +112,16 @@ export function createTenantStoreRepository({
       if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) throw new Error('RecruitOS AI credit ledger limit is invalid.');
       const url = new URL('/rest/v1/ai_credit_ledger', projectUrl);
       url.searchParams.set('select', '*');
-      url.searchParams.set('tenant_id', `eq.${tenantId}`);
+      url.searchParams.set('tenant_id', `eq.${tenant}`);
       url.searchParams.set('order', 'created_at.asc');
       url.searchParams.set('limit', String(limit));
       const response = await request(url.pathname + url.search, { method: 'GET' });
       let rows;
       try { rows = await response.json(); } catch { throw new Error('RecruitOS AI credit ledger returned an invalid response.'); }
       if (!Array.isArray(rows)) throw new Error('RecruitOS AI credit ledger returned an unexpected result.');
+      if (rows.some((row) => String(row?.tenant_id || '').trim().toLowerCase() !== tenant)) {
+        throw new Error('RecruitOS AI credit ledger returned a row outside the requested tenant scope.');
+      }
       return rows.map((row) => ({
         id: row.id,
         type: row.entry_type,
@@ -138,7 +148,7 @@ export function createTenantStoreRepository({
       const response = await request('/rest/v1/rpc/recruitos_add_cashfree_pending_payment', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_tenant_id: tenantId, p_pending_payment: pendingPayment }),
+        body: JSON.stringify({ p_tenant_id: tenant, p_pending_payment: pendingPayment }),
       });
       try {
         const result = await response.json();
@@ -159,7 +169,7 @@ export function createTenantStoreRepository({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          p_tenant_id: tenantId,
+          p_tenant_id: tenant,
           p_order_id: orderId,
           p_payment_reference: paymentReference,
           p_paid_at: paidAt,
@@ -186,7 +196,7 @@ export function createTenantStoreRepository({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          p_tenant_id: tenantId,
+          p_tenant_id: tenant,
           p_month: month,
           p_task: task,
           p_generation_id: generationId,
@@ -219,7 +229,7 @@ export function createTenantStoreRepository({
     async importAiCreditLedger(entries) {
       if (!Array.isArray(entries) || entries.length > 10_000) throw new Error('RecruitOS AI credit ledger backup is invalid.');
       const rows = entries.map((entry) => ({
-        tenant_id: tenantId,
+        tenant_id: tenant,
         entry_type: entry.type,
         bucket: entry.bucket,
         credits_delta: entry.creditsDelta,
@@ -252,7 +262,7 @@ export function createTenantStoreRepository({
       const response = await request('/rest/v1/rpc/recruitos_replace_workspace_users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_tenant_id: tenantId, p_expected_users: expectedUsers, p_users: users }),
+        body: JSON.stringify({ p_tenant_id: tenant, p_expected_users: expectedUsers, p_users: users }),
       });
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS user update returned an invalid response.'); }
@@ -263,7 +273,7 @@ export function createTenantStoreRepository({
     async deleteStore(storeKey) {
       validateStoreKey(storeKey);
       const url = new URL('/rest/v1/workspace_stores', projectUrl);
-      url.searchParams.set('tenant_id', `eq.${tenantId}`);
+      url.searchParams.set('tenant_id', `eq.${tenant}`);
       url.searchParams.set('store_key', `eq.${storeKey}`);
       await request(url.pathname + url.search, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
     },
@@ -273,7 +283,7 @@ export function createTenantStoreRepository({
       const url = new URL('/rest/v1/workspace_stores', projectUrl);
       url.searchParams.set('on_conflict', 'tenant_id,store_key');
       const body = JSON.stringify([{
-        tenant_id: tenantId,
+        tenant_id: tenant,
         store_key: storeKey,
         payload,
         updated_at: now().toISOString(),

@@ -10,6 +10,15 @@ function tenantQueryValue(target, key) {
   return String(target.searchParams.get(key) || '').replace(/^eq\./, '')
 }
 
+function sessionRow(target, userId, expiresAt = '2099-01-01T00:00:00.000Z') {
+  return {
+    tenant_id: tenantQueryValue(target, 'tenant_id'),
+    token_hash: tenantQueryValue(target, 'token_hash'),
+    user_id: userId,
+    expires_at: expiresAt,
+  }
+}
+
 test('never proxies API requests to a legacy backend', async () => {
   const originalFetch = globalThis.fetch;
   let upstreamCalled = false;
@@ -150,7 +159,7 @@ test('serves the authenticated session from Worker-native Supabase session and u
     const target = new URL(url)
     calls.push({ target, init })
     if (target.pathname === '/rest/v1/recruitos_sessions') {
-      return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }])
+      return Response.json([sessionRow(target, userId)])
     }
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key')
@@ -276,7 +285,7 @@ test('serves Worker-native documents only behind the document feature flag and a
   globalThis.fetch = async (url, init) => {
     const target = new URL(url);
     calls.push({ target, init });
-    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([sessionRow(target, userId)]);
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key');
       if (key === 'eq.users') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }] }]);
@@ -309,7 +318,7 @@ test('serves Worker-native workspace API only behind its explicit feature flag',
   const userId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
   globalThis.fetch = async (url) => {
     const target = new URL(url);
-    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([sessionRow(target, userId)]);
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key');
       if (key === 'eq.users') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: [{ id: userId, name: 'Owner', roleId: 'owner', isOwner: true, active: true }] }]);
@@ -347,7 +356,7 @@ test.skip('bridges a validated durable Worker session to legacy AI routes using 
   globalThis.fetch = async (url, init) => {
     const target = new URL(url instanceof Request ? url.url : url);
     if (target.hostname === 'recruitos-test.supabase.co') {
-      if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+      if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([sessionRow(target, userId)]);
       if (target.pathname === '/rest/v1/workspace_stores') {
         const key = target.searchParams.get('store_key');
         if (key === 'eq.users') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }] }]);
@@ -644,7 +653,7 @@ test('binds every Worker session and store read to the validated request-selecte
     const target = new URL(url);
     calls.push(target);
     if (target.pathname === '/rest/v1/recruitos_sessions') {
-      return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+      return Response.json([sessionRow(target, userId)]);
     }
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key');
@@ -814,11 +823,7 @@ test('isolates concurrent Worker auth requests across two selected tenants', asy
 
     if (target.pathname === '/rest/v1/recruitos_sessions') {
       const userId = tenantId === tenantA ? userA : tenantId === tenantB ? userB : null;
-      return Response.json(userId ? [{
-        tenant_id: tenantId,
-        user_id: userId,
-        expires_at: '2099-01-01T00:00:00.000Z',
-      }] : []);
+      return Response.json(userId ? [sessionRow(target, userId)] : []);
     }
 
     if (target.pathname === '/rest/v1/workspace_stores') {
