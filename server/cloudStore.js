@@ -178,7 +178,8 @@ export async function recordCloudPlacementWorkflow({
     notes: row.notes || '',
     occurred_at: row.at,
   }))
-  const { interviewRows, interviewEventRows } = toInterviewPersistenceRows({ interviews, events: interviewEvents })
+  if (interviews.length && !interviewEvents.length) throw new Error('RecruitOS interview event payload is incomplete.')
+  const { interviewRows, interviewEventRows } = interviewEvents.length ? toInterviewPersistenceRows({ interviews, events: interviewEvents }) : { interviewRows: [], interviewEventRows: [] }
   const { data, error } = await supabase.rpc('recruitos_record_placement_workflow', {
     p_tenant_id: tenantId,
     p_expected_workspace: expectedWorkspace,
