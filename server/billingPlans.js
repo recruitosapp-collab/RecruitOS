@@ -126,7 +126,10 @@ export function resolveEntitlements(planDefinition, overrides = {}) {
     planId: planDefinition.id,
     limits: { ...planDefinition.limits, ...normalized.limits },
     features: { ...planDefinition.features, ...normalized.features },
-    includedAiCredits: normalized.includedAiCredits ?? planDefinition.includedAiCredits,
+    // `null` is an intentional unlimited-credit override; only `undefined` means inherit the plan value.
+    includedAiCredits: normalized.includedAiCredits === undefined
+      ? planDefinition.includedAiCredits
+      : normalized.includedAiCredits,
   }
 }
 
