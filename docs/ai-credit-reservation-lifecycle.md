@@ -95,3 +95,15 @@ The current `wrangler.jsonc` sets `RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED=true
 - V8 syntax parsing passed for the changed Worker route, tenant store, client module and focused test files. Static SQL contract/dollar-quote/signature checks passed; PostgreSQL execution was not available.
 - Tenant-store RPC adapter and SQL source tests are committed but have not been executed against a live PostgreSQL instance.
 - Full repository test/build/lint and browser Preview checks are intentionally deferred under the CI hold. No GitHub Actions workflow was triggered.
+
+
+## Read-only PostgreSQL staging verification
+
+The read-only query in `supabase/verification/ai_credit_reservation_rpcs.sql` now checks more than RPC presence and orphan releases/refunds. It reports, as counts only:
+
+- Whether each RPC is installed, SECURITY INVOKER, pinned to `search_path=public`, protected by the tenant advisory transaction lock, and executable by service_role but not anon/authenticated.
+- Constraint validation state.
+- Malformed reservations, outstanding/stale holds, mismatched usage/release/refund events, settlements missing their paired release, unapproved pre-success releases, and orphan generation usage/release/refund rows.
+- Every lifecycle join includes `tenant_id`; stale holds remain review-only and the query never changes ledger state.
+
+Four Node source-contract tests guard the verification query. They are included by the existing `node --test server/*.test.js` glob. These checks do not substitute for PostgreSQL execution: the migration must still be applied only to a disposable non-production database, and two-session concurrency/idempotency/tenant-isolation tests plus signed-in Preview verification remain release gates. No database credentials were available or requested in this run.
