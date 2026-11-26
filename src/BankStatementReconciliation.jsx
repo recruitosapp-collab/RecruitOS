@@ -183,7 +183,8 @@ export default function BankStatementReconciliation({ imports = EMPTY, collectio
                     <strong>{row.status || 'Unmatched'}</strong>
                     {row.matchMethod && <small>{row.matchMethod}</small>}
                     {row.matchedAt && <small>Matched {new Date(row.matchedAt).toLocaleString('en-IN')} · {row.matchedByName || row.matchedBy || 'System'}</small>}
-                    {row.ignoredAt && <small>Ignored {new Date(row.ignoredAt).toLocaleString('en-IN')}</small>}
+                    {row.ignoredAt && <small>Ignored {new Date(row.ignoredAt).toLocaleString('en-IN')} · {row.ignoredBy || 'Workspace user'}</small>}
+                    {row.reversedAt && <small>Reversed {new Date(row.reversedAt).toLocaleString('en-IN')} · {row.reversedBy || 'Agency owner'}</small>}
                     {receipt && <small>{receipt.paymentReference || receipt.invoice || receipt.id} · receipt saved</small>}
                     {row.duplicateReason && <small>{row.duplicateReason}</small>}
                     {row.manualMatchReason && <small>{row.manualMatchReason}</small>}
