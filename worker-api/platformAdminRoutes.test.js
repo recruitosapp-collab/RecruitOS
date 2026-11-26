@@ -83,3 +83,49 @@ test('platform admin falls back before tenant users are migrated', async () => {
   h.stores.readStore = async () => null;
   assert.equal(await handlePlatformAdminRoute(request('/api/platform-admin/status'), { ...h, currentTenantId: tenantId }), null);
 });
+
+
+const foreignTenantId = '11111111-2222-4222-8222-333333333333';
+
+test('rejects non-admin cross-tenant reads and writes before invoking tenant operations', async () => {
+  const protectedRequests = [
+    { method: 'GET', path: '/api/platform-admin/workspaces' },
+    { method: 'GET', path: '/api/platform-admin/workspaces/' + foreignTenantId + '/controls' },
+    { method: 'PATCH', path: '/api/platform-admin/workspaces/' + foreignTenantId + '/controls', body: { status: 'suspended', reason: 'Security review' } },
+    { method: 'PATCH', path: '/api/platform-admin/workspaces/' + foreignTenantId + '/plan', body: { planId: 'growth', reason: 'Approved upgrade' } },
+    { method: 'PATCH', path: '/api/platform-admin/workspaces/' + foreignTenantId + '/trial', body: { action: 'extend', days: 7, reason: 'Customer request' } },
+    { method: 'POST', path: '/api/platform-admin/workspaces/' + foreignTenantId + '/credits', body: { creditsDelta: 10, reason: 'Service recovery' } },
+    { method: 'GET', path: '/api/platform-admin/workspaces/' + foreignTenantId + '/audit' },
+    { method: 'GET', path: '/api/platform-admin/workspaces/' + foreignTenantId + '/details' },
+  ];
+
+  for (const item of protectedRequests) {
+    const h = harness({ isAdmin: false });
+    const response = await handlePlatformAdminRoute(
+      request(item.path, item.method, item.body),
+      { ...h, currentTenantId: tenantId },
+    );
+
+    assert.equal(response.status, 403, item.method + ' ' + item.path);
+    assert.deepEqual(h.calls, [['isActiveAdmin', 'admin@example.com']], item.path);
+    assert.deepEqual(h.audit, [], item.path);
+  }
+});
+
+test('platform admin targets the requested foreign tenant explicitly, not the session tenant', async () => {
+  const h = harness();
+  const response = await handlePlatformAdminRoute(
+    request('/api/platform-admin/workspaces/' + foreignTenantId + '/credits', 'POST', {
+      creditsDelta: 10,
+      reason: 'Verified support adjustment',
+    }),
+    { ...h, currentTenantId: tenantId },
+  );
+
+  assert.equal(response.status, 200);
+  const adjustment = h.calls.find((call) => call[0] === 'adjustCredits');
+  assert.ok(adjustment);
+  assert.equal(adjustment[1].targetTenantId, foreignTenantId);
+  assert.equal(h.audit[0].targetTenantId, foreignTenantId);
+  assert.notEqual(adjustment[1].targetTenantId, tenantId);
+});
