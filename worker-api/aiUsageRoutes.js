@@ -1,9 +1,9 @@
 import { getAiUsageMonth, normalizeAiMonthlyUsage } from '../server/aiCreditUsage.js';
 import { resolveWorkspaceEntitlements } from '../server/entitlementService.js';
-import { reconcileAiCreditReservations } from '../server/aiCreditReservations.js';
+import { reconcileAiCreditReservations, listAiCreditRefundHistory } from '../server/aiCreditReservations.js';
 
 const AI_TASKS = new Set(['match', 'jd', 'cv', 'email']);
-const AI_ACTIONS = new Set(['reserve', 'settle', 'release']);
+const AI_ACTIONS = new Set(['reserve', 'settle', 'release', 'refund']);
 const GENERATION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function json(body, status = 200) {
@@ -36,8 +36,8 @@ async function persistAudit(stores, actor, action, entityType, generationId, tas
     action,
     entityType,
     entityId: generationId,
-    changedFields: action === 'released'
-      ? ['task', 'credit_amount', 'reason', 'idempotency_key']
+    changedFields: ['released', 'refunded'].includes(action)
+      ? ['task', 'credit_amount', 'reason', 'approval_reference', 'idempotency_key']
       : ['task', 'credit_amount', 'idempotency_key'],
     details: { generationId, task, provider: 'local-ollama', ...extraDetails },
     at: new Date(now()).toISOString(),
@@ -53,7 +53,8 @@ export async function handleAiUsageRoute(request, { sessions, stores, now = () =
   const url = new URL(request.url);
   if (url.pathname !== '/api/ai/usage') return null;
   const reconciliationRequest = request.method === 'GET' && url.searchParams.get('view') === 'reconciliation';
-  if (!reconciliationRequest && request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+  const refundHistoryRequest = request.method === 'GET' && url.searchParams.get('view') === 'refund-history';
+  if (!reconciliationRequest && !refundHistoryRequest && request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   const origin = request.headers.get('origin');
   if (origin) {
     try { if (new URL(origin).origin !== url.origin) return json({ error: 'Origin is not allowed.' }, 403); }
@@ -76,9 +77,20 @@ export async function handleAiUsageRoute(request, { sessions, stores, now = () =
     return json({ error: 'Sign in required.' }, 401);
   }
 
-  if (reconciliationRequest) {
+  if (reconciliationRequest || refundHistoryRequest) {
     if (actor.isOwner !== true) {
-      return json({ error: 'Only the workspace owner can review AI credit reservations.', code: 'AI_CREDIT_RECONCILIATION_OWNER_REQUIRED' }, 403);
+      return json({ error: 'Only the workspace owner can review AI credit history.', code: 'AI_CREDIT_HISTORY_OWNER_REQUIRED' }, 403);
+    }
+    let historyLimit = 25;
+    let historyOffset = 0;
+    if (refundHistoryRequest) {
+      const rawLimit = url.searchParams.get('limit') ?? '25';
+      const rawOffset = url.searchParams.get('offset') ?? '0';
+      if (!/^(?:[1-9]|[1-9]\d|100)$/.test(rawLimit) || !/^(?:0|[1-9]\d{0,3}|10000)$/.test(rawOffset)) {
+        return json({ error: 'AI credit refund history pagination is invalid.', code: 'AI_CREDIT_REFUND_HISTORY_PAGE_INVALID' }, 400);
+      }
+      historyLimit = Number(rawLimit);
+      historyOffset = Number(rawOffset);
     }
     if (typeof stores.readAiCreditLedgerComplete !== 'function') {
       return json({ error: 'AI credit ledger reconciliation is unavailable.', code: 'AI_CREDIT_RECONCILIATION_UNAVAILABLE' }, 503);
@@ -88,7 +100,11 @@ export async function handleAiUsageRoute(request, { sessions, stores, now = () =
       // A bounded or incomplete result must never be presented as reconciliation.
       const ledger = await stores.readAiCreditLedgerComplete(10_000);
       if (!Array.isArray(ledger) || ledger.length > 10_000) {
-        return json({ error: 'The AI credit ledger is too large to verify completely. No partial reconciliation was returned.', code: 'AI_CREDIT_RECONCILIATION_INCOMPLETE' }, 503);
+        return json({ error: 'The AI credit ledger is too large to verify completely. No partial history or reconciliation was returned.', code: 'AI_CREDIT_RECONCILIATION_INCOMPLETE' }, 503);
+      }
+      if (refundHistoryRequest) {
+        const history = listAiCreditRefundHistory(ledger, { limit: historyLimit, offset: historyOffset });
+        return json({ ok: true, history });
       }
       const report = reconcileAiCreditReservations(ledger, { at: new Date(now()), staleAfterMs: 15 * 60 * 1000 });
       const taskByGeneration = new Map(ledger
@@ -118,7 +134,12 @@ export async function handleAiUsageRoute(request, { sessions, stores, now = () =
         },
       });
     } catch {
-      return json({ error: 'AI credit ledger integrity could not be verified. No reconciliation results were returned.', code: 'AI_CREDIT_RECONCILIATION_INVALID' }, 503);
+      return json({
+        error: refundHistoryRequest
+          ? 'AI credit refund history could not be verified. No partial history was returned.'
+          : 'AI credit ledger integrity could not be verified. No reconciliation results were returned.',
+        code: refundHistoryRequest ? 'AI_CREDIT_REFUND_HISTORY_INVALID' : 'AI_CREDIT_RECONCILIATION_INVALID',
+      }, 503);
     }
   }
 
@@ -188,28 +209,43 @@ export async function handleAiUsageRoute(request, { sessions, stores, now = () =
       return json({ ok: true, action, status: result.status, duplicate: result.duplicate, entry: result.entry });
     }
 
+    const refund = action === 'refund';
     if (actor.isOwner !== true) {
-      return json({ error: 'Only the workspace owner can approve release of reserved AI credits.', code: 'AI_CREDIT_RELEASE_OWNER_REQUIRED' }, 403);
+      return json({
+        error: refund ? 'Only the workspace owner can approve refunds for settled AI generations.' : 'Only the workspace owner can approve release of reserved AI credits.',
+        code: refund ? 'AI_CREDIT_REFUND_OWNER_REQUIRED' : 'AI_CREDIT_RELEASE_OWNER_REQUIRED',
+      }, 403);
     }
     const reason = typeof parsed.value.reason === 'string' ? parsed.value.reason.trim() : '';
     const approvalReference = typeof parsed.value.approvalReference === 'string' ? parsed.value.approvalReference.trim() : '';
     if (reason.length < 3 || reason.length > 160 || approvalReference.length < 1 || approvalReference.length > 80) {
-      return json({ error: 'A release reason and owner approval reference are required.', code: 'AI_CREDIT_RELEASE_APPROVAL_REQUIRED' }, 400);
+      return json({
+        error: refund ? 'A refund reason and owner approval reference are required.' : 'A release reason and owner approval reference are required.',
+        code: refund ? 'AI_CREDIT_REFUND_APPROVAL_REQUIRED' : 'AI_CREDIT_RELEASE_APPROVAL_REQUIRED',
+      }, 400);
     }
-    const result = await stores.releaseAiCredit({
-      task, generationId, reason, approvalReference, actorId: actor.id,
-    });
-    if (!result.entry) return json({ error: 'AI credit reservation release could not be confirmed.', code: 'AI_CREDIT_RELEASE_PENDING' }, 503);
+    const result = refund
+      ? await stores.refundAiCredit({ task, generationId, reason, approvalReference, actorId: actor.id })
+      : await stores.releaseAiCredit({ task, generationId, reason, approvalReference, actorId: actor.id });
+    const expectedStatus = refund ? 'refunded' : 'released';
+    if (!result.entry || result.status !== expectedStatus) {
+      return json({
+        error: refund ? 'AI credit refund could not be confirmed.' : 'AI credit reservation release could not be confirmed.',
+        code: refund ? 'AI_CREDIT_REFUND_PENDING' : 'AI_CREDIT_RELEASE_PENDING',
+      }, 503);
+    }
     if (!result.duplicate) {
-      await persistAudit(stores, actor, 'released', 'AI credit reservation', generationId, task, now, {
-        reason, approvalReference,
-      }).catch(() => {});
+      await persistAudit(
+        stores, actor, refund ? 'refunded' : 'released',
+        refund ? 'AI credit generation' : 'AI credit reservation',
+        generationId, task, now, { reason, approvalReference },
+      ).catch(() => {});
     }
     return json({ ok: true, action, status: result.status, duplicate: result.duplicate, entry: result.entry });
   } catch {
     const code = action === 'reserve' ? 'AI_CREDIT_RESERVATION_UNAVAILABLE'
       : action === 'settle' ? 'AI_CREDIT_SETTLEMENT_PENDING'
-        : 'AI_CREDIT_RELEASE_PENDING';
+        : action === 'release' ? 'AI_CREDIT_RELEASE_PENDING' : 'AI_CREDIT_REFUND_PENDING';
     return json({
       error: 'AI credit operation could not be confirmed. Any existing reservation remains held for reconciliation.',
       code,

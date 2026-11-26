@@ -44,3 +44,18 @@ test('explicit null AI credit override remains unlimited while omitted override 
   assert.equal(resolveEntitlements(starter, { includedAiCredits: null }).includedAiCredits, null)
   assert.equal(resolveEntitlements(starter, { includedAiCredits: 0 }).includedAiCredits, 0)
 })
+
+test('limit helper fails closed for missing, negative, fractional, malformed and unsafe values', () => {
+  const free = resolveEntitlements(getDraftPlan('free'))
+  assert.equal(isWithinLimit(free, 'seats', null), false)
+  assert.equal(isWithinLimit(free, 'seats', ''), false)
+  assert.equal(isWithinLimit(free, 'seats', -1), false)
+  assert.equal(isWithinLimit(free, 'seats', 0.5), false)
+  assert.equal(isWithinLimit(free, 'seats', '01'), false)
+  assert.equal(isWithinLimit(free, 'seats', Number.MAX_SAFE_INTEGER + 1), false)
+  assert.equal(isWithinLimit({ limits: { seats: undefined } }, 'seats', 0), false)
+  assert.equal(isWithinLimit({ limits: { seats: -1 } }, 'seats', 0), false)
+  assert.equal(isWithinLimit({ limits: { seats: 1.5 } }, 'seats', 0), false)
+  assert.equal(isWithinLimit({ limits: { seats: 'not-a-limit' } }, 'seats', 0), false)
+  assert.equal(isWithinLimit({ limits: { seats: null } }, 'seats', 500), true)
+})

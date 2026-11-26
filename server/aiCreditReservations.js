@@ -310,3 +310,47 @@ export function reconcileAiCreditReservations(ledger = [], { at = new Date(), st
     reservations: rows,
   }
 }
+
+/**
+ * Return a bounded, metadata-only history of settled generations and their
+ * refund state. The complete ledger is validated before any row is exposed.
+ * No prompts, generated content, reasons or actor details are returned.
+ */
+export function listAiCreditRefundHistory(ledger = [], { limit = 25, offset = 0 } = {}) {
+  if (!Array.isArray(ledger)) throw new TypeError('AI credit ledger must be an array.');
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    throw new TypeError('AI refund history limit must be between 1 and 100.');
+  }
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 10_000) {
+    throw new TypeError('AI refund history offset is invalid.');
+  }
+
+  const report = reconcileAiCreditReservations(ledger);
+  const rows = report.reservations
+    .filter((row) => row.status === 'settled' || row.status === 'refunded')
+    .map((row) => {
+      const state = reservationState(ledger, row.generationId);
+      if (!state || !state.reservation) throw new TypeError('AI refund history contains an unlinked reservation.');
+      return {
+        generationId: row.generationId,
+        task: state.reservation.task,
+        status: row.status,
+        bucket: row.bucket,
+        credits: row.credits,
+        month: row.month,
+        createdAt: row.createdAt,
+        refundedAt: state.refund?.createdAt || null,
+      };
+    })
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+      || a.generationId.localeCompare(b.generationId));
+
+  const items = rows.slice(offset, offset + limit);
+  return {
+    total: rows.length,
+    offset,
+    limit,
+    items,
+    hasMore: offset + items.length < rows.length,
+  };
+}

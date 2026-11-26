@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { writeDocument } from './documentStorage'
 import { generateWithLocalOllama, listLocalOllamaModels } from './localOllama'
-import { fetchAiCreditReconciliation, generateWithReservedCredits, requestAiCreditAction } from './aiCreditClient'
+import { fetchAiCreditReconciliation, fetchAiCreditRefundHistory, generateWithReservedCredits, requestAiCreditAction } from './aiCreditClient'
 
 const taskLabels = {
   match: 'Match candidates to a requirement',
@@ -23,9 +23,17 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
   const [pendingCreditAction, setPendingCreditAction] = useState(null)
   const [releaseReason, setReleaseReason] = useState('')
   const [releaseApprovalReference, setReleaseApprovalReference] = useState('')
+  const [lastSettledGeneration, setLastSettledGeneration] = useState(null)
+  const [refundReason, setRefundReason] = useState('')
+  const [refundApprovalReference, setRefundApprovalReference] = useState('')
+  const [refundAttempt, setRefundAttempt] = useState(null)
+  const [refundError, setRefundError] = useState('')
   const [reconciliation, setReconciliation] = useState(null)
   const [reconciliationLoading, setReconciliationLoading] = useState(false)
   const [reconciliationError, setReconciliationError] = useState('')
+  const [refundHistory, setRefundHistory] = useState({ items: [], total: 0, offset: 0, limit: 25, hasMore: false })
+  const [refundHistoryLoading, setRefundHistoryLoading] = useState(false)
+  const [refundHistoryError, setRefundHistoryError] = useState('')
   const [requirementId, setRequirementId] = useState('')
   const [jobTitle, setJobTitle] = useState('')
   const [skills, setSkills] = useState('')
@@ -50,9 +58,28 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     }
   }, [user?.isOwner])
 
+  const loadRefundHistory = useCallback(async (offset = 0) => {
+    if (!user?.isOwner) return
+    setRefundHistoryLoading(true)
+    setRefundHistoryError('')
+    try {
+      const page = await fetchAiCreditRefundHistory({ limit: 25, offset })
+      setRefundHistory((current) => offset > 0
+        ? { ...page, items: [...current.items, ...page.items] }
+        : page)
+    } catch (loadError) {
+      setRefundHistoryError(loadError.message)
+    } finally {
+      setRefundHistoryLoading(false)
+    }
+  }, [user?.isOwner])
+
   useEffect(() => {
-    if (user?.isOwner) loadReconciliation()
-  }, [user?.isOwner, loadReconciliation])
+    if (user?.isOwner) {
+      loadReconciliation()
+      loadRefundHistory(0)
+    }
+  }, [user?.isOwner, loadReconciliation, loadRefundHistory])
   const canSaveJobDescription = user?.permissions?.modules?.includes('Requirements')
 
   const loadModels = useCallback(async () => {
@@ -105,12 +132,21 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
   const generate = async (event) => {
     event.preventDefault()
     setError('')
-    setResult('')
-    setSaved(false)
     if (pendingCreditAction) {
       setError('Resolve the pending AI credit action before starting another generation.')
       return
     }
+    if (refundAttempt) {
+      setError('Confirm the pending owner-approved refund request before starting another generation.')
+      return
+    }
+    setResult('')
+    setSaved(false)
+    setLastSettledGeneration(null)
+    setRefundReason('')
+    setRefundApprovalReference('')
+    setRefundAttempt(null)
+    setRefundError('')
     let prompt
     try { prompt = buildPrompt() } catch (promptError) { setError(promptError.message); return }
     if (!model) { setError('Select an installed local model.'); return }
@@ -138,6 +174,8 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
         setError('Draft generated locally and is available for review. Credit settlement is pending; retry settlement before starting another generation.')
       } else {
         setPendingCreditAction(null)
+        setLastSettledGeneration({ task, generationId })
+        loadRefundHistory(0)
       }
     } catch (generateError) {
       setError(generateError.message)
@@ -154,18 +192,52 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     }
     setBusy(true)
     try {
+      const completedAction = pendingCreditAction
       await requestAiCreditAction({
         ...pendingCreditAction,
         ...(pendingCreditAction.action === 'release' ? { reason: releaseReason, approvalReference: releaseApprovalReference } : {}),
       })
       const released = pendingCreditAction.action === 'release'
       setPendingCreditAction(null)
+      if (completedAction.action === 'settle') {
+        setLastSettledGeneration({ task: completedAction.task, generationId: completedAction.generationId })
+      }
       setReleaseReason('')
       setReleaseApprovalReference('')
       setError('')
       if (released) await loadReconciliation()
     } catch (retryError) {
       setError(retryError.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const approveRefund = async () => {
+    if (!user?.isOwner || !lastSettledGeneration) return
+    const attempt = refundAttempt || {
+      ...lastSettledGeneration,
+      reason: refundReason.trim(),
+      approvalReference: refundApprovalReference.trim(),
+    }
+    if (attempt.reason.length < 3 || attempt.reason.length > 160 || attempt.approvalReference.length < 1 || attempt.approvalReference.length > 80) {
+      setRefundError('Enter a refund reason (3–160 characters) and an owner approval reference (1–80 characters).')
+      return
+    }
+    setRefundAttempt(attempt)
+    setRefundReason(attempt.reason)
+    setRefundApprovalReference(attempt.approvalReference)
+    setRefundError('')
+    setBusy(true)
+    try {
+      await requestAiCreditAction({ action: 'refund', ...attempt })
+      setLastSettledGeneration(null)
+      setRefundAttempt(null)
+      setRefundReason('')
+      setRefundApprovalReference('')
+      await Promise.all([loadReconciliation(), loadRefundHistory(0)])
+    } catch (refundRequestError) {
+      setRefundError(refundRequestError.message + ' If the response may have been lost after the refund committed, retry with the same reason and approval reference.')
     } finally {
       setBusy(false)
     }
@@ -211,7 +283,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
             <button type="button" className="secondary-button" disabled={busy || releaseReason.trim().length < 3 || !releaseApprovalReference.trim()} onClick={retryPendingCreditAction}>Approve and release reserved credit</button>
           </> : <span>Ask the workspace owner to review the failed generation and approve release if appropriate.</span>}
         </div>}
-        <div className="crm-form-actions"><span>{task === 'match' ? `Up to ${Math.min(candidates.length, 50)} profiles, with contact details removed.` : 'Review and edit the result before using it.'}</span><button className="primary-button" disabled={busy || !models.length || Boolean(pendingCreditAction)}>{busy ? 'Working locally…' : 'Generate draft'}</button></div>
+        <div className="crm-form-actions"><span>{task === 'match' ? `Up to ${Math.min(candidates.length, 50)} profiles, with contact details removed.` : 'Review and edit the result before using it.'}</span><button className="primary-button" disabled={busy || !models.length || Boolean(pendingCreditAction) || Boolean(refundAttempt)}>{busy ? 'Working locally…' : 'Generate draft'}</button></div>
       </form>
       {user?.isOwner && <section className="ai-credit-reconciliation" aria-labelledby="ai-credit-reconciliation-title">
         <div className="workspace-module-heading">
@@ -246,6 +318,50 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
         </div>}
       </section>}
     </section>
+    {user?.isOwner && <section className="panel ai-credit-refund-history" aria-labelledby="ai-credit-refund-history-title">
+      <div className="workspace-module-heading">
+        <div>
+          <h3 id="ai-credit-refund-history-title">Settled AI generation history</h3>
+          <p>Review earlier settled generations after signing in again. Refunded rows remain visible as read-only history; only settled rows can be selected for an owner-approved credit refund.</p>
+          <small>Showing {refundHistory.items.length} of {refundHistory.total} settled or refunded generations.</small>
+        </div>
+        <button type="button" className="secondary-button" disabled={refundHistoryLoading || busy} onClick={() => loadRefundHistory(0)}>
+          {refundHistoryLoading ? 'Loading…' : 'Refresh history'}
+        </button>
+      </div>
+      {refundHistoryError && <div className="document-error" role="alert">{refundHistoryError}</div>}
+      {refundHistory.items.length === 0 && !refundHistoryLoading
+        ? <p>No settled AI generations were found in the verified ledger.</p>
+        : <div className="ai-credit-stale-list">
+          {refundHistory.items.map((item) => <article className="ai-credit-stale-row" key={item.generationId}>
+            <div>
+              <strong>{taskLabels[item.task] || item.task}</strong>
+              <span>{item.credits} credit · {item.bucket} · {item.month}</span>
+              <small>Generation {item.generationId.slice(0, 8)} · {new Date(item.createdAt).toLocaleString('en-IN')}</small>
+              {item.status === 'refunded' && <small role="status">Refunded {item.refundedAt ? new Date(item.refundedAt).toLocaleString('en-IN') : ''}</small>}
+            </div>
+            {item.status === 'settled'
+              ? <button type="button" className="secondary-button" disabled={busy || Boolean(refundAttempt)} onClick={() => {
+                setLastSettledGeneration({ task: item.task, generationId: item.generationId })
+                setRefundReason('')
+                setRefundApprovalReference('')
+                setRefundAttempt(null)
+                setRefundError('')
+              }}>Review refund</button>
+              : <span>Refunded</span>}
+          </article>)}
+        </div>}
+      {refundHistory.hasMore && <div className="crm-form-actions"><button type="button" className="secondary-button" disabled={refundHistoryLoading || busy} onClick={() => loadRefundHistory(refundHistory.items.length)}>{refundHistoryLoading ? 'Loading…' : 'Load more history'}</button></div>}
+    </section>}
     {result && <section className="panel ai-result-panel"><div className="workspace-module-heading"><div><h2>Draft result</h2><p>Generated with {model} on {generatedAt ? new Date(generatedAt).toLocaleString('en-IN') : 'local model'}. Edit this text before saving or sharing.</p></div>{saved && <span role="status">Saved as a Job Description document.</span>}</div><textarea aria-label="Editable AI draft" rows="18" value={result} onChange={(event) => { setResult(event.target.value); setSaved(false) }} />{task === 'jd' && selectedRequirement && canSaveJobDescription && <div className="crm-form-actions"><span>Save links the draft to {selectedRequirement.role}.</span><button className="secondary-button" disabled={busy || saved} onClick={saveJobDescription}>{busy ? 'Saving…' : saved ? 'Saved' : 'Save Job Description'}</button></div>}</section>}
+    {user?.isOwner && lastSettledGeneration && <section className="panel ai-credit-refund-panel" aria-labelledby="ai-credit-refund-title">
+      <div className="workspace-module-heading"><div><h3 id="ai-credit-refund-title">Owner-approved AI credit refund</h3><p>Refund only when your billing review confirms this settled generation should be credited back. The server restores the original credit bucket; it does not reverse a payment or hiring decision.</p></div></div>
+      {refundError && <div className="document-error" role="alert">{refundError}</div>}
+      <div className="crm-form-grid">
+        <label className="form-wide">Refund reason<input value={refundAttempt?.reason ?? refundReason} onChange={(event) => setRefundReason(event.target.value)} maxLength="160" disabled={busy || Boolean(refundAttempt)} placeholder="Explain why this generation should be refunded" /></label>
+        <label className="form-wide">Owner approval reference<input value={refundAttempt?.approvalReference ?? refundApprovalReference} onChange={(event) => setRefundApprovalReference(event.target.value)} maxLength="80" disabled={busy || Boolean(refundAttempt)} placeholder="Internal ticket or approval reference" /></label>
+      </div>
+      <div className="crm-form-actions"><span>Generation {lastSettledGeneration.generationId.slice(0, 8)} · {lastSettledGeneration.task}</span><button type="button" className="secondary-button" disabled={busy || (refundAttempt ? false : refundReason.trim().length < 3 || !refundApprovalReference.trim())} onClick={approveRefund}>{busy ? 'Processing…' : refundAttempt ? 'Retry refund confirmation' : 'Approve one-credit refund'}</button></div>
+    </section>}
   </div>
 }
