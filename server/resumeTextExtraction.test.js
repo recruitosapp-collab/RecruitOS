@@ -46,11 +46,11 @@ test('extracts UTF-8 plain text without invoking AI', () => {
   assert.deepEqual(result.warnings, [])
 })
 test('extracts DOCX paragraphs, tabs and XML entities from a deflated archive', () => {
-  const xml = '<w:document><w:body><w:p><w:r><w:t>Rajesh &amp; Co</w:t></w:r></w:p><w:p><w:r><w:t>Recruitment Lead</w:t><w:tab/><w:t>India</w:t></w:r></w:p></w:body></w:document>'
+  const xml = '<w:document><w:body><w:p><w:r><w:t>Rajesh &amp; Co &#x2019;</w:t></w:r></w:p><w:p><w:r><w:t>Recruitment Lead</w:t><w:tab/><w:t>India</w:t></w:r></w:p></w:body></w:document>'
   const bytes = makeZip('word/document.xml', xml)
   const result = extractResumeText({ dataUrl: dataUrl(bytes, DOCX_MIME), fileName: 'resume.docx' })
   assert.equal(result.format, 'docx')
-  assert.equal(result.text, 'Rajesh & Co\nRecruitment Lead\tIndia')
+  assert.equal(result.text, 'Rajesh & Co ’\nRecruitment Lead\tIndia')
 })
 test('extracts stored DOCX entries', () => {
   const bytes = makeZip('word/document.xml', '<w:document><w:p><w:r><w:t>Stored entry</w:t></w:r></w:p></w:document>', 0)
@@ -99,7 +99,7 @@ test('extracts basic hexadecimal PDF text', () => {
 })
 test('rejects scanned PDFs rather than returning empty AI input', () => {
   const pdf = makePdf('/Type /XObject /Subtype /Image /Width 100 /Height 100')
-  assert.throws(() => extractResumeText({ dataUrl: dataUrl(pdf, 'application/pdf'), fileName: 'scan.pdf' }), /OCR, which is not enabled/)
+  assert.throws(() => extractResumeText({ dataUrl: dataUrl(pdf, 'application/pdf'), fileName: 'scan.pdf' }), /scanned PDFs require OCR, which is not enabled/)
 })
 test('rejects mismatched extension and MIME type', () => {
   assert.throws(() => extractResumeText({ dataUrl: dataUrl(Buffer.from('%PDF-1.7'), 'text/plain'), fileName: 'resume.pdf' }), /does not match/)
