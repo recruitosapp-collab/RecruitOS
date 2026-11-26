@@ -68,10 +68,22 @@ function assertReservationLifecycleIntegrity(ledger) {
       throw new TypeError('AI credit refund does not match its reservation.')
     }
     if (usage && !release) throw new TypeError('AI credit settlement is missing its reservation release.')
+    if (release && usage && release.reason !== 'Released reservation when settling successful AI generation') {
+      throw new TypeError('AI credit settlement has an unexpected reservation release reason.')
+    }
+    if (release && !usage && release.reason === 'Released reservation when settling successful AI generation') {
+      throw new TypeError('AI credit settlement is missing its usage debit.')
+    }
     if (refund && (!usage || !release)) throw new TypeError('AI credit refund is missing its settled reservation.')
   }
 
   for (const entry of ledger) {
+    if (entry.idempotencyKey.startsWith('ai-reservation:')) {
+      const generationId = entry.idempotencyKey.slice('ai-reservation:'.length)
+      if (entry.type !== 'reservation' || entry.referenceId !== generationId || !reservationIds.has(generationId)) {
+        throw new TypeError('AI credit ledger contains an invalid reservation idempotency record.')
+      }
+    }
     if (entry.type === 'reservation_release' && entry.idempotencyKey.startsWith('ai-reservation-release:')) {
       const generationId = entry.idempotencyKey.slice('ai-reservation-release:'.length)
       if (!reservationIds.has(generationId)) throw new TypeError('AI credit ledger contains an orphan reservation release.')
