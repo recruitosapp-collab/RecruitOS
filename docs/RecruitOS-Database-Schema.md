@@ -42,7 +42,7 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 | `candidates` | generated code, name, contacts, current/preferred location, experience, current/expected CTC, notice period, consent state/date, assigned recruiter, status |
 | `candidate_skills` | candidate, normalized skill, proficiency/years |
 | `candidate_employments` / `candidate_education` | candidate, employer/school, dates, role/degree, details |
-| `candidate_documents` | candidate, private document asset, type, uploaded by, consent/retention metadata |
+| `candidate_documents` | tenant-scoped candidate foreign key, private document asset/storage key and checksum, document type, uploader, consent/retention metadata, retention review timestamp and owner actor; candidate link is immutable after upload and must resolve within the same tenant |
 | `submissions` | candidate, requirement, client, recruiter/vendor source, submitted time, status, ownership/duplicate decision |
 | `pipeline_events` | submission, from/to stage, actor, timestamp, notes |
 | `interviews` | submission, round, datetime, time zone, interviewer, meeting link, status, feedback and reschedule history |
