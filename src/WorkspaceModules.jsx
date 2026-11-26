@@ -427,16 +427,17 @@ function ReportsPanel({ requirements, candidates, interviews, placements, invoic
   const [customEnd, setCustomEnd] = useState(() => [reportNow.getFullYear(), String(reportNow.getMonth() + 1).padStart(2, '0'), String(reportNow.getDate()).padStart(2, '0')].join('-'))
   const reportBounds = (() => {
     const start = new Date(reportNow.getFullYear(), reportNow.getMonth(), 1)
-    if (period === 'This week') { start.setDate(reportNow.getDate() - ((reportNow.getDay() + 6) % 7)); start.setHours(0, 0, 0, 0) }
-    else if (period === 'This quarter') start.setMonth(Math.floor(reportNow.getMonth() / 3) * 3, 1)
-    else if (period === 'This year') start.setMonth(0, 1)
+    let end = new Date(reportNow.getFullYear(), reportNow.getMonth() + 1, 1)
+    if (period === 'This week') { start.setDate(reportNow.getDate() - ((reportNow.getDay() + 6) % 7)); start.setHours(0, 0, 0, 0); end.setTime(start.getTime()); end.setDate(end.getDate() + 7) }
+    else if (period === 'This quarter') { start.setMonth(Math.floor(reportNow.getMonth() / 3) * 3, 1); end = new Date(start.getFullYear(), start.getMonth() + 3, 1) }
+    else if (period === 'This year') { start.setMonth(0, 1); end = new Date(reportNow.getFullYear() + 1, 0, 1) }
     else if (period === 'Custom range') {
       const rangeStart = new Date(customStart + 'T00:00:00')
       const rangeEnd = new Date(customEnd + 'T00:00:00')
       rangeEnd.setDate(rangeEnd.getDate() + 1)
       return { start: rangeStart, end: rangeEnd }
     } else if (period === 'All time') return null
-    return { start, end: new Date(reportNow.getFullYear(), reportNow.getMonth(), reportNow.getDate() + 1) }
+    return { start, end }
   })()
   const inPeriod = (value) => {
     if (!reportBounds) return true
@@ -473,7 +474,7 @@ function ReportsPanel({ requirements, candidates, interviews, placements, invoic
     ['Active recruiters', recruiters.filter((item) => item.status === 'Active').length, 'Current roster'],
     ['Active vendors', vendors.filter((item) => item.status === 'Active').length, 'Current partners'],
   ]
-  const maxValue = Math.max(1, ...metrics.map(([, value]) => Number(value) || 0))
+  const maxValue = Math.max(1, ...metrics.map(([, value]) => Number.isFinite(Number(value)) ? Number(value) : 0))
   const summaryRows = [['Hiring demand', requirements.length + ' total roles', requirements.filter((item) => ['Active', 'In Progress', 'Candidates Submitted', 'Interview', 'Offer'].includes(item.status)).length + ' active'], ['Talent pipeline', candidates.length + ' candidate profiles', candidates.filter((item) => item.status === 'Interview').length + ' at interview'], ['Revenue operations', '₹' + periodInvoices.reduce((sum, item) => sum + invoiceAdjustedTotal(item), 0).toLocaleString('en-IN') + ' invoiced in range', '₹' + periodCollections.reduce((sum, item) => sum + (Number(item.received) || 0), 0).toLocaleString('en-IN') + ' received in range'], ['Partner network', recruiters.length + ' recruiters', vendors.length + ' vendors']]
   const recruiterPerformance = recruiters.map((recruiter) => {
     const joined = periodPlacements.filter((placement) => placement.recruiterId ? String(placement.recruiterId) === String(recruiter.id) : placement.recruiter === recruiter.name)
@@ -508,7 +509,7 @@ function ReportsPanel({ requirements, candidates, interviews, placements, invoic
   return (
     <section className="reports-module">
       <div className="reports-heading"><div><h2>Business performance</h2><p>Time based metrics use dated records; roster and pipeline counts are workspace wide.</p></div><div className="reports-actions"><select aria-label="Report period" value={period} onChange={(event) => setPeriod(event.target.value)}>{['This week', 'This month', 'This quarter', 'This year', 'Custom range', 'All time'].map((range) => <option key={range}>{range}</option>)}</select>{period === 'Custom range' && <><input aria-label="Report start date" type="date" value={customStart} onChange={(event) => { setCustomStart(event.target.value); if (event.target.value > customEnd) setCustomEnd(event.target.value) }} /><input aria-label="Report end date" type="date" min={customStart} value={customEnd} onChange={(event) => setCustomEnd(event.target.value)} /></>}<button className="secondary-button" onClick={() => downloadCsv('RecruitOS-performance-report.csv', reportExportRows)}>↓ Download CSV</button></div></div>
-      <div className="reports-grid">{metrics.map(([label, value, detail]) => <div className="report-card panel" key={label}><span>{label}</span><strong>{Number(value).toLocaleString('en-IN')}</strong><small>{detail}</small><div className="report-bar"><i style={{ width: Math.max(5, (Number(value) / maxValue) * 100) + '%' }} /></div></div>)}</div>
+      <div className="reports-grid">{metrics.map(([label, value, detail]) => <div className="report-card panel" key={label}><span>{label}</span><strong>{Number.isFinite(Number(value)) ? Number(value).toLocaleString('en-IN') : '—'}</strong><small>{detail}</small><div className="report-bar"><i style={{ width: (Number.isFinite(Number(value)) ? Math.max(5, (Number(value) / maxValue) * 100) : 0) + '%' }} /></div></div>)}</div>
       <div className="panel report-summary"><div className="workspace-module-heading"><div><h2>Recruitment activity</h2><p>{period} view</p></div></div><div className="report-activity">{summaryRows.map(([label, total, sub]) => <div className="report-activity-row" key={label}><strong>{label}</strong><span>{total}</span><small>{sub}</small></div>)}</div></div>
       <div className="panel report-summary"><div className="workspace-module-heading"><div><h2>Recruiter productivity</h2><p>Joined placements, fees and estimated incentive · {period}</p></div></div><div className="table-wrap"><table className="workspace-register-table"><thead><tr><th>RECRUITER</th><th>ASSIGNED</th><th>SUBMISSIONS</th><th>JOINED</th><th>TARGET</th><th>PLACEMENT FEES</th><th>EST. INCENTIVE</th><th>PAID INCENTIVE</th></tr></thead><tbody>{recruiterPerformance.map(({ recruiter, assignedCandidates, submissionCount, joined, fees, incentive, paidIncentive }) => <tr key={recruiter.id}><td>{recruiter.name}</td><td>{assignedCandidates}</td><td>{submissionCount}</td><td>{joined}</td><td>{recruiter.monthlyTarget ? joined + ' / ' + recruiter.monthlyTarget : 'Not set'}</td><td>₹{fees.toLocaleString('en-IN')}</td><td>₹{incentive.toLocaleString('en-IN')}</td><td>₹{paidIncentive.toLocaleString('en-IN')}</td></tr>)}</tbody></table></div></div>
       <div className="panel report-summary"><div className="workspace-module-heading"><div><h2>Client account performance</h2><p>Invoices and received amounts are matched to the client register · {period}</p></div></div><div className="table-wrap"><table className="workspace-register-table"><thead><tr><th>CLIENT</th><th>INVOICES</th><th>INVOICED</th><th>RECEIVED</th><th>JOINED</th></tr></thead><tbody>{clientPerformance.map(({ client, invoiceCount, invoiceValue, received, joined }) => <tr key={client.id}><td>{client.company}</td><td>{invoiceCount}</td><td>₹{invoiceValue.toLocaleString('en-IN')}</td><td>₹{received.toLocaleString('en-IN')}</td><td>{joined}</td></tr>)}{!clientPerformance.length && <tr><td colSpan="5">No linked client activity for this period.</td></tr>}</tbody></table></div></div>
