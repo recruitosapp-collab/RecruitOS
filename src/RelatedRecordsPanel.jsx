@@ -35,6 +35,8 @@ export default function RelatedRecordsPanel({ kind, owner, workspaceData, setWor
   const [tab, setTab] = useState(initialTab)
   const [payoutForm, setPayoutForm] = useState(null)
   const [payoutError, setPayoutError] = useState('')
+  const [paymentForm, setPaymentForm] = useState(null)
+  const [paymentError, setPaymentError] = useState('')
   const isClient = kind === 'client'
   const ownerName = isClient ? owner.company : owner.name
   const ownerMatch = (record) => record.clientId === owner.id || record.client === ownerName
@@ -43,7 +45,19 @@ export default function RelatedRecordsPanel({ kind, owner, workspaceData, setWor
   const placements = (workspaceData.Placements || []).filter((record) => isClient ? ownerMatch(record) : (record.vendorId && String(record.vendorId) === String(owner.id)) || record.vendor === ownerName)
   const vendorCandidates = candidates.filter((person) => (person.vendorId && String(person.vendorId) === String(owner.id)) || person.vendorName === ownerName)
   const vendorPayouts = owner.payouts || []
-  const vendorInvoicePaid = (invoice) => vendorPayouts.filter((item) => String(item.vendorInvoiceId || '') === String(invoice.id) && item.status === 'Paid').reduce((sum, item) => sum + payoutTaxTotals(item).grossAmount, 0)
+  const payoutPaidAmount = (payout) => {
+    const netPayable = Number(payout.netPayable ?? payoutTaxTotals(payout).netPayable) || 0
+    return Number.isFinite(Number(payout.paidAmount)) ? Number(payout.paidAmount) : payout.status === 'Paid' ? netPayable : 0
+  }
+  const payoutBalanceAmount = (payout) => Math.max(0, roundMoney((Number(payout.netPayable ?? payoutTaxTotals(payout).netPayable) || 0) - payoutPaidAmount(payout)))
+  const payoutTdsWithheldToDate = (payout) => {
+    const tax = payoutTaxTotals(payout)
+    const paid = payoutPaidAmount(payout)
+    const ratio = tax.netPayable > 0 ? Math.min(1, paid / tax.netPayable) : 0
+    return roundMoney(tax.tdsAmount * ratio)
+  }
+  const vendorInvoicePaid = (invoice) => vendorPayouts.filter((item) => String(item.vendorInvoiceId || '') === String(invoice.id)).reduce((sum, item) => sum + payoutPaidAmount(item), 0)
+  const vendorInvoiceTdsWithheld = (invoice) => vendorPayouts.filter((item) => String(item.vendorInvoiceId || '') === String(invoice.id)).reduce((sum, item) => sum + payoutTdsWithheldToDate(item), 0)
   const relatedRequirements = requirements.filter(ownerMatch)
   const relatedDocuments = useMemo(() => documents.filter((doc) => {
     if (isClient) {
@@ -113,7 +127,49 @@ export default function RelatedRecordsPanel({ kind, owner, workspaceData, setWor
   const transitionVendorPayout = (payout, status) => {
     if (!setWorkspaceData) return
     const at = currentTimestamp()
-    setWorkspaceData((data) => ({ ...data, Vendors: (data.Vendors || []).map((vendor) => vendor.id === owner.id ? { ...vendor, payouts: (vendor.payouts || []).map((item) => item.id === payout.id ? { ...item, status, paidAt: status === 'Paid' ? at : item.paidAt || '', history: [...(item.history || []), { status, at, by: user?.name || '' }] } : item) } : vendor) }))
+    setWorkspaceData((data) => ({ ...data, Vendors: (data.Vendors || []).map((vendor) => String(vendor.id) === String(owner.id) ? { ...vendor, payouts: (vendor.payouts || []).map((item) => String(item.id) === String(payout.id) ? { ...item, status, history: [...(item.history || []), { status, at, by: user?.name || '' }] } : item) } : vendor) }))
+  }
+  const recordVendorPayoutPayment = (event) => {
+    event.preventDefault()
+    if (!setWorkspaceData || !user?.isOwner || user?.permissions?.canEdit === false) return setPaymentError('Only the agency owner can record vendor payout payments.')
+    const payout = vendorPayouts.find((item) => String(item.id) === String(paymentForm?.payoutId))
+    if (!payout || !['Approved', 'Partially Paid'].includes(payout.status)) return setPaymentError('Select an approved payout with an outstanding balance.')
+    const amount = Number(paymentForm.amount)
+    const balance = payoutBalanceAmount(payout)
+    if (!Number.isFinite(amount) || amount <= 0 || Math.abs(amount * 100 - Math.round(amount * 100)) > 0.00001) return setPaymentError('Enter a positive payment amount with no more than two decimal places.')
+    if (amount > balance + 0.005) return setPaymentError('Payment cannot exceed the remaining net payable balance.')
+    if (!paymentForm.paymentDate || !/^\\d{4}-\\d{2}-\\d{2}$/.test(paymentForm.paymentDate)) return setPaymentError('Choose a valid payment date.')
+    if (!String(paymentForm.reference || '').trim() || String(paymentForm.reference).trim().length > 100) return setPaymentError('Enter a payment reference of 100 characters or fewer.')
+    if (!['Bank Transfer', 'UPI', 'Cheque', 'Cash', 'Other'].includes(paymentForm.method)) return setPaymentError('Choose a valid payment method.')
+    const reference = String(paymentForm.reference).trim()
+    const duplicate = (workspaceData.Vendors || []).some((vendor) => (vendor.payouts || []).some((item) => (item.payments || []).some((payment) => String(payment.reference || '').trim().toLowerCase() === reference.toLowerCase())))
+    if (duplicate) return setPaymentError('This payment reference is already recorded in another vendor payout.')
+    const at = currentTimestamp()
+    const nextPaid = roundMoney(payoutPaidAmount(payout) + amount)
+    const netPayable = Number(payout.netPayable ?? payoutTaxTotals(payout).netPayable)
+    const nextStatus = nextPaid >= netPayable - 0.005 ? 'Paid' : 'Partially Paid'
+    const payment = {
+      id: 'VPM-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
+      reference,
+      amount: roundMoney(amount),
+      method: paymentForm.method,
+      paymentDate: paymentForm.paymentDate,
+      note: String(paymentForm.note || '').trim(),
+    }
+    setWorkspaceData((data) => ({ ...data, Vendors: (data.Vendors || []).map((vendor) => String(vendor.id) === String(owner.id) ? {
+      ...vendor,
+      payouts: (vendor.payouts || []).map((item) => {
+        if (String(item.id) !== String(payout.id)) return item
+        return {
+          ...item,
+          payments: [...(item.payments || []), payment],
+          status: nextStatus,
+          history: nextStatus === item.status ? (item.history || []) : [...(item.history || []), { status: nextStatus, at, by: user?.name || '' }],
+        }
+      }),
+    } : vendor) }))
+    setPaymentForm(null)
+    setPaymentError('')
   }
 
   const content = () => {
@@ -140,7 +196,7 @@ export default function RelatedRecordsPanel({ kind, owner, workspaceData, setWor
       <div className="related-subheading"><strong>Vendor agreements</strong><span>Signed files and drafts linked to this vendor</span>{docAction('Vendors', owner, 'Vendor Agreement')}</div>
       {vendorAgreements.length ? vendorAgreements.map((doc) => <details className="related-document-preview" key={doc.id}><summary>{doc.title}<span>{doc.fileName || doc.type}</span></summary>{doc.fileData ? <button className="text-button" onClick={() => { const link = document.createElement('a'); link.href = doc.fileData; link.download = doc.fileName || doc.title; link.click() }}>Download signed file</button> : <pre>{doc.content}</pre>}</details>) : <div className="related-empty">No vendor agreement uploaded yet.</div>}
     </>
-    if (tab === 'Vendor invoices' && !isClient) return <><div className="related-subheading"><strong>Vendor invoices</strong><span>Upload or create bills for this vendor; files stay linked to its record.</span>{docAction('Vendors', owner, 'Invoice')}</div>{vendorInvoices.length ? vendorInvoices.map((doc) => <details className="related-document-preview" key={doc.id}><summary>{doc.title}<span>{doc.reference || doc.fileName || doc.type}{Number(doc.amount) > 0 ? ` · Bill ₹${Number(doc.amount).toLocaleString('en-IN')} · Paid ₹${vendorInvoicePaid(doc).toLocaleString('en-IN')} · Balance ₹${Math.max(0, Number(doc.amount) - vendorInvoicePaid(doc)).toLocaleString('en-IN')}` : ''}</span></summary>{doc.fileData ? <button className="text-button" onClick={() => { const link = document.createElement('a'); link.href = doc.fileData; link.download = doc.fileName || doc.title; link.click() }}>Download vendor invoice</button> : <pre>{doc.content}</pre>}</details>) : <div className="related-empty">No vendor invoice files linked yet.</div>}</>
+    if (tab === 'Vendor invoices' && !isClient) return <><div className="related-subheading"><strong>Vendor invoices</strong><span>Upload or create bills for this vendor; files stay linked to its record.</span>{docAction('Vendors', owner, 'Invoice')}</div>{vendorInvoices.length ? vendorInvoices.map((doc) => <details className="related-document-preview" key={doc.id}><summary>{doc.title}<span>{doc.reference || doc.fileName || doc.type}{Number(doc.amount) > 0 ? ` · Bill ₹${Number(doc.amount).toLocaleString('en-IN')} · Disbursed ₹${vendorInvoicePaid(doc).toLocaleString('en-IN')} · TDS held ₹${vendorInvoiceTdsWithheld(doc).toLocaleString('en-IN')} · Balance ₹${Math.max(0, Number(doc.amount) - vendorInvoicePaid(doc) - vendorInvoiceTdsWithheld(doc)).toLocaleString('en-IN')}` : ''}</span></summary>{doc.fileData ? <button className="text-button" onClick={() => { const link = document.createElement('a'); link.href = doc.fileData; link.download = doc.fileName || doc.title; link.click() }}>Download vendor invoice</button> : <pre>{doc.content}</pre>}</details>) : <div className="related-empty">No vendor invoice files linked yet.</div>}</>
     if (tab === 'Candidate submissions' && !isClient) return <RelatedTable columns={[
       { key: 'name', label: 'CANDIDATE', render: (person) => <><strong>{person.name}</strong><small>{person.recordCode || person.email || ''}</small></> },
       { key: 'role', label: 'TARGET ROLE' }, { key: 'source', label: 'SOURCE' }, { key: 'status', label: 'STATUS' },
@@ -151,9 +207,11 @@ export default function RelatedRecordsPanel({ kind, owner, workspaceData, setWor
         {user?.permissions?.canEdit !== false && <button className="secondary-button" onClick={() => { setPayoutError(''); setPayoutForm({ placementId: '', amount: '', dueDate: '', vendorInvoiceId: '', vendorInvoice: '', gstRate: '0', tdsRate: '0', tdsSection: '', note: '' }) }}>＋ Record payout</button>}
       </div>
       {vendorPayouts.length ? <div className="table-wrap related-table-wrap"><table className="related-record-table">
-        <thead><tr><th>PAYOUT</th><th>PLACEMENT</th><th>COMMISSION BASE</th><th>GST</th><th>TDS</th><th>NET PAYABLE</th><th>DUE / STATUS</th><th>VENDOR INVOICE</th><th>ACTIONS</th></tr></thead>
+        <thead><tr><th>PAYOUT</th><th>PLACEMENT</th><th>COMMISSION BASE</th><th>GST</th><th>TDS</th><th>NET PAYABLE</th><th>PAID / BALANCE</th><th>DUE / STATUS</th><th>VENDOR INVOICE</th><th>ACTIONS</th></tr></thead>
         <tbody>{vendorPayouts.map((payout) => {
           const tax = payoutTaxTotals(payout)
+          const paid = payoutPaidAmount(payout)
+          const balance = payoutBalanceAmount(payout)
           return <tr key={payout.id}>
             <td>{payout.payoutNumber}</td>
             <td>{payout.candidate} · {payout.role}</td>
@@ -161,17 +219,37 @@ export default function RelatedRecordsPanel({ kind, owner, workspaceData, setWor
             <td>₹{tax.gstAmount.toLocaleString('en-IN')}<small>{Number(payout.gstRate) || 0}%</small></td>
             <td>₹{tax.tdsAmount.toLocaleString('en-IN')}<small>{payout.tdsSection || 'Not applied'}{Number(payout.tdsRate) ? ' · ' + payout.tdsRate + '%' : ''}</small></td>
             <td>₹{tax.netPayable.toLocaleString('en-IN')}<small>Gross settlement ₹{tax.grossAmount.toLocaleString('en-IN')}</small></td>
+            <td>₹{paid.toLocaleString('en-IN')}<small>Balance ₹{balance.toLocaleString('en-IN')}</small></td>
             <td>{payout.dueDate || '—'}<small>{payout.status}{payout.paidAt ? ' · ' + new Date(payout.paidAt).toLocaleDateString('en-IN') : ''}</small></td>
             <td>{payout.vendorInvoice || '—'}</td>
             <td><div className="register-row-actions">
               {user?.permissions?.canEdit !== false && payout.status === 'Draft' && <button className="text-button" onClick={() => transitionVendorPayout(payout, 'Pending Approval')}>Request approval</button>}
               {user?.isOwner && user?.permissions?.canEdit !== false && payout.status === 'Pending Approval' && <button className="text-button" onClick={() => transitionVendorPayout(payout, 'Approved')}>Approve</button>}
-              {user?.isOwner && user?.permissions?.canEdit !== false && payout.status === 'Approved' && <button className="text-button" onClick={() => transitionVendorPayout(payout, 'Paid')}>Mark paid</button>}
+              {user?.isOwner && user?.permissions?.canEdit !== false && ['Approved', 'Partially Paid'].includes(payout.status) && <button className="text-button" onClick={() => { setPaymentError(''); setPaymentForm({ payoutId: payout.id, amount: balance.toFixed(2), method: 'Bank Transfer', paymentDate: new Date().toISOString().slice(0, 10), reference: '', note: '' }) }}>Record payment</button>}
+              {user?.isOwner && user?.permissions?.canEdit !== false && ['Draft', 'Pending Approval'].includes(payout.status) && <button className="text-button" onClick={() => transitionVendorPayout(payout, 'Cancelled')}>Cancel payout</button>}
+              <details><summary>Payments ({(payout.payments || []).length})</summary>{(payout.payments || []).length ? <ul>{payout.payments.map((payment, index) => <li key={payment.id || index}>₹{Number(payment.amount).toLocaleString('en-IN')} · {payment.method} · {payment.reference} · {payment.paymentDate} · {payment.recordedBy || 'Awaiting server audit'}</li>)}</ul> : <small>No payment entries recorded.</small>}</details>
               <details><summary>History ({(payout.history || []).length})</summary><ul>{(payout.history || []).map((entry, index) => <li key={index}>{entry.status} · {entry.by || 'User'} · {entry.at ? new Date(entry.at).toLocaleString('en-IN') : 'Timestamp pending'}</li>)}</ul></details>
             </div></td>
           </tr>
         })}</tbody>
       </table></div> : <div className="related-empty">No payouts recorded for this vendor yet.</div>}
+      {paymentForm && <div className="crm-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPaymentForm(null) }}>
+        <section className="crm-modal" role="dialog" aria-modal="true" aria-labelledby="vendor-payment-title">
+          <div className="related-subheading"><div><strong id="vendor-payment-title">Record vendor payment</strong><span>Only the agency owner can record an actual disbursement. The server stamps the payment actor and timestamp.</span></div><button className="crm-row-action" onClick={() => setPaymentForm(null)}>×</button></div>
+          <form onSubmit={recordVendorPayoutPayment}>
+            <div className="crm-form-grid">
+              {paymentError && <div role="alert" className="document-error form-wide">{paymentError}</div>}
+              <label>Payment amount (₹)<input required type="number" min="0.01" max={paymentForm.payoutId ? payoutBalanceAmount(vendorPayouts.find((item) => String(item.id) === String(paymentForm.payoutId)) || {}) : undefined} step="0.01" value={paymentForm.amount} onChange={(event) => setPaymentForm({ ...paymentForm, amount: event.target.value })} /></label>
+              <label>Payment date<input required type="date" value={paymentForm.paymentDate} onChange={(event) => setPaymentForm({ ...paymentForm, paymentDate: event.target.value })} /></label>
+              <label>Payment method<select required value={paymentForm.method} onChange={(event) => setPaymentForm({ ...paymentForm, method: event.target.value })}>{['Bank Transfer', 'UPI', 'Cheque', 'Cash', 'Other'].map((method) => <option key={method}>{method}</option>)}</select></label>
+              <label>Bank / transaction reference<input required maxLength="100" value={paymentForm.reference} onChange={(event) => setPaymentForm({ ...paymentForm, reference: event.target.value })} /></label>
+              <label className="form-wide">Note (optional)<input maxLength="250" value={paymentForm.note} onChange={(event) => setPaymentForm({ ...paymentForm, note: event.target.value })} /></label>
+              <p className="form-wide">Payments are append-only. Corrections require a separate reviewed reversal workflow; no existing payment entry can be edited or deleted.</p>
+            </div>
+            <div className="crm-form-actions"><button type="button" className="secondary-button" onClick={() => setPaymentForm(null)}>Cancel</button><button className="primary-button">Record payment</button></div>
+          </form>
+        </section>
+      </div>}
       {payoutForm && <div className="crm-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPayoutForm(null) }}>
         <section className="crm-modal" role="dialog" aria-modal="true" aria-labelledby="vendor-payout-title">
           <div className="related-subheading"><div><strong id="vendor-payout-title">Record vendor payout</strong><span>Commission is calculated from the joined placement and vendor rate.</span></div><button className="crm-row-action" onClick={() => setPayoutForm(null)}>×</button></div>
