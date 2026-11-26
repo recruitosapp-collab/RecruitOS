@@ -46,7 +46,8 @@ export function applyRequirementAudit(nextWorkspace, previousWorkspace, actor, {
     const record = { ...input }
     if (previous) {
       record.skills = JSON.stringify(normalizedSkills) === JSON.stringify(normalizeSkills(previous.skills)) ? previous.skills : normalizedSkills
-      record.client = text(previous.client) || text(record.client)
+      if (Object.prototype.hasOwnProperty.call(previous, 'client')) record.client = previous.client
+      else delete record.client
       if (text(previous.createdAt)) record.createdAt = previous.createdAt; else delete record.createdAt
       if (text(previous.createdBy)) record.createdBy = previous.createdBy; else delete record.createdBy
       if (businessSnapshot(previous) === businessSnapshot(record)) {
@@ -153,15 +154,15 @@ export function validateRequirementWorkspace(nextWorkspace, previousWorkspace = 
       if (previousAgreementId && previousAgreementId !== agreementId) return 'A requirement agreement link is immutable after it is established; create a new requirement for a different contract.'
       const version = Number(row.agreementVersion)
       if (!Number.isInteger(version) || version < 1 || !isRecord(row.agreementSnapshot)) return 'An agreement-linked requirement requires an immutable version number and terms snapshot; reconcile legacy links before editing.'
+      if (previous && previousAgreementId === agreementId) {
+        if (Number(previous.agreementVersion) !== version || JSON.stringify(previous.agreementSnapshot) !== JSON.stringify(row.agreementSnapshot)) return 'An existing requirement agreement version and terms snapshot are immutable.'
+        if (!text(previous.agreementLinkedAt) || !text(previous.agreementLinkedById)) return 'Legacy agreement-linked requirements need verified link attribution before they can be projected.'
+      } else if (agreement.status !== 'Active') return 'New requirements can only link to an Active, approved client agreement.'
       if (agreement.versions != null && !Array.isArray(agreement.versions)) return 'The tenant agreement version history is invalid.'
       const agreementVersions = Array.isArray(agreement.versions) ? agreement.versions : []
       const versionExists = agreementVersions.length === 0 ? version === 1 : agreementVersions.some(entry => Number(entry?.version) === version)
       if (!versionExists) return 'The captured agreement version does not exist in the tenant agreement register.'
       if (text(row.agreementSnapshot.currency || 'INR').toUpperCase() !== currency) return 'Requirement currency must match its captured agreement version.'
-      if (previous && previousAgreementId === agreementId) {
-        if (Number(previous.agreementVersion) !== version || JSON.stringify(previous.agreementSnapshot) !== JSON.stringify(row.agreementSnapshot)) return 'An existing requirement agreement version and terms snapshot are immutable.'
-        if (!text(previous.agreementLinkedAt) || !text(previous.agreementLinkedById)) return 'Legacy agreement-linked requirements need verified link attribution before they can be projected.'
-      } else if (agreement.status !== 'Active') return 'New requirements can only link to an Active, approved client agreement.'
       if (!previousAgreementId && (!text(row.agreementLinkedAt) || !text(row.agreementLinkedById))) return 'The server must stamp agreement link time and actor before saving the requirement.'
       if (text(row.billingTerms) !== text(row.agreementSnapshot.paymentTerms)) return 'Requirement billing terms must match the captured agreement version.'
     }
