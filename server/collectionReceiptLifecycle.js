@@ -116,9 +116,11 @@ export function validateCollectionReceipts({ collections = [], previousCollectio
 
     const reference = String(receipt.paymentReference || '').trim().toLowerCase()
     if ((!previous || changed(previous.paymentReference, receipt.paymentReference)) && reference) {
-      const duplicate = collections.some((other) => idOf(other) !== id
-        && (String(other.invoiceId || '') === idOf(invoice) || (!other.invoiceId && String(other.invoice || '').trim() === String(invoice.invoice || '').trim()))
-        && String(other.paymentReference || '').trim().toLowerCase() === reference)
+      const duplicate = collections.some((other) => {
+        if (idOf(other) === id || other.voidedAt || isVoiding(other, previousById.get(idOf(other)))) return false
+        const sameInvoice = String(other.invoiceId || '') === idOf(invoice) || (!other.invoiceId && String(other.invoice || '').trim() === String(invoice.invoice || '').trim())
+        return sameInvoice && String(other.paymentReference || '').trim().toLowerCase() === reference
+      })
       if (duplicate) return 'This payment reference is already recorded against the selected invoice.'
     }
     touchedInvoiceIds.add(idOf(invoice))
