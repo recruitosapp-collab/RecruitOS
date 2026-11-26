@@ -182,7 +182,7 @@ export function transitionPrivacyRequest(current, command, actor, now = new Date
     if (request.requestType === 'access') need(['secure_portal', 'encrypted_archive'].includes(command.deliveryMode), 'Access exports require a secure delivery mode.')
     request.status = 'fulfilled'; request.fulfilledAt = at; request.fulfilledBy = actor.id; request.completionRef = completionRef; request.fulfilmentAction = command.actionType
     request.deliveryMode = request.requestType === 'access' ? command.deliveryMode : null
-    return append(request, 'request_fulfilled', actor, at, ['status', 'fulfilledAt', 'fulfilledBy', 'completionRef'], { completionRef, evidenceRef: request.erasurePlanRef || null })
+    return append(request, 'request_fulfilled', actor, at, ['status', 'fulfilledAt', 'fulfilledBy', 'completionRef', 'fulfilmentAction', 'deliveryMode'], { completionRef, evidenceRef: request.erasurePlanRef || null })
   }
   throw new Error('Privacy request command is unsupported.')
 }
