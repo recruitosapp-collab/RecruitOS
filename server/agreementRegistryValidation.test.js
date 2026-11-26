@@ -119,7 +119,7 @@ test('material edits to Active agreements create a new Pending version and clear
 
 test('agreement client mapping cannot be reassigned after it is established', () => {
   const current = workspace([agreement()])
-  const next = workspace([agreement({ clientId: 'client-2' })])
+  const next = { ...workspace([agreement({ clientId: 'client-2' })]), clients: [client, { id: 'client-2', company: 'Other Client' }] }
   assert.match(validateAgreementWorkspace(next, current), /cannot be reassigned/)
 })
 
