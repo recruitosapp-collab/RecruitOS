@@ -55,7 +55,13 @@ test('rejects malformed amount, status, currency and duplicate event IDs', () =>
   const invalid = structuredClone(lifecycle.changedIncentives);
   invalid[0].incentive.currency = 'US';
   assert.throws(() => toRecruiterIncentivePersistenceRows({ changedIncentives: invalid, events: lifecycle.events }), /identity or audit metadata/);
-  const duplicate = structuredClone(lifecycle.events);
-  duplicate.push({ ...duplicate[0] });
-  assert.throws(() => toRecruiterIncentivePersistenceRows({ changedIncentives: lifecycle.changedIncentives, events: duplicate }), /matching changed records and events/);
+  const two = workspace();
+  two.workspaceData.Recruiters[0].incentives = [
+    { id: 'inc-2', number: 'INC-2026-000002', placementId: 'placement-1', candidateId: 'candidate-1', amount: 100, status: 'Draft' },
+    { id: 'inc-3', number: 'INC-2026-000003', placementId: 'placement-1', candidateId: 'candidate-1', amount: 200, status: 'Draft' },
+  ];
+  const twoCreated = applyRecruiterIncentiveLifecycle(two, workspace(), { id: 'owner-1', name: 'Owner' }, { at, idFactory: randomUUID });
+  const duplicate = structuredClone(twoCreated.events);
+  duplicate[1].id = duplicate[0].id;
+  assert.throws(() => toRecruiterIncentivePersistenceRows({ changedIncentives: twoCreated.changedIncentives, events: duplicate }), /provenance/);
 });
