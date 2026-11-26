@@ -64,6 +64,11 @@ export function validateCollectionReceipts({ collections = [], previousCollectio
   }
 
   const touchedInvoiceIds = new Set()
+  const previousInvoiceById = new Map(previousInvoices.map((invoice) => [idOf(invoice), invoice]))
+  for (const invoice of invoices) {
+    const previousInvoice = previousInvoiceById.get(idOf(invoice))
+    if (previousInvoice && Math.abs(invoiceGross(previousInvoice) - invoiceGross(invoice)) > 0.01) touchedInvoiceIds.add(idOf(invoice))
+  }
   for (const receipt of collections) {
     const id = idOf(receipt)
     const previous = previousById.get(id) || null
@@ -91,7 +96,8 @@ export function validateCollectionReceipts({ collections = [], previousCollectio
 
     if (!previous || voiding) {
       if (!previous && !receipt.invoiceId) return 'New payment receipts must use an invoice record ID.'
-      if (!finiteAmount(receipt.received) || Number(receipt.received) <= 0 || !near(receipt.received, Math.round(Number(receipt.received) * 100) / 100)) {
+      const receivedAmount = Number(receipt.received)
+      if (!finiteAmount(receipt.received) || receivedAmount <= 0 || Math.abs(receivedAmount * 100 - Math.round(receivedAmount * 100)) > 1e-7) {
         return 'Payment receipt amounts must be positive and limited to two decimal places.'
       }
       if (!validDate(receipt.receivedDate)) return 'Payment receipt date must be a valid calendar date or ISO timestamp.'
