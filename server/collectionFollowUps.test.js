@@ -73,6 +73,7 @@ test('requires a supported outcome and bounded notes', () => {
 
 test('Promise to Pay requires a valid promised date and a later next action', () => {
   assert.match(validateCollectionFollowUps(withFollowUp(draft({ outcome: 'Promise to Pay' })), base(), actor, at), /promised payment date/)
+  assert.match(validateCollectionFollowUps(withFollowUp(draft({ outcome: 'Promise to Pay', promisedPaymentDate: '2026-11-28', nextFollowUpDate: '' })), base(), actor, at), /needs a next follow-up date/)
   assert.match(validateCollectionFollowUps(withFollowUp(draft({ outcome: 'Promise to Pay', promisedPaymentDate: '2026-11-29', nextFollowUpDate: '2026-11-28' })), base(), actor, at), /cannot be earlier/)
   assert.equal(validateCollectionFollowUps(withFollowUp(draft({ outcome: 'Promise to Pay', promisedPaymentDate: '2026-11-28', nextFollowUpDate: '2026-11-29' })), base(), actor, at), '')
 })

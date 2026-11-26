@@ -83,7 +83,7 @@ export function validateCollectionFollowUps(nextWorkspace = {}, previousWorkspac
     for (const item of followUps) {
       if (!item || typeof item !== 'object' || Array.isArray(item)) return 'A collection follow-up record is invalid.'
       const id = idOf(item)
-      if (!id || id.length > 120) return 'Every collection follow-up needs a stable record ID.'
+      if (!/^[A-Za-z0-9:_-]{1,120}$/.test(id)) return 'Every collection follow-up needs a valid stable record ID.'
       if (nextIds.has(id)) return 'Collection follow-up IDs must be unique.'
       nextIds.add(id)
       if (Object.keys(item).some((field) => !ALLOWED_FIELDS.has(field))) return 'A collection follow-up contains unsupported fields.'
@@ -124,7 +124,8 @@ export function validateCollectionFollowUps(nextWorkspace = {}, previousWorkspac
       if (nextDate && (!validDateOnly(nextDate) || nextDate < today)) return 'The next collection follow-up date must be a valid date today or later.'
       if (item.outcome === 'Promise to Pay') {
         if (!validDateOnly(promisedDate) || promisedDate < today) return 'A payment promise needs a valid promised payment date today or later.'
-        if (nextDate && nextDate < promisedDate) return 'The next follow-up date cannot be earlier than the promised payment date.'
+        if (!nextDate) return 'A payment promise needs a next follow-up date.'
+        if (nextDate < promisedDate) return 'The next follow-up date cannot be earlier than the promised payment date.'
       } else if (promisedDate) {
         return 'A promised payment date is only valid for the Promise to Pay outcome.'
       }

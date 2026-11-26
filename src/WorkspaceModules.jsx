@@ -557,7 +557,7 @@ function ReportsPanel({ requirements, candidates, interviews, placements, invoic
   for (const followUp of [...collectionFollowUpsLog].sort((left, right) => new Date(left.contactedAt || left.createdAt || 0) - new Date(right.contactedAt || right.createdAt || 0))) latestFollowUpByInvoice.set(String(followUp.invoiceId), followUp)
   const collectionFollowUpsDue = [...latestFollowUpByInvoice.values()].filter((followUp) => {
     const invoice = invoices.find((item) => String(item.id) === String(followUp.invoiceId))
-    return Boolean(invoice && followUp.nextFollowUpDate && followUp.nextFollowUpDate <= reportToday
+    return Boolean(invoice && ['Sent', 'Partially Paid', 'Overdue'].includes(invoice.status) && followUp.nextFollowUpDate && followUp.nextFollowUpDate <= reportToday
       && Math.max(0, invoiceAdjustedTotal(invoice) - invoiceCollectedAmount(invoice, collections)) > 0.009)
   })
   const closedRequirements = requirements.filter((item) => ['Closed', 'Filled'].includes(item.status)).length
@@ -735,7 +735,8 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
     }
     if (followUpDraft.outcome === 'Promise to Pay') {
       if (!validDate(followUpDraft.promisedPaymentDate) || followUpDraft.promisedPaymentDate < today) { setFollowUpError('Enter a valid promised payment date today or later.'); return }
-      if (followUpDraft.nextFollowUpDate && followUpDraft.nextFollowUpDate < followUpDraft.promisedPaymentDate) { setFollowUpError('The next follow-up cannot be earlier than the promised payment date.'); return }
+      if (!followUpDraft.nextFollowUpDate) { setFollowUpError('A payment promise needs a next follow-up date.'); return }
+      if (followUpDraft.nextFollowUpDate < followUpDraft.promisedPaymentDate) { setFollowUpError('The next follow-up cannot be earlier than the promised payment date.'); return }
     } else if (followUpDraft.promisedPaymentDate) { setFollowUpError('A promised payment date is only used with Promise to Pay.'); return }
     if (['Disputed', 'Escalated'].includes(followUpDraft.outcome) && (note.length < 8 || !followUpDraft.nextFollowUpDate)) {
       setFollowUpError('Disputed or escalated collections need an 8-character reason and a next follow-up date.'); return
@@ -751,7 +752,7 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
     }
     setWorkspaceData((previous) => ({ ...previous, CollectionFollowUps: [...(previous.CollectionFollowUps || []), followUp] }))
     setFollowUpDraft({ invoiceId: '', outcome: 'No Answer', note: '', nextFollowUpDate: '', promisedPaymentDate: '' })
-    setFollowUpNotice('Follow-up recorded. The server will stamp the owner, contact time and audit history.')
+    setFollowUpNotice('Follow-up queued for server validation. The saved owner, contact time and audit history will appear after the save completes.')
   }
   const clientPlacements = workspaceData.Placements.filter((p) => p.status === 'Joined' && (!form.client || p.client === form.client))
   const candidateIdsFromPlacements = new Set(clientPlacements.flatMap((placement) => {
@@ -1068,7 +1069,7 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
   for (const followUp of [...collectionFollowUpEvents].sort((left, right) => new Date(left.contactedAt || left.createdAt || 0) - new Date(right.contactedAt || right.createdAt || 0))) latestCollectionFollowUpByInvoice.set(String(followUp.invoiceId), followUp)
   const dueCollectionFollowUpEvents = [...latestCollectionFollowUpByInvoice.values()].filter((followUp) => {
     const invoice = (workspaceData.Invoices || EMPTY_ROWS).find((item) => String(item.id) === String(followUp.invoiceId))
-    return Boolean(invoice && followUp.nextFollowUpDate && followUp.nextFollowUpDate <= localDateString(moduleToday)
+    return Boolean(invoice && ['Sent', 'Partially Paid', 'Overdue'].includes(invoice.status) && followUp.nextFollowUpDate && followUp.nextFollowUpDate <= localDateString(moduleToday)
       && Math.max(0, invoiceAdjustedTotal(invoice) - invoiceCollectedAmount(invoice, rows)) > 0.009)
   }).sort((left, right) => String(left.nextFollowUpDate).localeCompare(String(right.nextFollowUpDate)))
   const recentCollectionFollowUpEvents = [...collectionFollowUpEvents].sort((left, right) => new Date(right.contactedAt || right.createdAt || 0) - new Date(left.contactedAt || left.createdAt || 0)).slice(0, 10)
@@ -1093,7 +1094,7 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
           <label className="form-wide">Outstanding invoice<select required value={followUpDraft.invoiceId} disabled={user?.permissions?.canEdit === false || !outstandingFollowUpInvoices.length} onChange={(event) => setFollowUpDraft((previous) => ({ ...previous, invoiceId: event.target.value }))}><option value="">Select invoice</option>{outstandingFollowUpInvoices.map((invoice) => <option key={invoice.id} value={invoice.id}>{invoice.invoice} · {invoice.client} · Balance ₹{Math.max(0, invoiceAdjustedTotal(invoice) - invoiceCollectedAmount(invoice, rows)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</option>)}</select></label>
           <label>Contact outcome<select required value={followUpDraft.outcome} disabled={user?.permissions?.canEdit === false} onChange={(event) => setFollowUpDraft((previous) => ({ ...previous, outcome: event.target.value, promisedPaymentDate: event.target.value === 'Promise to Pay' ? previous.promisedPaymentDate : '' }))}><option>No Answer</option><option>Left Message</option><option>Spoke to Client</option><option>Promise to Pay</option><option>Disputed</option><option>Escalated</option></select></label>
           {followUpDraft.outcome === 'Promise to Pay' && <label>Promised payment date<input required type="date" min={localDateString(moduleToday)} value={followUpDraft.promisedPaymentDate} disabled={user?.permissions?.canEdit === false} onChange={(event) => setFollowUpDraft((previous) => ({ ...previous, promisedPaymentDate: event.target.value }))} /></label>}
-          <label>Next follow-up date<input type="date" min={localDateString(moduleToday)} required={['Disputed', 'Escalated'].includes(followUpDraft.outcome)} value={followUpDraft.nextFollowUpDate} disabled={user?.permissions?.canEdit === false} onChange={(event) => setFollowUpDraft((previous) => ({ ...previous, nextFollowUpDate: event.target.value }))} /></label>
+          <label>Next follow-up date<input type="date" min={localDateString(moduleToday)} required={['Promise to Pay', 'Disputed', 'Escalated'].includes(followUpDraft.outcome)} value={followUpDraft.nextFollowUpDate} disabled={user?.permissions?.canEdit === false} onChange={(event) => setFollowUpDraft((previous) => ({ ...previous, nextFollowUpDate: event.target.value }))} /></label>
           <label className="form-wide">Contact notes<textarea rows="2" maxLength={1000} value={followUpDraft.note} disabled={user?.permissions?.canEdit === false} onChange={(event) => setFollowUpDraft((previous) => ({ ...previous, note: event.target.value }))} placeholder="Record the discussion, promise or dispute details." /></label>
           <div className="crm-form-actions form-wide"><button type="submit" className="primary-button" disabled={user?.permissions?.canEdit === false || !outstandingFollowUpInvoices.length}>Record follow-up</button><small>Owner and contact timestamp are assigned by the server.</small></div>
         </form>
