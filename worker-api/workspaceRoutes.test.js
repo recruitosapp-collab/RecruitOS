@@ -283,7 +283,7 @@ test('rejects cross-origin workspace requests', async () => {
 function interviewWorkspace(base = baseWorkspace(), overrides = {}) {
   base.clients = [{ id: 'client-1', name: 'Client One', company: 'Client One' }];
   base.requirements = [{ id: 'job-1', status: 'Open', role: 'Sales Manager', clientId: 'client-1', client: 'Client One' }];
-  base.candidates = [{ id: 'candidate-1', name: 'Candidate One', submissions: [{ requirementId: 'job-1', stage: 'Interview' }] }];
+  base.candidates = [{ id: 'candidate-1', name: 'Candidate One', consentStatus: 'Captured', consentDate: '2026-11-20', submissions: [{ requirementId: 'job-1', stage: 'Interview' }] }];
   base.interviews = [{
     id: 'interview-1',
     recordCode: 'INT-0001',
@@ -297,6 +297,7 @@ function interviewWorkspace(base = baseWorkspace(), overrides = {}) {
     date: '2026-11-27',
     time: '10:30',
     timeZone: 'Asia/Kolkata',
+    durationMinutes: 60,
     type: 'Video',
     interviewer: 'Hiring Manager',
     meetingLink: 'https://meet.example.test/room/1',
@@ -368,5 +369,94 @@ test('Candidate-only role cannot inject interview records through a workspace wr
   const input = interviewWorkspace();
   const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
   assert.equal(response.status, 200);
+  assert.equal(h.data.workspace.interviews.length, 0);
+});
+
+
+test('Worker requires dated Captured consent before creating an interview', async () => {
+  const h = harness();
+  const input = interviewWorkspace();
+  input.candidates[0].consentStatus = 'Not captured';
+  input.candidates[0].consentDate = '';
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /valid, dated Captured candidate consent/);
+  assert.equal(h.data.workspace.interviews.length, 0);
+});
+
+test('Worker rejects scheduling against a rejected submission or closed requirement', async () => {
+  const rejectedHarness = harness();
+  const rejected = interviewWorkspace();
+  rejected.candidates[0].submissions[0].stage = 'Rejected';
+  const rejectedResponse = await handleWorkspaceRoute(request('PUT', rejected), { ...rejectedHarness, now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
+  assert.equal(rejectedResponse.status, 400);
+  assert.match((await rejectedResponse.json()).error, /exactly one active submission/);
+  assert.equal(rejectedHarness.data.workspace.interviews.length, 0);
+
+  const closedHarness = harness();
+  const closed = interviewWorkspace();
+  closed.requirements[0].status = 'Closed';
+  const closedResponse = await handleWorkspaceRoute(request('PUT', closed), { ...closedHarness, now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
+  assert.equal(closedResponse.status, 400);
+  assert.match((await closedResponse.json()).error, /closed or inactive requirement/);
+  assert.equal(closedHarness.data.workspace.interviews.length, 0);
+});
+
+test('Worker auto-cancels a scheduled interview after candidate consent withdrawal with an audited reason', async () => {
+  const previous = interviewWorkspace();
+  const h = harness({ workspace: previous });
+  const next = structuredClone(previous);
+  next.candidates[0].consentStatus = 'Withdrawn';
+  next.candidates[0].consentWithdrawnAt = '2026-11-26T08:55:00.000Z';
+  const response = await handleWorkspaceRoute(request('PUT', next), { ...h, now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
+  assert.equal(response.status, 200);
+  const saved = (await response.json()).workspace.interviews[0];
+  assert.equal(saved.status, 'Cancelled');
+  assert.equal(saved.cancelReason, 'Candidate consent withdrawn');
+  assert.equal(saved.history.at(-1).action, 'cancelled_consent');
+});
+
+test('Worker rejects a double-booked interviewer across overlapping interview windows', async () => {
+  const h = harness();
+  const input = interviewWorkspace();
+  input.candidates.push({ id: 'candidate-2', name: 'Candidate Two', consentStatus: 'Captured', consentDate: '2026-11-20', submissions: [] });
+  input.interviews.push({
+    ...input.interviews[0],
+    id: 'interview-2',
+    recordCode: 'INT-0002',
+    candidateId: 'candidate-2',
+    candidate: 'Candidate Two',
+    requirementId: '',
+    clientId: '',
+    client: '',
+    role: 'Account Manager',
+    time: '11:00',
+    interviewer: ' hiring manager ',
+    history: [],
+  });
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /Interviewer.*overlapping scheduled interview/);
+  assert.equal(h.data.workspace.interviews.length, 0);
+});
+
+test('Worker rejects overlapping interviews for the same candidate across different interviewers', async () => {
+  const h = harness();
+  const input = interviewWorkspace();
+  input.interviews.push({
+    ...input.interviews[0],
+    id: 'interview-2',
+    recordCode: 'INT-0002',
+    requirementId: '',
+    clientId: '',
+    client: '',
+    role: 'Another role',
+    time: '11:00',
+    interviewer: 'Different Panelist',
+    history: [],
+  });
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /Candidate already has an overlapping scheduled interview/);
   assert.equal(h.data.workspace.interviews.length, 0);
 });
