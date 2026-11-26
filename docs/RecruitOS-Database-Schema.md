@@ -39,7 +39,7 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 
 | Table | Core fields and relationships |
 | --- | --- |
-| `requirements` | client, agreement ID and immutable agreement-version/terms snapshot, generated code, title, JD, skills, experience bounds, location, salary bounds, openings, priority, TAT, assigned account manager/recruiter, status |
+| `requirements` | tenant-scoped requirement ID/code, composite client FK, optional composite agreement-version FK, immutable client/agreement terms snapshots, title/JD, skills, experience bounds, location, salary minor units/currency, openings, priority, TAT/due date, recruiter/account-manager references and server audit metadata; write-side projection and append-only `requirement_events` ledger are added, while workspace JSON remains the compatibility read model until relational pagination and submission FK cutover |
 | `candidates` | generated code, name, contacts, current/preferred location, experience, current/expected CTC, notice period, consent state/date, assigned recruiter, status |
 | `candidate_skills` | candidate, normalized skill, proficiency/years |
 | `candidate_employments` / `candidate_education` | candidate, employer/school, dates, role/degree, details |
@@ -115,4 +115,4 @@ The migration adds payments_client_fk as NOT VALID so existing payment rows are 
 
 The agreement registry migration creates a tenant-scoped write-side projection. `agreements.client_id` references `clients(tenant_id, client_id)`; monetary terms are stored as integer minor units and percentage rates as basis points. `agreement_versions` and `agreement_events` are append-only. The service-role-only `recruitos_record_agreement_registry` RPC composes the client CRM/collection-finance transaction and projects the agreement register in the same PostgreSQL transaction.
 
-Workspace JSON remains the compatibility read model. Relational reads, requirement/invoice foreign keys, legacy mapping and migration application are not complete until separately verified.
+Workspace JSON remains the compatibility read model. Requirement write-side projection is implemented in the draft requirement registry increment; relational reads, legacy mapping, candidate-submission FK, invoice foreign keys and migration application are not complete until separately verified.
