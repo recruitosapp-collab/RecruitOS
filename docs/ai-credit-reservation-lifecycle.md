@@ -86,7 +86,7 @@ The draft migration also avoids double-debiting legacy monthly usage when a usag
 
 ## Release configuration hold
 
-The current `wrangler.jsonc` sets `RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED=true` in both preview and production variable blocks. This branch changes the route contract to the new RPCs, while the migration remains unapplied. Keep this PR and its parent stack in Draft; do not merge or deploy until the migration is reviewed/applied in an isolated non-production database, PostgreSQL tests pass, and a separately approved production rollout plan exists. If the RPCs are absent, the route returns HTTP 503 and does not fall back to the legacy post-generation debit path.
+The branch now sets `RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED=false` in both the preview and production variable blocks. This is a configuration safeguard only; no deployment was performed, so it does not change an already-running Worker. Keep the flag off until the draft migration is reviewed and validated in a disposable non-production database, PostgreSQL concurrency/idempotency and tenant-isolation tests pass, and a separately approved rollout plan exists. If the flag is manually enabled before the RPCs exist, the route fails closed with HTTP 503 and does not fall back to the legacy post-generation debit path.
 
 
 ## Validation evidence for Worker integration increment
