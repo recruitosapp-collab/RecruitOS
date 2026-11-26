@@ -234,6 +234,40 @@ test('refuses an over-limit or unverifiable ledger instead of creating an incomp
   await assert.rejects(unverifiable.readAiCreditLedger(), /count could not be verified/i);
 });
 
+test('aborts a ledger export when the exact row count changes between pages', async () => {
+  let calls = 0;
+  const firstPage = Array.from({ length: 500 }, (_, index) => ({
+    id: `ledger-${index}`, entry_type: 'usage', bucket: 'included', credits_delta: -1,
+    month: '2026-11', idempotency_key: `usage-${index}`,
+    created_at: new Date(Date.UTC(2026, 10, 1, 0, 0, index)).toISOString(),
+  }));
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => {
+      calls += 1;
+      const total = calls === 1 ? 501 : 502;
+      const page = calls === 1 ? firstPage : [firstPage[0]];
+      const start = calls === 1 ? 0 : 500;
+      const end = start + page.length - 1;
+      return new Response(JSON.stringify(page), {
+        headers: { 'Content-Type': 'application/json', 'Content-Range': `${start}-${end}/${total}` },
+      });
+    },
+  });
+  await assert.rejects(repository.readAiCreditLedger(1000), /changed during export/i);
+  assert.equal(calls, 2);
+});
+
+test('aborts a short PostgREST page instead of returning a truncated ledger', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => new Response(JSON.stringify(Array.from({ length: 499 }, () => ({ id: 'row' }))), {
+      headers: { 'Content-Type': 'application/json', 'Content-Range': '0-498/501' },
+    }),
+  });
+  await assert.rejects(repository.readAiCreditLedger(1000), /page was incomplete/i);
+});
+
 test('rejects invalid AI credit ledger limits', async () => {
   const repository = createTenantStoreRepository({ ...config, fetchImpl: async () => Response.json([]) });
   await assert.rejects(repository.readAiCreditLedger(0), /limit is invalid/i);
