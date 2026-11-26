@@ -566,11 +566,6 @@ begin
         if not exists (select 1 from public.clients c where c.tenant_id = p_tenant_id and c.client_id = v_invoice_client_id) then
           raise exception using errcode = '23503', message = 'An invoice references a client that is not in the tenant client registry.';
         end if;
-        if lower(trim(coalesce(v_invoice ->> 'client', ''))) <> (
-          select lower(company_name) from public.clients c where c.tenant_id = p_tenant_id and c.client_id = v_invoice_client_id
-        ) then
-          raise exception using errcode = '23514', message = 'An invoice client snapshot conflicts with its authoritative client record.';
-        end if;
       end if;
     end loop;
   end if;
