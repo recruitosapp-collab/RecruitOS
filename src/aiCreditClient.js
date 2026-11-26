@@ -11,8 +11,10 @@ export class AiCreditActionError extends Error {
   }
 }
 
-export async function requestAiCreditAction({ action, task, generationId, fetchImpl = globalThis.fetch } = {}) {
-  if (!AI_ACTIONS.has(action) || !AI_TASKS.has(task) || !UUID_PATTERN.test(String(generationId || ''))) {
+export async function requestAiCreditAction({ action, task, generationId, reason, approvalReference, fetchImpl = globalThis.fetch } = {}) {
+  if (!AI_ACTIONS.has(action) || !AI_TASKS.has(task) || !UUID_PATTERN.test(String(generationId || ''))
+    || (action === 'release' && (typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 160
+      || typeof approvalReference !== 'string' || approvalReference.trim().length < 1 || approvalReference.trim().length > 80))) {
     throw new TypeError('AI credit action details are invalid.');
   }
   if (typeof fetchImpl !== 'function') throw new AiCreditActionError('AI credit service is unavailable.');
@@ -23,7 +25,7 @@ export async function requestAiCreditAction({ action, task, generationId, fetchI
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, task, generationId }),
+      body: JSON.stringify({ action, task, generationId, ...(action === 'release' ? { reason: reason.trim(), approvalReference: approvalReference.trim() } : {}) }),
     });
   } catch {
     throw new AiCreditActionError('AI credit service could not be reached.', 0, 'AI_CREDIT_SERVICE_UNAVAILABLE');
@@ -44,10 +46,10 @@ export async function requestAiCreditAction({ action, task, generationId, fetchI
 }
 
 /**
- * Holds a credit before local inference, settles only after a usable draft is
- * returned, and releases only when inference fails before a usable result.
- * A successful draft is preserved if settlement is temporarily unavailable;
- * its reservation remains held for an idempotent retry/reconciliation.
+ * Holds a credit before local inference and settles only after a usable draft
+ * is returned. Pre-success release is deliberately owner-approved by a separate
+ * UI action because the Worker cannot independently verify a browser-reported
+ * local Ollama failure. A successful draft is preserved if settlement is pending.
  */
 export async function generateWithReservedCredits({
   task,
@@ -62,17 +64,9 @@ export async function generateWithReservedCredits({
   try {
     await requestAction({ action: 'reserve', task, generationId });
   } catch (error) {
-    // A lost network response can happen after the server committed the hold.
-    // Try an idempotent release only when the reservation outcome is unknown.
-    if (error?.status === 0) {
-      try {
-        await requestAction({ action: 'release', task, generationId });
-        return { ok: false, error, pendingAction: null };
-      } catch (releaseError) {
-        return { ok: false, error, pendingAction: 'release', pendingError: releaseError };
-      }
-    }
-    return { ok: false, error, pendingAction: null };
+    // The response may have been lost after the hold committed. Never release
+    // automatically from an untrusted browser report; leave it for owner review.
+    return { ok: false, error, pendingAction: error?.status === 0 ? 'release' : null };
   }
 
   let generated;
@@ -82,12 +76,9 @@ export async function generateWithReservedCredits({
       throw new Error('Local AI returned an empty draft.');
     }
   } catch (error) {
-    try {
-      await requestAction({ action: 'release', task, generationId });
-      return { ok: false, error, pendingAction: null };
-    } catch (releaseError) {
-      return { ok: false, error, pendingAction: 'release', pendingError: releaseError };
-    }
+    // The Worker cannot verify a browser-local model failure. Keep the hold
+    // until a workspace owner explicitly approves its release.
+    return { ok: false, error, pendingAction: 'release' };
   }
 
   try {
