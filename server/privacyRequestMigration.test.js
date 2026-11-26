@@ -62,6 +62,14 @@ test('transition events must account for every mutable state field', () => {
   assert.match(lower, /'deliverymode' = any\(v_changed\)/)
 })
 
+test('identity, hold, fulfilment and erasure references change only under their matching event', () => {
+  assert.match(lower, /identity evidence can only change in an identity verification event/)
+  assert.match(lower, /legal hold can only change in a legal hold event/)
+  assert.match(lower, /fulfilment evidence can only change in a fulfilment event/)
+  assert.match(lower, /erasure plan references can only be invalidated by a legal hold/)
+  assert.match(lower, /jsonb_typeof\(p_request->'legalhold'->'active'\) is distinct from 'boolean'/)
+})
+
 test('legal holds cannot be silently removed and block erasure fulfilment', () => {
   assert.match(lower, /legal hold cannot be removed without a release event/)
   assert.match(lower, /active legal hold prevents erasure fulfilment/)
