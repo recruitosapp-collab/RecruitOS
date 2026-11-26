@@ -227,6 +227,7 @@ const [selectedClient, setSelectedClient] = useState(null)
     const submittedPlacements = workspaceData.Placements || []
     const submittedCandidates = candidates
     const submittedRequirements = requirements
+    const submittedRecruiters = workspaceData.Recruiters || []
     writeWorkspace({ clients, requirements, candidates, interviews, workspaceData }).then((savedWorkspace) => {
       if (suppressNextWorkspaceErrorClear.current) suppressNextWorkspaceErrorClear.current = false
       else setWorkspaceSaveError('')
@@ -239,11 +240,21 @@ const [selectedClient, setSelectedClient] = useState(null)
           && JSON.stringify(current) !== JSON.stringify(savedWorkspace.requirements) ? savedWorkspace.requirements : current)
       }
       const savedPlacements = savedWorkspace?.workspaceData?.Placements
-      if (!Array.isArray(savedPlacements)) return
+      const savedRecruiters = savedWorkspace?.workspaceData?.Recruiters
+      if (!Array.isArray(savedPlacements) && !Array.isArray(savedRecruiters)) return
       setWorkspaceData((current) => {
-        if (JSON.stringify(current.Placements || []) !== JSON.stringify(submittedPlacements)) return current
-        if (JSON.stringify(current.Placements || []) === JSON.stringify(savedPlacements)) return current
-        return { ...current, Placements: savedPlacements }
+        let next = current
+        if (Array.isArray(savedPlacements)
+          && JSON.stringify(current.Placements || []) === JSON.stringify(submittedPlacements)
+          && JSON.stringify(current.Placements || []) !== JSON.stringify(savedPlacements)) {
+          next = { ...next, Placements: savedPlacements }
+        }
+        if (Array.isArray(savedRecruiters)
+          && JSON.stringify(current.Recruiters || []) === JSON.stringify(submittedRecruiters)
+          && JSON.stringify(current.Recruiters || []) !== JSON.stringify(savedRecruiters)) {
+          next = { ...next, Recruiters: savedRecruiters }
+        }
+        return next
       })
     }).catch(async (error) => {
       setWorkspaceSaveError(error?.message || 'Could not save the RecruitOS workspace. Retry after checking the form details.')
