@@ -378,6 +378,45 @@ export function createTenantStoreRepository({
       return { duplicate: result.duplicate, status: result.status, entry: mapAiCreditRpcEntry(result.entry) };
     },
 
+    async refundAiCredit({ task, generationId, reason, approvalReference, actorId }) {
+      if (!AI_TASKS.has(task) || !AI_GENERATION_UUID_PATTERN.test(String(generationId || ''))
+        || typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 160
+        || typeof approvalReference !== 'string' || approvalReference.trim().length < 1 || approvalReference.trim().length > 80
+        || typeof actorId !== 'string' || !actorId.trim() || actorId.length > 128) {
+        throw new Error('RecruitOS AI refund approval is invalid.');
+      }
+      validateAiActorId(actorId);
+      const approvedBy = actorId.trim();
+      const refundReason = reason.trim();
+      const reference = approvalReference.trim();
+      const response = await request('/rest/v1/rpc/recruitos_ai_credit_refund', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenantId,
+          p_generation_id: generationId,
+          p_reason: refundReason,
+          p_approved_by: approvedBy,
+          p_approval_reference: reference,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS AI refund result is invalid.'); }
+      if (!result || typeof result !== 'object' || Array.isArray(result)
+        || typeof result.duplicate !== 'boolean' || result.status !== 'refunded') {
+        throw new Error('RecruitOS AI refund status is invalid.');
+      }
+      assertAiCreditRpcEntry(result.entry, tenantId, {
+        type: 'refund', positive: true, task,
+        idempotencyKey: 'ai-refund:' + generationId, generationId,
+      });
+      const expectedReason = refundReason + ' [approval-ref: ' + reference + ']';
+      if (result.entry.actor_id !== approvedBy || result.entry.reason !== expectedReason) {
+        throw new Error('RecruitOS AI refund approval attribution is inconsistent.');
+      }
+      return { duplicate: result.duplicate, status: result.status, entry: mapAiCreditRpcEntry(result.entry) };
+    },
+
     async recordAiCreditUsage({ month, task, generationId, includedCredits, priorUsageCredits = 0, enforcementEnabled = false }) {
       if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month || ''))
         || !['match', 'jd', 'cv', 'email'].includes(task)
