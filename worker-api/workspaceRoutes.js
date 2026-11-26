@@ -1,5 +1,6 @@
 import { evaluateActiveJobLimit, isModuleEnabled, resolveWorkspaceEntitlements } from '../server/entitlementService.js';
 import { validateFinanceWorkspace } from '../server/financeValidation.js';
+import { applyReplacementGuaranteeLifecycle } from '../server/replacementGuarantees.js';
 
 const MAX_BODY_BYTES = 10_000_000;
 const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors'];
@@ -213,11 +214,21 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
           },
         };
       }
-      const financeError = validateFinanceWorkspace(merged, current);
+      const instant = new Date(now());
+      let today = instant.toISOString().slice(0, 10);
+      try { today = new Intl.DateTimeFormat('en-CA', { timeZone: String(billingSettings.timezone || 'Asia/Kolkata') }).format(instant); } catch {}
+      const replacementResult = applyReplacementGuaranteeLifecycle(merged, current, actor, {
+        at: instant.toISOString(),
+        today,
+        idFactory: () => globalThis.crypto.randomUUID(),
+      });
+      if (!replacementResult.ok) return { status: replacementResult.status || 400, body: { error: replacementResult.error } };
+      const validatedWorkspace = replacementResult.workspace;
+      const financeError = validateFinanceWorkspace(validatedWorkspace, current);
       if (financeError) return { status: 400, body: { error: financeError } };
-      await stores.writeStore('workspace', merged);
-      await persistAudit(stores, workspaceAuditDiff(current, merged, actor));
-      return { status: 200, body: { ok: true } };
+      await stores.writeStore('workspace', validatedWorkspace);
+      await persistAudit(stores, workspaceAuditDiff(current, validatedWorkspace, actor));
+      return { status: 200, body: { ok: true, workspace: workspaceVisibleTo(validatedWorkspace, actor, roles, planEnforcement) } };
     });
     writeQueue = operation.catch(() => {});
     try {
