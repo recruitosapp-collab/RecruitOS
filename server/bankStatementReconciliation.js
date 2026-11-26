@@ -182,7 +182,7 @@ export function validateBankStatementImports(nextWorkspace = {}, previousWorkspa
             const matchError = validateReceiptMatch(row, statement, collections, previousImports, actor)
             if (matchError) return matchError
           } else if (oldStatus === 'Reversed' && nextStatus === 'Matched') {
-            const matchError = validateReceiptMatch(row, statement, collections, previousImports, id, actor)
+            const matchError = validateReceiptMatch(row, statement, collections, previousImports, actor)
             if (matchError) return matchError
           } else if ((oldStatus === 'Unmatched' || oldStatus === 'Duplicate') && nextStatus === 'Ignored') {
             const reason = String(row.ignoreReason || '').trim()
