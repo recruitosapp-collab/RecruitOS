@@ -53,6 +53,7 @@ test('event replay is idempotent only when the existing event metadata matches',
   assert.match(lower, /v_existing_event\.event_type = v_event_type/)
   assert.match(lower, /v_existing_event\.changed_fields = v_changed/)
   assert.match(lower, /return jsonb_build_object\('saved', true, 'duplicate', true/)
+  assert.match(lower, /v_existing\.payload - array\[[\s\S]*v_existing_event\.request_id/)
 })
 
 test('transition events must account for every mutable state field', () => {
