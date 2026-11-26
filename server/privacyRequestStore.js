@@ -52,7 +52,7 @@ export function createPrivacyRequestRepository({
   if (!UUID_PATTERN.test(tenant)) throw new Error('RecruitOS tenant ID must be a valid UUID.');
   if (typeof fetchImpl !== 'function') throw new Error('RecruitOS privacy persistence fetch implementation is unavailable.');
 
-  async function rpc(name, args) {
+  async function rpc(name, args, { allowNull = false } = {}) {
     const response = await fetchImpl(new URL('/rest/v1/rpc/' + name, projectUrl), {
       method: 'POST',
       headers: {
@@ -68,6 +68,7 @@ export function createPrivacyRequestRepository({
     try { result = await response.json(); } catch {
       throw new Error('RecruitOS privacy persistence returned an invalid response.');
     }
+    if (result === null && allowNull) return null;
     if (!result || typeof result !== 'object' || Array.isArray(result)) {
       throw new Error('RecruitOS privacy persistence returned an unexpected response.');
     }
@@ -120,7 +121,7 @@ export function createPrivacyRequestRepository({
 
     async get(requestId) {
       validRef(requestId, 'Privacy request ID');
-      return rpc('recruitos_get_privacy_request', { p_tenant_id: tenant, p_request_id: requestId });
+      return rpc('recruitos_get_privacy_request', { p_tenant_id: tenant, p_request_id: requestId }, { allowNull: true });
     },
 
     async list({ status = null, limit = 25, offset = 0 } = {}) {
