@@ -138,3 +138,17 @@ recruitos_record_placement_workflow is a service-role-only SECURITY DEFINER RPC.
 RLS is enabled on all five tables and direct access is revoked from public, anon, authenticated and service_role; writes are exposed only through the RPC. Database triggers protect completed offer documents, joined placement terms, replacement claim terms/status transitions and append-only lifecycle events.
 
 Candidate/client/requirement/recruiter/vendor references are currently workspace record IDs stored as text because their normalized parent tables are not yet implemented. Foreign keys to those parent entities and bounded legacy backfill remain pending. The migration must first be applied and verified in isolated non-production staging; do not infer successful deployment from source-level checks.
+
+## Vendor payout relational ledger
+
+The compatibility write model remains `workspaceData.Vendors[].payouts`. The migration target is:
+
+| Table | Key fields and guarantees |
+|---|---|
+| `vendor_payouts` | Tenant + payout ID; unique payout number; vendor record ID; joined placement and candidate link; amount in minor units; immutable commission-rate snapshot; currency; due date; linked vendor invoice asset/reference; Draft/Pending Approval/Approved/Partially Paid/Paid/Cancelled state; cumulative paid amount; paid timestamp; created/updated actor and version; JSON snapshot. |
+| `vendor_payout_payments` | Tenant + payment ID; payout link; positive amount in minor units; paid date; currency; method; optional cash reference / required non-cash transaction reference; actor and recorded timestamp. Payments are append-only; transaction references are unique case-insensitively within a tenant. |
+| `vendor_payout_events` | Tenant + event ID; payout/vendor links; created/status-changed/cancelled/payment-recorded action; from/to state; actor, timestamp, note and optional payment link. Events are append-only. |
+
+All three tables enable RLS and revoke direct table access. The service-role-only 19-argument overload of `recruitos_record_placement_workflow` calls the existing placement/incentive transaction and then writes payout, payment, event, workspace snapshot and audit rows in the same PostgreSQL transaction. The SQL guard protects placement vendor/candidate attribution once a payout exists. Vendor and candidate profile tables are not yet normalized; their record IDs remain workspace references.
+
+Migration file: `supabase/migrations/20261126180000_recruitos_vendor_payout_ledger.sql`. It is committed but not applied. Legacy payout import/backfill and relational read-side cutover are separate release tasks; historical bank references are never invented.
