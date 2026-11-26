@@ -86,7 +86,7 @@ test('projects joined placement guarantee terms and end date', () => {
   assert.equal(result.guaranteeRows[0].case_status, 'Not applicable');
 });
 
-test('projects only new offer-document and replacement events with their original IDs', () => {
+test('projects offer-document and replacement events with original IDs for idempotent backfill', () => {
   const previous = placement({ status: 'Joined', offerDate: '2026-11-01', joiningDate: '2026-11-15', guaranteeUntil: '2027-02-13' });
   const next = placement({
     ...previous,
