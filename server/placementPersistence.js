@@ -34,7 +34,7 @@ function moneyMinor(value) {
   return minor;
 }
 
-function historyRows(history, previousHistory, placementId, actor, kind) {
+function historyRows(history, previousHistory, placementId, kind) {
   if (!Array.isArray(history)) return [];
   const previousLegacy = new Set((Array.isArray(previousHistory) ? previousHistory : []).map((event) => JSON.stringify(event)));
   const seen = new Set();
@@ -42,16 +42,20 @@ function historyRows(history, previousHistory, placementId, actor, kind) {
   for (const event of history) {
     if (!event || typeof event !== 'object' || Array.isArray(event)) throw new Error('Placement history contains an invalid event.');
     const eventId = idOf(event.id);
+    const legacyEvent = previousLegacy.has(JSON.stringify(event));
     if (!UUID_PATTERN.test(eventId)) {
-      if (previousLegacy.has(JSON.stringify(event))) continue;
+      if (legacyEvent) continue;
       throw new Error('A new placement history event must have a server-generated UUID.');
     }
     if (seen.has(eventId)) throw new Error('Placement history contains duplicate event IDs.');
     seen.add(eventId);
-    const actorId = clean(event.actorId || actor.id, 128);
-    const actorName = clean(event.actorName || actor.name, 120);
+    const actorId = clean(event.actorId, 128);
+    const actorName = clean(event.actorName, 120);
     const occurredAt = event.at;
-    if (!actorId || !actorName || !validTimestamp(occurredAt)) throw new Error('Placement history actor and timestamp must be server-generated.');
+    if (!actorId || !actorName || !validTimestamp(occurredAt)) {
+      if (legacyEvent) continue;
+      throw new Error('Placement history actor and timestamp must be server-generated.');
+    }
     if (kind === 'offer') {
       if (event.action !== 'document_completed' || !event.documentId) throw new Error('Offer-document history contains an unsupported event.');
       result.push({
@@ -214,7 +218,6 @@ export function toPlacementPersistenceRows({
       placement.offerChecklistHistory,
       previous?.offerChecklistHistory,
       id,
-      actor,
       'offer',
     ));
 
@@ -260,7 +263,6 @@ export function toPlacementPersistenceRows({
       placement.replacementCaseHistory,
       previous?.replacementCaseHistory,
       id,
-      actor,
       'guarantee',
     ));
 
