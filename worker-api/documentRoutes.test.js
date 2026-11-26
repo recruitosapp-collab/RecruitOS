@@ -141,3 +141,37 @@ test('rejects cross-origin document API requests', async () => {
   const response = await handleDocumentRoute(request('/api/documents', 'GET', undefined, { Origin: 'https://attacker.example' }), h);
   assert.equal(response.status, 403);
 });
+
+test('batch consent-withdrawal review updates all linked CVs in one write and audit', async () => {
+  const docs = [
+    { id: 'cv-1', title: 'Candidate CV 1', type: 'Candidate CV', candidateId: 'candidate-1', retentionStatus: 'Reviewed', retentionReviewBy: owner.id },
+    { id: 'cv-2', title: 'Candidate CV 2', type: 'Candidate CV', candidateId: 'candidate-1', retentionStatus: 'Reviewed', retentionReviewBy: owner.id },
+    { id: 'other', title: 'Other CV', type: 'Candidate CV', candidateId: 'candidate-2' },
+  ];
+  const h = harness({ docs });
+  const response = await handleDocumentRoute(request('/api/documents/retention/review-required', 'POST', { documentIds: ['cv-1', 'cv-2'] }), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.documents.length, 2);
+  assert.deepEqual(h.data.documents.map((document) => document.retentionStatus), ['Review Required', 'Review Required', undefined]);
+  assert.equal(h.writes.filter((write) => write.key === 'documents').length, 1);
+  assert.equal(h.data['audit-events'].filter((event) => event.action === 'updated').length, 2);
+  assert.ok(h.data.documents.slice(0, 2).every((document) => document.retentionReviewBy === null && document.retentionReason === 'Candidate consent withdrawn'));
+});
+
+test('batch consent-withdrawal review rejects the whole batch when any CV is missing', async () => {
+  const h = harness({ docs: [
+    { id: 'cv-1', title: 'Candidate CV 1', type: 'Candidate CV', candidateId: 'candidate-1' },
+  ] });
+  const response = await handleDocumentRoute(request('/api/documents/retention/review-required', 'POST', { documentIds: ['cv-1', 'missing'] }), h);
+  assert.equal(response.status, 404);
+  assert.equal(h.data.documents[0].retentionStatus, undefined);
+  assert.equal(h.writes.filter((write) => write.key === 'documents').length, 0);
+});
+
+test('batch consent-withdrawal review validates unique bounded IDs', async () => {
+  const h = harness();
+  const response = await handleDocumentRoute(request('/api/documents/retention/review-required', 'POST', { documentIds: ['cv-1', 'cv-1'] }), h);
+  assert.equal(response.status, 400);
+  assert.equal(h.writes.length, 0);
+});
