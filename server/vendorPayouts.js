@@ -420,7 +420,7 @@ export function validateVendorInvoiceDocuments(nextDocuments = [], previousDocum
         if (!validMoney(document.amount)) return 'A vendor invoice needs a positive amount with no more than two decimal places.'
         if (!hasReference || reference.length > 100) return 'A vendor invoice needs a reference number of 100 characters or fewer.'
       }
-      if (hasAmount && hasReference) {
+      if (metadataChanged && hasAmount && hasReference) {
         const key = vendorId + ':' + reference.toLowerCase()
         const existingId = vendorInvoiceReferences.get(key)
         if (existingId && existingId !== idOf(document.id)) return 'Vendor invoice references must be unique for each vendor.'
