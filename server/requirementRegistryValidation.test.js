@@ -98,3 +98,15 @@ test('requirement code/client/agreement attribution and deletion are protected',
 test('recruiter attribution must resolve inside the tenant', () => {
   assert.match(validateRequirementWorkspace(workspace([requirement({ recruiterId: 'foreign-recruiter' })])), /must resolve to a recruiter/)
 })
+
+
+test('unchanged legacy requirements without stable client or agreement attribution do not rewrite unrelated workspace state', () => {
+  const legacy = requirement({ clientId: '', agreementId: 'agreement-1', agreementVersion: null, agreementSnapshot: null,
+    agreementLinkedAt: '', agreementLinkedById: '', createdAt: undefined, createdBy: undefined, updatedAt: undefined, updatedBy: undefined })
+  const current = workspace([legacy], [agreement])
+  const unchanged = applyRequirementAudit(workspace([{ ...legacy, updatedBy: 'forged' }], [agreement]), current, { id: 'actor-2' })
+  assert.equal(validateRequirementWorkspace(unchanged, current), '')
+  assert.equal(unchanged.requirements[0].updatedBy, undefined)
+  const edited = applyRequirementAudit(workspace([{ ...legacy, description: 'changed' }], [agreement]), current, { id: 'actor-2' })
+  assert.match(validateRequirementWorkspace(edited, current), /existing tenant client/)
+})
