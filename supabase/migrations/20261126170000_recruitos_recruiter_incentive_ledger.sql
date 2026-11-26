@@ -113,6 +113,32 @@ drop trigger if exists recruiter_incentive_events_append_only on public.recruite
 create trigger recruiter_incentive_events_append_only before update or delete on public.recruiter_incentive_events
 for each row execute function public.recruitos_reject_recruiter_incentive_event_mutation();
 
+create or replace function public.recruitos_guard_placement_recruiter_incentive_link()
+returns trigger language plpgsql set search_path=public,pg_temp as $
+begin
+  if exists (
+    select 1 from public.recruiter_incentives i
+    where i.tenant_id=old.tenant_id and i.placement_id=old.placement_id
+  ) then
+    if tg_op='DELETE' then
+      raise exception 'A placement with recruiter incentives cannot be deleted' using errcode='55000';
+    end if;
+    if new.status is distinct from 'Joined'
+      or new.candidate_record_id is distinct from old.candidate_record_id
+      or new.client_record_id is distinct from old.client_record_id
+      or new.requirement_record_id is distinct from old.requirement_record_id
+      or new.recruiter_id is distinct from old.recruiter_id
+      or new.recruiter_name is distinct from old.recruiter_name then
+      raise exception 'A placement linked to recruiter incentives cannot be changed or reassigned' using errcode='55000';
+    end if;
+  end if;
+  return case when tg_op='DELETE' then old else new end;
+end;
+$;
+drop trigger if exists placements_guard_recruiter_incentive_link on public.placements;
+create trigger placements_guard_recruiter_incentive_link before update or delete on public.placements
+for each row execute function public.recruitos_guard_placement_recruiter_incentive_link();
+
 -- This overload composes the existing placement/pipeline/interview transaction and the
 -- incentive ledger in one PostgreSQL transaction. Any incentive failure rolls back the
 -- workspace, placement, interview, pipeline and audit changes made by the inner RPC.
