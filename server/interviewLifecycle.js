@@ -125,6 +125,7 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
   const seenCodes = new Set();
   const changedIds = new Set();
   const outputRows = [];
+  const persistenceEvents = [];
 
   for (const source of workspaceInput.interviews) {
     if (!source || typeof source !== 'object' || Array.isArray(source)) return fail('Each interview must be a structured record.');
@@ -307,6 +308,7 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
       return fail('A Reschedule outcome must include a new scheduled date or time.');
     }
 
+    const interval = scheduledInterval({ date, time, timeZone, durationMinutes });
     const record = {
       ...source,
       id,
@@ -353,7 +355,7 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
             : status !== previousStatus ? 'status_changed'
               : ['feedback', 'outcome'].some((field) => changes.includes(field)) ? 'feedback_updated'
                 : 'updated';
-      history = [...history, {
+      const historyEvent = {
         id: eventId,
         action: autoCancelForConsent ? 'cancelled_consent' : action,
         changes,
@@ -363,12 +365,17 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
         actorName,
         at,
         ...(autoCancelForConsent ? { reason: cancelReason } : {}),
-      }];
+      };
+      history = [...history, historyEvent];
+      persistenceEvents.push({ id:eventId,interviewId:id,recordCode,candidateId:idOf(candidate.id),requirementId,clientId,action:historyEvent.action,changes,from:historyEvent.from,to:historyEvent.to,actorId,actorName,at,...(autoCancelForConsent?{reason:cancelReason}:{}) });
     }
     if (previous && changes.length === 0) {
       record.updatedAt = previous.updatedAt || at;
       record.updatedBy = previous.updatedBy || actorId;
     }
+    if (previous?.startAtUtc) record.startAtUtc=previous.startAtUtc; else delete record.startAtUtc;
+    if (previous?.endAtUtc) record.endAtUtc=previous.endAtUtc; else delete record.endAtUtc;
+    if (!previous || changes.length) { record.startAtUtc=interval?new Date(interval.start).toISOString():null; record.endAtUtc=interval?new Date(interval.end).toISOString():null; }
     record.history = history;
     outputRows.push(record);
   }
@@ -406,7 +413,7 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
     }
   }
 
-  return { ok: true, workspace: { ...workspaceInput, interviews: outputRows } };
+  return { ok:true,workspace:{...workspaceInput,interviews:outputRows},changedInterviews:outputRows.filter((record)=>changedIds.has(idOf(record.id))),events:persistenceEvents };
 }
 
 export { applyInterviewLifecycle };

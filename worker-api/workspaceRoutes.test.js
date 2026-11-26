@@ -27,12 +27,19 @@ function request(method = 'GET', workspace, headers = {}) {
 function harness({ actor = owner, workspace = baseWorkspace(), settings = {} } = {}) {
   const data = { users: [actor], roles, workspace, settings, 'audit-events': [] };
   const writes = [];
+  const recruitmentCalls = [];
   const stores = {
     async readStore(key) { return data[key] ?? null; },
     async writeStore(key, value) { data[key] = value; writes.push({ key, value }); },
+    async recordRecruitmentWorkflow(payload) {
+      recruitmentCalls.push(payload);
+      data.workspace = payload.workspace;
+      data['audit-events'] = [...(data['audit-events'] || []), ...payload.auditEvents];
+      return {saved:true,reason:null,duplicate:false};
+    },
   };
   const sessions = { async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {} };
-  return { data, writes, stores, sessions };
+  return { data, writes, stores, sessions, recruitmentCalls };
 }
 
 test('GET returns workspace data filtered by role permissions and plan entitlements', async () => {
@@ -326,6 +333,9 @@ test('Worker persists a scheduled interview with server-owned actor and activity
   assert.equal(saved.history[0].action, 'scheduled');
   assert.equal(saved.history[0].at, '2026-11-26T09:00:00.000Z');
   assert.equal(h.data.workspace.interviews[0].meetingLink, 'https://meet.example.test/room/1');
+  assert.equal(h.recruitmentCalls.length, 1);
+  assert.equal(h.recruitmentCalls[0].interviews[0].startAtUtc, '2026-11-27T05:00:00.000Z');
+  assert.equal(h.recruitmentCalls[0].interviewEvents[0].action, 'scheduled');
 });
 
 test('Worker rejects forged interview history before workspace persistence', async () => {
@@ -523,3 +533,7 @@ test('candidate pipeline optimistic conflicts do not overwrite the latest worksp
   assert.equal((await response.json()).code, 'WORKSPACE_CONFLICT');
   assert.equal((h.data.workspace.candidates[0].submissions || []).length, 0);
 });
+
+
+test('Worker fails closed when relational interview persistence is unavailable',async()=>{const h=harness();delete h.stores.recordRecruitmentWorkflow;const response=await handleWorkspaceRoute(request('PUT',interviewWorkspace()),{...h,now:()=>new Date('2026-11-26T09:00:00.000Z').getTime()});assert.equal(response.status,503);assert.equal((await response.json()).code,'INTERVIEW_PERSISTENCE_UNAVAILABLE');assert.equal(h.data.workspace.interviews.length,0);assert.equal(h.writes.length,0);});
+test('Worker maps database overlap violations to a readable schedule conflict',async()=>{const h=harness();h.stores.recordRecruitmentWorkflow=async()=>({saved:false,reason:'schedule_conflict'});const response=await handleWorkspaceRoute(request('PUT',interviewWorkspace()),{...h,now:()=>new Date('2026-11-26T09:00:00.000Z').getTime()});assert.equal(response.status,409);assert.equal((await response.json()).code,'INTERVIEW_SCHEDULE_CONFLICT');assert.equal(h.data.workspace.interviews.length,0);});
