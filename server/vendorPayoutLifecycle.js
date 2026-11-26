@@ -61,7 +61,9 @@ function paymentTotal(payments) {
 
 function payoutPayable(payout) {
   const stored = Number(payout?.netPayable)
-  return Number.isFinite(stored) ? roundMoney(stored) : payoutTax(payout || {}).netPayable
+  return payout?.netPayable !== null && payout?.netPayable !== undefined && Number.isFinite(stored)
+    ? roundMoney(stored)
+    : payoutTax(payout || {}).netPayable
 }
 
 function documentRows(documents) {
