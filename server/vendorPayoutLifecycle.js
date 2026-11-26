@@ -4,13 +4,6 @@ const immutableFields = [
   'payoutNumber', 'placementId', 'candidateId', 'candidate', 'client', 'role', 'amount', 'dueDate',
   'vendorInvoiceId', 'vendorInvoice', 'note', 'gstRate', 'tdsRate', 'tdsSection',
 ]
-const serverManagedFields = new Set([
-  'createdAt', 'createdBy', 'submittedAt', 'submittedBy', 'approvedAt', 'approvedBy',
-  'paidAt', 'paidBy', 'history', 'updatedAt', 'gstAmount', 'tdsAmount', 'grossAmount',
-  'netPayable', 'vendorInvoiceAmount', 'vendorPan', 'vendorGstin', 'commissionRateSnapshot',
-  'commissionCapSnapshot',
-])
-
 const idOf = (record) => record?.id == null ? '' : String(record.id)
 const changed = (left, right) => JSON.stringify(left ?? null) !== JSON.stringify(right ?? null)
 const roundMoney = (value) => Math.round((Number(value) + Number.EPSILON) * 100) / 100
