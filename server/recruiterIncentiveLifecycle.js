@@ -62,7 +62,7 @@ function placementBelongsToRecruiter(placement, recruiter) {
 
 function placementIncentiveAttributionChanged(before, after) {
   if (!before || !after) return true;
-  return ['status', 'candidateId', 'clientId', 'requirementId', 'recruiterId', 'recruiter']
+  return ['status', 'candidateId', 'clientId', 'requirementId', 'recruiterId', 'recruiter', 'currency']
     .some((field) => !same(before[field] ?? '', after[field] ?? ''));
 }
 
@@ -169,8 +169,10 @@ export function applyRecruiterIncentiveLifecycle(workspace, previousWorkspace, a
           if (dueDate && !validDateOnly(dueDate)) return fail('Incentive due date must be a valid calendar date.');
           const note = typeof source.note === 'string' ? source.note.trim() : '';
           if (note.length > 500) return fail('Incentive notes must be 500 characters or fewer.');
-          const currency = String(source.currency || placement.currency || 'INR').trim().toUpperCase();
+          const placementCurrency = String(placement.currency || 'INR').trim().toUpperCase();
+          const currency = String(source.currency || placementCurrency).trim().toUpperCase();
           if (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency)) return fail('Incentive currency must be a three-letter ISO code.');
+          if (currency !== placementCurrency) return fail('Incentive currency must match the linked placement currency.');
 
           const eventId = String(idFactory()).toLowerCase();
           if (!UUID_PATTERN.test(eventId)) return fail('The incentive event ID generator returned an invalid UUID.', 503);
