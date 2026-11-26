@@ -16,7 +16,7 @@ test('creates tenant-scoped incentive and append-only event tables with placemen
 test('enables RLS and revokes direct table access from browser and service roles', () => {
   assert.match(migration, /alter table public\.recruiter_incentives enable row level security/i);
   assert.match(migration, /alter table public\.recruiter_incentive_events enable row level security/i);
-  assert.match(migration, /auth\.role\(\).*<>\s*'service_role'/i);
+  assert.ok(migration.includes("if coalesce(auth.role(),'') <> 'service_role' then"));
 });
 
 test('protects immutable incentive terms and append-only event history', () => {
