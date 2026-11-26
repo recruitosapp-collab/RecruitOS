@@ -112,11 +112,6 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     setError('')
     setResult('')
     setSaved(false)
-    setLastSettledGeneration(null)
-    setRefundReason('')
-    setRefundApprovalReference('')
-    setRefundAttempt(null)
-    setRefundError('')
     if (pendingCreditAction) {
       setError('Resolve the pending AI credit action before starting another generation.')
       return
@@ -125,6 +120,11 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
       setError('Confirm the pending owner-approved refund request before starting another generation.')
       return
     }
+    setLastSettledGeneration(null)
+    setRefundReason('')
+    setRefundApprovalReference('')
+    setRefundAttempt(null)
+    setRefundError('')
     let prompt
     try { prompt = buildPrompt() } catch (promptError) { setError(promptError.message); return }
     if (!model) { setError('Select an installed local model.'); return }
