@@ -50,16 +50,11 @@ function paymentFacts(payment) {
   };
 }
 
+function vendorInvoiceDocumentSnapshot(document) { if (!document || typeof document !== 'object' || Array.isArray(document)) return null; const snapshot = { ...document }; delete snapshot.fileData; return snapshot; }
 function payoutFacts(payout) {
-  return {
-    placementId: idOf(payout?.placementId),
-    amountMinor: minor(payout?.amount, 'Vendor payout amount'),
-    currency: idOf(payout?.currency || 'INR').toUpperCase(),
-    dueDate: idOf(payout?.dueDate),
-    vendorInvoiceId: idOf(payout?.vendorInvoiceId),
-    vendorInvoice: idOf(payout?.vendorInvoice),
-    note: idOf(payout?.note),
-  };
+  return { placementId: idOf(payout?.placementId), amountMinor: minor(payout?.amount, 'Vendor payout amount'), currency: idOf(payout?.currency || 'INR').toUpperCase(),
+    dueDate: idOf(payout?.dueDate), vendorInvoiceId: idOf(payout?.vendorInvoiceId), vendorInvoice: idOf(payout?.vendorInvoice),
+    vendorInvoiceDocumentSnapshot: payout?.vendorInvoiceDocumentSnapshot ?? null, note: idOf(payout?.note) };
 }
 
 function fail(error) {
@@ -275,6 +270,19 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
           const history = [...(Array.isArray(previous.history) ? previous.history : [])];
           for (const event of newEvents) history.push({ id: event.id, action: event.action, status, at, by: actor.name, actorId: actor.id, note: event.note || '' });
           const paidAt = status === 'Paid' ? (oldStatus === 'Paid' ? previous.paidAt || at : at) : '';
+          let invoiceSnapshot = previous.vendorInvoiceDocumentSnapshot || null;
+          if (previous.vendorInvoiceId && !invoiceSnapshot) {
+            const linkedInvoice = documents.find((doc) => idOf(doc.id) === idOf(previous.vendorInvoiceId));
+            if (!linkedInvoice || linkedInvoice.type !== 'Invoice' || linkedInvoice.relatedRecordType !== 'Vendors'
+              || idOf(linkedInvoice.vendorId || linkedInvoice.relatedRecordId) !== vendorId || linkedInvoice.privateFile !== true || !idOf(linkedInvoice.privateFileKey)) {
+              throw new Error('The legacy vendor invoice cannot be safely locked; verify its private file and vendor ownership before changing this payout.');
+            }
+            invoiceSnapshot = vendorInvoiceDocumentSnapshot(linkedInvoice);
+          }
+          if (invoiceSnapshot && (idOf(invoiceSnapshot.id) !== idOf(previous.vendorInvoiceId) || invoiceSnapshot.type !== 'Invoice'
+            || invoiceSnapshot.relatedRecordType !== 'Vendors' || idOf(invoiceSnapshot.vendorId || invoiceSnapshot.relatedRecordId) !== vendorId)) {
+            throw new Error('The existing vendor invoice evidence snapshot is invalid.');
+          }
           for (const payment of oldPayments) {
             if (!paymentRows.some((row) => row.payoutId === incomingId && row.payment?.id === payment.id)) {
               paymentRows.push({ vendorId, payoutId: incomingId, payment });
@@ -282,6 +290,7 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
           }
           const next = {
             ...previous,
+            vendorInvoiceDocumentSnapshot: invoiceSnapshot,
             createdAt: previous.createdAt || at,
             createdBy: previous.createdBy || actor.id,
             createdByName: previous.createdByName || actor.name,
@@ -333,6 +342,7 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
             throw new Error('The linked vendor invoice does not belong to this vendor.');
           }
           if (invoice.currency && idOf(invoice.currency).toUpperCase() !== currency) throw new Error('Vendor invoice currency must match the joined placement currency.');
+          if (invoice.privateFile !== true || !idOf(invoice.privateFileKey)) throw new Error('The linked vendor invoice must be stored in private document storage before a payout can reference it.');
           if (Number(invoice.amount) <= 0) throw new Error('A linked vendor invoice must have a positive gross amount.');
           {
             const invoiceMinor = minor(invoice.amount, 'Vendor invoice amount');
@@ -358,7 +368,9 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
           placementId, candidateId: idOf(placement.candidateId), candidate: clean(placement.candidate, 200, 'Candidate name'),
           client: clean(placement.client, 200, 'Client name'), role: clean(placement.role, 200, 'Placement role'),
           amount: amountMinor / 100, currency, dueDate, vendorInvoiceId: invoice?.id || null,
-          vendorInvoice: invoice?.reference || invoice?.title || manualInvoice, note, status: 'Draft',
+          vendorInvoice: invoice?.reference || invoice?.title || manualInvoice,
+          vendorInvoiceDocumentSnapshot: invoice ? vendorInvoiceDocumentSnapshot(invoice) : null,
+          note, status: 'Draft',
           createdAt: at, createdBy: actor.id, createdByName: actor.name, commissionRate, legacyImported: false, updatedAt: at,
           updatedBy: actor.id, updatedByName: actor.name, paidAmount: 0, paidAt: '', version: 1,
           payments: [], history: [{ id: event.id, action: 'created', status: 'Draft', at, by: actor.name, actorId: actor.id, note }],
