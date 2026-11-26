@@ -29,7 +29,7 @@ const blankCandidate = {
   vendorName: '',
 }
 
-function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requirements = [], setRequirements, vendors = [], recruiters = [], documents = [], setDocuments, user }) {
+function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requirements = [], setRequirements, interviews = [], setInterviews, vendors = [], recruiters = [], documents = [], setDocuments, user }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [page, setPage] = useState(1)
@@ -111,10 +111,11 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
     setConsentError('')
     try {
       const { action, ...details } = consentForm
-      const updated = await updateCandidateConsent(selected.id, action, details)
-      setCandidates((items) => items.map((candidate) => String(candidate.id) === String(updated.id) ? updated : candidate))
+      const result = await updateCandidateConsent(selected.id, action, details)
+      setCandidates((items) => items.map((candidate) => String(candidate.id) === String(result.candidate.id) ? result.candidate : candidate))
+      if (setInterviews && Array.isArray(result.interviews)) setInterviews(result.interviews)
       setConsentDialogOpen(false)
-      if (action === 'withdraw') await reviewWithdrawnCandidateDocuments(updated, updated.consentWithdrawnAt)
+      if (action === 'withdraw') await reviewWithdrawnCandidateDocuments(result.candidate, result.candidate.consentWithdrawnAt)
     } catch (error) {
       setConsentError(error.message || 'Could not update candidate consent.')
     } finally {
