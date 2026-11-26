@@ -2440,16 +2440,16 @@ const coreRequestHandler = async (request, response) => {
             })
             const rawIds = new Set(rawAllowed.filter((document) => document?.id != null).map((document) => String(document.id)))
             const retained = preserved.filter((document) => !documentAllowed(document, actor, 'write', request.tenantEntitlements) || !rawIds.has(String(document.id)))
-            if (Number.isFinite(Number(storageLimit)) && Number(storageLimit) > 0 && documentsStorageBytes([...rawAllowed, ...retained]) > storageLimit) { storageExceeded = true; return }
+            const proposedDocuments = [...rawAllowed, ...retained]
+            const workspace = await readStore(workspaceFile) || {}
+            documentValidationError = validateVendorInvoiceDocuments(proposedDocuments, current, workspace.workspaceData?.VendorPayouts || [], workspace.workspaceData?.Vendors || [])
+            if (documentValidationError) return
+            if (Number.isFinite(Number(storageLimit)) && Number(storageLimit) > 0 && documentsStorageBytes(proposedDocuments) > storageLimit) { storageExceeded = true; return }
             const allowed = await Promise.all(rawAllowed.map(async (document) => {
               const existing = existingById.get(String(document.id))
               return protectDocumentFile(document, existing)
             }))
-            const allowedIds = new Set(allowed.filter((document) => document?.id != null).map((document) => String(document.id)))
             const nextDocuments = [...allowed, ...retained]
-            const workspace = await readStore(workspaceFile) || {}
-            documentValidationError = validateVendorInvoiceDocuments(nextDocuments, current, workspace.workspaceData?.VendorPayouts || [], workspace.workspaceData?.Vendors || [])
-            if (documentValidationError) return
             await writeStore(documentsFile, nextDocuments)
             await deleteRemovedDocumentFiles(current, nextDocuments)
             auditEvents = documentAuditDiff(current, nextDocuments, actor)
