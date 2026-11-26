@@ -208,3 +208,11 @@ test('preserves legacy credit-note balance semantics when no tax snapshot exists
   assert.equal(invoiceAdjustedTotal(item), 980)
   assert.equal(invoiceGrossAmount(item), 1180)
 })
+
+
+test('rejects adjustment amounts with precision beyond paise', () => {
+  const base = issued()
+  const tax = buildInvoiceAdjustmentTaxSnapshot(100, base)
+  const invalid = { id: 'credit-sub-paise', number: 'CN-SUB-PAISE', kind: 'Credit', date: '2026-11-21', reason: 'Precision validation', status: 'Draft', ...tax, amount: 100.001 }
+  assert.match(validateFinanceWorkspace(workspace([issued({ adjustments: [invalid] })])), /inconsistent credit\/debit note tax snapshot/)
+})
