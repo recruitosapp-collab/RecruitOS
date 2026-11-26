@@ -58,8 +58,9 @@ test('agreement form selects a tenant client by stable ID and does not infer leg
   const requirements = await readFile(new URL('../src/Requirements.jsx', import.meta.url), 'utf8')
   assert.ok(app.includes('agreements={workspaceData.Agreements || []}'))
   assert.ok(requirements.includes('Client agreement'))
-  assert.ok(requirements.includes('agreementSnapshot'))
   assert.ok(requirements.includes('agreementVersion'))
+  const agreementValidation = await readFile(new URL('./agreementRegistryValidation.js', import.meta.url), 'utf8')
+  assert.ok(agreementValidation.includes('agreementSnapshot: terms(agreement)'))
 })
 
 test('agreement approval action does not create browser-attributed history or versions', async () => {
