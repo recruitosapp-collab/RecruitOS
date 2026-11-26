@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { nextRecordCode } from './recordIds'
-import { updateDocumentRetention, updateDocumentsRetentionReviewRequired } from './documentStorage'
+import { updateDocumentsRetentionReviewRequired } from './documentStorage'
 import { linkedCandidateForDocument } from './candidateCvRetention'
 import { validateCandidatePrivacyDates } from './retentionDates'
 
