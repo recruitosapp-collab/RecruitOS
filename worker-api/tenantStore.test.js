@@ -270,6 +270,18 @@ test('rejects cross-tenant rows and duplicate IDs or idempotency keys', async ()
     }),
   });
   await assert.rejects(duplicateKeyRepository.readAiCreditLedger(), /cross-tenant entry/i);
+
+  const duplicateIdRepository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json({
+      total: 2,
+      entries: [
+        validSnapshotLedgerRow(),
+        validSnapshotLedgerRow({ idempotency_key: 'usage-2' }),
+      ],
+    }),
+  });
+  await assert.rejects(duplicateIdRepository.readAiCreditLedger(), /cross-tenant entry/i);
 });
 
 test('rejects malformed ledger entries before backup signing can proceed', async () => {
