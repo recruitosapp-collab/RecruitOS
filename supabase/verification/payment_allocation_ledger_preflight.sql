@@ -137,6 +137,15 @@ issues as (
     )
 
   union all
+  select b.tenant_id, b.matched_collection_id, 'Matched bank row references a voided payment receipt'
+  from public.bank_statement_rows b
+  join workspaces w on w.tenant_id = b.tenant_id
+  cross join lateral jsonb_array_elements(w.collections) r(value)
+  where b.status = 'Matched'
+    and r.value ->> 'id' = b.matched_collection_id
+    and (nullif(r.value ->> 'voidedAt', '') is not null or coalesce(r.value ->> 'status', '') = 'Voided')
+
+  union all
   select e.tenant_id, e.collection_id, 'Bank statement event has no workspace receipt'
   from public.bank_statement_events e
   where e.collection_id is not null
