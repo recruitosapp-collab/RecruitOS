@@ -7,7 +7,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSa
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
 import { applyCollectionAudit } from './collectionReceiptLifecycle.js'
-import { applyVendorPayoutAudit, validateVendorPayouts } from './vendorPayoutLifecycle.js'
+import { applyVendorPayoutAudit, isVendorInvoiceReferencedByPayout, validateVendorPayouts } from './vendorPayoutLifecycle.js'
 import { validateRecruiterIncentives } from './recruiterIncentives.js'
 import { applyPlacementChecklistAudit, validatePlacementWorkspace } from './placementValidation.js'
 import { applyCandidateConsentAudit, isValidConsentDate, validateCandidateConsentWorkspace } from './candidateConsentValidation.js'
@@ -2524,6 +2524,14 @@ const coreRequestHandler = async (request, response) => {
           const target = current.find((document) => String(document.id) === id)
           if (!target) { notFound = true; return }
           if (!documentAllowed(target, actor, 'write', request.tenantEntitlements)) { denied = true; return }
+          if (target.type === 'Invoice' && target.relatedRecordType === 'Vendors') {
+            const workspace = await readStore(workspaceFile) || {}
+            if (isVendorInvoiceReferencedByPayout(workspace, id)) {
+              deniedStatus = 409
+              denialMessage = 'This vendor invoice is linked to a payout record. Keep the invoice document for financial auditability.'
+              return
+            }
+          }
           if (target.type === 'Candidate CV') {
             if (!actor.isOwner) { denied = true; denialMessage = 'Only the workspace owner can delete candidate CVs.'; return }
             const workspace = await readStore(workspaceFile) || {}
