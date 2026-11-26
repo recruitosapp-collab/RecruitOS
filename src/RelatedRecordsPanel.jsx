@@ -47,7 +47,10 @@ export default function RelatedRecordsPanel({ kind, owner, workspaceData, setWor
   const vendorPayouts = owner.payouts || []
   const payoutPaidAmount = (payout) => {
     const netPayable = Number(payout.netPayable ?? payoutTaxTotals(payout).netPayable) || 0
-    return Number.isFinite(Number(payout.paidAmount)) ? Number(payout.paidAmount) : payout.status === 'Paid' ? netPayable : 0
+    if (Number.isFinite(Number(payout.paidAmount))) return Number(payout.paidAmount)
+    const paymentRows = Array.isArray(payout.payments) ? payout.payments : []
+    if (paymentRows.length) return roundMoney(paymentRows.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0))
+    return payout.status === 'Paid' ? netPayable : 0
   }
   const payoutBalanceAmount = (payout) => Math.max(0, roundMoney((Number(payout.netPayable ?? payoutTaxTotals(payout).netPayable) || 0) - payoutPaidAmount(payout)))
   const payoutTdsWithheldToDate = (payout) => {
