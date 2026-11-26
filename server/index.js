@@ -5,6 +5,7 @@ import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
+import { applyReplacementGuaranteeLifecycle } from './replacementGuarantees.js'
 import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
@@ -1175,6 +1176,7 @@ const server = createServer(async (request, response) => {
         if (!input.workspace || typeof input.workspace !== 'object' || Array.isArray(input.workspace)) return send(response, 400, { error: 'Workspace data is invalid.' })
         let denied = false
         let financeError = ''
+        let replacementError = null
         let activeJobLimitError = null
         let auditEvents = []
         await queueWrite('workspace', async () => {
@@ -1192,13 +1194,21 @@ const server = createServer(async (request, response) => {
               return
             }
           }
-          financeError = validateFinanceWorkspace(merged, current)
+          const replacementResult = applyReplacementGuaranteeLifecycle(merged, current, actor, {
+            at: new Date().toISOString(),
+            today: new Date().toISOString().slice(0, 10),
+            idFactory: randomUUID,
+          })
+          if (!replacementResult.ok) { replacementError = replacementResult; return }
+          const validatedWorkspace = replacementResult.workspace
+          financeError = validateFinanceWorkspace(validatedWorkspace, current)
           if (financeError) return
-          await writeStore(workspaceFile, merged)
-          auditEvents = workspaceAuditDiff(current, merged, actor)
+          await writeStore(workspaceFile, validatedWorkspace)
+          auditEvents = workspaceAuditDiff(current, validatedWorkspace, actor)
         })
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
         if (activeJobLimitError) return send(response, 409, activeJobLimitError)
+        if (replacementError) return send(response, replacementError.status || 400, { error: replacementError.error })
         if (financeError) return send(response, 400, { error: financeError })
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true })
