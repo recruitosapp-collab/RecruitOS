@@ -190,10 +190,10 @@ export function createAiCreditReservation({
 
   // Validate the full ledger before using bucket balances for authorization.
   getAiCreditLedgerBalances(nextLedger, { month, at })
-  const now = at.toISOString()
+  const nowMs = at.getTime()
   const includedBalance = nextLedger.reduce((sum, entry) => (
     entry.bucket === 'included' && entry.month === month
-      && (!entry.expiresAt || entry.expiresAt > now)
+      && (!entry.expiresAt || Date.parse(entry.expiresAt) > nowMs)
       ? sum + entry.creditsDelta : sum
   ), 0)
   const nonExpiringBalance = (bucketName) => nextLedger.reduce((sum, entry) => (
