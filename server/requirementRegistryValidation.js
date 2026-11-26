@@ -141,7 +141,7 @@ export function validateRequirementWorkspace(nextWorkspace, previousWorkspace = 
     }
     if (!agreementId) {
       if (previousAgreementId) return 'A requirement linked to an agreement cannot silently remove that agreement reference.'
-      if (row.agreementVersion != null || row.agreementSnapshot != null || row.agreementLinkedAt || row.agreementLinkedById) return 'An unlinked requirement cannot carry agreement linkage metadata.'
+      if (row.agreementVersion != null || row.agreementSnapshot != null || row.agreementLinkedAt || row.agreementLinkedById || text(row.agreementName)) return 'An unlinked requirement cannot carry agreement linkage metadata.'
     } else {
       if (!agreement) return 'A requirement references an agreement that is not in the tenant agreement register.'
       if (idOf(agreement.clientId) !== clientId) return 'A requirement and its agreement must reference the same tenant client ID.'
@@ -154,7 +154,7 @@ export function validateRequirementWorkspace(nextWorkspace, previousWorkspace = 
         if (Number(previous.agreementVersion) !== version || JSON.stringify(previous.agreementSnapshot) !== JSON.stringify(row.agreementSnapshot)) return 'An existing requirement agreement version and terms snapshot are immutable.'
         if (!text(previous.agreementLinkedAt) || !text(previous.agreementLinkedById)) return 'Legacy agreement-linked requirements need verified link attribution before they can be projected.'
       } else if (agreement.status !== 'Active') return 'New requirements can only link to an Active, approved client agreement.'
-      if (!previous && (!text(row.agreementLinkedAt) || !text(row.agreementLinkedById))) return 'The server must stamp agreement link time and actor before saving the requirement.'
+      if (!previousAgreementId && (!text(row.agreementLinkedAt) || !text(row.agreementLinkedById))) return 'The server must stamp agreement link time and actor before saving the requirement.'
       if (text(row.billingTerms) !== text(row.agreementSnapshot.paymentTerms)) return 'Requirement billing terms must match the captured agreement version.'
     }
   }
