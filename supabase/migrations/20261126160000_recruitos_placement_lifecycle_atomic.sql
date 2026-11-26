@@ -508,6 +508,16 @@ begin
       or coalesce(v_snapshot->>'replacementClosedBy','') is distinct from coalesce(v_guarantee.closed_by,'')
       or coalesce(v_snapshot->>'replacementClosedAt','') is distinct from
         case when v_guarantee.closed_at is null then '' else to_char(v_guarantee.closed_at,'YYYY-MM-DD') end
+      or v_guarantee.terms_snapshot->>'candidateId' is distinct from v_guarantee.candidate_record_id
+      or v_guarantee.terms_snapshot->>'clientId' is distinct from v_guarantee.client_record_id
+      or coalesce(v_guarantee.terms_snapshot->>'requirementId','') is distinct from coalesce(v_guarantee.requirement_record_id,'')
+      or coalesce(v_guarantee.terms_snapshot->>'role','') is distinct from coalesce(v_snapshot->>'role','')
+      or v_guarantee.terms_snapshot->>'joiningDate' is distinct from to_char(v_guarantee.guarantee_start_date,'YYYY-MM-DD')
+      or coalesce(v_guarantee.terms_snapshot->>'guaranteeDays','0')::integer is distinct from v_guarantee.guarantee_days
+      or nullif(v_guarantee.terms_snapshot->>'guaranteeUntil','') is distinct from
+        case when v_guarantee.guarantee_end_date is null then null else to_char(v_guarantee.guarantee_end_date,'YYYY-MM-DD') end
+      or upper(coalesce(v_snapshot->>'currency',v_snapshot->>'currencyCode','INR')) is distinct from v_guarantee.terms_snapshot->>'currency'
+      or v_guarantee.terms_snapshot->'fee' is distinct from v_snapshot->'fee'
     then raise exception 'Replacement guarantee projection does not match workspace placement' using errcode='22023'; end if;
     insert into public.replacement_guarantees(
       tenant_id,placement_id,candidate_record_id,client_record_id,requirement_record_id,
