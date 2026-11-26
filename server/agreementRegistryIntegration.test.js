@@ -10,6 +10,7 @@ test('workspace API validates and server-stamps agreement changes before durable
     "from './agreementPermissions.js'",
     'validateAgreementWorkspace(merged, current, actor, roleFor(actor))',
     'applyAgreementAudit(clientAudited, current, actor',
+    'applyRequirementAgreementSnapshots(agreementAudited, current, actor',
     'writeCloudAgreementRegistryWorkspace(current, agreementAudited, actor.id)',
     'agreementRegistryPersistenceUsed',
     'AGREEMENT_REGISTRY_PERSISTENCE_UNAVAILABLE',
@@ -39,6 +40,12 @@ test('agreement form selects a tenant client by stable ID and does not infer leg
   assert.ok(ui.includes("value={activePage === 'Agreements' ? form.clientId || ''"))
   assert.ok(ui.includes("Select a client from the tenant Client CRM before saving this agreement."))
   assert.ok(ui.includes("initial.status = 'Draft'"))
+  const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const requirements = await readFile(new URL('../src/Requirements.jsx', import.meta.url), 'utf8')
+  assert.ok(app.includes('agreements={workspaceData.Agreements || []}'))
+  assert.ok(requirements.includes('Client agreement'))
+  assert.ok(requirements.includes('agreementSnapshot'))
+  assert.ok(requirements.includes('agreementVersion'))
 })
 
 test('agreement approval action does not create browser-attributed history or versions', async () => {
