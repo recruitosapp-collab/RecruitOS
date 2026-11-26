@@ -7,6 +7,7 @@ import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateF
 import { validateFinanceWorkspace } from './financeValidation.js'
 import { applyReplacementGuaranteeLifecycle } from './replacementGuarantees.js'
 import { applyOfferDocumentLifecycle } from './offerDocumentLifecycle.js'
+import { applyInterviewLifecycle } from './interviewLifecycle.js'
 import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
@@ -1179,6 +1180,7 @@ const server = createServer(async (request, response) => {
         let financeError = ''
         let replacementError = null
         let offerError = null
+        let interviewError = null
         let activeJobLimitError = null
         let auditEvents = []
         let savedWorkspace = null
@@ -1211,7 +1213,14 @@ const server = createServer(async (request, response) => {
             idFactory: randomUUID,
           })
           if (!offerResult.ok) { offerError = offerResult; return }
-          const validatedWorkspace = offerResult.workspace
+          const interviewResult = applyInterviewLifecycle(offerResult.workspace, current, actor, {
+            at: now.toISOString(),
+            today,
+            timeZone: String(billingSettings.timezone || 'Asia/Kolkata'),
+            idFactory: randomUUID,
+          })
+          if (!interviewResult.ok) { interviewError = interviewResult; return }
+          const validatedWorkspace = interviewResult.workspace
           financeError = validateFinanceWorkspace(validatedWorkspace, current)
           if (financeError) return
           await writeStore(workspaceFile, validatedWorkspace)
@@ -1222,6 +1231,7 @@ const server = createServer(async (request, response) => {
         if (activeJobLimitError) return send(response, 409, activeJobLimitError)
         if (replacementError) return send(response, replacementError.status || 400, { error: replacementError.error })
         if (offerError) return send(response, offerError.status || 400, { error: offerError.error })
+        if (interviewError) return send(response, interviewError.status || 400, { error: interviewError.error })
         if (financeError) return send(response, 400, { error: financeError })
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true, workspace: savedWorkspace })
