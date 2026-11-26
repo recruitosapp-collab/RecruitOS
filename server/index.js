@@ -7,7 +7,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSa
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { applyInvoiceAudit, validateFinanceWorkspace } from './financeValidation.js'
 import { applyClientAudit, validateClientWorkspace } from './clientRegistryValidation.js'
-import { applyAgreementAudit, validateAgreementWorkspace } from './agreementRegistryValidation.js'
+import { applyAgreementAudit, applyRequirementAgreementSnapshots, validateAgreementWorkspace } from './agreementRegistryValidation.js'
 import { roleCanApproveFinance, userCanApproveFinance, validateFinanceApprovalTransitions } from './financePermissions.js'
 import { userCanApproveAgreements } from './agreementPermissions.js'
 import { applyCollectionAudit } from './collectionReceiptLifecycle.js'
@@ -2411,21 +2411,22 @@ const coreRequestHandler = async (request, response) => {
           const agreementAudited = applyAgreementAudit(clientAudited, current, actor, { createId: randomUUID })
           agreementRegistryError = validateAgreementWorkspace(agreementAudited, current, actor, roleFor(actor))
           if (agreementRegistryError) return
-          savedClients = agreementAudited.clients
-          savedAgreements = agreementAudited.workspaceData?.Agreements || []
+          const agreementLinkedWorkspace = applyRequirementAgreementSnapshots(agreementAudited, current, actor)
+          savedClients = agreementLinkedWorkspace.clients
+          savedAgreements = agreementLinkedWorkspace.workspaceData?.Agreements || []
           const currentCollections = current?.workspaceData?.Collections || []
-          const nextCollections = agreementAudited?.workspaceData?.Collections || []
+          const nextCollections = agreementLinkedWorkspace?.workspaceData?.Collections || []
           const collectionsChanged = JSON.stringify(currentCollections) !== JSON.stringify(nextCollections)
           const currentBankImports = current?.workspaceData?.BankStatementImports || []
-          const nextBankImports = agreementAudited?.workspaceData?.BankStatementImports || []
+          const nextBankImports = agreementLinkedWorkspace?.workspaceData?.BankStatementImports || []
           const bankStatementChanged = JSON.stringify(currentBankImports) !== JSON.stringify(nextBankImports)
           const collectionFinanceChanged = collectionsChanged || bankStatementChanged
-          const clientRegistryChanged = JSON.stringify(current?.clients || []) !== JSON.stringify(agreementAudited?.clients || [])
-          const agreementRegistryChanged = JSON.stringify(current?.workspaceData?.Agreements || []) !== JSON.stringify(agreementAudited?.workspaceData?.Agreements || [])
+          const clientRegistryChanged = JSON.stringify(current?.clients || []) !== JSON.stringify(agreementLinkedWorkspace?.clients || [])
+          const agreementRegistryChanged = JSON.stringify(current?.workspaceData?.Agreements || []) !== JSON.stringify(agreementLinkedWorkspace?.workspaceData?.Agreements || [])
           if (cloudPersistenceEnabled && agreementRegistryChanged) {
             agreementRegistryPersistenceUsed = true
             try {
-              await writeCloudAgreementRegistryWorkspace(current, agreementAudited, actor.id)
+              await writeCloudAgreementRegistryWorkspace(current, agreementLinkedWorkspace, actor.id)
             } catch (error) {
               workspacePersistenceError = error
               return
@@ -2433,15 +2434,15 @@ const coreRequestHandler = async (request, response) => {
           } else if (cloudPersistenceEnabled && (clientRegistryChanged || collectionFinanceChanged)) {
             clientRegistryPersistenceUsed = true
             try {
-              await writeCloudClientRegistryWorkspace(current, agreementAudited, actor.id)
+              await writeCloudClientRegistryWorkspace(current, agreementLinkedWorkspace, actor.id)
             } catch (error) {
               workspacePersistenceError = error
               return
             }
           } else {
-            await writeStore(workspaceFile, agreementAudited)
+            await writeStore(workspaceFile, agreementLinkedWorkspace)
           }
-          auditEvents = workspaceAuditDiff(current, agreementAudited, actor)
+          auditEvents = workspaceAuditDiff(current, agreementLinkedWorkspace, actor)
         })
         if (workspacePersistenceError) {
           const errorCode = String(workspacePersistenceError.code || '')
