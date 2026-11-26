@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { writeDocument } from './documentStorage'
 import { nextRecordCode } from './recordIds'
 import { readApiResponse, apiErrorMessage } from './apiResponse'
+import { extractCvFileText } from './aiDocumentExtraction'
 
 const taskLabels = {
   match: 'Match candidates to a requirement',
@@ -14,51 +15,6 @@ const taskLabels = {
 }
 
 
-async function extractCvFileText(file) {
-  if (!file || file.size <= 0) throw new Error('The selected CV file is empty.')
-  if (file.size > 15 * 1024 * 1024) throw new Error('CV file size must be 15 MB or less.')
-  const extension = String(file.name || '').split('.').pop().toLowerCase()
-  if (extension === 'txt') return (await file.text()).trim()
-  if (extension === 'rtf') {
-    const raw = await file.text()
-    const decoded = raw.replace(/\\'[0-9a-f]{2}/gi, match => String.fromCharCode(parseInt(match.slice(2), 16)))
-      .replace(/\\par[d]?/gi, '\n').replace(/\\tab/gi, ' ')
-      .replace(/\\[a-z]+-?\d* ?/gi, '').replace(/[{}]/g, '').replace(/\\\\/g, '\\')
-    return decoded.replace(/\s+/g, ' ').trim()
-  }
-  if (extension !== 'docx') throw new Error('Supported CV uploads for text extraction are TXT, RTF and DOCX. PDF and legacy DOC files must be converted or pasted as text.')
-  const bytes = await file.arrayBuffer(), view = new DataView(bytes)
-  let eocd = -1
-  for (let offset = bytes.byteLength - 22; offset >= Math.max(0, bytes.byteLength - 65557); offset--) { if (view.getUint32(offset, true) === 0x06054b50) { eocd = offset; break } }
-  if (eocd < 0) throw new Error('This DOCX file has an invalid ZIP directory.')
-  const entries = view.getUint16(eocd + 10, true), directoryOffset = view.getUint32(eocd + 16, true)
-  let cursor = directoryOffset, xmlBytes = null
-  for (let index = 0; index < entries; index++) {
-    if (cursor + 46 > bytes.byteLength || view.getUint32(cursor, true) !== 0x02014b50) throw new Error('DOCX archive has an invalid directory entry.')
-    const flags = view.getUint16(cursor + 8, true), method = view.getUint16(cursor + 10, true), compressedSize = view.getUint32(cursor + 20, true), nameLength = view.getUint16(cursor + 28, true), extraLength = view.getUint16(cursor + 30, true), commentLength = view.getUint16(cursor + 32, true), localOffset = view.getUint32(cursor + 42, true)
-    const name = new TextDecoder().decode(new Uint8Array(bytes, cursor + 46, nameLength))
-    cursor += 46 + nameLength + extraLength + commentLength
-    if (name !== 'word/document.xml') continue
-    if (flags & 1) throw new Error('Encrypted DOCX files are not supported.')
-    if (localOffset + 30 > bytes.byteLength || view.getUint32(localOffset, true) !== 0x04034b50) throw new Error('DOCX document entry has an invalid header.')
-    const dataOffset = localOffset + 30 + view.getUint16(localOffset + 26, true) + view.getUint16(localOffset + 28, true)
-    if (dataOffset + compressedSize > bytes.byteLength) throw new Error('DOCX document entry is truncated.')
-    const compressed = bytes.slice(dataOffset, dataOffset + compressedSize)
-    if (method === 0) xmlBytes = compressed
-    else if (method === 8) {
-      if (typeof DecompressionStream === 'undefined') throw new Error('This browser cannot decompress DOCX files. Use TXT or RTF instead.')
-      try { xmlBytes = await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer() } catch { throw new Error('Could not decompress the DOCX document text.') }
-    } else throw new Error('DOCX uses an unsupported compression method.')
-    break
-  }
-  if (!xmlBytes) throw new Error('The DOCX archive does not contain a readable document body.')
-  const xml = new DOMParser().parseFromString(new TextDecoder().decode(xmlBytes), 'application/xml')
-  if (xml.querySelector('parsererror')) throw new Error('DOCX document XML could not be parsed.')
-  const paragraphs = Array.from(xml.getElementsByTagNameNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'p'))
-  const text = paragraphs.map(paragraph => Array.from(paragraph.getElementsByTagNameNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 't')).map(node => node.textContent || '').join('')).join('\n').trim()
-  if (!text) throw new Error('No readable text was found in this DOCX file.')
-  return text
-}
 function parseCandidateJson(text) {
   const source = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
   try { return JSON.parse(source) } catch {
