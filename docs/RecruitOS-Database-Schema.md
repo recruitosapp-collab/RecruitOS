@@ -152,3 +152,10 @@ The compatibility write model remains `workspaceData.Vendors[].payouts`. The mig
 All three tables enable RLS and revoke direct table access. The service-role-only 19-argument overload of `recruitos_record_placement_workflow` calls the existing placement/incentive transaction and then writes payout, payment, event, workspace snapshot and audit rows in the same PostgreSQL transaction. The SQL guard protects placement vendor/candidate attribution once a payout exists. Vendor and candidate profile tables are not yet normalized; their record IDs remain workspace references.
 
 Migration file: `supabase/migrations/20261126180000_recruitos_vendor_payout_ledger.sql`. It is committed but not applied. Legacy payout import/backfill and relational read-side cutover are separate release tasks; historical bank references are never invented.
+
+
+## Vendor invoice evidence locks
+
+`vendor_invoice_document_locks` stores one immutable tenant/payout/document snapshot for every payout-linked vendor invoice. It includes invoice metadata/private-file identity, a digest for inline bytes, and the lock timestamp. The ledger is RLS-enabled, inaccessible to browser roles and append-only. A payout insert verifies the invoice snapshot against the current tenant `workspace_stores.documents` row while locking that row; a workspace-store trigger rejects subsequent edits, replacement, deletion or mismatched restore payloads. The lock survives payout cancellation.
+
+New payout-linked invoices must already be in private document storage. Existing relational payouts are backfilled only when the invoice resolves exactly once and matches vendor, currency and gross amount. Missing, duplicate, inline-only or inconsistent evidence aborts the migration for manual reconciliation.
