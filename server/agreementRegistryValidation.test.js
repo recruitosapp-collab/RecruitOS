@@ -40,11 +40,12 @@ const actor = { id: 'user-1', name: 'Agency Owner', isOwner: true, roleId: 'owne
 const ownerRole = { id: 'owner', builtIn: true }
 
 test('default agreement approval is restricted to owner and super admin roles', () => {
-  assert.equal(roleCanApproveAgreements({ id: 'owner', builtIn: true }), true)
-  assert.equal(roleCanApproveAgreements({ id: 'super-admin', builtIn: true }), true)
+  assert.equal(roleCanApproveAgreements({ id: 'owner', builtIn: true, canEdit: true, modules: ['Agreements'] }), true)
+  assert.equal(roleCanApproveAgreements({ id: 'super-admin', builtIn: true, canEdit: true, modules: ['Agreements'] }), true)
   assert.equal(roleCanApproveAgreements({ id: 'account-manager', builtIn: true }), false)
   assert.equal(roleCanApproveAgreements({ id: 'custom', builtIn: false }), false)
-  assert.equal(roleCanApproveAgreements({ id: 'account-manager', builtIn: true, canApproveAgreements: true }), true)
+  assert.equal(roleCanApproveAgreements({ id: 'account-manager', builtIn: true, canApproveAgreements: true, canEdit: true, modules: ['Agreements'] }), true)
+  assert.equal(roleCanApproveAgreements({ id: 'owner', builtIn: true, canApproveAgreements: true, canEdit: false, modules: ['Agreements'] }), false)
   assert.equal(roleCanApproveAgreements({ id: 'super-admin', builtIn: true, canApproveAgreements: false }), false)
   assert.equal(userCanApproveAgreements({ isOwner: true }, null), true)
 })
