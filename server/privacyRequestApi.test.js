@@ -84,6 +84,20 @@ test('request creation injects the server tenant and returns durable version met
   assert.equal(repository.records.size, 1)
 })
 
+test('request creation retries with the same opaque ID return the existing durable request', async () => {
+  const repository = memoryRepository()
+  const call = fixture({ repository })
+  assert.equal((await call()).status, 201)
+  const retry = await call()
+  assert.equal(retry.status, 200)
+  assert.equal(retry.body.duplicate, true)
+  assert.equal(retry.body.request.version, 1)
+  assert.equal(repository.records.size, 1)
+  const conflict = await call({ body: { ...input, subjectRef: 'candidate:456' } })
+  assert.equal(conflict.status, 409)
+  assert.equal(conflict.body.code, 'PRIVACY_REQUEST_ID_CONFLICT')
+})
+
 test('request creation rejects tenant spoofing, personal references and unsupported fields', async () => {
   const call = fixture({ repository: memoryRepository() })
   assert.equal((await call({ body: { ...input, tenantId: otherTenant } })).status, 400)
