@@ -153,7 +153,8 @@ declare
   v_has_existing boolean;
   v_id text; v_code text; v_client_id text; v_client_name text;
   v_agreement_id text; v_agreement_version integer; v_agreement_name text;
-  v_agreement_snapshot jsonb; v_linked_at timestamptz; v_linked_by text;
+  v_agreement_snapshot jsonb;
+  v_version_terms jsonb; v_linked_at timestamptz; v_linked_by text;
   v_title text; v_status text; v_priority text; v_location text; v_openings integer;
   v_skills jsonb; v_min_exp numeric; v_max_exp numeric; v_salary_min bigint; v_salary_max bigint;
   v_currency text; v_billing text; v_tat integer; v_due date; v_description text;
@@ -193,7 +194,7 @@ begin
     v_id := nullif(trim(v_row ->> 'id'),''); v_code := nullif(trim(v_row ->> 'recordCode'),'');
     v_client_id := nullif(trim(v_row ->> 'clientId'),''); v_client_name := coalesce(v_row ->> 'client','');
     v_agreement_id := nullif(trim(v_row ->> 'agreementId'),''); v_agreement_name := coalesce(v_row ->> 'agreementName','');
-    v_agreement_snapshot := v_row -> 'agreementSnapshot'; if jsonb_typeof(v_agreement_snapshot) = 'null' then v_agreement_snapshot := null; end if;
+    v_agreement_snapshot := v_row -> 'agreementSnapshot'; v_version_terms := null; if jsonb_typeof(v_agreement_snapshot) = 'null' then v_agreement_snapshot := null; end if;
     v_title := coalesce(nullif(trim(v_row ->> 'role'),''),nullif(trim(v_row ->> 'title'),''));
     v_status := coalesce(nullif(trim(v_row ->> 'status'),''),'Active'); v_priority := coalesce(nullif(trim(v_row ->> 'priority'),''),'Medium');
     v_location := coalesce(v_row ->> 'location',''); v_billing := coalesce(v_row ->> 'billingTerms','');
@@ -253,9 +254,12 @@ begin
       if v_agreement_version is null or v_agreement_version <= 0 or jsonb_typeof(v_agreement_snapshot) is distinct from 'object' or v_linked_at is null or v_linked_by is null then
         raise exception using errcode = '22023', message = 'Linked requirements require a versioned terms snapshot and server link attribution.';
       end if;
-      if not exists (select 1 from public.agreements a join public.agreement_versions av on av.tenant_id=a.tenant_id and av.agreement_id=a.agreement_id
-        where a.tenant_id=p_tenant_id and a.agreement_id=v_agreement_id and a.client_id=v_client_id and av.version_no=v_agreement_version) then
-        raise exception using errcode = '23503', message = 'Requirement agreement version must belong to the same tenant client.';
+      select av.terms_snapshot into v_version_terms
+      from public.agreements a join public.agreement_versions av on av.tenant_id=a.tenant_id and av.agreement_id=a.agreement_id
+      where a.tenant_id=p_tenant_id and a.agreement_id=v_agreement_id and a.client_id=v_client_id and av.version_no=v_agreement_version;
+      if not found then raise exception using errcode = '23503', message = 'Requirement agreement version must belong to the same tenant client.'; end if;
+      if v_version_terms is distinct from v_agreement_snapshot then
+        raise exception using errcode = '23514', message = 'Requirement agreement snapshot must exactly match the immutable agreement version terms.';
       end if;
       if upper(coalesce(v_agreement_snapshot ->> 'currency','INR')) <> v_currency or coalesce(v_agreement_snapshot ->> 'paymentTerms','') <> v_billing then
         raise exception using errcode = '23514', message = 'Requirement billing terms and currency must match its agreement snapshot.';
