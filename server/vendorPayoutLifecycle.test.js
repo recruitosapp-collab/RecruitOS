@@ -210,7 +210,7 @@ test('rejects payout status skips and non-owner approval', () => {
   assert.match(validateVendorPayouts(workspace({ vendors: [vendor({ payouts: [skipped] })] }), previous, documents, owner), /Draft → Pending Approval → Approved → Paid/)
   const pending = recorded({ status: 'Pending Approval', history: [...recorded().history, { status: 'Pending Approval', at: '2026-11-26T09:00:00.000Z', by: 'Recruiter Editor' }] })
   const pendingWorkspace = workspace({ vendors: [vendor({ payouts: [pending] })] })
-  const pendingPrevious = workspace({ vendors: [vendor({ payouts: [recorded()] })] })
+  const pendingPrevious = workspace({ vendors: [vendor({ payouts: [pending] })] })
   const approved = { ...pending, status: 'Approved', history: [...pending.history, { status: 'Approved', at: '2026-11-26T10:00:00.000Z', by: 'Recruiter Editor' }] }
   assert.match(validateVendorPayouts(workspace({ vendors: [vendor({ payouts: [approved] })] }), pendingPrevious, documents, editor), /Only the agency owner/)
 })
