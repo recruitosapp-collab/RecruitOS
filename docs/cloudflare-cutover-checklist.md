@@ -35,9 +35,10 @@ backwards-compatible default.
 
 `RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED` is explicitly `false` in both
 checked-in Wrangler environments. Preview always rejects selector overrides.
-Platform Admin authentication and Cashfree webhooks reject the header and stay
-pinned to their configured tenant until a separate verified tenant-resolution
-design exists. Browser tenant switching, disposable two-tenant Supabase
+One-time owner setup, Platform Admin authentication and Cashfree webhooks reject
+the header: owner setup uses a shared one-time credential, Platform Admin stays
+pinned to its configured administrator tenant, and payment webhooks must resolve
+the owner from a verified payment reference. Browser tenant switching, disposable two-tenant Supabase
 verification, cross-tenant session replay tests and RLS checks are required
 before enabling the flag. See
 `docs/worker-request-tenant-selection.md`.
