@@ -38,20 +38,25 @@ export function applyRequirementAudit(nextWorkspace, previousWorkspace, actor, {
   const requirements = nextWorkspace.requirements.map(input => {
     if (!isRecord(input)) return input
     const previous = previousById.get(idOf(input.id)) || null
-    const record = { ...input, skills: normalizeSkills(input.skills) }
+    const normalizedSkills = normalizeSkills(input.skills)
+    const record = { ...input }
     if (previous) {
+      record.skills = JSON.stringify(normalizedSkills) === JSON.stringify(normalizeSkills(previous.skills)) ? previous.skills : normalizedSkills
       record.client = text(previous.client) || text(record.client)
-      record.createdAt = text(previous.createdAt) || at
-      record.createdBy = text(previous.createdBy) || 'legacy-import'
+      if (text(previous.createdAt)) record.createdAt = previous.createdAt; else delete record.createdAt
+      if (text(previous.createdBy)) record.createdBy = previous.createdBy; else delete record.createdBy
       if (businessSnapshot(previous) === businessSnapshot(record)) {
-        record.updatedAt = text(previous.updatedAt) || at
-        record.updatedBy = text(previous.updatedBy) || 'legacy-import'
+        if (text(previous.updatedAt)) record.updatedAt = previous.updatedAt; else delete record.updatedAt
+        if (text(previous.updatedBy)) record.updatedBy = previous.updatedBy; else delete record.updatedBy
       } else {
+        record.createdAt = text(previous.createdAt) || at
+        record.createdBy = text(previous.createdBy) || 'legacy-import'
         record.updatedAt = at
         record.updatedBy = actorId
       }
       return record
     }
+    record.skills = normalizedSkills
     record.client = text(clientsById.get(idOf(record.clientId))?.company) || text(record.client)
     record.currency = text(record.currency || record.agreementSnapshot?.currency || 'INR').toUpperCase()
     record.createdAt = at
@@ -82,6 +87,7 @@ export function validateRequirementWorkspace(nextWorkspace, previousWorkspace = 
     if (!isRecord(row)) return 'Each requirement must be an object.'
     const id = idOf(row.id)
     const previous = previousById.get(id) || null
+    const changed = !previous || businessSnapshot(previous) !== businessSnapshot(row)
     const code = text(row.recordCode)
     const clientId = idOf(row.clientId)
     const client = clientById.get(clientId)
@@ -90,6 +96,11 @@ export function validateRequirementWorkspace(nextWorkspace, previousWorkspace = 
     const agreementId = idOf(row.agreementId)
     const previousAgreementId = idOf(previous?.agreementId)
     const agreement = agreementId ? agreementById.get(agreementId) : null
+    if (previous && !changed) {
+      ids.add(id)
+      if (code) codes.add(code.toLowerCase())
+      continue
+    }
     if (!id || id.length > 120 || ids.has(id)) return 'Requirement IDs must be present, valid and unique.'
     ids.add(id)
     if (!text(row.role || row.title) || text(row.role || row.title).length > 160) return 'Requirement position title is required and must not exceed 160 characters.'
