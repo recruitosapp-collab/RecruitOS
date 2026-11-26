@@ -59,8 +59,8 @@ export function validateCandidateRegistryWorkspace(nextWorkspace, previousWorksp
     return 'Candidate register must contain at most 10,000 valid records.';
   }
   if (!isRecord(nextWorkspace.workspaceData) || !Array.isArray(nextWorkspace.workspaceData.Agreements)
-    || (nextWorkspace.workspaceData.Recruiters != null && !Array.isArray(nextWorkspace.workspaceData.Recruiters))
-    || (nextWorkspace.workspaceData.Vendors != null && !Array.isArray(nextWorkspace.workspaceData.Vendors))) {
+    || (Object.prototype.hasOwnProperty.call(nextWorkspace.workspaceData, 'Recruiters') && !Array.isArray(nextWorkspace.workspaceData.Recruiters))
+    || (Object.prototype.hasOwnProperty.call(nextWorkspace.workspaceData, 'Vendors') && !Array.isArray(nextWorkspace.workspaceData.Vendors))) {
     return 'Candidate recruiter and vendor references require valid workspace registers.';
   }
   const previousCandidates = Array.isArray(previousWorkspace?.candidates) ? previousWorkspace.candidates : [];
