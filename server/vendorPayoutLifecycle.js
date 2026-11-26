@@ -94,11 +94,30 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
       const previousRate = Number(previousVendor?.commissionRate) || 0;
       if ((!previousVendor && nextRate > 0) || (previousVendor && nextRate !== previousRate)) {
         if (!actor.isOwner) throw new Error('Only the agency owner can create or change vendor commission terms.');
+        if (previousVendor && (previousVendor.payouts || []).length) throw new Error('Vendor commission terms are locked after payout history exists; create a versioned agreement before renegotiating.');
       }
     }
     const placements = Array.isArray(data.Placements) ? data.Placements : [];
+    const oldPlacements = Array.isArray(oldData.Placements) ? oldData.Placements : [];
     const allOldPayouts = oldVendors.flatMap((vendor) => (Array.isArray(vendor.payouts) ? vendor.payouts : []).map((payout) => ({ vendorId: idOf(vendor.id), payout })));
     const allNewPayouts = vendors.flatMap((vendor) => (Array.isArray(vendor.payouts) ? vendor.payouts : []).map((payout) => ({ vendorId: idOf(vendor.id), payout })));
+    for (const { vendorId, payout } of allOldPayouts) {
+      const placementId = idOf(payout.placementId);
+      const oldPlacement = oldPlacements.find((item) => idOf(item.id) === placementId);
+      const currentMatches = placements.filter((item) => idOf(item.id) === placementId);
+      if (currentMatches.length !== 1) throw new Error('A placement with vendor payout history cannot be deleted or duplicated.');
+      const currentPlacement = currentMatches[0];
+      if (idOf(currentPlacement.status) !== 'Joined' || idOf(currentPlacement.vendorId) !== vendorId
+        || (payout.candidateId && idOf(currentPlacement.candidateId) !== idOf(payout.candidateId))) {
+        throw new Error('A placement with vendor payout history cannot be unjoined or reassigned.');
+      }
+      if (oldPlacement && (idOf(oldPlacement.candidateId) !== idOf(currentPlacement.candidateId)
+        || idOf(oldPlacement.clientRecordId) !== idOf(currentPlacement.clientRecordId)
+        || idOf(oldPlacement.currency || 'INR').toUpperCase() !== idOf(currentPlacement.currency || 'INR').toUpperCase()
+        || (oldPlacement.fee != null && currentPlacement.fee != null && minor(oldPlacement.fee, 'Previous placement fee') !== minor(currentPlacement.fee, 'Current placement fee')))) {
+        throw new Error('Candidate, client, currency and fee attribution are locked while vendor payout history exists.');
+      }
+    }
     const committedByPlacement = new Map();
     const committedByInvoice = new Map();
     for (const { vendorId, payout } of allOldPayouts) {
