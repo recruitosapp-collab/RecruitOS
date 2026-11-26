@@ -2418,7 +2418,10 @@ const coreRequestHandler = async (request, response) => {
           const consentAudited = applyCandidateConsentAudit(bankStatementAudited, current, actor, candidateAuditAt)
           candidateRegistryError = validateCandidateRegistryWorkspace(consentAudited, current)
           if (candidateRegistryError) return
-          const candidateAudited = applyCandidateRegistryAudit(consentAudited, current, actor, { at: candidateAuditAt, createId: randomUUID })
+          const candidatePayloadChanged = JSON.stringify(consentAudited?.candidates || []) !== JSON.stringify(current?.candidates || [])
+          const candidateAudited = applyCandidateRegistryAudit(consentAudited, current, actor, {
+            at: candidateAuditAt, createId: randomUUID, forceProjection: candidatePayloadChanged,
+          })
           candidateRegistryError = validateCandidateRegistryWorkspace(candidateAudited, current)
           if (candidateRegistryError) return
           const interviewAudited = applyInterviewAudit(candidateAudited, current, actor)
