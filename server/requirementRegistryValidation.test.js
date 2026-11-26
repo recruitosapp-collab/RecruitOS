@@ -110,3 +110,17 @@ test('unchanged legacy requirements without stable client or agreement attributi
   const edited = applyRequirementAudit(workspace([{ ...legacy, description: 'changed' }], [agreement]), current, { id: 'actor-2' })
   assert.match(validateRequirementWorkspace(edited, current), /existing tenant client/)
 })
+
+
+test('an existing unlinked requirement may receive one server-stamped link to an Active same-client agreement', () => {
+  const current = workspace([requirement()])
+  const linked = requirement({ agreementId: 'agreement-1', agreementName: 'MSA Acme', agreementVersion: 1,
+    agreementSnapshot: { clientId: 'client-1', paymentTerms: 'Net 30', currency: 'INR' },
+    agreementLinkedAt: '2026-11-27T00:00:00.000Z', agreementLinkedById: 'actor-2',
+    billingTerms: 'Net 30', currency: 'INR' })
+  assert.equal(validateRequirementWorkspace(workspace([linked], [agreement]), current), '')
+})
+
+test('unlinked requirements cannot carry forged agreement names or version metadata', () => {
+  assert.match(validateRequirementWorkspace(workspace([requirement({ agreementName: 'Forged MSA' })])), /cannot carry agreement linkage metadata/)
+})
