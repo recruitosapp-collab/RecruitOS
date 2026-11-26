@@ -1,4 +1,4 @@
-import { invoiceAdjustmentNetAmount } from '../shared/invoiceAdjustmentTax.js'
+import { invoiceAdjustmentNetAmount, roundMoney } from '../shared/invoiceAdjustmentTax.js'
 
 export function invoiceAdjustedTotal(invoice) {
   const base = Number(invoice?.amount) || 0
@@ -6,7 +6,7 @@ export function invoiceAdjustedTotal(invoice) {
     if (note.status !== 'Issued') return sum
     return sum + (note.kind === 'Debit' ? 1 : -1) * invoiceAdjustmentNetAmount(note)
   }, 0)
-  return Math.max(0, base + adjustment)
+  return roundMoney(Math.max(0, base + adjustment))
 }
 
 export function invoiceCreditBalance(invoice) {
@@ -15,5 +15,5 @@ export function invoiceCreditBalance(invoice) {
     if (note.status !== 'Issued') return sum
     return sum + (note.kind === 'Debit' ? 1 : -1) * invoiceAdjustmentNetAmount(note)
   }, 0)
-  return Math.max(0, -(base + adjustment))
+  return roundMoney(Math.max(0, -(base + adjustment)))
 }
