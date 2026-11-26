@@ -188,6 +188,7 @@ export async function recordCloudPlacementWorkflow({
   const vendorPayoutJsonRows = vendorPayoutRows.map((row) => ({
     payout_id: row.payoutId, payout_number: row.payoutNumber, vendor_record_id: row.vendorId,
     placement_id: row.placementId, candidate_record_id: row.candidateId, amount_minor: row.amountMinor,
+    commission_rate: row.commissionRate, legacy_imported: row.legacyImported,
     currency: row.currency, due_date: row.dueDate, vendor_invoice_document_id: row.vendorInvoiceId,
     vendor_invoice_reference: row.vendorInvoiceReference, note: row.note, status: row.status,
     paid_amount_minor: row.paidAmountMinor, paid_at: row.paidAt, created_at: row.createdAt,
