@@ -13,15 +13,17 @@ const workspace = {
 test('calls the tenant-scoped candidate registry RPC with an authenticated actor and exact snapshot', async () => {
   let call;
   const expectedWorkspace = { candidates: [] };
+  const auditEvents = [{ id: 'event-1', entityType: 'Candidate', entityId: 'candidate-1' }];
   const result = await persistCandidateRegistryWorkspace({
     rpc: async (name, args) => { call = { name, args }; return { data: { ok: true, candidate_count: 1 } }; },
-    tenantId: tenantId.toUpperCase(), actorId: 'user-1', expectedWorkspace, nextWorkspace: workspace,
+    tenantId: tenantId.toUpperCase(), actorId: 'user-1', expectedWorkspace, nextWorkspace: workspace, auditEvents,
   });
   assert.equal(call.name, 'recruitos_record_candidate_registry');
   assert.equal(call.args.p_tenant_id, tenantId);
   assert.equal(call.args.p_actor_id, 'user-1');
   assert.equal(call.args.p_expected_workspace, expectedWorkspace);
   assert.equal(call.args.p_next_workspace, workspace);
+  assert.equal(call.args.p_audit_events, auditEvents);
   assert.equal(result.candidate_count, 1);
 });
 
