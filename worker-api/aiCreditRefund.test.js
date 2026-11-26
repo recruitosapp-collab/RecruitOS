@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handleAiUsageRoute } from './aiUsageRoutes.js';
 import { createTenantStoreRepository } from './tenantStore.js';
+import { createAiCreditReservation, settleAiCreditReservation, refundAiCreditReservation } from '../server/aiCreditReservations.js';
 
 const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
 const generationId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
@@ -32,6 +33,13 @@ const refundResult = (overrides = {}) => ({
   ...overrides,
 });
 
+function routeGet(view, query = '') {
+  return new Request('https://recruitos.test/api/ai/usage?view=' + encodeURIComponent(view) + query, {
+    method: 'GET',
+    headers: { Cookie: 'recruitos_session=' + sessionToken, Accept: 'application/json' },
+  });
+}
+
 function routeRequest(body) {
   return new Request('https://recruitos.test/api/ai/usage', {
     method: 'POST',
@@ -43,9 +51,10 @@ function routeRequest(body) {
   });
 }
 
-function routeHarness({ actor = owner, result = refundResult(), fail = false } = {}) {
+function routeHarness({ actor = owner, result = refundResult(), fail = false, ledger = [] } = {}) {
   const calls = [];
   const writes = [];
+  let ledgerReads = 0;
   const stores = {
     async readStore(key) {
       if (key === 'users') return [actor];
@@ -53,6 +62,7 @@ function routeHarness({ actor = owner, result = refundResult(), fail = false } =
       return [];
     },
     async writeStore(key, value) { writes.push({ key, value }); },
+    async readAiCreditLedgerComplete(limit) { ledgerReads += 1; assert.equal(limit, 10_000); return ledger; },
     async refundAiCredit(input) {
       calls.push(input);
       if (fail) throw new Error('Supabase unavailable');
@@ -66,7 +76,7 @@ function routeHarness({ actor = owner, result = refundResult(), fail = false } =
     },
     async revoke() {},
   };
-  return { stores, sessions, calls, writes };
+  return { stores, sessions, calls, writes, get ledgerReads() { return ledgerReads; } };
 }
 
 test('owner refund calls the tenant store with an explicit reason and approval reference and audits the result', async () => {
@@ -251,4 +261,63 @@ test('tenant refund adapter rejects a response with forged approval actor or rea
       actorId: owner.id,
     }));
   }
+});
+
+function settledRefundHistoryLedger() {
+  let sequence = 0;
+  const idFactory = () => 'route-refund-history-' + (++sequence);
+  let ledger = [];
+  const settle = (id, task, timestamp) => {
+    const at = new Date(timestamp);
+    ledger = createAiCreditReservation({
+      ledger, month: '2026-11', task, generationId: id, credits: 1,
+      includedCredits: 20, priorUsageCredits: 0, enforcementEnabled: true,
+      at, idFactory,
+    }).ledger;
+    ledger = settleAiCreditReservation({ ledger, generationId: id, at, idFactory }).ledger;
+  };
+  settle(generationId, 'cv', '2026-11-24T10:00:00.000Z');
+  settle('a2c5e3d0-5b2a-4d4e-8f10-112233445566', 'jd', '2026-11-25T10:00:00.000Z');
+  ledger = refundAiCreditReservation({
+    ledger,
+    generationId: 'a2c5e3d0-5b2a-4d4e-8f10-112233445566',
+    reason: 'Approved duplicate generation correction',
+    actorId: owner.id,
+    at: new Date('2026-11-26T07:00:00.000Z'),
+    idFactory,
+  }).ledger;
+  return ledger;
+}
+
+test('owner refund history returns settled and refunded metadata from the complete tenant ledger', async () => {
+  const h = routeHarness({ ledger: settledRefundHistoryLedger() });
+  const response = await handleAiUsageRoute(routeGet('refund-history'), { ...h, now });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.history.total, 2);
+  assert.deepEqual(body.history.items.map((row) => [row.task, row.status]), [
+    ['jd', 'refunded'],
+    ['cv', 'settled'],
+  ]);
+  assert.equal('reason' in body.history.items[0], false);
+  assert.equal('actorId' in body.history.items[0], false);
+  assert.equal(h.ledgerReads, 1);
+});
+
+test('non-owners cannot read historical AI refunds and the ledger is not queried', async () => {
+  const actor = { ...owner, id: 'member-1', isOwner: false };
+  const h = routeHarness({ actor, ledger: settledRefundHistoryLedger() });
+  const response = await handleAiUsageRoute(routeGet('refund-history'), { ...h, now });
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).code, 'AI_CREDIT_HISTORY_OWNER_REQUIRED');
+  assert.equal(h.ledgerReads, 0);
+});
+
+test('refund history rejects unbounded pagination before reading the ledger', async () => {
+  const h = routeHarness({ ledger: settledRefundHistoryLedger() });
+  const response = await handleAiUsageRoute(routeGet('refund-history', '&limit=1000&offset=0'), { ...h, now });
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).code, 'AI_CREDIT_REFUND_HISTORY_PAGE_INVALID');
+  assert.equal(h.ledgerReads, 0);
 });
