@@ -156,6 +156,7 @@ export default function BankStatementReconciliation({ imports = EMPTY, collectio
             <span>{statement.matchedCount || 0} matched</span>
             <span>{statement.unmatchedCount || 0} unmatched</span>
             <span>{statement.duplicateCount || 0} duplicates</span>
+            <span>{statement.reversedCount || 0} reversed</span>
             <span>{statement.ignoredCount || 0} ignored / debit</span>
           </div>
           <div className="table-scroll">
@@ -164,7 +165,7 @@ export default function BankStatementReconciliation({ imports = EMPTY, collectio
               <tbody>{visibleRows.map((row) => {
                 const key = rowKey(statement.id, row.id)
                 const decision = decisions[key] || {}
-                const canMatch = canEdit && row.status === 'Unmatched'
+                const canMatch = canEdit && ['Unmatched', 'Reversed'].includes(row.status)
                 const canIgnore = canEdit && ['Unmatched', 'Duplicate'].includes(row.status)
                 const receipt = receipts.find((item) => String(item.id) === String(row.matchedCollectionId))
                 return <tr key={row.id}>
