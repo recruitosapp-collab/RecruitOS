@@ -159,14 +159,17 @@ test('records candidate pipeline changes through the tenant-bound atomic RPC', a
     expectedWorkspace: { candidates: [] },
     workspace: { candidates: [{ id: 'candidate-1' }], requirements: [] },
     auditEvents: [{ id: 'audit-1' }],
+    candidateRows: [{ candidateRecordId: 'candidate-1', fullName: 'Candidate One', profileSnapshot: {}, needsReview: false }],
+    candidateSkills: [], candidateEmployments: [], candidateEducation: [], candidateEvents: [],
     submissions: [{ submissionId: 'SUB-1', candidateRecordId: 'candidate-1', requirementRecordId: 'job-1', stage: 'Submitted', version: 1, serverCreated: true }],
     pipelineEvents: [{ id: '00000000-0000-4000-8000-000000000001', submissionId: 'SUB-1', candidateId: 'candidate-1', requirementId: 'job-1', stage: 'Submitted', action: 'submitted', actorId: 'user-1', actorName: 'Recruiter', at: '2026-11-26T12:00:00.000Z' }],
   })
   assert.deepEqual(result, { saved: true, reason: null, duplicate: false })
-  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_record_candidate_pipeline')
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_record_candidate_workflow')
   assert.equal(captured.init.method, 'POST')
   const body = JSON.parse(captured.init.body)
   assert.equal(body.p_tenant_id, config.tenantId)
+  assert.equal(body.p_candidates[0].candidate_record_id, 'candidate-1')
   assert.equal(body.p_submissions[0].submission_id, 'SUB-1')
   assert.equal(body.p_pipeline_events[0].event_id, '00000000-0000-4000-8000-000000000001')
 })

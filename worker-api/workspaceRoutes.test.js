@@ -30,6 +30,12 @@ function harness({ actor = owner, workspace = baseWorkspace(), settings = {} } =
   const stores = {
     async readStore(key) { return data[key] ?? null; },
     async writeStore(key, value) { data[key] = value; writes.push({ key, value }); },
+    async recordCandidatePipeline(payload) {
+      data.workspace = payload.workspace;
+      data['audit-events'] = [...(data['audit-events'] || []), ...(payload.auditEvents || [])];
+      writes.push({ key: 'candidate-workflow', value: payload });
+      return { saved: true, reason: null, duplicate: false };
+    },
   };
   const sessions = { async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {} };
   return { data, writes, stores, sessions };
@@ -50,8 +56,10 @@ test('owner can initialize an empty workspace and records an audit event', async
   const input = baseWorkspace();
   const response = await handleWorkspaceRoute(request('PUT', input), h);
   assert.equal(response.status, 200);
-  assert.deepEqual(h.data.workspace, input);
+  assert.equal(h.data.workspace.candidates[0].recordCode, 'CND-00001');
+  assert.equal(h.data.workspace.candidates[0].activities[0].actorId, owner.id);
   assert.equal(h.data['audit-events'][0].action, 'initialized');
+  assert.equal(h.writes.some((row) => row.key === 'candidate-workflow'), true);
 });
 
 test('recruiter writes only permitted candidate fields and cannot overwrite client data', async () => {
@@ -59,11 +67,13 @@ test('recruiter writes only permitted candidate fields and cannot overwrite clie
   const h = harness({ actor: recruiter });
   const input = baseWorkspace();
   input.clients = [{ id: 'client-2', name: 'Injected Client' }];
-  input.candidates = [{ id: 'candidate-2', name: 'Updated Candidate' }];
+  input.candidates = [{ ...input.candidates[0], name: 'Updated Candidate' }];
   const response = await handleWorkspaceRoute(request('PUT', input), h);
   assert.equal(response.status, 200);
   assert.deepEqual(h.data.workspace.clients, [{ id: 'client-1', name: 'Client One' }]);
-  assert.deepEqual(h.data.workspace.candidates, [{ id: 'candidate-2', name: 'Updated Candidate' }]);
+  assert.equal(h.data.workspace.candidates[0].id, 'candidate-1');
+  assert.equal(h.data.workspace.candidates[0].name, 'Updated Candidate');
+  assert.equal(h.writes.some((row) => row.key === 'candidate-workflow'), true);
 });
 
 test('enforces active job plan limits before saving workspace changes', async () => {
@@ -504,7 +514,7 @@ test('candidate pipeline changes fail closed when the atomic persistence RPC is 
   input.candidates[0].submissions = [{ id: 'SUB-1', requirementId: 'job-1', stage: 'Submitted' }];
   const response = await handleWorkspaceRoute(request('PUT', input), h);
   assert.equal(response.status, 503);
-  assert.equal((await response.json()).code, 'CANDIDATE_PIPELINE_PERSISTENCE_UNAVAILABLE');
+  assert.equal((await response.json()).code, 'CANDIDATE_WORKFLOW_PERSISTENCE_UNAVAILABLE');
   assert.equal((h.data.workspace.candidates[0].submissions || []).length, 0);
   assert.equal(h.writes.length, 0);
 });

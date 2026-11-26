@@ -1,3 +1,5 @@
+import { buildCandidateWorkflowPayload } from '../server/candidateRegistryPersistence.js'
+
 const STORE_KEYS = new Set([
   'users',
   'workspace',
@@ -114,60 +116,23 @@ export function createTenantStoreRepository({
     },
 
 
-    async recordCandidatePipeline({ expectedWorkspace, workspace, auditEvents, submissions, pipelineEvents }) {
-      if (!workspace || typeof workspace !== 'object' || !Array.isArray(auditEvents)
-        || !Array.isArray(submissions) || !Array.isArray(pipelineEvents) || !pipelineEvents.length) {
-        throw new Error('RecruitOS candidate pipeline transaction is invalid.');
-      }
-      const submissionRows = submissions.map((row) => ({
-        submission_id: row.submissionId,
-        candidate_record_id: row.candidateRecordId,
-        requirement_record_id: row.requirementRecordId,
-        client_record_id: row.clientRecordId,
-        recruiter_id: row.recruiterId,
-        vendor_id: row.vendorId,
-        source: row.source,
-        stage: row.stage,
-        notes: row.notes,
-        submitted_at: row.submittedAt,
-        created_at: row.createdAt,
-        created_by: row.createdBy,
-        created_by_name: row.createdByName,
-        updated_at: row.updatedAt,
-        updated_by: row.updatedBy,
-        updated_by_name: row.updatedByName,
-        version: row.version,
-        server_created: row.serverCreated === true,
-      }));
-      const eventRows = pipelineEvents.map((row) => ({
-        event_id: row.id,
-        submission_id: row.submissionId,
-        candidate_record_id: row.candidateId,
-        requirement_record_id: row.requirementId,
-        client_record_id: row.clientId || null,
-        from_stage: row.fromStage || null,
-        to_stage: row.stage,
-        action: row.action,
-        actor_id: row.actorId,
-        actor_name: row.actorName,
-        notes: row.notes || '',
-        occurred_at: row.at,
-      }));
-      const response = await request('/rest/v1/rpc/recruitos_record_candidate_pipeline', {
+    async recordCandidatePipeline({
+      expectedWorkspace, workspace, auditEvents, submissions = [], pipelineEvents = [],
+      candidateRows = [], candidateSkills = [], candidateEmployments = [],
+      candidateEducation = [], candidateEvents = [],
+    }) {
+      const payload = buildCandidateWorkflowPayload({
+        tenantId, expectedWorkspace, workspace, auditEvents, submissions, pipelineEvents,
+        candidateRows, candidateSkills, candidateEmployments, candidateEducation, candidateEvents,
+      });
+      const response = await request('/rest/v1/rpc/recruitos_record_candidate_workflow', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          p_tenant_id: tenantId,
-          p_expected_workspace: expectedWorkspace,
-          p_workspace: workspace,
-          p_audit_events: auditEvents,
-          p_submissions: submissionRows,
-          p_pipeline_events: eventRows,
-        }),
+        body: JSON.stringify(payload),
       });
       let result;
-      try { result = await response.json(); } catch { throw new Error('RecruitOS candidate pipeline RPC returned an invalid response.'); }
-      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS candidate pipeline RPC returned an unexpected result.');
+      try { result = await response.json(); } catch { throw new Error('RecruitOS candidate workflow RPC returned an invalid response.'); }
+      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS candidate workflow RPC returned an unexpected result.');
       return { saved: result.saved, reason: result.reason || null, duplicate: result.duplicate === true };
     },
 
