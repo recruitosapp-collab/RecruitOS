@@ -178,3 +178,19 @@ test('rejects vendor invoice documents linked to another vendor', () => {
   const documents = [{ id: 'invoice-1', type: 'Invoice', relatedRecordType: 'Vendors', vendorId: 'other-vendor', amount: 1000, currency: 'INR' }];
   assert.equal(apply(input, workspace, actor, { documents }).ok, false);
 });
+
+test('commission terms can only be created or changed by the agency owner', () => {
+  const workspace = base();
+  workspace.workspaceData.Vendors[0].commissionRate = 60;
+  const result = apply(workspace, base(), member);
+  assert.equal(result.ok, false);
+  assert.match(result.error, /agency owner/);
+});
+
+test('rejects a legacy partial payout when its payment evidence is missing', () => {
+  const legacy = { id: 'legacy-partial', payoutNumber: 'OLD-PARTIAL', placementId: 'placement-1', amount: 1000, dueDate: '2026-12-01', vendorInvoice: 'INV-OLD', note: 'legacy', status: 'Partially Paid', paidAmount: 200, history: [] };
+  const previous = { ...base(), workspaceData: { ...base().workspaceData, Vendors: [{ ...base().workspaceData.Vendors[0], payouts: [legacy] }] } };
+  const input = structuredClone(previous);
+  input.workspaceData.Vendors[0].payouts[0].payments = [{ id: 'new-payment', amount: 100, paidDate: '2026-11-26', method: 'UPI', transactionReference: 'TXN-NEW' }];
+  assert.equal(apply(input, previous, actor).ok, false);
+});
