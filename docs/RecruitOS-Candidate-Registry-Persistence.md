@@ -21,7 +21,7 @@ Every table has RLS enabled and direct access revoked from public, anon, authent
 The Node workspace API now:
 1. validates candidate IDs, name/role, email/phone, status, skills, work/education limits, recruiter/vendor membership and active ownership dates;
 2. rejects candidate deletion and candidate-code changes;
-3. server-stamps candidate creation/update actor and time and replaces browser-authored new activity rows with a server-attributed activity;
+3. server-stamps candidate creation/update actor and time and replaces browser-authored new activity rows with a server-attributed activity; when the first candidate payload mutation causes relational projection, unchanged legacy profiles are stamped with `legacy-import` provenance so later edits cannot rewrite immutable creator attribution;
 4. invokes the candidate registry RPC whenever candidate profile data changes;
 5. routes other client/agreement/requirement/finance changes through the existing registry adapters when candidate profiles are unchanged;
 6. returns validation errors as 400, known database conflicts as 409 and unavailable durable persistence as 503 without a JSON fallback.
@@ -32,7 +32,7 @@ Candidate email is indexed but intentionally not unique in this increment: the c
 
 1. Review/merge the parent registry stack in order: PR #92 (Client CRM) → PR #96 (Agreement Registry) → PR #98 (Requirement Registry).
 2. Apply their prerequisite migrations only in a disposable non-production PostgreSQL project.
-3. Run `supabase/ops/candidate_registry_preflight.sql` with `--set=tenant_id=<UUID>`. It reports counts only; duplicate email groups are informational, while duplicate IDs/codes, missing name/role, invalid consent dates and invalid active ownership require reconciliation.
+3. Run `supabase/ops/candidate_registry_preflight.sql` with `--set=tenant_id=<UUID>`. It reports counts only; duplicate email groups are informational, while duplicate IDs/codes, missing identity/profile fields, invalid contact/consent/ownership references and inconsistent audit timestamps require reconciliation.
 4. Apply `20261127053000_recruitos_candidate_registry.sql`.
 5. Trigger one controlled candidate profile mutation in the disposable environment. The RPC projects all workspace candidates on that first mutation; migration application itself does not backfill.
 6. Run `supabase/ops/candidate_registry_postflight.sql` and compare workspace/relational candidate counts.
