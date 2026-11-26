@@ -131,3 +131,19 @@ test('Node and cloud store route collection writes through the atomic adapter', 
   assert.match(cloud, /persistCollectionFinanceWorkspace/)
   assert.match(cloud, /recruitos_record_collection_finance/)
 })
+
+
+test('migration protects receipt evidence and matches void actor/time to server audit metadata', async () => {
+  const sql = await readFile(new URL('../supabase/migrations/20261127001000_recruitos_payment_allocation_ledger.sql', import.meta.url), 'utf8')
+  assert.match(sql, /receipt_document_id text/i)
+  assert.match(sql, /v_voided_at is distinct from v_updated_at/i)
+  assert.match(sql, /void_reason is not null/i)
+})
+
+test('legacy payment projection preflight is read-only and reports unresolved invoice links', async () => {
+  const sql = await readFile(new URL('../supabase/verification/payment_allocation_ledger_preflight.sql', import.meta.url), 'utf8')
+  assert.match(sql, /Allocation does not resolve to exactly one invoice/)
+  assert.match(sql, /Payment allocations do not sum to the receipt amount/)
+  assert.match(sql, /Matched bank row has no workspace receipt/)
+  assert.doesNotMatch(sql, /\b(insert into|update public|delete from|alter table|create table|drop table)\b/i)
+})
