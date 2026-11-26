@@ -104,7 +104,7 @@ These structures are a design target only; the current local JSON prototype does
 - Entitlements are resolved from the active plan/version plus explicit tenant overrides; do not hard-code plan limits throughout modules.
 - Plan versions preserve the commercial terms applied to existing subscriptions.
 - Credit deductions and refunds are transactional and idempotent. A failed AI job refunds its charge; retries cannot double-charge.
-- Monthly included credits and purchased top-ups use separate balances/ledger sources. Top-up expiry policy must be displayed and implemented consistently.
+- Monthly included credits, admin support adjustments and purchased top-ups use separate ledger buckets. Finite-plan reservation order is included monthly → non-expiring admin support → non-expiring purchased top-up; explicit unlimited entitlements use unmetered. Expiring non-included lots are not spendable until source-lot attribution is implemented; expiry on subscription cancellation remains a release gate.
 - Limit overages never delete data. Existing data remains viewable/exportable where authorized; only new restricted operations are blocked.
 - Subscription, invoice, payment, credit, override and plan-change events are auditable.
 - Gateway webhooks require signature verification, idempotency and safe retry handling.
