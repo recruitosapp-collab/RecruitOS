@@ -57,7 +57,7 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 | `invoices` | generated editable number, client, agreement and immutable terms snapshot, billing model (placement/retained/staffing), retained milestone/date/amount or staffing period/quantity/unit/rate, issue/due dates, currency, subtotal/tax/TDS/total/balance, status, approval/sent metadata, manual adjustment reason |
 | `invoice_items` | invoice, optional candidate/placement/requirement (required for placement-fee lines), description, quantity, unit, unit rate, amount, tax rate, agreed-term snapshot, manual adjustment reason |
 | `invoice_adjustments` | invoice, credit/debit type and number, reason, gross amount/tax treatment, date, status/approval events, linked document, issued timestamp and actor; issued amounts recalculate invoice due/credit balances |
-| `payments` | client, reference, date, amount, currency, method, receipt document |
+| `payments` | client, reference, date, positive amount, currency, method, receipt document, server-attributed creation/update history, immutable recorded payment details, void timestamp/actor/reason |
 | `payment_allocations` | payment, invoice, amount; supports partial and split allocation |
 | `collection_followups` | invoice/client, owner, due date, note, outcome, next follow-up |
 | `recruiters` | linked user, specialties, targets, incentive rules and status |
