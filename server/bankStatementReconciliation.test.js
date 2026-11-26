@@ -121,13 +121,17 @@ test('keeps debit transactions as non-applicable evidence rather than collection
 })
 
 test('manual matching requires a reason and exact amount/currency', () => {
-  const imported = applyBankStatementAudit(withImport(base(), statement([row({ reference: '' })])), base(), actor, at)
+  const imported = applyBankStatementAudit(withImport(base({ Collections: [receipt({ received: 101 })] }), statement([row({ reference: '' })])), base({ Collections: [receipt({ received: 101 })] }), actor, at)
   const saved = imported.workspaceData.BankStatementImports[0]
   const candidate = { ...saved.rows[0], status: 'Matched', matchedCollectionId: 'receipt-1', manualMatchReason: 'Bank narration and client remittance confirmed' }
   const next = replaceRows(imported, [candidate])
   assert.equal(validateBankStatementImports(next, imported, actor), '')
   assert.match(validateBankStatementImports(replaceRows(imported, [{ ...candidate, manualMatchReason: 'short' }]), imported, actor), /8–500 characters/)
-  assert.match(validateBankStatementImports(replaceRows(imported, [{ ...candidate, amount: 99 }]), imported, actor), /amount must exactly equal/)
+  assert.match(validateBankStatementImports(replaceRows(imported, [{ ...candidate, amount: 100 }]), imported, actor), /transaction facts are immutable/)
+  const amountMismatchBase = base({ Collections: [receipt({ received: 99 })] })
+  const amountMismatchImport = applyBankStatementAudit(withImport(amountMismatchBase, statement([row({ reference: '' })])), amountMismatchBase, actor, at)
+  const amountMismatchRow = { ...amountMismatchImport.workspaceData.BankStatementImports[0].rows[0], status: 'Matched', matchedCollectionId: 'receipt-1', manualMatchReason: 'Bank narration and client remittance confirmed' }
+  assert.match(validateBankStatementImports(replaceRows(amountMismatchImport, [amountMismatchRow]), amountMismatchImport, actor), /amount must exactly equal/)
   assert.match(validateBankStatementImports(replaceRows(imported, [{ ...candidate, currency: 'USD' }]), imported, actor), /statement currency/)
 })
 
