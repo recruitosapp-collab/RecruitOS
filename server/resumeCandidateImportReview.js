@@ -71,8 +71,8 @@ function candidateDraftFromProfile(profile, { email, phone }) {
   return {
     name: profile.name || '',
     role: profile.currentRole || '',
-    email: email || '',
-    phone: phone || '',
+    email: email ? profile.email.trim() : '',
+    phone: phone ? profile.phone.trim() : '',
     location: profile.location || '',
     experience: formatExperience(profile.yearsExperience),
     skills: [...profile.skills],
