@@ -128,14 +128,14 @@ export function parseBankStatementCsv(text, { defaultCurrency = 'INR', maxRows =
       const explicitDirection = directionFrom(value(directionIndex))
       if (!Number.isFinite(rawAmount) || rawAmount === 0) throw new Error(`Row ${index + 1}: amount must be a non-zero value with at most two decimals.`)
       if (!explicitDirection) throw new Error(`Row ${index + 1}: direction must be Credit or Debit.`)
-      if ((rawAmount < 0 && explicitDirection !== 'Debit') || (rawAmount > 0 && explicitDirection !== 'Credit')) throw new Error(`Row ${index + 1}: amount sign conflicts with the Direction value.`)
+      if (rawAmount < 0 && explicitDirection !== 'Debit') throw new Error(`Row ${index + 1}: a negative amount must use Debit direction.`)
       direction = explicitDirection
       amount = Math.abs(rawAmount)
     }
     const valueDate = value(valueDateIndex) ? parseDate(value(valueDateIndex)) : ''
     if (value(valueDateIndex) && !valueDate) throw new Error(`Row ${index + 1}: value date is invalid.`)
     const balance = value(balanceIndex) ? parseAmount(value(balanceIndex)) : null
-    if (balance !== null && (!Number.isFinite(balance) || balance < 0)) throw new Error(`Row ${index + 1}: balance must be non-negative and limited to two decimals.`)
+    if (balance !== null && !Number.isFinite(balance)) throw new Error(`Row ${index + 1}: balance must be non-negative and limited to two decimals.`)
     const reference = value(referenceIndex)
     if (reference.length > 120) throw new Error(`Row ${index + 1}: reference must be 120 characters or fewer.`)
     rows.push({
