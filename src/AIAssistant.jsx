@@ -121,6 +121,10 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
       setError('Resolve the pending AI credit action before starting another generation.')
       return
     }
+    if (refundAttempt) {
+      setError('Confirm the pending owner-approved refund request before starting another generation.')
+      return
+    }
     let prompt
     try { prompt = buildPrompt() } catch (promptError) { setError(promptError.message); return }
     if (!model) { setError('Select an installed local model.'); return }
@@ -256,7 +260,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
             <button type="button" className="secondary-button" disabled={busy || releaseReason.trim().length < 3 || !releaseApprovalReference.trim()} onClick={retryPendingCreditAction}>Approve and release reserved credit</button>
           </> : <span>Ask the workspace owner to review the failed generation and approve release if appropriate.</span>}
         </div>}
-        <div className="crm-form-actions"><span>{task === 'match' ? `Up to ${Math.min(candidates.length, 50)} profiles, with contact details removed.` : 'Review and edit the result before using it.'}</span><button className="primary-button" disabled={busy || !models.length || Boolean(pendingCreditAction)}>{busy ? 'Working locally…' : 'Generate draft'}</button></div>
+        <div className="crm-form-actions"><span>{task === 'match' ? `Up to ${Math.min(candidates.length, 50)} profiles, with contact details removed.` : 'Review and edit the result before using it.'}</span><button className="primary-button" disabled={busy || !models.length || Boolean(pendingCreditAction) || Boolean(refundAttempt)}>{busy ? 'Working locally…' : 'Generate draft'}</button></div>
       </form>
       {user?.isOwner && <section className="ai-credit-reconciliation" aria-labelledby="ai-credit-reconciliation-title">
         <div className="workspace-module-heading">
