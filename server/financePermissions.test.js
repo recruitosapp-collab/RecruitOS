@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { readFile } from 'node:fs/promises'
 import { roleCanApproveFinance, userCanApproveFinance, validateFinanceApprovalTransitions } from './financePermissions.js'
 
 const actor = (roleId, isOwner = false) => ({ id: roleId, roleId, isOwner })
@@ -78,4 +79,34 @@ test('unchanged historical approvals do not block unrelated workspace edits', ()
 test('custom finance approver can approve only when the role is explicitly granted', () => {
   const custom = { id: 'custom-finance', builtIn: false, canApproveFinance: true }
   assert.equal(validateFinanceApprovalTransitions(workspace([invoice('Approved')]), workspace([invoice('Pending Approval')]), actor('custom-finance'), custom), '')
+})
+
+
+test('Node workspace API enforces finance approval before persistence and audits role grants', async () => {
+  const source = await readFile(new URL('./index.js', import.meta.url), 'utf8')
+  assert.match(source, /validateFinanceApprovalTransitions\(merged, current, actor, roleFor\(actor\)\)/)
+  assert.match(source, /if \(financeApprovalError\) return send\(response, 403/)
+  assert.match(source, /canApproveFinance: userCanApproveFinance\(user, role\)/)
+  assert.match(source, /'canManageTeam', 'canApproveFinance'/)
+  const guard = source.indexOf('validateFinanceApprovalTransitions(merged, current, actor, roleFor(actor))')
+  const cloudWrite = source.indexOf('writeCloudCollectionFinanceWorkspace(current, interviewAudited)')
+  assert.ok(guard >= 0 && cloudWrite > guard, 'finance approval must be checked before the workspace persistence call')
+})
+
+test('owner-managed roles validate and expose finance approval capability', async () => {
+  const source = await readFile(new URL('./index.js', import.meta.url), 'utf8')
+  assert.match(source, /input\.canApproveFinance !== undefined && typeof input\.canApproveFinance !== 'boolean'/)
+  assert.match(source, /canApproveFinance && \(!canEdit \|\| !modules\.includes\('Invoices'\)\)/)
+  assert.match(source, /canApproveFinance: roleCanApproveFinance\(role\)/)
+})
+
+test('invoice and adjustment UI separates edit from finance approval actions', async () => {
+  const workspaceUi = await readFile(new URL('../src/WorkspaceModules.jsx', import.meta.url), 'utf8')
+  const adjustmentUi = await readFile(new URL('../src/InvoiceAdjustments.jsx', import.meta.url), 'utf8')
+  assert.match(workspaceUi, /Can approve and issue invoices and credit\/debit notes/)
+  assert.match(workspaceUi, /user\?\.permissions\?\.canApproveFinance === true && item\.status === 'Pending Approval'/)
+  assert.match(workspaceUi, /user\?\.permissions\?\.canApproveFinance === true && item\.status === 'Approved'/)
+  assert.match(adjustmentUi, /const canApproveFinance = user\?\.permissions\?\.canApproveFinance === true/)
+  assert.match(adjustmentUi, /canApproveFinance && note\.status === 'Pending Approval'/)
+  assert.match(adjustmentUi, /canApproveFinance && note\.status === 'Approved'/)
 })
