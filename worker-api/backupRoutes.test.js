@@ -251,3 +251,20 @@ test('fails before reading or staging restore state when the atomic ledger RPC i
   assert.deepEqual(h.writtenFiles, []);
   assert.deepEqual(h.imported, []);
 });
+
+
+test('fails before workspace reads and file staging when the ledger RPC migration is unavailable', async () => {
+  const h = harness();
+  h.stores.importAiCreditLedger = async (entries) => {
+    assert.deepEqual(entries, []);
+    throw new Error('PostgREST RPC not found');
+  };
+  const response = await handleBackupRoute(request('POST', { backup: await signedBackup() }), h);
+
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'BACKUP_LEDGER_IMPORT_UNAVAILABLE');
+  assert.deepEqual(h.readCalls, ['users']);
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.writtenFiles, []);
+  assert.deepEqual(h.imported, []);
+});
