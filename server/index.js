@@ -7,7 +7,9 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSa
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { applyInvoiceAudit, validateFinanceWorkspace } from './financeValidation.js'
 import { applyClientAudit, validateClientWorkspace } from './clientRegistryValidation.js'
+import { applyAgreementAudit, validateAgreementWorkspace } from './agreementRegistryValidation.js'
 import { roleCanApproveFinance, userCanApproveFinance, validateFinanceApprovalTransitions } from './financePermissions.js'
+import { userCanApproveAgreements } from './agreementPermissions.js'
 import { applyCollectionAudit } from './collectionReceiptLifecycle.js'
 import { applyCollectionFollowUpAudit, validateCollectionFollowUps } from './collectionFollowUps.js'
 import { applyBankStatementAudit, validateBankStatementImports } from './bankStatementReconciliation.js'
@@ -15,7 +17,7 @@ import { validateRecruiterIncentives } from './recruiterIncentives.js'
 import { applyPlacementChecklistAudit, validatePlacementWorkspace } from './placementValidation.js'
 import { applyCandidateConsentAudit, isValidConsentDate, validateCandidateConsentWorkspace } from './candidateConsentValidation.js'
 import { applyInterviewAudit, validateInterviewWorkspace } from './interviewValidation.js'
-import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, writeCloudClientRegistryWorkspace, supabase, tenantId } from './cloudStore.js'
+import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, writeCloudClientRegistryWorkspace, writeCloudAgreementRegistryWorkspace, supabase, tenantId } from './cloudStore.js'
 import { createTenantRequestHandler } from './tenantRequest.js'
 import { createTenantAuthStateProxy, replaceTenantAuthStateValue } from './tenantAuthState.js'
 import { currentTenantId, runWithTenant } from './tenantContext.js'
@@ -77,8 +79,8 @@ const documentsQueues = new Map()
 const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'CollectionFollowUps', 'BankStatementImports', 'Recruiters', 'Vendors']
 const allModules = ['Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Documents', 'Collections', 'Recruiters', 'Vendors', 'Reports', 'AI Assistant', 'Settings']
 const defaultRoles = [
-  { id: 'owner', name: 'Agency Owner', description: 'Agency owner with full workspace control.', modules: allModules, canEdit: true, canManageTeam: true, canApproveFinance: true, builtIn: true },
-  { id: 'super-admin', name: 'Super Admin', description: 'Workspace operations and team administration.', modules: allModules, canEdit: true, canManageTeam: true, canApproveFinance: true, builtIn: true },
+  { id: 'owner', name: 'Agency Owner', description: 'Agency owner with full workspace control.', modules: allModules, canEdit: true, canManageTeam: true, canApproveFinance: true, canApproveAgreements: true, builtIn: true },
+  { id: 'super-admin', name: 'Super Admin', description: 'Workspace operations and team administration.', modules: allModules, canEdit: true, canManageTeam: true, canApproveFinance: true, canApproveAgreements: true, builtIn: true },
   { id: 'business-development-manager', name: 'Business Development Manager', description: 'Lead pipeline and client growth.', modules: ['Dashboard', 'Leads & CRM', 'Agreements', 'Reports'], canEdit: true, canManageTeam: false, builtIn: true },
   { id: 'account-manager', name: 'Account Manager', description: 'Client relationships and active hiring accounts.', modules: ['Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Documents'], canEdit: true, canManageTeam: false, builtIn: true },
   { id: 'recruitment-manager', name: 'Recruitment Manager', description: 'Recruitment delivery and recruiter workload.', modules: ['Dashboard', 'Leads & CRM', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Documents', 'Recruiters', 'Reports'], canEdit: true, canManageTeam: true, builtIn: true },
@@ -258,7 +260,7 @@ function publicUser(user) {
   return {
     id: user.id, name: user.name, email: user.email, role: isPlatformAdmin ? 'Platform Admin' : role?.name || 'Viewer', roleId: role?.id || 'viewer',
     isOwner: Boolean(user.isOwner), isPlatformAdmin, reportsToId: user.reportsToId || null,
-    permissions: { modules: role?.modules || [], canEdit: Boolean(role?.canEdit), canManageTeam: Boolean(role?.canManageTeam) || Boolean(user.isOwner), canApproveFinance: userCanApproveFinance(user, role) },
+    permissions: { modules: role?.modules || [], canEdit: Boolean(role?.canEdit), canManageTeam: Boolean(role?.canManageTeam) || Boolean(user.isOwner), canApproveFinance: userCanApproveFinance(user, role), canApproveAgreements: userCanApproveAgreements(user, role) },
 
   }
 }
@@ -1961,13 +1963,16 @@ const coreRequestHandler = async (request, response) => {
         const modules = Array.isArray(input.modules) ? [...new Set(input.modules.filter((item) => allModules.includes(item)))] : []
         if (!name || roles.some((role) => role.name.toLowerCase() === name.toLowerCase())) return send(response, 400, { error: 'Enter a unique role name.' })
         if (input.canApproveFinance !== undefined && typeof input.canApproveFinance !== 'boolean') return send(response, 400, { error: 'Finance approval permission must be a boolean.' })
+        if (input.canApproveAgreements !== undefined && typeof input.canApproveAgreements !== 'boolean') return send(response, 400, { error: 'Agreement approval permission must be a boolean.' })
         const canEdit = Boolean(input.canEdit)
         const canApproveFinance = input.canApproveFinance === true
+        const canApproveAgreements = input.canApproveAgreements === true
         if (canApproveFinance && (!canEdit || !modules.includes('Invoices'))) return send(response, 400, { error: 'Finance approval requires invoice access and record-edit permission.' })
-        const role = { id: randomUUID(), name, description: String(input.description || '').trim().slice(0, 240), modules, canEdit, canManageTeam: Boolean(input.canManageTeam), canApproveFinance, builtIn: false }
+        if (canApproveAgreements && (!canEdit || !modules.includes('Agreements'))) return send(response, 400, { error: 'Agreement approval requires agreement access and record-edit permission.' })
+        const role = { id: randomUUID(), name, description: String(input.description || '').trim().slice(0, 240), modules, canEdit, canManageTeam: Boolean(input.canManageTeam), canApproveFinance, canApproveAgreements, builtIn: false }
         roles.push(role)
         await writeStore(rolesFile, roles)
-        await persistAuditEvents([auditEvent(actor, 'created', 'Role', role.id, ['name', 'description', 'modules', 'canEdit', 'canManageTeam', 'canApproveFinance'])])
+        await persistAuditEvents([auditEvent(actor, 'created', 'Role', role.id, ['name', 'description', 'modules', 'canEdit', 'canManageTeam', 'canApproveFinance', 'canApproveAgreements'])])
         return send(response, 201, { role })
       }
       const roleMatch = url.pathname.match(/^\/api\/roles\/([\w-]+)$/)
@@ -1977,6 +1982,7 @@ const coreRequestHandler = async (request, response) => {
         const previous = { ...role, modules: [...role.modules] }
         const input = await bodyOf(request)
         if (input.canApproveFinance !== undefined && typeof input.canApproveFinance !== 'boolean') return send(response, 400, { error: 'Finance approval permission must be a boolean.' })
+        if (input.canApproveAgreements !== undefined && typeof input.canApproveAgreements !== 'boolean') return send(response, 400, { error: 'Agreement approval permission must be a boolean.' })
         if (input.name !== undefined) {
           const name = String(input.name).trim().slice(0, 80)
           if (!name || roles.some((item) => item.id !== role.id && item.name.toLowerCase() === name.toLowerCase())) return send(response, 400, { error: 'Enter a unique role name.' })
@@ -1990,13 +1996,18 @@ const coreRequestHandler = async (request, response) => {
         if (input.canEdit !== undefined) role.canEdit = Boolean(input.canEdit)
         if (input.canManageTeam !== undefined) role.canManageTeam = Boolean(input.canManageTeam)
         if (input.canApproveFinance !== undefined) role.canApproveFinance = input.canApproveFinance
-        if (role.id === 'owner') { role.modules = allModules; role.canEdit = true; role.canManageTeam = true; role.canApproveFinance = true }
+        if (input.canApproveAgreements !== undefined) role.canApproveAgreements = input.canApproveAgreements
+        if (role.id === 'owner') { role.modules = allModules; role.canEdit = true; role.canManageTeam = true; role.canApproveFinance = true; role.canApproveAgreements = true }
         if (role.canApproveFinance === true && (!role.canEdit || !role.modules.includes('Invoices'))) {
           Object.assign(role, previous)
           return send(response, 400, { error: 'Finance approval requires invoice access and record-edit permission.' })
         }
+        if (role.canApproveAgreements === true && (!role.canEdit || !role.modules.includes('Agreements'))) {
+          Object.assign(role, previous)
+          return send(response, 400, { error: 'Agreement approval requires agreement access and record-edit permission.' })
+        }
         await writeStore(rolesFile, roles)
-        const changedFields = ['name', 'description', 'modules', 'canEdit', 'canManageTeam', 'canApproveFinance'].filter((field) => JSON.stringify(previous[field]) !== JSON.stringify(role[field]))
+        const changedFields = ['name', 'description', 'modules', 'canEdit', 'canManageTeam', 'canApproveFinance', 'canApproveAgreements'].filter((field) => JSON.stringify(previous[field]) !== JSON.stringify(role[field]))
         if (changedFields.length) await persistAuditEvents([auditEvent(actor, 'updated', 'Role', role.id, changedFields)])
         return send(response, 200, { role })
       }
@@ -2324,16 +2335,19 @@ const coreRequestHandler = async (request, response) => {
         let bankStatementError = ''
         let workspacePersistenceError = null
         let clientRegistryPersistenceUsed = false
+        let agreementRegistryPersistenceUsed = false
         let recruiterIncentiveError = ''
         let placementError = ''
         let candidateConsentError = ''
         let interviewError = ''
         let clientRegistryError = ''
+        let agreementRegistryError = ''
         let planLimitError = ''
         let auditEvents = []
         let savedCollectionFollowUps = []
         let savedBankStatementImports = []
         let savedClients = []
+        let savedAgreements = []
         let changedVendorRecords = []
         await queueWrite('workspace', async () => {
           const current = await readStore(workspaceFile)
@@ -2344,6 +2358,8 @@ const coreRequestHandler = async (request, response) => {
           if (candidateConsentError) return
           interviewError = validateInterviewWorkspace(merged, current)
           if (interviewError) return
+          agreementRegistryError = validateAgreementWorkspace(merged, current, actor, roleFor(actor))
+          if (agreementRegistryError) return
           recruiterIncentiveError = validateRecruiterIncentives(merged.workspaceData, current?.workspaceData, actor)
           if (recruiterIncentiveError) return
           placementError = validatePlacementWorkspace(merged, current, actor)
@@ -2392,43 +2408,60 @@ const coreRequestHandler = async (request, response) => {
           const clientAudited = applyClientAudit(interviewAudited, current, actor, { createId: randomUUID })
           clientRegistryError = validateClientWorkspace(clientAudited, current)
           if (clientRegistryError) return
-          savedClients = clientAudited.clients
+          const agreementAudited = applyAgreementAudit(clientAudited, current, actor, { createId: randomUUID })
+          agreementRegistryError = validateAgreementWorkspace(agreementAudited, current, actor, roleFor(actor))
+          if (agreementRegistryError) return
+          savedClients = agreementAudited.clients
+          savedAgreements = agreementAudited.workspaceData?.Agreements || []
           const currentCollections = current?.workspaceData?.Collections || []
-          const nextCollections = clientAudited?.workspaceData?.Collections || []
+          const nextCollections = agreementAudited?.workspaceData?.Collections || []
           const collectionsChanged = JSON.stringify(currentCollections) !== JSON.stringify(nextCollections)
           const currentBankImports = current?.workspaceData?.BankStatementImports || []
-          const nextBankImports = clientAudited?.workspaceData?.BankStatementImports || []
+          const nextBankImports = agreementAudited?.workspaceData?.BankStatementImports || []
           const bankStatementChanged = JSON.stringify(currentBankImports) !== JSON.stringify(nextBankImports)
           const collectionFinanceChanged = collectionsChanged || bankStatementChanged
-          const clientRegistryChanged = JSON.stringify(current?.clients || []) !== JSON.stringify(clientAudited?.clients || [])
-          if (cloudPersistenceEnabled && (clientRegistryChanged || collectionFinanceChanged)) {
+          const clientRegistryChanged = JSON.stringify(current?.clients || []) !== JSON.stringify(agreementAudited?.clients || [])
+          const agreementRegistryChanged = JSON.stringify(current?.workspaceData?.Agreements || []) !== JSON.stringify(agreementAudited?.workspaceData?.Agreements || [])
+          if (cloudPersistenceEnabled && agreementRegistryChanged) {
+            agreementRegistryPersistenceUsed = true
+            try {
+              await writeCloudAgreementRegistryWorkspace(current, agreementAudited, actor.id)
+            } catch (error) {
+              workspacePersistenceError = error
+              return
+            }
+          } else if (cloudPersistenceEnabled && (clientRegistryChanged || collectionFinanceChanged)) {
             clientRegistryPersistenceUsed = true
             try {
-              await writeCloudClientRegistryWorkspace(current, clientAudited, actor.id)
+              await writeCloudClientRegistryWorkspace(current, agreementAudited, actor.id)
             } catch (error) {
               workspacePersistenceError = error
               return
             }
           } else {
-            await writeStore(workspaceFile, clientAudited)
+            await writeStore(workspaceFile, agreementAudited)
           }
-          auditEvents = workspaceAuditDiff(current, clientAudited, actor)
+          auditEvents = workspaceAuditDiff(current, agreementAudited, actor)
         })
         if (workspacePersistenceError) {
           const errorCode = String(workspacePersistenceError.code || '')
+          const agreementRegistryFailure = agreementRegistryPersistenceUsed || errorCode.startsWith('AGREEMENT_REGISTRY_')
           const clientRegistryFailure = clientRegistryPersistenceUsed || errorCode.startsWith('CLIENT_REGISTRY_')
           const conflict = ['40001', '23503', '23505', '23514', '55000'].includes(errorCode)
           const invalid = errorCode === '22023'
-            || ['COLLECTION_FINANCE_TENANT_INVALID', 'COLLECTION_FINANCE_SNAPSHOT_INVALID', 'COLLECTION_FINANCE_LIMIT_EXCEEDED', 'COLLECTION_FINANCE_PERSISTENCE_INVALID', 'CLIENT_REGISTRY_TENANT_INVALID', 'CLIENT_REGISTRY_ACTOR_INVALID', 'CLIENT_REGISTRY_SNAPSHOT_INVALID', 'CLIENT_REGISTRY_LIMIT_EXCEEDED', 'CLIENT_REGISTRY_PERSISTENCE_INVALID'].includes(errorCode)
+            || ['COLLECTION_FINANCE_TENANT_INVALID', 'COLLECTION_FINANCE_SNAPSHOT_INVALID', 'COLLECTION_FINANCE_LIMIT_EXCEEDED', 'COLLECTION_FINANCE_PERSISTENCE_INVALID', 'CLIENT_REGISTRY_TENANT_INVALID', 'CLIENT_REGISTRY_ACTOR_INVALID', 'CLIENT_REGISTRY_SNAPSHOT_INVALID', 'CLIENT_REGISTRY_LIMIT_EXCEEDED', 'CLIENT_REGISTRY_PERSISTENCE_INVALID', 'AGREEMENT_REGISTRY_TENANT_INVALID', 'AGREEMENT_REGISTRY_ACTOR_INVALID', 'AGREEMENT_REGISTRY_SNAPSHOT_INVALID', 'AGREEMENT_REGISTRY_LIMIT_EXCEEDED', 'AGREEMENT_REGISTRY_PERSISTENCE_INVALID'].includes(errorCode)
+          const family = agreementRegistryFailure ? 'agreement' : clientRegistryFailure ? 'client' : 'finance'
           return send(response, invalid ? 400 : conflict ? 409 : 503, {
             error: invalid
-              ? (clientRegistryFailure ? 'Client CRM or linked financial data failed durable validation. No workspace changes were saved.' : 'Payment, allocation or bank statement data failed durable validation. No workspace changes were saved.')
+              ? (family === 'agreement' ? 'Agreement, client or linked financial data failed durable validation. No workspace changes were saved.' : family === 'client' ? 'Client CRM or linked financial data failed durable validation. No workspace changes were saved.' : 'Payment, allocation or bank statement data failed durable validation. No workspace changes were saved.')
               : conflict
-                ? (clientRegistryFailure ? 'Client CRM or linked financial data changed concurrently or conflicts with existing records. No workspace changes were saved.' : 'Payment, allocation or bank statement data changed concurrently or conflicts with existing financial history. No workspace changes were saved.')
-                : (clientRegistryFailure ? 'Client CRM persistence is unavailable. No workspace changes were saved.' : 'Collection finance persistence is unavailable. No workspace changes were saved.'),
-            code: clientRegistryFailure
-              ? (invalid ? 'CLIENT_REGISTRY_PERSISTENCE_INVALID' : conflict ? 'CLIENT_REGISTRY_PERSISTENCE_CONFLICT' : 'CLIENT_REGISTRY_PERSISTENCE_UNAVAILABLE')
-              : (invalid ? 'COLLECTION_FINANCE_PERSISTENCE_INVALID' : conflict ? 'COLLECTION_FINANCE_PERSISTENCE_CONFLICT' : 'COLLECTION_FINANCE_PERSISTENCE_UNAVAILABLE'),
+                ? (family === 'agreement' ? 'Agreement, client or linked financial data changed concurrently or conflicts with existing history. No workspace changes were saved.' : family === 'client' ? 'Client CRM or linked financial data changed concurrently or conflicts with existing records. No workspace changes were saved.' : 'Payment, allocation or bank statement data changed concurrently or conflicts with existing financial history. No workspace changes were saved.')
+                : (family === 'agreement' ? 'Agreement registry persistence is unavailable. No workspace changes were saved.' : family === 'client' ? 'Client CRM persistence is unavailable. No workspace changes were saved.' : 'Collection finance persistence is unavailable. No workspace changes were saved.'),
+            code: family === 'agreement'
+              ? (invalid ? 'AGREEMENT_REGISTRY_PERSISTENCE_INVALID' : conflict ? 'AGREEMENT_REGISTRY_PERSISTENCE_CONFLICT' : 'AGREEMENT_REGISTRY_PERSISTENCE_UNAVAILABLE')
+              : family === 'client'
+                ? (invalid ? 'CLIENT_REGISTRY_PERSISTENCE_INVALID' : conflict ? 'CLIENT_REGISTRY_PERSISTENCE_CONFLICT' : 'CLIENT_REGISTRY_PERSISTENCE_UNAVAILABLE')
+                : (invalid ? 'COLLECTION_FINANCE_PERSISTENCE_INVALID' : conflict ? 'COLLECTION_FINANCE_PERSISTENCE_CONFLICT' : 'COLLECTION_FINANCE_PERSISTENCE_UNAVAILABLE'),
           })
         }
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
@@ -2442,6 +2475,7 @@ const coreRequestHandler = async (request, response) => {
         if (candidateConsentError) return send(response, 400, { error: candidateConsentError })
         if (interviewError) return send(response, 400, { error: interviewError })
         if (clientRegistryError) return send(response, 400, { error: clientRegistryError })
+        if (agreementRegistryError) return send(response, 400, { error: agreementRegistryError })
         if (changedVendorRecords.length && tenantId && cloudPersistenceEnabled && supabase) {
           for (const vendor of changedVendorRecords) {
             const vendorRecordId = String(vendor.id)
@@ -2476,7 +2510,7 @@ const coreRequestHandler = async (request, response) => {
           }
         }
         await persistAuditEvents(auditEvents)
-        return send(response, 200, { ok: true, collectionFollowUps: savedCollectionFollowUps, bankStatementImports: savedBankStatementImports, clients: savedClients })
+        return send(response, 200, { ok: true, collectionFollowUps: savedCollectionFollowUps, bankStatementImports: savedBankStatementImports, clients: savedClients, agreements: savedAgreements })
       }
       if (url.pathname === '/api/documents' && request.method === 'GET') {
         let documents = null
