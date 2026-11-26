@@ -18,7 +18,7 @@ const TRANSITIONS = {
   Declined: new Set(),
 }
 const CASE_EDIT_FIELDS = ['replacementCaseStatus', 'replacementReason', 'requestedResolution', 'resolutionNotes', 'replacementNotes']
-const FROZEN_PLACEMENT_FIELDS = ['candidateId', 'candidate', 'clientId', 'client', 'requirementId', 'role', 'joiningDate', 'guaranteeDays', 'guaranteeUntil']
+const FROZEN_PLACEMENT_FIELDS = ['candidateId', 'candidate', 'clientId', 'client', 'requirementId', 'role', 'status', 'joiningDate', 'guaranteeDays', 'guaranteeUntil']
 
 function resultError(error, status = 400) {
   return { ok: false, error, status }
@@ -196,16 +196,26 @@ export function applyReplacementGuaranteeLifecycle(nextWorkspace, previousWorksp
     }
 
     if (!caseTouched) {
-      if (nextStatus === 'Not applicable') {
-        placement.replacementCaseId = previous?.replacementCaseId || null
-        placement.replacementCaseHistory = Array.isArray(previous?.replacementCaseHistory) ? previous.replacementCaseHistory : []
-        placement.replacementReportedAt = previous?.replacementReportedAt || ''
-        placement.replacementOpenedAt = previous?.replacementOpenedAt || ''
-        placement.replacementOpenedBy = previous?.replacementOpenedBy || null
-        placement.replacementUpdatedAt = previous?.replacementUpdatedAt || ''
-        placement.replacementUpdatedBy = previous?.replacementUpdatedBy || null
-        placement.replacementClosedAt = previous?.replacementClosedAt || ''
-        placement.replacementClosedBy = previous?.replacementClosedBy || null
+      placement.replacementCaseStatus = oldStatus
+      placement.replacementCaseId = previous?.replacementCaseId || null
+      placement.replacementCaseHistory = Array.isArray(previous?.replacementCaseHistory) ? previous.replacementCaseHistory : []
+      placement.replacementReportedAt = previous?.replacementReportedAt || ''
+      placement.replacementOpenedAt = previous?.replacementOpenedAt || ''
+      placement.replacementOpenedBy = previous?.replacementOpenedBy || null
+      placement.replacementUpdatedAt = previous?.replacementUpdatedAt || ''
+      placement.replacementUpdatedBy = previous?.replacementUpdatedBy || null
+      placement.replacementClosedAt = previous?.replacementClosedAt || ''
+      placement.replacementClosedBy = previous?.replacementClosedBy || null
+      if (existingCase) {
+        placement.replacementReason = previous.replacementReason || ''
+        placement.requestedResolution = previous.requestedResolution || ''
+        placement.resolutionNotes = previous.resolutionNotes || ''
+        placement.replacementNotes = previous.replacementNotes || ''
+      } else {
+        placement.replacementReason = ''
+        placement.requestedResolution = ''
+        placement.resolutionNotes = ''
+        placement.replacementNotes = ''
       }
       placements.push(placement)
       continue
