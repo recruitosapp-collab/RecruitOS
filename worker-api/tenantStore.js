@@ -191,6 +191,77 @@ export function createTenantStoreRepository({
       return {saved:result.saved,reason:result.reason||null,duplicate:result.duplicate===true};
     },
 
+    async recordPlacementWorkflow({
+      expectedWorkspace, workspace, auditEvents, submissions = [], pipelineEvents = [],
+      interviews = [], interviewEvents = [], placementRows = [], offerDocumentRows = [],
+      offerDocumentEvents = [], guaranteeRows = [], guaranteeEvents = [], deletedPlacementIds = [],
+    }) {
+      const arrays = [auditEvents, submissions, pipelineEvents, interviews, interviewEvents, placementRows,
+        offerDocumentRows, offerDocumentEvents, guaranteeRows, guaranteeEvents, deletedPlacementIds];
+      if (!workspace || typeof workspace !== 'object' || Array.isArray(workspace) || arrays.some((value) => !Array.isArray(value))) {
+        throw new Error('RecruitOS placement transaction payload is invalid.');
+      }
+      const submissionRows = submissions.map((row) => ({
+        submission_id: row.submissionId,
+        candidate_record_id: row.candidateRecordId,
+        requirement_record_id: row.requirementRecordId,
+        client_record_id: row.clientRecordId,
+        recruiter_id: row.recruiterId,
+        vendor_id: row.vendorId,
+        source: row.source,
+        stage: row.stage,
+        notes: row.notes,
+        submitted_at: row.submittedAt,
+        created_at: row.createdAt,
+        created_by: row.createdBy,
+        created_by_name: row.createdByName,
+        updated_at: row.updatedAt,
+        updated_by: row.updatedBy,
+        updated_by_name: row.updatedByName,
+        version: row.version,
+        server_created: row.serverCreated === true,
+      }));
+      const pipelineEventRows = pipelineEvents.map((row) => ({
+        event_id: row.id,
+        submission_id: row.submissionId,
+        candidate_record_id: row.candidateId,
+        requirement_record_id: row.requirementId,
+        client_record_id: row.clientId || null,
+        from_stage: row.fromStage || null,
+        to_stage: row.stage,
+        action: row.action,
+        actor_id: row.actorId,
+        actor_name: row.actorName,
+        notes: row.notes || '',
+        occurred_at: row.at,
+      }));
+      const { interviewRows, interviewEventRows } = toInterviewPersistenceRows({ interviews, events: interviewEvents });
+      const response = await request('/rest/v1/rpc/recruitos_record_placement_workflow', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenantId,
+          p_expected_workspace: expectedWorkspace,
+          p_workspace: workspace,
+          p_audit_events: auditEvents,
+          p_submissions: submissionRows,
+          p_pipeline_events: pipelineEventRows,
+          p_interviews: interviewRows,
+          p_interview_events: interviewEventRows,
+          p_placements: placementRows,
+          p_offer_documents: offerDocumentRows,
+          p_offer_document_events: offerDocumentEvents,
+          p_guarantees: guaranteeRows,
+          p_guarantee_events: guaranteeEvents,
+          p_deleted_placement_ids: deletedPlacementIds,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS placement workflow RPC returned an invalid response.'); }
+      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS placement workflow RPC returned an unexpected result.');
+      return { saved: result.saved, reason: result.reason || null, duplicate: result.duplicate === true };
+    },
+
     async writeStore(storeKey, payload) {
       validateStoreKey(storeKey);
       const url = new URL('/rest/v1/workspace_stores', projectUrl);
