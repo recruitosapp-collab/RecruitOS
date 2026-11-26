@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createAiCreditReservation, getAiCreditReservationState, settleAiCreditReservation, refundAiCreditReservation, reconcileAiCreditReservations } from './aiCreditReservations.js'
+import { createAiCreditReservation, getAiCreditReservationState, settleAiCreditReservation, refundAiCreditReservation, reconcileAiCreditReservations, listAiCreditRefundHistory } from './aiCreditReservations.js'
 import { getAiCreditLedgerBalances } from './aiCreditLedger.js'
 
 const at = new Date('2026-11-26T00:00:00.000Z')
@@ -137,3 +137,70 @@ test('reservation inputs fail closed for malformed values', () => {
   assert.throws(() => reserve([], { credits: 0 }), /positive safe integer/)
   assert.throws(() => reserve([], { enforcementEnabled: 'true' }), /must be boolean/)
 })
+
+test('refund history includes settled and refunded generations only, newest first, without sensitive ledger fields', () => {
+  let sequence = 0;
+  const idFactory = () => 'refund-history-' + (++sequence);
+  let ledger = [];
+  const createSettled = (generationId, task, timestamp) => {
+    const at = new Date(timestamp);
+    ledger = createAiCreditReservation({
+      ledger, month: '2026-11', task, generationId, credits: 1,
+      includedCredits: 20, priorUsageCredits: 0, enforcementEnabled: true,
+      at, idFactory,
+    }).ledger;
+    ledger = settleAiCreditReservation({ ledger, generationId, at, idFactory }).ledger;
+  };
+
+  createSettled('generation-a', 'cv', '2026-11-24T10:00:00.000Z');
+  createSettled('generation-b', 'jd', '2026-11-25T10:00:00.000Z');
+  ledger = refundAiCreditReservation({
+    ledger, generationId: 'generation-b', reason: 'Duplicate test generation',
+    actorId: 'owner-1', at: new Date('2026-11-26T10:00:00.000Z'), idFactory,
+  }).ledger;
+  ledger = createAiCreditReservation({
+    ledger, month: '2026-11', task: 'email', generationId: 'generation-c', credits: 1,
+    includedCredits: 20, priorUsageCredits: 0, enforcementEnabled: true,
+    at: new Date('2026-11-26T11:00:00.000Z'), idFactory,
+  }).ledger;
+
+  const history = listAiCreditRefundHistory(ledger);
+  assert.equal(history.total, 2);
+  assert.deepEqual(history.items.map((row) => [row.generationId, row.status]), [
+    ['generation-b', 'refunded'],
+    ['generation-a', 'settled'],
+  ]);
+  assert.equal(history.items[0].refundedAt, '2026-11-26T10:00:00.000Z');
+  assert.equal(history.items[1].refundedAt, null);
+  for (const row of history.items) {
+    assert.equal('reason' in row, false);
+    assert.equal('actorId' in row, false);
+    assert.equal('idempotencyKey' in row, false);
+  }
+});
+
+test('refund history pagination is bounded and reports whether more rows exist', () => {
+  let sequence = 0;
+  const idFactory = () => 'refund-page-' + (++sequence);
+  let ledger = [];
+  for (let index = 0; index < 3; index += 1) {
+    const generationId = 'generation-page-' + index;
+    const at = new Date(Date.UTC(2026, 10, 20 + index));
+    ledger = createAiCreditReservation({
+      ledger, month: '2026-11', task: 'cv', generationId, credits: 1,
+      includedCredits: 10, priorUsageCredits: 0, enforcementEnabled: true,
+      at, idFactory,
+    }).ledger;
+    ledger = settleAiCreditReservation({ ledger, generationId, at, idFactory }).ledger;
+  }
+  const first = listAiCreditRefundHistory(ledger, { limit: 2, offset: 0 });
+  const second = listAiCreditRefundHistory(ledger, { limit: 2, offset: 2 });
+  assert.equal(first.items.length, 2);
+  assert.equal(first.hasMore, true);
+  assert.equal(second.items.length, 1);
+  assert.equal(second.hasMore, false);
+  assert.equal(second.offset, 2);
+  assert.throws(() => listAiCreditRefundHistory(ledger, { limit: 0 }), /limit must be between/);
+  assert.throws(() => listAiCreditRefundHistory(ledger, { limit: 101 }), /limit must be between/);
+  assert.throws(() => listAiCreditRefundHistory(ledger, { offset: 10_001 }), /offset is invalid/);
+});
