@@ -100,14 +100,14 @@
 ## AI Credits Ledger slice delivered (draft)
 - Append-only ledger stored in local JSON for development; Supabase cloud persistence uses the dedicated `public.ai_credit_ledger` table with tenant-scoped unique idempotency keys and atomic database RPCs.
 - Monthly included grants snapshot the current plan allowance and expire at the next UTC month boundary. On the first ledger grant for a month, the prior monthly meter count is backfilled into included/unmetered history so the new ledger does not reset the apparent balance.
-- Successful local Ollama generation records a one-credit deduction with a request idempotency key. Included credits are used first; usage beyond included allowance while enforcement is disabled is recorded as `unmetered`, not a payable overage.
+- Successful local Ollama generation records one credit with a request idempotency key. Finite-plan spend order is included monthly → non-expiring admin support → non-expiring purchased top-up; usage beyond all spendable buckets while enforcement is disabled is recorded as `unmetered`, not a payable overage. Unlimited entitlements remain unmetered.
 - Owner-only ledger API: read latest 50 records and append manual positive/negative adjustments with a required reason and audit event. Supabase cloud adjustments use an atomic RPC; local mode retains the JSON ledger.
-- UI displays bucket balances and recent ledger entries. Purchase, refunds, top-up checkout and automatic purchased-credit consumption are not active.
+- UI displays bucket balances and recent ledger entries. The draft Worker flow supports owner-approved AI credit refunds to the original bucket; this is not a Cashfree/payment refund. No purchase entry is created and top-up checkout remains inactive. Purchased/admin entries are consumed only under the documented finite-plan spend order when already present in the ledger.
 
 ## Remaining AI ledger hardening
 - [x] Added a spawned-server API integration test covering unauthenticated denial, non-owner denial, owner read, invalid adjustment, idempotent adjustment retry and audit event. Verified locally: 43/43 tests, lint clean, build successful.
 - [x] Supabase cloud ledger concurrency hardening: dedicated table, tenant-scoped advisory lock, unique idempotency constraint, atomic usage/grant/adjustment RPCs, server-role-only access. Deployed and verified concurrent calls with 1 included credit: exactly one usage succeeded and the other was blocked. Test rows were cleaned up.
-- [ ] Define and implement the spend policy for admin-adjusted and purchased credits (included credits expire first; no purchased-credit/top-up flow is active).
+- [x] Define the draft spend order for finite-plan reservations: included monthly credits first, non-expiring admin support grants second, non-expiring purchased top-ups last; unlimited entitlements remain unmetered. Purchase checkout and expiry on subscription cancellation remain inactive pending commercial approval.
 - [ ] Add automated integration tests against Supabase RPCs and test cloud mode end-to-end in the server API.
 - [x] Include AI credits ledger in workspace backup payload and restore; cloud restore performs idempotent append/merge, local restore restores the local ledger.
 

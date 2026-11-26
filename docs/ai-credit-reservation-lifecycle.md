@@ -10,6 +10,18 @@ Status: the browser-local Ollama flow now calls authenticated Worker reserve/set
 - A confirmed failure after settlement appends one idempotent `refund` entry to the original bucket. Included-credit expiry is preserved.
 - `ai-reservation:<generationId>`, `ai-reservation-release:<generationId>`, `ai-generation:<generationId>` and `ai-refund:<generationId>` are deterministic idempotency keys.
 
+## Finite-plan credit spend policy (draft; checkout remains disabled)
+
+For a finite plan with enforcement enabled, each single-generation reservation selects one bucket in this order:
+
+1. **Included monthly credits** — current billing month only; these expire at the next UTC month boundary.
+2. **Admin support grants** — non-expiring owner/platform-admin adjustments, consumed before paid top-ups.
+3. **Purchased top-ups** — non-expiring purchase ledger entries, preserved until included and admin balances are exhausted.
+
+A reservation is funded by one bucket only; the current browser flow requests one credit per generation. It does not split one reservation across buckets. Bulk estimates, multi-credit rates and split-bucket reservations remain unimplemented. Explicit unlimited entitlement with includedAiCredits set to null continues to use unmetered and does not consume admin or purchased balances. With enforcement disabled, unmetered is used only when no single spendable bucket can fund the request.
+
+Non-included ledger rows with an expires_at value are excluded from spending until source-lot expiry attribution is implemented, preventing a debit from outliving its grant. No purchase entry is created by this migration, no top-up checkout is enabled, and purchased-credit expiry on subscription cancellation/expiry is not implemented. Do not issue or import new paid top-ups until the subscription/expiry policy and payment reconciliation are approved. Settlement and owner-approved refund retain the reservation's original bucket.
+
 ## Reconciliation and ledger-integrity safety
 
 `reconcileAiCreditReservations` reports reserved, settled, released, refunded and stale reservations. It deliberately does not release stale holds automatically: the generation/job outcome must be checked first, otherwise a still-running AI task could be refunded while it is consuming provider resources.
@@ -23,7 +35,7 @@ Reservation reconciliation also checks the state transition chain. A settled res
 1. Apply the draft migration only to a disposable non-production Supabase project after SQL review; never apply it to production/shared databases from this workflow.
 2. Run PostgreSQL concurrency/idempotency, duplicate/retry, grant/constraint and cross-tenant isolation tests in that non-production project.
 3. Verify the existing Worker AI usage feature flag, browser reserve-before-generate flow and pending settlement/release retries in signed-in Preview with an isolated tenant.
-4. Define purchased/admin credit spend order and tenant-persisted plan snapshot behavior before consuming those buckets.
+4. Validate the implemented draft spend order against tenant-persisted plan snapshots and commercial policy before enabling it; PostgreSQL concurrency/idempotency tests remain mandatory.
 5. Run the full repository test/build/lint and a safe backup/restore drill before enabling billing enforcement.
 
 No database migration is applied by this change. No payment credentials, production settings, production data or deployment are changed.
@@ -54,7 +66,7 @@ The new migration `20261126094000_recruitos_ai_credit_reservation_rpcs.sql` adds
 
 All RPCs are tenant-scoped, use the same tenant advisory lock and the ledger's unique `(tenant_id, idempotency_key)` constraint, and are executable only by `service_role`. New reservation event types are added through a not-yet-validated check constraint. A read-only verification script is provided under `supabase/verification/ai_credit_reservation_rpcs.sql`.
 
-Purchased and admin-adjustment balances are deliberately not consumed: the billing implementation plan still marks the commercial spend order as unresolved. Finite-plan enforcement uses included credits; explicit unlimited entitlements use the unmetered bucket. This migration does not enable cloud generation, apply itself to a database, or deploy anything. The authenticated owner-approved refund endpoint is wired in a separate Worker follow-up; staging PostgreSQL concurrency/idempotency tests and signed-in integration remain required.
+The additive migration 20261126214000_recruitos_ai_credit_bucket_spending.sql replaces only the reserve RPC's bucket-selection logic. Finite plans spend included monthly credits, then non-expiring admin grants, then non-expiring purchased entries; unlimited plans remain unmetered. Settlement, release and owner-approved refund continue to preserve the original reservation bucket. The migration creates no purchase entries and does not enable checkout or payment refunds. PostgreSQL concurrency/idempotency, tenant isolation, subscription-expiry policy and signed-in integration remain release gates.
 
 
 ## Cloud RPC integrity follow-up

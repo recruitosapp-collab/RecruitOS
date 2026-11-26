@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 
 const migrationUrl = new URL('../supabase/migrations/20261126094000_recruitos_ai_credit_reservation_rpcs.sql', import.meta.url)
 const verificationUrl = new URL('../supabase/verification/ai_credit_reservation_rpcs.sql', import.meta.url)
+const spendMigrationUrl = new URL('../supabase/migrations/20261126214000_recruitos_ai_credit_bucket_spending.sql', import.meta.url)
 
 test('cloud AI reservation migration adds append-only reservation ledger event types', async () => {
   const sql = await readFile(migrationUrl, 'utf8')
@@ -149,4 +150,32 @@ test('reserve and settle require the same actor who created the reservation', as
   assert.match(reserve, /v_reservation\.actor_id is distinct from p_actor_id/)
   assert.match(settle, /p_actor_id is null/)
   assert.match(settle, /v_reservation\.actor_id is distinct from p_actor_id/)
+})
+
+
+test('follow-up reservation migration spends included, admin, then purchased credits', async () => {
+  const sql = await readFile(spendMigrationUrl, 'utf8')
+  const reserve = sql.split('create or replace function public.recruitos_ai_credit_reserve')[1]
+  assert.ok(reserve)
+  const included = reserve.indexOf('elsif v_included_balance >= p_credits')
+  const admin = reserve.indexOf('elsif v_admin_balance >= p_credits')
+  const purchased = reserve.indexOf('elsif v_purchased_balance >= p_credits')
+  assert.ok(included >= 0 && included < admin && admin < purchased)
+  assert.match(reserve, /bucket = 'included'[\s\S]*month = p_month/)
+  assert.match(reserve, /bucket = 'admin'[\s\S]*expires_at is null/)
+  assert.match(reserve, /bucket = 'purchased'[\s\S]*expires_at is null/)
+  assert.match(reserve, /p_included_credits is null then[\s\S]*v_bucket := 'unmetered'/)
+  assert.match(reserve, /elsif p_enforcement_enabled then[\s\S]*'blocked', true/)
+  assert.doesNotMatch(reserve, /p_enforcement_enabled and p_included_credits = 0/)
+  assert.match(sql, /revoke execute on function public\.recruitos_ai_credit_reserve[\s\S]*from public, anon, authenticated/i)
+  assert.match(sql, /grant execute on function public\.recruitos_ai_credit_reserve[\s\S]*to service_role/i)
+})
+
+test('follow-up spend policy leaves expiring non-included lots untouched and does not create purchases', async () => {
+  const sql = await readFile(spendMigrationUrl, 'utf8')
+  const reserve = sql.split('create or replace function public.recruitos_ai_credit_reserve')[1]
+  assert.match(reserve, /and bucket = 'admin'[\s\S]*and expires_at is null/)
+  assert.match(reserve, /and bucket = 'purchased'[\s\S]*and expires_at is null/)
+  assert.match(sql, /does not create purchases/i)
+  assert.doesNotMatch(sql, /insert into public\.ai_credit_ledger[\s\S]*'purchase'/i)
 })

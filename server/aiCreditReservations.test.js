@@ -39,6 +39,86 @@ test('concurrent reservations cannot oversubscribe finite included credits in th
   assert.equal(getAiCreditLedgerBalances(second.ledger, { at }).reservedByBucket.included, 1)
 })
 
+const bucketGrant = (bucket, credits, id, expiresAt) => ({
+  id, type: bucket === 'purchased' ? 'purchase' : 'admin_adjustment', bucket,
+  creditsDelta: credits, month: '2026-11', idempotencyKey: 'grant:' + id,
+  createdAt: at.toISOString(), ...(expiresAt ? { expiresAt } : {}),
+})
+
+test('finite plans spend included monthly credits before admin and purchased balances', () => {
+  const result = reserve([
+    bucketGrant('admin', 5, 'admin-first'),
+    bucketGrant('purchased', 8, 'purchased-last'),
+  ], { includedCredits: 2 })
+  assert.equal(result.reservationEntry.bucket, 'included')
+  const balances = getAiCreditLedgerBalances(result.ledger, { at })
+  assert.equal(balances.availableByBucket.admin, 5)
+  assert.equal(balances.availableByBucket.purchased, 8)
+})
+
+test('admin support grants are spent after included credits and before purchased top-ups', () => {
+  const result = reserve([
+    bucketGrant('admin', 2, 'admin-second'),
+    bucketGrant('purchased', 4, 'purchased-third'),
+  ], { includedCredits: 0 })
+  assert.equal(result.reservationEntry.bucket, 'admin')
+  const balances = getAiCreditLedgerBalances(result.ledger, { at })
+  assert.equal(balances.availableByBucket.admin, 1)
+  assert.equal(balances.availableByBucket.purchased, 4)
+})
+
+test('purchased top-ups are spent only after included and admin balances are exhausted', () => {
+  const result = reserve([bucketGrant('purchased', 3, 'purchased-final')], { includedCredits: 0 })
+  assert.equal(result.reservationEntry.bucket, 'purchased')
+  assert.equal(getAiCreditLedgerBalances(result.ledger, { at }).availableByBucket.purchased, 2)
+})
+
+test('zero-included finite plans block when no admin or purchased balance exists', () => {
+  const result = reserve([], { includedCredits: 0 })
+  assert.equal(result.blocked, true)
+  assert.equal(result.availableCredits, 0)
+})
+
+test('expiring non-included grants are not spent before lot-aware expiry handling exists', () => {
+  const result = reserve([
+    bucketGrant('purchased', 3, 'expiring-topup', '2026-12-01T00:00:00.000Z'),
+  ], { includedCredits: 0 })
+  assert.equal(result.blocked, true)
+  assert.equal(result.reservationEntry, undefined)
+})
+
+test('unlimited plans remain unmetered and do not consume admin or purchased balances', () => {
+  const result = reserve([
+    bucketGrant('admin', 2, 'admin-unlimited'),
+    bucketGrant('purchased', 3, 'purchased-unlimited'),
+  ], { includedCredits: null })
+  assert.equal(result.reservationEntry.bucket, 'unmetered')
+  const balances = getAiCreditLedgerBalances(result.ledger, { at })
+  assert.equal(balances.availableByBucket.admin, 2)
+  assert.equal(balances.availableByBucket.purchased, 3)
+})
+
+test('settled refunds restore purchased credits to the original bucket exactly once', () => {
+  const first = reserve([bucketGrant('purchased', 1, 'purchased-refund')], { includedCredits: 0 })
+  const settled = settleAiCreditReservation({ ledger: first.ledger, generationId: 'generation-1', at, idFactory: makeIds() })
+  const refunded = refundAiCreditReservation({
+    ledger: settled.ledger, generationId: 'generation-1',
+    reason: 'Verified failed generation', actorId: 'owner-1', at, idFactory: makeIds(),
+  })
+  const balances = getAiCreditLedgerBalances(refunded.ledger, { month: '2026-11', at })
+  assert.equal(refunded.status, 'refunded')
+  assert.equal(balances.availableByBucket.purchased, 1)
+})
+
+test('a single reservation is not split across admin and purchased buckets', () => {
+  const result = reserve([
+    bucketGrant('admin', 1, 'admin-partial'),
+    bucketGrant('purchased', 1, 'purchased-partial'),
+  ], { includedCredits: 0, credits: 2 })
+  assert.equal(result.blocked, true)
+  assert.equal(result.availableCredits, 2)
+})
+
 test('settlement converts a hold to a usage debit without changing available balance', () => {
   const first = reserve()
   const settled = settleAiCreditReservation({ ledger: first.ledger, generationId: 'generation-1', at, idFactory: makeIds() })

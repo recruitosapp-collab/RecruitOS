@@ -49,7 +49,7 @@ function assertAiCreditRpcEntry(row, tenantId, expected) {
   if (!row || typeof row !== 'object' || Array.isArray(row)
     || String(row.tenant_id || '').toLowerCase() !== String(tenantId).toLowerCase()
     || row.entry_type !== expected.type
-    || !['included', 'unmetered'].includes(row.bucket)
+    || !['included', 'admin', 'purchased', 'unmetered'].includes(row.bucket)
     || !Number.isSafeInteger(row.credits_delta)
     || (expected.exactDelta !== undefined && row.credits_delta !== expected.exactDelta)
     || (expected.negative === true && row.credits_delta >= 0)

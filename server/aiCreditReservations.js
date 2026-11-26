@@ -188,11 +188,31 @@ export function createAiCreditReservation({
     }
   }
 
-  const includedBalance = getAiCreditLedgerBalances(nextLedger, { month, at }).availableByBucket.included
-  if (enforcementEnabled && includedCredits !== null && includedBalance < credits) {
-    return { ledger: nextLedger, blocked: true, reason: 'AI credits exhausted', availableCredits: Math.max(0, includedBalance) }
+  // Validate the full ledger before using bucket balances for authorization.
+  getAiCreditLedgerBalances(nextLedger, { month, at })
+  const now = at.toISOString()
+  const includedBalance = nextLedger.reduce((sum, entry) => (
+    entry.bucket === 'included' && entry.month === month
+      && (!entry.expiresAt || entry.expiresAt > now)
+      ? sum + entry.creditsDelta : sum
+  ), 0)
+  const nonExpiringBalance = (bucketName) => nextLedger.reduce((sum, entry) => (
+    entry.bucket === bucketName && !entry.expiresAt
+      ? sum + entry.creditsDelta : sum
+  ), 0)
+  const spendable = {
+    included: includedBalance,
+    admin: nonExpiringBalance('admin'),
+    purchased: nonExpiringBalance('purchased'),
   }
-  const bucket = includedCredits === null || includedBalance < credits ? 'unmetered' : 'included'
+  const selectedBucket = includedCredits === null
+    ? null
+    : ['included', 'admin', 'purchased'].find((bucketName) => spendable[bucketName] >= credits) || null
+  const availableCredits = Object.values(spendable).reduce((sum, balance) => sum + Math.max(0, balance), 0)
+  if (enforcementEnabled && includedCredits !== null && !selectedBucket) {
+    return { ledger: nextLedger, blocked: true, reason: 'AI credits exhausted', availableCredits }
+  }
+  const bucket = includedCredits === null ? 'unmetered' : selectedBucket || 'unmetered'
   grant = nextLedger.find((entry) => entry.idempotencyKey === grantKey) || null
   const reservationEntry = {
     id: makeId(idFactory),

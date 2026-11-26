@@ -335,6 +335,23 @@ test('reserves credits through the tenant-bound RPC and validates the returned l
   assert.equal(result.entry.creditsDelta, -1);
 });
 
+test('accepts admin and purchased buckets returned by the tenant reservation RPC', async () => {
+  for (const bucket of ['admin', 'purchased']) {
+    const repository = createTenantStoreRepository({
+      ...config,
+      fetchImpl: async () => Response.json({
+        duplicate: false, status: 'reserved', entry: reservationRow({ bucket }),
+      }),
+    })
+    const result = await repository.reserveAiCredit({
+      month: '2026-11', task: 'cv', generationId: reservationGenerationId,
+      includedCredits: 0, priorUsageCredits: 0, enforcementEnabled: true, actorId: 'owner-1',
+    })
+    assert.equal(result.status, 'reserved')
+    assert.equal(result.entry.bucket, bucket)
+  }
+})
+
 test('passes explicit unlimited entitlement to the reservation RPC', async () => {
   let body;
   const repository = createTenantStoreRepository({
