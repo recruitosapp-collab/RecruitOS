@@ -95,3 +95,19 @@ The current `wrangler.jsonc` sets `RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED=true
 - V8 syntax parsing passed for the changed Worker route, tenant store, client module and focused test files. Static SQL contract/dollar-quote/signature checks passed; PostgreSQL execution was not available.
 - Tenant-store RPC adapter and SQL source tests are committed but have not been executed against a live PostgreSQL instance.
 - Full repository test/build/lint and browser Preview checks are intentionally deferred under the CI hold. No GitHub Actions workflow was triggered.
+
+
+## Owner stale-reservation reconciliation (draft)
+
+The Worker exposes a read-only owner report through GET /api/ai/usage?view=reconciliation. It runs the strict reservation lifecycle validator against the tenant-scoped ledger and returns counts plus stale outstanding holds after a fixed 15-minute threshold. The report contains only generation ID, task, bucket, amount, month and timestamps; it never includes prompts, CV text or generated output.
+
+The repository currently reads at most 10,000 ledger rows without a count-verified pagination contract. The endpoint therefore returns HTTP 503 when the result reaches the 10,000-row bound, when the adapter is unavailable, or when any ledger row/lifecycle is invalid. It never presents a partial report as complete. Non-owners receive HTTP 403 before the ledger is read.
+
+Staleness is a review signal only, not proof that the generation failed. The UI does not auto-release or auto-refund any hold. A workspace owner must verify the local model/job is no longer running, inspect whether a usable draft exists, enter a reason and approval reference, and explicitly approve a pre-success release. Settled generations remain ineligible for this release path; post-settlement refunds remain a separate approved operation.
+
+## Reconciliation increment validation
+
+- Added owner-only, read-only Worker reconciliation route and bounded-ledger fail-closed behavior.
+- Added client response-shape validation and an AI Assistant stale-hold review panel.
+- Added focused route/client regression cases for owner authorization, stale detection, invalid ledger rows, and potentially truncated ledger reads.
+- GitHub Actions/workflow runs are intentionally deferred under the active CI hold. Full repository tests/build/lint, PostgreSQL execution, and signed-in Preview verification remain outstanding.
