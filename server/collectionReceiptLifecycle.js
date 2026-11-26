@@ -1,6 +1,6 @@
 const paymentMethods = new Set(['Bank Transfer', 'UPI', 'Cheque', 'Cash', 'Other'])
 const referenceRequiredMethods = new Set(['Bank Transfer', 'UPI', 'Cheque'])
-const financialFields = ['invoiceId', 'invoice', 'client', 'received', 'receivedDate', 'paymentReference', 'paymentMethod']
+const financialFields = ['invoice', 'client', 'received', 'receivedDate', 'paymentReference', 'paymentMethod']
 const followUpFields = ['followUpDate', 'followUpOwner', 'followUpNote']
 
 const idOf = (record) => record?.id == null ? '' : String(record.id)
@@ -106,8 +106,8 @@ export function validateCollectionReceipts({ collections = [], previousCollectio
         return 'Bank transfer, UPI and cheque receipts require a payment reference.'
       }
       if (String(receipt.paymentReference || '').trim().length > 120) return 'Payment reference cannot exceed 120 characters.'
-      if (!finiteAmount(receipt.amount) || !near(receipt.amount, invoiceGross(invoice))) return 'Receipt invoice amount must match the current adjusted invoice total.'
-      if (invoice.dueDate && receipt.dueDate && String(receipt.dueDate) !== String(invoice.dueDate)) return 'Receipt due date must match the selected invoice.'
+      if (!previous && (!finiteAmount(receipt.amount) || !near(receipt.amount, invoiceGross(invoice)))) return 'Receipt invoice amount must match the current adjusted invoice total.'
+      if (!previous && invoice.dueDate && receipt.dueDate && String(receipt.dueDate) !== String(invoice.dueDate)) return 'Receipt due date must match the selected invoice.'
       if (!previous && !['Sent', 'Partially Paid', 'Overdue'].includes(invoice.status)) return 'Only issued invoices can receive a new payment.'
       if (!previous && Number(receipt.received) > invoiceGross(invoice) + 0.01) return 'Payment receipt exceeds the adjusted invoice total.'
     }
@@ -146,7 +146,7 @@ export function validateCollectionReceipts({ collections = [], previousCollectio
 }
 
 function receiptChanges(previous, next) {
-  return [...financialFields, ...followUpFields].filter((field) => changed(previous?.[field], next?.[field]))
+  return ['invoiceId', ...financialFields, ...followUpFields].filter((field) => changed(previous?.[field], next?.[field]))
 }
 
 function invoiceCollectionStatus(invoice, received, today) {
@@ -172,15 +172,27 @@ export function applyCollectionAudit(nextWorkspace, previousWorkspace, actor, at
   const actorId = String(actor?.id || '')
   const today = String(at).slice(0, 10)
   const affectedInvoiceIds = new Set()
+  const currentInvoices = Array.isArray(nextData.Invoices) ? nextData.Invoices : []
+  const previousInvoiceById = new Map((Array.isArray(previousData.Invoices) ? previousData.Invoices : []).map((invoice) => [idOf(invoice), invoice]))
+  const invoiceByIdForReceipt = new Map(currentInvoices.map((invoice) => [idOf(invoice), invoice]))
+  for (const invoice of currentInvoices) {
+    const previousInvoice = previousInvoiceById.get(idOf(invoice))
+    if (previousInvoice && (Math.abs(invoiceGross(previousInvoice) - invoiceGross(invoice)) > 0.01 || String(previousInvoice.dueDate || '') !== String(invoice.dueDate || ''))) {
+      affectedInvoiceIds.add(idOf(invoice))
+    }
+  }
 
   const collections = (Array.isArray(nextData.Collections) ? nextData.Collections : []).map((receipt) => {
     const id = idOf(receipt)
     const previous = previousById.get(id) || null
     const voiding = isVoiding(receipt, previous)
+    const linkedInvoice = invoiceByIdForReceipt.get(String(receipt.invoiceId || '')) || currentInvoices.find((item) => String(item.invoice || '') === String(receipt.invoice || ''))
+    const invoiceSnapshot = linkedInvoice ? { amount: invoiceGross(linkedInvoice), dueDate: linkedInvoice.dueDate || receipt.dueDate || '' } : {}
     if (!previous) {
       affectedInvoiceIds.add(String(receipt.invoiceId || ''))
       return {
         ...receipt,
+        ...invoiceSnapshot,
         createdAt: at,
         createdBy: actorId,
         updatedAt: at,
@@ -196,6 +208,7 @@ export function applyCollectionAudit(nextWorkspace, previousWorkspace, actor, at
     const history = Array.isArray(previous.history) ? previous.history : []
     const base = {
       ...receipt,
+      ...invoiceSnapshot,
       status: previous.status || receipt.status,
       createdAt: previous.createdAt || '',
       createdBy: previous.createdBy || '',
@@ -203,7 +216,7 @@ export function applyCollectionAudit(nextWorkspace, previousWorkspace, actor, at
       voidedBy: previous.voidedBy || '',
       history,
     }
-    if (previous.voidedAt) return { ...base, status: 'Voided', voidReason: previous.voidReason || '' }
+    if (previous.voidedAt) return { ...base, amount: previous.amount, dueDate: previous.dueDate, status: 'Voided', voidReason: previous.voidReason || '' }
     if (voiding) {
       affectedInvoiceIds.add(String(receipt.invoiceId || previous.invoiceId || ''))
       return {
@@ -234,7 +247,7 @@ export function applyCollectionAudit(nextWorkspace, previousWorkspace, actor, at
     }
   })
 
-  const invoices = (Array.isArray(nextData.Invoices) ? nextData.Invoices : []).map((invoice) => {
+  const invoices = currentInvoices.map((invoice) => {
     const invoiceId = idOf(invoice)
     if (!affectedInvoiceIds.has(invoiceId)) return invoice
     const received = collections
