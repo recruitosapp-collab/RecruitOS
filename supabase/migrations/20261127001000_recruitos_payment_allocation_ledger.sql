@@ -821,7 +821,7 @@ begin
   if exists (
     select 1
     from public.bank_statement_events e
-    where e.tenant_id = p_tenant_id and e.collection_id is not null
+    where e.tenant_id = p_tenant_id and nullif(e.collection_id, '') is not null
       and not exists (
         select 1 from public.payments p
         where p.tenant_id = e.tenant_id and p.payment_id = e.collection_id
@@ -837,7 +837,7 @@ begin
   from public.bank_statement_events e
   join public.payments p
     on p.tenant_id = e.tenant_id and p.payment_id = e.collection_id
-  where e.tenant_id = p_tenant_id and e.collection_id is not null
+  where e.tenant_id = p_tenant_id and nullif(e.collection_id, '') is not null
   on conflict (tenant_id, event_id) do nothing;
 
 
@@ -847,7 +847,7 @@ begin
     join public.bank_statement_events e
       on e.tenant_id = l.tenant_id and e.event_id = l.event_id
     where l.tenant_id = p_tenant_id
-      and e.collection_id is not null
+      and nullif(e.collection_id, '') is not null
       and l.payment_id <> e.collection_id
   ) then
     raise exception using errcode = '55000', message = 'An immutable bank statement event payment link conflicts with its original receipt reference.';
