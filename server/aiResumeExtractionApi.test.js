@@ -7,7 +7,7 @@ const ui = await readFile(new URL('../src/AIAssistant.jsx', import.meta.url), 'u
 
 test('resume extraction is behind authenticated AI workspace authorization', () => {
   const ai = api.indexOf("url.pathname.startsWith('/api/ai/')")
-  const actor = api.indexOf('const actor = await authenticatedUser(request)', ai)
+  const actor = api.indexOf('const actor = userForRequest(request)', ai)
   const permission = api.indexOf("roleCan(actor, 'AI Assistant')", actor)
   const route = api.indexOf("url.pathname === '/api/ai/extract-resume'", permission)
   assert.ok(ai >= 0 && actor > ai && permission > actor && route > permission)
