@@ -103,12 +103,13 @@ test('settles only the existing reservation and records generated-draft audit me
 
 test('releases only a pre-success reservation with a server-owned reason', async () => {
   const h = harness();
-  const response = await handleAiUsageRoute(request({ action: 'release', task: 'cv', generationId, reason: 'client supplied' }), { ...h, now });
+  const response = await handleAiUsageRoute(request({ action: 'release', task: 'cv', generationId, reason: 'Ollama failed before a usable response', approvalReference: 'OWNER-REVIEW-2026-11-26' }), { ...h, now });
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.status, 'released');
   assert.equal(body.entry.type, 'reservation_release');
-  assert.equal(h.calls[0].input.reason, 'Local Ollama failed before a usable draft was returned');
+  assert.equal(h.calls[0].input.reason, 'Ollama failed before a usable response');
+  assert.equal(h.calls[0].input.approvalReference, 'OWNER-REVIEW-2026-11-26');
   assert.equal(h.calls[0].input.actorId, user.id);
   assert.equal(h.writes[0].value[0].action, 'released');
 });
@@ -163,4 +164,22 @@ test('rejects malformed entitlements and fails closed when the reservation RPC i
 test('returns null before the tenant user store is initialized', async () => {
   const h = harness({ users: null });
   assert.equal(await handleAiUsageRoute(request({ action: 'reserve', task: 'cv', generationId }), { ...h, now }), null);
+});
+
+test('requires explicit owner approval and a reference before releasing a reservation', async () => {
+  const missingReference = harness();
+  const invalid = await handleAiUsageRoute(request({
+    action: 'release', task: 'cv', generationId, reason: 'Ollama failed',
+  }), { ...missingReference, now });
+  assert.equal(invalid.status, 400);
+  assert.equal(missingReference.calls.length, 0);
+
+  const recruiter = { ...user, isOwner: false, roleId: 'recruiter' };
+  const nonOwner = harness({ actor: recruiter });
+  const denied = await handleAiUsageRoute(request({
+    action: 'release', task: 'cv', generationId,
+    reason: 'Ollama failed', approvalReference: 'OWNER-REVIEW-2026-11-26',
+  }), { ...nonOwner, now });
+  assert.equal(denied.status, 403);
+  assert.equal(nonOwner.calls.length, 0);
 });
