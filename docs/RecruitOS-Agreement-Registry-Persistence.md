@@ -53,3 +53,8 @@ Agreement list/detail reads still come from workspace JSON. Relational search/pa
 ## Requirement linkage
 
 New requirements can link to an Active agreement only when their stable client ID matches the agreement client ID. The server records the current agreement version, immutable terms snapshot, linking actor and timestamp. Existing requirement links cannot be removed, reassigned or silently changed. When an Active agreement is revised, existing requirements keep the earlier terms snapshot; new requirements must wait for the revised agreement to be approved. Requirement records remain in workspace JSON pending a normalized requirements read/write migration.
+
+
+## Invoice version capture
+
+New agreement-linked invoices are validated against the Active agreement and receive a server-stamped agreement version plus canonical terms snapshot after the agreement lifecycle has been audited. Existing invoices preserve their original agreement version/snapshot when the agreement is revised or expires. The API revalidates finance after agreement approval/versioning so an invoice cannot be created against a version that became Pending in the same write.
