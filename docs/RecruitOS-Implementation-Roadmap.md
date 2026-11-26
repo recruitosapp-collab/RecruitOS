@@ -157,3 +157,12 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - [x] Enforce finance approval server-side for invoice `Pending Approval → Approved → Sent` transitions and credit/debit-note `Pending Approval → Approved → Issued` transitions; reject skipped invoice approval steps and non-finance approvers.
 - [x] Keep draft creation and approval requests available to invoice editors; expose approval controls only to authorized finance approvers and audit role-capability changes.
 - [ ] Add normalized role-permission persistence, full Node/Worker signed-in authorization tests and PostgreSQL-backed permission verification when the role schema is migrated.
+
+
+## Invoice registry normalization rollout gate (2026-11-27)
+- [x] Add a provider-independent, PII-minimised invoice/payment registry preflight helper and regression tests.
+- [x] Add a read-only PostgreSQL preflight for invoice identity, client mapping, payment allocation references, currency and amount reconciliation.
+- [ ] Resolve all preflight blockers and manually review client-ID mapping warnings in a disposable non-production project.
+- [ ] Add tenant-scoped normalized client/invoice/invoice-item/adjustment tables and composite foreign keys from payment allocations.
+- [ ] Add transactional projection/backfill and a bounded relational invoice read model while preserving the workspace compatibility snapshot.
+- [ ] Execute PostgreSQL rollback, concurrent-write and legacy-allocation tests before schema-readiness approval.
