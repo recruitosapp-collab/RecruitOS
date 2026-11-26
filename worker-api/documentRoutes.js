@@ -43,6 +43,11 @@ function documentAllowed(document, user, roles, action = 'read') {
   return Boolean(module && roleCan(user, roles, module, action));
 }
 
+function candidateRetentionMetadataChanged(document, existing) {
+  return candidateRetentionFields.some((field) => Object.hasOwn(document, field)
+    && JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null));
+}
+
 function preserveCandidateRetentionFields(document, existing) {
   if (document.type !== 'Candidate CV') return document;
   const safe = { ...document };
@@ -67,15 +72,18 @@ function candidateForDocument(document, candidates = []) {
 }
 
 function validDateOnly(value) {
-  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
 function candidateCvLinkError(document, existing, candidates = []) {
   if (document?.type !== 'Candidate CV') return '';
-  if (document.relatedRecordId != null && document.relatedRecordType !== 'Candidates') {
+  if (document.relatedRecordType != null && document.relatedRecordType !== 'Candidates') {
     return 'Candidate CVs must link to a candidate record, not another record type.';
+  }
+  if (document.relatedRecordType === 'Candidates' && !String(document.relatedRecordId ?? '').trim()) {
+    return 'Candidate CVs must include the linked candidate record ID.';
   }
   if (document.candidateIds != null && (!Array.isArray(document.candidateIds) || document.candidateIds.length > 1)) {
     return 'A candidate CV can link to exactly one candidate.';
@@ -267,15 +275,16 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       if (parsed.value.documents.some((document) => !existingPrivateReferenceAllowed(document, documents))) return json({ error: 'Private document references can only be retained from an existing document.' }, 400);
       const existingById = new Map(documents.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
       let candidates = [];
-      if (parsed.value.documents.some((document) => document?.type === 'Candidate CV')) {
+      const writableCandidateDocuments = parsed.value.documents.filter((document) => document?.type === 'Candidate CV' && documentAllowed(document, actor, roles, 'write'));
+      if (writableCandidateDocuments.length) {
         const workspace = await stores.readStore('workspace') ?? {};
         if (!Array.isArray(workspace.candidates ?? [])) return json({ error: 'Workspace candidate records are unavailable.' }, 503);
         candidates = workspace.candidates || [];
-        for (const document of parsed.value.documents.filter((item) => item?.type === 'Candidate CV')) {
+        for (const document of writableCandidateDocuments) {
           const existing = existingById.get(String(document.id));
           const linkError = candidateCvLinkError(document, existing, candidates);
           if (linkError) return json({ error: linkError }, 409);
-          if (candidateRetentionFields.some((field) => JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null))) {
+          if (candidateRetentionMetadataChanged(document, existing)) {
             return json({ error: 'Candidate CV retention metadata can only be changed through the retention review action.' }, 400);
           }
         }
@@ -316,7 +325,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
         if (!Array.isArray(workspace.candidates ?? [])) return json({ error: 'Workspace candidate records are unavailable.' }, 503);
         const linkError = candidateCvLinkError(document, existing, workspace.candidates || []);
         if (linkError) return json({ error: linkError }, 409);
-        if (candidateRetentionFields.some((field) => JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null))) {
+        if (candidateRetentionMetadataChanged(document, existing)) {
           return json({ error: 'Candidate CV retention metadata can only be changed through the retention review action.' }, 400);
         }
       }
