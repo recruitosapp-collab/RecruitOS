@@ -360,7 +360,7 @@ begin
     ) values (
       p_tenant_id, v_import_id, v_file_name, v_account_label, v_currency, v_imported_at,
       v_imported_by, v_imported_by_name, 'Needs Review', 0, 0, 0, 0, 0,
-      v_import, clock_timestamp()
+      v_import - 'rows' - 'history', clock_timestamp()
     )
     on conflict (tenant_id, import_id) do update set
       status = excluded.status,
