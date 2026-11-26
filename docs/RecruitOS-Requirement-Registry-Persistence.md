@@ -8,7 +8,7 @@ Adds a normalized tenant-scoped write-side projection for client requirements. W
 - requirement_events is append-only and records create, edit and status-transition snapshots with actor, timestamp and changed fields.
 - Composite foreign keys require the client and captured agreement version to belong to the same tenant.
 - Requirement ID/code, client mapping, agreement mapping/version/terms, client-name snapshot and creator attribution are immutable. Close/cancel rather than delete.
-- Filled, Closed and Cancelled are terminal. Server validation and database triggers enforce the same status transition allowlist.
+- Filled, Closed and Cancelled are terminal. Server validation and database triggers enforce the same status transition allowlist. Candidate-stage changes can advance the aggregate requirement status but cannot downgrade it; holds and terminal states remain unchanged.
 - The requirement RPC composes the agreement registry RPC, which composes client and collection-finance persistence. Nested functions share one transaction.
 
 ## Rollout
