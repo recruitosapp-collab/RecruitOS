@@ -17,6 +17,8 @@ select
   not has_function_privilege('authenticated', 'public.recruitos_record_collection_finance(uuid,jsonb,jsonb)', 'execute') as authenticated_cannot_execute_rpc,
   not has_table_privilege('anon', 'public.payments', 'select') as anon_cannot_read_payments,
   not has_table_privilege('authenticated', 'public.payment_allocations', 'select') as authenticated_cannot_read_allocations,
+  not has_table_privilege('anon', 'public.bank_statement_event_payment_links', 'select') as anon_cannot_read_bank_event_links,
+  not has_table_privilege('authenticated', 'public.bank_statement_event_payment_links', 'select') as authenticated_cannot_read_bank_event_links,
   exists (
     select 1 from pg_trigger
     where tgrelid = 'public.payment_allocations'::regclass
