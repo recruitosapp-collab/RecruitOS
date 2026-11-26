@@ -391,6 +391,8 @@ begin
 
     v_versions := coalesce(v_agreement -> 'versions', '[]'::jsonb);
     v_history := coalesce(v_agreement -> 'approvalHistory', '[]'::jsonb);
+    if jsonb_typeof(v_versions) = 'null' then v_versions := '[]'::jsonb; end if;
+    if jsonb_typeof(v_history) = 'null' then v_history := '[]'::jsonb; end if;
     if jsonb_typeof(v_versions) is distinct from 'array' or jsonb_array_length(v_versions) > 1000
        or jsonb_typeof(v_history) is distinct from 'array' or jsonb_array_length(v_history) > 1000 then
       raise exception using errcode = '22023', message = 'Agreement version or approval history is invalid.';
