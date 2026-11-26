@@ -7,6 +7,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSa
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
 import { applyCollectionAudit } from './collectionReceiptLifecycle.js'
+import { applyVendorPayoutAudit, validateVendorPayouts } from './vendorPayoutLifecycle.js'
 import { validateRecruiterIncentives } from './recruiterIncentives.js'
 import { applyPlacementChecklistAudit, validatePlacementWorkspace } from './placementValidation.js'
 import { applyCandidateConsentAudit, isValidConsentDate, validateCandidateConsentWorkspace } from './candidateConsentValidation.js'
@@ -2299,6 +2300,7 @@ const coreRequestHandler = async (request, response) => {
         if (!input.workspace || typeof input.workspace !== 'object' || Array.isArray(input.workspace)) return send(response, 400, { error: 'Workspace data is invalid.' })
         let denied = false
         let financeError = ''
+        let vendorPayoutError = ''
         let recruiterIncentiveError = ''
         let placementError = ''
         let candidateConsentError = ''
@@ -2342,9 +2344,13 @@ const coreRequestHandler = async (request, response) => {
             denied = true
             return
           }
+          const documentRecords = await readStore(documentsFile)
+          vendorPayoutError = validateVendorPayouts(merged, current, documentRecords, actor)
+          if (vendorPayoutError) return
           financeError = validateFinanceWorkspace(merged, current)
           if (financeError) return
-          const financeAudited = applyCollectionAudit(merged, current, actor)
+          const vendorPayoutAudited = applyVendorPayoutAudit(merged, current, documentRecords, actor)
+          const financeAudited = applyCollectionAudit(vendorPayoutAudited, current, actor)
           const consentAudited = applyCandidateConsentAudit(financeAudited, current, actor)
           const interviewAudited = applyInterviewAudit(consentAudited, current, actor)
           await writeStore(workspaceFile, interviewAudited)
@@ -2353,6 +2359,7 @@ const coreRequestHandler = async (request, response) => {
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
         if (planLimitError) return send(response, 402, { error: planLimitError })
         if (financeError) return send(response, 400, { error: financeError })
+        if (vendorPayoutError) return send(response, 400, { error: vendorPayoutError })
         if (recruiterIncentiveError) return send(response, 400, { error: recruiterIncentiveError })
         if (placementError) return send(response, 400, { error: placementError })
         if (candidateConsentError) return send(response, 400, { error: candidateConsentError })
