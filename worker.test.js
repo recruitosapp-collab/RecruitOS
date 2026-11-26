@@ -361,10 +361,7 @@ test('stores Worker-native candidate CV uploads encrypted in tenant-scoped Supab
       ASSETS: { fetch: () => Response.error() },
     });
     assert.equal(response.status, 200);
-    const body = await response.json();
-    assert.equal(body.document.privateFile, true);
-    assert.equal(body.document.fileData, undefined);
-    assert.ok(body.document.privateFileKey);
+    assert.deepEqual(await response.json(), { ok: true });
     assert.ok(calls.some((call) => call.target.pathname.startsWith('/storage/v1/object/recruitos-private-documents/')));
     assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/workspace_memberships'));
   } finally { globalThis.fetch = originalFetch; }
