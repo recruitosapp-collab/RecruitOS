@@ -109,6 +109,13 @@ test('cloud and Node workspace routes use the atomic bank statement persistence 
   assert.match(server, /No workspace changes were saved/)
 })
 
+test('allows an authenticated actor to re-match a row after an owner reversal', async () => {
+  const root = fileURLToPath(new URL('../', import.meta.url))
+  const source = await readFile(join(root, 'server/bankStatementReconciliation.js'), 'utf8')
+  assert.match(source, /oldStatus === 'Reversed' && nextStatus === 'Matched'[\s\S]*?validateReceiptMatch\(row, statement, collections, previousImports, actor\)/)
+  assert.doesNotMatch(source, /validateReceiptMatch\(row, statement, collections, previousImports, id, actor\)/)
+})
+
 test('migration creates tenant-scoped relational imports, rows and append-only events', async () => {
   const root = fileURLToPath(new URL('../', import.meta.url))
   const migration = await readFile(join(root, 'supabase/migrations/20261126230000_recruitos_bank_statement_reconciliation.sql'), 'utf8')
@@ -124,7 +131,7 @@ test('migration creates tenant-scoped relational imports, rows and append-only e
   assert.match(migration, /exactly one tenant-local collection receipt/i)
   assert.match(migration, /exact normalized reference/i)
   assert.match(migration, /one and 2,000 rows/i)
-  assert.match(migration, /matched_count = \(select count\(\)::integer/i)
+  assert.match(migration, /matched_count = \(select count\(\*\)::integer/i)
   assert.match(migration, /security definer/i)
   assert.match(migration, /set search_path = pg_catalog, public, pg_temp/i)
   assert.match(migration, /auth\.role\(\)/i)
