@@ -110,7 +110,6 @@ export function validateClientWorkspace(nextWorkspace, previousWorkspace = null)
     if (!clientId) continue
     const client = clientById.get(clientId)
     if (!client) return 'An invoice references a client that is not in the tenant client register.'
-    if (text(client.company).toLowerCase() !== text(invoice.client).toLowerCase()) return 'An invoice client snapshot conflicts with its authoritative client record.'
   }
   for (const receipt of Array.isArray(data.Collections) ? data.Collections : []) {
     const clientId = text(receipt?.clientId)
