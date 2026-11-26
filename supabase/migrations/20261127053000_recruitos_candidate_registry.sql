@@ -393,8 +393,11 @@ begin
       select coalesce(jsonb_agg(to_jsonb(trim(skill))),'[]'::jsonb) into v_skills
       from regexp_split_to_table(v_skills #>> '{}',',') skill where trim(skill) <> '';
     end if;
-    if jsonb_typeof(v_skills) is distinct from 'array' or jsonb_array_length(v_skills) > 100 then
-      raise exception using errcode = '22023', message = 'Candidate skills must be an array of at most 100 entries.';
+    if jsonb_typeof(v_skills) is distinct from 'array' then
+      raise exception using errcode = '22023', message = 'Candidate skills must be an array.';
+    end if;
+    if jsonb_array_length(v_skills) > 100 then
+      raise exception using errcode = '22023', message = 'Candidate skills must contain at most 100 entries.';
     end if;
     v_position := 0;
     for v_item in select value from jsonb_array_elements(v_skills)
@@ -415,8 +418,11 @@ begin
       select coalesce(jsonb_agg(to_jsonb(trim(line))),'[]'::jsonb) into v_work_history
       from regexp_split_to_table(v_work_history #>> '{}',E'\\r?\\n') line where trim(line) <> '';
     end if;
-    if jsonb_typeof(v_work_history) is distinct from 'array' or jsonb_array_length(v_work_history) > 100 then
-      raise exception using errcode = '22023', message = 'Candidate work history must be an array of at most 100 entries.';
+    if jsonb_typeof(v_work_history) is distinct from 'array' then
+      raise exception using errcode = '22023', message = 'Candidate work history must be an array.';
+    end if;
+    if jsonb_array_length(v_work_history) > 100 then
+      raise exception using errcode = '22023', message = 'Candidate work history must contain at most 100 entries.';
     end if;
     v_position := 0;
     for v_item in select value from jsonb_array_elements(v_work_history)
@@ -426,6 +432,9 @@ begin
         raise exception using errcode = '22023', message = 'Candidate work history entries must be non-empty and at most 1,000 characters.';
       end if;
       v_parts := string_to_array(v_text,'·');
+      if char_length(coalesce(trim(v_parts[1]),'')) > 200 or char_length(coalesce(trim(v_parts[2]),'')) > 160 or char_length(coalesce(trim(v_parts[3]),'')) > 120 then
+        raise exception using errcode = '22023', message = 'Candidate employment segments exceed their supported lengths.';
+      end if;
       insert into public.candidate_employments(tenant_id,candidate_id,position,employer,role_title,period_text,details)
       values(p_tenant_id,v_id,v_position,coalesce(trim(v_parts[1]),''),coalesce(trim(v_parts[2]),''),coalesce(trim(v_parts[3]),''),v_text);
       v_position := v_position + 1;
@@ -437,8 +446,11 @@ begin
       select coalesce(jsonb_agg(to_jsonb(trim(line))),'[]'::jsonb) into v_education
       from regexp_split_to_table(v_education #>> '{}',E'\\r?\\n') line where trim(line) <> '';
     end if;
-    if jsonb_typeof(v_education) is distinct from 'array' or jsonb_array_length(v_education) > 100 then
-      raise exception using errcode = '22023', message = 'Candidate education must be an array of at most 100 entries.';
+    if jsonb_typeof(v_education) is distinct from 'array' then
+      raise exception using errcode = '22023', message = 'Candidate education must be an array.';
+    end if;
+    if jsonb_array_length(v_education) > 100 then
+      raise exception using errcode = '22023', message = 'Candidate education must contain at most 100 entries.';
     end if;
     v_position := 0;
     for v_item in select value from jsonb_array_elements(v_education)
@@ -448,6 +460,9 @@ begin
         raise exception using errcode = '22023', message = 'Candidate education entries must be non-empty and at most 1,000 characters.';
       end if;
       v_parts := string_to_array(v_text,'·');
+      if char_length(coalesce(trim(v_parts[1]),'')) > 200 or char_length(coalesce(trim(v_parts[2]),'')) > 160 or char_length(coalesce(trim(v_parts[3]),'')) > 80 then
+        raise exception using errcode = '22023', message = 'Candidate education segments exceed their supported lengths.';
+      end if;
       insert into public.candidate_education(tenant_id,candidate_id,position,institution,qualification,year_text,details)
       values(p_tenant_id,v_id,v_position,coalesce(trim(v_parts[1]),''),coalesce(trim(v_parts[2]),''),coalesce(trim(v_parts[3]),''),v_text);
       v_position := v_position + 1;
