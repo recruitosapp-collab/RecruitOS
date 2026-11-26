@@ -487,6 +487,9 @@ begin
     select coalesce(array_agg(distinct value order by value),'{}') into v_changed_fields
     from jsonb_array_elements_text(coalesce(v_event -> 'changedFields','[]'::jsonb)) item(value)
     where value not in ('activities','submissions','consentHistory','createdAt','createdBy','updatedAt','updatedBy','registryVersion');
+    if cardinality(v_changed_fields) = 0 then
+      continue;
+    end if;
     v_event_type := case
       when v_event ->> 'action' = 'created' then 'created'
       when v_changed_fields && array['consentStatus','consentDate','consentWithdrawnAt'] then 'consent_changed'
