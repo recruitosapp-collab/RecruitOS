@@ -15,7 +15,7 @@ alter table public.vendor_invoice_document_locks enable row level security;
 revoke all on table public.vendor_invoice_document_locks from public, anon, authenticated, service_role;
 
 do $$
-declare v_payout record; v_documents jsonb; v_document jsonb; v_count integer; v_gross_minor bigint;
+declare v_payout record; v_documents jsonb; v_document jsonb; v_count integer; v_gross_minor bigint; v_allocated_minor bigint;
 begin
   for v_payout in select tenant_id,payout_id,vendor_record_id,vendor_invoice_document_id,amount_minor,currency from public.vendor_payouts where vendor_invoice_document_id is not null loop
     select payload into v_documents from public.workspace_stores where tenant_id=v_payout.tenant_id and store_key='documents';
@@ -31,6 +31,9 @@ begin
     if v_gross_minor<=0 or v_gross_minor<v_payout.amount_minor or (nullif(trim(v_document->>'currency'),'') is not null and upper(v_document->>'currency')<>v_payout.currency) then
       raise exception 'Cannot lock vendor invoice %: gross amount or currency does not cover payout',v_payout.vendor_invoice_document_id;
     end if;
+    select coalesce(sum(p.amount_minor),0) into v_allocated_minor from public.vendor_payouts p
+      where p.tenant_id=v_payout.tenant_id and p.vendor_invoice_document_id=v_payout.vendor_invoice_document_id and p.status<>'Cancelled';
+    if v_allocated_minor>v_gross_minor then raise exception 'Cannot lock vendor invoice %: active payouts exceed its gross amount',v_payout.vendor_invoice_document_id; end if;
     insert into public.vendor_invoice_document_locks(tenant_id,payout_id,document_id,document_snapshot,file_data_md5)
     values(v_payout.tenant_id,v_payout.payout_id,v_payout.vendor_invoice_document_id,v_document-'fileData',case when coalesce(v_document->>'fileData','')<>'' then md5(v_document->>'fileData') else null end);
   end loop;
@@ -39,7 +42,7 @@ $$;
 
 create or replace function public.recruitos_lock_vendor_invoice_after_payout()
 returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
-declare v_documents jsonb; v_document jsonb; v_snapshot jsonb; v_count integer; v_gross_minor bigint;
+declare v_documents jsonb; v_document jsonb; v_snapshot jsonb; v_count integer; v_gross_minor bigint; v_allocated_minor bigint;
 begin
   if new.vendor_invoice_document_id is null then return new; end if;
   v_snapshot:=new.snapshot->'vendorInvoiceDocumentSnapshot';
@@ -54,6 +57,9 @@ begin
   begin v_gross_minor:=round((v_document->>'amount')::numeric*100)::bigint;
   exception when others then raise exception 'Vendor invoice gross amount is invalid' using errcode='23514'; end;
   if v_gross_minor<=0 or v_gross_minor<new.amount_minor or (nullif(trim(v_document->>'currency'),'') is not null and upper(v_document->>'currency')<>new.currency) then raise exception 'Vendor invoice gross amount or currency does not cover payout' using errcode='23514'; end if;
+  select coalesce(sum(p.amount_minor),0) into v_allocated_minor from public.vendor_payouts p
+    where p.tenant_id=new.tenant_id and p.vendor_invoice_document_id=new.vendor_invoice_document_id and p.status<>'Cancelled';
+  if v_allocated_minor>v_gross_minor then raise exception 'Active vendor payouts exceed the linked invoice gross amount' using errcode='23514'; end if;
   insert into public.vendor_invoice_document_locks(tenant_id,payout_id,document_id,document_snapshot,file_data_md5)
   values(new.tenant_id,new.payout_id,new.vendor_invoice_document_id,v_document-'fileData',case when coalesce(v_document->>'fileData','')<>'' then md5(v_document->>'fileData') else null end);
   return new;
