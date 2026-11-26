@@ -1,5 +1,4 @@
 const payoutStatuses = new Set(['Draft', 'Pending Approval', 'Approved', 'Partially Paid', 'Paid', 'Cancelled'])
-const nextPayoutStatus = { Draft: 'Pending Approval', 'Pending Approval': 'Approved' }
 const payoutStatusTransitions = {
   Draft: new Set(['Pending Approval', 'Cancelled']),
   'Pending Approval': new Set(['Approved', 'Cancelled']),
