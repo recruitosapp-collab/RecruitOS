@@ -235,6 +235,9 @@ declare
   v_contact_phone text;
   v_activity_at timestamptz;
   v_activity_actor text;
+  v_client_actor text;
+  v_contact_actor text;
+  v_legacy_client boolean;
   v_existing_activity jsonb;
   v_old public.clients%rowtype;
   v_has_old boolean;
@@ -346,6 +349,15 @@ begin
     for update;
     v_has_old := found;
     v_now := clock_timestamp();
+    v_legacy_client := exists (
+      select 1 from jsonb_array_elements(
+        case when jsonb_typeof(p_expected_workspace -> 'clients') = 'array'
+          then p_expected_workspace -> 'clients' else '[]'::jsonb end
+      ) old_client(value)
+      where old_client.value ->> 'id' = v_client_id
+    );
+    v_client_actor := case when v_legacy_client then 'legacy-import' else trim(p_actor_id) end;
+    v_contact_actor := case when v_has_old then trim(p_actor_id) when v_legacy_client then 'legacy-import' else trim(p_actor_id) end;
 
     if not v_has_old then
       insert into public.clients (
@@ -362,14 +374,14 @@ begin
         coalesce(v_client ->> 'phone', ''), coalesce(v_client ->> 'city', ''),
         v_status, v_lead_stage, coalesce(v_client ->> 'source', ''),
         case when v_follow_up is null then null else v_follow_up::date end,
-        coalesce(v_client ->> 'notes', ''), v_now, trim(p_actor_id), v_now, trim(p_actor_id), v_client
+        coalesce(v_client ->> 'notes', ''), v_now, v_client_actor, v_now, v_client_actor, v_client
       );
       v_created_count := v_created_count + 1;
       v_changed_fields := array['*'];
       insert into public.client_events (
         tenant_id, event_id, client_id, action, actor_id, occurred_at, changed_fields, event_snapshot
       ) values (
-        p_tenant_id, gen_random_uuid(), v_client_id, 'created', trim(p_actor_id), v_now, v_changed_fields, v_client
+        p_tenant_id, gen_random_uuid(), v_client_id, 'created', v_client_actor, v_now, v_changed_fields, v_client
       );
     else
       if v_old.client_code is distinct from v_client_code then
@@ -437,7 +449,7 @@ begin
         p_tenant_id, v_client_id, 'primary',
         coalesce(nullif(trim(v_client ->> 'contact'), ''), 'Primary contact'),
         'Primary contact', coalesce(v_client ->> 'email', ''), coalesce(v_client ->> 'phone', ''),
-        true, true, v_now, trim(p_actor_id), v_now, trim(p_actor_id),
+        true, true, v_now, v_contact_actor, v_now, v_contact_actor,
         jsonb_build_object('name', v_client ->> 'contact', 'title', 'Primary contact', 'email', v_client ->> 'email', 'phone', v_client ->> 'phone')
       )
       on conflict (tenant_id, client_id, contact_id) do update
@@ -446,7 +458,7 @@ begin
           source_snapshot = excluded.source_snapshot;
     else
       update public.client_contacts
-      set is_active = false, updated_at = v_now, updated_by = trim(p_actor_id)
+      set is_active = false, updated_at = v_now, updated_by = v_contact_actor
       where tenant_id = p_tenant_id and client_id = v_client_id and contact_id = 'primary' and is_active;
     end if;
 
@@ -471,7 +483,7 @@ begin
         created_at, created_by, updated_at, updated_by, source_snapshot
       ) values (
         p_tenant_id, v_client_id, v_contact_id, v_contact_name, v_contact_title, v_contact_email, v_contact_phone,
-        false, true, v_now, trim(p_actor_id), v_now, trim(p_actor_id), v_contact
+        false, true, v_now, v_contact_actor, v_now, v_contact_actor, v_contact
       )
       on conflict (tenant_id, client_id, contact_id) do update
       set is_active = true, updated_at = excluded.updated_at, updated_by = excluded.updated_by;
