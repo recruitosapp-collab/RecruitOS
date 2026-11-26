@@ -98,7 +98,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
 
   const reviewWithdrawnCandidateDocuments = async (person, at) => {
     const linked = documents.filter((document) => document.type === 'Candidate CV' && String(linkedCandidateForDocument(document, candidates)?.id || '') === String(person.id))
-    const pending = linked.filter((document) => document.retentionStatus !== 'Review Required')
+    const pending = linked.filter((document) => document.retentionStatus !== 'Review Required' || document.retentionReason !== 'Candidate consent withdrawn' || document.retentionReviewBy != null)
     if (!pending.length || !setDocuments) return
     try {
       const reviewed = await updateDocumentsRetentionReviewRequired(pending.map((document) => document.id))
