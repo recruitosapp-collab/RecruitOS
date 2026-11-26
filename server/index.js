@@ -1254,11 +1254,14 @@ const server = createServer(async (request, response) => {
             idFactory: randomUUID,
           })
           if (!incentiveResult.ok) { incentiveError = incentiveResult; return }
+          const existingVendorPayoutIds = new Set((current?.workspaceData?.Vendors || []).flatMap((vendor) => (vendor.payouts || []).map((payout) => String(payout.id || ''))))
+          const needsVendorInvoiceLookup = (merged.workspaceData?.Vendors || []).some((vendor) => (vendor.payouts || []).some((payout) => !existingVendorPayoutIds.has(String(payout.id || '')) && payout.vendorInvoiceId))
+          const vendorInvoiceDocuments = needsVendorInvoiceLookup ? (await readStore(documentsFile) || []) : []
           const vendorPayoutResult = applyVendorPayoutLifecycle(incentiveResult.workspace, current, actor, {
             at: now.toISOString(),
             today,
             idFactory: randomUUID,
-            documents: await readStore(documentsFile) || [],
+            documents: vendorInvoiceDocuments,
           })
           if (!vendorPayoutResult.ok) { vendorPayoutError = vendorPayoutResult; return }
           const validatedWorkspace = vendorPayoutResult.workspace
