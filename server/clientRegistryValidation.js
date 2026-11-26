@@ -90,7 +90,7 @@ export function validateClientWorkspace(nextWorkspace, previousWorkspace = null)
       const previousContacts = Array.isArray(previous.contacts) ? previous.contacts : []
       const nextContactsById = new Map(contacts.map((contact) => [text(contact.id), contact]))
       for (const contact of previousContacts) {
-        if (!nextContactsById.has(text(contact.id)) || !same(contact, nextContactsById.get(text(contact.id)))) return 'Existing client contacts are append-only; add a new contact instead of rewriting or removing history.'
+        if (nextContactsById.has(text(contact.id)) && !same(contact, nextContactsById.get(text(contact.id)))) return 'Existing client contact facts are immutable; deactivate the old contact and add a replacement.'
       }
       const previousActivities = Array.isArray(previous.activities) ? previous.activities : []
       const nextActivitiesById = new Map(activities.map((activity) => [text(activity.id), activity]))
