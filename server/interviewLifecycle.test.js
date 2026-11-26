@@ -118,10 +118,14 @@ test('requires an actionable follow-up date while feedback is outstanding', () =
 });
 
 test('requires an explicit outcome before completing an interview', () => {
-  assert.match(run(withInterview(interview({ status: 'Completed' }))).error, /needs a Positive/);
-  const result = run(withInterview(interview({ status: 'Completed', outcome: 'Positive' })));
+  const created = run(withInterview(interview()));
+  assert.equal(created.ok, true);
+  const incomplete = withInterview(interview({ status: 'Completed' }));
+  assert.match(run(incomplete, created.workspace).error, /needs a Positive/);
+  const result = run(withInterview(interview({ status: 'Completed', outcome: 'Positive' })), created.workspace);
   assert.equal(result.ok, true);
-  assert.equal(result.workspace.interviews[0].history[0].action, 'scheduled');
+  assert.equal(result.workspace.interviews[0].history.at(-1).action, 'feedback_recorded');
+  assert.match(run(withInterview(interview({ status: 'Completed', outcome: 'Positive' }))).error, /new interview must start in Scheduled/);
 });
 
 test('prevents skipped and unsupported status transitions', () => {
