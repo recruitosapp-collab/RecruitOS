@@ -23,7 +23,7 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 | Invoices | Register with auto-number, client/agreement mapping and GST/TDS; placement-fee candidate lines, retained-search milestone/date/amount capture, contract-staffing billing period/quantity/unit/rate, documented manual adjustments, approval, PDF and status history |
 | Collections | Client/invoice ageing, one payment allocated across multiple invoices for the same client, allocation breakdown, payment date/method/reference, immutable payment details, reason-based void/correction, server-attributed receipt history, follow-up owner/notes, reconciliation and overdue actions |
 | Recruiters | Team profile, owned requirements/candidates, workload, goals and performance breakdown |
-| Vendors | Vendor register/detail, agreements, submissions, commission, invoices/payouts and performance |
+| Vendors | Vendor register/detail, agreements, submissions, commission, vendor invoices, payout commission-base/GST/TDS/net breakdown, linked invoice balance, locked source bill after payout linkage, status history and owner-only approval/payment |
 | Reports | KPI reports with dates/filters and CSV export; dashboard totals link back to source rows |
 | Documents | Templates, edit/upload/view/delete, linked entity, version and Word/PDF export; access follows record permissions |
 | Settings | Agency/legal/billing defaults; owner-managed role matrix; interactive reporting hierarchy; member add/disable/role/supervisor assignment; audit and export controls |
