@@ -187,3 +187,14 @@ test('a requirement cannot unlink or reassign an established agreement', () => {
   assert.match(validateAgreementWorkspace({ ...workspace([active]), requirements: [{ id: 'req-1', clientId: 'client-1', agreementId: '' }] }, previous), /cannot silently remove/)
   assert.match(validateAgreementWorkspace({ ...workspace([active]), clients: [client, { id: 'client-2', company: 'Other Client' }], requirements: [{ id: 'req-1', clientId: 'client-2', agreementId: 'agreement-1' }] }, previous), /cannot be reassigned/)
 })
+
+test('legacy requirement links without a snapshot cannot accept browser-forged version metadata', () => {
+  const pending = agreement({ status: 'Pending' })
+  const previous = { ...workspace([pending]), requirements: [{ id: 'req-1', clientId: 'client-1', agreementId: 'agreement-1' }] }
+  const forged = { ...workspace([pending]), requirements: [{ id: 'req-1', clientId: 'client-1', agreementId: 'agreement-1', agreementVersion: 999, agreementSnapshot: { feeRate: 99 }, agreementLinkedBy: 'Attacker' }] }
+  const saved = applyRequirementAgreementSnapshots(forged, previous, actor).requirements[0]
+  assert.equal(saved.agreementVersion, null)
+  assert.equal(saved.agreementSnapshot, null)
+  assert.equal(saved.agreementLinkedBy, '')
+  assert.equal(saved.agreementLinkedById, '')
+})
