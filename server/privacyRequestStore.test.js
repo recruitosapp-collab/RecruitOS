@@ -97,7 +97,7 @@ test('transition requires a positive safe version and a single new event', async
   const { store, calls } = repository()
   const current = initialRequest()
   await assert.rejects(() => store.transition(current, current, 1), /append exactly one event/)
-  const next = { ...current, events: [...current.events, ...current.events] }
+  const next = { ...current, events: [...current.events, ...current.events, { ...current.events[0], id: '55555555-5555-4555-8555-555555555555' }] }
   await assert.rejects(() => store.transition(current, next, 1), /append exactly one event/)
   const oneEvent = { ...current, events: [...current.events, { id: '44444444-4444-4444-8444-444444444444', type: 'review_started', at: current.updatedAt, actorId: 'owner:1', changedFields: ['status'] }] }
   await assert.rejects(() => store.transition(current, oneEvent, 0), /version is invalid/)
