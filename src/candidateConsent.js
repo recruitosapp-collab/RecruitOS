@@ -112,7 +112,7 @@ function validationError(message, status = 400) {
   return { ok: false, status, error: message };
 }
 
-export function applyCandidateConsentAction(workspace, candidateId, input, actor, now = () => Date.now()) {
+export function applyCandidateConsentAction(workspace, candidateId, input, actor, now = () => Date.now(), timeZone = 'Asia/Kolkata') {
   if (!workspace || typeof workspace !== 'object' || !Array.isArray(workspace.candidates)) {
     return validationError('Candidate workspace is unavailable.', 503);
   }
@@ -136,7 +136,19 @@ export function applyCandidateConsentAction(workspace, candidateId, input, actor
   const atDate = new Date(timestamp);
   if (!Number.isFinite(atDate.getTime())) return validationError('Server time is unavailable.', 503);
   const at = atDate.toISOString();
-  const today = at.slice(0, 10);
+  let today;
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(atDate);
+    const part = (type) => parts.find((entry) => entry.type === type)?.value || '';
+    today = `${part('year')}-${part('month')}-${part('day')}`;
+  } catch {
+    return validationError('Workspace time zone is invalid; candidate consent could not be updated.', 503);
+  }
 
   let updated;
   let action;
