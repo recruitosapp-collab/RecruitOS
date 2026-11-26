@@ -146,8 +146,9 @@ test('untouched existing history is preserved even when the client sends forged 
 
 test('new requirements can link only to an Active agreement for the same client and receive a server snapshot', () => {
   const active = agreement({ status: 'Active', approvedAt: '2026-11-20T00:00:00.000Z', approvedBy: 'Owner', approvedById: 'owner-1', versions: [{ version: 3, savedAt: '2026-11-20T00:00:00.000Z', savedBy: 'Owner', savedById: 'owner-1', terms: { feeRate: 10, status: 'Active' } }] })
+  const previous = { ...workspace([active]), requirements: [] }
   const next = { ...workspace([active]), requirements: [{ id: 'req-1', clientId: 'client-1', client: 'Northstar', agreementId: 'agreement-1', role: 'Recruiter' }] }
-  assert.equal(validateAgreementWorkspace(next), '')
+  assert.equal(validateAgreementWorkspace(next, previous), '')
   const saved = applyRequirementAgreementSnapshots(next, null, actor, { at: '2026-11-27T00:00:00.000Z' }).requirements[0]
   assert.equal(saved.agreementVersion, 3)
   assert.equal(saved.agreementName, 'Recruitment Services Agreement')
@@ -159,10 +160,12 @@ test('new requirements can link only to an Active agreement for the same client 
 test('new requirement links reject Pending agreements and cross-client references', () => {
   const pending = agreement({ status: 'Pending' })
   const pendingRequirement = { id: 'req-1', clientId: 'client-1', agreementId: 'agreement-1' }
-  assert.match(validateAgreementWorkspace({ ...workspace([pending]), requirements: [pendingRequirement] }), /Active, approved/)
+  const previousPending = { ...workspace([pending]), requirements: [] }
+  assert.match(validateAgreementWorkspace({ ...workspace([pending]), requirements: [pendingRequirement] }, previousPending), /Active, approved/)
   const active = agreement({ status: 'Active', approvedAt: '2026-11-20T00:00:00.000Z', approvedBy: 'Owner' })
+  const previousActive = { ...workspace([active]), requirements: [] }
   const crossClient = { ...workspace([active]), requirements: [{ ...pendingRequirement, clientId: 'client-2' }] }
-  assert.match(validateAgreementWorkspace(crossClient), /same tenant client ID/)
+  assert.match(validateAgreementWorkspace(crossClient, previousActive), /same tenant client ID/)
 })
 
 test('existing requirement keeps its original agreement version when the agreement is revised', () => {
