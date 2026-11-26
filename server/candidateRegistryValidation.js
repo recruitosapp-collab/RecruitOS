@@ -39,7 +39,7 @@ function normalizedList(value, delimiter = ',') {
 
 function validDateOnly(value) {
   const date = text(value);
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return false;
+  if (date.length !== 10 || date[4] !== '-' || date[7] !== '-') return false;
   const parsed = new Date(date + 'T00:00:00.000Z');
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
 }
@@ -89,10 +89,14 @@ export function validateCandidateRegistryWorkspace(nextWorkspace, previousWorksp
     const role = text(candidate.role);
     if (!name || name.length > 160 || !role || role.length > 160) return 'Candidate name and target role are required and must be at most 160 characters.';
     const email = text(candidate.email);
-    if (email && (email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))) return 'Candidate email address is invalid.';
+    const atIndex = email.indexOf('@');
+    if (email && (email.length > 254 || atIndex <= 0 || atIndex !== email.lastIndexOf('@')
+      || email.includes(' ') || !email.slice(atIndex + 1).includes('.') || email.endsWith('.'))) {
+      return 'Candidate email address is invalid.';
+    }
     const phone = text(candidate.phone);
-    const digits = phone.replace(/\\D/g, '');
-    if (phone.length > 40 || (phone && (digits.length < 7 || digits.length > 20))) {
+    const digits = [...phone].filter((character) => character >= '0' && character <= '9').length;
+    if (phone.length > 40 || (phone && (digits < 7 || digits > 20))) {
       return 'Candidate phone must contain 7–20 digits when supplied.';
     }
     if (text(candidate.location).length > 200 || text(candidate.experience).length > 100
@@ -109,7 +113,7 @@ export function validateCandidateRegistryWorkspace(nextWorkspace, previousWorksp
     }
     for (const field of ['workHistory', 'education']) {
       const rows = Array.isArray(candidate[field]) ? candidate[field]
-        : typeof candidate[field] === 'string' ? candidate[field].split('\\n').filter(Boolean) : [];
+        : typeof candidate[field] === 'string' ? candidate[field].split('\n').filter(Boolean) : [];
       if (rows.length > 100 || rows.some((item) => !text(item) || text(item).length > 1000)) {
         return 'Candidate work and education history must contain at most 100 entries of 1,000 characters or fewer.';
       }
@@ -218,8 +222,8 @@ export function applyCandidateRegistryAudit(nextWorkspace, previousWorkspace, ac
       email: text(candidate.email).toLowerCase(),
       phone: text(candidate.phone),
       skills: normalizedList(candidate.skills),
-      workHistory: normalizedList(candidate.workHistory, '\\n'),
-      education: normalizedList(candidate.education, '\\n'),
+      workHistory: normalizedList(candidate.workHistory, '\n'),
+      education: normalizedList(candidate.education, '\n'),
       consentStatus: text(candidate.consentStatus || 'Not captured'),
       ownershipStatus: text(candidate.ownershipStatus || 'Not claimed'),
       createdAt,
