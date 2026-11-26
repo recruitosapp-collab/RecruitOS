@@ -19,6 +19,7 @@ test('client CRM migration creates tenant-scoped tables and service-only atomic 
     'on delete restrict',
     'client_activities_append_only',
     'client_events_append_only',
+    'set is_active = false',
     'v_client_updated_actor',
     'legacy-import',
     'legacy-import',
