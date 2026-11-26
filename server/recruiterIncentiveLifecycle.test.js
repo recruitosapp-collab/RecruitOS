@@ -169,3 +169,12 @@ test('locks joined placement status and recruiter/candidate attribution after an
   reassigned.workspaceData.Placements[0].recruiterId = 'recruiter-2';
   assert.match(run(reassigned, created.workspace).error, /placement linked to a recruiter incentive cannot be changed/);
 });
+
+test('allows non-attribution placement edits while preserving an existing incentive', () => {
+  const created = run(withIncentives(draft()));
+  const changed = structuredClone(created.workspace);
+  changed.workspaceData.Placements[0].notes = 'Updated operational note';
+  const result = run(changed, created.workspace);
+  assert.equal(result.ok, true);
+  assert.equal(result.hasChanges, false);
+});
