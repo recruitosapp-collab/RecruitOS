@@ -121,7 +121,7 @@ export function applyReplacementGuaranteeLifecycle(nextWorkspace, previousWorksp
     if (!CASE_STATUSES.has(nextStatus)) return resultError('Choose a supported replacement case status.')
     const recordChanged = !previous || !same(previous, placement)
 
-    if (recordChanged && placement.status === 'Joined' && (!previous || previous.status !== 'Joined' || FROZEN_PLACEMENT_FIELDS.some((field) => !same(previous[field], placement[field])))) {
+    if (recordChanged && placement.status === 'Joined' && oldStatus === 'Not applicable') {
       const joinedError = validateJoinedPlacement(placement)
       if (joinedError) return resultError(joinedError)
     }
