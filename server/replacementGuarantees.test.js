@@ -209,6 +209,19 @@ test('preserves server case audit fields when an unrelated placement field chang
   assert.equal(saved.replacementReportedAt, '2026-01-15')
 })
 
+test('requires a secure ID generator and authenticated actor for case changes', () => {
+  const next = workspace([placement({
+    replacementCaseStatus: 'Reported',
+    replacementReason: 'Candidate resigned shortly after joining.',
+    requestedResolution: 'Other',
+  })])
+  const noGenerator = applyReplacementGuaranteeLifecycle(next, workspace(), actor, { today: '2026-02-01', at: '2026-02-01T10:00:00.000Z' })
+  assert.match(noGenerator.error, /secure server ID generator/)
+  const noActor = applyReplacementGuaranteeLifecycle(next, workspace(), null, { today: '2026-02-01', at: '2026-02-01T10:00:00.000Z', idFactory: () => 'event-1' })
+  assert.equal(noActor.status, 403)
+  assert.match(noActor.error, /authenticated workspace actor/)
+})
+
 test('rejects untrusted or invalid audit timestamps', () => {
   const next = workspace([placement({ replacementCaseStatus: 'Reported', replacementReason: 'Candidate resigned shortly after joining.', requestedResolution: 'Other' })])
   assert.match(run(next, workspace(), actor, { today: 'not-a-date' }).error, /audit time/)
