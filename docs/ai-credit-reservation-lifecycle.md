@@ -39,3 +39,6 @@ The local `POST /api/ai/generate` route now uses the durable JSON-backed ledger 
 5. If Ollama succeeds but settlement persistence fails, keep the reservation held for reconciliation rather than silently releasing a possibly consumed generation.
 
 Cloud persistence deliberately returns `AI_CREDIT_RESERVATION_UNAVAILABLE` (HTTP 503) for this Node generation route. The existing process-local reservation map is not safe across instances. Re-enable cloud generation only after tenant-scoped atomic Supabase reserve/settle/release RPCs and their concurrency tests are implemented. No production migration or deployment is part of this change.
+
+
+The local generation route also records actor-attributed reservation, successful-generation and pre-success release audit events. Audit entries contain task/model/generation metadata only; prompt and CV contents are not stored in audit history.
