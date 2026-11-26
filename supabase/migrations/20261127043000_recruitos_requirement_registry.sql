@@ -51,7 +51,7 @@ create table if not exists public.requirements (
   primary key (tenant_id, requirement_id),
   foreign key (tenant_id, client_id) references public.clients(tenant_id, client_id) on delete restrict,
   foreign key (tenant_id, agreement_id, agreement_version) references public.agreement_versions(tenant_id, agreement_id, version_no) on delete restrict,
-  check ((agreement_id is null and agreement_version is null and agreement_terms_snapshot is null and agreement_linked_at is null and agreement_linked_by_id is null)
+  check ((agreement_id is null and agreement_version is null and agreement_name_snapshot = '' and agreement_terms_snapshot is null and agreement_linked_at is null and agreement_linked_by_id is null)
       or (agreement_id is not null and agreement_version > 0 and agreement_terms_snapshot is not null and agreement_linked_at is not null and nullif(trim(agreement_linked_by_id), '') is not null)),
   check (max_experience_years = 0 or max_experience_years >= min_experience_years),
   check (salary_max_minor = 0 or salary_max_minor >= salary_min_minor),
@@ -89,10 +89,24 @@ returns trigger language plpgsql set search_path = pg_catalog, public as $$
 begin
   if tg_op = 'DELETE' then raise exception using errcode = '55000', message = 'Requirement records cannot be deleted; close or cancel instead.'; end if;
   if tg_op = 'INSERT' then return new; end if;
-  if row(old.tenant_id,old.requirement_id,old.requirement_code,old.client_id,old.client_name_snapshot,old.agreement_id,old.agreement_version,old.agreement_name_snapshot,old.agreement_terms_snapshot,old.agreement_linked_at,old.agreement_linked_by_id,old.created_at,old.created_by)
-     is distinct from
-     row(new.tenant_id,new.requirement_id,new.requirement_code,new.client_id,new.client_name_snapshot,new.agreement_id,new.agreement_version,new.agreement_name_snapshot,new.agreement_terms_snapshot,new.agreement_linked_at,new.agreement_linked_by_id,new.created_at,new.created_by) then
-    raise exception using errcode = '55000', message = 'Requirement identity, client/agreement mapping, captured terms and creator attribution are immutable.';
+  if row(old.tenant_id,old.requirement_id,old.requirement_code,old.client_id,old.client_name_snapshot,old.created_at,old.created_by)
+     is distinct from row(new.tenant_id,new.requirement_id,new.requirement_code,new.client_id,new.client_name_snapshot,new.created_at,new.created_by) then
+    raise exception using errcode = '55000', message = 'Requirement identity, client mapping and creator attribution are immutable.';
+  end if;
+  if old.agreement_id is not null and
+     row(old.agreement_id,old.agreement_version,old.agreement_name_snapshot,old.agreement_terms_snapshot,old.agreement_linked_at,old.agreement_linked_by_id)
+       is distinct from row(new.agreement_id,new.agreement_version,new.agreement_name_snapshot,new.agreement_terms_snapshot,new.agreement_linked_at,new.agreement_linked_by_id) then
+    raise exception using errcode = '55000', message = 'An established requirement agreement link and its versioned terms are immutable.';
+  end if;
+  if old.agreement_id is null and new.agreement_id is null and
+     row(old.agreement_version,old.agreement_name_snapshot,old.agreement_terms_snapshot,old.agreement_linked_at,old.agreement_linked_by_id)
+       is distinct from row(new.agreement_version,new.agreement_name_snapshot,new.agreement_terms_snapshot,new.agreement_linked_at,new.agreement_linked_by_id) then
+    raise exception using errcode = '55000', message = 'An unlinked requirement cannot carry or rewrite agreement metadata.';
+  end if;
+  if old.agreement_id is null and new.agreement_id is not null and
+     (new.agreement_version is null or new.agreement_version <= 0 or new.agreement_terms_snapshot is null
+       or new.agreement_linked_at is null or nullif(trim(new.agreement_linked_by_id),'') is null) then
+    raise exception using errcode = '23514', message = 'A one-time agreement link requires a versioned terms snapshot and server attribution.';
   end if;
   if new.updated_at < old.updated_at or nullif(trim(new.updated_by),'') is null then
     raise exception using errcode = '23514', message = 'Requirement updates require a monotonic server timestamp and actor.';
@@ -251,9 +265,11 @@ begin
     select * into v_existing from public.requirements where tenant_id=p_tenant_id and requirement_id=v_id for update;
     v_has_existing := found;
     if v_has_existing and v_existing.source_snapshot is distinct from v_row then
-      if row(v_existing.requirement_code,v_existing.client_id,v_existing.agreement_id,v_existing.agreement_version)
-         is distinct from row(v_code,v_client_id,v_agreement_id,v_agreement_version) then
-        raise exception using errcode = '55000', message = 'Requirement code, client and agreement attribution are immutable.';
+      if row(v_existing.requirement_code,v_existing.client_id) is distinct from row(v_code,v_client_id) then
+        raise exception using errcode = '55000', message = 'Requirement code and client attribution are immutable.';
+      end if;
+      if v_existing.agreement_id is not null and row(v_existing.agreement_id,v_existing.agreement_version) is distinct from row(v_agreement_id,v_agreement_version) then
+        raise exception using errcode = '55000', message = 'An established requirement agreement link cannot be changed.';
       end if;
       if v_existing.agreement_terms_snapshot is not null and v_existing.agreement_terms_snapshot is distinct from v_agreement_snapshot then
         raise exception using errcode = '55000', message = 'Requirement agreement terms snapshots are immutable.';
