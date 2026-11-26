@@ -80,15 +80,14 @@ export async function handleAiUsageRoute(request, { sessions, stores, now = () =
     if (actor.isOwner !== true) {
       return json({ error: 'Only the workspace owner can review AI credit reservations.', code: 'AI_CREDIT_RECONCILIATION_OWNER_REQUIRED' }, 403);
     }
-    if (typeof stores.readAiCreditLedger !== 'function') {
+    if (typeof stores.readAiCreditLedgerComplete !== 'function') {
       return json({ error: 'AI credit ledger reconciliation is unavailable.', code: 'AI_CREDIT_RECONCILIATION_UNAVAILABLE' }, 503);
     }
     try {
-      // The repository currently exposes a bounded 10,000-row read without a
-      // count-verified pagination contract. Refuse a full page rather than
-      // presenting a potentially truncated ledger as a complete report.
-      const ledger = await stores.readAiCreditLedger(10_000);
-      if (!Array.isArray(ledger) || ledger.length >= 10_000) {
+      // Require the tenant repository's count-verified, stable-order paged read.
+      // A bounded or incomplete result must never be presented as reconciliation.
+      const ledger = await stores.readAiCreditLedgerComplete(10_000);
+      if (!Array.isArray(ledger) || ledger.length > 10_000) {
         return json({ error: 'The AI credit ledger is too large to verify completely. No partial reconciliation was returned.', code: 'AI_CREDIT_RECONCILIATION_INCOMPLETE' }, 503);
       }
       const report = reconcileAiCreditReservations(ledger, { at: new Date(now()), staleAfterMs: 15 * 60 * 1000 });
