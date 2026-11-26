@@ -506,3 +506,25 @@ test('refuses a ledger whose exact count changes during pagination', async () =>
   await assert.rejects(repository.readAiCreditLedgerComplete(), /changed while pages were being read/);
   assert.equal(calls, 2);
 });
+
+
+test('rejects AI credit ledger pages whose Content-Range does not match the requested offset', async () => {
+  const rows = Array.from({ length: 500 }, (_, index) => ({ id: 'ledger-' + index }));
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => new Response(JSON.stringify(rows), {
+      headers: { 'Content-Type': 'application/json', 'Content-Range': '1-500/501' },
+    }),
+  });
+  await assert.rejects(repository.readAiCreditLedgerComplete(), /page range is inconsistent/);
+});
+
+test('accepts an empty AI credit ledger only with a verified zero count', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => new Response('[]', {
+      headers: { 'Content-Type': 'application/json', 'Content-Range': '*/0' },
+    }),
+  });
+  assert.deepEqual(await repository.readAiCreditLedgerComplete(), []);
+});
