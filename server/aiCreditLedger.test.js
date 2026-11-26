@@ -25,6 +25,13 @@ test('ledger integrity rejects duplicate idempotency keys and unsafe aggregate b
     makeEntry({ id: 'refund-one', type: 'refund', creditsDelta: 1, idempotencyKey: 'refund-one' }),
   ]
   assert.throws(() => getAiCreditLedgerBalances(overflow, { at: new Date('2026-11-20T00:00:00.000Z') }), /safe integer range/)
+
+  const monthlyOverflow = [
+    makeEntry({ id: 'nov-grant', type: 'included_grant', creditsDelta: Number.MAX_SAFE_INTEGER, idempotencyKey: 'nov-grant', month: '2026-11' }),
+    makeEntry({ id: 'oct-usage', type: 'usage', creditsDelta: -Number.MAX_SAFE_INTEGER, idempotencyKey: 'oct-usage', month: '2026-10' }),
+    makeEntry({ id: 'nov-refund', type: 'refund', creditsDelta: 1, idempotencyKey: 'nov-refund', month: '2026-11' }),
+  ]
+  assert.throws(() => getAiCreditLedgerBalances(monthlyOverflow, { month: '2026-11', at: new Date('2026-11-20T00:00:00.000Z') }), /monthly credit balance/)
 })
 
 test('append is immutable and idempotent by idempotency key', () => {
