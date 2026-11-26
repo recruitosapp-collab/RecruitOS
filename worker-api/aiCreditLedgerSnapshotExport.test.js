@@ -39,3 +39,13 @@ test('read-only postflight verifies insert serialization and snapshot RPC grants
   assert.match(postflight, /snapshot_export_rpc_service_role_execute/);
   assert.match(postflight, /snapshot_export_rpc_browser_roles_denied/);
 });
+
+test('read-only postflight verifies the shared tenant lock key and lock-before-write ordering', () => {
+  assert.match(postflight, /insert_trigger_uses_tenant_lock_key/);
+  assert.match(postflight, /snapshot_export_rpc_uses_tenant_lock_key/);
+  assert.match(postflight, /snapshot_export_lock_precedes_count/);
+  assert.match(postflight, /atomic_import_rpc_uses_tenant_lock_key/);
+  assert.match(postflight, /atomic_import_lock_precedes_insert/);
+  assert.match(postflight, /hashtext\(''ai-credit-ledger:'' \|\| new\.tenant_id::text\)/);
+  assert.match(postflight, /hashtext\(''ai-credit-ledger:'' \|\| p_tenant_id::text\)/);
+});
