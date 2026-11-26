@@ -233,7 +233,8 @@ export function createTenantStoreRepository({
         || !Number.isSafeInteger(credits) || credits < 1 || credits > 10_000
         || (includedCredits !== null && (!Number.isSafeInteger(includedCredits) || includedCredits < 0))
         || !Number.isSafeInteger(priorUsageCredits) || priorUsageCredits < 0
-        || typeof enforcementEnabled !== 'boolean') {
+        || typeof enforcementEnabled !== 'boolean'
+        || typeof actorId !== 'string' || !actorId.trim() || actorId.length > 128) {
         throw new Error('RecruitOS AI reservation request is invalid.');
       }
       validateAiActorId(actorId);
@@ -268,7 +269,8 @@ export function createTenantStoreRepository({
     },
 
     async settleAiCredit({ task, generationId, actorId = null }) {
-      if (!AI_TASKS.has(task) || !AI_GENERATION_UUID_PATTERN.test(String(generationId || ''))) {
+      if (!AI_TASKS.has(task) || !AI_GENERATION_UUID_PATTERN.test(String(generationId || ''))
+        || typeof actorId !== 'string' || !actorId.trim() || actorId.length > 128) {
         throw new Error('RecruitOS AI settlement request is invalid.');
       }
       validateAiActorId(actorId);
