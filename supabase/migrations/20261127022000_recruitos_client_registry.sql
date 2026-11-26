@@ -502,6 +502,15 @@ begin
       where tenant_id = p_tenant_id and client_id = v_client_id and contact_id = 'primary' and is_active;
     end if;
 
+    update public.client_contacts existing
+    set is_active = false, updated_at = v_now, updated_by = trim(p_actor_id)
+    where existing.tenant_id = p_tenant_id and existing.client_id = v_client_id
+      and existing.contact_id <> 'primary' and existing.is_active
+      and not exists (
+        select 1 from jsonb_array_elements(v_contacts) incoming(value)
+        where incoming.value ->> 'id' = existing.contact_id
+      );
+
     for v_contact in select value from jsonb_array_elements(v_contacts)
     loop
       if jsonb_typeof(v_contact) is distinct from 'object' then
