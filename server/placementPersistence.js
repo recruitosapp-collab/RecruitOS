@@ -36,19 +36,18 @@ function moneyMinor(value) {
 
 function historyRows(history, previousHistory, placementId, actor, kind) {
   if (!Array.isArray(history)) return [];
-  const previousIds = new Set((Array.isArray(previousHistory) ? previousHistory : []).map((event) => idOf(event?.id)).filter(Boolean));
+  const previousLegacy = new Set((Array.isArray(previousHistory) ? previousHistory : []).map((event) => JSON.stringify(event)));
   const seen = new Set();
   const result = [];
   for (const event of history) {
     if (!event || typeof event !== 'object' || Array.isArray(event)) throw new Error('Placement history contains an invalid event.');
     const eventId = idOf(event.id);
     if (!UUID_PATTERN.test(eventId)) {
-      if (previousIds.has(eventId)) continue;
+      if (previousLegacy.has(JSON.stringify(event))) continue;
       throw new Error('A new placement history event must have a server-generated UUID.');
     }
     if (seen.has(eventId)) throw new Error('Placement history contains duplicate event IDs.');
     seen.add(eventId);
-    if (previousIds.has(eventId)) continue;
     const actorId = clean(event.actorId || actor.id, 128);
     const actorName = clean(event.actorName || actor.name, 120);
     const occurredAt = event.at;
