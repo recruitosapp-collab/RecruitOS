@@ -6,6 +6,10 @@ import { readFile } from 'node:fs/promises'
 const productionHost = 'recruitos.recruitos-app.workers.dev'
 const previewHost = 'pr-123.recruitos.recruitos-app.workers.dev'
 
+function tenantQueryValue(target, key) {
+  return String(target.searchParams.get(key) || '').replace(/^eq\\./, '')
+}
+
 test('never proxies API requests to a legacy backend', async () => {
   const originalFetch = globalThis.fetch;
   let upstreamCalled = false;
@@ -117,7 +121,7 @@ test('serves auth setup status from tenant-scoped Supabase storage when Worker s
   globalThis.fetch = async (url, init) => {
     const target = new URL(url)
     calls.push({ target, init })
-    if (target.pathname === '/rest/v1/workspace_stores') return Response.json([{ payload: [] }])
+    if (target.pathname === '/rest/v1/workspace_stores') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: [] }])
     throw new Error('unexpected Supabase route')
   }
   try {
@@ -146,12 +150,12 @@ test('serves the authenticated session from Worker-native Supabase session and u
     const target = new URL(url)
     calls.push({ target, init })
     if (target.pathname === '/rest/v1/recruitos_sessions') {
-      return Response.json([{ user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }])
+      return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }])
     }
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key')
-      if (key === 'eq.users') return Response.json([{ payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }] }])
-      if (key === 'eq.roles') return Response.json([{ payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Dashboard'], canEdit: true, canManageTeam: true }] }])
+      if (key === 'eq.users') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }] }])
+      if (key === 'eq.roles') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Dashboard'], canEdit: true, canManageTeam: true }] }])
     }
     throw new Error('unexpected Supabase route')
   }
@@ -230,9 +234,9 @@ test('routes first-owner setup through the gated atomic Supabase RPC and creates
     calls.push({ target, init });
     if (target.pathname === '/rest/v1/workspace_stores' && init.method === 'GET') {
       const key = target.searchParams.get('store_key');
-      if (key === 'eq.users') return Response.json([{ payload: [] }]);
-      if (key === 'eq.roles') return Response.json([{ payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Dashboard'], canEdit: true, canManageTeam: true }] }]);
-      if (key === 'eq.audit-events') return Response.json([{ payload: [] }]);
+      if (key === 'eq.users') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: [] }]);
+      if (key === 'eq.roles') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Dashboard'], canEdit: true, canManageTeam: true }] }]);
+      if (key === 'eq.audit-events') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: [] }]);
     }
     if (target.pathname === '/rest/v1/rpc/recruitos_bootstrap_workspace_owner') {
       const body = JSON.parse(init.body);
@@ -272,12 +276,12 @@ test('serves Worker-native documents only behind the document feature flag and a
   globalThis.fetch = async (url, init) => {
     const target = new URL(url);
     calls.push({ target, init });
-    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key');
-      if (key === 'eq.users') return Response.json([{ payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }] }]);
-      if (key === 'eq.roles') return Response.json([{ payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Candidates'], canEdit: true, canManageTeam: true }] }]);
-      if (key === 'eq.documents') return Response.json([{ payload: [{ id: 'cv-1', title: 'CV', type: 'Candidate CV' }] }]);
+      if (key === 'eq.users') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }] }]);
+      if (key === 'eq.roles') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Candidates'], canEdit: true, canManageTeam: true }] }]);
+      if (key === 'eq.documents') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: [{ id: 'cv-1', title: 'CV', type: 'Candidate CV' }] }]);
     }
     throw new Error('unexpected Supabase route');
   };
@@ -305,13 +309,13 @@ test('serves Worker-native workspace API only behind its explicit feature flag',
   const userId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
   globalThis.fetch = async (url) => {
     const target = new URL(url);
-    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key');
-      if (key === 'eq.users') return Response.json([{ payload: [{ id: userId, name: 'Owner', roleId: 'owner', isOwner: true, active: true }] }]);
-      if (key === 'eq.roles') return Response.json([{ payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Candidates'], canEdit: true, canManageTeam: true }] }]);
-      if (key === 'eq.workspace') return Response.json([{ payload: { clients: [{ id: 'client-1' }], candidates: [{ id: 'candidate-1' }] } }]);
-      if (key === 'eq.settings') return Response.json([{ payload: {} }]);
+      if (key === 'eq.users') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: [{ id: userId, name: 'Owner', roleId: 'owner', isOwner: true, active: true }] }]);
+      if (key === 'eq.roles') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Candidates'], canEdit: true, canManageTeam: true }] }]);
+      if (key === 'eq.workspace') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: { clients: [{ id: 'client-1' }], candidates: [{ id: 'candidate-1' }] } }]);
+      if (key === 'eq.settings') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: {} }]);
     }
     throw new Error('unexpected Supabase route');
   };
@@ -343,11 +347,11 @@ test.skip('bridges a validated durable Worker session to legacy AI routes using 
   globalThis.fetch = async (url, init) => {
     const target = new URL(url instanceof Request ? url.url : url);
     if (target.hostname === 'recruitos-test.supabase.co') {
-      if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+      if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
       if (target.pathname === '/rest/v1/workspace_stores') {
         const key = target.searchParams.get('store_key');
-        if (key === 'eq.users') return Response.json([{ payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }] }]);
-        if (key === 'eq.roles') return Response.json([{ payload: [{ id: 'owner', name: 'Agency Owner', modules: ['AI Assistant'], canEdit: true, canManageTeam: true }] }]);
+        if (key === 'eq.users') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }] }]);
+        if (key === 'eq.roles') return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: [{ id: 'owner', name: 'Agency Owner', modules: ['AI Assistant'], canEdit: true, canManageTeam: true }] }]);
       }
       throw new Error('unexpected Supabase route: ' + target.pathname);
     }
@@ -640,18 +644,18 @@ test('binds every Worker session and store read to the validated request-selecte
     const target = new URL(url);
     calls.push(target);
     if (target.pathname === '/rest/v1/recruitos_sessions') {
-      return Response.json([{ user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+      return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
     }
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key');
       if (key === 'eq.users') {
-        return Response.json([{ payload: [{
+        return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: [{
           id: userId, name: 'Tenant B Owner', email: 'owner-b@example.test',
           roleId: 'owner', isOwner: true, active: true,
         }] }]);
       }
       if (key === 'eq.roles') {
-        return Response.json([{ payload: [{
+        return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: [{
           id: 'owner', name: 'Agency Owner', modules: ['Dashboard'],
           canEdit: true, canManageTeam: true,
         }] }]);
@@ -752,7 +756,7 @@ test('does not replay a default-tenant session into a different request-selected
     if (target.pathname === '/rest/v1/workspace_stores') {
       assert.equal(target.searchParams.get('tenant_id'), 'eq.' + selectedTenantId);
       if (target.searchParams.get('store_key') === 'eq.users') {
-        return Response.json([{ payload: [{
+        return Response.json([{ tenant_id: tenantQueryValue(target, 'tenant_id'), store_key: tenantQueryValue(target, 'store_key'), payload: [{
           id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566',
           name: 'Tenant B User', email: 'user-b@example.test', active: true,
         }] }]);
@@ -786,6 +790,114 @@ test('does not replay a default-tenant session into a different request-selected
     assert.equal(calls.length, 2);
     assert.ok(calls.every((target) => target.searchParams.get('tenant_id') === 'eq.' + selectedTenantId));
     assert.equal(calls.some((target) => target.searchParams.get('store_key') === 'eq.roles'), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test('isolates concurrent Worker auth requests across two selected tenants', async () => {
+  const originalFetch = globalThis.fetch;
+  const tenantA = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const tenantB = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
+  const defaultTenantId = '4c3a2b1d-8e7f-4a6b-9c0d-123456789abc';
+  const userA = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
+  const userB = 'a2c5e3d0-5b2a-4d4e-8f10-112233445566';
+  const calls = [];
+
+  globalThis.fetch = async (url) => {
+    const target = new URL(url);
+    const tenantId = tenantQueryValue(target, 'tenant_id');
+    calls.push({ target, tenantId });
+    // Yield once so both Worker requests interleave through the shared fetch mock.
+    await Promise.resolve();
+
+    if (target.pathname === '/rest/v1/recruitos_sessions') {
+      const userId = tenantId === tenantA ? userA : tenantId === tenantB ? userB : null;
+      return Response.json(userId ? [{
+        tenant_id: tenantId,
+        user_id: userId,
+        expires_at: '2099-01-01T00:00:00.000Z',
+      }] : []);
+    }
+
+    if (target.pathname === '/rest/v1/workspace_stores') {
+      const storeKey = tenantQueryValue(target, 'store_key');
+      if (storeKey === 'users') {
+        const userId = tenantId === tenantA ? userA : tenantId === tenantB ? userB : null;
+        if (!userId) return Response.json([]);
+        return Response.json([{
+          tenant_id: tenantId,
+          store_key: storeKey,
+          payload: [{
+            id: userId,
+            name: tenantId === tenantA ? 'Tenant A Owner' : 'Tenant B Owner',
+            email: tenantId === tenantA ? 'owner-a@example.test' : 'owner-b@example.test',
+            roleId: 'owner',
+            isOwner: true,
+            active: true,
+          }],
+        }]);
+      }
+      if (storeKey === 'roles') {
+        return Response.json([{
+          tenant_id: tenantId,
+          store_key: storeKey,
+          payload: [{
+            id: 'owner',
+            name: 'Agency Owner',
+            modules: ['Dashboard'],
+            canEdit: true,
+            canManageTeam: true,
+          }],
+        }]);
+      }
+    }
+
+    throw new Error('unexpected Supabase request: ' + target.pathname);
+  };
+
+  const env = {
+    RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED: 'true',
+    RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+    SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+    SUPABASE_SECRET_KEY: 'server-only-test-key',
+    RECRUITOS_TENANT_ID: defaultTenantId,
+    ASSETS: { fetch: () => Response.error() },
+  };
+
+  try {
+    const [responseA, responseB] = await Promise.all([
+      worker.fetch(new Request('https://' + productionHost + '/api/auth/session', {
+        headers: {
+          Cookie: 'recruitos_session=' + 'a'.repeat(43),
+          'X-RecruitOS-Tenant-ID': tenantA.toUpperCase(),
+        },
+      }), env),
+      worker.fetch(new Request('https://' + productionHost + '/api/auth/session', {
+        headers: {
+          Cookie: 'recruitos_session=' + 'b'.repeat(43),
+          'X-RecruitOS-Tenant-ID': tenantB.toUpperCase(),
+        },
+      }), env),
+    ]);
+
+    assert.equal(responseA.status, 200);
+    assert.equal(responseB.status, 200);
+    assert.equal((await responseA.json()).user.id, userA);
+    assert.equal((await responseB.json()).user.id, userB);
+    assert.equal(calls.length, 6);
+    assert.equal(calls.filter((call) => call.tenantId === tenantA).length, 3);
+    assert.equal(calls.filter((call) => call.tenantId === tenantB).length, 3);
+    assert.equal(calls.some((call) => call.tenantId === defaultTenantId), false);
+    assert.ok(calls.every((call) => call.tenantId === tenantA || call.tenantId === tenantB));
+    assert.ok(calls.every((call) => call.target.searchParams.get('tenant_id') === 'eq.' + call.tenantId));
+    assert.deepEqual(
+      calls.filter((call) => call.target.pathname === '/rest/v1/workspace_stores')
+        .map((call) => call.target.searchParams.get('store_key'))
+        .sort(),
+      ['eq.roles', 'eq.roles', 'eq.users', 'eq.users'],
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }
