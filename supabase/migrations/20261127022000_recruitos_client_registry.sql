@@ -236,8 +236,11 @@ declare
   v_activity_at timestamptz;
   v_activity_actor text;
   v_client_actor text;
+  v_client_updated_actor text;
   v_contact_actor text;
   v_legacy_client boolean;
+  v_legacy_client_changed boolean;
+  v_legacy_changed_fields text[];
   v_existing_activity jsonb;
   v_old public.clients%rowtype;
   v_has_old boolean;
@@ -356,8 +359,18 @@ begin
       ) old_client(value)
       where old_client.value ->> 'id' = v_client_id
     );
+    v_legacy_client_changed := exists (
+      select 1 from jsonb_array_elements(
+        case when jsonb_typeof(p_expected_workspace -> 'clients') = 'array'
+          then p_expected_workspace -> 'clients' else '[]'::jsonb end
+      ) old_client(value)
+      where old_client.value ->> 'id' = v_client_id
+        and (old_client.value - 'createdAt' - 'createdBy' - 'updatedAt' - 'updatedBy')
+          is distinct from (v_client - 'createdAt' - 'createdBy' - 'updatedAt' - 'updatedBy')
+    );
     v_client_actor := case when v_legacy_client then 'legacy-import' else trim(p_actor_id) end;
-    v_contact_actor := case when v_has_old then trim(p_actor_id) when v_legacy_client then 'legacy-import' else trim(p_actor_id) end;
+    v_client_updated_actor := case when v_legacy_client and not v_legacy_client_changed then 'legacy-import' else trim(p_actor_id) end;
+    v_contact_actor := case when v_has_old then trim(p_actor_id) when v_legacy_client and not v_legacy_client_changed then 'legacy-import' else trim(p_actor_id) end;
 
     if not v_has_old then
       insert into public.clients (
@@ -374,7 +387,7 @@ begin
         coalesce(v_client ->> 'phone', ''), coalesce(v_client ->> 'city', ''),
         v_status, v_lead_stage, coalesce(v_client ->> 'source', ''),
         case when v_follow_up is null then null else v_follow_up::date end,
-        coalesce(v_client ->> 'notes', ''), v_now, v_client_actor, v_now, v_client_actor, v_client
+        coalesce(v_client ->> 'notes', ''), v_now, v_client_actor, v_now, v_client_updated_actor, v_client
       );
       v_created_count := v_created_count + 1;
       v_changed_fields := array['*'];
@@ -383,6 +396,31 @@ begin
       ) values (
         p_tenant_id, gen_random_uuid(), v_client_id, 'created', v_client_actor, v_now, v_changed_fields, v_client
       );
+      if v_legacy_client_changed then
+        select array_remove(array[
+          case when old_client.value ->> 'company' is distinct from v_client ->> 'company' then 'company' end,
+          case when old_client.value ->> 'status' is distinct from v_client ->> 'status' then 'status' end,
+          case when old_client.value ->> 'leadStage' is distinct from v_client ->> 'leadStage' then 'leadStage' end,
+          case when old_client.value ->> 'ownerId' is distinct from v_client ->> 'ownerId' then 'ownerId' end,
+          case when old_client.value ->> 'followUp' is distinct from v_client ->> 'followUp' then 'followUp' end,
+          case when old_client.value -> 'contacts' is distinct from v_client -> 'contacts' then 'contacts' end,
+          case when old_client.value -> 'activities' is distinct from v_client -> 'activities' then 'activities' end,
+          case when old_client.value ->> 'notes' is distinct from v_client ->> 'notes' then 'notes' end
+        ], null)
+        into v_legacy_changed_fields
+        from jsonb_array_elements(
+          case when jsonb_typeof(p_expected_workspace -> 'clients') = 'array'
+            then p_expected_workspace -> 'clients' else '[]'::jsonb end
+        ) old_client(value)
+        where old_client.value ->> 'id' = v_client_id
+        limit 1;
+        insert into public.client_events (
+          tenant_id, event_id, client_id, action, actor_id, occurred_at, changed_fields, event_snapshot
+        ) values (
+          p_tenant_id, gen_random_uuid(), v_client_id, 'updated', trim(p_actor_id), clock_timestamp(),
+          coalesce(nullif(v_legacy_changed_fields, '{}'::text[]), array['profile']), v_client
+        );
+      end if;
     else
       if v_old.client_code is distinct from v_client_code then
         raise exception using errcode = '55000', message = 'An assigned client code cannot be changed.';
@@ -455,7 +493,9 @@ begin
       on conflict (tenant_id, client_id, contact_id) do update
       set name = excluded.name, title = excluded.title, email = excluded.email, phone = excluded.phone,
           is_active = true, updated_at = excluded.updated_at, updated_by = excluded.updated_by,
-          source_snapshot = excluded.source_snapshot;
+          source_snapshot = excluded.source_snapshot
+      where row(client_contacts.name, client_contacts.title, client_contacts.email, client_contacts.phone, client_contacts.is_active)
+        is distinct from row(excluded.name, excluded.title, excluded.email, excluded.phone, true);
     else
       update public.client_contacts
       set is_active = false, updated_at = v_now, updated_by = v_contact_actor
@@ -486,7 +526,8 @@ begin
         false, true, v_now, v_contact_actor, v_now, v_contact_actor, v_contact
       )
       on conflict (tenant_id, client_id, contact_id) do update
-      set is_active = true, updated_at = excluded.updated_at, updated_by = excluded.updated_by;
+      set is_active = true, updated_at = excluded.updated_at, updated_by = excluded.updated_by
+      where not client_contacts.is_active;
     end loop;
 
     if exists (
