@@ -108,7 +108,7 @@ test('rejects cross-origin workspace requests', async () => {
 });
 
 test('rejects malformed candidate consent and retention dates before saving workspace', async () => {
-  for (const [field, value] of [['consentDate', '2026-02-30'], ['retentionUntil', '2026-13-01'], ['retentionUntil', 'not-a-date']]) {
+  for (const [field, value] of [['retentionUntil', '2026-13-01'], ['retentionUntil', 'not-a-date']]) {
     const h = harness();
     const input = baseWorkspace();
     input.candidates[0][field] = value;
@@ -120,10 +120,9 @@ test('rejects malformed candidate consent and retention dates before saving work
   }
 });
 
-test('accepts valid leap-day candidate consent and retention dates', async () => {
+test('accepts valid leap-day retention date while keeping consent server-managed', async () => {
   const h = harness();
   const input = baseWorkspace();
-  input.candidates[0].consentDate = '2024-02-29';
   input.candidates[0].retentionUntil = '2028-02-29';
   const response = await handleWorkspaceRoute(request('PUT', input), h);
   assert.equal(response.status, 200);
@@ -217,12 +216,19 @@ test('Worker generic workspace writes cannot forge or erase existing consent evi
   };
   const h = harness({ workspace: { ...baseWorkspace(), candidates: [candidate] } });
   const input = baseWorkspace();
-  input.candidates = [{ ...candidate, name: 'Updated Candidate', consentStatus: 'Withdrawn', consentHistory: [] }];
+  input.candidates = [{ ...candidate, name: 'Updated Candidate' }];
   const response = await handleWorkspaceRoute(request('PUT', input), h);
   assert.equal(response.status, 200);
   assert.equal(h.data.workspace.candidates[0].name, 'Updated Candidate');
   assert.equal(h.data.workspace.candidates[0].consentStatus, 'Captured');
   assert.deepEqual(h.data.workspace.candidates[0].consentHistory, candidate.consentHistory);
+
+  const forged = baseWorkspace();
+  forged.candidates = [{ ...candidate, consentStatus: 'Withdrawn', consentHistory: [] }];
+  const forgedResponse = await handleWorkspaceRoute(request('PUT', forged), h);
+  assert.equal(forgedResponse.status, 400);
+  assert.match((await forgedResponse.json()).error, /dedicated consent workflow/);
+  assert.equal(h.data.workspace.candidates[0].consentStatus, 'Captured');
 });
 
 test('Worker rejects a new candidate with client-forged consent evidence', async () => {
