@@ -26,7 +26,7 @@ const incentiveEvents = [{
 function setup({ status = 200, result = { saved: true, duplicate: false } } = {}) {
   const calls = [];
   const store = createTenantStoreRepository({
-    supabaseUrl: 'https://recruitos-test.supabase.co',
+    supabaseUrl: 'https://abcdefghijklmnopqrst.supabase.co',
     serviceRoleKey: 'test-service-role',
     tenantId,
     fetchImpl: async (url, init) => {
