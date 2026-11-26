@@ -139,7 +139,7 @@ export function evaluateActiveJobLimit(entitlements, currentRequirements = [], n
 export function getLimitStatus(entitlements, usage = {}) {
   const limits = entitlements?.limits
   if (!limits || typeof limits !== 'object' || Array.isArray(limits)) return {}
-  return Object.entries(limits).map(([key, rawLimit]) => {
+  return Object.fromEntries(Object.entries(limits).map(([key, rawLimit]) => {
     const current = countValue(usage?.[key])
     const configuration = limitConfiguration(entitlements, key)
     const withinLimit = current === null || !configuration.configured
@@ -156,8 +156,5 @@ export function getLimitStatus(entitlements, usage = {}) {
         && (configuration.unlimited || current < configuration.value),
       configurationValid: configuration.configured,
     }]
-  }).reduce((status, [key, value]) => {
-    status[key] = value
-    return status
-  }, {})
+  }))
 }
