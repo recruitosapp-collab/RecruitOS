@@ -48,9 +48,12 @@ function run(next, previous = null, user = actor, options = {}) {
     ...options,
   });
 }
-const withInterview = (item, base = workspace()) => ({ ...base, interviews: [item] });\nconst advance = (result, status, overrides = {}) => {
+const withInterview = (item, base = workspace()) => ({ ...base, interviews: [item] });
+const advance = (result, status, overrides = {}) => {
   const next = structuredClone(result.workspace);
-  next.interviews[0] = { ...next.interviews[0], ...overrides, status };\n  return next;\n};
+  next.interviews[0] = { ...next.interviews[0], ...overrides, status };
+  return next;
+};
 
 test('creates a linked interview and stamps actor, time and append-only history on the server', () => {
   const result = run(withInterview(interview()));
