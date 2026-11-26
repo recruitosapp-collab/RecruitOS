@@ -163,6 +163,8 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
       }
     }
 
+    const role = String(requirement?.role || source.role || previous?.role || '').trim();
+    if (!role || role.length > 200) return fail('Interview position is required and cannot exceed 200 characters.');
     const date = String(source.date || previous?.date || '');
     const time = String(source.time || previous?.time || '');
     const timeZone = String(source.timeZone || previous?.timeZone || defaultTimeZone).trim();
@@ -208,7 +210,7 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
     if (previous && !TRANSITIONS[previousStatus]?.has(status)) return fail('Interview status must follow the allowed scheduling lifecycle.');
     if (previous && ['Completed', 'Cancelled'].includes(previousStatus)) {
       const oldSnapshot = safeSnapshot(previous);
-      const newSnapshot = { ...safeSnapshot(source), candidateId, requirementId, clientId, candidate: String(candidate.name || ''), role: String(requirement?.role || source.role || previous?.role || '').trim(), client: String(client?.company || client?.name || source.client || previous?.client || '').trim(), date, time, timeZone, type, interviewer, meetingLink, status, outcome, feedback, followUpDate };
+      const newSnapshot = { ...safeSnapshot(source), candidateId, requirementId, clientId, candidate: String(candidate.name || ''), role, client: String(client?.company || client?.name || source.client || previous?.client || '').trim(), date, time, timeZone, type, interviewer, meetingLink, status, outcome, feedback, followUpDate };
       if (changed(oldSnapshot, newSnapshot)) return fail('Completed or cancelled interviews are immutable; create a new interview for another round.');
     }
     if (previous && previousStatus !== 'Scheduled' && ['candidateId', 'requirementId', 'clientId'].some((field) => changed(previous[field] || '', field === 'candidateId' ? candidateId : field === 'requirementId' ? requirementId : clientId))) {
@@ -234,7 +236,7 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
       candidateCode: String(candidate.recordCode || source.candidateCode || ''),
       requirementId,
       clientId,
-      role: String(requirement?.role || source.role || previous?.role || '').trim(),
+      role,
       client: String(client?.company || client?.name || source.client || previous?.client || '').trim(),
       date,
       time,
