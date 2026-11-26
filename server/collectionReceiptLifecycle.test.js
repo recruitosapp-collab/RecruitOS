@@ -49,6 +49,10 @@ test('requires positive receipt amounts with no more than two decimal places', (
   assert.match(validateFinanceWorkspace(workspace([invoice()], [receipt({ received: 1.234 })])), /two decimal/)
 })
 
+test('rejects a one-paisa overpayment rather than rounding it into the invoice balance', () => {
+  assert.match(validateFinanceWorkspace(workspace([invoice()], [receipt({ received: 1080.01 })])), /exceeds the adjusted invoice total|Receipts exceed the remaining gross value/)
+})
+
 test('requires a valid payment date, supported method and reference for traceable methods', () => {
   assert.match(validateFinanceWorkspace(workspace([invoice()], [receipt({ receivedDate: '2026-02-30' })])), /valid calendar date/)
   assert.match(validateFinanceWorkspace(workspace([invoice()], [receipt({ paymentMethod: 'Crypto' })])), /supported payment method/)
