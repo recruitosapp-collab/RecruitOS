@@ -40,7 +40,10 @@ function harness({ actor = owner, users = [owner], initial = {}, failWrite = nul
     },
     async deleteStore(key) { delete data[key]; },
     async readAiCreditLedger() { return []; },
-    async importAiCreditLedger(entries) { imported.push(...entries); },
+    async importAiCreditLedger(entries) {
+      imported.push(...entries);
+      return { imported: entries.length, skipped: 0 };
+    },
   };
   const sessions = { async get() { return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {} };
   const files = {
