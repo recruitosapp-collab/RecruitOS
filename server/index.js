@@ -2463,10 +2463,15 @@ const coreRequestHandler = async (request, response) => {
         if (typeof document.fileData === 'string' && document.fileData.length > 22_000_000) return send(response, 413, { error: 'Uploaded file exceeds the 15 MB limit.' })
         let auditEvents = []
         let deniedRetention = false
+        let deniedVendorInvoice = false
         let storageExceeded = false
         await queueWrite('documents', async () => {
           const current = await readStore(documentsFile) || []
           const existing = current.find((item) => String(item.id) === String(document.id))
+          if (existing?.type === 'Invoice' && existing.relatedRecordType === 'Vendors') {
+            const workspace = await readStore(workspaceFile) || {}
+            if (isVendorInvoiceReferencedByPayout(workspace, existing.id)) { deniedVendorInvoice = true; return }
+          }
           if (document.type === 'Candidate CV' && !actor.isOwner && candidateRetentionFields.some((field) => JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null))) {
             deniedRetention = true
             return
@@ -2483,6 +2488,7 @@ const coreRequestHandler = async (request, response) => {
           auditEvents = documentAuditDiff(current, next, actor)
         })
         if (deniedRetention) return send(response, 403, { error: 'Only the workspace owner can update candidate CV retention reviews.' })
+        if (deniedVendorInvoice) return send(response, 409, { error: 'This vendor invoice is linked to a payout record and cannot be edited. Keep the original bill as financial evidence.' })
         if (storageExceeded) return send(response, 402, { error: 'Workspace storage quota exceeded. Upgrade the plan or remove unused files.' })
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true })
