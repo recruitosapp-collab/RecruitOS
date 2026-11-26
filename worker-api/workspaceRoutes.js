@@ -5,6 +5,8 @@ import { applyOfferDocumentLifecycle } from '../server/offerDocumentLifecycle.js
 import { applyInterviewLifecycle } from '../server/interviewLifecycle.js';
 import { applyCandidateSubmissionLifecycle } from '../server/candidateSubmissionLifecycle.js';
 import { toPlacementPersistenceRows } from '../server/placementPersistence.js';
+import { applyRecruiterIncentiveLifecycle } from '../server/recruiterIncentiveLifecycle.js';
+import { toRecruiterIncentivePersistenceRows } from '../server/recruiterIncentivePersistence.js';
 
 const MAX_BODY_BYTES = 10_000_000;
 const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors'];
@@ -245,11 +247,17 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
         idFactory: () => globalThis.crypto.randomUUID(),
       });
       if (!interviewResult.ok) return { status: interviewResult.status || 400, body: { error: interviewResult.error } };
-      const validatedWorkspace = interviewResult.workspace;
+      const incentiveResult = applyRecruiterIncentiveLifecycle(interviewResult.workspace, current, actor, {
+        at: instant.toISOString(),
+        idFactory: () => globalThis.crypto.randomUUID(),
+      });
+      if (!incentiveResult.ok) return { status: incentiveResult.status || 400, body: { error: incentiveResult.error } };
+      const validatedWorkspace = incentiveResult.workspace;
       const financeError = validateFinanceWorkspace(validatedWorkspace, current);
       if (financeError) return { status: 400, body: { error: financeError } };
       const auditEvents = workspaceAuditDiff(current, validatedWorkspace, actor);
       let placementProjection;
+      let incentiveProjection = null;
       try {
         placementProjection = toPlacementPersistenceRows({
           previousWorkspace: current,
@@ -257,11 +265,15 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
           actor,
           at: instant.toISOString(),
         });
+        if (incentiveResult.hasChanges) incentiveProjection = toRecruiterIncentivePersistenceRows(incentiveResult);
       } catch (error) {
-        return { status: 400, body: { error: error?.message || 'Placement persistence validation failed.' } };
+        return { status: 400, body: { error: error?.message || 'Placement or recruiter incentive persistence validation failed.' } };
       }
-      if (placementProjection.hasChanges) {
+      if (placementProjection.hasChanges || incentiveProjection?.hasChanges) {
         if (typeof stores.recordPlacementWorkflow !== 'function') {
+          if (incentiveProjection?.hasChanges && !placementProjection.hasChanges) {
+            return { status: 503, body: { error: 'Recruiter incentive relational persistence is not installed. Apply the recruiter incentive ledger migration before changing incentives.', code: 'RECRUITER_INCENTIVE_PERSISTENCE_UNAVAILABLE' } };
+          }
           return { status: 503, body: { error: 'Offer and placement relational persistence is not installed. Apply the placement lifecycle migration before changing placements.', code: 'PLACEMENT_PERSISTENCE_UNAVAILABLE' } };
         }
         let persisted;
@@ -280,9 +292,20 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
             guaranteeRows: placementProjection.guaranteeRows,
             guaranteeEvents: placementProjection.guaranteeEvents,
             deletedPlacementIds: placementProjection.deletedPlacementIds,
+            incentiveRows: incentiveProjection?.incentiveRows || [],
+            incentiveEvents: incentiveProjection?.incentiveEventRows || [],
           });
         } catch {
+          if (incentiveProjection?.hasChanges && !placementProjection.hasChanges) {
+            return { status: 503, body: { error: 'Recruiter incentive relational persistence is unavailable. Apply and verify the recruiter incentive ledger migration.', code: 'RECRUITER_INCENTIVE_PERSISTENCE_UNAVAILABLE' } };
+          }
           return { status: 503, body: { error: 'Offer, placement and replacement guarantee changes could not be persisted atomically. Apply and verify the placement lifecycle migration.', code: 'PLACEMENT_PERSISTENCE_UNAVAILABLE' } };
+        }
+        if (!persisted.saved && persisted.reason === 'incentive_invalid') {
+          return { status: 400, body: { error: 'Recruiter incentive ledger rejected an invalid amount, status or event snapshot.', code: 'RECRUITER_INCENTIVE_INVALID' } };
+        }
+        if (!persisted.saved && ['incentive_conflict', 'incentive_link_conflict'].includes(persisted.reason)) {
+          return { status: 409, body: { error: 'Recruiter incentive changed concurrently or conflicts with its joined placement. Reload and resolve the conflict.', code: 'RECRUITER_INCENTIVE_CONFLICT' } };
         }
         if (!persisted.saved && ['placement_conflict', 'placement_link_conflict', 'placement_event_conflict'].includes(persisted.reason)) {
           return { status: 409, body: { error: 'A placement, offer-document or replacement guarantee record changed concurrently or conflicts with existing history. Reload and resolve the conflict.', code: 'PLACEMENT_RECORD_CONFLICT' } };
