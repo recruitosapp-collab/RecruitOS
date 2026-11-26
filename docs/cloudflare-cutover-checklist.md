@@ -24,6 +24,25 @@ Enabled Worker-native route groups now share a configuration preflight. When a r
 
 The checked-in Wrangler Preview configuration is intentionally **not a database-backed staging environment**: `previews.vars.SUPABASE_URL` is empty and every tenant-backed route flag is `false`. The Preview tenant UUID remains separate; `RECRUITOS_TENANT_ID` is only the production comparison reference used by the guard. Preview health/config diagnostics can be checked, but no tenant data route should be enabled until a separate disposable Supabase project and Preview-only service-role secret are provisioned and the RLS/session/cross-tenant postflight passes.
 
+## Request-scoped tenant selection
+
+The Worker can resolve an opt-in `X-RecruitOS-Tenant-ID` selector once per
+request and pass the normalized UUID to every tenant-backed repository used by
+that request. The header is an untrusted selector, not authorization: the
+durable session lookup and active-user lookup must both succeed inside the
+selected tenant. With no header, the configured production tenant remains the
+backwards-compatible default.
+
+`RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED` is explicitly `false` in both
+checked-in Wrangler environments. Preview always rejects selector overrides.
+One-time owner setup, Platform Admin authentication and Cashfree webhooks reject
+the header: owner setup uses a shared one-time credential, Platform Admin stays
+pinned to its configured administrator tenant, and payment webhooks must resolve
+the owner from a verified payment reference. Browser tenant switching, disposable two-tenant Supabase
+verification, cross-tenant session replay tests and RLS checks are required
+before enabling the flag. See
+`docs/worker-request-tenant-selection.md`.
+
 ## Required before enabling native authentication
 
 1. Merge and validate PR #20, then PR #21; GitHub Actions must actually execute tests/build/lint. A failed job with `runner_id=0`, no assigned runner, no steps and no logs is not a code test result.

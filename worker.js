@@ -13,15 +13,9 @@ import { handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
 import { handleAiUsageRoute } from './worker-api/aiUsageRoutes.js'
 import { handleCashfreeRoute } from './worker-api/cashfreeRoutes.js'
 import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
+import { normalizeTenantId, resolveRequestTenant } from './worker-api/requestTenant.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
-const TENANT_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-function normalizeTenantId(value) {
-  const tenantId = String(value || '').trim();
-  return TENANT_UUID_PATTERN.test(tenantId) ? tenantId.toLowerCase() : '';
-}
-
 export default {
   async fetch(request, env) {
     const incomingUrl = new URL(request.url);
@@ -61,10 +55,6 @@ export default {
               ? 'production-tenant-collision'
               : 'preview';
     const previewTenantIsolated = previewTenantStatus === 'preview';
-    const runtimeTenantId = isPreviewHost
-      ? (previewTenantIsolated ? rawPreviewTenantId : '')
-      : (env.RECRUITOS_TENANT_ID || '');
-
     // Non-secret diagnostics for Preview configuration. This endpoint is
     // deliberately unavailable on production and never returns secret values.
     if (isPreviewHost && incomingUrl.pathname === '/api/edge-config-health') {
@@ -108,6 +98,23 @@ export default {
         code: 'PREVIEW_TENANT_NOT_ISOLATED',
       }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
+
+    const tenantResolution = resolveRequestTenant({
+      request,
+      env,
+      isPreview: isPreviewHost,
+      previewTenantId: rawPreviewTenantId,
+      productionTenantId: rawProductionTenantId,
+    });
+    if (!tenantResolution.ok) {
+      return Response.json({ error: tenantResolution.error, code: tenantResolution.code }, {
+        status: tenantResolution.status,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    }
+    // This value is resolved once per request and passed to every tenant-backed
+    // repository created below. The header itself is never treated as proof of access.
+    const runtimeTenantId = tenantResolution.tenantId;
 
     const isNativeSessionRoute = (incomingUrl.pathname === '/api/auth/setup' && request.method === 'POST')
       || (incomingUrl.pathname === '/api/auth/login' && request.method === 'POST')
