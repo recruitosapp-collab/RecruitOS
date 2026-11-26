@@ -1,13 +1,39 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { normalizeAiCreditLedger, appendAiCreditLedgerEntry, getAiCreditLedgerBalances, createIncludedGrant, createAiUsageLedgerEntries, createAiCreditAdjustment } from './aiCreditLedger.js'
+import { normalizeAiCreditLedger, assertAiCreditLedgerIntegrity, appendAiCreditLedgerEntry, getAiCreditLedgerBalances, createIncludedGrant, createAiUsageLedgerEntries, createAiCreditAdjustment } from './aiCreditLedger.js'
 
 const makeEntry = (overrides = {}) => ({ id: 'entry-1', type: 'usage', bucket: 'included', creditsDelta: -1, month: '2026-11', idempotencyKey: 'key-1', createdAt: '2026-11-20T10:00:00.000Z', ...overrides })
 
 test('ledger normalization ignores malformed entries', () => {
   assert.deepEqual(normalizeAiCreditLedger([makeEntry(), null, { ...makeEntry(), creditsDelta: 0 }, { ...makeEntry(), type: 'unknown' }]), [makeEntry()])
 })
+test('balance and mutation paths fail closed instead of silently dropping malformed ledger rows', () => {
+  const malformed = [makeEntry(), makeEntry({ id: 'bad-entry', idempotencyKey: 'bad-entry', creditsDelta: 'not-a-number' })]
+  assert.equal(normalizeAiCreditLedger(malformed).length, 1)
+  assert.throws(() => assertAiCreditLedgerIntegrity(malformed), /malformed entries/)
+  assert.throws(() => getAiCreditLedgerBalances(malformed, { at: new Date('2026-11-20T00:00:00.000Z') }), /malformed entries/)
+  assert.throws(() => appendAiCreditLedgerEntry(malformed, makeEntry({ id: 'next', idempotencyKey: 'next' })), /malformed entries/)
+})
+
+test('ledger integrity rejects duplicate idempotency keys and unsafe aggregate balances', () => {
+  const duplicateKeys = [makeEntry(), makeEntry({ id: 'second-id' })]
+  assert.throws(() => assertAiCreditLedgerIntegrity(duplicateKeys), /duplicate idempotency keys/)
+
+  const overflow = [
+    makeEntry({ id: 'grant-max', type: 'included_grant', creditsDelta: Number.MAX_SAFE_INTEGER, idempotencyKey: 'grant-max' }),
+    makeEntry({ id: 'refund-one', type: 'refund', creditsDelta: 1, idempotencyKey: 'refund-one' }),
+  ]
+  assert.throws(() => getAiCreditLedgerBalances(overflow, { at: new Date('2026-11-20T00:00:00.000Z') }), /safe integer range/)
+
+  const monthlyOverflow = [
+    makeEntry({ id: 'nov-grant', type: 'included_grant', creditsDelta: Number.MAX_SAFE_INTEGER, idempotencyKey: 'nov-grant', month: '2026-11' }),
+    makeEntry({ id: 'oct-usage', type: 'usage', creditsDelta: -Number.MAX_SAFE_INTEGER, idempotencyKey: 'oct-usage', month: '2026-10' }),
+    makeEntry({ id: 'nov-refund', type: 'refund', creditsDelta: 1, idempotencyKey: 'nov-refund', month: '2026-11' }),
+  ]
+  assert.throws(() => getAiCreditLedgerBalances(monthlyOverflow, { month: '2026-11', at: new Date('2026-11-20T00:00:00.000Z') }), /monthly credit balance/)
+})
+
 test('append is immutable and idempotent by idempotency key', () => {
   const source = [makeEntry()]
   const appended = appendAiCreditLedgerEntry(source, makeEntry({ id: 'entry-2', idempotencyKey: 'key-2', creditsDelta: 2, type: 'refund' }))

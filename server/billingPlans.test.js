@@ -37,3 +37,10 @@ test('limit helper treats null as unlimited and rejects at the cap', () => {
   assert.equal(isWithinLimit(entitlements, 'activeJobs', 3), false)
   assert.equal(isWithinLimit(resolveEntitlements(getDraftPlan('enterprise')), 'seats', 500), true)
 })
+
+test('explicit null AI credit override remains unlimited while omitted override inherits plan', () => {
+  const starter = getDraftPlan('starter')
+  assert.equal(resolveEntitlements(starter).includedAiCredits, 200)
+  assert.equal(resolveEntitlements(starter, { includedAiCredits: null }).includedAiCredits, null)
+  assert.equal(resolveEntitlements(starter, { includedAiCredits: 0 }).includedAiCredits, 0)
+})
