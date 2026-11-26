@@ -434,6 +434,11 @@ begin
     raise exception 'RecruitOS privacy event changed_fields do not match the state delta' using errcode = '22023';
   end if;
 
+  if v_event_type in ('legal_hold_placed', 'legal_hold_released')
+     and jsonb_typeof(p_request->'legalHold') is distinct from 'object' then
+    raise exception 'RecruitOS legal hold payload must be an object' using errcode = '22023';
+  end if;
+
   if v_event_type <> 'identity_verified' and (
        p_request->'identityVerifiedAt' is distinct from v_current.payload->'identityVerifiedAt'
        or p_request->'identityVerifiedBy' is distinct from v_current.payload->'identityVerifiedBy'
@@ -534,7 +539,12 @@ begin
        or p_request->'legalHold'->>'reasonCode' is distinct from p_event->>'reasonCode'
        or not public.recruitos_privacy_ref_valid(p_request->'legalHold'->>'evidenceRef', 160)
        or p_event->>'reasonCode' is null
-       or p_event->>'evidenceRef' is distinct from p_request->'legalHold'->>'evidenceRef' then
+       or p_event->>'evidenceRef' is distinct from p_request->'legalHold'->>'evidenceRef'
+       or (v_current.payload->>'erasurePlanRef' is not null and (
+         p_request->>'erasurePlanRef' is not null
+         or p_request->>'erasurePlanApprovedAt' is not null
+         or p_request->>'erasurePlanApprovedBy' is not null
+       )) then
       raise exception 'RecruitOS legal hold placement is invalid' using errcode = '22023';
     end if;
   elsif v_event_type = 'legal_hold_released' then
