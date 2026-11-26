@@ -1,4 +1,12 @@
 import { createServer } from 'node:http'
+
+function isValidRetentionDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const [year, month, day] = value.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+}
+
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -1313,7 +1321,7 @@ const server = createServer(async (request, response) => {
             const candidate = candidateForDocument(target, workspace.candidates || [])
             if (!candidate) { deniedStatus = 409; denialMessage = 'Link this CV to one candidate before deletion.'; return }
             const today = new Date().toISOString().slice(0, 10)
-            if (!candidate.retentionUntil) { deniedStatus = 409; denialMessage = 'Set the candidate retention review date before deleting this CV.'; return }
+            if (!isValidRetentionDate(candidate.retentionUntil)) { deniedStatus = 409; denialMessage = 'Set a valid candidate retention review date before deleting this CV.'; return }
             if (candidate.retentionUntil > today) { deniedStatus = 409; denialMessage = 'The candidate retention review date has not been reached.'; return }
             const reviewer = users.find((user) => user.id === target.retentionReviewBy && user.isOwner && user.active)
             if (target.retentionStatus !== 'Reviewed' || !reviewer) { deniedStatus = 409; denialMessage = 'An active workspace owner must review this CV before deletion.'; return }
