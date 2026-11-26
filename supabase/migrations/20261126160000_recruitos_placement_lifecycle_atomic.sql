@@ -419,6 +419,8 @@ begin
   delete from public.placement_offer_documents d
     where d.tenant_id=p_tenant_id
       and d.placement_id in (select x.placement_id from jsonb_to_recordset(p_placements) x(placement_id text))
+      and exists(select 1 from jsonb_to_recordset(p_placements) p(placement_id text,snapshot jsonb)
+        where p.placement_id=d.placement_id and jsonb_typeof(p.snapshot->'offerChecklist')='array')
       and not exists(select 1 from jsonb_to_recordset(p_offer_documents) x(placement_id text,document_id text)
         where x.placement_id=d.placement_id and x.document_id=d.document_id);
   for v_document in select * from jsonb_to_recordset(p_offer_documents) as r(
