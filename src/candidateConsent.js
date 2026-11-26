@@ -248,7 +248,7 @@ export function applyCandidateConsentAction(workspace, candidateId, input, actor
     at,
   }];
   let interviews = workspace.interviews;
-  if (action === 'withdraw' && Array.isArray(workspace.interviews)) {
+  if (input.action === 'withdraw' && Array.isArray(workspace.interviews)) {
     interviews = workspace.interviews.map((interview) => {
       if (String(interview?.candidateId ?? '') !== id || !['Scheduled', 'Awaiting Feedback'].includes(interview.status)) return interview;
       if (interview.history != null && !Array.isArray(interview.history)) {
