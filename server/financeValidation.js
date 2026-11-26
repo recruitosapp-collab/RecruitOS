@@ -245,6 +245,40 @@ export function validateFinanceWorkspace(nextWorkspace, previousWorkspace = null
  * Replaces browser-supplied invoice audit metadata with server-owned actor/time
  * history. Financial facts are validated separately before this projection.
  */
+export function applyInvoiceAgreementSnapshots(nextWorkspace, previousWorkspace, { at = new Date().toISOString() } = {}) {
+  if (!nextWorkspace?.workspaceData || !Array.isArray(nextWorkspace.workspaceData.Invoices)) return nextWorkspace
+  const agreements = Array.isArray(nextWorkspace.workspaceData.Agreements) ? nextWorkspace.workspaceData.Agreements : []
+  const agreementsById = new Map(agreements.map((agreement) => [String(agreement?.id ?? ''), agreement]))
+  const previousInvoices = Array.isArray(previousWorkspace?.workspaceData?.Invoices) ? previousWorkspace.workspaceData.Invoices : []
+  const previousById = new Map(previousInvoices.map((invoice) => [String(invoice?.id ?? ''), invoice]))
+  const invoices = nextWorkspace.workspaceData.Invoices.map((invoice) => {
+    if (!invoice || typeof invoice !== 'object' || Array.isArray(invoice)) return invoice
+    const agreementId = String(invoice.agreementId ?? '').trim()
+    if (!agreementId) return { ...invoice, agreementVersion: null, agreementTermsSnapshot: null, agreementName: '' }
+    const previous = previousById.get(String(invoice.id ?? '')) || null
+    const sameAgreement = Boolean(previous && String(previous.agreementId ?? '').trim() === agreementId)
+    if (sameAgreement) {
+      return {
+        ...invoice,
+        agreementName: previous.agreementName || invoice.agreementName || '',
+        agreementVersion: previous.agreementVersion ?? null,
+        agreementTermsSnapshot: previous.agreementTermsSnapshot ?? null,
+      }
+    }
+    const agreement = agreementsById.get(agreementId)
+    if (!agreement) return invoice
+    const versions = Array.isArray(agreement.versions) ? agreement.versions : []
+    const agreementVersion = versions.reduce((max, item) => Math.max(max, Number(item?.version) || 0), 0) || 1
+    return {
+      ...invoice,
+      agreementName: agreement.agreement || '',
+      agreementVersion,
+      agreementTermsSnapshot: { ...agreementTermsSnapshot(agreement), capturedAt: at },
+    }
+  })
+  return { ...nextWorkspace, workspaceData: { ...nextWorkspace.workspaceData, Invoices: invoices } }
+}
+
 export function applyInvoiceAudit(nextWorkspace, previousWorkspace, actor, { at = new Date().toISOString(), createId = () => '' } = {}) {
   const nextData = nextWorkspace?.workspaceData || {}
   const previousData = previousWorkspace?.workspaceData || {}
