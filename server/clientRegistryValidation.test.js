@@ -39,7 +39,8 @@ test('preserves existing client activity and contact history as append-only', ()
     activities: [{ id: 'activity-1', action: 'Lead created', details: '', at: '2026-11-26T00:00:00.000Z', by: 'user-1' }],
   })])
   assert.match(validateClientWorkspace(workspace([client()]), previous), /contacts are append-only/)
-  assert.match(validateClientWorkspace(workspace([client({ activities: [] })]), previous), /activity history is append-only/)
+  const activityOnlyPrevious = workspace([client({ activities: [{ id: 'activity-1', action: 'Lead created', details: '', at: '2026-11-26T00:00:00.000Z', by: 'user-1' }] })])
+  assert.match(validateClientWorkspace(workspace([client({ activities: [] })]), activityOnlyPrevious), /activity history is append-only/)
 })
 
 test('rejects removal of a client and mutation of an assigned client code', () => {
