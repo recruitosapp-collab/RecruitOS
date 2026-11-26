@@ -44,13 +44,24 @@ export default {
     const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev') && incomingUrl.hostname !== PRODUCTION_HOST;
     // Preview requests use a dedicated tenant namespace in Supabase. Production
     // continues to use its configured tenant. No request is proxied to Render.
-    const normalizedPreviewTenantId = normalizeTenantId(env.RECRUITOS_PREVIEW_TENANT_ID);
-    const normalizedProductionTenantId = normalizeTenantId(env.RECRUITOS_TENANT_ID);
-    const previewTenantReusesProductionTenant = isPreviewHost
-      && Boolean(normalizedPreviewTenantId)
-      && normalizedPreviewTenantId === normalizedProductionTenantId;
+    const rawPreviewTenantId = String(env.RECRUITOS_PREVIEW_TENANT_ID || '').trim();
+    const rawProductionTenantId = String(env.RECRUITOS_TENANT_ID || '').trim();
+    const normalizedPreviewTenantId = normalizeTenantId(rawPreviewTenantId);
+    const normalizedProductionTenantId = normalizeTenantId(rawProductionTenantId);
+    const previewTenantStatus = !rawProductionTenantId
+      ? 'missing-production-tenant'
+      : !normalizedProductionTenantId
+        ? 'invalid-production-tenant'
+        : !rawPreviewTenantId
+          ? 'missing-preview-tenant'
+          : !normalizedPreviewTenantId
+            ? 'invalid-preview-tenant'
+            : normalizedPreviewTenantId === normalizedProductionTenantId
+              ? 'production-tenant-collision'
+              : 'preview';
+    const previewTenantIsolated = previewTenantStatus === 'preview';
     const runtimeTenantId = isPreviewHost
-      ? (previewTenantReusesProductionTenant ? '' : (env.RECRUITOS_PREVIEW_TENANT_ID || ''))
+      ? (previewTenantIsolated ? rawPreviewTenantId : '')
       : (env.RECRUITOS_TENANT_ID || '');
 
     // Non-secret diagnostics for Preview configuration. This endpoint is
@@ -59,10 +70,8 @@ export default {
       return Response.json({
         runtime: 'cloudflare-workers',
         isPreview: true,
-        tenantConfigured: Boolean(runtimeTenantId),
-        tenantSource: previewTenantReusesProductionTenant
-          ? 'production-tenant-collision'
-          : env.RECRUITOS_PREVIEW_TENANT_ID ? 'preview' : 'missing',
+        tenantConfigured: previewTenantIsolated,
+        tenantSource: previewTenantStatus,
         supabaseUrlConfigured: Boolean(env.SUPABASE_URL),
         supabaseSecretConfigured: Boolean(env.SUPABASE_SECRET_KEY),
         authRoutesEnabled: env.RECRUITOS_WORKER_AUTH_ROUTES_ENABLED === 'true',
@@ -91,10 +100,10 @@ export default {
       });
     }
 
-    if (previewTenantReusesProductionTenant
+    if (isPreviewHost && !previewTenantIsolated
       && (incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/'))) {
       return Response.json({
-        error: 'Preview tenant is not isolated from the production tenant.',
+        error: 'Preview tenant configuration is missing, invalid, or not isolated from production.',
         code: 'PREVIEW_TENANT_NOT_ISOLATED',
       }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }

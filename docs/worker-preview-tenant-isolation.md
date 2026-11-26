@@ -2,14 +2,21 @@
 
 ## Security rule
 
-A Cloudflare Preview deployment must use a tenant UUID that is different from the configured production tenant UUID. The Worker compares normalized UUIDs case-insensitively. A valid Preview tenant ID that reuses the production tenant ID is treated as a configuration collision.
+A Cloudflare Preview deployment is allowed to access tenant-backed APIs only when both `RECRUITOS_PREVIEW_TENANT_ID` and `RECRUITOS_TENANT_ID` are valid UUIDs and they are different. UUID comparison is case-insensitive and trims surrounding whitespace.
 
-When a collision is detected:
+The Worker reports one of these non-secret Preview tenant states:
 
-- `/api/edge-config-health` remains available and reports `tenantConfigured: false` with `tenantSource: production-tenant-collision`.
+- `preview`: both IDs are valid and distinct.
+- `missing-production-tenant` / `invalid-production-tenant`: the production reference cannot be verified.
+- `missing-preview-tenant` / `invalid-preview-tenant`: the Preview tenant cannot be selected safely.
+- `production-tenant-collision`: both IDs are valid but identify the same tenant.
+
+When the state is not `preview`:
+
+- `/api/edge-config-health` remains available and reports `tenantConfigured: false` plus the specific `tenantSource`.
 - Liveness endpoints remain available.
 - Other Preview `/api` requests return HTTP 503 with code `PREVIEW_TENANT_NOT_ISOLATED`.
-- The request is rejected before any tenant repository is constructed or any Supabase request is made.
+- The request is rejected before a tenant repository is constructed or any Supabase request is made.
 - No automatic fallback to Render is attempted.
 
 This is a defensive runtime guard. It does not replace tenant-scoped session validation, database RLS/grant review, or a separate non-production Supabase project.
@@ -18,11 +25,13 @@ This is a defensive runtime guard. It does not replace tenant-scoped session val
 
 Perform this only in a local Worker test harness or disposable Preview environment with synthetic identifiers and non-production credentials.
 
-1. Configure `RECRUITOS_PREVIEW_TENANT_ID` and `RECRUITOS_TENANT_ID` to the same synthetic, valid UUID. Do not use the live production tenant ID or production credentials.
-2. Request `GET /api/edge-config-health`. Expect HTTP 200, `tenantConfigured: false`, and `tenantSource: production-tenant-collision`.
-3. With a native route flag enabled, request `GET /api/auth/setup-status`. Expect HTTP 503 and `PREVIEW_TENANT_NOT_ISOLATED`.
-4. In the local harness, assert that the mocked `fetch` implementation was never called for the rejected API request. The committed regression test covers this and compares UUIDs case-insensitively.
-5. Change the Preview ID to a different synthetic staging tenant UUID. With isolated staging Supabase credentials, verify that the repository query contains exactly `tenant_id=eq.<preview-tenant-uuid>` and never the production tenant UUID.
+1. Set both tenant IDs to the same synthetic valid UUID. Request `GET /api/edge-config-health`; expect `tenantConfigured: false` and `tenantSource: production-tenant-collision`.
+2. Enable a native route flag and request `GET /api/auth/setup-status`; expect HTTP 503 and `PREVIEW_TENANT_NOT_ISOLATED`.
+3. Repeat with the production tenant ID missing, malformed, and with the Preview tenant ID missing/malformed. Each case must remain fail-closed and report the corresponding `tenantSource`.
+4. In the local harness, assert the mocked `fetch` implementation was never called for rejected API requests. The committed regression tests cover collision normalization and invalid/missing configuration.
+5. Configure two different valid synthetic UUIDs. With isolated staging Supabase credentials, verify that the repository query contains exactly `tenant_id=eq.<preview-tenant-uuid>` and never the production tenant UUID.
+
+Do not use the live production tenant ID or production credentials in the collision test. Never point Preview at the production Supabase project as a shortcut.
 
 ## Release boundary
 
