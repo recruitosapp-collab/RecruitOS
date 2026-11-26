@@ -205,6 +205,10 @@ const [selectedClient, setSelectedClient] = useState(null)
       setWorkspaceSaveState('saving')
       writeWorkspace({ clients, requirements, candidates, interviews, workspaceData }).then((result) => {
         if (Array.isArray(result?.clients) && JSON.stringify(result.clients) !== JSON.stringify(clients)) setClients(result.clients)
+        if (Array.isArray(result?.agreements) && JSON.stringify(result.agreements) !== JSON.stringify(workspaceData.Agreements || [])) {
+          setWorkspaceData((previous) => ({ ...previous, Agreements: result.agreements }))
+        }
+        if (Array.isArray(result?.requirements) && JSON.stringify(result.requirements) !== JSON.stringify(requirements)) setRequirements(result.requirements)
         if (Array.isArray(result?.collectionFollowUps) && result.collectionFollowUps.length) {
           const savedById = new Map(result.collectionFollowUps.map((item) => [String(item.id), item]))
           setWorkspaceData((previous) => {
