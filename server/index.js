@@ -15,7 +15,7 @@ import { validateRecruiterIncentives } from './recruiterIncentives.js'
 import { applyPlacementChecklistAudit, validatePlacementWorkspace } from './placementValidation.js'
 import { applyCandidateConsentAudit, isValidConsentDate, validateCandidateConsentWorkspace } from './candidateConsentValidation.js'
 import { applyInterviewAudit, validateInterviewWorkspace } from './interviewValidation.js'
-import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, writeCloudCollectionFinanceWorkspace, writeCloudClientRegistryWorkspace, supabase, tenantId } from './cloudStore.js'
+import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, writeCloudClientRegistryWorkspace, supabase, tenantId } from './cloudStore.js'
 import { createTenantRequestHandler } from './tenantRequest.js'
 import { createTenantAuthStateProxy, replaceTenantAuthStateValue } from './tenantAuthState.js'
 import { currentTenantId, runWithTenant } from './tenantContext.js'
@@ -2323,6 +2323,7 @@ const coreRequestHandler = async (request, response) => {
         let collectionFollowUpError = ''
         let bankStatementError = ''
         let workspacePersistenceError = null
+        let clientRegistryPersistenceUsed = false
         let recruiterIncentiveError = ''
         let placementError = ''
         let candidateConsentError = ''
@@ -2401,6 +2402,7 @@ const coreRequestHandler = async (request, response) => {
           const collectionFinanceChanged = collectionsChanged || bankStatementChanged
           const clientRegistryChanged = JSON.stringify(current?.clients || []) !== JSON.stringify(clientAudited?.clients || [])
           if (cloudPersistenceEnabled && (clientRegistryChanged || collectionFinanceChanged)) {
+            clientRegistryPersistenceUsed = true
             try {
               await writeCloudClientRegistryWorkspace(current, clientAudited, actor.id)
             } catch (error) {
@@ -2414,7 +2416,7 @@ const coreRequestHandler = async (request, response) => {
         })
         if (workspacePersistenceError) {
           const errorCode = String(workspacePersistenceError.code || '')
-          const clientRegistryFailure = errorCode.startsWith('CLIENT_REGISTRY_')
+          const clientRegistryFailure = clientRegistryPersistenceUsed || errorCode.startsWith('CLIENT_REGISTRY_')
           const conflict = ['40001', '23503', '23505', '23514', '55000'].includes(errorCode)
           const invalid = errorCode === '22023'
             || ['COLLECTION_FINANCE_TENANT_INVALID', 'COLLECTION_FINANCE_SNAPSHOT_INVALID', 'COLLECTION_FINANCE_LIMIT_EXCEEDED', 'COLLECTION_FINANCE_PERSISTENCE_INVALID', 'CLIENT_REGISTRY_TENANT_INVALID', 'CLIENT_REGISTRY_ACTOR_INVALID', 'CLIENT_REGISTRY_SNAPSHOT_INVALID', 'CLIENT_REGISTRY_LIMIT_EXCEEDED', 'CLIENT_REGISTRY_PERSISTENCE_INVALID'].includes(errorCode)
