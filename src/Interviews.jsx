@@ -6,6 +6,7 @@ const blankInterview = {
   candidateId: '',
   requirementId: '',
   role: '',
+  round: 'Round 1',
   client: '',
   date: '',
   time: '',
@@ -143,12 +144,12 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
         {filtered.length ? (
           <div className="table-wrap">
             <table className="interview-table">
-              <thead><tr><th>DATE & TIME</th><th>CANDIDATE</th><th>POSITION</th><th>CLIENT</th><th>INTERVIEWER</th><th>TYPE</th><th>STATUS</th><th /></tr></thead>
+              <thead><tr><th>DATE & TIME</th><th>CANDIDATE</th><th>POSITION / ROUND</th><th>CLIENT</th><th>INTERVIEWER</th><th>TYPE</th><th>STATUS</th><th /></tr></thead>
               <tbody>
                 {pageRows.map((item) => (
                   <tr key={item.id}>
                     <td><strong>{item.date}</strong><small>{item.recordCode} · {item.time}</small></td>
-                    <td><strong>{item.candidate}</strong><small>{item.candidateCode || candidates.find((person) => String(person.id) === String(item.candidateId))?.recordCode || ''}</small></td><td>{item.role}</td><td>{item.client}</td>
+                    <td><strong>{item.candidate}</strong><small>{item.candidateCode || candidates.find((person) => String(person.id) === String(item.candidateId))?.recordCode || ''}</small></td><td><strong>{item.role}</strong><small>{item.round || 'Round 1'}</small></td><td>{item.client}</td>
                     <td>{item.interviewer || 'Unassigned'}</td><td>{item.type}</td>
                     <td><span className={'status interview-status-' + item.status.toLowerCase().replaceAll(' ', '-')}>{item.status}</span></td>
                     <td><div className="register-row-actions">{!['Completed', 'Cancelled'].includes(item.status) && <><button className="text-button" onClick={() => openForm(item, true)}>Reschedule</button><button className="text-button" onClick={() => openForm(item)}>Edit</button></>}</div></td>
@@ -180,6 +181,7 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
                 <label>Time<input required type="time" name="time" value={form.time} onChange={updateField} /></label>
                 <label>Time zone<input required name="timeZone" value={form.timeZone || 'Asia/Kolkata'} onChange={updateField} placeholder="Asia/Kolkata" /></label>
                 <label>Meeting link<input type="url" name="meetingLink" value={form.meetingLink || ''} onChange={updateField} placeholder="https://meet.example.com/..." /></label>
+                <label>Interview round<input required maxLength={80} name="round" value={form.round || 'Round 1'} onChange={updateField} placeholder="Round 1 / Technical / HR" /></label>
                 <label>Interview type<select name="type" value={form.type} onChange={updateField}><option>Video</option><option>Phone</option><option>In-person</option></select></label>
                 <label>Status<select name="status" value={form.status} onChange={updateField}>{editing ? <><option>Scheduled</option><option>Awaiting Feedback</option><option>Completed</option><option>Cancelled</option></> : <option>Scheduled</option>}</select></label>
                 <label>Outcome<select required={form.status === 'Completed'} name="outcome" value={form.outcome || ''} onChange={updateField}><option value="">Not recorded</option><option>Positive</option><option>Hold</option><option>Negative</option><option>Reschedule</option></select></label>
