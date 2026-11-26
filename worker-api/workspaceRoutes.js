@@ -1,5 +1,6 @@
 import { evaluateActiveJobLimit, isModuleEnabled, resolveWorkspaceEntitlements } from '../server/entitlementService.js';
 import { validateFinanceWorkspace } from '../server/financeValidation.js';
+import { validateCandidatePrivacyDates } from '../src/retentionDates.js';
 
 const MAX_BODY_BYTES = 10_000_000;
 const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors'];
@@ -200,6 +201,8 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements };
       const merged = mergeWorkspaceForRole(parsed.value.workspace, current, actor, roles, planEnforcement);
       if (!merged) return { status: 403, body: { error: 'This role cannot modify workspace records or initialize the workspace.' } };
+      const candidateDateError = validateCandidatePrivacyDates(merged.candidates || []);
+      if (candidateDateError) return { status: 400, body: { error: candidateDateError } };
       if (billingSettings.billing?.enforcementEnabled === true) {
         const check = evaluateActiveJobLimit(entitlements, current?.requirements || [], merged.requirements || []);
         if (!check.allowed) return {
