@@ -33,7 +33,7 @@ test('captures consent with server actor, timestamp and append-only evidence eve
   assert.equal(result.candidate.consentHistory[0].noticeVersion, 'privacy-notice-v1');
   assert.equal(result.auditEvents[0].action, 'consent_captured');
   assert.ok(result.auditEvents[0].changedFields.includes('consentHistory'));
-  assert.equal(JSON.stringify(result.auditEvent).includes('Asha Rao'), false);
+  assert.equal(JSON.stringify(result.auditEvents).includes('Asha Rao'), false);
 });
 
 test('rejects invalid, impossible and future consent dates', () => {
