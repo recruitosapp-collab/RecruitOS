@@ -150,7 +150,7 @@ const configs = {
   },
   Vendors: {
     title: 'Vendor directory', subtitle: 'Track partner contacts, specialities and placement commissions.', add: 'Add vendor', search: 'Search vendor, contact or specialty',
-    fields: [['name', 'Vendor company', 'text', true], ['contact', 'Primary contact', 'text'], ['email', 'Work email', 'email'], ['phone', 'Phone', 'text'], ['specialty', 'Specialty', 'text'], ['gstin', 'GSTIN', 'text'], ['billingAddress', 'Billing address', 'text'], ['commissionRate', 'Commission rate (%)', 'number'], ['payoutTerms', 'Payout terms', 'text'], ['placements', 'Placements', 'number'], ['commission', 'Commission recorded (₹)', 'number'], ['status', 'Status', 'select', true, ['Active', 'Pending', 'Inactive']]],
+    fields: [['name', 'Vendor company', 'text', true], ['contact', 'Primary contact', 'text'], ['email', 'Work email', 'email'], ['phone', 'Phone', 'text'], ['specialty', 'Specialty', 'text'], ['gstin', 'GSTIN', 'text'], ['pan', 'PAN', 'text'], ['billingAddress', 'Billing address', 'text'], ['commissionRate', 'Commission rate (%)', 'number'], ['payoutTerms', 'Payout terms', 'text'], ['placements', 'Placements', 'number'], ['commission', 'Commission recorded (₹)', 'number'], ['status', 'Status', 'select', true, ['Active', 'Pending', 'Inactive']]],
     columns: [['name', 'VENDOR'], ['contact', 'CONTACT'], ['email', 'EMAIL'], ['specialty', 'SPECIALTY'], ['placements', 'JOINED'], ['commissionRate', 'RATE'], ['commission', 'RECORDED COMMISSION'], ['status', 'STATUS']],
   },
 }
