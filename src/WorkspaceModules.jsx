@@ -726,7 +726,7 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
       const invoice = (workspaceData.Invoices || []).find((item) => item.invoice === record.invoice || String(item.id) === String(record.invoiceId))
       if (!invoice) { setFormError('Select an invoice before recording a receipt.'); return }
       if (!['Sent', 'Partially Paid', 'Overdue'].includes(invoice.status) && !(editing && invoice.status === 'Paid')) { setFormError('Only issued invoices can receive payments.'); return }
-      const previousReceipts = rows.filter((item) => !item.voidedAt && item.id !== editing?.id && (String(item.invoiceId) === String(invoice.id) || item.invoice === invoice.invoice)).reduce((sum, item) => sum + (Number(item.received) || 0), 0)
+      const previousReceipts = rows.filter((item) => !item.voidedAt && item.status !== 'Voided' && item.id !== editing?.id && (String(item.invoiceId) === String(invoice.id) || item.invoice === invoice.invoice)).reduce((sum, item) => sum + (Number(item.received) || 0), 0)
       const received = Number(record.received) || 0
       if (received <= 0 || received + previousReceipts > invoiceAdjustedTotal(invoice)) { setFormError('Enter a positive receipt that does not exceed the remaining invoice balance.'); return }
       record.invoice = invoice.invoice
