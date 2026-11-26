@@ -4,7 +4,7 @@ import { toVendorPayoutPersistenceRows } from './vendorPayoutPersistence.js';
 
 const payout = {
   id: 'payout-1', payoutNumber: 'VPO-2026-123', vendorId: 'vendor-1', placementId: 'placement-1',
-  candidateId: 'candidate-1', amount: 1000, currency: 'INR', dueDate: '2026-12-10',
+  candidateId: 'candidate-1', amount: 1000, commissionRate: 50, legacyImported: false, currency: 'INR', dueDate: '2026-12-10',
   vendorInvoice: 'INV-1', note: 'Commission', status: 'Partially Paid', paidAmount: 300,
   createdAt: '2026-11-26T10:00:00.000Z', createdBy: 'owner-1', createdByName: 'Owner',
   updatedAt: '2026-11-26T11:00:00.000Z', updatedBy: 'owner-1', updatedByName: 'Owner',
@@ -18,6 +18,8 @@ test('maps payout amounts to minor units and preserves the snapshot', () => {
   });
   assert.equal(result.payoutRows[0].amountMinor, 100000);
   assert.equal(result.payoutRows[0].paidAmountMinor, 30000);
+  assert.equal(result.payoutRows[0].commissionRate, 50);
+  assert.equal(result.payoutRows[0].legacyImported, false);
   assert.equal(result.paymentRows[0].amountMinor, 30000);
   assert.equal(result.paymentRows[0].payoutId, 'payout-1');
 });
