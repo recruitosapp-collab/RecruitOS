@@ -159,11 +159,11 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
     const timeZone = String(source.timeZone || previous?.timeZone || defaultTimeZone).trim();
     const type = String(source.type || previous?.type || 'Video');
     const status = String(source.status || previous?.status || 'Scheduled');
-    const outcome = String(source.outcome || '');
-    const interviewer = String(source.interviewer || '');
-    const feedback = String(source.feedback || '');
-    const followUpDate = String(source.followUpDate || '');
-    const meetingLink = String(source.meetingLink || '');
+    const outcome = String(source.outcome ?? previous?.outcome ?? '');
+    const interviewer = String(source.interviewer ?? previous?.interviewer ?? '');
+    const feedback = String(source.feedback ?? previous?.feedback ?? '');
+    const followUpDate = String(source.followUpDate ?? previous?.followUpDate ?? '');
+    const meetingLink = String(source.meetingLink ?? previous?.meetingLink ?? '');
 
     if (!validDateOnly(date)) return fail('Interview date must be a real calendar date.');
     if (!validTime(time)) return fail('Interview time must use 24-hour HH:mm format.');
