@@ -31,13 +31,17 @@ function businessSnapshot(record) {
 
 /** Server-stamp requirement attribution; preserve historical client and agreement snapshots. */
 export function applyRequirementAudit(nextWorkspace, previousWorkspace, actor, { at = new Date().toISOString() } = {}) {
-  if (!isRecord(nextWorkspace) || !Array.isArray(nextWorkspace.requirements)) return nextWorkspace
-  const previousById = new Map((Array.isArray(previousWorkspace?.requirements) ? previousWorkspace.requirements : []).map(row => [idOf(row?.id), row]))
+  if (!isRecord(nextWorkspace)) return nextWorkspace
+  if (nextWorkspace.requirements == null) nextWorkspace = { ...nextWorkspace, requirements: [] }
+  if (!Array.isArray(nextWorkspace.requirements)) return nextWorkspace
+  const previousRows = Array.isArray(previousWorkspace?.requirements) ? previousWorkspace.requirements : []
+  const previousById = new Map(previousRows.map(row => [idOf(row?.id), row]))
   const clientsById = new Map((Array.isArray(nextWorkspace.clients) ? nextWorkspace.clients : []).map(row => [idOf(row?.id), row]))
   const actorId = text(actor?.id) || 'system'
-  const requirements = nextWorkspace.requirements.map(input => {
+  const requirements = nextWorkspace.requirements.map((input, index) => {
     if (!isRecord(input)) return input
-    const previous = previousById.get(idOf(input.id)) || null
+    const id = idOf(input.id)
+    const previous = (id ? previousById.get(id) : previousRows[index]) || null
     const normalizedSkills = normalizeSkills(input.skills)
     const record = { ...input }
     if (previous) {
@@ -70,7 +74,7 @@ export function applyRequirementAudit(nextWorkspace, previousWorkspace, actor, {
 
 /** Validate the full requirement register before workspace or relational persistence. */
 export function validateRequirementWorkspace(nextWorkspace, previousWorkspace = null) {
-  const rows = Array.isArray(nextWorkspace?.requirements) ? nextWorkspace.requirements : null
+  const rows = nextWorkspace?.requirements == null ? [] : Array.isArray(nextWorkspace.requirements) ? nextWorkspace.requirements : null
   const clients = Array.isArray(nextWorkspace?.clients) ? nextWorkspace.clients : []
   const agreements = Array.isArray(nextWorkspace?.workspaceData?.Agreements) ? nextWorkspace.workspaceData.Agreements : []
   const recruiters = Array.isArray(nextWorkspace?.workspaceData?.Recruiters) ? nextWorkspace.workspaceData.Recruiters : []
@@ -81,12 +85,13 @@ export function validateRequirementWorkspace(nextWorkspace, previousWorkspace = 
   const recruiterIds = new Set(recruiters.map(row => idOf(row?.id)))
   const previousRows = Array.isArray(previousWorkspace?.requirements) ? previousWorkspace.requirements : []
   const previousById = new Map(previousRows.map(row => [idOf(row?.id), row]))
+  if (previousRows.some(row => !idOf(row?.id)) && rows.length !== previousRows.length) return 'Legacy requirement rows without stable IDs must be reconciled before adding or removing requirements.'
   const ids = new Set()
   const codes = new Set()
-  for (const row of rows) {
+  for (const [rowIndex, row] of rows.entries()) {
     if (!isRecord(row)) return 'Each requirement must be an object.'
     const id = idOf(row.id)
-    const previous = previousById.get(id) || null
+    const previous = (id ? previousById.get(id) : previousRows[rowIndex]) || null
     const changed = !previous || businessSnapshot(previous) !== businessSnapshot(row)
     const code = text(row.recordCode)
     const clientId = idOf(row.clientId)
