@@ -2349,6 +2349,7 @@ const coreRequestHandler = async (request, response) => {
         let savedClients = []
         let savedAgreements = []
         let savedRequirements = []
+        let savedInvoices = []
         let changedVendorRecords = []
         await queueWrite('workspace', async () => {
           const current = await readStore(workspaceFile)
@@ -2416,6 +2417,7 @@ const coreRequestHandler = async (request, response) => {
           savedClients = agreementLinkedWorkspace.clients
           savedAgreements = agreementLinkedWorkspace.workspaceData?.Agreements || []
           savedRequirements = agreementLinkedWorkspace.requirements || []
+          savedInvoices = agreementLinkedWorkspace.workspaceData?.Invoices || []
           const currentCollections = current?.workspaceData?.Collections || []
           const nextCollections = agreementLinkedWorkspace?.workspaceData?.Collections || []
           const collectionsChanged = JSON.stringify(currentCollections) !== JSON.stringify(nextCollections)
@@ -2513,7 +2515,7 @@ const coreRequestHandler = async (request, response) => {
           }
         }
         await persistAuditEvents(auditEvents)
-        return send(response, 200, { ok: true, collectionFollowUps: savedCollectionFollowUps, bankStatementImports: savedBankStatementImports, clients: savedClients, agreements: savedAgreements, requirements: savedRequirements })
+        return send(response, 200, { ok: true, collectionFollowUps: savedCollectionFollowUps, bankStatementImports: savedBankStatementImports, clients: savedClients, agreements: savedAgreements, requirements: savedRequirements, invoices: savedInvoices })
       }
       if (url.pathname === '/api/documents' && request.method === 'GET') {
         let documents = null
