@@ -33,6 +33,58 @@ async function assertSuccessful(response) {
   }
 }
 
+const AI_TASKS = new Set(['match', 'jd', 'cv', 'email']);
+const AI_GENERATION_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const AI_MONTH_PATTERN = /^[0-9]{4}-(0[1-9]|1[0-2])$/;
+
+function validateAiActorId(value) {
+  if (value !== null && value !== undefined
+    && (typeof value !== 'string' || !value.trim() || value.length > 128)) {
+    throw new Error('RecruitOS AI credit actor is invalid.');
+  }
+  return value || null;
+}
+
+function assertAiCreditRpcEntry(row, tenantId, expected) {
+  if (!row || typeof row !== 'object' || Array.isArray(row)
+    || String(row.tenant_id || '').toLowerCase() !== String(tenantId).toLowerCase()
+    || row.entry_type !== expected.type
+    || !['included', 'unmetered'].includes(row.bucket)
+    || !Number.isSafeInteger(row.credits_delta)
+    || (expected.exactDelta !== undefined && row.credits_delta !== expected.exactDelta)
+    || (expected.negative === true && row.credits_delta >= 0)
+    || (expected.positive === true && row.credits_delta <= 0)
+    || !AI_MONTH_PATTERN.test(String(row.month || ''))
+    || row.month.startsWith('0000-')
+    || row.task !== expected.task
+    || row.idempotency_key !== expected.idempotencyKey
+    || row.reference_id !== expected.generationId
+    || typeof row.id !== 'string' || !row.id
+    || !Number.isFinite(Date.parse(row.created_at))) {
+    throw new Error('RecruitOS AI credit RPC returned an inconsistent ledger entry.');
+  }
+  if (expected.month && row.month !== expected.month) {
+    throw new Error('RecruitOS AI credit RPC returned an entry for a different billing month.');
+  }
+}
+
+function mapAiCreditRpcEntry(row) {
+  return {
+    id: row.id,
+    type: row.entry_type,
+    bucket: row.bucket,
+    creditsDelta: row.credits_delta,
+    month: row.month,
+    task: row.task,
+    idempotencyKey: row.idempotency_key,
+    referenceId: row.reference_id,
+    ...(row.reason ? { reason: row.reason } : {}),
+    ...(row.actor_id ? { actorId: row.actor_id } : {}),
+    createdAt: row.created_at,
+    ...(row.expires_at ? { expiresAt: row.expires_at } : {}),
+  };
+}
+
 /**
  * Worker-native, tenant-scoped access to RecruitOS workspace_stores.
  * The service-role key stays inside this server-side closure and is never
@@ -172,6 +224,97 @@ export function createTenantStoreRepository({
         if (!result || typeof result.alreadyPaid !== 'boolean') throw new Error();
         return result;
       } catch { throw new Error('RecruitOS Cashfree finalization result is invalid.'); }
+    },
+
+
+    async reserveAiCredit({ month, task, generationId, credits = 1, includedCredits, priorUsageCredits = 0, enforcementEnabled = false, actorId = null }) {
+      if (!AI_MONTH_PATTERN.test(String(month || '')) || String(month).startsWith('0000-')
+        || !AI_TASKS.has(task) || !AI_GENERATION_UUID_PATTERN.test(String(generationId || ''))
+        || !Number.isSafeInteger(credits) || credits < 1 || credits > 10_000
+        || (includedCredits !== null && (!Number.isSafeInteger(includedCredits) || includedCredits < 0))
+        || !Number.isSafeInteger(priorUsageCredits) || priorUsageCredits < 0
+        || typeof enforcementEnabled !== 'boolean') {
+        throw new Error('RecruitOS AI reservation request is invalid.');
+      }
+      validateAiActorId(actorId);
+      const response = await request('/rest/v1/rpc/recruitos_ai_credit_reserve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenantId, p_month: month, p_task: task,
+          p_generation_id: generationId, p_credits: credits,
+          p_included_credits: includedCredits, p_prior_usage_credits: priorUsageCredits,
+          p_enforcement_enabled: enforcementEnabled, p_actor_id: actorId || null,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS AI reservation result is invalid.'); }
+      if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('RecruitOS AI reservation result is invalid.');
+      if (result.blocked === true) {
+        if (!Number.isSafeInteger(result.availableCredits) || result.availableCredits < 0) {
+          throw new Error('RecruitOS AI reservation balance result is invalid.');
+        }
+        return { blocked: true, availableCredits: result.availableCredits };
+      }
+      if (typeof result.duplicate !== 'boolean'
+        || !['reserved', 'settled', 'released', 'refunded'].includes(result.status)) {
+        throw new Error('RecruitOS AI reservation status is invalid.');
+      }
+      assertAiCreditRpcEntry(result.entry, tenantId, {
+        type: 'reservation', exactDelta: -credits, task, month,
+        idempotencyKey: 'ai-reservation:' + generationId, generationId,
+      });
+      return { duplicate: result.duplicate, status: result.status, entry: mapAiCreditRpcEntry(result.entry) };
+    },
+
+    async settleAiCredit({ task, generationId, actorId = null }) {
+      if (!AI_TASKS.has(task) || !AI_GENERATION_UUID_PATTERN.test(String(generationId || ''))) {
+        throw new Error('RecruitOS AI settlement request is invalid.');
+      }
+      validateAiActorId(actorId);
+      const response = await request('/rest/v1/rpc/recruitos_ai_credit_settle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_tenant_id: tenantId, p_generation_id: generationId, p_actor_id: actorId || null }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS AI settlement result is invalid.'); }
+      if (!result || typeof result !== 'object' || Array.isArray(result)
+        || typeof result.duplicate !== 'boolean' || !['settled', 'refunded'].includes(result.status)) {
+        throw new Error('RecruitOS AI settlement status is invalid.');
+      }
+      assertAiCreditRpcEntry(result.entry, tenantId, {
+        type: 'usage', negative: true, task,
+        idempotencyKey: 'ai-generation:' + generationId, generationId,
+      });
+      return { duplicate: result.duplicate, status: result.status, entry: mapAiCreditRpcEntry(result.entry) };
+    },
+
+    async releaseAiCredit({ task, generationId, reason, actorId = null }) {
+      if (!AI_TASKS.has(task) || !AI_GENERATION_UUID_PATTERN.test(String(generationId || ''))
+        || typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 300) {
+        throw new Error('RecruitOS AI release request is invalid.');
+      }
+      validateAiActorId(actorId);
+      const response = await request('/rest/v1/rpc/recruitos_ai_credit_release', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenantId, p_generation_id: generationId,
+          p_reason: reason.trim(), p_actor_id: actorId || null,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS AI release result is invalid.'); }
+      if (!result || typeof result !== 'object' || Array.isArray(result)
+        || typeof result.duplicate !== 'boolean' || result.status !== 'released') {
+        throw new Error('RecruitOS AI release status is invalid.');
+      }
+      assertAiCreditRpcEntry(result.entry, tenantId, {
+        type: 'reservation_release', positive: true, task,
+        idempotencyKey: 'ai-reservation-release:' + generationId, generationId,
+      });
+      return { duplicate: result.duplicate, status: result.status, entry: mapAiCreditRpcEntry(result.entry) };
     },
 
     async recordAiCreditUsage({ month, task, generationId, includedCredits, priorUsageCredits = 0, enforcementEnabled = false }) {
