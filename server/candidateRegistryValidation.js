@@ -186,30 +186,41 @@ export function applyCandidateRegistryAudit(nextWorkspace, previousWorkspace, ac
   const occurredAt = instant.toISOString();
   const previousRows = Array.isArray(previousWorkspace?.candidates) ? previousWorkspace.candidates : [];
   const previousById = new Map(previousRows.filter((row) => row?.id != null).map((row) => [text(row.id), row]));
-
-  const candidates = nextWorkspace.candidates.map((candidate) => {
-    if (!isRecord(candidate)) return candidate;
-    const id = text(candidate.id);
-    const previous = previousById.get(id) || null;
+  const prepared = nextWorkspace.candidates.map((candidate) => {
+    if (!isRecord(candidate)) return { candidate, previous: null, fields: [], isNew: false, changed: false };
+    const previous = previousById.get(text(candidate.id)) || null;
     const comparisonCandidate = previous && previous.recordCode && !candidate.recordCode
       ? { ...candidate, recordCode: previous.recordCode } : candidate;
     const fields = changedFields(previous, comparisonCandidate);
     const isNew = !previous;
-    const changed = isNew || fields.length > 0;
-    if (!changed) {
+    return { candidate, previous, fields, isNew, changed: isNew || fields.length > 0 };
+  });
+  const hasAnyProfileChange = prepared.some((row) => row.changed);
+
+  if (!hasAnyProfileChange) {
+    const candidates = prepared.map(({ candidate, previous }) => {
+      if (!isRecord(candidate)) return candidate;
       const preserved = { ...candidate, activities: Array.isArray(previous?.activities) ? previous.activities : [] };
       for (const field of ['recordCode','createdAt','createdBy','updatedAt','updatedBy','registryAttributionVersion']) {
         if (previous && Object.prototype.hasOwnProperty.call(previous, field)) preserved[field] = previous[field];
         else delete preserved[field];
       }
       return preserved;
-    }
+    });
+    return { ...nextWorkspace, candidates };
+  }
+
+  const candidates = prepared.map(({ candidate, previous, fields, isNew, changed }) => {
+    if (!isRecord(candidate)) return candidate;
+    const id = text(candidate.id);
+    const hasRegistryAttribution = previous?.registryAttributionVersion === 1;
     const recordCode = text(previous?.recordCode || candidate.recordCode || (isNew ? 'CND-' + id : ''));
     const createdAt = isNew ? occurredAt : (previous?.createdAt || occurredAt);
-    const hasRegistryAttribution = previous?.registryAttributionVersion === 1;
     const createdBy = isNew ? actorId : hasRegistryAttribution ? (previous.createdBy || 'legacy-import') : 'legacy-import';
+    const updatedAt = changed ? occurredAt : (previous?.updatedAt || occurredAt);
+    const updatedBy = changed ? actorId : hasRegistryAttribution ? (previous.updatedBy || 'legacy-import') : 'legacy-import';
     const priorActivities = Array.isArray(previous?.activities) ? previous.activities : [];
-    const activities = [{
+    const activities = changed ? [{
       id: 'ACT-' + text(createId()),
       action: isNew ? 'Candidate profile created'
         : fields.some((field) => ['consentStatus', 'consentDate', 'consentWithdrawnAt'].includes(field)) ? 'Candidate consent updated'
@@ -220,10 +231,8 @@ export function applyCandidateRegistryAudit(nextWorkspace, previousWorkspace, ac
       at: occurredAt,
       by: actorName,
       actorId,
-    }, ...priorActivities];
-    return {
-      ...candidate,
-      recordCode,
+    }, ...priorActivities] : priorActivities;
+    const normalizedProfile = changed ? {
       name: text(candidate.name),
       role: text(candidate.role),
       email: text(candidate.email).toLowerCase(),
@@ -249,10 +258,15 @@ export function applyCandidateRegistryAudit(nextWorkspace, previousWorkspace, ac
       ownershipStatus: text(candidate.ownershipStatus || 'Not claimed'),
       ownershipStartDate: text(candidate.ownershipStartDate),
       ownershipValidUntil: text(candidate.ownershipValidUntil),
+    } : {};
+    return {
+      ...candidate,
+      ...normalizedProfile,
+      recordCode,
       createdAt,
       createdBy,
-      updatedAt: occurredAt,
-      updatedBy: actorId,
+      updatedAt,
+      updatedBy,
       registryAttributionVersion: 1,
       activities,
     };
