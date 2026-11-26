@@ -271,6 +271,9 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       }
       if (placementProjection.hasChanges || incentiveProjection?.hasChanges) {
         if (typeof stores.recordPlacementWorkflow !== 'function') {
+          if (incentiveProjection?.hasChanges && !placementProjection.hasChanges) {
+            return { status: 503, body: { error: 'Recruiter incentive relational persistence is not installed. Apply the recruiter incentive ledger migration before changing incentives.', code: 'RECRUITER_INCENTIVE_PERSISTENCE_UNAVAILABLE' } };
+          }
           return { status: 503, body: { error: 'Offer and placement relational persistence is not installed. Apply the placement lifecycle migration before changing placements.', code: 'PLACEMENT_PERSISTENCE_UNAVAILABLE' } };
         }
         let persisted;
