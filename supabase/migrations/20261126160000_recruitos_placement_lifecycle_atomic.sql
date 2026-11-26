@@ -470,7 +470,7 @@ begin
       or v_existing_offer_event.actor_id is distinct from v_offer_event.actor_id
       or v_existing_offer_event.actor_name is distinct from v_offer_event.actor_name
       or v_existing_offer_event.occurred_at is distinct from v_offer_event.occurred_at) then
-      return jsonb_build_object('saved',false,'reason','placement_event_conflict');
+      raise exception 'Placement event ID was reused with different metadata' using errcode='23505';
     end if;
     insert into public.placement_offer_document_events(
       tenant_id,event_id,placement_id,document_id,action,label,actor_id,actor_name,occurred_at
@@ -562,7 +562,7 @@ begin
       or v_existing_guarantee_event.actor_id is distinct from v_guarantee_event.actor_id
       or v_existing_guarantee_event.actor_name is distinct from v_guarantee_event.actor_name
       or v_existing_guarantee_event.occurred_at is distinct from v_guarantee_event.occurred_at) then
-      return jsonb_build_object('saved',false,'reason','placement_event_conflict');
+      raise exception 'Placement event ID was reused with different metadata' using errcode='23505';
     end if;
     insert into public.replacement_guarantee_events(
       tenant_id,event_id,placement_id,action,from_status,to_status,reason,requested_resolution,note,
