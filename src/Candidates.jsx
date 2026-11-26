@@ -189,7 +189,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
             <>
               <div className="candidate-profile-top">
                 <div className="candidate-avatar">{selected.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</div>
-                <small className="candidate-consent-note">Consent changes are handled by the server-backed evidence workflow; profile editing is read-only.</small>
+                <small className="candidate-consent-note">Consent updates are temporarily read-only here; the dedicated server-backed evidence workflow is tracked separately in PR #67.</small>
                 <button className="text-button" onClick={() => openForm(selected)}>Edit profile</button>
               </div>
               <h2>{selected.name}</h2><p className="candidate-role">{selected.role}</p>
