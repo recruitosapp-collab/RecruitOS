@@ -213,7 +213,7 @@ test('prevents deletion of vendor payout records and vendor records with payout 
   const removedPayout = workspace({ vendors: [vendor({ payouts: [] })] })
   assert.match(validateVendorPayouts(removedPayout, previous, documents, owner), /cannot be deleted/)
   const removedVendor = workspace({ vendors: [] })
-  assert.match(validateVendorPayouts(removedVendor, previous, documents, owner), /vendor record cannot be deleted/)
+  assert.match(validateVendorPayouts(removedVendor, previous, documents, owner), /vendor with payout history cannot be deleted/)
 })
 
 test('keeps existing payout financial terms immutable', () => {
