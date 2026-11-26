@@ -145,5 +145,6 @@ test('read-only SQL preflight checks invoice and allocation cutover blockers', a
   ]) assert.ok(sql.includes(token), token)
   assert.match(sql, /public\.workspace_stores/i)
   assert.match(sql, /public\.payment_allocations/i)
+  assert.match(sql, /where invoice_register_valid is not true/i)
   assert.doesNotMatch(sql, /\b(insert\s+into|update\s+public|delete\s+from|alter\s+table|create\s+table|drop\s+table|truncate)\b/i)
 })

@@ -78,7 +78,7 @@ allocation_totals as (
 ),
 issue_rows as (
   select 'blocker'::text as severity, 'workspace_invoice_register_invalid'::text as code
-  from workspace_rows where not invoice_register_valid
+  from workspace_rows where invoice_register_valid is not true
 
   union all
   select 'blocker', 'invoice_id_missing_or_invalid'
