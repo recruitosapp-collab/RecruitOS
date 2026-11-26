@@ -1178,7 +1178,8 @@ const server = createServer(async (request, response) => {
         let auditEvents = []
         await queueWrite('workspace', async () => {
           const current = await readStore(workspaceFile)
-          const result = applyCandidateConsentAction(current, candidateId, input, actor)
+          const settings = await readStore(settingsFile) || {}
+          const result = applyCandidateConsentAction(current, candidateId, input, actor, Date.now, settings.timezone || 'Asia/Kolkata')
           if (!result.ok) { consentFailure = { status: result.status, error: result.error }; return }
           await writeStore(workspaceFile, result.workspace)
           consentResult = result.candidate
