@@ -147,3 +147,16 @@ test('ignores forged audit and registry metadata on unchanged candidate profiles
   assert.equal(result.candidates[0].registryAttributionVersion, 1);
   assert.deepEqual(result.candidates[0].activities, previous.candidates[0].activities);
 });
+
+test('first candidate payload projection stamps legacy provenance for every candidate without fake activity', () => {
+  const previous = workspace([candidate(), candidate({ id: 'candidate-2', recordCode: 'CND-2026-0002' })]);
+  const next = structuredClone(previous);
+  next.candidates[0].submissions = [{ id: 'submission-1', stage: 'Screening' }];
+  const result = applyCandidateRegistryAudit(next, previous, actor, { ...fixed, forceProjection: true });
+  assert.equal(result.candidates[0].registryAttributionVersion, 1);
+  assert.equal(result.candidates[0].createdBy, 'legacy-import');
+  assert.equal(result.candidates[0].updatedBy, 'legacy-import');
+  assert.equal(result.candidates[1].registryAttributionVersion, 1);
+  assert.equal(result.candidates[1].createdBy, 'legacy-import');
+  assert.deepEqual(result.candidates[0].activities, previous.candidates[0].activities);
+});
