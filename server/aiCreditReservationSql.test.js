@@ -138,3 +138,15 @@ test('read-only staging verification checks the updated release signature and ap
   assert.match(sql, /unapproved_pre_success_releases/)
   assert.doesNotMatch(sql, /^\s*(insert|update|delete|alter|create|drop|truncate)\b/im)
 })
+
+test('reserve and settle require the same actor who created the reservation', async () => {
+  const sql = await readFile(migrationUrl, 'utf8')
+  const reserve = sql.split('create or replace function public.recruitos_ai_credit_reserve')[1]
+    .split('create or replace function public.recruitos_ai_credit_settle')[0]
+  const settle = sql.split('create or replace function public.recruitos_ai_credit_settle')[1]
+    .split('create or replace function public.recruitos_ai_credit_release')[0]
+  assert.match(reserve, /p_actor_id is null/)
+  assert.match(reserve, /v_reservation\.actor_id is distinct from p_actor_id/)
+  assert.match(settle, /p_actor_id is null/)
+  assert.match(settle, /v_reservation\.actor_id is distinct from p_actor_id/)
+})
