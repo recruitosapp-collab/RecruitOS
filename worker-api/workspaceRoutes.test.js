@@ -220,6 +220,29 @@ test('Worker creates a new offer draft with server-generated required document r
   assert.equal(saved.offerChecklist.length, 7);
   assert.equal(new Set(saved.offerChecklist.map((item) => item.id)).size, 7);
   assert.ok(saved.offerChecklist.every((item) => item.required && !item.done));
+  assert.equal(h.placementCalls.length, 1);
+  assert.equal(h.placementCalls[0].placementRows[0].placement_id, 'placement-offer-1');
+  assert.equal(h.placementCalls[0].offerDocumentRows.length, 7);
+});
+
+test('Worker fails closed when placement relational persistence is unavailable', async () => {
+  const h = harness();
+  delete h.stores.recordPlacementWorkflow;
+  const input = baseWorkspace();
+  input.workspaceData.Placements = [{
+    id: 'placement-unavailable-1',
+    candidateId: 'candidate-1',
+    candidate: 'Candidate One',
+    clientId: 'client-1',
+    client: 'Client One',
+    role: 'Sales Manager',
+    status: 'Offer Draft',
+  }];
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.code, 'PLACEMENT_PERSISTENCE_UNAVAILABLE');
+  assert.deepEqual(h.data.workspace.workspaceData.Placements, []);
 });
 
 test('Worker blocks joining until required offer documents are complete', async () => {
