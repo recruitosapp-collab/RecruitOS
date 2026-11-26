@@ -172,13 +172,20 @@ test('rejects duplicate payment IDs across the workspace', () => {
   const payout = payoutFrom(next)
   payout.payments = [payment({ amount: 100 })]
   payout.status = 'Partially Paid'
-  const secondVendor = {
-    ...vendor([draftPayout({ id: 'payout-2', payoutNumber: 'VPO-2026-0002', payments: [payment({ amount: 100 })] })]),
-    id: 'vendor-2',
-    name: 'Second Vendor',
-  }
+  const secondInvoice = { ...invoice, id: 'vendor-invoice-2', vendorId: 'vendor-2', relatedRecordId: 'vendor-2', reference: 'AP-2026-002' }
+  const secondPlacement = { ...placement, id: 'placement-2', vendorId: 'vendor-2', fee: 10000 }
+  const secondPayout = draftPayout({
+    id: 'payout-2',
+    payoutNumber: 'VPO-2026-0002',
+    placementId: 'placement-2',
+    vendorInvoiceId: 'vendor-invoice-2',
+    vendorInvoice: 'AP-2026-002',
+    payments: [payment({ amount: 100 })],
+  })
+  const secondVendor = { ...vendor([secondPayout]), id: 'vendor-2', name: 'Second Vendor' }
   next.workspaceData.Vendors.push(secondVendor)
-  assert.match(validateVendorPayouts(next, approved, documents, owner), /payment IDs must be unique/)
+  next.workspaceData.Placements.push(secondPlacement)
+  assert.match(validateVendorPayouts(next, approved, [...documents, secondInvoice], owner), /payment IDs must be unique/)
 })
 
 test('rejects invalid payment method, date, reference and amount precision', () => {
