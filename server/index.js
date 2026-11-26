@@ -2307,6 +2307,7 @@ const coreRequestHandler = async (request, response) => {
         let interviewError = ''
         let planLimitError = ''
         let auditEvents = []
+        let savedCollectionFollowUps = []
         let changedVendorRecords = []
         await queueWrite('workspace', async () => {
           const current = await readStore(workspaceFile)
@@ -2350,6 +2351,8 @@ const coreRequestHandler = async (request, response) => {
           if (collectionFollowUpError) return
           const financeAudited = applyCollectionAudit(merged, current, actor)
           const followUpAudited = applyCollectionFollowUpAudit(financeAudited, current, actor)
+          const previousFollowUpIds = new Set((current?.workspaceData?.CollectionFollowUps || []).map((item) => String(item.id)))
+          savedCollectionFollowUps = (followUpAudited.workspaceData?.CollectionFollowUps || []).filter((item) => !previousFollowUpIds.has(String(item.id)))
           const consentAudited = applyCandidateConsentAudit(followUpAudited, current, actor)
           const interviewAudited = applyInterviewAudit(consentAudited, current, actor)
           await writeStore(workspaceFile, interviewAudited)
@@ -2397,7 +2400,7 @@ const coreRequestHandler = async (request, response) => {
           }
         }
         await persistAuditEvents(auditEvents)
-        return send(response, 200, { ok: true })
+        return send(response, 200, { ok: true, collectionFollowUps: savedCollectionFollowUps })
       }
       if (url.pathname === '/api/documents' && request.method === 'GET') {
         let documents = null

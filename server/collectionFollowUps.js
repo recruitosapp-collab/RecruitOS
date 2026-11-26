@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 
 const OUTCOMES = new Set(['No Answer', 'Left Message', 'Spoke to Client', 'Promise to Pay', 'Disputed', 'Escalated'])
-const SERVER_FIELDS = ['ownerId', 'ownerName', 'contactedAt', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'history']
+const BUSINESS_FIELDS = ['invoiceId', 'clientId', 'outcome', 'note', 'nextFollowUpDate', 'promisedPaymentDate']
+const SERVER_FIELDS = ['invoiceNumberSnapshot', 'clientNameSnapshot', 'ownerId', 'ownerName', 'contactedAt', 'createdAt', 'createdBy', 'history']
+const ALLOWED_FIELDS = new Set(['id', ...BUSINESS_FIELDS, ...SERVER_FIELDS])
 const idOf = (record) => record?.id == null ? '' : String(record.id)
 const same = (left, right) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null)
 
@@ -81,12 +83,19 @@ export function validateCollectionFollowUps(nextWorkspace = {}, previousWorkspac
     for (const item of followUps) {
       if (!item || typeof item !== 'object' || Array.isArray(item)) return 'A collection follow-up record is invalid.'
       const id = idOf(item)
-      if (id && nextIds.has(id)) return 'Collection follow-up IDs must be unique.'
-      if (id) nextIds.add(id)
+      if (!id || id.length > 120) return 'Every collection follow-up needs a stable record ID.'
+      if (nextIds.has(id)) return 'Collection follow-up IDs must be unique.'
+      nextIds.add(id)
+      if (Object.keys(item).some((field) => !ALLOWED_FIELDS.has(field))) return 'A collection follow-up contains unsupported fields.'
 
-      const previous = id ? previousById.get(id) : null
+      const previous = previousById.get(id)
       if (previous) {
-        if (!same(item, previous)) return 'Existing collection follow-up events are immutable. Record a new follow-up instead.'
+        if (BUSINESS_FIELDS.some((field) => !same(item[field], previous[field]))) {
+          return 'Existing collection follow-up events are immutable. Record a new follow-up instead.'
+        }
+        if (SERVER_FIELDS.some((field) => Object.hasOwn(item, field) && !same(item[field], previous[field]))) {
+          return 'Collection follow-up owner, snapshots and audit history cannot be changed.'
+        }
         continue
       }
 
@@ -159,7 +168,7 @@ export function applyCollectionFollowUpAudit(nextWorkspace = {}, previousWorkspa
     const invoice = invoices.find((row) => idOf(row) === String(item.invoiceId || ''))
     const client = clients.find((row) => idOf(row) === String(item.clientId || ''))
     return {
-      id: randomUUID(),
+      id: id || randomUUID(),
       invoiceId: String(item.invoiceId || ''),
       clientId: String(item.clientId || ''),
       invoiceNumberSnapshot: invoice?.invoice || '',

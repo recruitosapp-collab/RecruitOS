@@ -203,7 +203,17 @@ const [selectedClient, setSelectedClient] = useState(null)
     setWorkspaceSaveState('pending')
     const timer = window.setTimeout(() => {
       setWorkspaceSaveState('saving')
-      writeWorkspace({ clients, requirements, candidates, interviews, workspaceData }).then(() => {
+      writeWorkspace({ clients, requirements, candidates, interviews, workspaceData }).then((result) => {
+        if (Array.isArray(result?.collectionFollowUps) && result.collectionFollowUps.length) {
+          const savedById = new Map(result.collectionFollowUps.map((item) => [String(item.id), item]))
+          setWorkspaceData((previous) => {
+            const current = previous.CollectionFollowUps || []
+            const knownIds = new Set(current.map((item) => String(item.id)))
+            const merged = current.map((item) => savedById.get(String(item.id)) || item)
+            for (const item of result.collectionFollowUps) if (!knownIds.has(String(item.id))) merged.push(item)
+            return { ...previous, CollectionFollowUps: merged }
+          })
+        }
         setWorkspaceSaveState('saved')
         setWorkspaceSaveError('')
       }).catch((error) => {

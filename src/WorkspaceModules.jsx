@@ -719,7 +719,7 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
     const invoice = outstandingFollowUpInvoices.find((item) => String(item.id) === String(followUpDraft.invoiceId))
     if (!invoice) { setFollowUpError('Select an invoice with an outstanding balance.'); return }
     const client = invoice.clientId
-      ? clients.find((item) => String(item.id) === String(invoice.clientId))
+      ? (clients.find((item) => String(item.id) === String(invoice.clientId)) || { id: invoice.clientId, company: invoice.client || '' })
       : clients.find((item) => item.company === invoice.client)
     if (!client) { setFollowUpError('The invoice must link to a client in this workspace.'); return }
     const today = localDateString(new Date())
@@ -741,6 +741,7 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
       setFollowUpError('Disputed or escalated collections need an 8-character reason and a next follow-up date.'); return
     }
     const followUp = {
+      id: globalThis.crypto?.randomUUID?.() || 'CFU-' + Date.now() + '-' + Math.random().toString(36).slice(2),
       invoiceId: String(invoice.id),
       clientId: String(client.id),
       outcome: followUpDraft.outcome,

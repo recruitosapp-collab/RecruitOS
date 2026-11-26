@@ -16,6 +16,7 @@ const base = () => ({
   },
 })
 const draft = (overrides = {}) => ({
+  id: 'fu-new',
   invoiceId: 'inv-1',
   clientId: 'client-1',
   outcome: 'No Answer',
@@ -87,18 +88,19 @@ test('rejects invalid or past next-action dates', () => {
   assert.match(validateCollectionFollowUps(withFollowUp(draft({ nextFollowUpDate: '2026-11-25' })), base(), actor, at), /valid date today or later/)
 })
 
-test('existing follow-up events are immutable and cannot be deleted', () => {
-  const existing = { id: 'fu-1', invoiceId: 'inv-1', clientId: 'client-1', outcome: 'No Answer', note: 'Called', nextFollowUpDate: '', promisedPaymentDate: '', ownerId: 'user-1', ownerName: 'Finance Owner', contactedAt: at, createdAt: at, createdBy: 'user-1', history: [{ at, by: 'user-1', action: 'recorded' }] }
+test('existing events accept a client echo without audit fields but reject business or audit changes', () => {
+  const existing = { id: 'fu-new', invoiceId: 'inv-1', clientId: 'client-1', outcome: 'No Answer', note: 'Called', nextFollowUpDate: '', promisedPaymentDate: '', ownerId: 'user-1', ownerName: 'Finance Owner', contactedAt: at, createdAt: at, createdBy: 'user-1', invoiceNumberSnapshot: 'INV-001', clientNameSnapshot: 'Acme Ltd', history: [{ at, by: 'user-1', action: 'recorded' }] }
   const previous = withFollowUp(existing)
-  assert.equal(validateCollectionFollowUps(previous, previous, actor, at), '')
-  const changed = withFollowUp({ ...existing, note: 'Changed note' }, previous)
-  assert.match(validateCollectionFollowUps(changed, previous, actor, at), /immutable/)
+  const clientEcho = withFollowUp({ id: existing.id, invoiceId: existing.invoiceId, clientId: existing.clientId, outcome: existing.outcome, note: existing.note, nextFollowUpDate: existing.nextFollowUpDate, promisedPaymentDate: existing.promisedPaymentDate }, previous)
+  assert.equal(validateCollectionFollowUps(clientEcho, previous, actor, at), '')
+  assert.match(validateCollectionFollowUps(withFollowUp({ ...clientEcho.workspaceData.CollectionFollowUps[0], note: 'Changed note' }, previous), previous, actor, at), /immutable/)
+  assert.match(validateCollectionFollowUps(withFollowUp({ ...existing, ownerId: 'attacker' }, previous), previous, actor, at), /cannot be changed/)
   const removed = { ...previous, workspaceData: { ...previous.workspaceData, CollectionFollowUps: [] } }
   assert.match(validateCollectionFollowUps(removed, previous, actor, at), /cannot be deleted/)
 })
 
 test('protects linked invoice and client records from deletion', () => {
-  const existing = { id: 'fu-1', invoiceId: 'inv-1', clientId: 'client-1', outcome: 'No Answer', note: '', nextFollowUpDate: '', promisedPaymentDate: '', ownerId: 'user-1', ownerName: 'Finance Owner', contactedAt: at, createdAt: at, createdBy: 'user-1', history: [{ at, by: 'user-1', action: 'recorded' }] }
+  const existing = { id: 'fu-new', invoiceId: 'inv-1', clientId: 'client-1', outcome: 'No Answer', note: '', nextFollowUpDate: '', promisedPaymentDate: '', ownerId: 'user-1', ownerName: 'Finance Owner', contactedAt: at, createdAt: at, createdBy: 'user-1', invoiceNumberSnapshot: 'INV-001', clientNameSnapshot: 'Acme Ltd', history: [{ at, by: 'user-1', action: 'recorded' }] }
   const previous = withFollowUp(existing)
   const noInvoice = { ...previous, workspaceData: { ...previous.workspaceData, Invoices: [] } }
   assert.match(validateCollectionFollowUps(noInvoice, previous, actor, at), /Invoices linked/)
@@ -106,7 +108,7 @@ test('protects linked invoice and client records from deletion', () => {
   assert.match(validateCollectionFollowUps(noClient, previous, actor, at), /Clients linked/)
 })
 
-test('rejects client-supplied owner, timestamp and audit fields', () => {
+test('rejects client-supplied owner, timestamp and audit fields on new events', () => {
   assert.match(validateCollectionFollowUps(withFollowUp(draft({ ownerId: 'attacker' })), base(), actor, at), /assigned by the server/)
   assert.match(validateCollectionFollowUps(withFollowUp(draft({ history: [] })), base(), actor, at), /assigned by the server/)
 })
@@ -115,11 +117,11 @@ test('requires an authenticated actor for a new collection follow-up', () => {
   assert.match(validateCollectionFollowUps(withFollowUp(draft()), base(), null, at), /authenticated workspace user/)
 })
 
-test('server audit generates an ID, owner, timestamp, snapshots and immutable history', () => {
-  const next = withFollowUp(draft({ ownerId: 'attacker', createdBy: 'attacker', history: [{ by: 'attacker' }] }))
+test('server audit preserves the stable client ID and stamps owner, time, snapshots and immutable history', () => {
+  const next = withFollowUp(draft())
   const audited = applyCollectionFollowUpAudit(next, base(), actor, at)
   const [saved] = audited.workspaceData.CollectionFollowUps
-  assert.ok(saved.id)
+  assert.equal(saved.id, 'fu-new')
   assert.equal(saved.ownerId, actor.id)
   assert.equal(saved.ownerName, actor.name)
   assert.equal(saved.createdBy, actor.id)
@@ -129,7 +131,7 @@ test('server audit generates an ID, owner, timestamp, snapshots and immutable hi
   assert.deepEqual(saved.history, [{ at, by: actor.id, action: 'recorded' }])
 })
 
-test('workspace API validates and stamps follow-ups before persisting tenant-scoped workspace data', async () => {
+test('workspace API validates and returns stamped follow-ups before persisting tenant-scoped workspace data', async () => {
   const root = fileURLToPath(new URL('../', import.meta.url))
   const source = await readFile(join(root, 'server/index.js'), 'utf8')
   assert.match(source, /import \{ applyCollectionFollowUpAudit, validateCollectionFollowUps \} from '\.\/collectionFollowUps\.js'/)
@@ -139,5 +141,6 @@ test('workspace API validates and stamps follow-ups before persisting tenant-sco
   const validationIndex = source.indexOf('collectionFollowUpError = validateCollectionFollowUps(merged, current, actor)')
   const auditIndex = source.indexOf('applyCollectionFollowUpAudit(financeAudited, current, actor)')
   const persistIndex = source.indexOf('await writeStore(workspaceFile, interviewAudited)')
-  assert.ok(validationIndex >= 0 && auditIndex > validationIndex && persistIndex > auditIndex)
+  const responseIndex = source.indexOf('collectionFollowUps: savedCollectionFollowUps')
+  assert.ok(validationIndex >= 0 && auditIndex > validationIndex && persistIndex > auditIndex && responseIndex > persistIndex)
 })
