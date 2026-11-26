@@ -348,8 +348,12 @@ test('Worker rejects an interview candidate ID outside the current workspace', a
 
 test('Interview-only role can schedule interviews without gaining candidate write access', async () => {
   const coordinator = { ...owner, id: 'coordinator-1', roleId: 'interview-coordinator', isOwner: false };
-  const h = harness({ actor: coordinator });
-  const input = interviewWorkspace();
+  const current = baseWorkspace();
+  current.clients = [{ id: 'client-1', name: 'Client One', company: 'Client One' }];
+  current.requirements = [{ id: 'job-1', status: 'Open', role: 'Sales Manager', clientId: 'client-1', client: 'Client One' }];
+  current.candidates = [{ id: 'candidate-1', name: 'Candidate One', submissions: [{ requirementId: 'job-1', stage: 'Interview' }] }];
+  const h = harness({ actor: coordinator, workspace: current });
+  const input = interviewWorkspace(structuredClone(current));
   const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
   assert.equal(response.status, 200);
   assert.equal(h.data.workspace.interviews.length, 1);
@@ -361,7 +365,7 @@ test('Candidate-only role cannot inject interview records through a workspace wr
   const recruiter = { ...owner, id: 'recruiter-2', roleId: 'recruiter', isOwner: false };
   const h = harness({ actor: recruiter });
   const input = interviewWorkspace();
-  const response = await handleWorkspaceRoute(request('PUT', input), h, { now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
   assert.equal(response.status, 200);
   assert.equal(h.data.workspace.interviews.length, 0);
 });
