@@ -293,6 +293,7 @@ function interviewWorkspace(base = baseWorkspace(), overrides = {}) {
     clientId: 'client-1',
     client: 'Client One',
     role: 'Sales Manager',
+    round: 'Round 1',
     date: '2026-11-27',
     time: '10:30',
     timeZone: 'Asia/Kolkata',
