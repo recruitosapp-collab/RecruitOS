@@ -6,6 +6,7 @@ import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
+import { applyCollectionAudit } from './collectionReceiptLifecycle.js'
 import { validateRecruiterIncentives } from './recruiterIncentives.js'
 import { applyPlacementChecklistAudit, validatePlacementWorkspace } from './placementValidation.js'
 import { applyCandidateConsentAudit, isValidConsentDate, validateCandidateConsentWorkspace } from './candidateConsentValidation.js'
@@ -2343,7 +2344,8 @@ const coreRequestHandler = async (request, response) => {
           }
           financeError = validateFinanceWorkspace(merged, current)
           if (financeError) return
-          const consentAudited = applyCandidateConsentAudit(merged, current, actor)
+          const financeAudited = applyCollectionAudit(merged, current, actor)
+          const consentAudited = applyCandidateConsentAudit(financeAudited, current, actor)
           const interviewAudited = applyInterviewAudit(consentAudited, current, actor)
           await writeStore(workspaceFile, interviewAudited)
           auditEvents = workspaceAuditDiff(current, interviewAudited, actor)

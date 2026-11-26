@@ -1,4 +1,5 @@
 import { validateAgreementInvoice } from './agreementInvoiceValidation.js'
+import { validateCollectionReceipts } from './collectionReceiptLifecycle.js'
 
 const invoiceStatuses = new Set(['Draft', 'Pending Approval', 'Approved', 'Sent', 'Partially Paid', 'Overdue', 'Paid', 'Credited'])
 const adjustmentStatuses = new Set(['Draft', 'Pending Approval', 'Approved', 'Issued'])
@@ -8,11 +9,6 @@ const rounded = (value) => Math.round((value + Number.EPSILON) * 100) / 100
 const near = (actual, expected) => Math.abs(Number(actual) - expected) <= 0.01
 const idOf = (record) => record?.id == null ? '' : String(record.id)
 const changed = (before, after) => JSON.stringify(before ?? null) !== JSON.stringify(after ?? null)
-
-function invoiceGross(invoice) {
-  const base = Number(invoice.amount) || 0
-  return Math.max(0, base + (invoice.adjustments || []).reduce((sum, note) => note.status === 'Issued' ? sum + (note.kind === 'Debit' ? 1 : -1) * (Number(note.amount) || 0) : sum, 0))
-}
 
 function validateInvoice(invoice, allInvoices, workspace, previousInvoice = null) {
   const label = invoice.invoice || idOf(invoice) || 'New invoice'
@@ -88,7 +84,6 @@ export function validateFinanceWorkspace(nextWorkspace, previousWorkspace = null
   const previousData = previousWorkspace?.workspaceData || {}
   const invoices = Array.isArray(nextData.Invoices) ? nextData.Invoices : []
   const previousInvoices = Array.isArray(previousData.Invoices) ? previousData.Invoices : []
-  const invoiceById = new Map(invoices.map((invoice) => [idOf(invoice), invoice]))
   const previousInvoiceById = new Map(previousInvoices.map((invoice) => [idOf(invoice), invoice]))
 
   for (const invoice of invoices) {
@@ -99,32 +94,10 @@ export function validateFinanceWorkspace(nextWorkspace, previousWorkspace = null
     }
   }
 
-  const collections = Array.isArray(nextData.Collections) ? nextData.Collections : []
-  const previousCollections = Array.isArray(previousData.Collections) ? previousData.Collections : []
-  const nextById = new Map(collections.map((receipt) => [idOf(receipt), receipt]))
-  const previousById = new Map(previousCollections.map((receipt) => [idOf(receipt), receipt]))
-  const touchedInvoiceIds = new Set()
-
-  for (const receipt of collections) {
-    const previous = previousById.get(idOf(receipt))
-    if (previous && !changed(previous, receipt)) continue
-    if (!finiteAmount(receipt.received) || Number(receipt.received) < 0) return 'Collection amounts must be valid, non-negative numbers.'
-    const invoice = receipt.invoiceId ? invoiceById.get(String(receipt.invoiceId)) : invoices.find((item) => String(item.invoice) === String(receipt.invoice))
-    if (!invoice) return `Collection ${receipt.invoice || idOf(receipt)} must link to an existing invoice.`
-    touchedInvoiceIds.add(idOf(invoice))
-  }
-  for (const receipt of previousCollections) {
-    if (!nextById.has(idOf(receipt))) {
-      const invoice = receipt.invoiceId ? invoiceById.get(String(receipt.invoiceId)) : invoices.find((item) => String(item.invoice) === String(receipt.invoice))
-      if (invoice) touchedInvoiceIds.add(idOf(invoice))
-    }
-  }
-
-  for (const invoiceId of touchedInvoiceIds) {
-    const invoice = invoiceById.get(invoiceId)
-    if (!invoice) continue
-    const received = collections.filter((receipt) => receipt.invoiceId ? String(receipt.invoiceId) === invoiceId : String(receipt.invoice) === String(invoice.invoice)).reduce((sum, receipt) => sum + Number(receipt.received || 0), 0)
-    if (received > invoiceGross(invoice) + 0.01) return `Receipts exceed the remaining gross value on invoice ${invoice.invoice}.`
-  }
-  return ''
+  return validateCollectionReceipts({
+    collections: Array.isArray(nextData.Collections) ? nextData.Collections : [],
+    previousCollections: Array.isArray(previousData.Collections) ? previousData.Collections : [],
+    invoices,
+    previousInvoices,
+  })
 }
