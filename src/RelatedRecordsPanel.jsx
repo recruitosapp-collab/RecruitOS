@@ -52,7 +52,11 @@ export default function RelatedRecordsPanel({ kind, owner, workspaceData, setWor
     if (paymentRows.length) return roundMoney(paymentRows.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0))
     return payout.status === 'Paid' ? netPayable : 0
   }
-  const payoutBalanceAmount = (payout) => Math.max(0, roundMoney((Number(payout.netPayable ?? payoutTaxTotals(payout).netPayable) || 0) - payoutPaidAmount(payout)))
+  const payoutBalanceAmount = (payout) => payout.status === 'Cancelled'
+    ? 0
+    : payout.balanceAmount !== undefined && payout.balanceAmount !== null
+      ? Math.max(0, Number(payout.balanceAmount) || 0)
+      : Math.max(0, roundMoney((Number(payout.netPayable ?? payoutTaxTotals(payout).netPayable) || 0) - payoutPaidAmount(payout)))
   const payoutTdsWithheldToDate = (payout) => {
     const tax = payoutTaxTotals(payout)
     const paid = payoutPaidAmount(payout)
