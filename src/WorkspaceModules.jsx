@@ -769,7 +769,7 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
     : candidates.filter((person) => legacyNames.includes(person.name)).map((person) => person.id)
   selectedInvoiceCandidateIds.forEach((id) => candidateIdsFromPlacements.add(id))
   const candidatesForClient = candidates.filter((person) => candidateIdsFromPlacements.has(person.id))
-  const activeClientAgreements = (workspaceData.Agreements || []).filter((agreement) => agreement.status === 'Active' && (agreement.clientId ? String(agreement.clientId) === String(clients.find((client) => client.company === form.client)?.id) : agreement.client === form.client))
+  const activeClientAgreements = (workspaceData.Agreements || []).filter((agreement) => agreement.status === 'Active' && String(agreement.clientId || '') === String(form.clientId || ''))
   const invoiceBillingModel = form.billingModel || 'Placement Fee'
   const invoiceLineSubtotal = (Array.isArray(form.lineItems) ? form.lineItems : []).reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
   const nonPlacementSubtotal = invoiceBillingModel === 'Retained Search'
