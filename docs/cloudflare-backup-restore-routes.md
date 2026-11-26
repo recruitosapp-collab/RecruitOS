@@ -11,7 +11,9 @@ The backup includes workspace records, role definitions, settings, audit history
 
 Every v2 backup contains the normalized `tenantId` and an HMAC-SHA-256 integrity record. The signature covers the canonical JSON representation of the complete backup payload, including its tenant binding. Restore checks the current request-scoped tenant, rejects a tenant mismatch, and verifies the signature **before reading existing workspace stores, staging private files, or writing any data**. A modified payload, a different tenant, an unsupported signing-key version, or an unbound legacy v1 backup is rejected.
 
-Private files are re-encrypted into the current tenant-scoped Supabase Storage namespace. After signature verification, restore validates the complete payload, stages new files first, rolls back workspace stores on failure, and only then attempts cleanup of superseded private files. AI ledger import is idempotent by tenant and idempotency key.
+Private files are re-encrypted into the current tenant-scoped Supabase Storage namespace. After signature verification, restore validates the complete payload, stages new files first, rolls back workspace stores on failure, and only then attempts cleanup of superseded private files.
+
+AI ledger restore uses the single-call `recruitos_import_ai_credit_ledger(p_tenant_id, p_entries)` RPC introduced by migration `20261126221000_recruitos_atomic_ai_credit_ledger_import.sql`. The RPC attaches the explicit request-scoped tenant ID to every inserted row, takes the same per-tenant advisory lock as normal usage/adjustment writers, rejects duplicate keys inside the backup and rejects an existing idempotency key whose immutable event data differs. All ledger entries are inserted in one PostgreSQL transaction; exact existing entries are skipped idempotently. This makes the ledger import atomic, not the entire multi-store restore: workspace stores still use compensating rollback and private files are staged/cleaned separately. The migration has not been applied; validate it only in a disposable non-production Supabase project.
 
 ## Required Worker configuration
 
