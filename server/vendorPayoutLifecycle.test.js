@@ -225,7 +225,7 @@ test('keeps existing payout financial terms immutable', () => {
 test('rejects payout status skips and non-owner approval', () => {
   const previous = workspace({ vendors: [vendor({ payouts: [recorded()] })] })
   const skipped = recorded({ status: 'Paid', paidAt: '2026-11-26T10:00:00.000Z', history: [{ status: 'Draft', at: '2026-11-26T08:00:00.000Z', by: 'Agency Owner' }, { status: 'Paid', at: '2026-11-26T10:00:00.000Z', by: 'Recruiter Editor' }] })
-  assert.match(validateVendorPayouts(workspace({ vendors: [vendor({ payouts: [skipped] })] }), previous, documents, owner), /Draft → Pending Approval → Approved → Paid/)
+  assert.match(validateVendorPayouts(workspace({ vendors: [vendor({ payouts: [skipped] })] }), previous, documents, owner), /Paid states require payment entries/)
   const pending = recorded({ status: 'Pending Approval', history: [...recorded().history, { status: 'Pending Approval', at: '2026-11-26T09:00:00.000Z', by: 'Recruiter Editor' }] })
   const pendingWorkspace = workspace({ vendors: [vendor({ payouts: [pending] })] })
   const pendingPrevious = workspace({ vendors: [vendor({ payouts: [pending] })] })
@@ -248,12 +248,22 @@ test('owner approval is audited with server actor and timestamp', () => {
 test('owner payment stamps paidAt and paidBy on the server', () => {
   const pending = recorded({ status: 'Approved', history: [...recorded().history, { status: 'Pending Approval', at: '2026-11-26T08:30:00.000Z', by: 'Agency Owner' }, { status: 'Approved', at: '2026-11-26T08:45:00.000Z', by: 'Agency Owner' }] })
   const previous = workspace({ vendors: [vendor({ payouts: [pending] })] })
-  const paid = { ...pending, status: 'Paid', paidAt: 'forged', history: [...pending.history, { status: 'Paid', at: 'forged', by: 'Forged' }] }
+  const paid = {
+    ...pending,
+    status: 'Paid',
+    paidAt: 'forged',
+    payments: [{ id: 'payment-1', reference: 'UTR-PAID-1', amount: 1080, method: 'Bank Transfer', paymentDate: '2026-11-26' }],
+    history: [...pending.history, { status: 'Paid', at: 'forged', by: 'Forged' }],
+  }
   const next = workspace({ vendors: [vendor({ payouts: [paid] })] })
   assert.equal(validateVendorPayouts(next, previous, documents, owner), '')
   const saved = applyVendorPayoutAudit(next, previous, documents, owner, '2026-11-26T10:00:00.000Z').workspaceData.Vendors[0].payouts[0]
   assert.equal(saved.paidAt, '2026-11-26T10:00:00.000Z')
   assert.equal(saved.paidBy, 'Agency Owner')
+  assert.equal(saved.paidAmount, 1080)
+  assert.equal(saved.balanceAmount, 0)
+  assert.equal(saved.payments[0].recordedAt, '2026-11-26T10:00:00.000Z')
+  assert.equal(saved.payments[0].recordedBy, 'Agency Owner')
   assert.deepEqual(saved.history.at(-1), { status: 'Paid', at: '2026-11-26T10:00:00.000Z', by: 'Agency Owner' })
 })
 
