@@ -12,6 +12,7 @@ test('requirement migration enforces tenant FKs, RLS, immutable history and serv
     'requirements_tenant_code_ci_uq',
     'enable row level security',
     'recruitos_guard_requirement_row',
+    'one-time agreement link requires a versioned terms snapshot',
     'recruitos_reject_requirement_event_mutation',
     'recruitos_record_requirement_registry',
     "coalesce(auth.role(), '') <> 'service_role'",
