@@ -115,7 +115,7 @@ export function transitionPrivacyRequest(current, command, actor, now = new Date
     need(VERIFY_METHODS.has(command.method) && evidenceRef, 'A supported verification method and evidence reference are required.')
     if (request.requesterType === 'authorised_representative') need(request.authorityEvidenceRef && ['signed_authority', 'manual_review'].includes(command.method), 'Representative authority evidence must be verified.')
     request.verificationStatus = 'verified'; request.identityVerifiedAt = at; request.identityVerifiedBy = actor.id; request.verificationMethod = command.method
-    return append(request, 'identity_verified', actor, at, ['verificationStatus', 'identityVerifiedAt', 'identityVerifiedBy'], { evidenceRef })
+    return append(request, 'identity_verified', actor, at, ['verificationStatus', 'identityVerifiedAt', 'identityVerifiedBy', 'verificationMethod'], { evidenceRef })
   }
   if (type === 'fail_identity') {
     requirePermission(actor, 'privacy:verify')
