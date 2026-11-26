@@ -79,15 +79,28 @@ export function getAiCreditLedgerBalances(ledger = [], { month, at = new Date() 
     balanceByBucket[entry.bucket] += entry.creditsDelta
     if (entry.type === 'reservation') reservedByBucket[entry.bucket] += Math.max(0, -entry.creditsDelta)
     if (entry.type === 'reservation_release') reservedByBucket[entry.bucket] -= Math.max(0, entry.creditsDelta)
+    if (!Number.isSafeInteger(balanceByBucket[entry.bucket]) || !Number.isSafeInteger(reservedByBucket[entry.bucket])) {
+      throw new TypeError('AI credit ledger balance exceeds the supported safe integer range.')
+    }
   }
   for (const bucket of ledgerBuckets) reservedByBucket[bucket] = Math.max(0, reservedByBucket[bucket])
   const monthEntries = month ? entries.filter((entry) => entry.month === month) : entries
+  let monthly = null
+  if (month) {
+    monthly = 0
+    for (const entry of monthEntries) {
+      monthly += entry.creditsDelta
+      if (!Number.isSafeInteger(monthly)) throw new TypeError('AI monthly credit balance exceeds the supported safe integer range.')
+    }
+  }
+  const total = Object.values(balanceByBucket).reduce((sum, value) => sum + value, 0)
+  if (!Number.isSafeInteger(total)) throw new TypeError('AI credit ledger total exceeds the supported safe integer range.')
   return {
-    total: Object.values(balanceByBucket).reduce((sum, value) => sum + value, 0),
+    total,
     balanceByBucket,
     availableByBucket: { ...balanceByBucket },
     reservedByBucket,
-    monthly: month ? monthEntries.reduce((sum, entry) => sum + entry.creditsDelta, 0) : null,
+    monthly,
     entriesCount: normalized.length,
   }
 }
