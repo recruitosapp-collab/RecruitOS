@@ -256,6 +256,7 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       if (!incentiveResult.ok) return { status: incentiveResult.status || 400, body: { error: incentiveResult.error } };
       const vendorPayoutResult = applyVendorPayoutLifecycle(incentiveResult.workspace, current, actor, {
         at: instant.toISOString(),
+        today,
         idFactory: () => globalThis.crypto.randomUUID(),
         documents: await stores.readStore('documents') ?? [],
       });
