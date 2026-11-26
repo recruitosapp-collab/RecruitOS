@@ -48,7 +48,7 @@ function normalized(value) {
   return String(value || '').trim().toLowerCase()
 }
 
-function uniqueLinkedRecord(rows, id, label, name, nameField) {
+function uniqueLinkedRecord(rows, id, name, nameField) {
   if (!Array.isArray(rows)) return null
   const matches = id != null && id !== ''
     ? rows.filter((row) => idOf(row) === String(id))
@@ -59,12 +59,12 @@ function uniqueLinkedRecord(rows, id, label, name, nameField) {
 }
 
 function validatePlacementLinks(placement, workspace) {
-  const candidate = uniqueLinkedRecord(workspace.candidates, placement.candidateId, 'candidate', placement.candidate, 'name')
+  const candidate = uniqueLinkedRecord(workspace.candidates, placement.candidateId, placement.candidate, 'name')
   if (!candidate) return 'Replacement cases must link to one unambiguous candidate in this workspace.'
-  const client = uniqueLinkedRecord(workspace.clients, placement.clientId, 'client', placement.client, 'company')
+  const client = uniqueLinkedRecord(workspace.clients, placement.clientId, placement.client, 'company')
   if (!client) return 'Replacement cases must link to one unambiguous client in this workspace.'
   if (placement.requirementId != null && placement.requirementId !== '') {
-    const requirement = uniqueLinkedRecord(workspace.requirements, placement.requirementId, 'requirement', '', 'role')
+    const requirement = uniqueLinkedRecord(workspace.requirements, placement.requirementId, '', 'role')
     if (!requirement) return 'The placement requirement does not exist in this workspace.'
     const requirementClientMatches = requirement.clientId != null
       ? String(requirement.clientId) === idOf(client)
