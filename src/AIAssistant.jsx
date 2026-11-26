@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { writeDocument } from './documentStorage'
 import { generateWithLocalOllama, listLocalOllamaModels } from './localOllama'
-import { fetchAiCreditReconciliation, generateWithReservedCredits, requestAiCreditAction } from './aiCreditClient'
+import { fetchAiCreditReconciliation, fetchAiCreditRefundHistory, generateWithReservedCredits, requestAiCreditAction } from './aiCreditClient'
 
 const taskLabels = {
   match: 'Match candidates to a requirement',
@@ -31,6 +31,9 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
   const [reconciliation, setReconciliation] = useState(null)
   const [reconciliationLoading, setReconciliationLoading] = useState(false)
   const [reconciliationError, setReconciliationError] = useState('')
+  const [refundHistory, setRefundHistory] = useState({ items: [], total: 0, offset: 0, limit: 25, hasMore: false })
+  const [refundHistoryLoading, setRefundHistoryLoading] = useState(false)
+  const [refundHistoryError, setRefundHistoryError] = useState('')
   const [requirementId, setRequirementId] = useState('')
   const [jobTitle, setJobTitle] = useState('')
   const [skills, setSkills] = useState('')
@@ -55,9 +58,28 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     }
   }, [user?.isOwner])
 
+  const loadRefundHistory = useCallback(async (offset = 0) => {
+    if (!user?.isOwner) return
+    setRefundHistoryLoading(true)
+    setRefundHistoryError('')
+    try {
+      const page = await fetchAiCreditRefundHistory({ limit: 25, offset })
+      setRefundHistory((current) => offset > 0
+        ? { ...page, items: [...current.items, ...page.items] }
+        : page)
+    } catch (loadError) {
+      setRefundHistoryError(loadError.message)
+    } finally {
+      setRefundHistoryLoading(false)
+    }
+  }, [user?.isOwner])
+
   useEffect(() => {
-    if (user?.isOwner) loadReconciliation()
-  }, [user?.isOwner, loadReconciliation])
+    if (user?.isOwner) {
+      loadReconciliation()
+      loadRefundHistory(0)
+    }
+  }, [user?.isOwner, loadReconciliation, loadRefundHistory])
   const canSaveJobDescription = user?.permissions?.modules?.includes('Requirements')
 
   const loadModels = useCallback(async () => {
@@ -153,6 +175,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
       } else {
         setPendingCreditAction(null)
         setLastSettledGeneration({ task, generationId })
+        loadRefundHistory(0)
       }
     } catch (generateError) {
       setError(generateError.message)
@@ -212,7 +235,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
       setRefundAttempt(null)
       setRefundReason('')
       setRefundApprovalReference('')
-      await loadReconciliation()
+      await Promise.all([loadReconciliation(), loadRefundHistory(0)])
     } catch (refundRequestError) {
       setRefundError(refundRequestError.message + ' If the response may have been lost after the refund committed, retry with the same reason and approval reference.')
     } finally {
@@ -295,6 +318,41 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
         </div>}
       </section>}
     </section>
+    {user?.isOwner && <section className="panel ai-credit-refund-history" aria-labelledby="ai-credit-refund-history-title">
+      <div className="workspace-module-heading">
+        <div>
+          <h3 id="ai-credit-refund-history-title">Settled AI generation history</h3>
+          <p>Review earlier settled generations after signing in again. Refunded rows remain visible as read-only history; only settled rows can be selected for an owner-approved credit refund.</p>
+          <small>Showing {refundHistory.items.length} of {refundHistory.total} settled or refunded generations.</small>
+        </div>
+        <button type="button" className="secondary-button" disabled={refundHistoryLoading || busy} onClick={() => loadRefundHistory(0)}>
+          {refundHistoryLoading ? 'Loading…' : 'Refresh history'}
+        </button>
+      </div>
+      {refundHistoryError && <div className="document-error" role="alert">{refundHistoryError}</div>}
+      {refundHistory.items.length === 0 && !refundHistoryLoading
+        ? <p>No settled AI generations were found in the verified ledger.</p>
+        : <div className="ai-credit-stale-list">
+          {refundHistory.items.map((item) => <article className="ai-credit-stale-row" key={item.generationId}>
+            <div>
+              <strong>{taskLabels[item.task] || item.task}</strong>
+              <span>{item.credits} credit · {item.bucket} · {item.month}</span>
+              <small>Generation {item.generationId.slice(0, 8)} · {new Date(item.createdAt).toLocaleString('en-IN')}</small>
+              {item.status === 'refunded' && <small role="status">Refunded {item.refundedAt ? new Date(item.refundedAt).toLocaleString('en-IN') : ''}</small>}
+            </div>
+            {item.status === 'settled'
+              ? <button type="button" className="secondary-button" disabled={busy || Boolean(refundAttempt)} onClick={() => {
+                setLastSettledGeneration({ task: item.task, generationId: item.generationId })
+                setRefundReason('')
+                setRefundApprovalReference('')
+                setRefundAttempt(null)
+                setRefundError('')
+              }}>Review refund</button>
+              : <span>Refunded</span>}
+          </article>)}
+        </div>}
+      {refundHistory.hasMore && <div className="crm-form-actions"><button type="button" className="secondary-button" disabled={refundHistoryLoading || busy} onClick={() => loadRefundHistory(refundHistory.items.length)}>{refundHistoryLoading ? 'Loading…' : 'Load more history'}</button></div>}
+    </section>}
     {result && <section className="panel ai-result-panel"><div className="workspace-module-heading"><div><h2>Draft result</h2><p>Generated with {model} on {generatedAt ? new Date(generatedAt).toLocaleString('en-IN') : 'local model'}. Edit this text before saving or sharing.</p></div>{saved && <span role="status">Saved as a Job Description document.</span>}</div><textarea aria-label="Editable AI draft" rows="18" value={result} onChange={(event) => { setResult(event.target.value); setSaved(false) }} />{task === 'jd' && selectedRequirement && canSaveJobDescription && <div className="crm-form-actions"><span>Save links the draft to {selectedRequirement.role}.</span><button className="secondary-button" disabled={busy || saved} onClick={saveJobDescription}>{busy ? 'Saving…' : saved ? 'Saved' : 'Save Job Description'}</button></div>}</section>}
     {user?.isOwner && lastSettledGeneration && <section className="panel ai-credit-refund-panel" aria-labelledby="ai-credit-refund-title">
       <div className="workspace-module-heading"><div><h3 id="ai-credit-refund-title">Owner-approved AI credit refund</h3><p>Refund only when your billing review confirms this settled generation should be credited back. The server restores the original credit bucket; it does not reverse a payment or hiring decision.</p></div></div>
