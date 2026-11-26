@@ -38,7 +38,13 @@ function placement(overrides = {}) {
 }
 
 function workspace(rows) {
-  return { candidates: [], clients: [], requirements: [], interviews: [], workspaceData: { Placements: rows } };
+  return {
+    candidates: [{ id: 'candidate-1', name: 'Asha Rao' }],
+    clients: [{ id: 'client-1', name: 'Acme India', company: 'Acme India' }],
+    requirements: [{ id: 'requirement-1', role: 'Account Executive', clientId: 'client-1', client: 'Acme India' }],
+    interviews: [],
+    workspaceData: { Placements: rows, Recruiters: [{ id: 'recruiter-1', name: 'Riya' }], Vendors: [] },
+  };
 }
 
 test('returns no relational write when placement snapshot is unchanged', () => {
