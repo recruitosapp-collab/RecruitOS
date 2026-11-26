@@ -82,3 +82,8 @@ The tenant repository binds every RPC to its configured tenant UUID and validate
 ## Cloud RPC integrity follow-up
 
 The draft migration also avoids double-debiting legacy monthly usage when a usage entry for that tenant/month already exists. Reservation retries verify approval actor/reference markers on refund rows; settlement and refund paths verify the linked release/usage event types. These safeguards are static source checks only. PostgreSQL execution, concurrency and Preview validation remain deferred.
+
+
+## Release configuration hold
+
+The current `wrangler.jsonc` sets `RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED=true` in both preview and production variable blocks. This branch changes the route contract to the new RPCs, while the migration remains unapplied. Keep this PR and its parent stack in Draft; do not merge or deploy until the migration is reviewed/applied in an isolated non-production database, PostgreSQL tests pass, and a separately approved production rollout plan exists. If the RPCs are absent, the route returns HTTP 503 and does not fall back to the legacy post-generation debit path.
