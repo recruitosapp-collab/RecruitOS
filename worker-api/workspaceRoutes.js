@@ -190,8 +190,8 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       const result = applyCandidateConsentAction(current, candidateId, parsed.value, actor, now, settings.timezone || 'Asia/Kolkata');
       if (!result.ok) return { status: result.status, body: { error: result.error } };
       await stores.writeStore('workspace', result.workspace);
-      await persistAudit(stores, [result.auditEvent]);
-      return { status: 200, body: { candidate: result.candidate } };
+      await persistAudit(stores, result.auditEvents);
+      return { status: 200, body: { candidate: result.candidate, interviews: result.interviews } };
     });
     writeQueue = operation.catch(() => {});
     try {
