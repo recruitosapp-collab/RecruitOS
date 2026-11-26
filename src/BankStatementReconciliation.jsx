@@ -8,7 +8,8 @@ function money(value, currency = 'INR') {
 }
 
 function activeReceipt(receipt) {
-  return receipt && !receipt.voidedAt && receipt.status !== 'Voided'
+  const status = String(receipt?.status || '').trim()
+  return receipt && !receipt.voidedAt && !['Voided', 'Pending', 'Overdue', 'Draft', 'Cancelled'].includes(status)
 }
 
 function currencyCode(value) {
@@ -198,7 +199,7 @@ export default function BankStatementReconciliation({ imports = EMPTY, collectio
                         </option>)}
                       </select>
                       {!compatibleReceipts.length && <small>No active receipt has the same amount and currency.</small>}
-                      <input aria-label="Manual match reason" maxLength={500} placeholder="Match reason (8–500 chars)" value={decision.matchReason || ''} onChange={(event) => setDecision(statement, row, 'matchReason', event.target.value)} />
+                      <input aria-label="Manual match reason" maxLength={500} placeholder="Match reason (8–500 chars; 20+ if date differs >7d)" value={decision.matchReason || ''} onChange={(event) => setDecision(statement, row, 'matchReason', event.target.value)} />
                       <button type="button" className="secondary-button" onClick={() => decide(statement, row, 'match')}>Match receipt</button>
                     </>}
                     {canIgnore && <div className="bank-statement-action">
