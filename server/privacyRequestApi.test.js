@@ -169,7 +169,7 @@ test('local API mounts privacy routes behind session auth and a bounded request 
   assert.match(source, /serviceRoleKey:\s*process\.env\.SUPABASE_SECRET_KEY/)
   assert.match(source, /const actor = userForRequest\(request\)[\s\S]{0,260}handlePrivacyRequestApi/)
   assert.match(source, /bodyOf\(request, 32_000\)/)
-  assert.match(source, /if \(cloudPersistenceEnabled\)[\\s\\S]{0,240}createPrivacyRequestRepository/)
+  assert.match(source, /if \(cloudPersistenceEnabled\)[\s\S]{0,240}createPrivacyRequestRepository/)
 })
 
 test('browser entrypoint does not import the server-only privacy repository or service key', () => {
