@@ -186,7 +186,8 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
     catch { return json({ error: 'Candidate ID is invalid.' }, 400); }
     const operation = writeQueue.then(async () => {
       const current = await stores.readStore('workspace');
-      const result = applyCandidateConsentAction(current, candidateId, parsed.value, actor, now);
+      const settings = await stores.readStore('settings') ?? {};
+      const result = applyCandidateConsentAction(current, candidateId, parsed.value, actor, now, settings.timezone || 'Asia/Kolkata');
       if (!result.ok) return { status: result.status, body: { error: result.error } };
       await stores.writeStore('workspace', result.workspace);
       await persistAudit(stores, [result.auditEvent]);
