@@ -86,7 +86,7 @@ test('allows an owner to bootstrap-import a legacy joined placement into an empt
     requirements: [],
     interviews: [],
     workspaceData: {
-      Placements: [draft({ candidateId: '', clientId: '', status: 'Joined', joiningDate: '2026-01-01', offerChecklist: undefined })],
+      Placements: [draft({ candidateId: '', clientId: '', requirementId: '', recruiterId: '', vendorId: '', status: 'Joined', joiningDate: '2026-01-01', offerChecklist: undefined })],
       Recruiters: [],
       Vendors: [],
     },
