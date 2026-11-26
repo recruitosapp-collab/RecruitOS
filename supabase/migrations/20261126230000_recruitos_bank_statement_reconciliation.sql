@@ -249,7 +249,8 @@ begin
     raise exception using errcode = '22023', message = 'A tenant ID is required.';
   end if;
   if jsonb_typeof(p_next_workspace) is distinct from 'object'
-     or jsonb_typeof(p_next_workspace #> '{workspaceData,BankStatementImports}') is distinct from 'array' then
+     or jsonb_typeof(p_next_workspace #> '{workspaceData,BankStatementImports}') is distinct from 'array'
+     or jsonb_typeof(p_next_workspace #> '{workspaceData,Collections}') is distinct from 'array' then
     raise exception using errcode = '22023', message = 'A valid workspace bank statement snapshot is required.';
   end if;
 
