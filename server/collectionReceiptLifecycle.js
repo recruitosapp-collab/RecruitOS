@@ -218,7 +218,7 @@ export function applyCollectionAudit(nextWorkspace, previousWorkspace, actor, at
     }
     if (previous.voidedAt) return { ...base, amount: previous.amount, dueDate: previous.dueDate, status: 'Voided', voidReason: previous.voidReason || '' }
     if (voiding) {
-      affectedInvoiceIds.add(String(receipt.invoiceId || previous.invoiceId || ''))
+      affectedInvoiceIds.add(idOf(linkedInvoice) || String(receipt.invoiceId || previous.invoiceId || ''))
       return {
         ...base,
         status: 'Voided',
@@ -231,7 +231,7 @@ export function applyCollectionAudit(nextWorkspace, previousWorkspace, actor, at
       }
     }
     if (changes.length) {
-      affectedInvoiceIds.add(String(receipt.invoiceId || previous.invoiceId || ''))
+      affectedInvoiceIds.add(idOf(linkedInvoice) || String(receipt.invoiceId || previous.invoiceId || ''))
       return {
         ...base,
         updatedAt: at,
