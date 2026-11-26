@@ -91,3 +91,14 @@ Paid services or subscriptions, external account changes, WhatsApp/email/calenda
 ## Working rule
 
 Continue through the roadmap without asking for another “next” prompt. Stop only for a decision that cannot safely be inferred, a needed credential/permission, an external/paid action, or a genuine blocker. Consolidate related edits and run existing build/lint checks at useful milestones to conserve usage.
+
+
+## Cloud AI credit reservation RPC slice (draft; not applied)
+
+- Added a tenant-serialized Supabase migration for reserve, settle, pre-success release and approval-attributed post-settlement refund RPCs.
+- The RPCs use the existing tenant-scoped append-only `ai_credit_ledger`, advisory transaction locks, row locks, and unique tenant/idempotency keys. Reservation holds are written before generation; settlement appends the hold release and usage debit in one transaction.
+- Only `service_role` can execute the new RPCs. Browser roles remain revoked. A read-only staging verification query checks function presence, grants, constraints and orphan release/refund rows.
+- The refund RPC requires an approval identity and approval reference; no refund route is exposed by this slice.
+- Included credits are the only bucket eligible for automatic reservation. Purchased/admin balances remain untouched until a documented commercial spend order is approved. Unlimited plans use the `unmetered` bucket; finite plans with enforcement enabled fail closed when included balance is exhausted.
+- Focused static SQL contract tests added. PostgreSQL behavior, concurrency, grants, migration ordering and cross-tenant isolation still require a non-production Supabase staging run.
+- Migration is draft and unapplied. Cloud Worker routing and the local Node cloud fail-closed guard are unchanged; do not enable cloud generation until the next integration slice and staging tests pass.
