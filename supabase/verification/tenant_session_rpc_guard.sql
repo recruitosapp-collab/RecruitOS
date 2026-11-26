@@ -11,7 +11,7 @@ definition as (
   select
     t.function_oid,
     p.prosecdef as security_definer,
-    coalesce(p.proconfig @> array['search_path=public'], false) as fixed_search_path,
+    coalesce(p.proconfig @> array['search_path=pg_catalog, public, pg_temp'], false) as fixed_search_path,
     coalesce(position('platform_tenants' in pg_get_functiondef(t.function_oid)) > 0, false) as checks_tenant_registry,
     coalesce(position('platform_tenant_memberships' in pg_get_functiondef(t.function_oid)) > 0, false) as checks_membership,
     coalesce(position('8 hours 1 minute' in pg_get_functiondef(t.function_oid)) > 0, false) as bounds_session_lifetime
