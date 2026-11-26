@@ -152,7 +152,7 @@ test('reads only the configured tenant AI credit ledger and maps its records', a
     month: '2026-11', task: 'candidate_summary', idempotency_key: 'usage-1',
     reference_id: 'generation-1', reason: 'Successful generation',
     actor_id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566',
-    created_at: '2026-11-24T12:00:00.000Z', expires_at: '2026-12-01T00:00:00.000Z',
+    created_at: '2026-11-24T12:00:00.000Z', expires_at: '2026-12-01T00:00:00.654321Z',
   };
   const repository = createTenantStoreRepository({
     ...config,
@@ -167,7 +167,7 @@ test('reads only the configured tenant AI credit ledger and maps its records', a
     month: '2026-11', task: 'candidate_summary', idempotencyKey: 'usage-1',
     referenceId: 'generation-1', reason: 'Successful generation',
     actorId: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566',
-    createdAt: '2026-11-24T12:00:00.000Z', expiresAt: '2026-12-01T00:00:00.000Z',
+    createdAt: '2026-11-24T12:00:00.000Z', expiresAt: '2026-12-01T00:00:00.654321Z',
   });
 });
 
@@ -278,8 +278,8 @@ test('imports a backup AI credit ledger through one request-tenant-scoped atomic
     referenceId: 'generation-1',
     reason: 'Successful local AI generation',
     actorId: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566',
-    createdAt: '2026-11-26T00:00:00.000Z',
-    expiresAt: '2026-12-01T00:00:00.000Z',
+    createdAt: '2026-11-26T00:00:00.123456Z',
+    expiresAt: '2026-12-01T00:00:00.654321Z',
   };
   const repository = createTenantStoreRepository({
     ...config,
@@ -307,8 +307,8 @@ test('imports a backup AI credit ledger through one request-tenant-scoped atomic
     reference_id: 'generation-1',
     reason: 'Successful local AI generation',
     actor_id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566',
-    created_at: '2026-11-26T00:00:00.000Z',
-    expires_at: '2026-12-01T00:00:00.000Z',
+    created_at: '2026-11-26T00:00:00.123456Z',
+    expires_at: '2026-12-01T00:00:00.654321Z',
   }]);
   assert.equal('tenant_id' in body.p_entries[0], false);
 });
