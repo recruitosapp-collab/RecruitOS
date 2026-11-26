@@ -57,6 +57,12 @@ allocations as (
       else 1 end as invoice_number_matches
   from allocations_raw a
 ),
+allocations_checked as (
+  select a.*,
+    (select count(*) from jsonb_array_elements(a.invoices) i(value)
+     where i.value ->> 'id' = a.invoice_id) as invoice_id_matches
+  from allocations a
+),
 issues as (
   select tenant_id, null::text as payment_id,
     'Collections or Invoices register is missing or is not an array' as issue
@@ -102,12 +108,12 @@ issues as (
 
   union all
   select tenant_id, receipt ->> 'id', 'Allocation does not resolve to exactly one tenant invoice'
-  from allocations
-  where invoice_id is null or invoice_number_matches <> 1
+  from allocations_checked
+  where invoice_id is null or invoice_id_matches <> 1 or invoice_number_matches <> 1
 
   union all
   select tenant_id, receipt ->> 'id', 'Allocation amount must be positive with at most two decimals'
-  from allocations
+  from allocations_checked
   where allocation_amount is null or allocation_amount <= 0
 
   union all
@@ -116,7 +122,7 @@ issues as (
     select tenant_id, receipt ->> 'id' as payment_id,
       sum(coalesce(allocation_amount, 0)) as allocated,
       max(received_amount) as received
-    from allocations group by tenant_id, receipt ->> 'id'
+    from allocations_checked group by tenant_id, receipt ->> 'id'
   ) totals
   where abs(allocated - received) > 0.0000001
 
