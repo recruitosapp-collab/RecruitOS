@@ -133,3 +133,12 @@ test('legacy Active agreements without a workspace version array use the registr
     agreementLinkedAt: '2026-11-27T00:00:00.000Z', agreementLinkedById: 'actor-1', billingTerms: 'Net 30', currency: 'INR' })
   assert.equal(validateRequirementWorkspace(workspace([linked], [legacyAgreement])), '')
 })
+
+
+test('a missing legacy requirement array normalizes to empty, while prior rows cannot be silently removed', () => {
+  const empty = applyRequirementAudit({ clients: [client], workspaceData: { Agreements: [], Recruiters: [] } }, null, { id: 'actor-1' })
+  assert.deepEqual(empty.requirements, [])
+  const current = workspace()
+  const next = applyRequirementAudit({ clients: [client], workspaceData: { Agreements: [], Recruiters: [] } }, current, { id: 'actor-1' })
+  assert.match(validateRequirementWorkspace(next, current), /cannot be deleted/)
+})
