@@ -177,6 +177,7 @@ export function validateCandidateRegistryWorkspace(nextWorkspace, previousWorksp
 export function applyCandidateRegistryAudit(nextWorkspace, previousWorkspace, actor, {
   at = new Date().toISOString(),
   createId = () => globalThis.crypto.randomUUID(),
+  forceProjection = false,
 } = {}) {
   if (!isRecord(nextWorkspace) || !Array.isArray(nextWorkspace.candidates)) return nextWorkspace;
   const actorId = text(actor?.id);
@@ -195,9 +196,9 @@ export function applyCandidateRegistryAudit(nextWorkspace, previousWorkspace, ac
     const isNew = !previous;
     return { candidate, previous, fields, isNew, changed: isNew || fields.length > 0 };
   });
-  const hasAnyProfileChange = prepared.some((row) => row.changed);
+  const shouldProject = forceProjection || prepared.some((row) => row.changed);
 
-  if (!hasAnyProfileChange) {
+  if (!shouldProject) {
     const candidates = prepared.map(({ candidate, previous }) => {
       if (!isRecord(candidate)) return candidate;
       const preserved = { ...candidate, activities: Array.isArray(previous?.activities) ? previous.activities : [] };
