@@ -106,6 +106,16 @@ test('voided receipts no longer count toward invoice overpayment and cannot be r
   assert.match(validateFinanceWorkspace(attemptedEdit, alreadyVoided), /Voided payment receipts are immutable/)
 })
 
+test('allows a corrected receipt to reuse the reference from a receipt voided in the same save', () => {
+  const base = invoice()
+  const previous = workspace([base], [receipt({ received: 500 })])
+  const corrected = workspace([base], [
+    receipt({ received: 500, voidReason: 'Duplicate entry, correcting receipt details' }),
+    receipt({ id: 'receipt-2', received: 500, paymentReference: 'UPI-001' }),
+  ])
+  assert.equal(validateFinanceWorkspace(corrected, previous), '')
+})
+
 test('server audit stamps creator and ignores forged client history and void metadata', () => {
   const forged = receipt({
     createdAt: '1900-01-01T00:00:00.000Z',
