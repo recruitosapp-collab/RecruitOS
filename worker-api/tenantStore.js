@@ -128,11 +128,12 @@ export function createTenantStoreRepository({
           },
         });
         const contentRange = response.headers.get('content-range') || '';
-        const totalMatch = contentRange.match(/\\/(\\d+|\\*)$/);
-        if (!totalMatch || totalMatch[1] === '*') {
+        const slashIndex = contentRange.lastIndexOf('/');
+        const totalText = slashIndex >= 0 ? contentRange.slice(slashIndex + 1) : '';
+        if (!totalText || totalText === '*' || ![...totalText].every((character) => character >= '0' && character <= '9')) {
           throw new Error('RecruitOS AI credit ledger count could not be verified.');
         }
-        const total = Number(totalMatch[1]);
+        const total = Number(totalText);
         if (!Number.isSafeInteger(total) || total < 0) {
           throw new Error('RecruitOS AI credit ledger count is invalid.');
         }
