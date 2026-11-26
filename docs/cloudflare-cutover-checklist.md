@@ -18,6 +18,8 @@
 
 The current `worker.js` has no legacy API origin and no `fetch()` proxy to Render. Native feature flags gate only the Worker handlers. If a request is not handled by an enabled native route, it ends in a fail-closed `501 CLOUDFLARE_ROUTE_NOT_IMPLEMENTED` response. The deprecated `RECRUITOS_DISABLE_LEGACY_API_FALLBACK` variable does not control routing; Preview diagnostics report the fixed no-fallback state.
 
+Preview tenant isolation is also enforced: `RECRUITOS_PREVIEW_TENANT_ID` must not equal `RECRUITOS_TENANT_ID` (UUID comparison is case-insensitive). On collision, Preview diagnostics report `tenantConfigured: false` and `tenantSource: production-tenant-collision`; tenant-backed Preview API requests return `503 PREVIEW_TENANT_NOT_ISOLATED` before any Supabase call. See `docs/worker-preview-tenant-isolation.md` for safe manual validation.
+
 ## Required before enabling native authentication
 
 1. Merge and validate PR #20, then PR #21; GitHub Actions must actually execute tests/build/lint. A failed job with `runner_id=0`, no assigned runner, no steps and no logs is not a code test result.

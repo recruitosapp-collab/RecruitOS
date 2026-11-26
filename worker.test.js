@@ -431,3 +431,52 @@ test('retires legacy server-side AI inference endpoints', async () => {
   assert.equal((await models.json()).code, 'LOCAL_AI_ONLY');
   assert.equal((await generate.json()).code, 'LOCAL_AI_ONLY');
 });
+
+
+test('blocks Preview API access when the Preview tenant reuses the production tenant', async () => {
+  const originalFetch = globalThis.fetch;
+  let supabaseCalled = false;
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const sharedEnv = {
+    RECRUITOS_PREVIEW_TENANT_ID: tenantId.toUpperCase(),
+    RECRUITOS_TENANT_ID: tenantId,
+    SUPABASE_URL: 'https://recruitos-test.supabase.co',
+    SUPABASE_SECRET_KEY: 'server-only-test-key',
+    RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+    ASSETS: { fetch: () => Response.error() },
+  };
+  globalThis.fetch = async () => {
+    supabaseCalled = true;
+    throw new Error('Preview tenant collision must not contact Supabase.');
+  };
+  try {
+    const diagnostics = await worker.fetch(
+      new Request('https://' + previewHost + '/api/edge-config-health'),
+      sharedEnv,
+    );
+    assert.equal(diagnostics.status, 200);
+    const diagnosticBody = await diagnostics.json();
+    assert.equal(diagnosticBody.tenantConfigured, false);
+    assert.equal(diagnosticBody.tenantSource, 'production-tenant-collision');
+    assert.equal(diagnosticBody.legacyFallbackDisabled, true);
+
+    const health = await worker.fetch(
+      new Request('https://' + previewHost + '/api/health'),
+      sharedEnv,
+    );
+    assert.equal(health.status, 200);
+
+    const response = await worker.fetch(
+      new Request('https://' + previewHost + '/api/auth/setup-status'),
+      sharedEnv,
+    );
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), {
+      error: 'Preview tenant is not isolated from the production tenant.',
+      code: 'PREVIEW_TENANT_NOT_ISOLATED',
+    });
+    assert.equal(supabaseCalled, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

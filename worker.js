@@ -14,6 +14,12 @@ import { handleAiUsageRoute } from './worker-api/aiUsageRoutes.js'
 import { handleCashfreeRoute } from './worker-api/cashfreeRoutes.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
+const TENANT_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function normalizeTenantId(value) {
+  const tenantId = String(value || '').trim();
+  return TENANT_UUID_PATTERN.test(tenantId) ? tenantId.toLowerCase() : '';
+}
 
 export default {
   async fetch(request, env) {
@@ -38,8 +44,13 @@ export default {
     const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev') && incomingUrl.hostname !== PRODUCTION_HOST;
     // Preview requests use a dedicated tenant namespace in Supabase. Production
     // continues to use its configured tenant. No request is proxied to Render.
+    const normalizedPreviewTenantId = normalizeTenantId(env.RECRUITOS_PREVIEW_TENANT_ID);
+    const normalizedProductionTenantId = normalizeTenantId(env.RECRUITOS_TENANT_ID);
+    const previewTenantReusesProductionTenant = isPreviewHost
+      && Boolean(normalizedPreviewTenantId)
+      && normalizedPreviewTenantId === normalizedProductionTenantId;
     const runtimeTenantId = isPreviewHost
-      ? (env.RECRUITOS_PREVIEW_TENANT_ID || '')
+      ? (previewTenantReusesProductionTenant ? '' : (env.RECRUITOS_PREVIEW_TENANT_ID || ''))
       : (env.RECRUITOS_TENANT_ID || '');
 
     // Non-secret diagnostics for Preview configuration. This endpoint is
@@ -49,7 +60,9 @@ export default {
         runtime: 'cloudflare-workers',
         isPreview: true,
         tenantConfigured: Boolean(runtimeTenantId),
-        tenantSource: env.RECRUITOS_PREVIEW_TENANT_ID ? 'preview' : 'missing',
+        tenantSource: previewTenantReusesProductionTenant
+          ? 'production-tenant-collision'
+          : env.RECRUITOS_PREVIEW_TENANT_ID ? 'preview' : 'missing',
         supabaseUrlConfigured: Boolean(env.SUPABASE_URL),
         supabaseSecretConfigured: Boolean(env.SUPABASE_SECRET_KEY),
         authRoutesEnabled: env.RECRUITOS_WORKER_AUTH_ROUTES_ENABLED === 'true',
@@ -76,6 +89,14 @@ export default {
       return Response.json({ error: 'AI inference is local to your browser. Update RecruitOS and use the AI Assistant module.', code: 'LOCAL_AI_ONLY' }, {
         status: 410, headers: { 'Cache-Control': 'no-store' },
       });
+    }
+
+    if (previewTenantReusesProductionTenant
+      && (incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/'))) {
+      return Response.json({
+        error: 'Preview tenant is not isolated from the production tenant.',
+        code: 'PREVIEW_TENANT_NOT_ISOLATED',
+      }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
 
     const isNativeSessionRoute = (incomingUrl.pathname === '/api/auth/setup' && request.method === 'POST')

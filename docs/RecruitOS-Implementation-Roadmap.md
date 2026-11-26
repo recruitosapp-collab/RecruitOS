@@ -9,6 +9,7 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 - [ ] Replace local JSON persistence with a production relational database and private file storage. Local uploads now live in an AES-256-GCM encrypted API-only file store, with lazy migration from legacy inline JSON files; production database, cloud object storage and external key management remain.
 - [ ] Add tenant isolation, persistent secure sessions and audit events. Sessions persist across restarts using SHA-256 token digests, expire after eight hours, are revoked on user deactivation/removal, and use `Secure` cookies in production. Append-only audit events now cover workspace record changes, linked document create/update/delete and user/role administration, with owner-only audit history in Settings; tenant scoping remains.
 - [x] Owner-managed role definitions, editable permission sets and reporting hierarchy.
+- Worker Preview isolation guard: Preview requests fail closed when the configured Preview tenant UUID matches the production tenant UUID (case-insensitive); regression coverage verifies diagnostics and rejection before Supabase access. Actual Cloudflare binding values and a separate staging database still require release-time verification.
 - Acceptance: two agency fixtures cannot read/write one another; owner can configure role and reporting tree; critical operations are auditable.
 
 ## Phase 1 — Core workspace (MVP)
