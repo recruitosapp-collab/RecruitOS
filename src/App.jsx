@@ -106,6 +106,7 @@ function WorkspaceApp({ user, onLogout }) {
     }
   })
   const [search, setSearch] = useState('')
+  const [quickActionsOpen, setQuickActionsOpen] = useState(false)
   const [dashboardPeriod, setDashboardPeriod] = useState('This month')
   const [dashboardNow] = useState(() => new Date())
   const [customDashboardStart, setCustomDashboardStart] = useState(() => dateInputValue(dashboardNow))
@@ -416,7 +417,23 @@ const convertToClient = (id) => {
             </div>
             {activePage !== 'Platform Admin' && <div className="welcome-actions">
               <button className="secondary-button" onClick={() => window.print()}>↓ Export</button>
-              <button className="primary-button" onClick={() => setActivePage(canAccessPage('Requirements') ? 'Requirements' : canAccessPage('Clients') ? 'Clients' : 'Dashboard')}>＋ Quick action</button>
+              <div className="quick-actions-wrap">
+                <button type="button" className="primary-button" aria-haspopup="menu" aria-expanded={quickActionsOpen} onClick={() => setQuickActionsOpen((open) => !open)}>＋ Quick action</button>
+                {quickActionsOpen && <div className="quick-actions-menu" role="menu" aria-label="Quick actions">
+                  <strong>Quick actions</strong>
+                  {[
+                    ['Clients', 'Open client records'],
+                    ['Leads & CRM', 'Manage and convert leads'],
+                    ['Requirements', 'Create or update a job'],
+                    ['Candidates', 'Add and manage candidates'],
+                    ['Interviews', 'Schedule an interview'],
+                    ['Placements', 'Manage offers and joining'],
+                    ['Invoices', 'Create and manage invoices'],
+                    ['Collections', 'Record received payments'],
+                  ].filter(([page]) => canAccessPage(page)).map(([page, description]) => <button type="button" role="menuitem" key={page} onClick={() => { setActivePage(page); setQuickActionsOpen(false) }}><span>{page}</span><small>{description}</small></button>)}
+                  {!['Clients', 'Leads & CRM', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Collections'].some((page) => canAccessPage(page)) && <p>No modules are available for your role.</p>}
+                </div>}
+              </div>
             </div>}
           </div>
 
