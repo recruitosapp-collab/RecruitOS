@@ -74,7 +74,14 @@ test('withdrawal requires currently captured consent and a meaningful reason', (
 
 test('withdrawal records server timestamp, actor and reason without replacing capture evidence', () => {
   const captured = { ...baseCandidate(), ...applyCandidateConsentAction(workspace(), 'candidate-1', capture(), actor, fixedNow).candidate };
-  const result = applyCandidateConsentAction(workspace(captured), 'candidate-1', { action: 'withdraw', reason: 'Candidate requested withdrawal' }, actor, fixedNow);
+  const withInterviews = {
+    ...workspace(captured),
+    interviews: [
+      { id: 'interview-1', candidateId: 'candidate-1', status: 'Scheduled', outcome: 'Selected', followUpDate: '2026-11-28', history: [] },
+      { id: 'interview-2', candidateId: 'candidate-1', status: 'Completed', outcome: 'Selected', history: [] },
+    ],
+  };
+  const result = applyCandidateConsentAction(withInterviews, 'candidate-1', { action: 'withdraw', reason: 'Candidate requested withdrawal' }, actor, fixedNow);
   assert.equal(result.ok, true);
   assert.equal(result.candidate.consentStatus, 'Withdrawn');
   assert.equal(result.candidate.consentWithdrawnAt, '2026-11-26T12:00:00.000Z');
@@ -83,6 +90,12 @@ test('withdrawal records server timestamp, actor and reason without replacing ca
   assert.equal(result.candidate.consentHistory[0].action, 'captured');
   assert.equal(result.candidate.consentHistory[1].action, 'withdrawn');
   assert.equal(result.candidate.consentHistory[1].reason, 'Candidate requested withdrawal');
+  assert.equal(result.interviews[0].status, 'Cancelled');
+  assert.equal(result.interviews[0].outcome, '');
+  assert.equal(result.interviews[0].followUpDate, '');
+  assert.equal(result.interviews[0].history.at(-1).action, 'cancelled_consent');
+  assert.equal(result.interviews[1].status, 'Completed');
+  assert.ok(result.auditEvents.some((event) => event.entityType === 'Interview' && event.action === 'cancelled_consent'));
 });
 
 test('allows re-capture after withdrawal while retaining the prior withdrawal event', () => {
