@@ -39,6 +39,10 @@ checks as (
       (candidate ->> 'createdAt') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T')) as invalid_created_timestamps,
     count(*) filter (where nullif(candidate ->> 'updatedAt','') is not null and
       (candidate ->> 'updatedAt') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T')) as invalid_updated_timestamps,
+    count(*) filter (where case when coalesce(candidate ->> 'createdAt','') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
+      then left(candidate ->> 'createdAt',10) > to_char(current_date,'YYYY-MM-DD') else false end) as future_created_timestamps,
+    count(*) filter (where case when coalesce(candidate ->> 'updatedAt','') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
+      then left(candidate ->> 'updatedAt',10) > to_char(current_date,'YYYY-MM-DD') else false end) as future_updated_timestamps,
     count(*) filter (where nullif(candidate ->> 'createdAt','') is not null and nullif(candidate ->> 'updatedAt','') is not null
       and (candidate ->> 'updatedAt') < (candidate ->> 'createdAt')) as updated_before_created
   from candidate_rows
