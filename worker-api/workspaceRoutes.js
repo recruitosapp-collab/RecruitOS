@@ -248,21 +248,22 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       const financeError = validateFinanceWorkspace(validatedWorkspace, current);
       if (financeError) return { status: 400, body: { error: financeError } };
       const auditEvents = workspaceAuditDiff(current, validatedWorkspace, actor);
-      if (submissionResult.events.length) {
-        if (typeof stores.recordCandidatePipeline !== 'function') {
-          return { status: 503, body: { error: 'Candidate pipeline relational persistence is not installed. Apply the candidate pipeline migration before recording submissions.', code: 'CANDIDATE_PIPELINE_PERSISTENCE_UNAVAILABLE' } };
-        }
-        const persisted = await stores.recordCandidatePipeline({
-          expectedWorkspace: current,
-          workspace: validatedWorkspace,
-          auditEvents,
-          submissions: submissionResult.changedSubmissions,
-          pipelineEvents: submissionResult.events,
-        });
-        if (!persisted.saved) return { status: 409, body: { error: 'Workspace changed while the candidate pipeline was being saved. Reload and retry.', code: 'WORKSPACE_CONFLICT' } };
+      if (interviewResult.events.length) {
+        if (typeof stores.recordRecruitmentWorkflow !== 'function') return {status:503,body:{error:'Interview relational persistence is not installed. Apply the interview lifecycle migration before changing interviews.',code:'INTERVIEW_PERSISTENCE_UNAVAILABLE'}};
+        let persisted;
+        try { persisted=await stores.recordRecruitmentWorkflow({expectedWorkspace:current,workspace:validatedWorkspace,auditEvents,
+          submissions:submissionResult.changedSubmissions,pipelineEvents:submissionResult.events,interviews:interviewResult.changedInterviews,interviewEvents:interviewResult.events}); }
+        catch { return {status:503,body:{error:'Interview changes could not be persisted atomically. Apply and verify the interview lifecycle migration.',code:'INTERVIEW_PERSISTENCE_UNAVAILABLE'}}; }
+        if(!persisted.saved&&persisted.reason==='schedule_conflict') return {status:409,body:{error:'The interview slot conflicts with another scheduled candidate or interviewer. Choose a different slot.',code:'INTERVIEW_SCHEDULE_CONFLICT'}};
+        if(!persisted.saved&&persisted.reason==='interview_conflict') return {status:409,body:{error:'The interview reference or event already exists with different data. Reload and resolve the conflict.',code:'INTERVIEW_RECORD_CONFLICT'}};
+        if(!persisted.saved) return {status:409,body:{error:'Workspace changed while interview or pipeline changes were being saved. Reload and retry.',code:'WORKSPACE_CONFLICT'}};
+      } else if (submissionResult.events.length) {
+        if(typeof stores.recordCandidatePipeline!=='function') return {status:503,body:{error:'Candidate pipeline relational persistence is not installed. Apply the candidate pipeline migration before recording submissions.',code:'CANDIDATE_PIPELINE_PERSISTENCE_UNAVAILABLE'}};
+        const persisted=await stores.recordCandidatePipeline({expectedWorkspace:current,workspace:validatedWorkspace,auditEvents,submissions:submissionResult.changedSubmissions,pipelineEvents:submissionResult.events});
+        if(!persisted.saved) return {status:409,body:{error:'Workspace changed while the candidate pipeline was being saved. Reload and retry.',code:'WORKSPACE_CONFLICT'}};
       } else {
-        await stores.writeStore('workspace', validatedWorkspace);
-        await persistAudit(stores, auditEvents);
+        await stores.writeStore('workspace',validatedWorkspace);
+        await persistAudit(stores,auditEvents);
       }
       return { status: 200, body: { ok: true, workspace: workspaceVisibleTo(validatedWorkspace, actor, roles, planEnforcement) } };
     });
