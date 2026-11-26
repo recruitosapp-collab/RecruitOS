@@ -112,6 +112,15 @@ test('rejects malformed candidate retention dates before deleting a CV', async (
   assert.equal(h.fileCalls.remove.length, 0);
 });
 
+test('fails closed when the Worker clock is invalid before deleting a CV', async () => {
+  const doc = { id: 'cv-1', title: 'Candidate CV', type: 'Candidate CV', candidateId: 'candidate-1', privateFile: true, privateFileKey: 'private-key', retentionStatus: 'Reviewed', retentionReviewBy: owner.id };
+  const h = harness({ docs: [doc], workspace: { candidates: [{ id: 'candidate-1', name: 'Candidate', retentionUntil: '2000-01-01' }] } });
+  const response = await handleDocumentRoute(request('/api/documents/cv-1', 'DELETE'), { ...h, now: () => Number.NaN });
+  assert.equal(response.status, 503);
+  assert.equal(h.data.documents.length, 1);
+  assert.deepEqual(h.fileCalls.remove, []);
+});
+
 test('rejects candidate CV deletion before retention date', async () => {
   const doc = { id: 'cv-1', title: 'Candidate CV', type: 'Candidate CV', privateFile: true, privateFileKey: 'private-key', retentionStatus: 'Reviewed', retentionReviewBy: owner.id };
   const h = harness({ docs: [doc], workspace: { candidates: [{ id: 'candidate-1', name: 'Candidate', retentionUntil: '2099-01-01' }] } });
