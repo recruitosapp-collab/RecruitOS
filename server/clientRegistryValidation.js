@@ -151,9 +151,9 @@ export function applyClientAudit(nextWorkspace, previousWorkspace, actor, {
     return {
       ...normalized,
       createdAt: previous?.createdAt || at,
-      createdBy: previous?.createdBy || actorId,
+      createdBy: previous ? (previous.createdBy || 'legacy-import') : actorId,
       updatedAt: changed ? at : (previous?.updatedAt || at),
-      updatedBy: changed ? actorId : (previous?.updatedBy || actorId),
+      updatedBy: changed ? actorId : (previous ? (previous.updatedBy || 'legacy-import') : actorId),
     }
   })
   return { ...nextWorkspace, clients }
