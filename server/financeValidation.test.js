@@ -62,7 +62,7 @@ test('keeps issued invoice commercial, tax, client and billing snapshots immutab
     amount: 1188,
     lineItems: [{ candidateId: 'candidate-1', amount: 1100 }],
   })
-  assert.match(validateFinanceWorkspace(workspace([changedInvoice]), previous), /immutable subtotal details/)
+  assert.match(validateFinanceWorkspace(workspace([changedInvoice]), previous), /immutable lineItems details/)
   assert.match(validateFinanceWorkspace(workspace([issued({ dueDate: '2026-12-31' })]), previous), /immutable dueDate details/)
   assert.match(validateFinanceWorkspace(workspace([issued({ clientId: 'client-2' })]), previous), /immutable clientId details/)
   assert.match(validateFinanceWorkspace(workspace([issued({ invoice: 'INV-002' })]), previous), /immutable invoice details/)
@@ -141,4 +141,10 @@ test('server owns adjustment issue timestamps and history on status transitions'
   assert.equal(saved.history.length, 4)
   assert.equal(saved.history[3].status, 'Issued')
   assert.equal(saved.history[3].by, 'finance-1')
+})
+
+
+test('requires a meaningful reason for every credit or debit note', () => {
+  const shortReason = invoice({ adjustments: [{ id: 'note-short', number: 'CN-SHORT', kind: 'Credit', amount: 10, date: '2026-11-21', reason: 'fix', status: 'Draft' }] })
+  assert.match(validateFinanceWorkspace(workspace([shortReason])), /reason must contain 8–500 characters/)
 })
