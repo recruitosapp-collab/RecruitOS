@@ -1182,7 +1182,7 @@ const server = createServer(async (request, response) => {
           const result = applyCandidateConsentAction(current, candidateId, input, actor, Date.now, settings.timezone || 'Asia/Kolkata')
           if (!result.ok) { consentFailure = { status: result.status, error: result.error }; return }
           await writeStore(workspaceFile, result.workspace)
-          consentResult = { candidate: result.candidate, interviews: result.interviews }
+          consentResult = { candidate: result.candidate, interviews: roleCan(actor, 'Interviews') ? result.interviews : null }
           auditEvents = result.auditEvents
         })
         if (consentFailure) return send(response, consentFailure.status, { error: consentFailure.error })
