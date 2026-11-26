@@ -59,6 +59,8 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 | `invoice_adjustments` | invoice, credit/debit type and number, reason, gross amount/tax treatment, date, status/approval events, linked document, issued timestamp and actor; issued amounts recalculate invoice due/credit balances |
 | `payments` | client, reference, date, positive amount, currency, method, receipt document, server-attributed creation/update history, immutable recorded payment details, void timestamp/actor/reason |
 | `payment_allocations` | payment, invoice, amount; supports partial and split allocation |
+
+The current local JSON prototype represents one immutable payment/receipt in `Collections` with an `allocations` array of `{ invoiceId, invoice, amount }` entries. The server validates unique invoice links, same-client and same-currency allocation, exact allocation totals, and per-invoice balance caps. Voiding a payment reverses every allocation while retaining actor-attributed history. The future relational migration should normalize these entries into `payments` and `payment_allocations` rows in one transaction.
 | `collection_followups` | invoice/client, owner, due date, note, outcome, next follow-up |
 | `recruiters` | linked user, specialties, targets, incentive rules and status |
 | `recruiter_incentives` | recruiter, joined placement, amount, due date, draft/approval/payment status, actor/time history |
