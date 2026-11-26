@@ -20,12 +20,13 @@ function storedZip(entries, overrides = {}) {
   let localOffset = 0
   for (const entry of entries) {
     const name = encoder.encode(entry.name)
-    const data = encoder.encode(entry.content)
-    const checksum = crc32(data)
+    const data = entry.data ? Buffer.from(entry.data) : encoder.encode(entry.content)
+    const uncompressed = entry.uncompressedContent ? encoder.encode(entry.uncompressedContent) : data
+    const checksum = crc32(uncompressed)
     const flags = entry.flags ?? 0
     const method = entry.method ?? 0
     const compressedSize = entry.compressedSize ?? data.length
-    const uncompressedSize = entry.uncompressedSize ?? data.length
+    const uncompressedSize = entry.uncompressedSize ?? uncompressed.length
 
     const local = Buffer.alloc(30)
     local.writeUInt32LE(0x04034b50, 0)
@@ -135,6 +136,35 @@ test('rejects a DOCX archive with an excessive entry count before parsing it', a
 test('rejects DOCX expansion beyond the declared XML safety limit', async () => {
   const archive = storedZip([{ name: 'word/document.xml', content: documentXml, uncompressedSize: 20 * 1024 * 1024 + 1 }])
   await assert.rejects(extractCvFileText(fileFromBuffer('resume.docx', archive), parserOptions), /20 MB safety limit/)
+})
+
+
+test('extracts deflated DOCX text through a bounded streaming decompressor', async () => {
+  const compressed = Buffer.from('compressed-payload')
+  const archive = storedZip([{ name: 'word/document.xml', content: '', data: compressed, uncompressedContent: documentXml, method: 8 }])
+  const decompressor = class {
+    constructor(format) {
+      assert.equal(format, 'deflate-raw')
+      return new TransformStream({ transform(_chunk, controller) { controller.enqueue(encoder.encode(documentXml)) } })
+    }
+  }
+  assert.equal(await extractCvFileText(fileFromBuffer('resume.docx', archive), { ...parserOptions, DecompressionStreamImpl: decompressor }), 'Rajesh & RecruitOS\\nSenior Engineer')
+})
+
+test('stops DOCX decompression when output exceeds the declared size', async () => {
+  const compressed = Buffer.from('xx')
+  const archive = storedZip([{ name: 'word/document.xml', content: '', data: compressed, uncompressedContent: documentXml, method: 8, uncompressedSize: encoder.encode(documentXml).length - 1 }])
+  const decompressor = class {
+    constructor() {
+      return new TransformStream({ transform(_chunk, controller) { controller.enqueue(encoder.encode(documentXml)) } })
+    }
+  }
+  await assert.rejects(extractCvFileText(fileFromBuffer('resume.docx', archive), { ...parserOptions, DecompressionStreamImpl: decompressor }), /declared safe size/)
+})
+
+test('rejects extreme DOCX compression ratios before decompression', async () => {
+  const archive = storedZip([{ name: 'word/document.xml', content: 'x', compressedSize: 1, uncompressedSize: 1000 }])
+  await assert.rejects(extractCvFileText(fileFromBuffer('resume.docx', archive), parserOptions), /compression ratio exceeds/)
 })
 
 test('rejects encrypted DOCX document entries', async () => {
