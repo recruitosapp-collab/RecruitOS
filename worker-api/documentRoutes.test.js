@@ -146,6 +146,26 @@ test('POST cannot forge owner CV retention-review metadata on a new document', a
   assert.equal(h.data.documents.length, 0);
 });
 
+test('POST preserves server-owned retention metadata when an inline editor omits those fields', async () => {
+  const existing = linkedCv({
+    privateFile: true,
+    privateFileKey: 'old-private-key',
+    retentionStatus: 'Review Required',
+    retentionReviewAt: '2026-11-25T10:00:00.000Z',
+    retentionReviewBy: null,
+    retentionReason: 'Candidate consent withdrawn',
+  });
+  const h = harness({ docs: [existing], workspace: { candidates: [candidateRecord()] } });
+  const response = await handleDocumentRoute(request('/api/documents', 'POST', {
+    document: linkedCv({ id: 'cv-1', fileData: 'data:text/plain;base64,aGVsbG8=' }),
+  }), h);
+  assert.equal(response.status, 200);
+  assert.equal(h.data.documents[0].retentionStatus, 'Review Required');
+  assert.equal(h.data.documents[0].retentionReviewAt, '2026-11-25T10:00:00.000Z');
+  assert.equal(h.data.documents[0].retentionReviewBy, null);
+  assert.equal(h.data.documents[0].retentionReason, 'Candidate consent withdrawn');
+});
+
 test('POST cannot reassign an existing candidate CV to another candidate', async () => {
   const existing = linkedCv({ privateFile: true, privateFileKey: 'private-key' });
   const h = harness({
@@ -215,6 +235,21 @@ test('PATCH refuses to review an unlinked candidate CV', async () => {
   const response = await handleDocumentRoute(request('/api/documents/cv-orphan/retention', 'PATCH', { status: 'Reviewed' }), h);
   assert.equal(response.status, 409);
   assert.equal(h.writes.length, 0);
+});
+
+test('DELETE rejects malformed candidate retention dates', async () => {
+  const doc = linkedCv({
+    privateFile: true,
+    privateFileKey: 'private-key',
+    retentionStatus: 'Reviewed',
+    retentionReviewBy: owner.id,
+    retentionReviewAt: new Date().toISOString(),
+  });
+  const h = harness({ docs: [doc], workspace: { candidates: [candidateRecord({ retentionUntil: '2026-02-30' })] } });
+  const response = await handleDocumentRoute(request('/api/documents/cv-1', 'DELETE'), h);
+  assert.equal(response.status, 409);
+  assert.equal(h.data.documents.length, 1);
+  assert.equal(h.fileCalls.remove.length, 0);
 });
 
 test('DELETE rejects a candidate CV review without a valid server timestamp', async () => {
