@@ -59,3 +59,13 @@ export async function updateDocumentRetention(id, status, reason = '') {
   if (!response.ok) throw new Error(result.error || 'Could not update the CV retention review.')
   return result.document
 }
+
+export async function updateDocumentsRetentionReviewRequired(documentIds) {
+  const response = await fetch('/api/documents/retention/review-required', {
+    method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ documentIds }),
+  })
+  const result = await response.json()
+  if (!response.ok) throw new Error(result.error || 'Could not update linked CV retention reviews.')
+  return result.documents
+}
