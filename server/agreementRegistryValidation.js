@@ -81,9 +81,9 @@ function versions(record) {
 export function validateAgreementWorkspace(nextWorkspace, previousWorkspace = null, actor = {}, role = null) {
   const data = nextWorkspace?.workspaceData || {}
   const previousData = previousWorkspace?.workspaceData || {}
-  const agreements = data.Agreements
+  const agreements = Array.isArray(data.Agreements) ? data.Agreements : data.Agreements == null ? [] : null
   const clients = Array.isArray(nextWorkspace?.clients) ? nextWorkspace.clients : []
-  if (!Array.isArray(agreements)) return 'Agreement records must be an array.'
+  if (!agreements) return 'Agreement records must be an array.'
   if (agreements.length > 10000) return 'The agreement register exceeds the 10,000-record limit.'
   if (clients.length > 10000) return 'The client register exceeds the 10,000-record limit.'
 
