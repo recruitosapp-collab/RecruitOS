@@ -5,10 +5,10 @@ import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
-import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
+import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudAiCreditLedger, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
-import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
-import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, assertAiCreditLedgerIntegrity } from './aiCreditLedger.js'
+import { getAiUsageMonth, normalizeAiMonthlyUsage } from './aiCreditUsage.js'
+import { getAiCreditLedgerBalances, createAiCreditAdjustment, appendAiCreditLedgerEntry, assertAiCreditLedgerIntegrity } from './aiCreditLedger.js'
 import { startTrial, switchToFree, subscriptionSummary } from './subscriptionLifecycle.js'
 import { resolveRequestTenant } from './tenantIsolation.js'
 import { cashfreeConfig, createCashfreeOrder, fetchCashfreeOrder, fetchCashfreePayments, verifyCashfreeWebhookFromConfig } from './cashfreeGateway.js'
@@ -16,6 +16,7 @@ import { quotePaidPlan, matchVerifiedCashfreePayment } from './cashfreeSubscript
 import { activatePaidSubscription, createBillingInvoice } from './billingLifecycle.js'
 import { bootstrapPlatformAdmins, syncCurrentTenantMemberships, platformAdminForEmail, listPlatformWorkspaces, getPlatformWorkspaceDetails, getPlatformWorkspaceControls, updatePlatformWorkspaceControls, setPlatformWorkspacePlan, managePlatformWorkspaceTrial, adjustPlatformWorkspaceCredits, listPlatformWorkspaceAudit, writePlatformAdminAudit } from './platformAdmin.js'
 import { verifyWorkerProxyAssertion } from './workerProxyAuth.js'
+import { reserveLocalAiGeneration, settleLocalAiGeneration, releaseLocalAiGeneration } from './aiCreditGenerationLifecycle.js'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -37,7 +38,6 @@ let workspaceQueue = Promise.resolve()
 let documentsQueue = Promise.resolve()
 let aiUsageQueue = Promise.resolve()
 let subscriptionQueue = Promise.resolve()
-const aiCreditReservations = new Map()
 const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors']
 const allModules = ['Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Documents', 'Collections', 'Recruiters', 'Vendors', 'Reports', 'AI Assistant', 'Settings']
 const defaultRoles = [
@@ -347,63 +347,60 @@ function monthlyAiUsageFromLedger(ledger, month) {
   return { month, creditsUsed, byTask, updatedAt: entries.at(-1)?.createdAt || null }
 }
 
-async function reserveAiCredit(month) {
+async function reserveAiCredit(month, task, generationId) {
+  if (cloudPersistenceEnabled) {
+    return { allowed: false, unavailable: true, reason: 'Durable cloud reservation RPCs are not configured.' }
+  }
   const next = aiUsageQueue.then(async () => {
     const settings = await readStore(settingsFile) || {}
-    const billing = settings.billing || {}
-    const { entitlements } = resolveWorkspaceEntitlements(settings)
-    const usage = cloudPersistenceEnabled ? monthlyAiUsageFromLedger(await readCloudAiCreditLedger(), month) : normalizeAiMonthlyUsage(billing, month)
-    const reserved = aiCreditReservations.get(month) || 0
-    const check = evaluateAiCreditLimit(entitlements.includedAiCredits, usage.creditsUsed, reserved)
-    if (billing.enforcementEnabled === true && !check.allowed) return { allowed: false, usage, check, enforced: true }
-    aiCreditReservations.set(month, reserved + 1)
-    return { allowed: true, usage, check, enforced: billing.enforcementEnabled === true }
+    const reservation = reserveLocalAiGeneration({
+      settings, month, task, generationId, at: new Date(), idFactory: randomUUID,
+    })
+    if (reservation.changed) await writeStore(settingsFile, reservation.settings)
+    if (reservation.blocked) {
+      return {
+        allowed: false,
+        exhausted: true,
+        limit: reservation.includedCredits,
+        used: reservation.priorUsageCredits,
+        remaining: reservation.availableCredits,
+      }
+    }
+    if (reservation.duplicate) {
+      return { allowed: false, conflict: true, state: reservation.state }
+    }
+    return { allowed: true, enforced: reservation.enforced, state: 'reserved' }
   })
   aiUsageQueue = next.catch(() => {})
   return next
 }
 
-async function releaseAiCreditReservation(month) {
-  const next = aiUsageQueue.then(() => {
-    const current = aiCreditReservations.get(month) || 0
-    if (current <= 1) aiCreditReservations.delete(month)
-    else aiCreditReservations.set(month, current - 1)
+async function releaseAiCreditReservation(month, generationId, reason) {
+  if (cloudPersistenceEnabled) throw new Error('Cloud AI reservation release requires an atomic tenant RPC.')
+  const next = aiUsageQueue.then(async () => {
+    const settings = await readStore(settingsFile) || {}
+    const released = releaseLocalAiGeneration({
+      settings, generationId, reason, at: new Date(), idFactory: randomUUID,
+    })
+    if (released.changed) await writeStore(settingsFile, released.settings)
+    return released
   })
   aiUsageQueue = next.catch(() => {})
   return next
 }
 
 async function commitAiCreditUsage(month, task, generationId) {
+  if (cloudPersistenceEnabled) throw new Error('Cloud AI settlement requires an atomic tenant RPC.')
   const next = aiUsageQueue.then(async () => {
-    if (cloudPersistenceEnabled) {
-      const settings = await readStore(settingsFile) || {}
-      const billing = settings.billing || {}
-      const { entitlements } = resolveWorkspaceEntitlements(settings)
-      const priorUsage = normalizeAiMonthlyUsage(billing, month).creditsUsed
-      const includedCredits = entitlements.includedAiCredits
-      if (includedCredits !== null && (!Number.isSafeInteger(includedCredits) || includedCredits < 0)) {
-        throw new Error('AI credit entitlement is invalid.')
-      }
-      const cloudResult = await recordCloudAiCreditUsage({ month, task, generationId, includedCredits, priorUsageCredits: priorUsage, enforcementEnabled: billing.enforcementEnabled === true })
-      return { duplicate: cloudResult.duplicate, blocked: cloudResult.blocked === true, entry: cloudResult.entry }
-    }
     const settings = await readStore(settingsFile) || {}
-    const billing = settings.billing || {}
-    const ledger = assertAiCreditLedgerIntegrity(billing.aiCreditLedger || [])
-    const existing = ledger.find((entry) => entry.idempotencyKey === 'ai-generation:' + generationId)
-    if (existing) return { duplicate: true, entry: existing }
-    const { entitlements } = resolveWorkspaceEntitlements(settings)
-    const ledgerResult = createAiUsageLedgerEntries({ ledger, month, task, generationId, includedCredits: entitlements.includedAiCredits, priorUsageCredits: normalizeAiMonthlyUsage(billing, month).creditsUsed, at: new Date(), idFactory: randomUUID })
-    settings.billing = { ...recordAiCreditUsage(billing, task, month), aiCreditLedger: ledgerResult.ledger }
-    await writeStore(settingsFile, settings)
-    return { duplicate: ledgerResult.duplicate, entry: ledgerResult.usageEntry }
+    const settled = settleLocalAiGeneration({
+      settings, month, task, generationId, at: new Date(), idFactory: randomUUID,
+    })
+    if (settled.changed) await writeStore(settingsFile, settled.settings)
+    return { duplicate: settled.duplicate, blocked: false, entry: settled.usageEntry }
   })
   aiUsageQueue = next.catch(() => {})
-  const result = await next
-  const current = aiCreditReservations.get(month) || 0
-  if (current <= 1) aiCreditReservations.delete(month)
-  else aiCreditReservations.set(month, current - 1)
-  return result
+  return next
 }
 async function readStore(file) {
   if (cloudPersistenceEnabled) return readCloudStore(file)
@@ -1141,11 +1138,33 @@ const server = createServer(async (request, response) => {
         const task = ['match', 'jd', 'cv', 'email'].includes(input.task) ? input.task : ''
         const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
         if (!model || model.length > 200 || !task || !prompt || prompt.length > 250_000) return send(response, 400, { error: 'Choose a model and task, and provide a prompt within the size limit.' })
-        const usageMonth = getAiUsageMonth()
-        const reservation = await reserveAiCredit(usageMonth)
-        if (!reservation.allowed) {
-          return send(response, 429, { error: 'Monthly AI credits exhausted for this plan.', code: 'AI_CREDITS_EXHAUSTED', limit: reservation.check.limit, used: reservation.check.used, remaining: reservation.check.remaining })
+        const generationId = typeof input.idempotencyKey === 'string' && input.idempotencyKey.trim()
+          ? input.idempotencyKey.trim()
+          : randomUUID()
+        if (generationId.length > 128 || !/^[A-Za-z0-9._:-]+$/.test(generationId)) {
+          return send(response, 400, { error: 'The AI generation idempotency key is invalid.' })
         }
+        const usageMonth = getAiUsageMonth()
+        const reservation = await reserveAiCredit(usageMonth, task, generationId)
+        if (reservation.unavailable) {
+          return send(response, 503, {
+            error: 'AI generation is paused for cloud persistence until tenant-scoped atomic reservation and settlement RPCs are configured.',
+            code: 'AI_CREDIT_RESERVATION_UNAVAILABLE',
+          })
+        }
+        if (reservation.conflict) {
+          return send(response, 409, { error: 'This AI generation key has already been reserved or processed. Start a new draft request.', code: 'AI_GENERATION_ALREADY_PROCESSED', state: reservation.state })
+        }
+        if (!reservation.allowed) {
+          return send(response, 429, {
+            error: 'Monthly AI credits exhausted for this plan.',
+            code: 'AI_CREDITS_EXHAUSTED',
+            limit: reservation.limit,
+            used: reservation.used,
+            remaining: reservation.remaining,
+          })
+        }
+        let generationCompleted = false
         let creditCommitted = false
         try {
           const modelListResponse = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(4_000) })
@@ -1158,8 +1177,9 @@ const server = createServer(async (request, response) => {
             body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], stream: false }),
           })
           if (!generated.ok) return send(response, 502, { error: 'The local model could not generate a response.' })
+          generationCompleted = true
           const result = await generated.json()
-          const usageCommit = await commitAiCreditUsage(usageMonth, task, String(input.idempotencyKey || randomUUID()).slice(0, 128))
+          const usageCommit = await commitAiCreditUsage(usageMonth, task, generationId)
           creditCommitted = true
           if (usageCommit.blocked) return send(response, 429, { error: 'Monthly AI credits exhausted for this plan.', code: 'AI_CREDITS_EXHAUSTED' })
           const generatedAt = new Date().toISOString()
@@ -1168,7 +1188,9 @@ const server = createServer(async (request, response) => {
         } catch (error) {
           return send(response, error.name === 'TimeoutError' ? 504 : 503, { error: error.name === 'TimeoutError' ? 'The local model took too long. Try a smaller model or shorter prompt.' : 'Local Ollama is unavailable. No remote AI service was contacted.' })
         } finally {
-          if (!creditCommitted) await releaseAiCreditReservation(usageMonth)
+          if (!creditCommitted && !generationCompleted) {
+            await releaseAiCreditReservation(usageMonth, generationId, 'Local Ollama failed before returning a successful generation response').catch(() => {})
+          }
         }
       }
       return send(response, 404, { error: 'AI endpoint not found.' })
