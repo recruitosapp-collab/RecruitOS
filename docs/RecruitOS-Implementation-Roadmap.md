@@ -76,7 +76,7 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 - [ ] Implement tenant subscriptions, trial lifecycle (proposed 14 days; no card; no automatic charge), renewal/cancellation, payment-failure grace period and downgrade-to-Free behaviour.
 - [ ] Implement entitlement service with plan-version defaults plus tenant overrides; avoid hard-coded limits in individual modules.
 - [ ] Meter seats, active requirements/jobs, private storage and AI credits; show usage, limits, reset dates and upgrade paths.
-- [ ] Implement append-only AI credit ledger, monthly grants, purchased top-ups, deductions, refunds, idempotency, bulk usage estimate/confirmation and audit history.
+- [ ] Implement append-only AI credit ledger, monthly grants, purchased top-ups, deductions, refunds, idempotency, bulk usage estimate/confirmation and audit history. Included-credit reservation/settlement/release and owner-approved post-settlement refund are now represented by draft Supabase RPCs, authenticated Worker actions, tenant-bound adapter validation, owner-only UI approval and append-only audit metadata; purchased/admin spend order, PostgreSQL concurrency/idempotency tests, historical refund discovery, persistent plan snapshots and full staging validation remain.
 - [ ] Add Super Admin plan/tenant override controls and subscription/usage/credit history views.
 - [ ] Integrate a payment gateway only after provider, fees, recurring billing, GST/tax invoice and refund policy are explicitly approved.
 - [ ] Test trial expiry, upgrade/downgrade, limit overage, payment failures, refunds, cancellation, data preservation and webhook replay.
