@@ -255,6 +255,9 @@ begin
   end if;
   if jsonb_typeof(p_next_workspace) is distinct from 'object'
      or jsonb_typeof(p_next_workspace -> 'candidates') is distinct from 'array'
+     or jsonb_typeof(p_next_workspace -> 'workspaceData') is distinct from 'object'
+     or (p_next_workspace -> 'workspaceData' ? 'Recruiters' and jsonb_typeof(p_next_workspace -> 'workspaceData' -> 'Recruiters') is distinct from 'array')
+     or (p_next_workspace -> 'workspaceData' ? 'Vendors' and jsonb_typeof(p_next_workspace -> 'workspaceData' -> 'Vendors') is distinct from 'array')
      or jsonb_typeof(p_audit_events) is distinct from 'array' then
     raise exception using errcode = '22023', message = 'Candidate registry workspace and audit arrays are required.';
   end if;
