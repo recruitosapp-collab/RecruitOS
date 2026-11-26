@@ -150,3 +150,10 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - Invitation acceptance now also degrades gracefully when audit persistence fails after the membership transaction is committed: logs a sanitized tenant/invitation reference, still attempts session creation, and returns explicit `auditLogged:false` so the UI offers a continuation rather than falsely failing. HTTP test covers this partial failure.
 - Added HTTP tests for guarded recovery of a stuck `provisioning` tenant only when its tenant-local users store is empty, rejection when existing users are present, and successful retry of owner provisioning.
 - Fixed tenant entitlement evaluation so future `starts_at` subscriptions do not grant workspace or AI access before their start date. Paid plans with missing subscription records now fail closed while Billing recovery remains reachable. Added middleware tests for missing-subscription billing recovery, inactive-plan denial, AI feature gating, and cancelled-subscription workspace access through the paid period with AI disabled. The atomic AI-credit reservation RPC also rejects future-start subscriptions.
+
+
+## Finance approval authorization
+- [x] Add an explicit owner-managed `canApproveFinance` capability to the role compatibility model; preserve legacy built-in defaults for Owner, Super Admin and Finance Manager while allowing an explicit owner override.
+- [x] Enforce finance approval server-side for invoice `Pending Approval → Approved → Sent` transitions and credit/debit-note `Pending Approval → Approved → Issued` transitions; reject skipped invoice approval steps and non-finance approvers.
+- [x] Keep draft creation and approval requests available to invoice editors; expose approval controls only to authorized finance approvers and audit role-capability changes.
+- [ ] Add normalized role-permission persistence, full Node/Worker signed-in authorization tests and PostgreSQL-backed permission verification when the role schema is migrated.
