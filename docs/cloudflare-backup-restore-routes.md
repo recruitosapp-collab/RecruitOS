@@ -11,7 +11,9 @@ The backup includes workspace records, role definitions, settings, audit history
 
 Every v2 backup contains the normalized `tenantId` and an HMAC-SHA-256 integrity record. The signature covers the canonical JSON representation of the complete backup payload, including its tenant binding. Restore checks the current request-scoped tenant, rejects a tenant mismatch, and verifies the signature **before reading existing workspace stores, staging private files, or writing any data**. A modified payload, a different tenant, an unsupported signing-key version, or an unbound legacy v1 backup is rejected.
 
-Private files are re-encrypted into the current tenant-scoped Supabase Storage namespace. After signature verification, restore validates the complete payload, stages new files first, rolls back workspace stores on failure, and only then attempts cleanup of superseded private files. AI ledger import is idempotent by tenant and idempotency key.
+Private files are re-encrypted into the current tenant-scoped Supabase Storage namespace. After signature verification, restore validates the complete payload, stages new files first, rolls back workspace stores on failure, and only then attempts cleanup of superseded private files.
+
+AI ledger restore uses the single-call `recruitos_import_ai_credit_ledger(p_tenant_id, p_entries)` RPC introduced by migration `20261126221000_recruitos_atomic_ai_credit_ledger_import.sql`. Before reading existing workspace stores or staging files, restore calls the RPC with an empty array to verify that the migration and service-role grant are available; if not, it returns `503 BACKUP_LEDGER_IMPORT_UNAVAILABLE` without restore mutations. The actual import attaches the explicit request-scoped tenant ID to every inserted row, takes the same per-tenant advisory lock as normal usage/adjustment writers, rejects duplicate keys inside the backup and rejects an existing idempotency key whose immutable event data differs. All ledger entries are inserted in one PostgreSQL transaction; exact existing entries are skipped idempotently. This makes the ledger import atomic, not the entire multi-store restore: workspace stores still use compensating rollback and private files are staged/cleaned separately. The migration has not been applied; validate it only in a disposable non-production Supabase project.
 
 ## Required Worker configuration
 
@@ -42,9 +44,10 @@ This procedure is prepared for an isolated staging project; it was not run as pa
 4. Submit the untouched tenant-A backup to tenant B's restore endpoint. Expect HTTP 403 `BACKUP_TENANT_MISMATCH`; verify no workspace-store rows changed and no Storage objects were uploaded or removed.
 5. Change one value in the signed backup without re-signing it and submit it to tenant A. Expect HTTP 400 `BACKUP_INTEGRITY_INVALID`; verify no workspace-store or Storage mutations occurred.
 6. Restore the untouched backup to tenant A. Expect success, then verify workspace records, roles, settings, audit history, documents and AI ledger. Confirm current users, password credentials, memberships and sessions were not replaced.
-7. Export a fresh safety backup before the restore, restore it to rehearse rollback, and compare the restored data with the pre-drill snapshot.
-8. Submit an unbound `recruitos-backup-v1` file and a malformed signing key. Expect HTTP 400 `BACKUP_VERSION_UNSUPPORTED` and route-preflight HTTP 503 respectively.
-9. Disable the backup route again after the drill. Keep the signing key stable; planned key rotation requires fresh verified exports because old signatures are not accepted by a new key.
+7. Repeat the same signed backup restore. The ledger RPC should report the existing exact idempotency keys as skipped and must not create duplicate entries. In a separate disposable fixture, pre-create one of those keys with different immutable event data; the import RPC must fail without inserting any other entry from that payload.
+8. Export a fresh safety backup before the restore, restore it to rehearse rollback, and compare the restored data with the pre-drill snapshot.
+9. In a disposable fixture with the import migration absent, submit a signed backup with an AI ledger. Expect HTTP 503 `BACKUP_LEDGER_IMPORT_UNAVAILABLE` before any workspace-store or Storage mutation. Then submit an unbound `recruitos-backup-v1` file and a malformed signing key; expect HTTP 400 `BACKUP_VERSION_UNSUPPORTED` and route-preflight HTTP 503 respectively.
+10. Disable the backup route again after the drill. Keep the signing key stable; planned key rotation requires fresh verified exports because old signatures are not accepted by a new key.
 
 ## Validation and safety
 

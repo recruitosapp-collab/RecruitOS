@@ -218,33 +218,54 @@ export function createTenantStoreRepository({
 
     async importAiCreditLedger(entries) {
       if (!Array.isArray(entries) || entries.length > 10_000) throw new Error('RecruitOS AI credit ledger backup is invalid.');
-      const rows = entries.map((entry) => ({
-        tenant_id: tenantId,
-        entry_type: entry.type,
-        bucket: entry.bucket,
-        credits_delta: entry.creditsDelta,
-        month: entry.month,
-        task: entry.task || null,
-        idempotency_key: entry.idempotencyKey,
-        reference_id: entry.referenceId || null,
-        reason: entry.reason || null,
-        actor_id: entry.actorId || null,
-        created_at: entry.createdAt || now().toISOString(),
-        expires_at: entry.expiresAt || null,
-      }));
-      for (let offset = 0; offset < rows.length; offset += 500) {
-        const url = new URL('/rest/v1/ai_credit_ledger', projectUrl);
-        url.searchParams.set('on_conflict', 'tenant_id,idempotency_key');
-        await request(url.pathname + url.search, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Prefer: 'resolution=ignore-duplicates,return=minimal',
-          },
-          body: JSON.stringify(rows.slice(offset, offset + 500)),
-        });
+      const seenKeys = new Set();
+      const rows = entries.map((entry) => {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)
+          || !UUID_PATTERN.test(String(entry.id || ''))
+          || !['included_grant', 'usage', 'refund', 'purchase', 'admin_adjustment', 'expiration'].includes(entry.type)
+          || !['included', 'purchased', 'admin', 'unmetered'].includes(entry.bucket)
+          || !Number.isInteger(entry.creditsDelta) || entry.creditsDelta === 0
+          || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(String(entry.month || ''))
+          || typeof entry.idempotencyKey !== 'string' || !entry.idempotencyKey.trim()
+          || entry.idempotencyKey.length > 128
+          || seenKeys.has(entry.idempotencyKey)
+          || (entry.task !== undefined && typeof entry.task !== 'string')
+          || (entry.referenceId !== undefined && typeof entry.referenceId !== 'string')
+          || (entry.reason !== undefined && (typeof entry.reason !== 'string' || entry.reason.length > 300))
+          || (entry.actorId !== undefined && entry.actorId !== null && typeof entry.actorId !== 'string')
+          || (entry.createdAt !== undefined && !Number.isFinite(Date.parse(entry.createdAt)))
+          || (entry.expiresAt !== undefined && entry.expiresAt !== null && !Number.isFinite(Date.parse(entry.expiresAt)))) {
+          throw new Error('RecruitOS AI credit ledger backup is invalid.');
+        }
+        seenKeys.add(entry.idempotencyKey);
+        return {
+          entry_type: entry.type,
+          bucket: entry.bucket,
+          credits_delta: entry.creditsDelta,
+          month: entry.month,
+          task: entry.task || null,
+          idempotency_key: entry.idempotencyKey,
+          reference_id: entry.referenceId || null,
+          reason: entry.reason || null,
+          actor_id: entry.actorId || null,
+          created_at: entry.createdAt || null,
+          expires_at: entry.expiresAt || null,
+        };
+      });
+      const response = await request('/rest/v1/rpc/recruitos_import_ai_credit_ledger', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_tenant_id: tenantId, p_entries: rows }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS AI credit ledger import result is invalid.'); }
+      if (!result || typeof result !== 'object'
+        || !Number.isInteger(result.imported) || result.imported < 0
+        || !Number.isInteger(result.skipped) || result.skipped < 0
+        || result.imported + result.skipped !== rows.length) {
+        throw new Error('RecruitOS AI credit ledger import result is invalid.');
       }
-      return { imported: rows.length };
+      return { imported: result.imported, skipped: result.skipped };
     },
 
     async replaceUsers(expectedUsers, users) {

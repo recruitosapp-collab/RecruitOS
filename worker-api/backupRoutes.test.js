@@ -40,7 +40,10 @@ function harness({ actor = owner, users = [owner], initial = {}, failWrite = nul
     },
     async deleteStore(key) { delete data[key]; },
     async readAiCreditLedger() { return []; },
-    async importAiCreditLedger(entries) { imported.push(...entries); },
+    async importAiCreditLedger(entries) {
+      imported.push(...entries);
+      return { imported: entries.length, skipped: 0 };
+    },
   };
   const sessions = { async get() { return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {} };
   const files = {
@@ -196,4 +199,72 @@ test('restore rejects null and array JSON bodies with a client error', async () 
   }), h);
   assert.equal(nullBody.status, 400);
   assert.equal(arrayBody.status, 400);
+});
+
+
+test('rolls workspace stores and staged files back when the atomic AI ledger import RPC fails', async () => {
+  const original = {
+    workspace: { ...structuredClone(workspace), clients: [{ id: 'existing-client' }] },
+    documents: [{ id: 'existing-doc', title: 'Existing JD', type: 'Job Description' }],
+    roles: structuredClone(roles),
+    settings: { legalName: 'Existing Agency' },
+    'audit-events': [{ id: 'existing-audit-event', action: 'created' }],
+  };
+  const h = harness({ initial: structuredClone(original) });
+  h.stores.importAiCreditLedger = async (entries) => {
+    if (entries.length === 0) return { imported: 0, skipped: 0 };
+    throw new Error('atomic ledger import RPC failed');
+  };
+  const backup = await signedBackup({
+    workspace: { ...structuredClone(workspace), clients: [{ id: 'restored-client' }] },
+    documents: [{
+      id: 'restored-doc',
+      title: 'Restored CV',
+      type: 'Candidate CV',
+      fileData: 'data:application/pdf;base64,QQ==',
+    }],
+  });
+
+  const response = await handleBackupRoute(request('POST', { backup }), h);
+
+  assert.equal(response.status, 503);
+  assert.deepEqual(h.data.workspace, original.workspace);
+  assert.deepEqual(h.data.documents, original.documents);
+  assert.deepEqual(h.data.roles, original.roles);
+  assert.deepEqual(h.data.settings, original.settings);
+  assert.deepEqual(h.data['audit-events'], original['audit-events']);
+  assert.deepEqual(h.writtenFiles, ['new-file-0']);
+  assert.deepEqual(h.removed, ['new-file-0']);
+  assert.deepEqual(h.imported, []);
+});
+
+
+test('fails before reading or staging restore state when the atomic ledger RPC is unavailable', async () => {
+  const h = harness();
+  h.stores.importAiCreditLedger = undefined;
+  const response = await handleBackupRoute(request('POST', { backup: await signedBackup() }), h);
+
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'BACKUP_LEDGER_IMPORT_UNAVAILABLE');
+  assert.deepEqual(h.readCalls, ['users']);
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.writtenFiles, []);
+  assert.deepEqual(h.imported, []);
+});
+
+
+test('fails before workspace reads and file staging when the ledger RPC migration is unavailable', async () => {
+  const h = harness();
+  h.stores.importAiCreditLedger = async (entries) => {
+    assert.deepEqual(entries, []);
+    throw new Error('PostgREST RPC not found');
+  };
+  const response = await handleBackupRoute(request('POST', { backup: await signedBackup() }), h);
+
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'BACKUP_LEDGER_IMPORT_UNAVAILABLE');
+  assert.deepEqual(h.readCalls, ['users']);
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.writtenFiles, []);
+  assert.deepEqual(h.imported, []);
 });
