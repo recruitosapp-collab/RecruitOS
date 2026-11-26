@@ -2427,7 +2427,11 @@ const coreRequestHandler = async (request, response) => {
           const currentBankImports = current?.workspaceData?.BankStatementImports || []
           const nextBankImports = agreementLinkedWorkspace?.workspaceData?.BankStatementImports || []
           const bankStatementChanged = JSON.stringify(currentBankImports) !== JSON.stringify(nextBankImports)
-          const collectionFinanceChanged = collectionsChanged || bankStatementChanged
+          const currentInvoices = current?.workspaceData?.Invoices || []
+          const nextInvoices = agreementLinkedWorkspace?.workspaceData?.Invoices || []
+          const invoicesChanged = JSON.stringify(currentInvoices) !== JSON.stringify(nextInvoices)
+          const requirementsChanged = JSON.stringify(current?.requirements || []) !== JSON.stringify(agreementLinkedWorkspace?.requirements || [])
+          const collectionFinanceChanged = collectionsChanged || bankStatementChanged || invoicesChanged || requirementsChanged
           const clientRegistryChanged = JSON.stringify(current?.clients || []) !== JSON.stringify(agreementLinkedWorkspace?.clients || [])
           const agreementRegistryChanged = JSON.stringify(current?.workspaceData?.Agreements || []) !== JSON.stringify(agreementLinkedWorkspace?.workspaceData?.Agreements || [])
           if (cloudPersistenceEnabled && agreementRegistryChanged) {
@@ -2461,9 +2465,9 @@ const coreRequestHandler = async (request, response) => {
           const family = agreementRegistryFailure ? 'agreement' : clientRegistryFailure ? 'client' : 'finance'
           return send(response, invalid ? 400 : conflict ? 409 : 503, {
             error: invalid
-              ? (family === 'agreement' ? 'Agreement, client or linked financial data failed durable validation. No workspace changes were saved.' : family === 'client' ? 'Client CRM or linked financial data failed durable validation. No workspace changes were saved.' : 'Payment, allocation or bank statement data failed durable validation. No workspace changes were saved.')
+              ? (family === 'agreement' ? 'Agreement, client or linked financial data failed durable validation. No workspace changes were saved.' : family === 'client' ? 'Client CRM, requirements or linked finance data failed durable validation. No workspace changes were saved.' : 'Payment, allocation or bank statement data failed durable validation. No workspace changes were saved.')
               : conflict
-                ? (family === 'agreement' ? 'Agreement, client or linked financial data changed concurrently or conflicts with existing history. No workspace changes were saved.' : family === 'client' ? 'Client CRM or linked financial data changed concurrently or conflicts with existing records. No workspace changes were saved.' : 'Payment, allocation or bank statement data changed concurrently or conflicts with existing financial history. No workspace changes were saved.')
+                ? (family === 'agreement' ? 'Agreement, client or linked financial data changed concurrently or conflicts with existing history. No workspace changes were saved.' : family === 'client' ? 'Client CRM, requirements or linked finance data changed concurrently or conflicts with existing records. No workspace changes were saved.' : 'Payment, allocation or bank statement data changed concurrently or conflicts with existing financial history. No workspace changes were saved.')
                 : (family === 'agreement' ? 'Agreement registry persistence is unavailable. No workspace changes were saved.' : family === 'client' ? 'Client CRM persistence is unavailable. No workspace changes were saved.' : 'Collection finance persistence is unavailable. No workspace changes were saved.'),
             code: family === 'agreement'
               ? (invalid ? 'AGREEMENT_REGISTRY_PERSISTENCE_INVALID' : conflict ? 'AGREEMENT_REGISTRY_PERSISTENCE_CONFLICT' : 'AGREEMENT_REGISTRY_PERSISTENCE_UNAVAILABLE')
