@@ -144,6 +144,17 @@ export function hasFeature(entitlements, featureKey, minimum = 'basic') {
 
 export function isWithinLimit(entitlements, limitKey, currentUsage) {
   const limit = entitlements?.limits?.[limitKey]
-  if (limit == null) return true
-  return Number.isFinite(Number(limit)) && Number(currentUsage) < Number(limit)
+  // Only an explicit null limit means unlimited. Missing or malformed values
+  // must fail closed rather than accidentally granting an operation.
+  if (limit === null) return true
+  const validInteger = (value) => {
+    if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0 ? value : null
+    if (typeof value !== 'string' || !/^(0|[1-9][0-9]*)$/.test(value.trim())) return null
+    const parsed = Number(value)
+    return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null
+  }
+  const normalizedLimit = validInteger(limit)
+  const normalizedUsage = validInteger(currentUsage)
+  if (normalizedLimit === null || normalizedUsage === null) return false
+  return normalizedUsage < normalizedLimit
 }
