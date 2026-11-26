@@ -148,7 +148,7 @@ issues as (
   union all
   select e.tenant_id, e.collection_id, 'Bank statement event has no workspace receipt'
   from public.bank_statement_events e
-  where e.collection_id is not null
+  where nullif(e.collection_id, '') is not null
     and not exists (
       select 1 from workspaces w
       cross join lateral jsonb_array_elements(w.collections) r(value)
