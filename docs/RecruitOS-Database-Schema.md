@@ -92,3 +92,11 @@ The compatibility workspace still exposes bank statements through `BankStatement
 ## Current implementation gap
 
 The current RecruitOS prototype stores records in local JSON files behind a local Node API. It is a development persistence layer, not a production relational database. This blueprint is the migration target; do not claim tenant isolation, encrypted-at-rest storage or automated backup until implemented and verified.
+
+
+## Invoice registry normalization rollout contract
+The current invoice register remains in workspace_stores.payload.workspaceData.Invoices. The payment-allocation ledger currently stores tenant-local invoice_id and invoice-number snapshots without a relational invoice foreign key. Client IDs remain workspace references; no normalized client registry is claimed.
+
+Before the next migration, run supabase/verification/invoice_registry_preflight.sql in a disposable non-production PostgreSQL project after its prerequisite tenant, bank-statement and payment-allocation migrations. The read-only preflight reports duplicate/missing invoice identities, client mapping warnings/conflicts, malformed issued tax snapshots, orphan/mismatched payment allocations and payment/client/currency inconsistencies. It emits only severity, issue code and counts.
+
+The normalized target remains tenant-scoped clients, invoices, invoice_items and invoice_adjustments, with immutable financial snapshots and composite tenant-aware foreign keys. Payment allocations must reference normalized invoices before the relational read-side cutover. Do not backfill by company name alone, rewrite issued invoice facts, or infer missing tax values from current rates. The migration, projection, read model and PostgreSQL rollback/concurrency validation are still pending.
