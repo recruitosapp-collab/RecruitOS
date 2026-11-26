@@ -350,7 +350,7 @@ test('Interview-only role can schedule interviews without gaining candidate writ
   const coordinator = { ...owner, id: 'coordinator-1', roleId: 'interview-coordinator', isOwner: false };
   const h = harness({ actor: coordinator });
   const input = interviewWorkspace();
-  const response = await handleWorkspaceRoute(request('PUT', input), h, { now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
   assert.equal(response.status, 200);
   assert.equal(h.data.workspace.interviews.length, 1);
   assert.equal(h.data.workspace.candidates[0].name, 'Candidate One');
