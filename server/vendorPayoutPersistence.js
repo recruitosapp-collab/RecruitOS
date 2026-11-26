@@ -31,8 +31,10 @@ export function toVendorPayoutPersistenceRows({ changedPayouts, events, payments
     const paidAt = payout?.paidAt ? iso(payout.paidAt) : null;
     const dueDate = String(payout?.dueDate ?? '').trim();
     const version = Number(payout?.version);
+    const commissionRate = Number(payout?.commissionRate);
     if (!payoutId || !id || !placementId || !candidateId || !/^[A-Z]{3}$/.test(currency)
       || !createdAt || !updatedAt || !/^\\d{4}-\\d{2}-\\d{2}$/.test(dueDate)
+      || !Number.isFinite(commissionRate) || commissionRate <= 0 || commissionRate > 100
       || !Number.isSafeInteger(version) || version < 1 || seen.has(payoutId)) {
       throw new Error('Vendor payout projection contains invalid or duplicate records.');
     }
@@ -44,7 +46,7 @@ export function toVendorPayoutPersistenceRows({ changedPayouts, events, payments
     }
     return {
       payoutId, payoutNumber: String(payout.payoutNumber ?? '').trim(), vendorId: id, placementId, candidateId,
-      amountMinor: amount, currency, dueDate, vendorInvoiceId: String(payout.vendorInvoiceId ?? '').trim() || null,
+      amountMinor: amount, commissionRate, legacyImported: payout.legacyImported === true, currency, dueDate, vendorInvoiceId: String(payout.vendorInvoiceId ?? '').trim() || null,
       vendorInvoiceReference: String(payout.vendorInvoice ?? '').trim(), note: String(payout.note ?? '').trim(),
       status: payout.status, paidAmountMinor: paidAmount, paidAt,
       createdAt, createdBy: String(payout.createdBy ?? '').trim(), createdByName: String(payout.createdByName ?? '').trim(),
