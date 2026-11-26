@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { applyOfferDocumentLifecycle } from './offerDocumentLifecycle.js';
 
 const owner = { id: 'owner-1', name: 'Agency Owner', isOwner: true };
 const recruiter = { id: 'recruiter-1', name: 'Recruiter One', isOwner: false };
 const at = '2026-11-26T08:30:00.000Z';
+let nextGeneratedId = 0;
 const baseWorkspace = () => ({
   clients: [{ id: 'client-1', company: 'Northstar' }],
   candidates: [{ id: 'candidate-1', name: 'Asha Rao' }],
@@ -45,10 +49,9 @@ const withPlacement = (item, workspace = baseWorkspace()) => ({
   workspaceData: { ...workspace.workspaceData, Placements: [item] },
 });
 function run(next, previous = null, actor = owner, time = at) {
-  let id = 0;
   return applyOfferDocumentLifecycle(next, previous, actor, {
     at: time,
-    idFactory: () => 'generated-' + (++id),
+    idFactory: () => 'generated-' + (++nextGeneratedId),
   });
 }
 function advance(result, status, overrides = {}) {
@@ -262,4 +265,16 @@ test('rejects invalid transitions from joined, replacement and cancelled placeme
 test('rejects removal of a joined placement even when no replacement claim exists', () => {
   const previous = withPlacement(draft({ status: 'Joined', joiningDate: '2026-11-01' }));
   assert.match(run({ ...previous, workspaceData: { ...previous.workspaceData, Placements: [] } }, previous).error, /cannot be deleted/);
+});
+
+test('local and tenant Worker workspace APIs invoke offer validation before persisting workspace changes', async () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const [server, worker] = await Promise.all([
+    readFile(resolve(root, 'server/index.js'), 'utf8'),
+    readFile(resolve(root, 'worker-api/workspaceRoutes.js'), 'utf8'),
+  ]);
+  assert.match(server, /import \{ applyOfferDocumentLifecycle \} from '\.\/offerDocumentLifecycle\.js'/);
+  assert.match(server, /applyOfferDocumentLifecycle\(replacementResult\.workspace, current, actor/);
+  assert.match(worker, /import \{ applyOfferDocumentLifecycle \} from '\.\.\/server\/offerDocumentLifecycle\.js'/);
+  assert.match(worker, /applyOfferDocumentLifecycle\(replacementResult\.workspace, current, actor/);
 });
