@@ -54,8 +54,10 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 
 | Table | Core fields and relationships |
 | --- | --- |
-| `invoices` | generated editable number, client, agreement and immutable terms snapshot, billing model (placement/retained/staffing), retained milestone/date/amount or staffing period/quantity/unit/rate, issue/due dates, currency, subtotal/tax/TDS/total/balance, status, approval/sent metadata, manual adjustment reason |
+| `invoices` | generated editable number before issue; after issue, invoice number, client, agreement and immutable terms snapshot, billing model (placement/retained/staffing), retained milestone/date/amount or staffing period/quantity/unit/rate, issue/due dates, currency, subtotal/tax/TDS/total/balance, status, approval/sent metadata, manual adjustment reason |
 | `invoice_items` | invoice, optional candidate/placement/requirement (required for placement-fee lines), description, quantity, unit, unit rate, amount, tax rate, agreed-term snapshot, manual adjustment reason |
+
+Issued invoice facts are immutable: client and agreement snapshots, line items, original subtotal/tax/TDS/total, currency, issue/due dates and payment terms cannot be edited after issue. Financial corrections must use append-only credit/debit notes with forward-only approval history. Issued or payment/follow-up-referenced invoices cannot be deleted. The current workspace API enforces this contract; relational invoice/client foreign keys, database triggers and the normalized invoice read model remain migration work.
 | `invoice_adjustments` | invoice, credit/debit type and number, reason, gross amount/tax treatment, date, status/approval events, linked document, issued timestamp and actor; issued amounts recalculate invoice due/credit balances |
 | `payments` | tenant-scoped receipt ID, client snapshot, reference, received date, positive minor-unit amount, currency, method, private receipt asset reference, recorded/voided status, server actor/time and immutable source snapshot |
 | `payment_allocations` | tenant/payment key, tenant-local invoice ID and number snapshot, positive minor-unit amount and immutable allocation snapshot; supports partial and split allocation |

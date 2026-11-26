@@ -41,3 +41,110 @@ test('permits partial receipts but rejects collection overpayment', () => {
   assert.equal(validateFinanceWorkspace(workspace([base], partial), previous), '')
   assert.match(validateFinanceWorkspace(workspace([base], overpaid), previous), /Receipts exceed/)
 })
+
+
+const issued = (overrides = {}) => invoice({
+  issued: '2026-11-20',
+  dueDate: '2026-12-20',
+  clientId: 'client-1',
+  clientAddress: '10 Finance Road',
+  clientGstin: '27ABCDE1234F1Z5',
+  currency: 'INR',
+  ...overrides,
+})
+
+test('keeps issued invoice commercial, tax, client and billing snapshots immutable', () => {
+  const previous = workspace([issued()])
+  const changedInvoice = issued({
+    subtotal: 1100,
+    gstAmount: 198,
+    tdsAmount: 110,
+    amount: 1188,
+    lineItems: [{ candidateId: 'candidate-1', amount: 1100 }],
+  })
+  assert.match(validateFinanceWorkspace(workspace([changedInvoice]), previous), /immutable lineItems details/)
+  assert.match(validateFinanceWorkspace(workspace([issued({ dueDate: '2026-12-31' })]), previous), /immutable dueDate details/)
+  assert.match(validateFinanceWorkspace(workspace([issued({ clientId: 'client-2' })]), previous), /immutable clientId details/)
+  assert.match(validateFinanceWorkspace(workspace([issued({ invoice: 'INV-002' })]), previous), /immutable invoice details/)
+})
+
+test('allows payment-derived status reconciliation without changing issued invoice facts', () => {
+  const previous = workspace([issued()])
+  assert.equal(validateFinanceWorkspace(workspace([issued({ status: 'Overdue' })]), previous), '')
+})
+
+test('prevents an issued invoice from returning to a draft or approval state', () => {
+  const previous = workspace([issued()])
+  assert.match(validateFinanceWorkspace(workspace([issued({ status: 'Approved' })]), previous), /cannot return to a draft or approval state/)
+})
+
+test('preserves append-only credit/debit note facts and forward-only approvals', () => {
+  const draft = { id: 'note-1', number: 'CN-2026-0001', kind: 'Credit', amount: 100, date: '2026-11-21', reason: 'Approved fee correction', status: 'Draft', createdAt: '2026-11-21T10:00:00.000Z', createdBy: 'user-1', history: [{ status: 'Draft', at: '2026-11-21T10:00:00.000Z', by: 'user-1' }] }
+  const previous = workspace([issued({ adjustments: [draft] })])
+  const pending = { ...draft, status: 'Pending Approval' }
+  assert.equal(validateFinanceWorkspace(workspace([issued({ adjustments: [pending] })]), previous), '')
+  const mutated = { ...draft, amount: 90 }
+  assert.match(validateFinanceWorkspace(workspace([issued({ adjustments: [mutated] })]), previous), /adjustment amount is immutable/)
+  assert.match(validateFinanceWorkspace(workspace([issued({ adjustments: [] })]), previous), /history cannot be removed/)
+})
+
+test('requires adjustment status transitions to follow the approval order', () => {
+  const draft = { id: 'note-2', number: 'DN-2026-0001', kind: 'Debit', amount: 50, date: '2026-11-21', reason: 'Approved tax correction', status: 'Draft' }
+  const previous = workspace([issued({ adjustments: [draft] })])
+  const forged = { ...draft, status: 'Issued', issuedAt: '2026-11-21T12:00:00.000Z' }
+  assert.match(validateFinanceWorkspace(workspace([issued({ adjustments: [forged] })]), previous), /must advance through Draft/)
+})
+
+test('prevents deletion of issued or payment-referenced invoices', () => {
+  const issuedWorkspace = workspace([issued()])
+  assert.match(validateFinanceWorkspace(workspace([]), issuedWorkspace), /cannot be deleted after issue/)
+  const draft = invoice({ status: 'Draft' })
+  const referenced = workspace([draft], [{ id: 'receipt-2', invoiceId: draft.id, invoice: draft.invoice, received: 10 }])
+  assert.match(validateFinanceWorkspace(workspace([]), referenced), /cannot be deleted after issue or financial reference/)
+})
+
+test('allows removal of an unissued invoice with no financial references', () => {
+  const previous = workspace([invoice({ status: 'Draft' })])
+  assert.equal(validateFinanceWorkspace(workspace([]), previous), '')
+})
+
+test('server stamps invoice and credit/debit note audit metadata', async () => {
+  const { applyInvoiceAudit } = await import('./financeValidation.js')
+  const next = workspace([issued({ status: 'Draft', issued: '', adjustments: [{ id: 'note-3', number: 'CN-3', kind: 'Credit', amount: 10, date: '2026-11-21', reason: 'Approved adjustment', status: 'Draft', createdAt: 'forged', createdBy: 'browser', history: [{ status: 'Forged', by: 'browser' }] }] })])
+  const audited = applyInvoiceAudit(next, null, { id: 'owner-1' }, { at: '2026-11-21T12:00:00.000Z', createId: () => 'uuid-1' })
+  const saved = audited.workspaceData.Invoices[0]
+  assert.equal(saved.createdBy, 'owner-1')
+  assert.equal(saved.createdAt, '2026-11-21T12:00:00.000Z')
+  assert.equal(saved.adjustments[0].createdBy, 'owner-1')
+  assert.equal(saved.adjustments[0].createdAt, '2026-11-21T12:00:00.000Z')
+  assert.deepEqual(saved.adjustments[0].history, [{ status: 'Draft', at: '2026-11-21T12:00:00.000Z', by: 'owner-1' }])
+})
+
+
+test('new credit/debit notes must start in Draft and use the approval sequence', () => {
+  const fresh = invoice({ status: 'Draft', adjustments: [{ id: 'note-new', number: 'CN-NEW', kind: 'Credit', amount: 10, date: '2026-11-21', reason: 'Approved correction', status: 'Issued' }] })
+  assert.match(validateFinanceWorkspace(workspace([fresh])), /must start in Draft/)
+  const previous = workspace([invoice({ status: 'Draft', adjustments: [{ id: 'note-new', number: 'CN-NEW', kind: 'Credit', amount: 10, date: '2026-11-21', reason: 'Approved correction', status: 'Draft' }] })])
+  const skipped = invoice({ status: 'Draft', adjustments: [{ id: 'note-new', number: 'CN-NEW', kind: 'Credit', amount: 10, date: '2026-11-21', reason: 'Approved correction', status: 'Issued' }] })
+  assert.match(validateFinanceWorkspace(workspace([skipped]), previous), /must advance through Draft/)
+})
+
+test('server owns adjustment issue timestamps and history on status transitions', async () => {
+  const { applyInvoiceAudit } = await import('./financeValidation.js')
+  const before = { id: 'note-4', number: 'CN-4', kind: 'Credit', amount: 10, date: '2026-11-21', reason: 'Approved adjustment', status: 'Approved', createdAt: '2026-11-21T10:00:00.000Z', createdBy: 'owner-1', history: [{ status: 'Draft', at: '2026-11-21T09:00:00.000Z', by: 'owner-1' }, { status: 'Pending Approval', at: '2026-11-21T09:30:00.000Z', by: 'manager-1' }, { status: 'Approved', at: '2026-11-21T10:00:00.000Z', by: 'owner-1' }] }
+  const previous = workspace([issued({ adjustments: [before] })])
+  const next = workspace([issued({ adjustments: [{ ...before, status: 'Issued', issuedAt: 'forged', issuedBy: 'browser', history: [{ status: 'forged' }] }] })])
+  const audited = applyInvoiceAudit(next, previous, { id: 'finance-1' }, { at: '2026-11-21T12:00:00.000Z', createId: () => 'unused' })
+  const saved = audited.workspaceData.Invoices[0].adjustments[0]
+  assert.equal(saved.issuedAt, '2026-11-21T12:00:00.000Z')
+  assert.equal(saved.issuedBy, 'finance-1')
+  assert.equal(saved.history.length, 4)
+  assert.equal(saved.history[3].status, 'Issued')
+  assert.equal(saved.history[3].by, 'finance-1')
+})
+
+
+test('requires a meaningful reason for every credit or debit note', () => {
+  const shortReason = invoice({ adjustments: [{ id: 'note-short', number: 'CN-SHORT', kind: 'Credit', amount: 10, date: '2026-11-21', reason: 'fix', status: 'Draft' }] })
+  assert.match(validateFinanceWorkspace(workspace([shortReason])), /reason must contain 8–500 characters/)
+})
