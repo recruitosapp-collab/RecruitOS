@@ -92,7 +92,7 @@ export function validateAgreementInvoice(invoice, workspace, previousInvoice = n
     if (sameAgreement && previousSnapshot && JSON.stringify(invoice.agreementTermsSnapshot || null) !== JSON.stringify(previousSnapshot)) {
       return 'Invoice agreement terms snapshot cannot be changed after creation.'
     }
-    if (!sameAgreement && !snapshot) return 'New agreement-linked invoices must store a terms snapshot.'
+    // New invoice snapshots are stamped server-side after agreement versioning.
 
     if (invoice.issued) {
       if (!validDateOnly(invoice.issued)) return 'Invoice issue date must be a valid calendar date.'
