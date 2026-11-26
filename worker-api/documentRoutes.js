@@ -291,8 +291,11 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
         const workspace = await stores.readStore('workspace') ?? {};
         const candidate = candidateForDocument(target, workspace.candidates || []);
         if (!candidate) return json({ error: 'Link this CV to one candidate before deletion.' }, 409);
-        const today = new Date(now()).toISOString().slice(0, 10);
-        if (!validRetentionDate(candidate.retentionUntil)) return json({ error: 'Set a valid candidate retention review date before deleting this CV.' }, 409);
+        const currentDate = new Date(now());
+        if (!Number.isFinite(currentDate.getTime())) return json({ error: 'Current date could not be verified.' }, 503);
+        const today = currentDate.toISOString().slice(0, 10);
+        if (!isValidRetentionDate(today)) return json({ error: 'Current date could not be verified.' }, 503);
+        if (!isValidRetentionDate(candidate.retentionUntil)) return json({ error: 'Set a valid candidate retention review date before deleting this CV.' }, 409);
         if (candidate.retentionUntil > today) return json({ error: 'The candidate retention review date has not been reached.' }, 409);
         const reviewer = users.find((user) => user.id === target.retentionReviewBy && user.isOwner && user.active === true);
         if (target.retentionStatus !== 'Reviewed' || !reviewer) return json({ error: 'An active workspace owner must review this CV before deletion.' }, 409);
