@@ -297,7 +297,7 @@ export function applyOfferDocumentLifecycle(nextWorkspace, previousWorkspace = n
     const placementLinksChanged = !previous || [
       'candidateId', 'candidate', 'clientId', 'client', 'requirementId', 'recruiterId', 'vendorId',
     ].some((field) => changed(previous[field], placement[field]));
-    if (!bootstrapImport && (isNew || placementLinksChanged || (hasValue(placement.candidateId) && hasValue(placement.clientId)))) {
+    if (!bootstrapImport && (isNew || placementLinksChanged)) {
       const linkError = validatePlacementLinks(placement, nextWorkspace, isNew);
       if (linkError) return fail(linkError);
     }
@@ -322,6 +322,12 @@ export function applyOfferDocumentLifecycle(nextWorkspace, previousWorkspace = n
     if (checklist.changed) {
       nextPlacement.updatedAt = at;
       nextPlacement.updatedBy = idOf(actor?.id || actor?.userId);
+    } else if (previous) {
+      nextPlacement.updatedAt = previous.updatedAt;
+      nextPlacement.updatedBy = previous.updatedBy;
+    } else {
+      delete nextPlacement.updatedAt;
+      delete nextPlacement.updatedBy;
     }
     placements.push(nextPlacement);
   }
