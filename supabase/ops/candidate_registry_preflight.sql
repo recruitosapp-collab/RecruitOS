@@ -1,0 +1,67 @@
+-- Read-only preflight for 20261127053000_recruitos_candidate_registry.sql.
+-- Run in a disposable/staging database with psql: --set=tenant_id=<tenant UUID>
+begin;
+set transaction read only;
+
+with target as (
+  select :'tenant_id'::uuid as tenant_id
+),
+workspace as (
+  select w.payload
+  from public.workspace_stores w
+  join target t on t.tenant_id = w.tenant_id
+  where w.store_key = 'workspace'
+),
+candidate_rows as (
+  select value as candidate
+  from workspace w
+  cross join lateral jsonb_array_elements(coalesce(w.payload -> 'candidates','[]'::jsonb)) value
+),
+checks as (
+  select
+    count(*) as total_candidates,
+    count(*) filter (where nullif(trim(candidate ->> 'id'),'') is null) as missing_ids,
+    count(*) filter (where nullif(trim(candidate ->> 'recordCode'),'') is null) as missing_codes,
+    count(*) filter (where nullif(trim(candidate ->> 'name'),'') is null) as missing_names,
+    count(*) filter (where nullif(trim(candidate ->> 'role'),'') is null) as missing_roles,
+    count(*) filter (where nullif(trim(candidate ->> 'email'),'') is not null
+      and lower(trim(candidate ->> 'email')) !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$') as invalid_emails,
+    count(*) filter (where coalesce(candidate ->> 'consentStatus','Not captured') = 'Captured'
+      and nullif(candidate ->> 'consentDate','') is null) as captured_without_date,
+    count(*) filter (where coalesce(candidate ->> 'ownershipStatus','Not claimed') = 'Active'
+      and (nullif(candidate ->> 'ownershipVendorId','') is null
+        or nullif(candidate ->> 'ownershipStartDate','') is null
+        or nullif(candidate ->> 'ownershipValidUntil','') is null
+        or candidate ->> 'ownershipValidUntil' < candidate ->> 'ownershipStartDate')) as invalid_active_ownership,
+    count(*) filter (where coalesce(candidate ->> 'status','Sourced') not in
+      ('Sourced','Screening','Shortlisted','Interview','Selected','Offered','Offer','Placed','Joined','Rejected','Withdrawn')) as unsupported_statuses
+  from candidate_rows
+),
+duplicate_ids as (
+  select count(*) as duplicate_groups from (
+    select candidate ->> 'id' from candidate_rows group by candidate ->> 'id' having count(*) > 1
+  ) d
+),
+duplicate_codes as (
+  select count(*) as duplicate_groups from (
+    select lower(trim(candidate ->> 'recordCode')) from candidate_rows
+    where nullif(trim(candidate ->> 'recordCode'),'') is not null
+    group by lower(trim(candidate ->> 'recordCode')) having count(*) > 1
+  ) d
+),
+duplicate_emails as (
+  select count(*) as duplicate_groups from (
+    select lower(trim(candidate ->> 'email')) from candidate_rows
+    where nullif(trim(candidate ->> 'email'),'') is not null
+    group by lower(trim(candidate ->> 'email')) having count(*) > 1
+  ) d
+)
+select c.*, i.duplicate_groups as duplicate_id_groups,
+       co.duplicate_groups as duplicate_code_groups,
+       e.duplicate_groups as duplicate_email_groups
+from checks c cross join duplicate_ids i cross join duplicate_codes co cross join duplicate_emails e;
+
+-- Duplicate email groups are informational: the current ATS explicitly allows an operator-confirmed
+-- separate profile. Duplicate IDs/codes, missing name/role, invalid consent and invalid ownership
+-- require reconciliation before the first relational candidate write.
+rollback;
