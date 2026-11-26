@@ -8,6 +8,12 @@ function persistenceError(code, message) {
   error.code = code
   return error
 }
+function durableErrorCode(code) {
+  const value = String(code || '')
+  return ['22023', '23503', '23505', '23514', '40001', '42501', '55000'].includes(value)
+    ? value
+    : 'CLIENT_REGISTRY_PERSISTENCE_UNAVAILABLE'
+}
 
 /** Atomic tenant-scoped client CRM persistence through a server-only RPC. */
 export async function persistClientRegistryWorkspace({
@@ -33,9 +39,9 @@ export async function persistClientRegistryWorkspace({
       p_actor_id: normalizedActorId,
     })
   } catch (cause) {
-    throw persistenceError(cause?.code || 'CLIENT_REGISTRY_PERSISTENCE_UNAVAILABLE', 'Client CRM changes could not be saved atomically.')
+    throw persistenceError(durableErrorCode(cause?.code), 'Client CRM changes could not be saved atomically.')
   }
-  if (response?.error) throw persistenceError(response.error.code || 'CLIENT_REGISTRY_PERSISTENCE_UNAVAILABLE', 'Client CRM changes could not be saved atomically.')
+  if (response?.error) throw persistenceError(durableErrorCode(response.error.code), 'Client CRM changes could not be saved atomically.')
   if (response?.data?.ok !== true) throw persistenceError('CLIENT_REGISTRY_PERSISTENCE_INVALID', 'The client registry persistence service returned an invalid result.')
   return response.data
 }
