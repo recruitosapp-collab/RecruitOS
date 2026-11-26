@@ -35,6 +35,7 @@ export function toVendorPayoutPersistenceRows({ changedPayouts, events, payments
     if (!payoutId || !id || !placementId || !candidateId || !/^[A-Z]{3}$/.test(currency)
       || !createdAt || !updatedAt || !/^\\d{4}-\\d{2}-\\d{2}$/.test(dueDate)
       || !Number.isFinite(commissionRate) || commissionRate <= 0 || commissionRate > 100
+      || Math.abs(commissionRate * 10000 - Math.round(commissionRate * 10000)) > 0.000001
       || !Number.isSafeInteger(version) || version < 1 || seen.has(payoutId)) {
       throw new Error('Vendor payout projection contains invalid or duplicate records.');
     }
