@@ -53,7 +53,7 @@ export function validateCandidateRegistryWorkspace(nextWorkspace, previousWorksp
   for (const candidate of nextWorkspace.candidates) {
     if (!isRecord(candidate)) return 'Candidate records must be valid objects.';
     const id = text(candidate.id);
-    if (!id || id.length > 128 || candidateIds.has(id)) return 'Candidate IDs must be present, bounded and unique.';
+    if (!id || id.length > 116 || candidateIds.has(id)) return 'Candidate IDs must be present, at most 116 characters and unique.';
     candidateIds.add(id);
     const previous = previousById.get(id) || null;
     if (previous && previous.recordCode && candidate.recordCode && text(previous.recordCode) !== text(candidate.recordCode)) {
