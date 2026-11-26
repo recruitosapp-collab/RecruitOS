@@ -228,6 +228,8 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
             createdAt: previous.createdAt || at,
             createdBy: previous.createdBy || actor.id,
             createdByName: previous.createdByName || actor.name,
+            commissionRate: Number(previous.commissionRate) > 0 ? Number(previous.commissionRate) : Number(vendor.commissionRate),
+            legacyImported: previous.legacyImported === true || !previous.createdBy,
             status,
             payments: [...oldPayments, ...newPayments],
             paidAmount: paidMinor / 100,
@@ -297,7 +299,7 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
           client: clean(placement.client, 200, 'Client name'), role: clean(placement.role, 200, 'Placement role'),
           amount: amountMinor / 100, currency, dueDate, vendorInvoiceId: invoice?.id || null,
           vendorInvoice: invoice?.reference || invoice?.title || manualInvoice, note, status: 'Draft',
-          createdAt: at, createdBy: actor.id, createdByName: actor.name, updatedAt: at,
+          createdAt: at, createdBy: actor.id, createdByName: actor.name, commissionRate, legacyImported: false, updatedAt: at,
           updatedBy: actor.id, updatedByName: actor.name, paidAmount: 0, paidAt: '', version: 1,
           payments: [], history: [{ id: event.id, action: 'created', status: 'Draft', at, by: actor.name, actorId: actor.id, note }],
         };
