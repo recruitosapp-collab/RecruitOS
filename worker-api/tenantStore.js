@@ -180,6 +180,59 @@ export function createTenantStoreRepository({
       }));
     },
 
+    async readAiCreditLedgerComplete(limit = 10_000) {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) throw new Error('RecruitOS AI credit ledger limit is invalid.');
+      const pageSize = 500;
+      const allRows = [];
+      let expectedTotal = null;
+      for (let offset = 0; offset < limit; offset += pageSize) {
+        const url = new URL('/rest/v1/ai_credit_ledger', projectUrl);
+        url.searchParams.set('select', '*');
+        url.searchParams.set('tenant_id', `eq.${tenantId}`);
+        url.searchParams.set('order', 'created_at.asc,id.asc');
+        url.searchParams.set('limit', String(Math.min(pageSize, limit - offset)));
+        url.searchParams.set('offset', String(offset));
+        const response = await request(url.pathname + url.search, { method: 'GET', headers: { Prefer: 'count=exact' } });
+        let rows;
+        try { rows = await response.json(); } catch { throw new Error('RecruitOS AI credit ledger returned an invalid response.'); }
+        if (!Array.isArray(rows) || rows.length > pageSize) throw new Error('RecruitOS AI credit ledger page is invalid.');
+        const contentRange = response.headers.get('content-range') || '';
+        const countMatch = contentRange.match(/^(?:\*|\d+-\d+)\/(\d+)$/);
+        if (!countMatch) throw new Error('RecruitOS AI credit ledger exact count could not be verified.');
+        const pageTotal = Number(countMatch[1]);
+        if (!Number.isSafeInteger(pageTotal) || pageTotal < 0 || pageTotal > limit) {
+          throw new Error('RecruitOS AI credit ledger exceeds the complete-read limit.');
+        }
+        if (expectedTotal !== null && pageTotal !== expectedTotal) {
+          throw new Error('RecruitOS AI credit ledger changed while pages were being read.');
+        }
+        expectedTotal = pageTotal;
+        if (allRows.length + rows.length > expectedTotal) {
+          throw new Error('RecruitOS AI credit ledger page exceeds its verified count.');
+        }
+        allRows.push(...rows);
+        if (allRows.length === expectedTotal) break;
+        if (rows.length === 0) throw new Error('RecruitOS AI credit ledger pagination is incomplete.');
+      }
+      if (expectedTotal === null || allRows.length !== expectedTotal) {
+        throw new Error('RecruitOS AI credit ledger pagination is incomplete.');
+      }
+      return allRows.map((row) => ({
+        id: row.id,
+        type: row.entry_type,
+        bucket: row.bucket,
+        creditsDelta: row.credits_delta,
+        month: row.month,
+        ...(row.task ? { task: row.task } : {}),
+        idempotencyKey: row.idempotency_key,
+        ...(row.reference_id ? { referenceId: row.reference_id } : {}),
+        ...(row.reason ? { reason: row.reason } : {}),
+        ...(row.actor_id ? { actorId: row.actor_id } : {}),
+        createdAt: row.created_at,
+        ...(row.expires_at ? { expiresAt: row.expires_at } : {}),
+      }));
+    },
+
     async addCashfreePendingPayment(pendingPayment) {
       if (!pendingPayment || typeof pendingPayment !== 'object' || Array.isArray(pendingPayment)
         || typeof pendingPayment.orderId !== 'string' || !pendingPayment.orderId
