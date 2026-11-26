@@ -114,3 +114,6 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 
 
 **Release hold:** `wrangler.jsonc` currently enables `RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED` in preview and production variable blocks. This branch changes that route to the new reservation RPC contract; because the migration is unapplied, keep the PR stack Draft and do not merge/deploy. Missing RPCs fail closed with HTTP 503. Non-production migration/concurrency verification and a separately approved rollout plan are required first.
+
+
+**Validation evidence (Worker AI credit integration):** 19/19 isolated Node.js 22 tests passed (8 browser lifecycle/client tests + 11 Worker route tests using stubbed entitlement/store dependencies). V8 source parsing passed for seven changed JS modules/test files; static SQL contract/dollar-quote/signature checks passed. The tenant-store adapter tests and SQL source tests remain unexecuted against the repository's actual dependency graph/PostgreSQL. Full repository test/build/lint and browser Preview are intentionally deferred; no GitHub Actions workflows were triggered, and every commit in this increment includes `[skip ci]`.
