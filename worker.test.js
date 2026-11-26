@@ -59,7 +59,8 @@ test('serves non-API assets through the Cloudflare assets binding', async () => 
 
 test('exposes only non-secret Preview runtime readiness diagnostics', async () => {
   const response = await worker.fetch(new Request('https://' + previewHost + '/api/edge-config-health'), {
-    RECRUITOS_PREVIEW_TENANT_ID: 'preview-tenant',
+    RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+    RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
     SUPABASE_URL: 'https://recruitos-test.supabase.co',
     SUPABASE_SECRET_KEY: 'server-only-test-key',
     RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
@@ -430,4 +431,101 @@ test('retires legacy server-side AI inference endpoints', async () => {
   assert.equal(generate.status, 410);
   assert.equal((await models.json()).code, 'LOCAL_AI_ONLY');
   assert.equal((await generate.json()).code, 'LOCAL_AI_ONLY');
+});
+
+
+test('blocks Preview API access when the Preview tenant reuses the production tenant', async () => {
+  const originalFetch = globalThis.fetch;
+  let supabaseCalled = false;
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const sharedEnv = {
+    RECRUITOS_PREVIEW_TENANT_ID: tenantId.toUpperCase(),
+    RECRUITOS_TENANT_ID: tenantId,
+    SUPABASE_URL: 'https://recruitos-test.supabase.co',
+    SUPABASE_SECRET_KEY: 'server-only-test-key',
+    RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+    ASSETS: { fetch: () => Response.error() },
+  };
+  globalThis.fetch = async () => {
+    supabaseCalled = true;
+    throw new Error('Preview tenant collision must not contact Supabase.');
+  };
+  try {
+    const diagnostics = await worker.fetch(
+      new Request('https://' + previewHost + '/api/edge-config-health'),
+      sharedEnv,
+    );
+    assert.equal(diagnostics.status, 200);
+    const diagnosticBody = await diagnostics.json();
+    assert.equal(diagnosticBody.tenantConfigured, false);
+    assert.equal(diagnosticBody.tenantSource, 'production-tenant-collision');
+    assert.equal(diagnosticBody.legacyFallbackDisabled, true);
+
+    const health = await worker.fetch(
+      new Request('https://' + previewHost + '/api/health'),
+      sharedEnv,
+    );
+    assert.equal(health.status, 200);
+
+    const response = await worker.fetch(
+      new Request('https://' + previewHost + '/api/auth/setup-status'),
+      sharedEnv,
+    );
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), {
+      error: 'Preview tenant configuration is missing, invalid, or not isolated from production.',
+      code: 'PREVIEW_TENANT_NOT_ISOLATED',
+    });
+    assert.equal(supabaseCalled, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test('blocks Preview API access when either configured tenant UUID is missing or invalid', async () => {
+  const originalFetch = globalThis.fetch;
+  let supabaseCalled = false;
+  const validPreviewId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
+  const validProductionId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const cases = [
+    { previewId: validPreviewId, productionId: '', source: 'missing-production-tenant' },
+    { previewId: validPreviewId, productionId: 'not-a-uuid', source: 'invalid-production-tenant' },
+    { previewId: '', productionId: validProductionId, source: 'missing-preview-tenant' },
+    { previewId: 'not-a-uuid', productionId: validProductionId, source: 'invalid-preview-tenant' },
+  ];
+  globalThis.fetch = async () => {
+    supabaseCalled = true;
+    throw new Error('Invalid Preview tenant configuration must not contact Supabase.');
+  };
+  try {
+    for (const entry of cases) {
+      const env = {
+        RECRUITOS_PREVIEW_TENANT_ID: entry.previewId,
+        RECRUITOS_TENANT_ID: entry.productionId,
+        SUPABASE_URL: 'https://recruitos-test.supabase.co',
+        SUPABASE_SECRET_KEY: 'server-only-test-key',
+        RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+        ASSETS: { fetch: () => Response.error() },
+      };
+      const diagnostics = await worker.fetch(
+        new Request('https://' + previewHost + '/api/edge-config-health'),
+        env,
+      );
+      assert.equal(diagnostics.status, 200);
+      const diagnosticBody = await diagnostics.json();
+      assert.equal(diagnosticBody.tenantConfigured, false);
+      assert.equal(diagnosticBody.tenantSource, entry.source);
+
+      const response = await worker.fetch(
+        new Request('https://' + previewHost + '/api/auth/setup-status'),
+        env,
+      );
+      assert.equal(response.status, 503);
+      assert.equal((await response.json()).code, 'PREVIEW_TENANT_NOT_ISOLATED');
+    }
+    assert.equal(supabaseCalled, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
