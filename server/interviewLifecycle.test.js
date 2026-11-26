@@ -207,3 +207,14 @@ test('requires an authenticated actor and valid meeting metadata', () => {
   assert.match(run(withInterview(interview({ feedback: 'x'.repeat(5001) }))).error, /5,000/);
   assert.match(run(withInterview(interview({ interviewer: 'x'.repeat(201) }))).error, /Interviewer name/);
 });
+
+test('preserves omitted legacy outcome, feedback and meeting fields during a no-op update', () => {
+  const completed = interview({ date: '2026-11-26', status: 'Completed', outcome: 'Positive', feedback: 'Strong technical round', interviewer: 'Panel', meetingLink: 'https://meet.example.test/room/1' });
+  const previous = withInterview(completed);
+  const partial = withInterview({ id: completed.id, recordCode: completed.recordCode, candidateId: completed.candidateId, requirementId: completed.requirementId, date: completed.date, time: completed.time, status: completed.status });
+  const result = run(partial, previous);
+  assert.equal(result.ok, true);
+  assert.equal(result.workspace.interviews[0].outcome, 'Positive');
+  assert.equal(result.workspace.interviews[0].feedback, 'Strong technical round');
+  assert.equal(result.workspace.interviews[0].meetingLink, 'https://meet.example.test/room/1');
+});
