@@ -293,6 +293,9 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
             incentiveEvents: incentiveProjection?.incentiveEventRows || [],
           });
         } catch {
+          if (incentiveProjection?.hasChanges && !placementProjection.hasChanges) {
+            return { status: 503, body: { error: 'Recruiter incentive relational persistence is unavailable. Apply and verify the recruiter incentive ledger migration.', code: 'RECRUITER_INCENTIVE_PERSISTENCE_UNAVAILABLE' } };
+          }
           return { status: 503, body: { error: 'Offer, placement and replacement guarantee changes could not be persisted atomically. Apply and verify the placement lifecycle migration.', code: 'PLACEMENT_PERSISTENCE_UNAVAILABLE' } };
         }
         if (!persisted.saved && ['incentive_conflict', 'incentive_link_conflict', 'incentive_invalid'].includes(persisted.reason)) {
