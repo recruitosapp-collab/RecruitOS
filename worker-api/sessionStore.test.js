@@ -16,7 +16,11 @@ test('creates a random bearer token but persists only its SHA-256 digest', async
   let captured
   const repository = createSessionRepository({
     ...config,
-    fetchImpl: async (_url, init) => { captured = { init, body: JSON.parse(init.body) }; return new Response(null, { status: 201 }) },
+    fetchImpl: async (url, init) => {
+      const target = new URL(url);
+      if (target.pathname.endsWith('/workspace_memberships')) return Response.json([{ status: 'active' }]);
+      captured = { init, body: JSON.parse(init.body) }; return new Response(null, { status: 201 });
+    },
   })
   const session = await repository.create(userId)
   assert.equal(session.token.length, 43)
@@ -33,7 +37,13 @@ test('looks up only a live session inside the configured tenant', async () => {
   const repository = createSessionRepository({
     ...config,
     fetchImpl: async (url) => {
-      requested = new URL(url)
+      const target = new URL(url)
+      if (target.pathname.endsWith('/workspace_memberships')) {
+        assert.equal(target.searchParams.get('tenant_id'), `eq.${config.tenantId}`)
+        assert.equal(target.searchParams.get('user_id'), `eq.${userId}`)
+        return Response.json([{ status: 'active' }])
+      }
+      requested = target
       return Response.json([{ user_id: userId, expires_at: '2026-11-24T11:00:00.000Z' }])
     },
   })
@@ -43,6 +53,50 @@ test('looks up only a live session inside the configured tenant', async () => {
   assert.equal(requested.searchParams.get('expires_at'), 'gt.2026-11-24T10:00:00.000Z')
   assert.match(requested.searchParams.get('token_hash'), /^eq\.[a-f0-9]{64}$/)
 })
+
+test('rejects sessions whose tenant membership is suspended or missing', async () => {
+  for (const memberships of [[], [{ status: 'suspended' }]]) {
+    const repository = createSessionRepository({ ...config, fetchImpl: async (url) => {
+      const target = new URL(url)
+      return target.pathname.endsWith('/workspace_memberships') ? Response.json(memberships)
+        : Response.json([{ user_id: userId, expires_at: '2026-11-24T11:00:00.000Z' }])
+    } })
+    assert.equal(await repository.get('e'.repeat(43)), null)
+  }
+})
+
+test('refuses to create a session without an active tenant membership', async () => {
+  let created = false
+  const repository = createSessionRepository({ ...config, fetchImpl: async (url, init) => {
+    const target = new URL(url)
+    if (target.pathname.endsWith('/workspace_memberships')) return Response.json([])
+    created = true
+    return new Response(null, { status: 201 })
+  } })
+  await assert.rejects(repository.create(userId), /membership is not active/)
+  assert.equal(created, false)
+})
+
+test('fails closed when the membership lookup is ambiguous or unavailable', async () => {
+  for (const membershipResponse of [
+    Response.json([{ status: 'active' }, { status: 'active' }]),
+    new Response('not-json', { status: 200 }),
+    new Response('upstream unavailable', { status: 503 }),
+  ]) {
+    let sessionWriteAttempted = false;
+    const repository = createSessionRepository({
+      ...config,
+      fetchImpl: async (url) => {
+        const target = new URL(url);
+        if (target.pathname.endsWith('/workspace_memberships')) return membershipResponse.clone();
+        sessionWriteAttempted = true;
+        return new Response(null, { status: 201 });
+      },
+    });
+    await assert.rejects(repository.create(userId));
+    assert.equal(sessionWriteAttempted, false);
+  }
+});
 
 test('returns null for malformed tokens or absent sessions', async () => {
   let calls = 0

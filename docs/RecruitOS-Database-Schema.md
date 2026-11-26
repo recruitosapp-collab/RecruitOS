@@ -48,6 +48,8 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 | `interviews` | submission, round, datetime, time zone, interviewer, meeting link, status, feedback and reschedule history |
 | `offers` | submission/placement, offered CTC, currency, decision, dates, status, checklist |
 | `placements` | candidate, requirement, client, recruiter attribution, offered CTC, joining date, fee snapshot, status |
+| `placement_offer_documents` | tenant, placement, stable document ID, label, required flag, completion state/time/actor; unique tenant + placement + document ID |
+| `placement_offer_document_events` | tenant, placement, document, actor, action, timestamp and safe metadata; append-only completion history |
 | `replacement_guarantees` | tenant, placement, immutable agreement/guarantee term snapshot, guarantee start/end dates, case reference, reported/opened/closed actor and timestamps, claim reason, requested resolution, resolution notes, current status; append-only `replacement_guarantee_events` store from/to status, note, actor and timestamp. The local JSON prototype currently nests this lifecycle in the placement record; these are the relational migration targets. |
 
 ## Finance and partner network
@@ -65,6 +67,10 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 | `vendors` | generated code, company/contact, specialty, status, commercial terms |
 | `vendor_agreements` | vendor, document/version, commission split, term and payout conditions |
 | `vendor_submissions` / `vendor_payouts` | vendor-candidate-requirement attribution, placement, commission, linked vendor invoice asset ID/reference, amount, due date and approval/payment state; prototype enforces the linked bill balance |
+
+
+
+Offer checklist runtime note: the current workspace JSON prototype stores `offerChecklist` and `offerChecklistHistory` inside each placement record. The two relational tables above are the migration target only; no migration or production database change is included in this PR. Required documents must be complete before an accepted offer can become Joined. Document IDs and completion actor/time are server-generated.
 
 ## Shared services and reporting
 

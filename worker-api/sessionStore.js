@@ -65,10 +65,24 @@ export function createSessionRepository({
     return new URL('/rest/v1/recruitos_sessions', origin);
   }
 
+  async function hasActiveMembership(userId) {
+    const url = new URL('/rest/v1/workspace_memberships', origin);
+    url.searchParams.set('select', 'status');
+    url.searchParams.set('tenant_id', `eq.${tenant}`);
+    url.searchParams.set('user_id', `eq.${userId}`);
+    url.searchParams.set('status', 'eq.active');
+    const response = await request(url);
+    let rows;
+    try { rows = await response.json(); } catch { throw new Error('RecruitOS membership lookup returned an invalid response.'); }
+    if (!Array.isArray(rows) || rows.length > 1) throw new Error('RecruitOS membership lookup returned an unexpected result.');
+    return rows.length === 1 && rows[0]?.status === 'active';
+  }
+
   return Object.freeze({
     async create(userId, ttlMs = 8 * 60 * 60 * 1000) {
       const user = validUuid(userId, 'user ID');
       if (!Number.isSafeInteger(ttlMs) || ttlMs < 60_000 || ttlMs > 30 * 24 * 60 * 60 * 1000) throw new Error('RecruitOS session lifetime is invalid.');
+      if (!await hasActiveMembership(user)) throw new Error('RecruitOS workspace membership is not active.');
       const tokenBytes = cryptoImpl.getRandomValues(new Uint8Array(32));
       const token = base64Url(tokenBytes);
       const tokenHash = await digestToken(token);
@@ -95,7 +109,9 @@ export function createSessionRepository({
       try { rows = await response.json(); } catch { throw new Error('RecruitOS session store returned an invalid response.'); }
       if (!Array.isArray(rows) || rows.length > 1) throw new Error('RecruitOS session store returned an unexpected result.');
       const row = rows[0];
-      return row ? { userId: row.user_id, expiresAt: Date.parse(row.expires_at) } : null;
+      if (!row) return null;
+      if (!await hasActiveMembership(row.user_id)) return null;
+      return { userId: row.user_id, expiresAt: Date.parse(row.expires_at) };
     },
 
     async revoke(token) {
