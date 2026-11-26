@@ -144,12 +144,21 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
       if (source.role && normalize(source.role) !== normalize(requirement.role)) return fail('The interview position must match the selected requirement.');
       if (source.client && normalize(source.client) !== normalize(client.company || client.name)) return fail('The interview client must match the selected requirement.');
     } else {
-      if (clientId || source.client) {
-        client = findClient(nextWorkspace, clientId, source.client || previous?.client);
+      const clientName = String(source.client ?? previous?.client ?? '').trim();
+      if (clientId) {
+        client = findClient(workspaceInput, clientId, clientName);
         if (!client) return fail('The interview client must resolve to one client in this workspace.');
-        clientId = idOf(client.id);
-        if (source.client && normalize(source.client) !== normalize(client.company || client.name)) {
+        if (clientName && normalize(clientName) !== normalize(client.company || client.name)) {
           return fail('The interview client name does not match the selected workspace client.');
+        }
+        clientId = idOf(client.id);
+      } else if (clientName) {
+        const matches = (workspaceInput.clients || []).filter((row) => [row?.company, row?.name].some((value) => normalize(value) === normalize(clientName)));
+        if (matches.length === 1) {
+          client = matches[0];
+          clientId = idOf(client.id);
+        } else if (!(previous && !previous.clientId && normalize(clientName) === normalize(previous.client))) {
+          return fail('The interview client must resolve to one client in this workspace.');
         }
       }
     }
