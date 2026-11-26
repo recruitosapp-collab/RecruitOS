@@ -185,7 +185,7 @@ export function validateCollectionReceipts({ collections = [], previousCollectio
       }
       if (String(receipt.paymentReference || '').trim().length > 120) return 'Payment reference cannot exceed 120 characters.'
       if (!allocationMode && !previous && !receipt.invoiceId) return 'New payment receipts must use an invoice record ID.'
-      if (!allocationMode && !previous && (!finiteAmount(receipt.amount) || !near(receipt.amount, invoiceGross(linkedEntries[0].invoice))) return 'Receipt invoice amount must match the current adjusted invoice total.'
+      if (!allocationMode && !previous && (!finiteAmount(receipt.amount) || !near(receipt.amount, invoiceGross(linkedEntries[0].invoice)))) return 'Receipt invoice amount must match the current adjusted invoice total.'
       if (!allocationMode && !previous && linkedEntries[0].invoice.dueDate && receipt.dueDate && String(receipt.dueDate) !== String(linkedEntries[0].invoice.dueDate)) return 'Receipt due date must match the selected invoice.'
       if (!previous && linkedEntries.some(({ invoice }) => !['Sent', 'Partially Paid', 'Overdue', 'Paid'].includes(invoice.status))) return 'Only issued invoices can receive a new payment.'
       if (!allocationMode && !previous && receivedAmount > invoiceGross(linkedEntries[0].invoice) + 1e-7) return 'Payment receipt exceeds the adjusted invoice total.'
