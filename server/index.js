@@ -6,6 +6,7 @@ import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { applyInvoiceAudit, validateFinanceWorkspace } from './financeValidation.js'
+import { applyClientAudit, validateClientWorkspace } from './clientRegistryValidation.js'
 import { roleCanApproveFinance, userCanApproveFinance, validateFinanceApprovalTransitions } from './financePermissions.js'
 import { applyCollectionAudit } from './collectionReceiptLifecycle.js'
 import { applyCollectionFollowUpAudit, validateCollectionFollowUps } from './collectionFollowUps.js'
@@ -14,7 +15,7 @@ import { validateRecruiterIncentives } from './recruiterIncentives.js'
 import { applyPlacementChecklistAudit, validatePlacementWorkspace } from './placementValidation.js'
 import { applyCandidateConsentAudit, isValidConsentDate, validateCandidateConsentWorkspace } from './candidateConsentValidation.js'
 import { applyInterviewAudit, validateInterviewWorkspace } from './interviewValidation.js'
-import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, writeCloudCollectionFinanceWorkspace, supabase, tenantId } from './cloudStore.js'
+import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, writeCloudClientRegistryWorkspace, supabase, tenantId } from './cloudStore.js'
 import { createTenantRequestHandler } from './tenantRequest.js'
 import { createTenantAuthStateProxy, replaceTenantAuthStateValue } from './tenantAuthState.js'
 import { currentTenantId, runWithTenant } from './tenantContext.js'
@@ -2321,15 +2322,18 @@ const coreRequestHandler = async (request, response) => {
         let financeApprovalError = ''
         let collectionFollowUpError = ''
         let bankStatementError = ''
-        let collectionFinancePersistenceError = null
+        let workspacePersistenceError = null
+        let clientRegistryPersistenceUsed = false
         let recruiterIncentiveError = ''
         let placementError = ''
         let candidateConsentError = ''
         let interviewError = ''
+        let clientRegistryError = ''
         let planLimitError = ''
         let auditEvents = []
         let savedCollectionFollowUps = []
         let savedBankStatementImports = []
+        let savedClients = []
         let changedVendorRecords = []
         await queueWrite('workspace', async () => {
           const current = await readStore(workspaceFile)
@@ -2385,37 +2389,46 @@ const coreRequestHandler = async (request, response) => {
           savedBankStatementImports = (bankStatementAudited.workspaceData?.BankStatementImports || []).filter((item) => !previousBankStatements.has(String(item.id)) || JSON.stringify(previousBankStatements.get(String(item.id))) !== JSON.stringify(item))
           const consentAudited = applyCandidateConsentAudit(bankStatementAudited, current, actor)
           const interviewAudited = applyInterviewAudit(consentAudited, current, actor)
+          const clientAudited = applyClientAudit(interviewAudited, current, actor, { createId: randomUUID })
+          clientRegistryError = validateClientWorkspace(clientAudited, current)
+          if (clientRegistryError) return
+          savedClients = clientAudited.clients
           const currentCollections = current?.workspaceData?.Collections || []
-          const nextCollections = interviewAudited?.workspaceData?.Collections || []
+          const nextCollections = clientAudited?.workspaceData?.Collections || []
           const collectionsChanged = JSON.stringify(currentCollections) !== JSON.stringify(nextCollections)
           const currentBankImports = current?.workspaceData?.BankStatementImports || []
-          const nextBankImports = interviewAudited?.workspaceData?.BankStatementImports || []
+          const nextBankImports = clientAudited?.workspaceData?.BankStatementImports || []
           const bankStatementChanged = JSON.stringify(currentBankImports) !== JSON.stringify(nextBankImports)
           const collectionFinanceChanged = collectionsChanged || bankStatementChanged
-          if (cloudPersistenceEnabled && collectionFinanceChanged) {
+          const clientRegistryChanged = JSON.stringify(current?.clients || []) !== JSON.stringify(clientAudited?.clients || [])
+          if (cloudPersistenceEnabled && (clientRegistryChanged || collectionFinanceChanged)) {
+            clientRegistryPersistenceUsed = true
             try {
-              await writeCloudCollectionFinanceWorkspace(current, interviewAudited)
+              await writeCloudClientRegistryWorkspace(current, clientAudited, actor.id)
             } catch (error) {
-              collectionFinancePersistenceError = error
+              workspacePersistenceError = error
               return
             }
           } else {
-            await writeStore(workspaceFile, interviewAudited)
+            await writeStore(workspaceFile, clientAudited)
           }
-          auditEvents = workspaceAuditDiff(current, interviewAudited, actor)
+          auditEvents = workspaceAuditDiff(current, clientAudited, actor)
         })
-        if (collectionFinancePersistenceError) {
-          const errorCode = String(collectionFinancePersistenceError.code || '')
+        if (workspacePersistenceError) {
+          const errorCode = String(workspacePersistenceError.code || '')
+          const clientRegistryFailure = clientRegistryPersistenceUsed || errorCode.startsWith('CLIENT_REGISTRY_')
           const conflict = ['40001', '23503', '23505', '23514', '55000'].includes(errorCode)
           const invalid = errorCode === '22023'
-            || ['COLLECTION_FINANCE_TENANT_INVALID', 'COLLECTION_FINANCE_SNAPSHOT_INVALID', 'COLLECTION_FINANCE_LIMIT_EXCEEDED', 'COLLECTION_FINANCE_PERSISTENCE_INVALID'].includes(errorCode)
+            || ['COLLECTION_FINANCE_TENANT_INVALID', 'COLLECTION_FINANCE_SNAPSHOT_INVALID', 'COLLECTION_FINANCE_LIMIT_EXCEEDED', 'COLLECTION_FINANCE_PERSISTENCE_INVALID', 'CLIENT_REGISTRY_TENANT_INVALID', 'CLIENT_REGISTRY_ACTOR_INVALID', 'CLIENT_REGISTRY_SNAPSHOT_INVALID', 'CLIENT_REGISTRY_LIMIT_EXCEEDED', 'CLIENT_REGISTRY_PERSISTENCE_INVALID'].includes(errorCode)
           return send(response, invalid ? 400 : conflict ? 409 : 503, {
             error: invalid
-              ? 'Payment, allocation or bank statement data failed durable validation. No workspace changes were saved.'
+              ? (clientRegistryFailure ? 'Client CRM or linked financial data failed durable validation. No workspace changes were saved.' : 'Payment, allocation or bank statement data failed durable validation. No workspace changes were saved.')
               : conflict
-                ? 'Payment, allocation or bank statement data changed concurrently or conflicts with existing financial history. No workspace changes were saved.'
-                : 'Collection finance persistence is unavailable. No workspace changes were saved.',
-            code: invalid ? 'COLLECTION_FINANCE_PERSISTENCE_INVALID' : conflict ? 'COLLECTION_FINANCE_PERSISTENCE_CONFLICT' : 'COLLECTION_FINANCE_PERSISTENCE_UNAVAILABLE',
+                ? (clientRegistryFailure ? 'Client CRM or linked financial data changed concurrently or conflicts with existing records. No workspace changes were saved.' : 'Payment, allocation or bank statement data changed concurrently or conflicts with existing financial history. No workspace changes were saved.')
+                : (clientRegistryFailure ? 'Client CRM persistence is unavailable. No workspace changes were saved.' : 'Collection finance persistence is unavailable. No workspace changes were saved.'),
+            code: clientRegistryFailure
+              ? (invalid ? 'CLIENT_REGISTRY_PERSISTENCE_INVALID' : conflict ? 'CLIENT_REGISTRY_PERSISTENCE_CONFLICT' : 'CLIENT_REGISTRY_PERSISTENCE_UNAVAILABLE')
+              : (invalid ? 'COLLECTION_FINANCE_PERSISTENCE_INVALID' : conflict ? 'COLLECTION_FINANCE_PERSISTENCE_CONFLICT' : 'COLLECTION_FINANCE_PERSISTENCE_UNAVAILABLE'),
           })
         }
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
@@ -2428,6 +2441,7 @@ const coreRequestHandler = async (request, response) => {
         if (placementError) return send(response, 400, { error: placementError })
         if (candidateConsentError) return send(response, 400, { error: candidateConsentError })
         if (interviewError) return send(response, 400, { error: interviewError })
+        if (clientRegistryError) return send(response, 400, { error: clientRegistryError })
         if (changedVendorRecords.length && tenantId && cloudPersistenceEnabled && supabase) {
           for (const vendor of changedVendorRecords) {
             const vendorRecordId = String(vendor.id)
@@ -2462,7 +2476,7 @@ const coreRequestHandler = async (request, response) => {
           }
         }
         await persistAuditEvents(auditEvents)
-        return send(response, 200, { ok: true, collectionFollowUps: savedCollectionFollowUps, bankStatementImports: savedBankStatementImports })
+        return send(response, 200, { ok: true, collectionFollowUps: savedCollectionFollowUps, bankStatementImports: savedBankStatementImports, clients: savedClients })
       }
       if (url.pathname === '/api/documents' && request.method === 'GET') {
         let documents = null

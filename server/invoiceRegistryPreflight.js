@@ -106,7 +106,7 @@ export function inspectInvoiceRegistry({ workspace, payments = [], allocations =
     else {
       const normalizedName = clientName.toLocaleLowerCase('en-US')
       const priorName = clientNamesById.get(clientId)
-      if (priorName && priorName !== normalizedName) addBlocker('client_id_conflicting_names')
+      if (priorName && priorName !== normalizedName) addWarning('client_id_conflicting_names')
       else if (normalizedName) clientNamesById.set(clientId, normalizedName)
     }
 

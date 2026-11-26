@@ -12,9 +12,10 @@ The next migration must not infer or silently repair legacy identity conflicts. 
 
 1. Use a disposable, non-production PostgreSQL/Supabase project.
 2. Apply the prerequisite tenant, bank-statement and payment-allocation migrations in that disposable project only.
-3. Run supabase/verification/invoice_registry_preflight.sql using a read-only database role that can inspect the relevant tables.
-4. Do not proceed to the normalized invoice migration while any blocker count is non-zero.
-5. Treat client-ID mapping warnings as manual review items; never map by company name alone.
+3. Run supabase/verification/client_registry_preflight.sql and supabase/verification/invoice_registry_preflight.sql using a read-only database role.
+4. Do not apply the client registry migration while any client/payment mapping blocker is non-zero.
+5. Treat invoice client-ID warnings as manual mapping work; never map by company name alone.
+6. After client projection in the disposable project, run client_registry_postflight.sql and validate payments_client_fk only after all historical references resolve.
 
 The SQL checks schema prerequisites and reads only. It does not create tables, alter constraints, update workspace payloads, backfill records or issue financial documents. Its result contains severity, issue code and count only, not invoice/client names or document data.
 
@@ -46,3 +47,11 @@ The preflight bounds each tenant to 10,000 invoices, 10,000 payments and 500,000
 ## Next finance slice
 
 After a clean preflight, implement tenant-scoped normalized client and invoice rows, immutable invoice-item/adjustment snapshots, composite foreign keys from payment allocations, a transactional projection/backfill, and a bounded relational read model. Validate rollback and concurrent workspace/payment writes in disposable PostgreSQL before marking the schema ready.
+
+
+## Client CRM projection added
+Migration 20261127022000_recruitos_client_registry.sql adds tenant-scoped client, contact, activity and event tables. The first client, collection or bank-statement mutation projects the current client register atomically with the workspace snapshot. It does not backfill at migration time and does not switch client reads away from workspace JSON.
+
+The client preflight checks that each non-empty invoice/payment client ID resolves to a tenant client record. Invoice company-name snapshot differences are warnings for manual review because historical invoices preserve the name at issue time; they never trigger automatic identity mapping. Missing invoice client IDs remain warnings for manual mapping; the system never guesses identity from a matching company name. Historical activity without a verifiable actor is labelled legacy-import. New activity actor/time are server-stamped.
+
+Run client_registry_preflight.sql before applying the migration and client_registry_postflight.sql after applying it. The payments_client_fk constraint is initially NOT VALID; validate it only after all historical client references have been reconciled in the disposable project.

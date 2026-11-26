@@ -59,7 +59,7 @@ test('blocks duplicate invoice IDs and case-insensitive invoice numbers', () => 
   assert.equal(result.ready, false)
   assert.ok(codes(result.blockers).includes('invoice_id_duplicate'))
   assert.ok(codes(result.blockers).includes('invoice_number_duplicate'))
-  assert.ok(codes(result.blockers).includes('client_id_conflicting_names'))
+  assert.ok(codes(result.warnings).includes('client_id_conflicting_names'))
 })
 
 test('blocks malformed issued amounts, tax snapshots and currencies', () => {
