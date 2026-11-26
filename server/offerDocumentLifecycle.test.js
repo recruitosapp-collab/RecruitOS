@@ -79,6 +79,23 @@ test('requires new placements in an active workspace to start at Offer Draft and
   assert.match(run(withPlacement(draft({ requirementId: 'missing' })), existingWorkspace).error, /requirement/);
 });
 
+test('allows an owner to bootstrap-import a legacy joined placement into an empty workspace using unambiguous names', () => {
+  const imported = {
+    clients: [{ id: 'client-1', company: 'Northstar' }],
+    candidates: [{ id: 'candidate-1', name: 'Asha Rao' }],
+    requirements: [],
+    interviews: [],
+    workspaceData: {
+      Placements: [draft({ candidateId: '', clientId: '', status: 'Joined', joiningDate: '2026-01-01', offerChecklist: undefined })],
+      Recruiters: [],
+      Vendors: [],
+    },
+  };
+  const result = run(imported, null, owner);
+  assert.equal(result.ok, true);
+  assert.equal(result.workspace.workspaceData.Placements[0].status, 'Joined');
+});
+
 test('rejects a requirement that belongs to a different client', () => {
   const workspace = baseWorkspace();
   workspace.clients.push({ id: 'client-2', company: 'Other Client' });
