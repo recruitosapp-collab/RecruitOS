@@ -134,6 +134,12 @@ test('completes a payout only when cumulative payments equal the net payable', (
   const oldPayment = { ...clientPayout.payments[0] }
   delete oldPayment.recordedAt
   delete oldPayment.recordedBy
+  for (const field of [
+    'candidateId', 'candidate', 'client', 'role', 'vendorInvoiceAmount', 'vendorPan', 'vendorGstin',
+    'commissionRateSnapshot', 'commissionCapSnapshot', 'gstAmount', 'tdsAmount', 'grossAmount', 'netPayable',
+    'createdAt', 'createdBy', 'submittedAt', 'submittedBy', 'approvedAt', 'approvedBy', 'paidAt', 'paidBy',
+    'paidAmount', 'balanceAmount', 'updatedAt', 'updatedBy', 'cancelledAt', 'cancelledBy',
+  ]) delete clientPayout[field]
   clientPayout.payments = [oldPayment, payment({ id: 'payment-2', reference: 'UTR-0002', amount: 680 })]
   clientPayout.status = 'Paid'
   clientPayout.history = [{ status: 'Paid', at: at(4), by: owner.name }]
@@ -273,4 +279,26 @@ test('preserves legacy Paid payouts without inventing historical payment referen
   assert.equal(payoutFrom(normalized).paidAmount, 1080)
   assert.equal(payoutFrom(normalized).balanceAmount, 0)
   assert.deepEqual(payoutFrom(normalized).payments, [])
+})
+
+test('preserves server payout snapshots when the browser submits only editable fields', () => {
+  const draft = createSavedDraft()
+  const next = clone(draft)
+  const clientPayout = payoutFrom(next)
+  for (const field of [
+    'candidateId', 'candidate', 'client', 'role', 'vendorInvoiceAmount', 'vendorPan', 'vendorGstin',
+    'commissionRateSnapshot', 'commissionCapSnapshot', 'gstAmount', 'tdsAmount', 'grossAmount', 'netPayable',
+    'createdAt', 'createdBy', 'paidAmount', 'balanceAmount', 'updatedAt', 'updatedBy',
+  ]) delete clientPayout[field]
+  clientPayout.status = 'Pending Approval'
+  clientPayout.history = [{ status: 'Pending Approval', at: at(8), by: editor.name }]
+  assert.equal(validateVendorPayouts(next, draft, documents, editor), '')
+  const saved = applyVendorPayoutAudit(next, draft, documents, editor, at(8))
+  const payout = payoutFrom(saved)
+  assert.equal(payout.status, 'Pending Approval')
+  assert.equal(payout.candidate, 'Asha Rao')
+  assert.equal(payout.grossAmount, 1180)
+  assert.equal(payout.netPayable, 1080)
+  assert.equal(payout.createdBy, owner.name)
+  assert.equal(payout.history.at(-1).by, editor.name)
 })
