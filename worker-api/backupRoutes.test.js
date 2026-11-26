@@ -208,7 +208,8 @@ test('rolls workspace stores and staged files back when the atomic AI ledger imp
     'audit-events': [{ id: 'existing-audit-event', action: 'created' }],
   };
   const h = harness({ initial: structuredClone(original) });
-  h.stores.importAiCreditLedger = async () => {
+  h.stores.importAiCreditLedger = async (entries) => {
+    if (entries.length === 0) return { imported: 0, skipped: 0 };
     throw new Error('atomic ledger import RPC failed');
   };
   const backup = await signedBackup({
@@ -231,5 +232,19 @@ test('rolls workspace stores and staged files back when the atomic AI ledger imp
   assert.deepEqual(h.data['audit-events'], original['audit-events']);
   assert.deepEqual(h.writtenFiles, ['new-file-0']);
   assert.deepEqual(h.removed, ['new-file-0']);
+  assert.deepEqual(h.imported, []);
+});
+
+
+test('fails before reading or staging restore state when the atomic ledger RPC is unavailable', async () => {
+  const h = harness();
+  h.stores.importAiCreditLedger = undefined;
+  const response = await handleBackupRoute(request('POST', { backup: await signedBackup() }), h);
+
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'BACKUP_LEDGER_IMPORT_UNAVAILABLE');
+  assert.deepEqual(h.readCalls, ['users']);
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.writtenFiles, []);
   assert.deepEqual(h.imported, []);
 });
