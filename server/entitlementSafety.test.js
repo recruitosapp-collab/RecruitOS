@@ -31,6 +31,7 @@ test('missing entitlement limits fail closed instead of being interpreted as unl
   assert.equal(isWithinLimit({ limits: {} }, 'seats', 0), false)
   assert.equal(isWithinLimit({ limits: { seats: undefined } }, 'seats', 0), false)
   assert.equal(isWithinLimit({ limits: { seats: null } }, 'seats', 1000), true)
+  assert.equal(isWithinLimit({ limits: { seats: null } }, 'seats', Number.NaN), false)
 })
 
 test('limit helper rejects negative, fractional, unsafe and malformed values', () => {
@@ -55,6 +56,7 @@ test('seat limit accepts only an explicit null as unlimited', () => {
   assert.equal(evaluateSeatLimit({ limits: { seats: undefined } }, 1, 2).allowed, false)
   assert.equal(evaluateSeatLimit({ limits: { seats: -1 } }, 1, 2).allowed, false)
   assert.equal(evaluateSeatLimit({ limits: { seats: 1.5 } }, 1, 2).allowed, false)
+  assert.equal(evaluateSeatLimit({ limits: { seats: '01' } }, 1, 2).allowed, false)
 })
 
 test('seat limit rejects invalid usage counts but permits valid no-growth operations', () => {
