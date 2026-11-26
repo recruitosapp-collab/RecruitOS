@@ -25,6 +25,18 @@ function onlyFields(value, allowed, label) {
     throw new Error(label + ' contains unsupported fields.')
   }
 }
+function sameCreateRequest(existing, proposed) {
+  const fields = [
+    'id', 'tenantId', 'subjectRef', 'requesterRef', 'requesterType',
+    'authorityEvidenceRef', 'requestType', 'channel', 'policyVersion',
+    'privacyNoticeVersion', 'sourceReference', 'reasonCode', 'dueAt', 'createdBy',
+  ]
+  return Boolean(existing && existing.id === proposed.id && fields.every((field) => {
+    if (field === 'id') return existing[field] === proposed[field]
+    return (existing[field] ?? null) === (proposed[field] ?? null)
+  }) && JSON.stringify(existing.requestedCategories) === JSON.stringify(proposed.requestedCategories))
+}
+
 function apiActor(actor, tenant) {
   if (!actor || typeof actor.id !== 'string' || !actor.id) return null
   if (actor.isOwner !== true) return false
@@ -54,8 +66,28 @@ export function createPrivacyRequestApi({ repository = null, tenantId, now = () 
       if (method === 'POST' && pathname === BASE) {
         onlyFields(body, CREATE_FIELDS, 'Privacy request')
         const request = createPrivacyRequest({ ...body, tenantId: tenant }, domainActor, now())
-        const saved = await repository.create(request)
+        if (body.id) {
+          const existing = await repository.get(request.id)
+          if (existing) {
+            if (!sameCreateRequest(existing, request)) return result(409, { error: 'Privacy request ID already exists with different request details.', code: 'PRIVACY_REQUEST_ID_CONFLICT' })
+            return result(200, { request: existing, duplicate: true })
+          }
+        }
+        let saved
+        try {
+          saved = await repository.create(request)
+        } catch (error) {
+          if (body.id) {
+            const existing = await repository.get(request.id)
+            if (existing && sameCreateRequest(existing, request)) return result(200, { request: existing, duplicate: true })
+          }
+          throw error
+        }
         if (!saved.saved || saved.requestId !== request.id) return result(503, { error: 'Privacy request could not be durably saved.' })
+        if (saved.duplicate && body.id) {
+          const existing = await repository.get(request.id)
+          if (existing && sameCreateRequest(existing, request)) return result(200, { request: existing, duplicate: true })
+        }
         return result(saved.duplicate ? 200 : 201, { request: { ...request, version: saved.version }, duplicate: saved.duplicate })
       }
 
