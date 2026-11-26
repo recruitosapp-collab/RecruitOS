@@ -11,3 +11,14 @@ const event=(overrides={})=>({id:eventId,interviewId:'interview-1',recordCode:'I
 test('serializes interview projection and event metadata',()=>{const x=toInterviewPersistenceRows({interviews:[row()],events:[event()]});assert.equal(x.interviewRows[0].start_at_utc,'2026-11-27T05:00:00.000Z');assert.equal(x.interviewEventRows[0].event_id,eventId);});
 test('rejects invalid UTC intervals and forged/unlinked event IDs',()=>{assert.throws(()=>toInterviewPersistenceRows({interviews:[row({endAtUtc:'2026-11-27T05:30:00.000Z'})],events:[event()]}),/server-derived UTC interval/);assert.throws(()=>toInterviewPersistenceRows({interviews:[row()],events:[event({id:'fake'})]}),/event identity/);assert.throws(()=>toInterviewPersistenceRows({interviews:[row()],events:[event({interviewId:'other'})]}),/event identity/);});
 test('rejects duplicate interview and event IDs',()=>{assert.throws(()=>toInterviewPersistenceRows({interviews:[row(),row()],events:[event()]}),/interview IDs must be unique/);assert.throws(()=>toInterviewPersistenceRows({interviews:[row()],events:[event(),event()]}),/event IDs must be unique/);});
+
+test('normalizes legacy timestamps while preserving server-generated audit dates',()=>{
+ const legacy=row({createdAt:'2026-11-26T09:00:00Z',updatedAt:'2026-11-26T09:00:00Z'});
+ const legacyEvent=event({at:'2026-11-26T09:00:00Z'});
+ const x=toInterviewPersistenceRows({interviews:[legacy],events:[legacyEvent]});
+ assert.equal(x.interviewRows[0].created_at,'2026-11-26T09:00:00.000Z');
+ assert.equal(x.interviewEventRows[0].occurred_at,'2026-11-26T09:00:00.000Z');
+});
+test('rejects event actor names that exceed the immutable ledger limit',()=>{
+ assert.throws(()=>toInterviewPersistenceRows({interviews:[row()],events:[event({actorName:'x'.repeat(121)})]}),/event provenance/);
+});
