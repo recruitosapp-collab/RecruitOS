@@ -56,8 +56,9 @@ test('rejects unresolved invoice and payment client references', () => {
   assert.match(validateClientWorkspace(workspace([client()], { Collections: [{ clientId: 'missing' }] }), null), /payment receipt references a client/)
 })
 
-test('rejects an invoice whose company snapshot differs from the mapped client', () => {
-  assert.match(validateClientWorkspace(workspace([client()], { Invoices: [{ clientId: 'client-1', client: 'Other' }] }), null), /snapshot conflicts/)
+test('allows historical invoice company snapshots to differ while requiring an explicit client ID', () => {
+  assert.equal(validateClientWorkspace(workspace([client()], { Invoices: [{ clientId: 'client-1', client: 'Former Company Name' }] }), null), '')
+  assert.match(validateClientWorkspace(workspace([client()], { Invoices: [{ clientId: 'missing', client: 'Former Company Name' }] }), null), /invoice references a client/)
 })
 
 test('preserves unchanged audit metadata and stamps only changed client snapshots', () => {
