@@ -4,6 +4,7 @@ import { applyReplacementGuaranteeLifecycle } from '../server/replacementGuarant
 import { applyOfferDocumentLifecycle } from '../server/offerDocumentLifecycle.js';
 import { applyInterviewLifecycle } from '../server/interviewLifecycle.js';
 import { applyCandidateSubmissionLifecycle } from '../server/candidateSubmissionLifecycle.js';
+import { toPlacementPersistenceRows } from '../server/placementPersistence.js';
 
 const MAX_BODY_BYTES = 10_000_000;
 const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors'];
@@ -248,7 +249,49 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       const financeError = validateFinanceWorkspace(validatedWorkspace, current);
       if (financeError) return { status: 400, body: { error: financeError } };
       const auditEvents = workspaceAuditDiff(current, validatedWorkspace, actor);
-      if (interviewResult.events.length) {
+      let placementProjection;
+      try {
+        placementProjection = toPlacementPersistenceRows({
+          previousWorkspace: current,
+          workspace: validatedWorkspace,
+          actor,
+          at: instant.toISOString(),
+          idFactory: () => globalThis.crypto.randomUUID(),
+        });
+      } catch (error) {
+        return { status: 400, body: { error: error?.message || 'Placement persistence validation failed.' } };
+      }
+      if (placementProjection.hasChanges) {
+        if (typeof stores.recordPlacementWorkflow !== 'function') {
+          return { status: 503, body: { error: 'Offer and placement relational persistence is not installed. Apply the placement lifecycle migration before changing placements.', code: 'PLACEMENT_PERSISTENCE_UNAVAILABLE' } };
+        }
+        let persisted;
+        try {
+          persisted = await stores.recordPlacementWorkflow({
+            expectedWorkspace: current,
+            workspace: validatedWorkspace,
+            auditEvents,
+            submissions: submissionResult.changedSubmissions,
+            pipelineEvents: submissionResult.events,
+            interviews: interviewResult.changedInterviews,
+            interviewEvents: interviewResult.events,
+            placementRows: placementProjection.placementRows,
+            offerDocumentRows: placementProjection.offerDocumentRows,
+            offerDocumentEvents: placementProjection.offerDocumentEvents,
+            guaranteeRows: placementProjection.guaranteeRows,
+            guaranteeEvents: placementProjection.guaranteeEvents,
+            deletedPlacementIds: placementProjection.deletedPlacementIds,
+          });
+        } catch {
+          return { status: 503, body: { error: 'Offer, placement and replacement guarantee changes could not be persisted atomically. Apply and verify the placement lifecycle migration.', code: 'PLACEMENT_PERSISTENCE_UNAVAILABLE' } };
+        }
+        if (!persisted.saved && ['placement_conflict', 'placement_link_conflict', 'placement_event_conflict'].includes(persisted.reason)) {
+          return { status: 409, body: { error: 'A placement, offer-document or replacement guarantee record changed concurrently or conflicts with existing history. Reload and resolve the conflict.', code: 'PLACEMENT_RECORD_CONFLICT' } };
+        }
+        if (!persisted.saved) {
+          return { status: 409, body: { error: 'Workspace changed while offer or placement changes were being saved. Reload and retry.', code: 'WORKSPACE_CONFLICT' } };
+        }
+      } else if (interviewResult.events.length) {
         if (typeof stores.recordRecruitmentWorkflow !== 'function') return {status:503,body:{error:'Interview relational persistence is not installed. Apply the interview lifecycle migration before changing interviews.',code:'INTERVIEW_PERSISTENCE_UNAVAILABLE'}};
         let persisted;
         try { persisted=await stores.recordRecruitmentWorkflow({expectedWorkspace:current,workspace:validatedWorkspace,auditEvents,
