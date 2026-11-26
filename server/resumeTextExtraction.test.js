@@ -97,6 +97,16 @@ test('extracts basic hexadecimal PDF text', () => {
   const pdf = makePdf('BT /F1 12 Tf <52616A657368> Tj ET')
   assert.match(extractResumeText({ dataUrl: dataUrl(pdf, 'application/pdf'), fileName: 'hex.pdf' }).text, /Rajesh/)
 })
+test('skips unsupported PDF filters and keeps an explicit warning', () => {
+  const skipped = Buffer.from('BT /F1 12 Tf (Unsupported text) Tj ET', 'latin1')
+  const readable = Buffer.from('BT /F1 12 Tf (Readable text) Tj ET', 'latin1')
+  const pdf = Buffer.from('%PDF-1.7\n1 0 obj\n<< /Length ' + skipped.length + ' /Filter /DCTDecode >>\nstream\n' + skipped.toString('latin1') + '\nendstream\n2 0 obj\n<< /Length ' + readable.length + ' >>\nstream\n' + readable.toString('latin1') + '\nendstream\n%%EOF', 'latin1')
+  const result = extractResumeText({ dataUrl: dataUrl(pdf, 'application/pdf'), fileName: 'filters.pdf' })
+  assert.match(result.text, /Readable text/)
+  assert.doesNotMatch(result.text, /Unsupported text/)
+  assert.ok(result.warnings.some((warning) => warning.includes('unsupported filters')))
+})
+
 test('rejects scanned PDFs rather than returning empty AI input', () => {
   const pdf = makePdf('/Type /XObject /Subtype /Image /Width 100 /Height 100')
   assert.throws(() => extractResumeText({ dataUrl: dataUrl(pdf, 'application/pdf'), fileName: 'scan.pdf' }), /scanned PDFs require OCR, which is not enabled/)
