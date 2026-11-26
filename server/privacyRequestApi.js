@@ -79,7 +79,10 @@ export function createPrivacyRequestApi({ repository = null, tenantId, now = () 
         } catch (error) {
           if (body.id) {
             const existing = await repository.get(request.id)
-            if (existing && sameCreateRequest(existing, request)) return result(200, { request: existing, duplicate: true })
+            if (existing) {
+              if (sameCreateRequest(existing, request)) return result(200, { request: existing, duplicate: true })
+              return result(409, { error: 'Privacy request ID already exists with different request details.', code: 'PRIVACY_REQUEST_ID_CONFLICT' })
+            }
           }
           throw error
         }
