@@ -226,12 +226,26 @@ begin
     select * into v_existing_event
     from public.privacy_request_events
     where tenant_id = p_tenant_id and event_id = v_event_id;
-    if v_existing.payload = (p_request - 'events')
+    if (v_existing.payload - array[
+         'status', 'verificationStatus', 'identityVerifiedAt', 'identityVerifiedBy',
+         'verificationMethod', 'legalHold', 'erasurePlanRef', 'erasurePlanApprovedAt',
+         'erasurePlanApprovedBy', 'fulfilledAt', 'fulfilledBy', 'completionRef',
+         'fulfilmentAction', 'deliveryMode', 'updatedAt'
+       ]::text[]) = (p_request - array[
+         'status', 'verificationStatus', 'identityVerifiedAt', 'identityVerifiedBy',
+         'verificationMethod', 'legalHold', 'erasurePlanRef', 'erasurePlanApprovedAt',
+         'erasurePlanApprovedBy', 'fulfilledAt', 'fulfilledBy', 'completionRef',
+         'fulfilmentAction', 'deliveryMode', 'updatedAt'
+       ]::text[])
        and v_existing_event.request_id = v_request_id
        and v_existing_event.event_type = 'request_received'
        and v_existing_event.actor_id = v_actor_id
+       and v_existing_event.actor_role is not distinct from v_actor_role
        and v_existing_event.occurred_at = v_at
-       and v_existing_event.changed_fields = v_changed then
+       and v_existing_event.changed_fields = v_changed
+       and v_existing_event.reason_code is not distinct from nullif(p_event->>'reasonCode', '')
+       and v_existing_event.evidence_ref is not distinct from nullif(p_event->>'evidenceRef', '')
+       and v_existing_event.completion_ref is not distinct from nullif(p_event->>'completionRef', '') then
       return jsonb_build_object('saved', true, 'duplicate', true, 'requestId', v_request_id, 'version', v_existing.version);
     end if;
     raise exception 'RecruitOS privacy request ID already exists with different content' using errcode = '23505';
