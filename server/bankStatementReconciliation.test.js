@@ -117,6 +117,22 @@ test('uses the bank account label when identifying duplicate statement rows', ()
   assert.equal(audited.workspaceData.BankStatementImports[1].rows[0].status, 'Unmatched')
 })
 
+test('does not match a pending collection record as a received payment', () => {
+  const previous = base({ Collections: [receipt({ status: 'Pending' })] })
+  const audited = applyBankStatementAudit(withImport(previous), previous, actor, at)
+  assert.equal(audited.workspaceData.BankStatementImports[0].rows[0].status, 'Unmatched')
+})
+
+test('requires a longer explanation when a manual match is more than seven days apart', () => {
+  const previous = base({ Collections: [receipt({ receivedDate: '2026-11-01' })] })
+  const imported = applyBankStatementAudit(withImport(previous, statement([row({ reference: '' })])), previous, actor, at)
+  const saved = imported.workspaceData.BankStatementImports[0].rows[0]
+  const shortReason = { ...saved, status: 'Matched', matchedCollectionId: 'receipt-1', manualMatchReason: 'Checked UTR' }
+  assert.match(validateBankStatementImports(replaceRows(imported, [shortReason]), imported, actor), /at least 20 characters/)
+  const detailedReason = { ...shortReason, manualMatchReason: 'Bank narration and client remittance were checked against the statement and ledger' }
+  assert.equal(validateBankStatementImports(replaceRows(imported, [detailedReason]), imported, actor), '')
+})
+
 test('does not auto-match a reference outside the seven-day settlement window', () => {
   const previous = base({ Collections: [receipt({ receivedDate: '2026-11-01' })] })
   const audited = applyBankStatementAudit(withImport(previous, statement([row({ transactionDate: '2026-11-26' })])), previous, actor, at)
