@@ -415,8 +415,7 @@ begin
         and (item.value->>'required')::boolean=v_document.required
         and (item.value->>'done')::boolean=v_document.is_completed
         and coalesce(item.value->>'completedBy','')=coalesce(v_document.completed_by,'')
-        and nullif(item.value->>'completedAt','') is not distinct from
-          case when v_document.completed_at is null then null else to_jsonb(v_document.completed_at)::text end
+        and nullif(item.value->>'completedAt','')::timestamptz is not distinct from v_document.completed_at
     ) then raise exception 'Offer document projection does not match workspace checklist' using errcode='22023'; end if;
     insert into public.placement_offer_documents(
       tenant_id,placement_id,document_id,label,required,is_completed,completed_at,completed_by
