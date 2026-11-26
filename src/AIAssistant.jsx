@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { writeDocument } from './documentStorage'
 import { generateWithLocalOllama, listLocalOllamaModels } from './localOllama'
+import { generateWithReservedCredits, requestAiCreditAction } from './aiCreditClient'
 
 const taskLabels = {
   match: 'Match candidates to a requirement',
@@ -19,6 +20,9 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
   const [result, setResult] = useState('')
   const [generatedAt, setGeneratedAt] = useState('')
   const [saved, setSaved] = useState(false)
+  const [pendingCreditAction, setPendingCreditAction] = useState(null)
+  const [releaseReason, setReleaseReason] = useState('')
+  const [releaseApprovalReference, setReleaseApprovalReference] = useState('')
   const [requirementId, setRequirementId] = useState('')
   const [jobTitle, setJobTitle] = useState('')
   const [skills, setSkills] = useState('')
@@ -83,22 +87,66 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     setError('')
     setResult('')
     setSaved(false)
+    if (pendingCreditAction) {
+      setError('Resolve the pending AI credit action before starting another generation.')
+      return
+    }
     let prompt
     try { prompt = buildPrompt() } catch (promptError) { setError(promptError.message); return }
     if (!model) { setError('Select an installed local model.'); return }
     setBusy(true)
     try {
       const generationId = crypto.randomUUID()
-      const data = await generateWithLocalOllama({ model, prompt })
-      const usageResponse = await fetch('/api/ai/usage', {
-        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ task, generationId }),
+      const outcome = await generateWithReservedCredits({
+        task,
+        generationId,
+        generate: () => generateWithLocalOllama({ model, prompt }),
+        requestAction: requestAiCreditAction,
       })
-      const usage = await usageResponse.json()
-      if (!usageResponse.ok) throw new Error(usage.error || 'AI usage could not be recorded. The generated draft was not retained.')
-      setResult(data.content || '')
+      if (!outcome.ok) {
+        if (outcome.pendingAction) setPendingCreditAction({ action: outcome.pendingAction, task, generationId })
+        const message = outcome.error?.message || 'Local AI generation could not be completed.'
+        setError(outcome.pendingAction === 'release'
+          ? `${message} The credit reservation remains held until the workspace owner reviews and approves its release.`
+          : message)
+        return
+      }
+      setResult(outcome.content)
       setGeneratedAt(new Date().toISOString())
-    } catch (generateError) { setError(generateError.message) } finally { setBusy(false) }
+      if (outcome.pendingAction) {
+        setPendingCreditAction({ action: outcome.pendingAction, task, generationId })
+        setError('Draft generated locally and is available for review. Credit settlement is pending; retry settlement before starting another generation.')
+      } else {
+        setPendingCreditAction(null)
+      }
+    } catch (generateError) {
+      setError(generateError.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const retryPendingCreditAction = async () => {
+    if (!pendingCreditAction) return
+    if (pendingCreditAction.action === 'release' && !user?.isOwner) {
+      setError('Only the workspace owner can approve release of reserved AI credits.')
+      return
+    }
+    setBusy(true)
+    try {
+      await requestAiCreditAction({
+        ...pendingCreditAction,
+        ...(pendingCreditAction.action === 'release' ? { reason: releaseReason, approvalReference: releaseApprovalReference } : {}),
+      })
+      setPendingCreditAction(null)
+      setReleaseReason('')
+      setReleaseApprovalReference('')
+      setError('')
+    } catch (retryError) {
+      setError(retryError.message)
+    } finally {
+      setBusy(false)
+    }
   }
 
   const saveJobDescription = async () => {
@@ -129,7 +177,19 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
           {task === 'email' && <><label>Recipient or context<input value={emailRecipient} onChange={(event) => setEmailRecipient(event.target.value)} placeholder="Client, candidate, or vendor; no email is sent" /></label><label className="form-wide">Email purpose<textarea rows="4" value={emailPurpose} onChange={(event) => setEmailPurpose(event.target.value)} placeholder="What should the draft communicate?" /></label></>}
         </div>
         {error && <div className="document-error" role="alert">{error}</div>}
-        <div className="crm-form-actions"><span>{task === 'match' ? `Up to ${Math.min(candidates.length, 50)} profiles, with contact details removed.` : 'Review and edit the result before using it.'}</span><button className="primary-button" disabled={busy || !models.length}>{busy ? 'Working locally…' : 'Generate draft'}</button></div>
+        {pendingCreditAction?.action === 'settle' && <div className="document-error" role="status">
+          <span>A generated draft has an unsettled credit reservation. Retry the idempotent settlement before starting another generation.</span>
+          <button type="button" className="secondary-button" disabled={busy} onClick={retryPendingCreditAction}>Retry credit settlement</button>
+        </div>}
+        {pendingCreditAction?.action === 'release' && <div className="document-error" role="status">
+          <span>The reservation remains held because the Worker cannot independently verify a browser-reported local model failure.</span>
+          {user?.isOwner ? <>
+            <label>Reason for approving release<input value={releaseReason} onChange={(event) => setReleaseReason(event.target.value)} maxLength={160} placeholder="Explain why no usable draft was produced" /></label>
+            <label>Owner approval reference<input value={releaseApprovalReference} onChange={(event) => setReleaseApprovalReference(event.target.value)} maxLength={80} placeholder="Internal ticket or approval reference" /></label>
+            <button type="button" className="secondary-button" disabled={busy || releaseReason.trim().length < 3 || !releaseApprovalReference.trim()} onClick={retryPendingCreditAction}>Approve and release reserved credit</button>
+          </> : <span>Ask the workspace owner to review the failed generation and approve release if appropriate.</span>}
+        </div>}
+        <div className="crm-form-actions"><span>{task === 'match' ? `Up to ${Math.min(candidates.length, 50)} profiles, with contact details removed.` : 'Review and edit the result before using it.'}</span><button className="primary-button" disabled={busy || !models.length || Boolean(pendingCreditAction)}>{busy ? 'Working locally…' : 'Generate draft'}</button></div>
       </form>
     </section>
     {result && <section className="panel ai-result-panel"><div className="workspace-module-heading"><div><h2>Draft result</h2><p>Generated with {model} on {generatedAt ? new Date(generatedAt).toLocaleString('en-IN') : 'local model'}. Edit this text before saving or sharing.</p></div>{saved && <span role="status">Saved as a Job Description document.</span>}</div><textarea aria-label="Editable AI draft" rows="18" value={result} onChange={(event) => { setResult(event.target.value); setSaved(false) }} />{task === 'jd' && selectedRequirement && canSaveJobDescription && <div className="crm-form-actions"><span>Save links the draft to {selectedRequirement.role}.</span><button className="secondary-button" disabled={busy || saved} onClick={saveJobDescription}>{busy ? 'Saving…' : saved ? 'Saved' : 'Save Job Description'}</button></div>}</section>}

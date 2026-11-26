@@ -91,3 +91,62 @@ test('duplicate settlement validates the complete approved refund ledger entry',
   assert.match(settle, /v_refund\.actor_id is null/)
   assert.match(settle, /approval-ref:/)
 })
+
+
+test('legacy monthly meter backfill is skipped when usage is already present in the tenant ledger', async () => {
+  const sql = await readFile(migrationUrl, 'utf8')
+  assert.match(sql, /p_prior_usage_credits > 0 and not exists \([\s\S]*?tenant_id = p_tenant_id and month = p_month and entry_type = 'usage'/)
+})
+
+test('reservation retry and refund validation verify linked event types and human approval attribution', async () => {
+  const sql = await readFile(migrationUrl, 'utf8')
+  const reserve = sql.split('create or replace function public.recruitos_ai_credit_reserve')[1]
+    .split('create or replace function public.recruitos_ai_credit_settle')[0]
+  const settle = sql.split('create or replace function public.recruitos_ai_credit_settle')[1]
+    .split('create or replace function public.recruitos_ai_credit_release')[0]
+  const refund = sql.split('create or replace function public.recruitos_ai_credit_refund')[1]
+    .split('revoke execute on function public.recruitos_ai_credit_reserve')[0]
+  assert.match(reserve, /v_refund\.actor_id is null/)
+  assert.match(reserve, /position\('\s*\[approval-ref: '/)
+  assert.match(settle, /v_release\.entry_type <> 'reservation_release'/)
+  assert.match(refund, /v_usage\.entry_type <> 'usage'/)
+  assert.match(refund, /v_release\.entry_type <> 'reservation_release'/)
+})
+
+
+test('pre-success reservation release requires a human approval actor and reference', async () => {
+  const sql = await readFile(migrationUrl, 'utf8')
+  const reserve = sql.split('create or replace function public.recruitos_ai_credit_reserve')[1]
+    .split('create or replace function public.recruitos_ai_credit_settle')[0]
+  const settle = sql.split('create or replace function public.recruitos_ai_credit_settle')[1]
+    .split('create or replace function public.recruitos_ai_credit_release')[0]
+  const release = sql.split('create or replace function public.recruitos_ai_credit_release')[1]
+    .split('create or replace function public.recruitos_ai_credit_refund')[0]
+  assert.match(reserve, /p_actor_id is null/)
+  assert.match(reserve, /v_reservation\.actor_id is distinct from p_actor_id/)
+  assert.match(settle, /p_actor_id is null/)
+  assert.match(settle, /v_reservation\.actor_id is distinct from p_actor_id/)
+  assert.match(release, /p_approved_by is null/)
+  assert.match(release, /p_approval_reference is null/)
+  assert.match(release, /v_release_reason/)
+  assert.match(release, /v_release\.actor_id = trim\(p_approved_by\)/)
+})
+
+test('read-only staging verification checks the updated release signature and approval attribution', async () => {
+  const sql = await readFile(verificationUrl, 'utf8')
+  assert.match(sql, /recruitos_ai_credit_release\(uuid,text,text,text,text\)/)
+  assert.match(sql, /unapproved_pre_success_releases/)
+  assert.doesNotMatch(sql, /^\s*(insert|update|delete|alter|create|drop|truncate)\b/im)
+})
+
+test('reserve and settle require the same actor who created the reservation', async () => {
+  const sql = await readFile(migrationUrl, 'utf8')
+  const reserve = sql.split('create or replace function public.recruitos_ai_credit_reserve')[1]
+    .split('create or replace function public.recruitos_ai_credit_settle')[0]
+  const settle = sql.split('create or replace function public.recruitos_ai_credit_settle')[1]
+    .split('create or replace function public.recruitos_ai_credit_release')[0]
+  assert.match(reserve, /p_actor_id is null/)
+  assert.match(reserve, /v_reservation\.actor_id is distinct from p_actor_id/)
+  assert.match(settle, /p_actor_id is null/)
+  assert.match(settle, /v_reservation\.actor_id is distinct from p_actor_id/)
+})

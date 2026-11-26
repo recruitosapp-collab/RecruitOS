@@ -95,7 +95,7 @@ These structures are a design target only; the current local JSON prototype does
 | `subscription_events` | subscription, event type, actor/source, timestamp, safe metadata, immutable lifecycle history |
 | `tenant_entitlement_overrides` | tenant, override key/value, reason, effective dates, actor, audit reference; supports seats/jobs/storage/credits/features/custom price/trial extension |
 | `usage_meters` | tenant, meter key, period start/end, used amount, limit snapshot, last updated; supports seats, active jobs, storage and AI usage |
-| `ai_credit_ledger` | tenant, user, job/idempotency key, event type (grant/purchase/deduction/refund/adjustment/expiry), credits (+/-), balance snapshot, source plan/top-up, reason, timestamp; append-only |
+| `ai_credit_ledger` | tenant, user, job/idempotency key, event type (grant/purchase/reservation/reservation_release/usage/refund/adjustment/expiry), bucket (included/unmetered/purchased/admin), credits (+/-), balance snapshot, source plan/top-up, reason, timestamp; append-only. Reservation holds precede AI inference; settlement and usage debit are atomic. |
 | `ai_credit_purchases` | tenant, package, credits, amount, currency, gateway payment reference, status, purchased/remaining credits, expiry policy, invoice reference |
 | `billing_invoices` / `billing_payments` | subscription invoice/receipt, gateway refs, amount/tax/status/due/paid dates, payment attempts and refund linkage |
 | `plan_change_events` | tenant, from/to plan, requested/effective date, proration snapshot, confirmation, actor and audit trail |

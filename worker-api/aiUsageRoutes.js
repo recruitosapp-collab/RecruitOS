@@ -1,6 +1,10 @@
 import { getAiUsageMonth, normalizeAiMonthlyUsage } from '../server/aiCreditUsage.js';
 import { resolveWorkspaceEntitlements } from '../server/entitlementService.js';
 
+const AI_TASKS = new Set(['match', 'jd', 'cv', 'email']);
+const AI_ACTIONS = new Set(['reserve', 'settle', 'release']);
+const GENERATION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 function json(body, status = 200) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 }
@@ -21,24 +25,29 @@ async function readJson(request) {
   } catch { return { error: 'Invalid JSON.', status: 400 }; }
 }
 
-async function persistAudit(stores, actor, generationId, task, now) {
+async function persistAudit(stores, actor, action, entityType, generationId, task, now, extraDetails = {}) {
   const current = await stores.readStore('audit-events') ?? [];
   if (!Array.isArray(current)) throw new Error('RecruitOS audit store is unavailable.');
   const event = {
     id: globalThis.crypto.randomUUID(),
     actorId: actor.id,
     actorName: actor.name || 'Workspace user',
-    action: 'generated',
-    entityType: 'AI draft',
-    entityId: task,
-    changedFields: ['task', 'local_only', 'ai_credit'],
-    details: { generationId, provider: 'local-ollama' },
+    action,
+    entityType,
+    entityId: generationId,
+    changedFields: action === 'released'
+      ? ['task', 'credit_amount', 'reason', 'idempotency_key']
+      : ['task', 'credit_amount', 'idempotency_key'],
+    details: { generationId, task, provider: 'local-ollama', ...extraDetails },
     at: new Date(now()).toISOString(),
   };
   await stores.writeStore('audit-events', [...current, event]);
 }
 
-/** Record a successful browser-local Ollama generation without routing prompts through the API host. */
+/**
+ * Authenticated reserve/settle/release operations for browser-local Ollama.
+ * Prompts, CV text and generated content never enter this API.
+ */
 export async function handleAiUsageRoute(request, { sessions, stores, now = () => Date.now() }) {
   const url = new URL(request.url);
   if (url.pathname !== '/api/ai/usage') return null;
@@ -65,47 +74,97 @@ export async function handleAiUsageRoute(request, { sessions, stores, now = () =
     return json({ error: 'Sign in required.' }, 401);
   }
 
-  let roles, settings;
-  try {
-    [roles, settings] = await Promise.all([stores.readStore('roles'), stores.readStore('settings')]);
-  } catch { return json({ error: 'AI permissions could not be verified.' }, 503); }
-  const role = Array.isArray(roles) ? roles.find((item) => item.id === actor.roleId) : null;
-  const modules = Array.isArray(role?.modules) ? role.modules : [];
-  if (actor.isOwner !== true && !modules.includes('AI Assistant')) return json({ error: 'Ask the workspace owner to enable AI Assistant for your role.' }, 403);
-
   const parsed = await readJson(request);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const action = String(parsed.value.action || '');
   const task = String(parsed.value.task || '');
   const generationId = String(parsed.value.generationId || '');
-  if (!['match', 'jd', 'cv', 'email'].includes(task) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(generationId)) {
-    return json({ error: 'AI usage details are invalid.' }, 400);
+  if (!AI_ACTIONS.has(action) || !AI_TASKS.has(task) || !GENERATION_ID_PATTERN.test(generationId)) {
+    return json({ error: 'AI credit action details are invalid.', code: 'AI_CREDIT_ACTION_INVALID' }, 400);
   }
 
   try {
-    const saved = settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {};
-    const billing = saved.billing || {};
-    const { entitlements } = resolveWorkspaceEntitlements(saved, new Date(now()));
-    const month = getAiUsageMonth(new Date(now()));
-    const priorUsage = normalizeAiMonthlyUsage(billing, month).creditsUsed;
-    const includedCredits = entitlements.includedAiCredits;
-    if (includedCredits !== null && (!Number.isSafeInteger(includedCredits) || includedCredits < 0)) {
-      return json({ error: 'AI credit entitlement could not be verified.' }, 503);
+    if (action === 'reserve') {
+      let roles, settings;
+      try {
+        [roles, settings] = await Promise.all([stores.readStore('roles'), stores.readStore('settings')]);
+      } catch { return json({ error: 'AI permissions or billing settings could not be verified.' }, 503); }
+      const role = Array.isArray(roles) ? roles.find((item) => item.id === actor.roleId) : null;
+      const modules = Array.isArray(role?.modules) ? role.modules : [];
+      if (actor.isOwner !== true && !modules.includes('AI Assistant')) {
+        return json({ error: 'Ask the workspace owner to enable AI Assistant for your role.' }, 403);
+      }
+      const saved = settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {};
+      const billing = saved.billing && typeof saved.billing === 'object' && !Array.isArray(saved.billing) ? saved.billing : {};
+      const { entitlements } = resolveWorkspaceEntitlements(saved, new Date(now()));
+      const month = getAiUsageMonth(new Date(now()));
+      const priorUsage = normalizeAiMonthlyUsage(billing, month).creditsUsed;
+      const includedCredits = entitlements.includedAiCredits;
+      if (includedCredits !== null && (!Number.isSafeInteger(includedCredits) || includedCredits < 0)) {
+        return json({ error: 'AI credit entitlement could not be verified.', code: 'AI_CREDIT_ENTITLEMENT_INVALID' }, 503);
+      }
+      const result = await stores.reserveAiCredit({
+        month, task, generationId, credits: 1, includedCredits,
+        priorUsageCredits: priorUsage, enforcementEnabled: billing.enforcementEnabled === true,
+        actorId: actor.id,
+      });
+      if (result.blocked) {
+        const used = includedCredits === null ? null : Math.max(0, includedCredits - result.availableCredits);
+        return json({
+          error: 'Monthly AI credits exhausted for this plan.',
+          code: 'AI_CREDITS_EXHAUSTED',
+          limit: includedCredits,
+          used,
+          remaining: result.availableCredits,
+        }, 429);
+      }
+      if (result.duplicate || result.status !== 'reserved') {
+        return json({
+          error: 'This AI generation key has already been reserved or processed. Start a new draft request.',
+          code: 'AI_GENERATION_ALREADY_PROCESSED',
+          state: result.status,
+        }, 409);
+      }
+      if (!result.entry) return json({ error: 'AI credit reservation could not be confirmed.' }, 503);
+      await persistAudit(stores, actor, 'reserved', 'AI credit reservation', generationId, task, now).catch(() => {});
+      return json({ ok: true, action, status: result.status, entry: result.entry, month }, 201);
     }
-    const result = await stores.recordAiCreditUsage({
-      month, task, generationId, includedCredits,
-      priorUsageCredits: priorUsage,
-      enforcementEnabled: billing.enforcementEnabled === true,
+
+    if (action === 'settle') {
+      const result = await stores.settleAiCredit({ task, generationId, actorId: actor.id });
+      if (!result.entry) return json({ error: 'AI credit settlement could not be confirmed.', code: 'AI_CREDIT_SETTLEMENT_PENDING' }, 503);
+      if (!result.duplicate) {
+        await persistAudit(stores, actor, 'settled', 'AI credit reservation', generationId, task, now).catch(() => {});
+        await persistAudit(stores, actor, 'generated', 'AI draft', generationId, task, now).catch(() => {});
+      }
+      return json({ ok: true, action, status: result.status, duplicate: result.duplicate, entry: result.entry });
+    }
+
+    if (actor.isOwner !== true) {
+      return json({ error: 'Only the workspace owner can approve release of reserved AI credits.', code: 'AI_CREDIT_RELEASE_OWNER_REQUIRED' }, 403);
+    }
+    const reason = typeof parsed.value.reason === 'string' ? parsed.value.reason.trim() : '';
+    const approvalReference = typeof parsed.value.approvalReference === 'string' ? parsed.value.approvalReference.trim() : '';
+    if (reason.length < 3 || reason.length > 160 || approvalReference.length < 1 || approvalReference.length > 80) {
+      return json({ error: 'A release reason and owner approval reference are required.', code: 'AI_CREDIT_RELEASE_APPROVAL_REQUIRED' }, 400);
+    }
+    const result = await stores.releaseAiCredit({
+      task, generationId, reason, approvalReference, actorId: actor.id,
     });
-    if (result.blocked) return json({ error: 'Monthly AI credits exhausted for this plan.', code: 'AI_CREDITS_EXHAUSTED' }, 429);
-    if (!result.entry) return json({ error: 'AI credit usage could not be recorded.' }, 503);
-    if (!result.duplicate) await persistAudit(stores, actor, generationId, task, now).catch(() => {});
-    return json({
-      ok: true,
-      duplicate: result.duplicate === true,
-      entry: result.entry,
-      generatedAt: new Date(now()).toISOString(),
-    }, result.duplicate ? 200 : 201);
+    if (!result.entry) return json({ error: 'AI credit reservation release could not be confirmed.', code: 'AI_CREDIT_RELEASE_PENDING' }, 503);
+    if (!result.duplicate) {
+      await persistAudit(stores, actor, 'released', 'AI credit reservation', generationId, task, now, {
+        reason, approvalReference,
+      }).catch(() => {});
+    }
+    return json({ ok: true, action, status: result.status, duplicate: result.duplicate, entry: result.entry });
   } catch {
-    return json({ error: 'AI credit usage could not be saved. The generated draft was not retained.' }, 503);
+    const code = action === 'reserve' ? 'AI_CREDIT_RESERVATION_UNAVAILABLE'
+      : action === 'settle' ? 'AI_CREDIT_SETTLEMENT_PENDING'
+        : 'AI_CREDIT_RELEASE_PENDING';
+    return json({
+      error: 'AI credit operation could not be confirmed. Any existing reservation remains held for reconciliation.',
+      code,
+    }, 503);
   }
 }

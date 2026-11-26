@@ -1,6 +1,6 @@
 # RecruitOS AI credit reservation lifecycle
 
-Status: local Node API generation flow uses the JSON-backed reservation lifecycle. A draft tenant-scoped Supabase RPC migration now defines cloud reserve/settle/release/approved-refund operations, but it is not applied or wired to Worker/Node cloud generation; cloud persistence remains fail-closed.
+Status: the browser-local Ollama flow now calls authenticated Worker reserve/settle/release actions backed by tenant-scoped Supabase RPC adapters. The SQL migration is still draft and unapplied, so the Worker route remains feature-flagged and fails closed until non-production PostgreSQL validation is complete. The legacy Node API keeps its local JSON lifecycle and does not enable cloud generation.
 
 ## Event model
 
@@ -20,11 +20,11 @@ Reservation reconciliation also checks the state transition chain. A settled res
 
 ## Rollout gates still open
 
-1. Add tenant-scoped Supabase reservation persistence and atomic reserve/settle/refund RPCs under the existing service-role-only boundary.
-2. Expose authenticated Worker endpoints with origin, permission, tenant and request-id validation.
-3. Implement tenant-scoped Supabase reserve/settle/release RPCs and integrate the cloud-backed generation path only after database concurrency and idempotency tests pass.
-4. Add database concurrency/idempotency tests and signed-in multi-tenant staging tests.
-5. Run full repository test/build/lint and complete a safe backup/restore drill before enabling billing enforcement.
+1. Apply the draft migration only to a disposable non-production Supabase project after SQL review; never apply it to production/shared databases from this workflow.
+2. Run PostgreSQL concurrency/idempotency, duplicate/retry, grant/constraint and cross-tenant isolation tests in that non-production project.
+3. Verify the existing Worker AI usage feature flag, browser reserve-before-generate flow and pending settlement/release retries in signed-in Preview with an isolated tenant.
+4. Define purchased/admin credit spend order and tenant-persisted plan snapshot behavior before consuming those buckets.
+5. Run the full repository test/build/lint and a safe backup/restore drill before enabling billing enforcement.
 
 No database migration is applied by this change. No payment credentials, production settings, production data or deployment are changed.
 
@@ -38,7 +38,7 @@ The local `POST /api/ai/generate` route now uses the durable JSON-backed ledger 
 4. Release the outstanding reservation when model discovery or generation fails before a successful response.
 5. If Ollama succeeds but settlement persistence fails, keep the reservation held for reconciliation rather than silently releasing a possibly consumed generation.
 
-Cloud persistence deliberately returns `AI_CREDIT_RESERVATION_UNAVAILABLE` (HTTP 503) for this Node generation route. The existing process-local reservation map is not safe across instances. Re-enable cloud generation only after tenant-scoped atomic Supabase reserve/settle/release RPCs and their concurrency tests are implemented. No production migration or deployment is part of this change.
+The legacy Node generation route still returns `AI_CREDIT_RESERVATION_UNAVAILABLE` (HTTP 503) when cloud persistence is enabled; its local JSON path is not used as a substitute for cross-instance atomicity. The Worker-native browser-local flow described below uses the new tenant-scoped RPC adapter. Keep its feature flag off until the migration has been applied and validated in an isolated non-production database. No production migration or deployment is part of this change.
 
 
 The local generation route also records actor-attributed reservation, successful-generation and pre-success release audit events. Audit entries contain task/model/generation metadata only; prompt and CV contents are not stored in audit history.
@@ -49,7 +49,7 @@ The new migration `20261126094000_recruitos_ai_credit_reservation_rpcs.sql` adds
 
 - `recruitos_ai_credit_reserve`: validates the calendar month, plan limit and request identity; serializes by tenant; creates the included monthly grant/backfill once; and appends a negative reservation hold before generation.
 - `recruitos_ai_credit_settle`: in one transaction, appends the positive reservation release and matching negative usage debit after a successful generation.
-- `recruitos_ai_credit_release`: releases only an outstanding reservation after a pre-success failure; it refuses to release a settled generation.
+- `recruitos_ai_credit_release`: releases only an outstanding reservation after a pre-success failure; it refuses to release a settled generation and requires a workspace-owner approval identity plus reference because the Worker cannot independently verify browser-local model failure.
 - `recruitos_ai_credit_refund`: refunds only a verified settled generation and requires a human approval identity plus approval reference. The service/API layer must authenticate and authorize that approval before calling the RPC.
 
 All RPCs are tenant-scoped, use the same tenant advisory lock and the ledger's unique `(tenant_id, idempotency_key)` constraint, and are executable only by `service_role`. New reservation event types are added through a not-yet-validated check constraint. A read-only verification script is provided under `supabase/verification/ai_credit_reservation_rpcs.sql`.
@@ -65,3 +65,45 @@ A review of the draft SQL found two edge cases and the migration/tests now guard
 - An idempotent settlement retry validates the full refund entry (type, amount, bucket, month, task, generation reference and approval attribution) before reporting the generation as refunded. A malformed refund row fails closed instead of being treated as a successful refund.
 
 These are static migration safeguards only; PostgreSQL execution and non-production concurrency validation remain release gates.
+
+
+## Worker browser-local generation integration
+
+The Worker `POST /api/ai/usage` handler now accepts three authenticated actions. The browser sends only the action, task and UUID generation ID; prompts, CV text and generated content continue directly between the browser and local Ollama.
+
+1. `reserve` is called before local Ollama is contacted. The Worker resolves the current tenant's plan entitlement and legacy monthly usage, then calls the service-role-only tenant reservation RPC. Exhausted credits or duplicate generation IDs stop inference.
+2. `settle` is called only after Ollama returns a non-empty draft. The database transaction converts the hold to one usage debit. The draft remains reviewable and is not automatically saved, imported, sent or used to make a hiring decision.
+3. A browser-reported local inference failure never releases credits automatically. It leaves the hold reserved and asks the workspace owner to review the failure, enter a reason and approval reference, and explicitly approve release. The Worker rejects release requests from non-owners; the database records the approving actor/reference.
+4. If settlement fails after a usable draft is returned, the draft stays visible while the reservation remains held. The UI offers an idempotent settlement retry and blocks a new generation until the pending action is resolved.
+5. If an owner-approved release cannot be confirmed, the UI retains a retry action. A lost reserve response is treated as an unknown hold and remains pending owner review; no browser-side failure report can trigger an automatic release or refund.
+
+The tenant repository binds every RPC to its configured tenant UUID and validates the returned ledger event type, bucket, amount, task, month/idempotency key and generation reference before returning it to the route. Reserve and settle rows are actor-bound; settlement remains available to the original authenticated actor even if mutable role/settings reads later fail. Pre-success release is owner-only and requires a reason plus approval reference, recorded in the ledger and audit history. The existing session, role and origin checks remain in place. The Worker entrypoint and tenant/session resolution logic are unchanged.
+
+## Cloud RPC integrity follow-up
+
+The draft migration also avoids double-debiting legacy monthly usage when a usage entry for that tenant/month already exists. Reservation retries verify approval actor/reference markers on refund rows; settlement and refund paths verify the linked release/usage event types. These safeguards are static source checks only. PostgreSQL execution, concurrency and Preview validation remain deferred.
+
+
+## Release configuration hold
+
+The current `wrangler.jsonc` sets `RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED=true` in both preview and production variable blocks. This branch changes the route contract to the new RPCs, while the migration remains unapplied. Keep this PR and its parent stack in Draft; do not merge or deploy until the migration is reviewed/applied in an isolated non-production database, PostgreSQL tests pass, and a separately approved production rollout plan exists. If the RPCs are absent, the route returns HTTP 503 and does not fall back to the legacy post-generation debit path.
+
+
+## Validation evidence for Worker integration increment
+
+- 8 browser credit-client tests and 11 authenticated Worker route tests passed in an isolated Node.js 22 harness (19/19). The route harness used stubbed entitlement and store adapters, so this is not a full repository integration result.
+- V8 syntax parsing passed for the changed Worker route, tenant store, client module and focused test files. Static SQL contract/dollar-quote/signature checks passed; PostgreSQL execution was not available.
+- Tenant-store RPC adapter and SQL source tests are committed but have not been executed against a live PostgreSQL instance.
+- Full repository test/build/lint and browser Preview checks are intentionally deferred under the CI hold. No GitHub Actions workflow was triggered.
+
+
+## Read-only PostgreSQL staging verification
+
+The read-only query in `supabase/verification/ai_credit_reservation_rpcs.sql` now checks more than RPC presence and orphan releases/refunds. It reports, as counts only:
+
+- Whether each RPC is installed, SECURITY INVOKER, pinned to `search_path=public`, protected by the tenant advisory transaction lock, and executable by service_role but not anon/authenticated.
+- Constraint validation state.
+- Malformed reservations, outstanding/stale holds, mismatched usage/release/refund events, settlements missing their paired release, unapproved pre-success releases, and orphan generation usage/release/refund rows.
+- Every lifecycle join includes `tenant_id`; stale holds remain review-only and the query never changes ledger state.
+
+Four Node source-contract tests guard the verification query. They are included by the existing `node --test server/*.test.js` glob. These checks do not substitute for PostgreSQL execution: the migration must still be applied only to a disposable non-production database, and two-session concurrency/idempotency/tenant-isolation tests plus signed-in Preview verification remain release gates. No database credentials were available or requested in this run.
