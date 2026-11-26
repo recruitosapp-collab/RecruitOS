@@ -64,7 +64,7 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 | `recruiter_incentives` | recruiter, joined placement, amount, due date, draft/approval/payment status, actor/time history |
 | `vendors` | generated code, company/contact, specialty, status, commercial terms |
 | `vendor_agreements` | vendor, document/version, commission split, term and payout conditions |
-| `vendor_submissions` / `vendor_payouts` | vendor-candidate-requirement attribution, placement, commission, linked vendor invoice asset ID/reference, amount, due date and approval/payment state; prototype enforces the linked bill balance |
+| `vendor_submissions` / `vendor_payouts` | vendor-candidate-requirement attribution and joined placement; payout UUID/reference, vendor and placement IDs, linked vendor invoice document ID/reference/amount snapshot, commission-rate/placement-fee/earned-commission snapshots, allocation amount/due date, Draft/Pending Approval/Approved/Partially Paid/Paid/Cancelled status, server-attributed status history, append-only payment ledger (reference/method/date/amount/actor/time), and derived paid/balance totals; prototype enforces both placement commission cap and remaining vendor-invoice bill balance |
 
 ## Shared services and reporting
 
