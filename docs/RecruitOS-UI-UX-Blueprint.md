@@ -21,7 +21,7 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 | Interviews | Calendar/list, round detail, interviewer/meeting info, feedback, reminders and reschedule history |
 | Placements | Offer/joining tracker, required-document checklist with server-audited completion time/actor and a complete-before-Joined gate, recruiter attribution, fee and replacement guarantee lifecycle |
 | Invoices | Register with auto-number, client/agreement mapping and GST/TDS; placement-fee candidate lines, retained-search milestone/date/amount capture, contract-staffing billing period/quantity/unit/rate, documented manual adjustments, approval, PDF and status history |
-| Collections | Client/invoice ageing, one payment allocated across multiple invoices for the same client, allocation breakdown, payment date/method/reference, immutable payment details, reason-based void/correction, server-attributed receipt history, invoice-linked contact outcome log, owner/time audit, promise-to-pay and dispute handling, next-action queue, reconciliation and overdue actions, CSV bank statement import/preview, exact-reference auto-match, unmatched/duplicate review, reasoned manual matching, owner-only match reversal and audited relational reconciliation history |
+| Collections | Client/invoice ageing, immutable receipts, same-client/same-currency split payment allocation, allocation breakdown, payment date/method/reference and receipt evidence, reason-based void/correction, server-attributed payment event history, invoice-linked follow-ups, promise-to-pay/dispute queue, CSV bank statement review, exact-reference auto-match, manual matching and owner-only reversal; bank matches link to normalized payments |
 | Recruiters | Team profile, owned requirements/candidates, workload, goals and performance breakdown |
 | Vendors | Vendor register/detail, agreements, submissions, commission, invoices/payouts and performance |
 | Reports | KPI reports with dates/filters and CSV export; dashboard totals link back to source rows |
@@ -46,3 +46,11 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 ## Accessibility and responsive behavior
 
 Keyboard-operable menus/dialogs, visible focus, labels and validation messages; do not encode status by color alone. On narrow screens, turn wide registers into compact cards or horizontally scrollable tables without hiding key actions.
+
+
+## Collections persistence contract
+
+- A payment receipt is one immutable financial record; split allocations are displayed as invoice-linked child rows and their total must equal the receipt amount.
+- Voiding requires a reason and shows the original receipt plus its append-only event history; allocation evidence is retained and excluded from active invoice balances.
+- Bank statement matches display the normalized payment reference while preserving the imported statement row as immutable evidence.
+- Until relational read-side cutover is complete, the workspace remains the compatibility display model; the payment ledger is a write-side projection and must not be presented as a fully reconciled accounting ledger.
