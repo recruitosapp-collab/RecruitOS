@@ -200,9 +200,9 @@ begin
     end if;
     select payment_id into v_payment_id
     from public.payments
-    where tenant_id = new.tenant_id and payment_id = new.matched_collection_id;
+    where tenant_id = new.tenant_id and payment_id = new.matched_collection_id and status = 'Recorded';
     if not found then
-      raise exception using errcode = '23503', message = 'The matched collection receipt has no normalized payment record.';
+      raise exception using errcode = '23514', message = 'A matched bank row must reference an active normalized payment receipt.';
     end if;
     new.matched_payment_id := v_payment_id;
   else
