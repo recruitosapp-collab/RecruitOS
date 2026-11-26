@@ -313,7 +313,8 @@ export function applyOfferDocumentLifecycle(nextWorkspace, previousWorkspace = n
       'candidateId', 'candidate', 'clientId', 'client', 'requirementId', 'recruiterId', 'vendorId',
     ].some((field) => changed(previous[field], placement[field]));
     if (isNew || placementLinksChanged) {
-      const linkError = validatePlacementLinks(placement, nextWorkspace, isNew && !bootstrapImport);
+      const requireLinkedRecordIds = isNew && (!bootstrapImport || status === 'Offer Draft');
+      const linkError = validatePlacementLinks(placement, nextWorkspace, requireLinkedRecordIds);
       if (linkError) return fail(linkError);
     }
 
