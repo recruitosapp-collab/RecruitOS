@@ -119,3 +119,22 @@ These structures are a design target only; the current local JSON prototype does
 
 
 Interview persistence note: The committed migration adds tenant-scoped `interviews` and append-only `interview_events`, RLS, revoked direct grants, and a service-role-only RPC that composes candidate pipeline and interview changes in one PostgreSQL transaction. Candidate, requirement and client references remain workspace record IDs until their parent tables are normalized. The migration has not been applied to a database.
+
+
+## Offer, placement and replacement guarantee persistence
+
+The migration 20261126160000_recruitos_placement_lifecycle_atomic.sql defines the following tenant-scoped projections. It is committed but has **not** been applied to any database.
+
+| Table | Core fields and relationships |
+| --- | --- |
+| placements | tenant + placement ID; record code; candidate/client/requirement/recruiter/vendor workspace record IDs and display snapshots; offer status/dates; offered salary and placement fee in minor units; currency; guarantee terms; immutable creation attribution; validated JSON snapshot |
+| placement_offer_documents | tenant + placement + document ID; label; required flag; completion flag; server-stamped completion actor/time; composite FK to placements |
+| placement_offer_document_events | tenant + event UUID; placement/document link; action, label, actor and timestamp; append-only |
+| replacement_guarantees | tenant + placement; candidate/client/requirement IDs; guarantee start/end/days; terms snapshot; case ID/status; reported/opened/updated/closed attribution; claim reason, requested resolution and resolution notes |
+| replacement_guarantee_events | tenant + event UUID; placement link; from/to case status; action, reason, resolution, note, actor and timestamp; append-only |
+
+recruitos_record_placement_workflow is a service-role-only SECURITY DEFINER RPC. It validates that every relational placement/document/guarantee projection exactly matches the server-validated workspace snapshot, composes the existing candidate-pipeline or interview transaction RPC when those events are present, and otherwise locks the tenant and performs a workspace compare-and-swap. The same transaction writes placement projections and the append-only workspace audit store. Event replays are idempotent; reuse of an event UUID with different metadata returns a conflict. Missing migration/RPC errors must fail closed.
+
+RLS is enabled on all five tables and direct access is revoked from public, anon, authenticated and service_role; writes are exposed only through the RPC. Database triggers protect completed offer documents, joined placement terms, replacement claim terms/status transitions and append-only lifecycle events.
+
+Candidate/client/requirement/recruiter/vendor references are currently workspace record IDs stored as text because their normalized parent tables are not yet implemented. Foreign keys to those parent entities and bounded legacy backfill remain pending. The migration must first be applied and verified in isolated non-production staging; do not infer successful deployment from source-level checks.
