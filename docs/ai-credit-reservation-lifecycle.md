@@ -1,6 +1,6 @@
 # RecruitOS AI credit reservation lifecycle
 
-Status: local Node API generation flow now reserves before Ollama, settles only after a successful response, and releases pre-success failures in the local JSON ledger. Cloud persistence remains fail-closed until tenant-scoped atomic reservation/settlement/refund RPCs are available.
+Status: local Node API generation flow uses the JSON-backed reservation lifecycle. A draft tenant-scoped Supabase RPC migration now defines cloud reserve/settle/release/approved-refund operations, but it is not applied or wired to Worker/Node cloud generation; cloud persistence remains fail-closed.
 
 ## Event model
 
@@ -42,3 +42,16 @@ Cloud persistence deliberately returns `AI_CREDIT_RESERVATION_UNAVAILABLE` (HTTP
 
 
 The local generation route also records actor-attributed reservation, successful-generation and pre-success release audit events. Audit entries contain task/model/generation metadata only; prompt and CV contents are not stored in audit history.
+
+## Draft cloud RPC implementation
+
+The new migration `20261126094000_recruitos_ai_credit_reservation_rpcs.sql` adds:
+
+- `recruitos_ai_credit_reserve`: validates the calendar month, plan limit and request identity; serializes by tenant; creates the included monthly grant/backfill once; and appends a negative reservation hold before generation.
+- `recruitos_ai_credit_settle`: in one transaction, appends the positive reservation release and matching negative usage debit after a successful generation.
+- `recruitos_ai_credit_release`: releases only an outstanding reservation after a pre-success failure; it refuses to release a settled generation.
+- `recruitos_ai_credit_refund`: refunds only a verified settled generation and requires a human approval identity plus approval reference. The service/API layer must authenticate and authorize that approval before calling the RPC.
+
+All RPCs are tenant-scoped, use the same tenant advisory lock and the ledger's unique `(tenant_id, idempotency_key)` constraint, and are executable only by `service_role`. New reservation event types are added through a not-yet-validated check constraint. A read-only verification script is provided under `supabase/verification/ai_credit_reservation_rpcs.sql`.
+
+Purchased and admin-adjustment balances are deliberately not consumed: the billing implementation plan still marks the commercial spend order as unresolved. Finite-plan enforcement uses included credits; explicit unlimited entitlements use the unmetered bucket. This migration does not enable cloud generation, expose a refund endpoint, apply itself to a database, or deploy anything. Staging PostgreSQL concurrency/idempotency tests and Worker integration remain required.
