@@ -56,7 +56,8 @@ export default {
         workspaceRoutesEnabled: env.RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED === 'true',
         teamRoutesEnabled: env.RECRUITOS_WORKER_TEAM_ROUTES_ENABLED === 'true',
         settingsRoutesEnabled: env.RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED === 'true',
-        legacyFallbackDisabled: env.RECRUITOS_DISABLE_LEGACY_API_FALLBACK === 'true',
+        // This Worker has no legacy API proxy; the no-fallback state is not a toggle.
+        legacyFallbackDisabled: true,
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
