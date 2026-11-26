@@ -88,7 +88,9 @@ export function validateCandidateRegistryWorkspace(nextWorkspace, previousWorksp
       return 'Candidate location, experience, source or current-company value exceeds its supported length.';
     }
     if (!CANDIDATE_STATUSES.has(text(candidate.status || 'Sourced'))) return 'Choose a valid candidate pipeline status.';
-    if (!CONSENT_STATUSES.has(text(candidate.consentStatus || 'Not captured'))) return 'Choose a valid candidate consent status.';
+    const consentStatus = text(candidate.consentStatus || 'Not captured');
+    if (!CONSENT_STATUSES.has(consentStatus)) return 'Choose a valid candidate consent status.';
+    if (consentStatus === 'Withdrawn' && !text(candidate.consentWithdrawnAt)) return 'Withdrawn candidate consent requires a server-recorded withdrawal timestamp.';
 
     const skills = Array.isArray(candidate.skills) ? candidate.skills
       : typeof candidate.skills === 'string' ? candidate.skills.split(/[;,]/).map((value) => value.trim()).filter(Boolean) : [];
