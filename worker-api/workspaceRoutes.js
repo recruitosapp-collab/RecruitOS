@@ -2,6 +2,7 @@ import { evaluateActiveJobLimit, isModuleEnabled, resolveWorkspaceEntitlements }
 import { validateFinanceWorkspace } from '../server/financeValidation.js';
 import { applyReplacementGuaranteeLifecycle } from '../server/replacementGuarantees.js';
 import { applyOfferDocumentLifecycle } from '../server/offerDocumentLifecycle.js';
+import { applyInterviewLifecycle } from '../server/interviewLifecycle.js';
 
 const MAX_BODY_BYTES = 10_000_000;
 const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors'];
@@ -229,7 +230,14 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
         idFactory: () => globalThis.crypto.randomUUID(),
       });
       if (!offerResult.ok) return { status: offerResult.status || 400, body: { error: offerResult.error } };
-      const validatedWorkspace = offerResult.workspace;
+      const interviewResult = applyInterviewLifecycle(offerResult.workspace, current, actor, {
+        at: instant.toISOString(),
+        today,
+        timeZone: String(billingSettings.timezone || 'Asia/Kolkata'),
+        idFactory: () => globalThis.crypto.randomUUID(),
+      });
+      if (!interviewResult.ok) return { status: interviewResult.status || 400, body: { error: interviewResult.error } };
+      const validatedWorkspace = interviewResult.workspace;
       const financeError = validateFinanceWorkspace(validatedWorkspace, current);
       if (financeError) return { status: 400, body: { error: financeError } };
       await stores.writeStore('workspace', validatedWorkspace);
