@@ -237,6 +237,7 @@ declare
   v_event_actor text;
   v_event_row_id text;
   v_total_rows integer := 0;
+  v_import_rows_count integer := 0;
   v_import_count integer := 0;
   v_idempotent boolean := false;
   v_store_found boolean := false;
@@ -342,7 +343,11 @@ begin
     end if;
 
     v_import_count := v_import_count + 1;
-    v_total_rows := v_total_rows + jsonb_array_length(v_import -> 'rows');
+    v_import_rows_count := jsonb_array_length(v_import -> 'rows');
+    if v_import_rows_count < 1 or v_import_rows_count > 2000 then
+      raise exception using errcode = '22023', message = 'Each bank statement must contain between one and 2,000 rows.';
+    end if;
+    v_total_rows := v_total_rows + v_import_rows_count;
     if v_total_rows > 10000 then
       raise exception using errcode = '22023', message = 'The bank statement row limit has been exceeded.';
     end if;
@@ -394,14 +399,14 @@ begin
       if v_row_status = 'Matched' then
         v_receipt_id := nullif(v_row ->> 'matchedCollectionId', '');
         select count(*) into v_receipt_count
-        from jsonb_array_elements(coalesce(p_next_workspace #> '{workspaceData,Collections}', '[]'::jsonb)) receipt_row
-        where receipt_row ->> 'id' = v_receipt_id;
+        from jsonb_array_elements(coalesce(p_next_workspace #> '{workspaceData,Collections}', '[]'::jsonb)) as receipt_rows(value)
+        where value ->> 'id' = v_receipt_id;
         if v_receipt_id is null or v_receipt_count <> 1 then
           raise exception using errcode = '23503', message = 'A matched bank row must reference exactly one tenant-local collection receipt.';
         end if;
-        select receipt_row into v_receipt
-        from jsonb_array_elements(coalesce(p_next_workspace #> '{workspaceData,Collections}', '[]'::jsonb)) receipt_row
-        where receipt_row ->> 'id' = v_receipt_id
+        select value into v_receipt
+        from jsonb_array_elements(coalesce(p_next_workspace #> '{workspaceData,Collections}', '[]'::jsonb)) as receipt_rows(value)
+        where value ->> 'id' = v_receipt_id
         limit 1;
         v_receipt_status := coalesce(v_receipt ->> 'status', '');
         v_receipt_amount := coalesce(nullif(v_receipt ->> 'received', ''), nullif(v_receipt ->> 'amount', ''))::numeric;
@@ -424,7 +429,9 @@ begin
             raise exception using errcode = '23514', message = 'A manual bank match needs a valid review explanation.';
           end if;
         elsif v_row ->> 'matchMethod' = 'Exact reference + amount + date' then
-          if regexp_replace(upper(trim(coalesce(v_row ->> 'reference', ''))), '[^A-Z0-9]', '', 'g')
+          if regexp_replace(upper(trim(coalesce(v_row ->> 'reference', ''))), '[^A-Z0-9]', '', 'g') = ''
+             or regexp_replace(upper(trim(coalesce(v_receipt ->> 'paymentReference', ''))), '[^A-Z0-9]', '', 'g') = ''
+             or regexp_replace(upper(trim(coalesce(v_row ->> 'reference', ''))), '[^A-Z0-9]', '', 'g')
                <> regexp_replace(upper(trim(coalesce(v_receipt ->> 'paymentReference', ''))), '[^A-Z0-9]', '', 'g')
              or abs(coalesce(v_value_date, v_transaction_date) - v_receipt_date) > 7 then
             raise exception using errcode = '23514', message = 'An automatic bank match must have an exact normalized reference and be within seven days.';
