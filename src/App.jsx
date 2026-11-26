@@ -104,7 +104,7 @@ function WorkspaceApp({ user, onLogout }) {
         if (index) rows.push([])
         const heading = table.closest('.panel, section')?.querySelector('h2, h3')?.textContent?.trim()
         if (heading) rows.push([heading])
-        table.querySelectorAll('tr').forEach((tr) => rows.push([...tr.querySelectorAll('th, td')].map((cell) => cell.innerText.trim().replace(/\\s+/g, ' '))))
+        table.querySelectorAll('tr').forEach((tr) => rows.push([...tr.querySelectorAll('th, td')].map((cell) => cell.innerText.trim().replace(/\s+/g, ' '))))
       })
     } else {
       const cards = [...root.querySelectorAll('.stats-grid .stat-card, .reports-grid .report-card')]
@@ -117,10 +117,10 @@ function WorkspaceApp({ user, onLogout }) {
       window.alert('There is no tabular or summary data available to export on this page.')
       return
     }
-    const csv = '\\uFEFF' + rows.map((row) => row.map((value) => {
-      const safe = String(value ?? '').replace(/^[=+\\-@]/, "'  const canAccessPage = (page) => page === 'Platform Admin' ? isPlatformAdmin : page === 'Billing' ? Boolean(user.isOwner) : accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))")
+    const csv = '\uFEFF' + rows.map((row) => row.map((value) => {
+      const safe = String(value ?? '').replace(/^[=+\-@]/, "'$&")
       return '"' + safe.replaceAll('"', '""') + '"'
-    }).join(',')).join('\\r\\n')
+    }).join(',')).join('\r\n')
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
