@@ -155,7 +155,7 @@ test('prevents generic workspace updates from deleting a candidate with consent 
     consentWithdrawnAt: '2026-11-25T10:00:00.000Z',
     consentHistory: [{ id: 'withdraw-1', action: 'withdrawn', actorId: actor.id }],
   };
-  const result = enforceCandidateConsentBoundary(workspace(), workspace(existing));
+  const result = enforceCandidateConsentBoundary({ ...workspace(), candidates: [] }, workspace(existing));
   assert.match(result.error, /cannot be deleted or re-keyed/);
 });
 
