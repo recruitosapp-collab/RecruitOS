@@ -105,6 +105,23 @@ test('reservation operations reject malformed or duplicate ledger rows instead o
   assert.throws(() => getAiCreditReservationState(duplicate, 'generation-1'), /duplicate idempotency keys/)
 })
 
+test('reconciliation rejects unlinked reservation release and refund ledger entries', () => {
+  const first = reserve()
+  const badRelease = [...first.ledger, {
+    id: 'unlinked-release', type: 'reservation_release', bucket: 'included', creditsDelta: 1,
+    month: '2026-11', task: 'cv', referenceId: 'generation-1',
+    idempotencyKey: 'manual-release', reason: 'Unlinked release', createdAt: at.toISOString(),
+  }]
+  assert.throws(() => getAiCreditReservationState(badRelease, 'generation-1'), /invalid reservation release idempotency/)
+
+  const badRefund = [...first.ledger, {
+    id: 'unlinked-refund', type: 'refund', bucket: 'included', creditsDelta: 1,
+    month: '2026-11', task: 'cv', referenceId: 'generation-1',
+    idempotencyKey: 'manual-refund', reason: 'Unlinked refund', createdAt: at.toISOString(),
+  }]
+  assert.throws(() => reconcileAiCreditReservations(badRefund, { at }), /invalid reservation refund idempotency/)
+})
+
 test('reconciliation rejects a settlement whose usage debit is missing', () => {
   const first = reserve()
   const settled = settleAiCreditReservation({ ledger: first.ledger, generationId: 'generation-1', at, idFactory: makeIds() })
