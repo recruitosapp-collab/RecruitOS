@@ -52,7 +52,8 @@ function receiptAmount(receipt) {
 }
 
 function activeReceipt(receipt) {
-  return Boolean(receipt && !receipt.voidedAt && receipt.status !== 'Voided')
+  const status = String(receipt?.status || '').trim()
+  return Boolean(receipt && !receipt.voidedAt && !['Voided', 'Pending', 'Overdue', 'Draft', 'Cancelled'].includes(status))
 }
 
 function matchedReceiptIds(imports) {
@@ -92,7 +93,7 @@ function validateRowFacts(row, statement) {
   if (currencyCode(row.currency || statement.currency) !== currencyCode(statement.currency)) return 'Every bank statement row must use the statement currency.'
   if (row.balance !== undefined && row.balance !== null && row.balance !== '') {
     const balance = Number(row.balance)
-    if (!Number.isFinite(balance) || Math.abs(balance * 100 - Math.round(balance * 100)) > 0.000001) return 'Bank statement balances must be non-negative and limited to two decimal places.'
+    if (!Number.isFinite(balance) || Math.abs(balance * 100 - Math.round(balance * 100)) > 0.000001) return 'Bank statement balances must be valid values limited to two decimal places.'
   }
   return ''
 }
@@ -109,7 +110,7 @@ function validateReceiptMatch(row, statement, collections, imports, actor) {
   if (used.has(receiptId)) return 'This collection receipt is already matched to another bank statement row.'
   const reason = String(row.manualMatchReason || '').trim()
   if (reason.length < 8 || reason.length > 500) return 'Manual matches need an explanation of 8–500 characters.'
-  if (dateDistanceDays(row.valueDate || row.transactionDate, receipt.receivedDate) > 7 && !reason) return 'A date difference greater than seven days needs a manual-match explanation.'
+  if (dateDistanceDays(row.valueDate || row.transactionDate, receipt.receivedDate) > 7 && reason.length < 20) return 'A manual match more than seven days from the receipt date needs an explanation of at least 20 characters.'
   if (!actor?.id) return 'An authenticated workspace user is required to match a bank statement row.'
   return ''
 }
