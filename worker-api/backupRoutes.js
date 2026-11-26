@@ -190,6 +190,20 @@ export async function handleBackupRoute(request, { sessions, stores, files, tena
     if (!integrityValid) return json({ error: 'Backup integrity verification failed; no workspace data was changed.', code: 'BACKUP_INTEGRITY_INVALID' }, 400);
     if (!validateBackup(backupData, users)) return json({ error: 'This backup is invalid, incomplete, or incompatible with the current workspace.', code: 'BACKUP_PAYLOAD_INVALID' }, 400);
 
+    // Verify the ledger-import RPC before reading/staging restore state. An
+    // unapplied migration or missing service-role grant must not begin a restore.
+    if (Array.isArray(backupData.aiCreditLedger)) {
+      if (typeof stores.importAiCreditLedger !== 'function') {
+        return json({ error: 'AI credit ledger restore is not available; no workspace data was changed.', code: 'BACKUP_LEDGER_IMPORT_UNAVAILABLE' }, 503);
+      }
+      try {
+        const readiness = await stores.importAiCreditLedger([]);
+        if (!readiness || readiness.imported !== 0 || readiness.skipped !== 0) throw new Error('Unexpected ledger readiness result.');
+      } catch {
+        return json({ error: 'AI credit ledger restore is not ready; no workspace data was changed.', code: 'BACKUP_LEDGER_IMPORT_UNAVAILABLE' }, 503);
+      }
+    }
+
     let previous;
     let previousAudit;
     let previousRoles;
