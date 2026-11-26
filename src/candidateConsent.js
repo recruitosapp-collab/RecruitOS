@@ -34,6 +34,13 @@ const hasOwn = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 const clone = (value) => value === undefined ? undefined : structuredClone(value);
 const makeId = () => globalThis.crypto.randomUUID();
 
+function isDefaultConsentValue(field, value) {
+  if (field === 'consentStatus') return value === 'Not captured';
+  if (field === 'consentDate') return value === '';
+  if (Array.isArray(value)) return value.length === 0;
+  return value == null || value === '';
+}
+
 function hasConsentEvidence(candidate) {
   if (candidate.consentStatus && candidate.consentStatus !== 'Not captured') return true;
   if (candidate.consentDate) return true;
@@ -77,6 +84,11 @@ export function enforceCandidateConsentBoundary(nextWorkspace, currentWorkspace)
     const safe = { ...candidate };
     if (previous) {
       for (const field of CONSENT_FIELDS) {
+        if (hasOwn(candidate, field)
+          && JSON.stringify(candidate[field] ?? null) !== JSON.stringify(previous[field] ?? null)
+          && !(previous[field] == null && isDefaultConsentValue(field, candidate[field]))) {
+          return { error: 'Candidate consent can only be changed through the dedicated consent workflow.' };
+        }
         if (hasOwn(previous, field)) safe[field] = clone(previous[field]);
         else delete safe[field];
       }
