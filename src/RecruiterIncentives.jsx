@@ -1,6 +1,5 @@
 import { useState } from 'react'
 
-const isoNow = () => new Date().toISOString()
 const timestampNow = () => Date.now()
 const currentYear = () => new Date().getFullYear()
 
@@ -22,18 +21,16 @@ export default function RecruiterIncentives({ owner, placements, setWorkspaceDat
       setError(`Incentives for this placement cannot exceed the configured ₹${cap.toLocaleString('en-IN')} per-placement rate.`)
       return
     }
-    const at = isoNow()
     const uniqueId = timestampNow()
     const number = `INC-${currentYear()}-${String(uniqueId).slice(-6)}`
-    const record = { id: `INC-${uniqueId}`, number, placementId: placement.id, candidateId: placement.candidateId || null, candidate: placement.candidate, role: placement.role, client: placement.client, amount, dueDate: form.dueDate, note: form.note.trim(), status: 'Draft', createdAt: at, history: [{ status: 'Draft', at, by: user?.name || '' }] }
+    const record = { id: `INC-${uniqueId}`, number, placementId: placement.id, candidateId: placement.candidateId || null, candidate: placement.candidate, role: placement.role, client: placement.client, amount, currency: 'INR', dueDate: form.dueDate, note: form.note.trim(), status: 'Draft' }
     setWorkspaceData((data) => ({ ...data, Recruiters: (data.Recruiters || []).map((item) => item.id === owner.id ? { ...item, incentives: [...(item.incentives || []), record] } : item) }))
     setForm(null)
     setError('')
   }
 
   const transition = (record, status) => {
-    const at = isoNow()
-    setWorkspaceData((data) => ({ ...data, Recruiters: (data.Recruiters || []).map((item) => item.id === owner.id ? { ...item, incentives: (item.incentives || []).map((entry) => entry.id === record.id ? { ...entry, status, paidAt: status === 'Paid' ? at : entry.paidAt || '', history: [...(entry.history || []), { status, at, by: user?.name || '' }] } : entry) } : item) }))
+    setWorkspaceData((data) => ({ ...data, Recruiters: (data.Recruiters || []).map((item) => item.id === owner.id ? { ...item, incentives: (item.incentives || []).map((entry) => entry.id === record.id ? { ...entry, status } : entry) } : item) }))
   }
 
   return <section className="recruiter-incentives"><div className="related-subheading"><div><strong>Recruiter incentives</strong><span>Track approved incentive payments against joined placements. Configured rate: ₹{(Number(owner.incentivePerPlacement) || 0).toLocaleString('en-IN')} per placement.</span></div>{canEdit && <button className="secondary-button" onClick={() => { setError(''); setForm({ placementId: '', amount: '', dueDate: '', note: '' }) }}>＋ Record incentive</button>}</div>
