@@ -1170,6 +1170,10 @@ const server = createServer(async (request, response) => {
       const consentRoute = url.pathname.match(/^\/api\/candidates\/([^/]+)\/consent$/)
       if (consentRoute && request.method === 'POST') {
         if (!roleCan(actor, 'Candidates', 'write')) return send(response, 403, { error: 'This role cannot manage candidate consent.' })
+        const billingSettings = await readStore(settingsFile) || {}
+        const { entitlements } = resolveWorkspaceEntitlements(billingSettings)
+        const enforcementEnabled = billingSettings.billing?.enforcementEnabled === true
+        if (enforcementEnabled && !isModuleEnabled(entitlements, 'Candidates')) return send(response, 403, { error: 'Candidate consent management is not included in this workspace plan.' })
         const input = await bodyOf(request)
         let candidateId = ''
         try { candidateId = decodeURIComponent(consentRoute[1]) } catch { return send(response, 400, { error: 'Candidate ID is invalid.' }) }
@@ -1182,7 +1186,7 @@ const server = createServer(async (request, response) => {
           const result = applyCandidateConsentAction(current, candidateId, input, actor, Date.now, settings.timezone || 'Asia/Kolkata')
           if (!result.ok) { consentFailure = { status: result.status, error: result.error }; return }
           await writeStore(workspaceFile, result.workspace)
-          consentResult = { candidate: result.candidate, interviews: roleCan(actor, 'Interviews') ? result.interviews : null }
+          consentResult = { candidate: result.candidate, interviews: roleCan(actor, 'Interviews') && (!enforcementEnabled || isModuleEnabled(entitlements, 'Interviews')) ? result.interviews : null }
           auditEvents = result.auditEvents
         })
         if (consentFailure) return send(response, consentFailure.status, { error: consentFailure.error })
