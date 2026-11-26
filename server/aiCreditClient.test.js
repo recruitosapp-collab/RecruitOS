@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { generateWithReservedCredits, requestAiCreditAction } from '../src/aiCreditClient.js'
+import { fetchAiCreditReconciliation, generateWithReservedCredits, requestAiCreditAction } from '../src/aiCreditClient.js'
 
 const generationId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566'
 
@@ -120,3 +120,47 @@ test('surfaces Worker denial without silently proceeding', async () => {
     fetchImpl: async () => Response.json({ error: 'Monthly AI credits exhausted.', code: 'AI_CREDITS_EXHAUSTED' }, { status: 429 }),
   }), (error) => error.status === 429 && error.code === 'AI_CREDITS_EXHAUSTED')
 })
+
+
+test('loads a read-only reconciliation report with same-origin credentials', async () => {
+  let request;
+  const report = {
+    total: 1, reserved: 1, settled: 0, released: 0, refunded: 0, staleAfterMs: 900_000,
+    staleReservations: [{
+      generationId, task: 'cv', status: 'reserved', bucket: 'included', credits: 1,
+      month: '2026-11', createdAt: '2026-11-24T00:00:00.000Z', ageMs: 86_400_000, stale: true,
+    }],
+  };
+  const result = await fetchAiCreditReconciliation({
+    fetchImpl: async (url, options) => {
+      request = { url, options };
+      return Response.json({ ok: true, report });
+    },
+  });
+  assert.equal(request.url, '/api/ai/usage?view=reconciliation');
+  assert.equal(request.options.method, 'GET');
+  assert.equal(request.options.credentials, 'same-origin');
+  assert.deepEqual(result, report);
+});
+
+test('rejects incomplete or malformed reconciliation reports', async () => {
+  await assert.rejects(fetchAiCreditReconciliation({
+    fetchImpl: async () => Response.json({ ok: true, report: { total: 2, reserved: 1, settled: 0, released: 0, refunded: 0, staleAfterMs: 900_000, staleReservations: [] } }),
+  }), /response is invalid/);
+  const invalidRow = {
+    generationId, task: 'cv', status: 'reserved', bucket: 'included', credits: 1,
+    month: '2026-11', createdAt: '2026-11-24T00:00:00.000Z', ageMs: 86_400_000, stale: true,
+  };
+  await assert.rejects(fetchAiCreditReconciliation({
+    fetchImpl: async () => Response.json({ ok: true, report: { total: 1, reserved: 1, settled: 0, released: 0, refunded: 0, staleAfterMs: 900_000, staleReservations: [{ ...invalidRow, generationId: 'not-a-uuid' }] } }),
+  }), /row is invalid/);
+});
+
+test('surfaces owner authorization and truncated-ledger reconciliation failures', async () => {
+  await assert.rejects(fetchAiCreditReconciliation({
+    fetchImpl: async () => Response.json({ error: 'Only the workspace owner can review AI credit reservations.' }, { status: 403 }),
+  }), (error) => error.status === 403 && error.code === 'AI_CREDIT_RECONCILIATION_OWNER_REQUIRED');
+  await assert.rejects(fetchAiCreditReconciliation({
+    fetchImpl: async () => Response.json({ error: 'The AI credit ledger is too large to verify completely.' }, { status: 503 }),
+  }), (error) => error.status === 503);
+});
