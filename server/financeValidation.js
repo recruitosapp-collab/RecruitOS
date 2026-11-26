@@ -135,7 +135,8 @@ function validateInvoice(invoice, allInvoices, workspace, previousInvoice = null
     }
   }
 
-  if (['subtotal', 'gstAmount', 'tdsAmount'].some((field) => invoice[field] !== undefined)) {
+  const hasNonZeroTaxRate = ['taxRate', 'tdsRate'].some((field) => invoice[field] !== undefined && Number(invoice[field]) !== 0)
+  if (hasNonZeroTaxRate || ['subtotal', 'gstAmount', 'tdsAmount'].some((field) => invoice[field] !== undefined)) {
     if (!['subtotal', 'gstAmount', 'tdsAmount'].every((field) => finiteAmount(invoice[field]))) return `Invoice ${label} has incomplete tax totals.`
     if (Number(invoice.subtotal) <= 0) return `Invoice ${label} needs a positive subtotal.`
     if (invoice.lineItems && !near(invoice.lineItems.reduce((sum, line) => sum + Number(line.amount), 0), Number(invoice.subtotal))) return `Invoice ${label} subtotal does not match its fee lines.`
