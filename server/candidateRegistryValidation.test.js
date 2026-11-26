@@ -106,3 +106,20 @@ test('does not silently rewrite legacy candidate creation timestamps', () => {
   assert.equal(result.candidates[0].createdBy, 'legacy-import');
   assert.equal(result.candidates[0].updatedBy, actor.id);
 });
+
+test('preserves trusted registry creator attribution and labels pre-registry profiles as legacy imports', () => {
+  const trusted = workspace([candidate({ createdBy: 'original-actor', registryAttributionVersion: 1 })]);
+  const trustedNext = structuredClone(trusted);
+  trustedNext.candidates[0].name = 'Asha Sharma';
+  const trustedResult = applyCandidateRegistryAudit(trustedNext, trusted, actor, fixed);
+  assert.equal(trustedResult.candidates[0].createdBy, 'original-actor');
+  assert.equal(trustedResult.candidates[0].updatedBy, actor.id);
+  assert.equal(trustedResult.candidates[0].registryAttributionVersion, 1);
+
+  const legacy = workspace([candidate({ createdBy: 'browser-supplied-actor' })]);
+  const legacyNext = structuredClone(legacy);
+  legacyNext.candidates[0].name = 'Asha Sharma';
+  const legacyResult = applyCandidateRegistryAudit(legacyNext, legacy, actor, fixed);
+  assert.equal(legacyResult.candidates[0].createdBy, 'legacy-import');
+  assert.equal(legacyResult.candidates[0].updatedBy, actor.id);
+});
