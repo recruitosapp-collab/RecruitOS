@@ -1,7 +1,7 @@
 const CANDIDATE_STATUSES = new Set(['Sourced', 'Screening', 'Shortlisted', 'Interview', 'Selected', 'Offered', 'Offer', 'Placed', 'Joined', 'Rejected', 'Withdrawn']);
 const OWNERSHIP_STATUSES = new Set(['Not claimed', 'Active', 'Expired', 'Released', 'Disputed']);
 const CONSENT_STATUSES = new Set(['Not captured', 'Captured', 'Withdrawn']);
-const PROFILE_IGNORED_FIELDS = new Set(['activities', 'submissions', 'consentHistory', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'documents', 'resume', 'resumeData', 'fileData', 'content']);
+const PROFILE_IGNORED_FIELDS = new Set(['activities', 'submissions', 'consentHistory', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'documents', 'resume', 'resumeData', 'fileData', 'content', 'registryAttributionVersion']);
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = (value) => String(value ?? '').trim();
@@ -186,7 +186,8 @@ export function applyCandidateRegistryAudit(nextWorkspace, previousWorkspace, ac
     const recordCode = text(previous?.recordCode || candidate.recordCode || (isNew ? 'CND-' + id : ''));
     const parsedCreatedAt = normalizedTimestamp(previous?.createdAt);
     const createdAt = parsedCreatedAt && Date.parse(parsedCreatedAt) <= Date.parse(occurredAt) ? parsedCreatedAt : occurredAt;
-    const createdBy = isNew ? actorId : 'legacy-import';
+    const hasRegistryAttribution = previous?.registryAttributionVersion === 1;
+    const createdBy = isNew ? actorId : hasRegistryAttribution ? (previous.createdBy || 'legacy-import') : 'legacy-import';
     const priorActivities = Array.isArray(previous?.activities) ? previous.activities : [];
     const activities = [{
       id: 'ACT-' + text(createId()),
@@ -213,6 +214,7 @@ export function applyCandidateRegistryAudit(nextWorkspace, previousWorkspace, ac
       createdBy,
       updatedAt: occurredAt,
       updatedBy: actorId,
+      registryAttributionVersion: 1,
       activities,
     };
   });
