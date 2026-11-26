@@ -57,7 +57,9 @@ function uniqueById(items, id) {
 function placementBelongsToRecruiter(placement, recruiter) {
   const linkedRecruiterId = text(placement?.recruiterId, 128);
   if (linkedRecruiterId) return linkedRecruiterId === text(recruiter?.id, 128);
-  return text(placement?.recruiter, 200).toLowerCase() === text(recruiter?.name, 200).toLowerCase();
+  const placementName = text(placement?.recruiter, 200).toLowerCase();
+  const recruiterName = text(recruiter?.name, 200).toLowerCase();
+  return Boolean(placementName && recruiterName && placementName === recruiterName);
 }
 
 function placementIncentiveAttributionChanged(before, after) {
