@@ -66,6 +66,10 @@ function payoutRows(vendors) {
     .map((payout) => ({ vendor, payout })))
 }
 
+export function isVendorInvoiceReferencedByPayout(workspace, documentId) {
+  return payoutRows(workspace?.workspaceData?.Vendors).some(({ payout }) => String(payout.vendorInvoiceId || '') === String(documentId))
+}
+
 function fieldsChangedExcept(before, after, allowed) {
   const keys = new Set([...Object.keys(before || {}), ...Object.keys(after || {})])
   for (const key of keys) {
