@@ -4,6 +4,24 @@
 with target as (
   select pg_catalog.to_regclass('public.ai_credit_ledger') as table_oid
 ),
+lock_functions as (
+  select
+    (
+      select function_row.prosrc
+      from pg_catalog.pg_proc as function_row
+      where function_row.oid = pg_catalog.to_regprocedure('public.recruitos_ai_credit_ledger_serialize_insert()')
+    ) as insert_source,
+    (
+      select function_row.prosrc
+      from pg_catalog.pg_proc as function_row
+      where function_row.oid = pg_catalog.to_regprocedure('public.recruitos_export_ai_credit_ledger(uuid,integer)')
+    ) as export_source,
+    (
+      select function_row.prosrc
+      from pg_catalog.pg_proc as function_row
+      where function_row.oid = pg_catalog.to_regprocedure('public.recruitos_import_ai_credit_ledger(uuid,jsonb)')
+    ) as import_source
+),
 checks as (
   select 'table_exists'::text as check_name,
          (table_oid is not null) as passed
@@ -43,6 +61,64 @@ checks as (
              and (trigger_row.tgtype::integer & 7) = 7
          )
   from target
+
+  union all
+  select 'insert_trigger_uses_tenant_lock_key',
+         coalesce(
+           pg_catalog.strpos(pg_catalog.lower(lock_functions.insert_source), 'pg_advisory_xact_lock') > 0
+           and pg_catalog.strpos(
+             pg_catalog.lower(lock_functions.insert_source),
+             'hashtext(''ai-credit-ledger:'' || new.tenant_id::text)'
+           ) > 0,
+           false
+         )
+  from lock_functions
+
+  union all
+  select 'snapshot_export_rpc_uses_tenant_lock_key',
+         coalesce(
+           pg_catalog.strpos(pg_catalog.lower(lock_functions.export_source), 'pg_advisory_xact_lock') > 0
+           and pg_catalog.strpos(
+             pg_catalog.lower(lock_functions.export_source),
+             'hashtext(''ai-credit-ledger:'' || p_tenant_id::text)'
+           ) > 0,
+           false
+         )
+  from lock_functions
+
+  union all
+  select 'snapshot_export_lock_precedes_count',
+         coalesce(
+           pg_catalog.strpos(pg_catalog.lower(lock_functions.export_source), 'pg_advisory_xact_lock') > 0
+           and pg_catalog.strpos(pg_catalog.lower(lock_functions.export_source), 'select count(*)') > 0
+           and pg_catalog.strpos(pg_catalog.lower(lock_functions.export_source), 'pg_advisory_xact_lock')
+             < pg_catalog.strpos(pg_catalog.lower(lock_functions.export_source), 'select count(*)'),
+           false
+         )
+  from lock_functions
+
+  union all
+  select 'atomic_import_rpc_uses_tenant_lock_key',
+         coalesce(
+           pg_catalog.strpos(pg_catalog.lower(lock_functions.import_source), 'pg_advisory_xact_lock') > 0
+           and pg_catalog.strpos(
+             pg_catalog.lower(lock_functions.import_source),
+             'hashtext(''ai-credit-ledger:'' || p_tenant_id::text)'
+           ) > 0,
+           false
+         )
+  from lock_functions
+
+  union all
+  select 'atomic_import_lock_precedes_insert',
+         coalesce(
+           pg_catalog.strpos(pg_catalog.lower(lock_functions.import_source), 'pg_advisory_xact_lock') > 0
+           and pg_catalog.strpos(pg_catalog.lower(lock_functions.import_source), 'insert into public.ai_credit_ledger') > 0
+           and pg_catalog.strpos(pg_catalog.lower(lock_functions.import_source), 'pg_advisory_xact_lock')
+             < pg_catalog.strpos(pg_catalog.lower(lock_functions.import_source), 'insert into public.ai_credit_ledger'),
+           false
+         )
+  from lock_functions
 
   union all
   select 'snapshot_export_rpc_service_role_execute',
