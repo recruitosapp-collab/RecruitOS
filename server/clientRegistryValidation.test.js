@@ -33,12 +33,17 @@ test('rejects invalid and duplicate contact identities', () => {
   assert.match(validateClientWorkspace(workspace([client({ contacts: [{ id: 'primary', name: 'A' }] })])), /different from primary/)
 })
 
-test('preserves existing client activity and contact history as append-only', () => {
+test('allows contact removal as a retained soft-delete while preserving activity history', () => {
+  const previous = workspace([client({ contacts: [{ id: 'contact-1', name: 'Asha', title: 'HR', email: 'asha@example.com', phone: '' }] })])
+  assert.equal(validateClientWorkspace(workspace([client()]), previous), '')
+})
+
+test('preserves existing client activity history as append-only', () => {
   const previous = workspace([client({
     contacts: [{ id: 'contact-1', name: 'Asha', title: 'HR', email: 'asha@example.com', phone: '' }],
     activities: [{ id: 'activity-1', action: 'Lead created', details: '', at: '2026-11-26T00:00:00.000Z', by: 'user-1' }],
   })])
-  assert.match(validateClientWorkspace(workspace([client()]), previous), /contacts are append-only/)
+  assert.match(validateClientWorkspace(workspace([client({ contacts: [{ id: 'contact-1', name: 'Changed', title: 'HR', email: 'asha@example.com', phone: '' }] })]), previous), /contact facts are immutable/)
   const activityOnlyPrevious = workspace([client({ activities: [{ id: 'activity-1', action: 'Lead created', details: '', at: '2026-11-26T00:00:00.000Z', by: 'user-1' }] })])
   assert.match(validateClientWorkspace(workspace([client({ activities: [] })]), activityOnlyPrevious), /activity history is append-only/)
 })
