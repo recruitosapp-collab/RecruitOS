@@ -140,7 +140,8 @@ test('serves auth setup status from tenant-scoped Supabase storage when Worker s
   const originalFetch = globalThis.fetch
   const calls = []
   globalThis.fetch = async (url, init) => {
-    const target = new URL(url)
+    const target = new URL(url);
+    if (target.pathname === '/rest/v1/workspace_memberships') return Response.json([{ status: 'active' }])
     calls.push({ target, init })
     if (target.pathname === '/rest/v1/workspace_stores') return Response.json([{ payload: [] }])
     throw new Error('unexpected Supabase route')
@@ -168,7 +169,8 @@ test('serves the authenticated session from Worker-native Supabase session and u
   const userId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566'
   const calls = []
   globalThis.fetch = async (url, init) => {
-    const target = new URL(url)
+    const target = new URL(url);
+    if (target.pathname === '/rest/v1/workspace_memberships') return Response.json([{ status: 'active' }])
     calls.push({ target, init })
     if (target.pathname === '/rest/v1/recruitos_sessions') {
       return Response.json([{ user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }])
@@ -230,6 +232,7 @@ test('routes first-owner setup through the gated atomic Supabase RPC and creates
   const calls = [];
   globalThis.fetch = async (url, init) => {
     const target = new URL(url);
+    if (target.pathname === '/rest/v1/workspace_memberships') return Response.json([{ status: 'active' }]);
     calls.push({ target, init });
     if (target.pathname === '/rest/v1/workspace_stores' && init.method === 'GET') {
       const key = target.searchParams.get('store_key');
@@ -274,6 +277,7 @@ test('serves Worker-native documents only behind the document feature flag and a
   const calls = [];
   globalThis.fetch = async (url, init) => {
     const target = new URL(url);
+    if (target.pathname === '/rest/v1/workspace_memberships') return Response.json([{ status: 'active' }]);
     calls.push({ target, init });
     if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
     if (target.pathname === '/rest/v1/workspace_stores') {
@@ -308,6 +312,7 @@ test('serves Worker-native workspace API only behind its explicit feature flag',
   const userId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
   globalThis.fetch = async (url) => {
     const target = new URL(url);
+    if (target.pathname === '/rest/v1/workspace_memberships') return Response.json([{ status: 'active' }]);
     if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key');
