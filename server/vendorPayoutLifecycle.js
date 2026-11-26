@@ -94,7 +94,7 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
       const previousRate = Number(previousVendor?.commissionRate) || 0;
       if ((!previousVendor && nextRate > 0) || (previousVendor && nextRate !== previousRate)) {
         if (!actor.isOwner) throw new Error('Only the agency owner can create or change vendor commission terms.');
-        if (previousVendor && (previousVendor.payouts || []).length) throw new Error('Vendor commission terms are locked after payout history exists; create a versioned agreement before renegotiating.');
+        if (previousVendor && (Array.isArray(previousVendor.payouts) ? previousVendor.payouts : []).length) throw new Error('Vendor commission terms are locked after payout history exists; create a versioned agreement before renegotiating.');
       }
     }
     const placements = Array.isArray(data.Placements) ? data.Placements : [];
@@ -114,7 +114,7 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
       if (oldPlacement && (idOf(oldPlacement.candidateId) !== idOf(currentPlacement.candidateId)
         || idOf(oldPlacement.clientRecordId) !== idOf(currentPlacement.clientRecordId)
         || idOf(oldPlacement.currency || 'INR').toUpperCase() !== idOf(currentPlacement.currency || 'INR').toUpperCase()
-        || (oldPlacement.fee != null && currentPlacement.fee != null && minor(oldPlacement.fee, 'Previous placement fee') !== minor(currentPlacement.fee, 'Current placement fee')))) {
+        || (oldPlacement.fee == null ? null : minor(oldPlacement.fee, 'Previous placement fee')) !== (currentPlacement.fee == null ? null : minor(currentPlacement.fee, 'Current placement fee')))) {
         throw new Error('Candidate, client, currency and fee attribution are locked while vendor payout history exists.');
       }
     }
