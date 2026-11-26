@@ -21,7 +21,7 @@ Follow-up migration `20261126200000_recruitos_tenant_session_membership_guard.sq
 - The app user must have an `active` row in `platform_tenant_memberships` for that exact tenant; that membership row is also locked while the session is inserted.
 - Expiry must be in the future and no more than eight hours plus one minute of clock-skew tolerance, matching the API's eight-hour cookie/session lifetime.
 - Replaying the same digest for the same user is idempotent. A digest already bound to a different user cannot be rebound.
-- The `SECURITY DEFINER` function pins `search_path` to `pg_catalog, public, pg_temp`: trusted built-ins resolve first and the temporary schema is last, preventing temp-object shadowing of unqualified names.
+- The `SECURITY DEFINER` function pins `search_path` to `pg_catalog, pg_temp`: trusted built-ins resolve first and the temporary schema is last, preventing temp-object shadowing of unqualified names.
 - EXECUTE remains restricted to `service_role`; PUBLIC, `anon`, and `authenticated` are explicitly revoked.
 
 The one-minute tolerance exists only for small API/database clock differences. It is not a configurable extension to the application session lifetime. This guard does not replace request-scoped tenant derivation or per-request membership authorization.
