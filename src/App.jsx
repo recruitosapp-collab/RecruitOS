@@ -17,6 +17,7 @@ import { useEffect, useState } from 'react'
 import { readDocuments } from './documentStorage'
 import { readWorkspace, readWorkspaceSettings, writeWorkspace } from './workspaceStorage'
 import { invoiceAdjustedTotal } from './invoiceTotals'
+import { invoiceCollectedAmount } from './collectionTotals.js'
 import './App.css'
 
 const menuGroups = [
@@ -313,7 +314,7 @@ const convertToClient = (id) => {
   const amount = (value) => Number(value) || 0
   const money = (value) => 'â‚¹' + amount(value).toLocaleString('en-IN', { maximumFractionDigits: 0 })
   const invoiceBalance = (invoice) => {
-    const collected = collections.filter((row) => !row.voidedAt && row.status !== 'Voided' && (row.invoiceId ? String(row.invoiceId) === String(invoice.id) : row.invoice === invoice.invoice)).reduce((sum, row) => sum + amount(row.received), 0)
+    const collected = invoiceCollectedAmount(invoice, collections)
     return Math.max(0, invoiceAdjustedTotal(invoice) - collected)
   }
   const outstanding = invoices.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0)
