@@ -155,12 +155,10 @@ test('prevents deleting placements that have replacement history', () => {
 test('rejects duplicate placement and case IDs', () => {
   const duplicatePlacements = workspace([placement(), placement({ id: 'placement-1' })])
   assert.match(run(duplicatePlacements, workspace([])).error, /Duplicate placement IDs/)
-  const duplicateCases = workspace([
-    placement({ replacementCaseStatus: 'Reported', replacementCaseId: 'case-1' }),
-    placement({ id: 'placement-2', replacementCaseStatus: 'Reported', replacementCaseId: 'case-1' }),
-  ])
-  const previous = workspace([])
-  assert.match(run(duplicateCases, previous).error, /Duplicate replacement case IDs/)
+  const firstCase = placement({ replacementCaseStatus: 'Reported', replacementCaseId: 'case-1', replacementReason: 'Candidate resigned shortly after joining.', requestedResolution: 'Other' })
+  const secondCase = placement({ id: 'placement-2', replacementCaseStatus: 'Reported', replacementCaseId: 'case-1', replacementReason: 'Candidate resigned shortly after joining.', requestedResolution: 'Other' })
+  const duplicateCases = workspace([firstCase, secondCase])
+  assert.match(run(duplicateCases, duplicateCases).error, /Duplicate replacement case IDs/)
 })
 
 test('migrates a legacy case ID on the next valid case update without losing history', () => {
