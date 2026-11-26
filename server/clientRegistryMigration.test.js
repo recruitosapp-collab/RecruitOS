@@ -19,6 +19,8 @@ test('client CRM migration creates tenant-scoped tables and service-only atomic 
     'on delete restrict',
     'client_activities_append_only',
     'client_events_append_only',
+    'v_client_updated_actor',
+    'legacy-import',
     'legacy-import',
   ]) assert.ok(sql.toLowerCase().includes(token.toLowerCase()), token)
   assert.match(sql, /set search_path\s*=\s*pg_catalog,\s*public,\s*pg_temp/i)
