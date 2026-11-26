@@ -7,6 +7,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSa
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
 import { validateRecruiterIncentives } from './recruiterIncentives.js'
+import { applyVendorPayoutAudit, validateVendorInvoiceDocuments, validateVendorPayouts } from './vendorPayouts.js'
 import { applyPlacementChecklistAudit, validatePlacementWorkspace } from './placementValidation.js'
 import { applyCandidateConsentAudit, isValidConsentDate, validateCandidateConsentWorkspace } from './candidateConsentValidation.js'
 import { applyInterviewAudit, validateInterviewWorkspace } from './interviewValidation.js'
@@ -69,7 +70,7 @@ function clearPlatformAuthAttempts(request, scope = 'login') {
 const allowedOrigins = new Set((process.env.RECRUITOS_ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173').split(','))
 const workspaceQueues = new Map()
 const documentsQueues = new Map()
-const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors']
+const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors', 'VendorPayouts']
 const allModules = ['Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Documents', 'Collections', 'Recruiters', 'Vendors', 'Reports', 'AI Assistant', 'Settings']
 const defaultRoles = [
   { id: 'owner', name: 'Agency Owner', description: 'Agency owner with full workspace control.', modules: allModules, canEdit: true, canManageTeam: true, builtIn: true },
@@ -258,7 +259,7 @@ function publicUser(user) {
 }
 
 const workspaceModuleForField = { clients: 'Leads & CRM', requirements: 'Requirements', candidates: 'Candidates', interviews: 'Interviews' }
-const workspaceModuleForRecord = { Agreements: 'Agreements', Placements: 'Placements', Invoices: 'Invoices', Collections: 'Collections', Recruiters: 'Recruiters', Vendors: 'Vendors' }
+const workspaceModuleForRecord = { Agreements: 'Agreements', Placements: 'Placements', Invoices: 'Invoices', Collections: 'Collections', Recruiters: 'Recruiters', Vendors: 'Vendors', VendorPayouts: 'Vendors' }
 const documentModule = { 'Client Agreement': 'Agreements', 'Vendor Agreement': 'Vendors', 'Job Description': 'Requirements', 'Interview Summary': 'Interviews', 'AI Extraction': 'Documents', 'Email Draft': 'Documents', 'Match Report': 'Requirements', 'Candidate CV': 'Candidates', 'Placement Offer Letter': 'Placements', Invoice: 'Invoices' }
 
 function roleCan(user, module, action = 'read') {
@@ -273,7 +274,7 @@ function planFeatureEnabled(entitlements, feature) {
 }
 
 function workspaceDataFeature(key) {
-  if (key === 'Vendors') return 'vendor_management'
+  if (['Vendors', 'VendorPayouts'].includes(key)) return 'vendor_management'
   if (['Invoices', 'Collections'].includes(key)) return 'advanced_finance'
   return null
 }
@@ -2298,6 +2299,7 @@ const coreRequestHandler = async (request, response) => {
         if (!input.workspace || typeof input.workspace !== 'object' || Array.isArray(input.workspace)) return send(response, 400, { error: 'Workspace data is invalid.' })
         let denied = false
         let financeError = ''
+        let vendorPayoutError = ''
         let recruiterIncentiveError = ''
         let placementError = ''
         let candidateConsentError = ''
@@ -2309,7 +2311,9 @@ const coreRequestHandler = async (request, response) => {
           const current = await readStore(workspaceFile)
           const roleMerged = mergeWorkspaceForRole(input.workspace, current, actor, request.tenantEntitlements)
           if (!roleMerged) { denied = true; return }
+          const documentRows = await readStore(documentsFile) || []
           const merged = applyPlacementChecklistAudit(roleMerged, current, actor)
+          applyVendorPayoutAudit(merged, current, documentRows, actor)
           candidateConsentError = validateCandidateConsentWorkspace(merged, current)
           if (candidateConsentError) return
           interviewError = validateInterviewWorkspace(merged, current)
@@ -2341,6 +2345,8 @@ const coreRequestHandler = async (request, response) => {
             denied = true
             return
           }
+          vendorPayoutError = validateVendorPayouts(merged.workspaceData, current?.workspaceData, documentRows, actor)
+          if (vendorPayoutError) return
           financeError = validateFinanceWorkspace(merged, current)
           if (financeError) return
           const consentAudited = applyCandidateConsentAudit(merged, current, actor)
@@ -2351,6 +2357,7 @@ const coreRequestHandler = async (request, response) => {
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
         if (planLimitError) return send(response, 402, { error: planLimitError })
         if (financeError) return send(response, 400, { error: financeError })
+        if (vendorPayoutError) return send(response, 400, { error: vendorPayoutError })
         if (recruiterIncentiveError) return send(response, 400, { error: recruiterIncentiveError })
         if (placementError) return send(response, 400, { error: placementError })
         if (candidateConsentError) return send(response, 400, { error: candidateConsentError })
@@ -2409,11 +2416,15 @@ const coreRequestHandler = async (request, response) => {
         if (!Array.isArray(input.documents)) return send(response, 400, { error: 'Document list is invalid.' })
         let auditEvents = []
         let storageExceeded = false
+        let documentValidationError = ''
         await queueWrite('documents', async () => {
           const current = await readStore(documentsFile)
           const storageLimit = request.tenantEntitlements?.storageLimitBytes
           if (current === null) {
             const rawAllowed = input.documents.filter((document) => documentAllowed(document, actor, 'write', request.tenantEntitlements)).map((document) => preserveCandidateRetentionFields(document, null, actor))
+            const workspace = await readStore(workspaceFile) || {}
+            documentValidationError = validateVendorInvoiceDocuments(rawAllowed, [], workspace.workspaceData?.VendorPayouts || [], workspace.workspaceData?.Vendors || [])
+            if (documentValidationError) return
             if (Number.isFinite(Number(storageLimit)) && Number(storageLimit) > 0 && documentsStorageBytes(rawAllowed) > storageLimit) { storageExceeded = true; return }
             const allowed = await Promise.all(rawAllowed.map(async (document) => protectDocumentFile(document)))
             await writeStore(documentsFile, allowed)
@@ -2436,12 +2447,16 @@ const coreRequestHandler = async (request, response) => {
             }))
             const allowedIds = new Set(allowed.filter((document) => document?.id != null).map((document) => String(document.id)))
             const nextDocuments = [...allowed, ...retained]
+            const workspace = await readStore(workspaceFile) || {}
+            documentValidationError = validateVendorInvoiceDocuments(nextDocuments, current, workspace.workspaceData?.VendorPayouts || [], workspace.workspaceData?.Vendors || [])
+            if (documentValidationError) return
             await writeStore(documentsFile, nextDocuments)
             await deleteRemovedDocumentFiles(current, nextDocuments)
             auditEvents = documentAuditDiff(current, nextDocuments, actor)
           }
         })
         if (storageExceeded) return send(response, 402, { error: 'Workspace storage quota exceeded. Upgrade the plan or remove unused files.' })
+        if (documentValidationError) return send(response, 400, { error: documentValidationError })
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true })
       }
@@ -2455,6 +2470,7 @@ const coreRequestHandler = async (request, response) => {
         let auditEvents = []
         let deniedRetention = false
         let storageExceeded = false
+        let documentValidationError = ''
         await queueWrite('documents', async () => {
           const current = await readStore(documentsFile) || []
           const existing = current.find((item) => String(item.id) === String(document.id))
@@ -2465,6 +2481,9 @@ const coreRequestHandler = async (request, response) => {
           const safeInput = preserveCandidateRetentionFields(document, existing, actor)
           if (safeInput.fileSize == null && existing?.fileSize != null) safeInput.fileSize = existing.fileSize
           const nextRaw = [safeInput, ...current.filter((item) => String(item.id) !== String(document.id))]
+          const workspace = await readStore(workspaceFile) || {}
+          documentValidationError = validateVendorInvoiceDocuments(nextRaw, current, workspace.workspaceData?.VendorPayouts || [], workspace.workspaceData?.Vendors || [])
+          if (documentValidationError) return
           const storageLimit = request.tenantEntitlements?.storageLimitBytes
           if (Number.isFinite(Number(storageLimit)) && Number(storageLimit) > 0 && documentsStorageBytes(nextRaw) > storageLimit) { storageExceeded = true; return }
           const safeDocument = await protectDocumentFile(safeInput, existing)
@@ -2475,6 +2494,7 @@ const coreRequestHandler = async (request, response) => {
         })
         if (deniedRetention) return send(response, 403, { error: 'Only the workspace owner can update candidate CV retention reviews.' })
         if (storageExceeded) return send(response, 402, { error: 'Workspace storage quota exceeded. Upgrade the plan or remove unused files.' })
+        if (documentValidationError) return send(response, 400, { error: documentValidationError })
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true })
       }
@@ -2515,6 +2535,12 @@ const coreRequestHandler = async (request, response) => {
           const target = current.find((document) => String(document.id) === id)
           if (!target) { notFound = true; return }
           if (!documentAllowed(target, actor, 'write', request.tenantEntitlements)) { denied = true; return }
+          const workspace = await readStore(workspaceFile) || {}
+          if ((workspace.workspaceData?.VendorPayouts || []).some((payout) => String(payout.vendorInvoiceDocumentId) === id)) {
+            deniedStatus = 409
+            denialMessage = 'Vendor invoice documents linked to payout records cannot be deleted.'
+            return
+          }
           if (target.type === 'Candidate CV') {
             if (!actor.isOwner) { denied = true; denialMessage = 'Only the workspace owner can delete candidate CVs.'; return }
             const workspace = await readStore(workspaceFile) || {}
