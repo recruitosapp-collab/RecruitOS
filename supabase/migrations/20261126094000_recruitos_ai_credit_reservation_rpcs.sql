@@ -146,6 +146,10 @@ begin
       or v_refund.month <> v_reservation.month
       or v_refund.task <> v_reservation.task
       or v_refund.reference_id <> p_generation_id
+      or v_refund.actor_id is null
+      or length(trim(v_refund.actor_id)) = 0
+      or v_refund.reason is null
+      or position(' [approval-ref: ' in v_refund.reason) = 0
     ) then
       raise exception 'AI reservation refund entry is inconsistent';
     end if;
@@ -199,7 +203,13 @@ begin
       raise exception 'Monthly AI included-credit grant is inconsistent';
     end if;
 
-    if p_prior_usage_credits > 0 then
+    -- The old monthly meter may already be represented by usage ledger rows.
+    -- Backfill only when this month has no usage entries, avoiding double-debiting
+    -- generations that were recorded by the previous cloud usage RPC.
+    if p_prior_usage_credits > 0 and not exists (
+      select 1 from public.ai_credit_ledger
+      where tenant_id = p_tenant_id and month = p_month and entry_type = 'usage'
+    ) then
       v_included_legacy := least(p_prior_usage_credits, p_included_credits);
       v_legacy_overage := greatest(p_prior_usage_credits - p_included_credits, 0);
 
@@ -331,6 +341,7 @@ begin
 
   if v_has_usage then
     if not v_has_release
+       or v_release.entry_type <> 'reservation_release'
        or v_release.credits_delta <> -v_reservation.credits_delta
        or v_release.bucket <> v_reservation.bucket
        or v_release.month <> v_reservation.month
@@ -533,6 +544,8 @@ begin
   v_has_refund := found;
 
   if not v_has_usage or not v_has_release
+     or v_usage.entry_type <> 'usage'
+     or v_release.entry_type <> 'reservation_release'
      or v_release.reason is distinct from 'Released reservation when settling successful AI generation'
      or v_release.credits_delta <> -v_reservation.credits_delta
      or v_release.bucket <> v_reservation.bucket
