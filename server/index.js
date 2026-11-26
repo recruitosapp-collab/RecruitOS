@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { applyInvoiceAudit, validateFinanceWorkspace } from './financeValidation.js'
-import { roleCanApproveFinance, validateFinanceApprovalTransitions } from './financePermissions.js'
+import { roleCanApproveFinance, userCanApproveFinance, validateFinanceApprovalTransitions } from './financePermissions.js'
 import { applyCollectionAudit } from './collectionReceiptLifecycle.js'
 import { applyCollectionFollowUpAudit, validateCollectionFollowUps } from './collectionFollowUps.js'
 import { applyBankStatementAudit, validateBankStatementImports } from './bankStatementReconciliation.js'
@@ -1974,6 +1974,7 @@ const coreRequestHandler = async (request, response) => {
         if (!role) return send(response, 404, { error: 'Role not found.' })
         const previous = { ...role, modules: [...role.modules] }
         const input = await bodyOf(request)
+        if (input.canApproveFinance !== undefined && typeof input.canApproveFinance !== 'boolean') return send(response, 400, { error: 'Finance approval permission must be a boolean.' })
         if (input.name !== undefined) {
           const name = String(input.name).trim().slice(0, 80)
           if (!name || roles.some((item) => item.id !== role.id && item.name.toLowerCase() === name.toLowerCase())) return send(response, 400, { error: 'Enter a unique role name.' })
@@ -1986,10 +1987,7 @@ const coreRequestHandler = async (request, response) => {
         }
         if (input.canEdit !== undefined) role.canEdit = Boolean(input.canEdit)
         if (input.canManageTeam !== undefined) role.canManageTeam = Boolean(input.canManageTeam)
-        if (input.canApproveFinance !== undefined) {
-          if (typeof input.canApproveFinance !== 'boolean') return send(response, 400, { error: 'Finance approval permission must be a boolean.' })
-          role.canApproveFinance = input.canApproveFinance
-        }
+        if (input.canApproveFinance !== undefined) role.canApproveFinance = input.canApproveFinance
         if (role.id === 'owner') { role.modules = allModules; role.canEdit = true; role.canManageTeam = true; role.canApproveFinance = true }
         if (role.canApproveFinance === true && (!role.canEdit || !role.modules.includes('Invoices'))) {
           Object.assign(role, previous)
