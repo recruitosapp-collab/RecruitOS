@@ -42,7 +42,7 @@ returns jsonb
 language plpgsql
 security invoker
 set search_path = public
-as $
+as $$
 declare
   v_reservation public.ai_credit_ledger%rowtype;
   v_grant public.ai_credit_ledger%rowtype;
@@ -306,7 +306,7 @@ returns jsonb
 language plpgsql
 security invoker
 set search_path = public
-as $
+as $$
 declare
   v_reservation public.ai_credit_ledger%rowtype;
   v_usage public.ai_credit_ledger%rowtype;
@@ -425,7 +425,7 @@ returns jsonb
 language plpgsql
 security invoker
 set search_path = public
-as $
+as $$
 declare
   v_reservation public.ai_credit_ledger%rowtype;
   v_usage public.ai_credit_ledger%rowtype;
