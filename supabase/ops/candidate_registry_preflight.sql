@@ -32,6 +32,270 @@ checks as (
       and nullif(candidate ->> 'consentDate','') is null) as captured_without_date,
     count(*) filter (where coalesce(candidate ->> 'consentStatus','Not captured') = 'Withdrawn'
       and nullif(candidate ->> 'consentWithdrawnAt','') is null) as withdrawn_without_timestamp,
+    count(*) filter (where nullif(candidate ->> 'consentDate','') is not null
+      and (candidate ->> 'consentDate') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}
+    count(*) filter (where nullif(candidate ->> 'phone','') is not null
+      and (char_length(regexp_replace(candidate ->> 'phone','[^0-9]','','g')) < 7
+        or char_length(regexp_replace(candidate ->> 'phone','[^0-9]','','g')) > 20)) as invalid_phone_numbers,
+    count(*) filter (where coalesce(candidate ->> 'ownershipStatus','Not claimed') = 'Active'
+      and (nullif(candidate ->> 'ownershipVendorId','') is null
+        or nullif(candidate ->> 'ownershipStartDate','') is null
+        or nullif(candidate ->> 'ownershipValidUntil','') is null
+        or candidate ->> 'ownershipValidUntil' < candidate ->> 'ownershipStartDate')) as invalid_active_ownership,
+    count(*) filter (where nullif(candidate ->> 'recruiterId','') is not null and not exists (
+      select 1 from jsonb_array_elements(coalesce(payload -> 'workspaceData' -> 'Recruiters','[]'::jsonb)) r(value)
+      where r.value ->> 'id' = candidate ->> 'recruiterId')) as unresolved_recruiters,
+    count(*) filter (where nullif(candidate ->> 'vendorId','') is not null and not exists (
+      select 1 from jsonb_array_elements(coalesce(payload -> 'workspaceData' -> 'Vendors','[]'::jsonb)) v(value)
+      where v.value ->> 'id' = candidate ->> 'vendorId')) as unresolved_source_vendors,
+    count(*) filter (where nullif(candidate ->> 'ownershipVendorId','') is not null and not exists (
+      select 1 from jsonb_array_elements(coalesce(payload -> 'workspaceData' -> 'Vendors','[]'::jsonb)) v(value)
+      where v.value ->> 'id' = candidate ->> 'ownershipVendorId')) as unresolved_ownership_vendors,
+    count(*) filter (where coalesce(candidate ->> 'status','Sourced') not in
+      ('Sourced','Screening','Shortlisted','Interview','Selected','Offered','Offer','Placed','Joined','Rejected','Withdrawn')) as unsupported_statuses,
+    count(*) filter (where coalesce(candidate ->> 'consentStatus','Not captured') not in ('Not captured','Captured','Withdrawn')) as unsupported_consent_statuses,
+    count(*) filter (where coalesce(candidate ->> 'ownershipStatus','Not claimed') not in ('Not claimed','Active','Expired','Released','Disputed')) as unsupported_ownership_statuses,
+    count(*) filter (where nullif(candidate ->> 'createdAt','') is not null and
+      (candidate ->> 'createdAt') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T') as invalid_created_timestamps,
+    count(*) filter (where nullif(candidate ->> 'updatedAt','') is not null and
+      (candidate ->> 'updatedAt') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T') as invalid_updated_timestamps,
+    count(*) filter (where case when coalesce(candidate ->> 'createdAt','') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
+      then left(candidate ->> 'createdAt',10) > to_char(current_date,'YYYY-MM-DD') else false end) as future_created_timestamps,
+    count(*) filter (where case when coalesce(candidate ->> 'updatedAt','') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
+      then left(candidate ->> 'updatedAt',10) > to_char(current_date,'YYYY-MM-DD') else false end) as future_updated_timestamps,
+    count(*) filter (where nullif(candidate ->> 'createdAt','') is null and nullif(candidate ->> 'updatedAt','') is not null) as updated_without_created_timestamp,
+    count(*) filter (where nullif(candidate ->> 'createdAt','') is null and nullif(candidate ->> 'updatedAt','') is not null) as updated_without_created_timestamp,
+    count(*) filter (where nullif(candidate ->> 'createdAt','') is not null and nullif(candidate ->> 'updatedAt','') is not null
+      and (candidate ->> 'updatedAt') < (candidate ->> 'createdAt')) as updated_before_created
+  from candidate_rows
+),
+duplicate_ids as (
+  select count(*) as duplicate_groups from (
+    select candidate ->> 'id' from candidate_rows group by candidate ->> 'id' having count(*) > 1
+  ) d
+),
+duplicate_codes as (
+  select count(*) as duplicate_groups from (
+    select lower(trim(candidate ->> 'recordCode')) from candidate_rows
+    where nullif(trim(candidate ->> 'recordCode'),'') is not null
+    group by lower(trim(candidate ->> 'recordCode')) having count(*) > 1
+  ) d
+),
+duplicate_emails as (
+  select count(*) as duplicate_groups from (
+    select lower(trim(candidate ->> 'email')) from candidate_rows
+    where nullif(trim(candidate ->> 'email'),'') is not null
+    group by lower(trim(candidate ->> 'email')) having count(*) > 1
+  ) d
+)
+select c.*, i.duplicate_groups as duplicate_id_groups,
+       co.duplicate_groups as duplicate_code_groups,
+       e.duplicate_groups as duplicate_email_groups
+from checks c cross join duplicate_ids i cross join duplicate_codes co cross join duplicate_emails e;
+
+-- Duplicate email groups are informational: the current ATS explicitly allows an operator-confirmed
+-- separate profile. Duplicate IDs/codes, missing IDs/codes/name/role, invalid contacts, consent,
+-- ownership references and audit timestamps require reconciliation before the first relational write.
+rollback;
+) as invalid_consent_dates,
+    count(*) filter (where nullif(candidate ->> 'retentionUntil','') is not null
+      and (candidate ->> 'retentionUntil') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}
+    count(*) filter (where nullif(candidate ->> 'phone','') is not null
+      and (char_length(regexp_replace(candidate ->> 'phone','[^0-9]','','g')) < 7
+        or char_length(regexp_replace(candidate ->> 'phone','[^0-9]','','g')) > 20)) as invalid_phone_numbers,
+    count(*) filter (where coalesce(candidate ->> 'ownershipStatus','Not claimed') = 'Active'
+      and (nullif(candidate ->> 'ownershipVendorId','') is null
+        or nullif(candidate ->> 'ownershipStartDate','') is null
+        or nullif(candidate ->> 'ownershipValidUntil','') is null
+        or candidate ->> 'ownershipValidUntil' < candidate ->> 'ownershipStartDate')) as invalid_active_ownership,
+    count(*) filter (where nullif(candidate ->> 'recruiterId','') is not null and not exists (
+      select 1 from jsonb_array_elements(coalesce(payload -> 'workspaceData' -> 'Recruiters','[]'::jsonb)) r(value)
+      where r.value ->> 'id' = candidate ->> 'recruiterId')) as unresolved_recruiters,
+    count(*) filter (where nullif(candidate ->> 'vendorId','') is not null and not exists (
+      select 1 from jsonb_array_elements(coalesce(payload -> 'workspaceData' -> 'Vendors','[]'::jsonb)) v(value)
+      where v.value ->> 'id' = candidate ->> 'vendorId')) as unresolved_source_vendors,
+    count(*) filter (where nullif(candidate ->> 'ownershipVendorId','') is not null and not exists (
+      select 1 from jsonb_array_elements(coalesce(payload -> 'workspaceData' -> 'Vendors','[]'::jsonb)) v(value)
+      where v.value ->> 'id' = candidate ->> 'ownershipVendorId')) as unresolved_ownership_vendors,
+    count(*) filter (where coalesce(candidate ->> 'status','Sourced') not in
+      ('Sourced','Screening','Shortlisted','Interview','Selected','Offered','Offer','Placed','Joined','Rejected','Withdrawn')) as unsupported_statuses,
+    count(*) filter (where coalesce(candidate ->> 'consentStatus','Not captured') not in ('Not captured','Captured','Withdrawn')) as unsupported_consent_statuses,
+    count(*) filter (where coalesce(candidate ->> 'ownershipStatus','Not claimed') not in ('Not claimed','Active','Expired','Released','Disputed')) as unsupported_ownership_statuses,
+    count(*) filter (where nullif(candidate ->> 'createdAt','') is not null and
+      (candidate ->> 'createdAt') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T') as invalid_created_timestamps,
+    count(*) filter (where nullif(candidate ->> 'updatedAt','') is not null and
+      (candidate ->> 'updatedAt') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T') as invalid_updated_timestamps,
+    count(*) filter (where case when coalesce(candidate ->> 'createdAt','') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
+      then left(candidate ->> 'createdAt',10) > to_char(current_date,'YYYY-MM-DD') else false end) as future_created_timestamps,
+    count(*) filter (where case when coalesce(candidate ->> 'updatedAt','') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
+      then left(candidate ->> 'updatedAt',10) > to_char(current_date,'YYYY-MM-DD') else false end) as future_updated_timestamps,
+    count(*) filter (where nullif(candidate ->> 'createdAt','') is null and nullif(candidate ->> 'updatedAt','') is not null) as updated_without_created_timestamp,
+    count(*) filter (where nullif(candidate ->> 'createdAt','') is null and nullif(candidate ->> 'updatedAt','') is not null) as updated_without_created_timestamp,
+    count(*) filter (where nullif(candidate ->> 'createdAt','') is not null and nullif(candidate ->> 'updatedAt','') is not null
+      and (candidate ->> 'updatedAt') < (candidate ->> 'createdAt')) as updated_before_created
+  from candidate_rows
+),
+duplicate_ids as (
+  select count(*) as duplicate_groups from (
+    select candidate ->> 'id' from candidate_rows group by candidate ->> 'id' having count(*) > 1
+  ) d
+),
+duplicate_codes as (
+  select count(*) as duplicate_groups from (
+    select lower(trim(candidate ->> 'recordCode')) from candidate_rows
+    where nullif(trim(candidate ->> 'recordCode'),'') is not null
+    group by lower(trim(candidate ->> 'recordCode')) having count(*) > 1
+  ) d
+),
+duplicate_emails as (
+  select count(*) as duplicate_groups from (
+    select lower(trim(candidate ->> 'email')) from candidate_rows
+    where nullif(trim(candidate ->> 'email'),'') is not null
+    group by lower(trim(candidate ->> 'email')) having count(*) > 1
+  ) d
+)
+select c.*, i.duplicate_groups as duplicate_id_groups,
+       co.duplicate_groups as duplicate_code_groups,
+       e.duplicate_groups as duplicate_email_groups
+from checks c cross join duplicate_ids i cross join duplicate_codes co cross join duplicate_emails e;
+
+-- Duplicate email groups are informational: the current ATS explicitly allows an operator-confirmed
+-- separate profile. Duplicate IDs/codes, missing IDs/codes/name/role, invalid contacts, consent,
+-- ownership references and audit timestamps require reconciliation before the first relational write.
+rollback;
+) as invalid_retention_dates,
+    count(*) filter (where nullif(candidate ->> 'ownershipStartDate','') is not null
+      and (candidate ->> 'ownershipStartDate') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}
+    count(*) filter (where nullif(candidate ->> 'phone','') is not null
+      and (char_length(regexp_replace(candidate ->> 'phone','[^0-9]','','g')) < 7
+        or char_length(regexp_replace(candidate ->> 'phone','[^0-9]','','g')) > 20)) as invalid_phone_numbers,
+    count(*) filter (where coalesce(candidate ->> 'ownershipStatus','Not claimed') = 'Active'
+      and (nullif(candidate ->> 'ownershipVendorId','') is null
+        or nullif(candidate ->> 'ownershipStartDate','') is null
+        or nullif(candidate ->> 'ownershipValidUntil','') is null
+        or candidate ->> 'ownershipValidUntil' < candidate ->> 'ownershipStartDate')) as invalid_active_ownership,
+    count(*) filter (where nullif(candidate ->> 'recruiterId','') is not null and not exists (
+      select 1 from jsonb_array_elements(coalesce(payload -> 'workspaceData' -> 'Recruiters','[]'::jsonb)) r(value)
+      where r.value ->> 'id' = candidate ->> 'recruiterId')) as unresolved_recruiters,
+    count(*) filter (where nullif(candidate ->> 'vendorId','') is not null and not exists (
+      select 1 from jsonb_array_elements(coalesce(payload -> 'workspaceData' -> 'Vendors','[]'::jsonb)) v(value)
+      where v.value ->> 'id' = candidate ->> 'vendorId')) as unresolved_source_vendors,
+    count(*) filter (where nullif(candidate ->> 'ownershipVendorId','') is not null and not exists (
+      select 1 from jsonb_array_elements(coalesce(payload -> 'workspaceData' -> 'Vendors','[]'::jsonb)) v(value)
+      where v.value ->> 'id' = candidate ->> 'ownershipVendorId')) as unresolved_ownership_vendors,
+    count(*) filter (where coalesce(candidate ->> 'status','Sourced') not in
+      ('Sourced','Screening','Shortlisted','Interview','Selected','Offered','Offer','Placed','Joined','Rejected','Withdrawn')) as unsupported_statuses,
+    count(*) filter (where coalesce(candidate ->> 'consentStatus','Not captured') not in ('Not captured','Captured','Withdrawn')) as unsupported_consent_statuses,
+    count(*) filter (where coalesce(candidate ->> 'ownershipStatus','Not claimed') not in ('Not claimed','Active','Expired','Released','Disputed')) as unsupported_ownership_statuses,
+    count(*) filter (where nullif(candidate ->> 'createdAt','') is not null and
+      (candidate ->> 'createdAt') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T') as invalid_created_timestamps,
+    count(*) filter (where nullif(candidate ->> 'updatedAt','') is not null and
+      (candidate ->> 'updatedAt') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T') as invalid_updated_timestamps,
+    count(*) filter (where case when coalesce(candidate ->> 'createdAt','') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
+      then left(candidate ->> 'createdAt',10) > to_char(current_date,'YYYY-MM-DD') else false end) as future_created_timestamps,
+    count(*) filter (where case when coalesce(candidate ->> 'updatedAt','') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
+      then left(candidate ->> 'updatedAt',10) > to_char(current_date,'YYYY-MM-DD') else false end) as future_updated_timestamps,
+    count(*) filter (where nullif(candidate ->> 'createdAt','') is null and nullif(candidate ->> 'updatedAt','') is not null) as updated_without_created_timestamp,
+    count(*) filter (where nullif(candidate ->> 'createdAt','') is null and nullif(candidate ->> 'updatedAt','') is not null) as updated_without_created_timestamp,
+    count(*) filter (where nullif(candidate ->> 'createdAt','') is not null and nullif(candidate ->> 'updatedAt','') is not null
+      and (candidate ->> 'updatedAt') < (candidate ->> 'createdAt')) as updated_before_created
+  from candidate_rows
+),
+duplicate_ids as (
+  select count(*) as duplicate_groups from (
+    select candidate ->> 'id' from candidate_rows group by candidate ->> 'id' having count(*) > 1
+  ) d
+),
+duplicate_codes as (
+  select count(*) as duplicate_groups from (
+    select lower(trim(candidate ->> 'recordCode')) from candidate_rows
+    where nullif(trim(candidate ->> 'recordCode'),'') is not null
+    group by lower(trim(candidate ->> 'recordCode')) having count(*) > 1
+  ) d
+),
+duplicate_emails as (
+  select count(*) as duplicate_groups from (
+    select lower(trim(candidate ->> 'email')) from candidate_rows
+    where nullif(trim(candidate ->> 'email'),'') is not null
+    group by lower(trim(candidate ->> 'email')) having count(*) > 1
+  ) d
+)
+select c.*, i.duplicate_groups as duplicate_id_groups,
+       co.duplicate_groups as duplicate_code_groups,
+       e.duplicate_groups as duplicate_email_groups
+from checks c cross join duplicate_ids i cross join duplicate_codes co cross join duplicate_emails e;
+
+-- Duplicate email groups are informational: the current ATS explicitly allows an operator-confirmed
+-- separate profile. Duplicate IDs/codes, missing IDs/codes/name/role, invalid contacts, consent,
+-- ownership references and audit timestamps require reconciliation before the first relational write.
+rollback;
+) as invalid_ownership_start_dates,
+    count(*) filter (where nullif(candidate ->> 'ownershipValidUntil','') is not null
+      and (candidate ->> 'ownershipValidUntil') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}
+    count(*) filter (where nullif(candidate ->> 'phone','') is not null
+      and (char_length(regexp_replace(candidate ->> 'phone','[^0-9]','','g')) < 7
+        or char_length(regexp_replace(candidate ->> 'phone','[^0-9]','','g')) > 20)) as invalid_phone_numbers,
+    count(*) filter (where coalesce(candidate ->> 'ownershipStatus','Not claimed') = 'Active'
+      and (nullif(candidate ->> 'ownershipVendorId','') is null
+        or nullif(candidate ->> 'ownershipStartDate','') is null
+        or nullif(candidate ->> 'ownershipValidUntil','') is null
+        or candidate ->> 'ownershipValidUntil' < candidate ->> 'ownershipStartDate')) as invalid_active_ownership,
+    count(*) filter (where nullif(candidate ->> 'recruiterId','') is not null and not exists (
+      select 1 from jsonb_array_elements(coalesce(payload -> 'workspaceData' -> 'Recruiters','[]'::jsonb)) r(value)
+      where r.value ->> 'id' = candidate ->> 'recruiterId')) as unresolved_recruiters,
+    count(*) filter (where nullif(candidate ->> 'vendorId','') is not null and not exists (
+      select 1 from jsonb_array_elements(coalesce(payload -> 'workspaceData' -> 'Vendors','[]'::jsonb)) v(value)
+      where v.value ->> 'id' = candidate ->> 'vendorId')) as unresolved_source_vendors,
+    count(*) filter (where nullif(candidate ->> 'ownershipVendorId','') is not null and not exists (
+      select 1 from jsonb_array_elements(coalesce(payload -> 'workspaceData' -> 'Vendors','[]'::jsonb)) v(value)
+      where v.value ->> 'id' = candidate ->> 'ownershipVendorId')) as unresolved_ownership_vendors,
+    count(*) filter (where coalesce(candidate ->> 'status','Sourced') not in
+      ('Sourced','Screening','Shortlisted','Interview','Selected','Offered','Offer','Placed','Joined','Rejected','Withdrawn')) as unsupported_statuses,
+    count(*) filter (where coalesce(candidate ->> 'consentStatus','Not captured') not in ('Not captured','Captured','Withdrawn')) as unsupported_consent_statuses,
+    count(*) filter (where coalesce(candidate ->> 'ownershipStatus','Not claimed') not in ('Not claimed','Active','Expired','Released','Disputed')) as unsupported_ownership_statuses,
+    count(*) filter (where nullif(candidate ->> 'createdAt','') is not null and
+      (candidate ->> 'createdAt') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T') as invalid_created_timestamps,
+    count(*) filter (where nullif(candidate ->> 'updatedAt','') is not null and
+      (candidate ->> 'updatedAt') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T') as invalid_updated_timestamps,
+    count(*) filter (where case when coalesce(candidate ->> 'createdAt','') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
+      then left(candidate ->> 'createdAt',10) > to_char(current_date,'YYYY-MM-DD') else false end) as future_created_timestamps,
+    count(*) filter (where case when coalesce(candidate ->> 'updatedAt','') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
+      then left(candidate ->> 'updatedAt',10) > to_char(current_date,'YYYY-MM-DD') else false end) as future_updated_timestamps,
+    count(*) filter (where nullif(candidate ->> 'createdAt','') is null and nullif(candidate ->> 'updatedAt','') is not null) as updated_without_created_timestamp,
+    count(*) filter (where nullif(candidate ->> 'createdAt','') is null and nullif(candidate ->> 'updatedAt','') is not null) as updated_without_created_timestamp,
+    count(*) filter (where nullif(candidate ->> 'createdAt','') is not null and nullif(candidate ->> 'updatedAt','') is not null
+      and (candidate ->> 'updatedAt') < (candidate ->> 'createdAt')) as updated_before_created
+  from candidate_rows
+),
+duplicate_ids as (
+  select count(*) as duplicate_groups from (
+    select candidate ->> 'id' from candidate_rows group by candidate ->> 'id' having count(*) > 1
+  ) d
+),
+duplicate_codes as (
+  select count(*) as duplicate_groups from (
+    select lower(trim(candidate ->> 'recordCode')) from candidate_rows
+    where nullif(trim(candidate ->> 'recordCode'),'') is not null
+    group by lower(trim(candidate ->> 'recordCode')) having count(*) > 1
+  ) d
+),
+duplicate_emails as (
+  select count(*) as duplicate_groups from (
+    select lower(trim(candidate ->> 'email')) from candidate_rows
+    where nullif(trim(candidate ->> 'email'),'') is not null
+    group by lower(trim(candidate ->> 'email')) having count(*) > 1
+  ) d
+)
+select c.*, i.duplicate_groups as duplicate_id_groups,
+       co.duplicate_groups as duplicate_code_groups,
+       e.duplicate_groups as duplicate_email_groups
+from checks c cross join duplicate_ids i cross join duplicate_codes co cross join duplicate_emails e;
+
+-- Duplicate email groups are informational: the current ATS explicitly allows an operator-confirmed
+-- separate profile. Duplicate IDs/codes, missing IDs/codes/name/role, invalid contacts, consent,
+-- ownership references and audit timestamps require reconciliation before the first relational write.
+rollback;
+) as invalid_ownership_expiry_dates,
     count(*) filter (where nullif(candidate ->> 'phone','') is not null
       and (char_length(regexp_replace(candidate ->> 'phone','[^0-9]','','g')) < 7
         or char_length(regexp_replace(candidate ->> 'phone','[^0-9]','','g')) > 20)) as invalid_phone_numbers,
