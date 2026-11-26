@@ -33,7 +33,7 @@ export function toVendorPayoutPersistenceRows({ changedPayouts, events, payments
     const version = Number(payout?.version);
     const commissionRate = Number(payout?.commissionRate);
     if (!payoutId || !id || !placementId || !candidateId || !/^[A-Z]{3}$/.test(currency)
-      || !createdAt || !updatedAt || !/^\\d{4}-\\d{2}-\\d{2}$/.test(dueDate)
+      || !createdAt || !updatedAt || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)
       || !Number.isFinite(commissionRate) || commissionRate <= 0 || commissionRate > 100
       || Math.abs(commissionRate * 10000 - Math.round(commissionRate * 10000)) > 0.000001
       || !Number.isSafeInteger(version) || version < 1 || seen.has(payoutId)) {
@@ -71,7 +71,7 @@ export function toVendorPayoutPersistenceRows({ changedPayouts, events, payments
   const paymentRows = payments.map(({ vendorId, payoutId, payment }) => {
     if (!payoutIds.has(String(payoutId)) || !String(payment?.id || '').trim()) throw new Error('Vendor payout payment projection is invalid.');
     const amount = amountMinor(payment.amount);
-    if (amount <= 0 || !iso(payment.recordedAt) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(payment.paidDate || ''))) {
+    if (amount <= 0 || !iso(payment.recordedAt) || !/^\d{4}-\d{2}-\d{2}$/.test(String(payment.paidDate || ''))) {
       throw new Error('Vendor payout payment projection contains invalid payment facts.');
     }
     return {
