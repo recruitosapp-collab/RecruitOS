@@ -269,7 +269,7 @@ begin
       or v_placement->>'candidateId' is distinct from v_row.candidate_record_id
       or not (
         v_placement->>'recruiterId'=v_row.recruiter_record_id
-        or (coalesce(v_placement->>'recruiterId','')='' and lower(trim(coalesce(v_placement->>'recruiter',''))) = lower(trim(coalesce(v_recruiter->>'name',''))))
+        or (coalesce(v_placement->>'recruiterId','')='' and trim(coalesce(v_placement->>'recruiter',''))<>'' and lower(trim(v_placement->>'recruiter')) = lower(trim(coalesce(v_recruiter->>'name',''))))
       ) then
       raise exception 'Recruiter incentive must belong to the recruiter of a joined placement' using errcode='23503';
     end if;
@@ -278,7 +278,7 @@ begin
     if not found or v_placement_row.status<>'Joined' or v_placement_row.currency is distinct from v_row.currency
       or v_placement_row.candidate_record_id is distinct from v_row.candidate_record_id
       or (v_placement_row.recruiter_id is not null and v_placement_row.recruiter_id is distinct from v_row.recruiter_record_id)
-      or (v_placement_row.recruiter_id is null and lower(trim(v_placement_row.recruiter_name)) <> lower(trim(coalesce(v_recruiter->>'name','')))) then
+      or (v_placement_row.recruiter_id is null and (coalesce(trim(v_placement_row.recruiter_name),'')='' or lower(trim(v_placement_row.recruiter_name)) <> lower(trim(coalesce(v_recruiter->>'name',''))))) then
       raise exception 'Recruiter incentive placement is not a joined placement owned by the selected recruiter' using errcode='23503';
     end if;
 
