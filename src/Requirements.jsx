@@ -56,7 +56,7 @@ function Requirements({ requirements, setRequirements, candidates = [], recruite
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase()
     return requirements.filter((item) => {
-      const matchesQuery = !query || [item.role, item.client, item.location, item.recruiter]
+      const matchesQuery = !query || [item.role, item.client, item.agreementName, item.location, item.recruiter]
         .some((value) => (value || '').toLowerCase().includes(query))
       return matchesQuery &&
       (statusFilter === 'All' || item.status === statusFilter) &&
@@ -152,7 +152,7 @@ function Requirements({ requirements, setRequirements, candidates = [], recruite
                 {pageRows.map((item) => (
                   <tr key={item.id || item.role}>
                     <td><strong>{item.role}</strong><small>{item.recordCode}{item.dueDate ? ` · Target ${item.dueDate}` : ''}</small></td>
-                    <td>{item.client}</td><td>{item.location}</td><td>{item.openings}</td>
+                    <td>{item.client}<small>{item.agreementName ? `${item.agreementName} · v${item.agreementVersion || 1}` : 'Manual terms'}</small></td><td>{item.location}</td><td>{item.openings}</td>
                     <td><span className={'requirement-priority priority-' + (item.priority || 'Medium').toLowerCase()}>{item.priority || 'Medium'}</span></td>
                     <td>{item.recruiter || 'Unassigned'}</td><td><details className="requirement-submissions"><summary>{candidates.flatMap((person) => person.submissions || []).filter((submission) => String(submission.requirementId) === String(item.id)).length} candidates</summary><div>{candidates.flatMap((person) => (person.submissions || []).filter((submission) => String(submission.requirementId) === String(item.id)).map((submission) => ({ person, submission }))).map(({ person, submission }) => <span key={submission.id}>{person.name} · {person.recordCode || ''} · {submission.stage}</span>)}{!candidates.flatMap((person) => person.submissions || []).some((submission) => String(submission.requirementId) === String(item.id)) && <small>No candidates submitted</small>}</div></details></td>
                     <td><span className={'status ' + (item.status === 'Active' ? 'status-active' : item.status === 'Filled' ? 'status-filled' : 'status-hold')}>{item.status}</span></td>
