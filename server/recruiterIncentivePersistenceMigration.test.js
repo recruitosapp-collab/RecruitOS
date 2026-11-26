@@ -23,6 +23,7 @@ test('protects immutable incentive terms and append-only event history', () => {
   assert.match(migration, /recruitos_guard_recruiter_incentive_mutation/i);
   assert.match(migration, /recruiter incentive commercial terms and attribution are immutable/i);
   assert.match(migration, /recruiter incentive status transition is invalid/i);
+  assert.match(migration, /placements_guard_recruiter_incentive_link/i);
   assert.match(migration, /recruitos_reject_recruiter_incentive_event_mutation/i);
   assert.match(migration, /recruiter incentive events are append-only/i);
 });
