@@ -59,7 +59,7 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 
 ## Phase 6 — SaaS plans, billing and usage entitlements (planned)
 
-**Progress note:** Initial draft plan catalogue and pure entitlement helpers were added in `server/billingPlans.js` with unit tests in `server/billingPlans.test.js`. This is an isolated foundation only; persistence, API integration, enforcement, and local test execution remain outstanding.
+**Progress note:** Draft plan catalogue and pure entitlement helpers are present in `server/billingPlans.js`; `server/entitlementService.js` resolves workspace entitlements and the existing Node/Worker APIs apply opt-in seat, active-job and module checks. A focused fail-closed hardening slice now denies unknown modules/feature levels and blocks usage increases when limit configuration is missing or invalid; only explicit `null` means unlimited. This remains a draft commercial catalogue: plan/subscription persistence, immutable plan versions, full API-wide enforcement, paid top-ups and customer-approved pricing remain outstanding.
 
 - [ ] Validate proposed Free/Starter/Growth/Professional/Enterprise pricing, included seats/jobs/storage/AI credits and feature packaging with customer interviews and cost modelling.
 - [ ] Build editable plan catalogue and versioning; Super Admin can create, edit, deactivate, publish/private and configure signup eligibility.
