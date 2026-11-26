@@ -50,6 +50,7 @@ test('creates candidate profile and normalized skills, employment, education and
   assert.equal(result.candidateEmployments.find((row) => row.candidateRecordId === 'candidate-2').details, 'Beta · Developer');
   assert.equal(result.candidateEducation.find((row) => row.candidateRecordId === 'candidate-2').details, 'BCA');
   assert.equal(result.candidateEvents[0].action, 'created');
+  assert.ok(result.candidateEvents[0].changedFields.includes('recordCode'));
 });
 
 test('updates a profile with server-owned activity and field-name-only event history', () => {
