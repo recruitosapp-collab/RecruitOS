@@ -177,6 +177,24 @@ test('serves the authenticated session from Worker-native Supabase session and u
 })
 
 
+test('fails closed when Preview auth is enabled without an isolated Supabase endpoint', async () => {
+  let assetsCalled = false;
+  const response = await worker.fetch(new Request('https://' + previewHost + '/api/auth/setup-status'), {
+    RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+    RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+    RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+    SUPABASE_SECRET_KEY: 'server-only-test-key',
+    ASSETS: { fetch: async () => { assetsCalled = true; return new Response('fallback'); } },
+  });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    error: 'RecruitOS authentication service is not configured for this environment.',
+    code: 'WORKER_AUTH_CONFIGURATION_INCOMPLETE',
+  });
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(assetsCalled, false);
+});
+
 test('routes preview authentication to its isolated Cloudflare Supabase tenant', async () => {
   const originalFetch = globalThis.fetch;
   const requested = [];
