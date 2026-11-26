@@ -27,6 +27,7 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 | Reports | KPI reports with dates/filters and CSV export; dashboard totals link back to source rows |
 | Documents | Templates, edit/upload/view/delete, linked entity, version and Word/PDF export; access follows record permissions |
 | Settings | Agency/legal/billing defaults; owner-managed role matrix; interactive reporting hierarchy; member add/disable/role/supervisor assignment; audit and export controls |
+| Privacy Requests | Owner/privacy-role queue with status and due-date filters; PII-minimised list rows; detail review for identity evidence, requested categories, append-only event history and legal-hold state; separate approval and fulfilment controls; no direct delete or export download until encrypted delivery and human-approved executors are released |
 | AI workspace | Resume parsing, JD drafting, matching and email drafts as reviewable suggestions with source links and accept/reject actions |
 
 ## Owner-managed roles and hierarchy
@@ -42,6 +43,14 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 - Agreement terms auto-fill requirement/invoice defaults but preserve an audited, permission-checked manual override.
 - Related records open in the same context so users do not have to find documents in a separate bottom-of-page section.
 - Every create/edit/upload flow clearly identifies which client, candidate, vendor or invoice the record will be linked to before save.
+
+## Privacy request interaction rules
+
+- Never show subject/requester contact values in the queue; use opaque request references only in an authorized detail view.
+- Identity verification must be completed before review/approval actions are enabled. Approval and fulfilment remain separate actions.
+- Legal holds display a persistent warning and disable erasure planning/fulfilment. A hold release requires reason and evidence.
+- Export and erasure controls remain disabled until encrypted delivery, durable plan persistence, human approval and recovery behavior are implemented.
+- Use explicit labels and text statuses; do not rely on colour alone for received, in-review, approved, held, fulfilled or rejected states.
 
 ## Accessibility and responsive behavior
 
