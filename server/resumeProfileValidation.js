@@ -81,6 +81,10 @@ function collectProfileValues(profile) {
   })
   return values
 }
+function allowedEvidencePath(path) {
+  return /^(?:name|email|phone|location|currentRole|yearsExperience|noticePeriod|currentCtc|expectedCtc|skills\.(?:0|[1-9]\d?)|employment\.(?:0|[1-9]\d?)\.(?:employer|title|start|end)|employment\.(?:0|[1-9]\d?)\.highlights\.(?:0|[1-9]\d?)|education\.(?:0|[1-9]\d?)\.(?:institution|qualification|year))$/.test(path)
+}
+
 function normaliseEvidenceText(value) {
   return value.normalize("NFKC").replace(/[\u200b-\u200d\ufeff]/g, "").replace(/\s+/g, " ").trim().toLocaleLowerCase("en")
 }
@@ -137,7 +141,11 @@ export function validateResumeProfileDraft({ content, sourceText }) {
     }
     const path = entry.path.trim()
     if (path.length > 160 || entry.quote.length > 1_000 || !entry.quote.trim()) {
-      warnings.push(issue("INVALID_EVIDENCE_ENTRY", path, "An evidence path or quote exceeds its safe limit."))
+      warnings.push(issue("INVALID_EVIDENCE_ENTRY", null, "An evidence path or quote exceeds its safe limit."))
+      continue
+    }
+    if (!allowedEvidencePath(path)) {
+      warnings.push(issue("INVALID_EVIDENCE_PATH", null, "An evidence path is outside the supported profile schema."))
       continue
     }
     if (evidenceByPath.has(path)) {
