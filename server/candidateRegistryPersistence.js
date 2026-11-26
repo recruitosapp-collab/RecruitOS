@@ -3,11 +3,13 @@ const TENANT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
+
 function persistenceError(code, message) {
   const error = new Error(message);
   error.code = code;
   return error;
 }
+
 function durableErrorCode(code) {
   const value = String(code || '');
   return ['22023', '23503', '23505', '23514', '40001', '42501', '55000'].includes(value)
@@ -17,7 +19,12 @@ function durableErrorCode(code) {
 
 /** Atomically persist candidate profiles and the client/agreement/requirement compatibility snapshot. */
 export async function persistCandidateRegistryWorkspace({
-  rpc, tenantId, actorId, expectedWorkspace = null, nextWorkspace,
+  rpc,
+  tenantId,
+  actorId,
+  expectedWorkspace = null,
+  nextWorkspace,
+  auditEvents = [],
 } = {}) {
   if (typeof rpc !== 'function') {
     throw persistenceError('CANDIDATE_REGISTRY_RPC_UNAVAILABLE', 'A durable candidate registry adapter is required.');
@@ -37,7 +44,7 @@ export async function persistCandidateRegistryWorkspace({
     || !Array.isArray(nextWorkspace.clients) || !Array.isArray(nextWorkspace.requirements)
     || !isRecord(nextWorkspace.workspaceData) || !Array.isArray(nextWorkspace.workspaceData.Agreements)
     || !Array.isArray(auditEvents)) {
-    throw persistenceError('CANDIDATE_REGISTRY_SNAPSHOT_INVALID', 'A workspace with candidate, client, agreement and requirement registers is required.');
+    throw persistenceError('CANDIDATE_REGISTRY_SNAPSHOT_INVALID', 'A workspace with candidate, client, agreement, requirement and audit registers is required.');
   }
   if (nextWorkspace.candidates.length > 10000) {
     throw persistenceError('CANDIDATE_REGISTRY_LIMIT_EXCEEDED', 'The candidate register exceeds the supported 10,000-record limit.');
