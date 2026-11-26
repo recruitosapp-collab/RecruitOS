@@ -8,6 +8,7 @@ import { handleTeamReadRoute } from './worker-api/teamReadRoutes.js'
 import { handleSettingsRoute } from './worker-api/settingsRoutes.js'
 import { handleBillingReadRoute } from './worker-api/billingReadRoutes.js'
 import { handleBackupRoute } from './worker-api/backupRoutes.js'
+import { createBackupIntegrityService } from './worker-api/backupIntegrity.js'
 import { createPlatformAdminRepository } from './worker-api/platformAdminStore.js'
 import { handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
 import { handleAiUsageRoute } from './worker-api/aiUsageRoutes.js'
@@ -207,7 +208,10 @@ export default {
           bucket: env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET || 'recruitos-private-documents',
           encryptionKey: env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY,
         });
-        const nativeResponse = await handleBackupRoute(request, { sessions, stores, files });
+        const backupIntegrity = createBackupIntegrityService({ signingKey: env.RECRUITOS_BACKUP_SIGNING_KEY });
+        const nativeResponse = await handleBackupRoute(request, {
+          sessions, stores, files, tenantId: runtimeTenantId, backupIntegrity,
+        });
         if (nativeResponse) return nativeResponse;
       } catch {
         return Response.json({ error: 'RecruitOS backup service is not configured correctly.' }, {

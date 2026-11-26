@@ -9,7 +9,7 @@
 | Roles, users and audit | Atomic user/membership updates and role APIs | Flag off |
 | Agency settings | Owner/finance-aware settings API | Flag off |
 | Billing entitlements, subscription metadata and AI ledger read | Worker billing read routes | Flag off |
-| Backup and restore | Existing recruitos-backup-v1 format, encrypted file rehydration | Flag off; PR #21 |
+| Backup and restore | Tenant-bound recruitos-backup-v2 envelope, HMAC-SHA-256 integrity, encrypted file rehydration and bounded tenant-ledger import | Flag off; PR #21 + signed-envelope follow-up |
 | Platform admin | Workspace directory/details, controls, plan, trial, credits, audit | Flag off; PR #21 |
 | AI text generation | Browser-local Ollama; Worker records successful usage via Supabase RPC | Code added in PR #21; usage flag off |
 | Cashfree order/verification/webhook | Worker-native routes + atomic Supabase RPCs | Code/migrations added in PR #21; secrets and flag pending |
@@ -50,7 +50,7 @@ before enabling the flag. See
 3. The Worker-to-legacy session bridge is **not active or wired** in this revision: `worker.js` does not call the signing helper, and the bridge proxy tests are skipped. Do not deploy/configure `RECRUITOS_WORKER_PROXY_AUTH_SECRET` on the assumption that a bridge exists.
 4. This Worker has no legacy API fallback at all. Enabled native handlers serve their routes; an unimplemented or flag-disabled API route returns `501 CLOUDFLARE_ROUTE_NOT_IMPLEMENTED`. Do not interpret a disabled feature flag as routing back to Render.
 5. Confirm the production tenant's `users` store is populated and matches the intended owner/team records. Current production audit shows only `roles` and `sessions`; no `users` store or workspace memberships exist. Do not fabricate an owner or copy credentials from an unverified source.
-6. Confirm the document encryption key and Supabase service-role secret are configured in Cloudflare; keep secrets out of logs and source.
+6. Confirm the document encryption key, separate 32-byte base64 `RECRUITOS_BACKUP_SIGNING_KEY`, and Supabase service-role secret are configured as Cloudflare secrets; keep secrets out of logs and source. Changing the signing key invalidates older backups, so export and verify fresh backups before rotation.
 7. Configure Ollama `OLLAMA_ORIGINS` for the production app origin on each user's computer, then verify model discovery and a local generation from the browser.
 8. Enable `RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED=true` only after the Worker session store is populated and the AI usage RPC test passes.
 9. Run real browser/API tests for owner setup, login, logout, expired/revoked sessions, roles, users, workspace, settings, documents, backup/restore, billing entitlements, AI credit ledger, platform admin, AI generation and Cashfree payment/webhook.
@@ -62,8 +62,9 @@ before enabling the flag. See
 ## Current blockers
 
 - GitHub Actions jobs are failing before runner assignment; tests have not executed.
-- Production Cloudflare Worker is still on version 20 with only the ASSETS binding, no Supabase/Cashfree secrets, and no Cloudflare Builds configuration attached to the `recruitos` script. The new code is not deployed. No Worker-native routes can be enabled until a verified deploy path and the Supabase service-role key, document encryption key, one-time setup token (if a first owner must be created), Cashfree sandbox secrets and tenant settings are securely configured.
+- Production Cloudflare Worker is still on version 20 with only the ASSETS binding, no Supabase/Cashfree/backup-signing secrets, and no Cloudflare Builds configuration attached to the `recruitos` script. The new code is not deployed. No Worker-native routes can be enabled until a verified deploy path and the Supabase service-role key, document encryption key, backup signing key, one-time setup token (if a first owner must be created), Cashfree sandbox secrets and tenant settings are securely configured.
 - The production tenant has no `users` store or memberships, so owner/user reconciliation cannot be completed without verified account details.
+- Worker backup restore now requires a tenant-bound HMAC-signed v2 envelope and rejects cross-tenant/tampered or unbound v1 backups before workspace/file writes; a disposable signed-in restore and rollback drill remains pending.
 - The session bridge is not wired into this Worker, so no bridge secret is required or consumed. Unsupported API paths return 501 instead of being proxied to Render.
 - AI inference has been moved in code to the user's browser and local Ollama, preserving the local-only privacy model. The Worker usage route is gated and requires the Supabase service-role secret and verified durable sessions. Configure Ollama's exact `OLLAMA_ORIGINS` value as documented in `docs/local-ollama-browser.md`.
 - Worker-native Cashfree checkout, verification and webhook routes plus atomic payment finalization RPCs are now implemented behind a feature flag. The production Worker has no Cashfree secrets configured, so sandbox checkout/webhook end-to-end testing and activation remain pending. See `docs/cloudflare-cashfree-rollout.md`.

@@ -22,6 +22,7 @@ const ROUTES = [
     group: 'backup',
     flag: 'RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED',
     requiresEncryptionKey: true,
+    requiresBackupSigningKey: true,
     matches: (path) => path === '/api/backup' || path === '/api/backup/restore',
   },
   {
@@ -77,6 +78,17 @@ function hasText(value) {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+function validBackupSigningKey(value) {
+  const encoded = String(value || '').trim();
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(encoded)) return false;
+  try {
+    const binary = atob(encoded);
+    return binary.length === 32 && btoa(binary) === encoded;
+  } catch {
+    return false;
+  }
+}
+
 function validSupabaseOrigin(value) {
   try {
     const url = new URL(String(value || '').trim());
@@ -122,6 +134,11 @@ export function resolveEnabledRouteConfig({
 
   if (route.requiresEncryptionKey && !hasText(env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY)) {
     missingBindings.push('RECRUITOS_DOCUMENT_ENCRYPTION_KEY');
+  }
+
+  if (route.requiresBackupSigningKey) {
+    if (!hasText(env.RECRUITOS_BACKUP_SIGNING_KEY)) missingBindings.push('RECRUITOS_BACKUP_SIGNING_KEY');
+    else if (!validBackupSigningKey(env.RECRUITOS_BACKUP_SIGNING_KEY)) invalidBindings.push('RECRUITOS_BACKUP_SIGNING_KEY');
   }
 
   if (route.requiresCashfree) {

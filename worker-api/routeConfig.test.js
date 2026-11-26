@@ -7,6 +7,7 @@ const baseEnv = {
   SUPABASE_URL: 'https://recruitos-staging.supabase.co',
   SUPABASE_SECRET_KEY: 'server-only-test-secret',
   RECRUITOS_DOCUMENT_ENCRYPTION_KEY: 'test-encryption-key',
+  RECRUITOS_BACKUP_SIGNING_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
   CASHFREE_CLIENT_ID: 'test-cashfree-client',
   CASHFREE_CLIENT_SECRET: 'test-cashfree-secret',
 };
@@ -130,4 +131,30 @@ test('does not validate disabled routes or similarly prefixed unrelated paths', 
     },
     tenantId,
   }).group, 'billing-read');
+});
+
+
+test('requires a canonical 32-byte backup signing secret only for backup routes', () => {
+  const missing = resolveEnabledRouteConfig({
+    pathname: '/api/backup',
+    env: { ...baseEnv, RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED: 'true', RECRUITOS_BACKUP_SIGNING_KEY: '' },
+    tenantId,
+  });
+  assert.ok(missing.missingBindings.includes('RECRUITOS_BACKUP_SIGNING_KEY'));
+
+  const invalid = resolveEnabledRouteConfig({
+    pathname: '/api/backup/restore',
+    method: 'POST',
+    env: { ...baseEnv, RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED: 'true', RECRUITOS_BACKUP_SIGNING_KEY: 'not-a-key' },
+    tenantId,
+  });
+  assert.ok(invalid.invalidBindings.includes('RECRUITOS_BACKUP_SIGNING_KEY'));
+  assert.equal(JSON.stringify(invalid).includes('not-a-key'), false);
+
+  const valid = resolveEnabledRouteConfig({
+    pathname: '/api/backup',
+    env: { ...baseEnv, RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED: 'true' },
+    tenantId,
+  });
+  assert.equal(valid.ready, true);
 });
