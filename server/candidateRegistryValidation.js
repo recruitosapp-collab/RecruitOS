@@ -6,7 +6,6 @@ const PROFILE_IGNORED_FIELDS = new Set(['activities', 'submissions', 'consentHis
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = (value) => String(value ?? '').trim();
 const normalized = (value) => text(value).toLowerCase();
-const hasOwn = (value, key) => Object.prototype.hasOwnProperty.call(value || {}, key);
 
 function profileSnapshot(candidate) {
   const snapshot = {};
@@ -22,7 +21,23 @@ function changedFields(previous, next) {
     && JSON.stringify(previous?.[key]) !== JSON.stringify(next?.[key])).sort();
 }
 
-function normalizedTimestamp(value) {\n  const parsed = new Date(value || '');\n  return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : '';\n}\n\nfunction normalizedList(value, delimiter = ',') {\n  const rows = Array.isArray(value) ? value : typeof value === 'string' ? value.split(delimiter) : [];\n  const seen = new Set();\n  return rows.map((item) => text(item)).filter((item) => {\n    const key = normalized(item);\n    if (!key || seen.has(key)) return false;\n    seen.add(key);\n    return true;\n  });\n}\n\nfunction validDateOnly(value) {
+function normalizedTimestamp(value) {
+  const parsed = new Date(value || '');
+  return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : '';
+}
+
+function normalizedList(value, delimiter = ',') {
+  const rows = Array.isArray(value) ? value : typeof value === 'string' ? value.split(delimiter) : [];
+  const seen = new Set();
+  return rows.map((item) => text(item)).filter((item) => {
+    const key = normalized(item);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function validDateOnly(value) {
   const date = text(value);
   if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return false;
   const parsed = new Date(date + 'T00:00:00.000Z');
@@ -65,7 +80,9 @@ export function validateCandidateRegistryWorkspace(nextWorkspace, previousWorksp
       if (key.length > 120 || candidateCodes.has(key)) return 'Candidate record codes must be unique and at most 120 characters.';
       candidateCodes.add(key);
     }
-    const isChanged = !previous || profileSnapshot(previous) !== profileSnapshot(candidate);
+    const comparisonCandidate = previous && previous.recordCode && !candidate.recordCode
+      ? { ...candidate, recordCode: previous.recordCode } : candidate;
+    const isChanged = !previous || profileSnapshot(previous) !== profileSnapshot(comparisonCandidate);
     if (!isChanged) continue;
 
     const name = text(candidate.name);
@@ -74,17 +91,16 @@ export function validateCandidateRegistryWorkspace(nextWorkspace, previousWorksp
     const email = text(candidate.email);
     if (email && (email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))) return 'Candidate email address is invalid.';
     const phone = text(candidate.phone);
-    if (phone.length > 40 || (phone && (phone.replace(/\\D/g, '').length < 7 || phone.replace(/\\D/g, '').length > 20))) {
+    const digits = phone.replace(/\\D/g, '');
+    if (phone.length > 40 || (phone && (digits.length < 7 || digits.length > 20))) {
       return 'Candidate phone must contain 7–20 digits when supplied.';
     }
     if (text(candidate.location).length > 200 || text(candidate.experience).length > 100
       || text(candidate.source || 'Other').length > 80 || text(candidate.currentCompany).length > 160) {
       return 'Candidate location, experience, source or current-company value exceeds its supported length.';
     }
-    const status = text(candidate.status || 'Sourced');
-    if (!CANDIDATE_STATUSES.has(status)) return 'Choose a valid candidate pipeline status.';
-    const consentStatus = text(candidate.consentStatus || 'Not captured');
-    if (!CONSENT_STATUSES.has(consentStatus)) return 'Choose a valid candidate consent status.';
+    if (!CANDIDATE_STATUSES.has(text(candidate.status || 'Sourced'))) return 'Choose a valid candidate pipeline status.';
+    if (!CONSENT_STATUSES.has(text(candidate.consentStatus || 'Not captured'))) return 'Choose a valid candidate consent status.';
 
     const skills = Array.isArray(candidate.skills) ? candidate.skills
       : typeof candidate.skills === 'string' ? candidate.skills.split(',').map((value) => value.trim()).filter(Boolean) : [];
@@ -92,7 +108,8 @@ export function validateCandidateRegistryWorkspace(nextWorkspace, previousWorksp
       return 'Candidate skills must contain at most 100 non-empty values of 80 characters or fewer.';
     }
     for (const field of ['workHistory', 'education']) {
-      const rows = Array.isArray(candidate[field]) ? candidate[field] : [];
+      const rows = Array.isArray(candidate[field]) ? candidate[field]
+        : typeof candidate[field] === 'string' ? candidate[field].split('\\n').filter(Boolean) : [];
       if (rows.length > 100 || rows.some((item) => !text(item) || text(item).length > 1000)) {
         return 'Candidate work and education history must contain at most 100 entries of 1,000 characters or fewer.';
       }
@@ -165,14 +182,21 @@ export function applyCandidateRegistryAudit(nextWorkspace, previousWorkspace, ac
     if (!isRecord(candidate)) return candidate;
     const id = text(candidate.id);
     const previous = previousById.get(id) || null;
-    const comparisonCandidate = previous && previous.recordCode && !candidate.recordCode\n      ? { ...candidate, recordCode: previous.recordCode } : candidate;\n    const fields = changedFields(previous, comparisonCandidate);
+    const comparisonCandidate = previous && previous.recordCode && !candidate.recordCode
+      ? { ...candidate, recordCode: previous.recordCode } : candidate;
+    const fields = changedFields(previous, comparisonCandidate);
     const isNew = !previous;
     const changed = isNew || fields.length > 0;
     const recordCode = text(previous?.recordCode || candidate.recordCode || ('CND-' + id)).slice(0, 120);
-    const createdAt = previous?.createdAt || (isNew ? occurredAt : candidate.createdAt || occurredAt);
-    const createdBy = previous?.createdBy || (isNew ? actorId : 'legacy-import');
-    const updatedAt = changed ? occurredAt : (previous?.updatedAt || occurredAt);
-    const updatedBy = changed ? actorId : (previous?.updatedBy || (isNew ? actorId : 'legacy-import'));
+    const parsedCreatedAt = normalizedTimestamp(previous?.createdAt);
+    const createdAt = parsedCreatedAt && Date.parse(parsedCreatedAt) <= Date.parse(occurredAt) ? parsedCreatedAt : occurredAt;
+    const hasRegistryAttribution = previous?.registryVersion === 1;
+    const createdBy = isNew ? actorId : hasRegistryAttribution ? (previous.createdBy || 'legacy-import') : 'legacy-import';
+    const parsedUpdatedAt = normalizedTimestamp(previous?.updatedAt);
+    const safeUpdatedAt = parsedUpdatedAt && Date.parse(parsedUpdatedAt) >= Date.parse(createdAt)
+      && Date.parse(parsedUpdatedAt) <= Date.parse(occurredAt) ? parsedUpdatedAt : occurredAt;
+    const updatedAt = changed ? occurredAt : safeUpdatedAt;
+    const updatedBy = changed ? actorId : hasRegistryAttribution ? (previous.updatedBy || 'legacy-import') : 'legacy-import';
     const priorActivities = Array.isArray(previous?.activities) ? previous.activities : [];
     const activities = changed ? [{
       id: 'ACT-' + text(createId()),
@@ -191,12 +215,18 @@ export function applyCandidateRegistryAudit(nextWorkspace, previousWorkspace, ac
       recordCode,
       status: text(candidate.status || 'Sourced'),
       source: text(candidate.source || 'Other'),
+      email: text(candidate.email).toLowerCase(),
+      phone: text(candidate.phone),
+      skills: normalizedList(candidate.skills),
+      workHistory: normalizedList(candidate.workHistory, '\\n'),
+      education: normalizedList(candidate.education, '\\n'),
       consentStatus: text(candidate.consentStatus || 'Not captured'),
       ownershipStatus: text(candidate.ownershipStatus || 'Not claimed'),
       createdAt,
       createdBy,
       updatedAt,
       updatedBy,
+      registryVersion: 1,
       activities,
     };
   });
