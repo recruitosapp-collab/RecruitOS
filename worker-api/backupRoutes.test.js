@@ -197,3 +197,39 @@ test('restore rejects null and array JSON bodies with a client error', async () 
   assert.equal(nullBody.status, 400);
   assert.equal(arrayBody.status, 400);
 });
+
+
+test('rolls workspace stores and staged files back when the atomic AI ledger import RPC fails', async () => {
+  const original = {
+    workspace: { ...structuredClone(workspace), clients: [{ id: 'existing-client' }] },
+    documents: [{ id: 'existing-doc', title: 'Existing JD', type: 'Job Description' }],
+    roles: structuredClone(roles),
+    settings: { legalName: 'Existing Agency' },
+    'audit-events': [{ id: 'existing-audit-event', action: 'created' }],
+  };
+  const h = harness({ initial: structuredClone(original) });
+  h.stores.importAiCreditLedger = async () => {
+    throw new Error('atomic ledger import RPC failed');
+  };
+  const backup = await signedBackup({
+    workspace: { ...structuredClone(workspace), clients: [{ id: 'restored-client' }] },
+    documents: [{
+      id: 'restored-doc',
+      title: 'Restored CV',
+      type: 'Candidate CV',
+      fileData: 'data:application/pdf;base64,QQ==',
+    }],
+  });
+
+  const response = await handleBackupRoute(request('POST', { backup }), h);
+
+  assert.equal(response.status, 503);
+  assert.deepEqual(h.data.workspace, original.workspace);
+  assert.deepEqual(h.data.documents, original.documents);
+  assert.deepEqual(h.data.roles, original.roles);
+  assert.deepEqual(h.data.settings, original.settings);
+  assert.deepEqual(h.data['audit-events'], original['audit-events']);
+  assert.deepEqual(h.writtenFiles, ['new-file-0']);
+  assert.deepEqual(h.removed, ['new-file-0']);
+  assert.deepEqual(h.imported, []);
+});
