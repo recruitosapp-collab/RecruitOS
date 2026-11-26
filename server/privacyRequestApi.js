@@ -123,7 +123,7 @@ export function createPrivacyRequestApi({ repository = null, tenantId, now = () 
       return result(405, { error: 'Method not allowed for this privacy request route.' })
     } catch (error) {
       const message = String(error?.message || '')
-      if (error instanceof URIError || /required|invalid|unsupported|must be|cannot|only |belongs to another tenant|legal hold|identity must|verified requests|permission/i.test(message)) {
+      if (error instanceof URIError || /required|invalid|unsupported|whole number|outside the allowed range|must be|cannot|only |belongs to another tenant|legal hold|identity must|verified requests|permission/i.test(message)) {
         return result(400, { error: message.slice(0, 240) })
       }
       return result(503, { error: 'Privacy request storage is unavailable. No further action was taken.' })
