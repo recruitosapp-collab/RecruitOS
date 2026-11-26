@@ -248,6 +248,34 @@ test('rejects split payments across clients or currencies', () => {
   assert.match(validateFinanceWorkspace(splitWorkspace([invoice(), otherCurrency], [splitPayment()])), /cannot mix invoice currencies/)
 })
 
+test('rejects different client IDs even when two invoices share the same display name', () => {
+  const second = secondInvoice({ clientId: 'client-2', client: 'Northstar' })
+  assert.match(validateFinanceWorkspace(splitWorkspace([invoice(), second], [splitPayment()])), /same client/)
+})
+
+test('rejects a payment reference already used on another invoice for the same client', () => {
+  const invoices = [invoice(), secondInvoice()]
+  const previousReceipt = receipt({ received: 100 })
+  const newPayment = splitPayment({
+    amount: 100,
+    received: 100,
+    allocations: [{ invoiceId: 'invoice-2', invoice: 'INV-002', amount: 100 }],
+  })
+  assert.match(validateFinanceWorkspace(splitWorkspace(invoices, [previousReceipt, newPayment])), /already recorded for the selected client/)
+})
+
+test('does not round a one-paisa allocation mismatch into a valid payment', () => {
+  const payment = splitPayment({
+    amount: 500,
+    received: 500,
+    allocations: [
+      { invoiceId: 'invoice-1', invoice: 'INV-001', amount: 300 },
+      { invoiceId: 'invoice-2', invoice: 'INV-002', amount: 199.99 },
+    ],
+  })
+  assert.match(validateFinanceWorkspace(splitWorkspace(undefined, [payment])), /exactly equal the payment amount/)
+})
+
 test('prevents split allocations from overpaying an invoice after existing legacy receipts', () => {
   const invoices = [invoice(), secondInvoice()]
   const legacy = receipt({ received: 900 })
