@@ -24,6 +24,7 @@ test('incentive-only changes use the same atomic placement workflow RPC and fail
   assert.match(worker, /placementProjection\.hasChanges \|\| incentiveProjection\?\.hasChanges/);
   assert.match(server, /RECRUITER_INCENTIVE_PERSISTENCE_UNAVAILABLE/);
   assert.match(worker, /RECRUITER_INCENTIVE_PERSISTENCE_UNAVAILABLE/);
+  assert.match(worker, /incentiveProjection\?\.hasChanges && !placementProjection\.hasChanges/);
   assert.match(cloudStore, /p_recruiter_incentives: incentiveRows/);
   assert.match(tenantStore, /p_recruiter_incentive_events: incentiveEvents/);
 });
