@@ -45,7 +45,7 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 | `candidate_documents` | tenant-scoped candidate foreign key, private document asset/storage key and checksum, document type, uploader, consent/retention metadata, retention review timestamp and owner actor; candidate link is immutable after upload and must resolve within the same tenant |
 | `submissions` | candidate, requirement, client, recruiter/vendor source, submitted time, status, ownership/duplicate decision |
 | `pipeline_events` | submission, from/to stage, actor, timestamp, notes |
-| `interviews` | submission, round, datetime, time zone, interviewer, meeting link, status, feedback and reschedule history |
+| `interviews` | tenant, generated interview reference, candidate, optional requirement/client, round, local date/time and IANA time zone, interviewer, meeting link, status/outcome, feedback, follow-up date, created/updated actor and timestamps |\n| `interview_events` | tenant, interview, actor, action, changed-field snapshot, from/to values and timestamp; append-only, with tenant + interview + timestamp index |
 | `offers` | submission/placement, offered CTC, currency, decision, dates, status, checklist |
 | `placements` | candidate, requirement, client, recruiter attribution, offered CTC, joining date, fee snapshot, status |
 | `placement_offer_documents` | tenant, placement, stable document ID, label, required flag, completion state/time/actor; unique tenant + placement + document ID |
@@ -76,7 +76,7 @@ Offer checklist runtime note: the current workspace JSON prototype stores `offer
 
 `document_assets` stores private file metadata; `notifications` stores event, recipient, channel, scheduled/delivered state; `import_jobs` and `export_jobs` track large transfers; `ai_jobs` stores task, input asset references, model/provider, review state and output provenance. AI results remain drafts until a user accepts them. Reports query indexed operational data and never treat demo seed figures as real totals.
 
-## Critical constraints and indexes
+Interview runtime note: the current local and Worker workspace APIs persist interview records and nested activity history in the tenant workspace JSON store. The `interview_events` table above is the relational migration target only; no migration, RLS policy or relational write path is included in the interview lifecycle increment.\n\n## Critical constraints and indexes
 
 - Unique `(tenant_id, client_code)`, `(tenant_id, candidate_code)`, `(tenant_id, vendor_code)`, `(tenant_id, invoice_number)`.
 - Unique email within an agency; a person's multiple agency memberships belong in a separate membership table if cross-agency users are supported.
