@@ -22,7 +22,7 @@ function changedFields(previous, next) {
     && JSON.stringify(previous?.[key]) !== JSON.stringify(next?.[key])).sort();
 }
 
-function validDateOnly(value) {
+function normalizedTimestamp(value) {\n  const parsed = new Date(value || '');\n  return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : '';\n}\n\nfunction normalizedList(value, delimiter = ',') {\n  const rows = Array.isArray(value) ? value : typeof value === 'string' ? value.split(delimiter) : [];\n  const seen = new Set();\n  return rows.map((item) => text(item)).filter((item) => {\n    const key = normalized(item);\n    if (!key || seen.has(key)) return false;\n    seen.add(key);\n    return true;\n  });\n}\n\nfunction validDateOnly(value) {
   const date = text(value);
   if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return false;
   const parsed = new Date(date + 'T00:00:00.000Z');
@@ -165,7 +165,7 @@ export function applyCandidateRegistryAudit(nextWorkspace, previousWorkspace, ac
     if (!isRecord(candidate)) return candidate;
     const id = text(candidate.id);
     const previous = previousById.get(id) || null;
-    const fields = changedFields(previous, candidate);
+    const comparisonCandidate = previous && previous.recordCode && !candidate.recordCode\n      ? { ...candidate, recordCode: previous.recordCode } : candidate;\n    const fields = changedFields(previous, comparisonCandidate);
     const isNew = !previous;
     const changed = isNew || fields.length > 0;
     const recordCode = text(previous?.recordCode || candidate.recordCode || ('CND-' + id)).slice(0, 120);
