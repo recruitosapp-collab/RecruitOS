@@ -534,7 +534,11 @@ function auditEvent(actor, action, entityType, entityId, changedFields = []) {
 }
 
 function workspaceAuditDiff(before, after, actor) {
-  if (!before) return [auditEvent(actor, 'initialized', 'Workspace', 'main', Object.keys(after || {}))]
+  if (!before) return [
+    auditEvent(actor, 'initialized', 'Workspace', 'main', Object.keys(after || {})),
+    ...(Array.isArray(after?.candidates) ? after.candidates.filter((candidate) => candidate?.id != null)
+      .map((candidate) => auditEvent(actor, 'created', 'Candidate', candidate.id, Object.keys(candidate))) : []),
+  ]
   const events = []
   const collections = [
     ...[['clients', 'Client'], ['requirements', 'Requirement'], ['candidates', 'Candidate'], ['interviews', 'Interview']].map(([key, label]) => [key, label, before[key], after?.[key]]),
