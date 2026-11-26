@@ -34,7 +34,7 @@ test('looks up only a live session inside the configured tenant', async () => {
     ...config,
     fetchImpl: async (url) => {
       requested = new URL(url)
-      const tokenHash = requested.searchParams.get('token_hash').replace(/^eq\\./, '')
+      const tokenHash = requested.searchParams.get('token_hash').replace(/^eq\./, '')
       return Response.json([{
         tenant_id: config.tenantId,
         token_hash: tokenHash,
@@ -58,13 +58,13 @@ test('fails closed when Supabase returns a session from another tenant', async (
       const requested = new URL(url)
       return Response.json([{
         tenant_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-        token_hash: requested.searchParams.get('token_hash').replace(/^eq\\./, ''),
+        token_hash: requested.searchParams.get('token_hash').replace(/^eq\./, ''),
         user_id: userId,
         expires_at: '2026-11-24T11:00:00.000Z',
       }])
     },
   })
-  await assert.rejects(repository.get('a'.repeat(43)), /outside the requested tenant\\/session scope/)
+  await assert.rejects(repository.get('a'.repeat(43)), /outside the requested tenant\/session scope/)
 })
 
 test('fails closed when Supabase returns a different token digest in the selected tenant', async () => {
@@ -77,7 +77,7 @@ test('fails closed when Supabase returns a different token digest in the selecte
       expires_at: '2026-11-24T11:00:00.000Z',
     }]),
   })
-  await assert.rejects(repository.get('a'.repeat(43)), /outside the requested tenant\\/session scope/)
+  await assert.rejects(repository.get('a'.repeat(43)), /outside the requested tenant\/session scope/)
 })
 
 test('rejects malformed user identities, invalid expiries and stale session rows', async () => {
@@ -93,7 +93,7 @@ test('rejects malformed user identities, invalid expiries and stale session rows
         const requested = new URL(url)
         return Response.json([{
           tenant_id: config.tenantId,
-          token_hash: requested.searchParams.get('token_hash').replace(/^eq\\./, ''),
+          token_hash: requested.searchParams.get('token_hash').replace(/^eq\./, ''),
           ...invalid,
         }])
       },
@@ -115,7 +115,7 @@ test('normalizes uppercase tenant UUIDs before session reads and writes', async 
       if (init.method === 'DELETE') return new Response(null, { status: 204 })
       return Response.json([{
         tenant_id: uppercaseTenant,
-        token_hash: target.searchParams.get('token_hash').replace(/^eq\\./, ''),
+        token_hash: target.searchParams.get('token_hash').replace(/^eq\./, ''),
         user_id: userId,
         expires_at: '2026-11-24T11:00:00.000Z',
       }])
