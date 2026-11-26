@@ -103,15 +103,59 @@ export function createTenantStoreRepository({
 
     async readAiCreditLedger(limit = 10_000) {
       if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) throw new Error('RecruitOS AI credit ledger limit is invalid.');
-      const url = new URL('/rest/v1/ai_credit_ledger', projectUrl);
-      url.searchParams.set('select', '*');
-      url.searchParams.set('tenant_id', `eq.${tenantId}`);
-      url.searchParams.set('order', 'created_at.asc');
-      url.searchParams.set('limit', String(limit));
-      const response = await request(url.pathname + url.search, { method: 'GET' });
-      let rows;
-      try { rows = await response.json(); } catch { throw new Error('RecruitOS AI credit ledger returned an invalid response.'); }
-      if (!Array.isArray(rows)) throw new Error('RecruitOS AI credit ledger returned an unexpected result.');
+      const pageSize = 500;
+      const rows = [];
+      let expectedTotal = null;
+      let offset = 0;
+
+      // Supabase/PostgREST commonly caps a response at 1,000 rows. Use
+      // count-verified range pages and refuse to export a partial ledger.
+      while (expectedTotal === null || offset < expectedTotal) {
+        const requested = expectedTotal === null
+          ? pageSize
+          : Math.min(pageSize, expectedTotal - offset);
+        const url = new URL('/rest/v1/ai_credit_ledger', projectUrl);
+        url.searchParams.set('select', '*');
+        url.searchParams.set('tenant_id', `eq.${tenantId}`);
+        url.searchParams.set('order', 'created_at.asc,id.asc');
+        url.searchParams.set('limit', String(requested));
+        const response = await request(url.pathname + url.search, {
+          method: 'GET',
+          headers: {
+            Prefer: 'count=exact',
+            Range: `${offset}-${offset + requested - 1}`,
+            'Range-Unit': 'items',
+          },
+        });
+        const contentRange = response.headers.get('content-range') || '';
+        const totalMatch = contentRange.match(/\\/(\\d+|\\*)$/);
+        if (!totalMatch || totalMatch[1] === '*') {
+          throw new Error('RecruitOS AI credit ledger count could not be verified.');
+        }
+        const total = Number(totalMatch[1]);
+        if (!Number.isSafeInteger(total) || total < 0) {
+          throw new Error('RecruitOS AI credit ledger count is invalid.');
+        }
+        if (expectedTotal === null) {
+          expectedTotal = total;
+          if (expectedTotal > limit) {
+            throw new Error(`RecruitOS AI credit ledger exceeds the ${limit} entry export limit; refusing an incomplete backup.`);
+          }
+        } else if (total !== expectedTotal) {
+          throw new Error('RecruitOS AI credit ledger changed during export; retry the backup.');
+        }
+
+        let page;
+        try { page = await response.json(); } catch { throw new Error('RecruitOS AI credit ledger returned an invalid response.'); }
+        if (!Array.isArray(page)) throw new Error('RecruitOS AI credit ledger returned an unexpected result.');
+        const expectedPageLength = Math.min(requested, expectedTotal - offset);
+        if (page.length !== expectedPageLength) {
+          throw new Error('RecruitOS AI credit ledger page was incomplete; refusing an incomplete backup.');
+        }
+        rows.push(...page);
+        offset += page.length;
+      }
+
       return rows.map((row) => ({
         id: row.id,
         type: row.entry_type,
@@ -232,18 +276,25 @@ export function createTenantStoreRepository({
         created_at: entry.createdAt || now().toISOString(),
         expires_at: entry.expiresAt || null,
       }));
-      for (let offset = 0; offset < rows.length; offset += 500) {
-        const url = new URL('/rest/v1/ai_credit_ledger', projectUrl);
-        url.searchParams.set('on_conflict', 'tenant_id,idempotency_key');
-        await request(url.pathname + url.search, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Prefer: 'resolution=ignore-duplicates,return=minimal',
-          },
-          body: JSON.stringify(rows.slice(offset, offset + 500)),
-        });
+      if (!rows.length) return { imported: 0 };
+
+      // One bounded PostgREST INSERT is one database statement/transaction.
+      // Chunking this into multiple requests could leave a partially imported
+      // financial ledger if a later chunk failed during restore.
+      const body = JSON.stringify(rows);
+      if (new TextEncoder().encode(body).byteLength > 10_000_000) {
+        throw new Error('RecruitOS AI credit ledger backup exceeds the 10 MB atomic import limit.');
       }
+      const url = new URL('/rest/v1/ai_credit_ledger', projectUrl);
+      url.searchParams.set('on_conflict', 'tenant_id,idempotency_key');
+      await request(url.pathname + url.search, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=ignore-duplicates,return=minimal',
+        },
+        body,
+      });
       return { imported: rows.length };
     },
 
