@@ -1,6 +1,6 @@
 # RecruitOS DPDP Privacy Request API
 
-Status: owner-only authenticated local API foundation. The management UI, privacy-role permission mapping, encrypted export delivery and fulfilment executors are not released.
+Status: owner-only authenticated local API and management UI are implemented on a draft branch. Privacy-role permission mapping, encrypted export delivery and fulfilment executors are not released.
 
 ## Routes
 
@@ -70,3 +70,17 @@ node --test server/privacyRequestApi.test.js
 ```
 
 The repository-wide CI workflows are intentionally deferred under the current runner-quota hold.
+
+
+## Management UI
+
+The owner-only Privacy Requests page is mounted as a dedicated workspace navigation item.
+
+- Register a request using opaque subject/requester references, an approved policy version and an approved privacy-notice version; the UI does not prefill legal version values.
+- Filter the bounded queue by status, search and filter due dates within the currently loaded page, and navigate 25 records at a time.
+- Open an owner-authorised detail view for opaque references, request scope, identity evidence references, legal-hold state and append-only event history.
+- Apply identity verification/failure, review start, clarification, approval, rejection, cancellation and legal-hold actions using the current optimistic version.
+- On HTTP 409, refresh the record and require the reviewer to re-check the current state before retrying.
+- Fulfilment remains visibly disabled. The UI does not download exports, modify candidate records, propagate consent withdrawal or delete private files.
+
+The management UI is not evidence of DPDP legal compliance. Notice/policy identifiers and operational response rules require privacy/legal approval.
