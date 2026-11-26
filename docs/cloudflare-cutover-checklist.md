@@ -20,6 +20,8 @@ The current `worker.js` has no legacy API origin and no `fetch()` proxy to Rende
 
 Preview tenant isolation is also enforced: both `RECRUITOS_PREVIEW_TENANT_ID` and `RECRUITOS_TENANT_ID` must be valid UUIDs and must differ (case-insensitive comparison). Missing, invalid, or colliding values make Preview diagnostics report `tenantConfigured: false` with a specific `tenantSource`; tenant-backed Preview API requests return `503 PREVIEW_TENANT_NOT_ISOLATED` before any Supabase call. See `docs/worker-preview-tenant-isolation.md` for safe manual validation.
 
+Enabled Worker-native route groups now share a configuration preflight. When a route flag is enabled but its Supabase URL, service-role key, request runtime tenant UUID, document encryption key, or Cashfree credentials are missing/invalid, the Worker returns HTTP 503 before constructing the handler or reaching upstream/asset fallback. Disabled routes remain 501. See `docs/worker-route-config-validation.md`; this is configuration validation, not proof of live staging connectivity or RLS.
+
 The checked-in Wrangler Preview configuration is intentionally **not a database-backed staging environment**: `previews.vars.SUPABASE_URL` is empty and every tenant-backed route flag is `false`. The Preview tenant UUID remains separate; `RECRUITOS_TENANT_ID` is only the production comparison reference used by the guard. Preview health/config diagnostics can be checked, but no tenant data route should be enabled until a separate disposable Supabase project and Preview-only service-role secret are provisioned and the RLS/session/cross-tenant postflight passes.
 
 ## Required before enabling native authentication
