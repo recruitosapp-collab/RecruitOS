@@ -31,6 +31,12 @@ test('fails closed when RPC is unavailable or returns an error', async () => {
   }), { code: '40001' })
 })
 
+test('maps missing RPC schema errors to a client registry unavailable code', async () => {
+  await assert.rejects(() => persistClientRegistryWorkspace({
+    rpc: async () => ({ error: { code: 'PGRST202' } }), tenantId, actorId: 'u', nextWorkspace: workspace,
+  }), { code: 'CLIENT_REGISTRY_PERSISTENCE_UNAVAILABLE' })
+})
+
 test('rejects a malformed successful RPC response', async () => {
   await assert.rejects(() => persistClientRegistryWorkspace({
     rpc: async () => ({ data: { ok: false } }), tenantId, actorId: 'u', nextWorkspace: workspace,
