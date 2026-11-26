@@ -191,7 +191,7 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       if (!result.ok) return { status: result.status, body: { error: result.error } };
       await stores.writeStore('workspace', result.workspace);
       await persistAudit(stores, result.auditEvents);
-      return { status: 200, body: { candidate: result.candidate, interviews: result.interviews } };
+      return { status: 200, body: { candidate: result.candidate, interviews: roleCan(actor, roles, 'Interviews') ? result.interviews : null } };
     });
     writeQueue = operation.catch(() => {});
     try {
