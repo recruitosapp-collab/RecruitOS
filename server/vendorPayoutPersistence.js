@@ -67,6 +67,16 @@ export function toVendorPayoutPersistenceRows({ changedPayouts, events, payments
     const amount = amountMinor(payout.amount);
     const paidAmount = amountMinor(payout.paidAmount ?? 0, { allowZero: true });
     const legacyPaid = payout.status === 'Paid' && !(payout.payments || []).length;
+    const vendorInvoiceId = bounded(payout.vendorInvoiceId, 128, 'invoice link');
+    const invoiceSnapshot = payout.vendorInvoiceDocumentSnapshot ?? null;
+    if (vendorInvoiceId) {
+      if (!invoiceSnapshot || String(invoiceSnapshot.id) !== vendorInvoiceId || invoiceSnapshot.type !== 'Invoice'
+        || invoiceSnapshot.relatedRecordType !== 'Vendors' || String(invoiceSnapshot.vendorId || invoiceSnapshot.relatedRecordId || '') !== id
+        || invoiceSnapshot.privateFile !== true || !String(invoiceSnapshot.privateFileKey || '').trim() || typeof invoiceSnapshot.fileData === 'string'
+        || amountMinor(invoiceSnapshot.amount) < amount || (invoiceSnapshot.currency && String(invoiceSnapshot.currency).toUpperCase() !== currency)) {
+        throw new Error('Vendor payout invoice document snapshot is missing, untrusted or does not cover the payout.');
+      }
+    } else if (invoiceSnapshot != null) throw new Error('A vendor payout cannot contain an unlinked invoice document snapshot.');
     if (paidAmount > amount
       || (payout.status === 'Partially Paid' && (paidAmount <= 0 || paidAmount >= amount || paidAt))
       || (payout.status === 'Paid' && !legacyPaid && (paidAmount !== amount || !paidAt))
@@ -76,7 +86,7 @@ export function toVendorPayoutPersistenceRows({ changedPayouts, events, payments
     return {
       payoutId, payoutNumber, vendorId: id, placementId, candidateId, amountMinor: amount,
       commissionRate, legacyImported: payout.legacyImported === true, currency, dueDate,
-      vendorInvoiceId: bounded(payout.vendorInvoiceId, 128, 'invoice link') || null,
+      vendorInvoiceId: vendorInvoiceId || null,
       vendorInvoiceReference: bounded(payout.vendorInvoice, 100, 'invoice reference'),
       note: bounded(payout.note, 500, 'note'), status: payout.status, paidAmountMinor: paidAmount, paidAt,
       createdAt, createdBy, createdByName, updatedAt, updatedBy, updatedByName, version, legacyPaid,
