@@ -177,3 +177,17 @@ test('rejects an invalid existing consent state instead of silently recapturing 
   const result = applyCandidateConsentAction(workspace(invalid), 'candidate-1', capture(), actor, fixedNow);
   assert.equal(result.status, 409);
 });
+
+
+test('validates consent date against the agency calendar rather than UTC midnight', () => {
+  const result = applyCandidateConsentAction(
+    workspace(),
+    'candidate-1',
+    capture({ consentDate: '2026-11-27' }),
+    actor,
+    () => Date.parse('2026-11-26T20:00:00.000Z'),
+    'Asia/Kolkata',
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.candidate.consentDate, '2026-11-27');
+});
