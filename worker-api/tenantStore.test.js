@@ -441,3 +441,90 @@ test('requires actor attribution for reservation/settlement and owner approval f
   }), /release approval is invalid/);
   assert.equal(called, false);
 });
+
+
+test('reads the complete AI credit ledger with exact-count pagination', async () => {
+  const total = 501;
+  const rows = Array.from({ length: total }, (_, index) => ({
+    id: 'ledger-' + index, entry_type: 'reservation', bucket: 'included', credits_delta: -1,
+    month: '2026-11', task: 'cv', idempotency_key: 'ai-reservation:' + index,
+    reference_id: 'generation-' + index, created_at: '2026-11-25T00:00:00.000Z',
+  }));
+  const calls = [];
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      const target = new URL(url);
+      calls.push({ target, init });
+      const offset = Number(target.searchParams.get('offset'));
+      const page = rows.slice(offset, offset + Number(target.searchParams.get('limit')));
+      const range = page.length ? offset + '-' + (offset + page.length - 1) + '/' + total : '*/' + total;
+      return new Response(JSON.stringify(page), { headers: { 'Content-Type': 'application/json', 'Content-Range': range } });
+    },
+  });
+  const ledger = await repository.readAiCreditLedgerComplete();
+  assert.equal(ledger.length, total);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls.map((call) => call.target.searchParams.get('offset')), ['0', '500']);
+  assert.equal(calls[0].target.searchParams.get('tenant_id'), 'eq.' + config.tenantId);
+  assert.equal(calls[0].target.searchParams.get('order'), 'created_at.asc,id.asc');
+  assert.equal(calls[0].init.headers.Prefer, 'count=exact');
+  assert.equal(ledger[500].id, 'ledger-500');
+});
+
+test('refuses AI credit ledger reads without an exact Content-Range count', async () => {
+  const repository = createTenantStoreRepository({ ...config, fetchImpl: async () => Response.json([]) });
+  await assert.rejects(repository.readAiCreditLedgerComplete(), /exact count could not be verified/);
+});
+
+test('refuses an AI credit ledger whose exact count exceeds the configured read bound', async () => {
+  const rows = Array.from({ length: 500 }, (_, index) => ({ id: 'ledger-' + index }));
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => new Response(JSON.stringify(rows), {
+      headers: { 'Content-Type': 'application/json', 'Content-Range': '0-499/10001' },
+    }),
+  });
+  await assert.rejects(repository.readAiCreditLedgerComplete(), /exceeds the complete-read limit/);
+});
+
+test('refuses a ledger whose exact count changes during pagination', async () => {
+  const rows = Array.from({ length: 501 }, (_, index) => ({ id: 'ledger-' + index }));
+  let calls = 0;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url) => {
+      calls += 1;
+      const target = new URL(url);
+      const offset = Number(target.searchParams.get('offset'));
+      const page = rows.slice(offset, offset + 500);
+      const count = calls === 1 ? 501 : 502;
+      const range = offset + '-' + (offset + page.length - 1) + '/' + count;
+      return new Response(JSON.stringify(page), { headers: { 'Content-Type': 'application/json', 'Content-Range': range } });
+    },
+  });
+  await assert.rejects(repository.readAiCreditLedgerComplete(), /changed while pages were being read/);
+  assert.equal(calls, 2);
+});
+
+
+test('rejects AI credit ledger pages whose Content-Range does not match the requested offset', async () => {
+  const rows = Array.from({ length: 500 }, (_, index) => ({ id: 'ledger-' + index }));
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => new Response(JSON.stringify(rows), {
+      headers: { 'Content-Type': 'application/json', 'Content-Range': '1-500/501' },
+    }),
+  });
+  await assert.rejects(repository.readAiCreditLedgerComplete(), /page range is inconsistent/);
+});
+
+test('accepts an empty AI credit ledger only with a verified zero count', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => new Response('[]', {
+      headers: { 'Content-Type': 'application/json', 'Content-Range': '*/0' },
+    }),
+  });
+  assert.deepEqual(await repository.readAiCreditLedgerComplete(), []);
+});

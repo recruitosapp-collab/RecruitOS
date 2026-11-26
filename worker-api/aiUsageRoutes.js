@@ -1,5 +1,6 @@
 import { getAiUsageMonth, normalizeAiMonthlyUsage } from '../server/aiCreditUsage.js';
 import { resolveWorkspaceEntitlements } from '../server/entitlementService.js';
+import { reconcileAiCreditReservations } from '../server/aiCreditReservations.js';
 
 const AI_TASKS = new Set(['match', 'jd', 'cv', 'email']);
 const AI_ACTIONS = new Set(['reserve', 'settle', 'release']);
@@ -51,7 +52,8 @@ async function persistAudit(stores, actor, action, entityType, generationId, tas
 export async function handleAiUsageRoute(request, { sessions, stores, now = () => Date.now() }) {
   const url = new URL(request.url);
   if (url.pathname !== '/api/ai/usage') return null;
-  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+  const reconciliationRequest = request.method === 'GET' && url.searchParams.get('view') === 'reconciliation';
+  if (!reconciliationRequest && request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   const origin = request.headers.get('origin');
   if (origin) {
     try { if (new URL(origin).origin !== url.origin) return json({ error: 'Origin is not allowed.' }, 403); }
@@ -72,6 +74,52 @@ export async function handleAiUsageRoute(request, { sessions, stores, now = () =
   if (!actor) {
     try { await sessions.revoke(token); } catch {}
     return json({ error: 'Sign in required.' }, 401);
+  }
+
+  if (reconciliationRequest) {
+    if (actor.isOwner !== true) {
+      return json({ error: 'Only the workspace owner can review AI credit reservations.', code: 'AI_CREDIT_RECONCILIATION_OWNER_REQUIRED' }, 403);
+    }
+    if (typeof stores.readAiCreditLedgerComplete !== 'function') {
+      return json({ error: 'AI credit ledger reconciliation is unavailable.', code: 'AI_CREDIT_RECONCILIATION_UNAVAILABLE' }, 503);
+    }
+    try {
+      // Require the tenant repository's count-verified, stable-order paged read.
+      // A bounded or incomplete result must never be presented as reconciliation.
+      const ledger = await stores.readAiCreditLedgerComplete(10_000);
+      if (!Array.isArray(ledger) || ledger.length > 10_000) {
+        return json({ error: 'The AI credit ledger is too large to verify completely. No partial reconciliation was returned.', code: 'AI_CREDIT_RECONCILIATION_INCOMPLETE' }, 503);
+      }
+      const report = reconcileAiCreditReservations(ledger, { at: new Date(now()), staleAfterMs: 15 * 60 * 1000 });
+      const taskByGeneration = new Map(ledger
+        .filter((entry) => entry.type === 'reservation' && entry.referenceId)
+        .map((entry) => [entry.referenceId, entry.task]));
+      const safeRow = (row) => ({
+        generationId: row.generationId,
+        task: taskByGeneration.get(row.generationId) || null,
+        status: row.status,
+        bucket: row.bucket,
+        credits: row.credits,
+        month: row.month,
+        createdAt: row.createdAt,
+        ageMs: row.ageMs,
+        stale: row.stale,
+      });
+      return json({
+        ok: true,
+        report: {
+          total: report.total,
+          reserved: report.reserved,
+          settled: report.settled,
+          released: report.released,
+          refunded: report.refunded,
+          staleAfterMs: 15 * 60 * 1000,
+          staleReservations: report.staleReservations.map(safeRow),
+        },
+      });
+    } catch {
+      return json({ error: 'AI credit ledger integrity could not be verified. No reconciliation results were returned.', code: 'AI_CREDIT_RECONCILIATION_INVALID' }, 503);
+    }
   }
 
   const parsed = await readJson(request);

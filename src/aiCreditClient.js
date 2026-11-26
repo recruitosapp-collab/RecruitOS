@@ -100,3 +100,54 @@ export async function generateWithReservedCredits({
     };
   }
 }
+
+
+/**
+ * Read-only owner dashboard data for outstanding AI reservations.
+ * The Worker returns only ledger-derived metadata, never prompts or draft text.
+ */
+export async function fetchAiCreditReconciliation({ fetchImpl = globalThis.fetch } = {}) {
+  if (typeof fetchImpl !== 'function') throw new AiCreditActionError('AI credit service is unavailable.');
+  let response;
+  try {
+    response = await fetchImpl('/api/ai/usage?view=reconciliation', {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
+  } catch {
+    throw new AiCreditActionError('AI credit reconciliation could not be reached.', 0, 'AI_CREDIT_RECONCILIATION_UNAVAILABLE');
+  }
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new AiCreditActionError(
+      payload?.error || 'AI credit reconciliation could not be confirmed.',
+      response.status,
+      payload?.code || 'AI_CREDIT_RECONCILIATION_FAILED',
+    );
+  }
+  const report = payload?.report;
+  if (payload?.ok !== true || !report || !Number.isSafeInteger(report.total) || report.total < 0
+    || !Number.isSafeInteger(report.reserved) || report.reserved < 0
+    || !Number.isSafeInteger(report.settled) || report.settled < 0
+    || !Number.isSafeInteger(report.released) || report.released < 0
+    || !Number.isSafeInteger(report.refunded) || report.refunded < 0
+    || report.reserved + report.settled + report.released + report.refunded !== report.total
+    || report.staleAfterMs !== 900_000 || !Array.isArray(report.staleReservations)) {
+    throw new AiCreditActionError('AI credit reconciliation response is invalid.', 502, 'AI_CREDIT_RECONCILIATION_RESPONSE_INVALID');
+  }
+  for (const row of report.staleReservations) {
+    if (!row || typeof row !== 'object'
+      || !UUID_PATTERN.test(String(row.generationId || ''))
+      || !AI_TASKS.has(row.task)
+      || !['included', 'unmetered', 'purchased', 'admin'].includes(row.bucket)
+      || !Number.isSafeInteger(row.credits) || row.credits < 1
+      || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(row.month || ''))
+      || typeof row.createdAt !== 'string' || !Number.isFinite(Date.parse(row.createdAt))
+      || !Number.isSafeInteger(row.ageMs) || row.ageMs < 900_000 || row.stale !== true
+      || row.status !== 'reserved') {
+      throw new AiCreditActionError('AI credit reconciliation row is invalid.', 502, 'AI_CREDIT_RECONCILIATION_ROW_INVALID');
+    }
+  }
+  return report;
+}

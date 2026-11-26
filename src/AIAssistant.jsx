@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { writeDocument } from './documentStorage'
 import { generateWithLocalOllama, listLocalOllamaModels } from './localOllama'
-import { generateWithReservedCredits, requestAiCreditAction } from './aiCreditClient'
+import { fetchAiCreditReconciliation, generateWithReservedCredits, requestAiCreditAction } from './aiCreditClient'
 
 const taskLabels = {
   match: 'Match candidates to a requirement',
@@ -23,6 +23,9 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
   const [pendingCreditAction, setPendingCreditAction] = useState(null)
   const [releaseReason, setReleaseReason] = useState('')
   const [releaseApprovalReference, setReleaseApprovalReference] = useState('')
+  const [reconciliation, setReconciliation] = useState(null)
+  const [reconciliationLoading, setReconciliationLoading] = useState(false)
+  const [reconciliationError, setReconciliationError] = useState('')
   const [requirementId, setRequirementId] = useState('')
   const [jobTitle, setJobTitle] = useState('')
   const [skills, setSkills] = useState('')
@@ -33,6 +36,23 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
   const [emailRecipient, setEmailRecipient] = useState('')
 
   const selectedRequirement = useMemo(() => requirements.find((item) => String(item.id) === requirementId), [requirements, requirementId])
+  const loadReconciliation = useCallback(async () => {
+    if (!user?.isOwner) return
+    setReconciliationLoading(true)
+    setReconciliationError('')
+    try {
+      const report = await fetchAiCreditReconciliation()
+      setReconciliation(report)
+    } catch (loadError) {
+      setReconciliationError(loadError.message)
+    } finally {
+      setReconciliationLoading(false)
+    }
+  }, [user?.isOwner])
+
+  useEffect(() => {
+    if (user?.isOwner) loadReconciliation()
+  }, [user?.isOwner, loadReconciliation])
   const canSaveJobDescription = user?.permissions?.modules?.includes('Requirements')
 
   const loadModels = useCallback(async () => {
@@ -138,10 +158,12 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
         ...pendingCreditAction,
         ...(pendingCreditAction.action === 'release' ? { reason: releaseReason, approvalReference: releaseApprovalReference } : {}),
       })
+      const released = pendingCreditAction.action === 'release'
       setPendingCreditAction(null)
       setReleaseReason('')
       setReleaseApprovalReference('')
       setError('')
+      if (released) await loadReconciliation()
     } catch (retryError) {
       setError(retryError.message)
     } finally {
@@ -182,7 +204,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
           <button type="button" className="secondary-button" disabled={busy} onClick={retryPendingCreditAction}>Retry credit settlement</button>
         </div>}
         {pendingCreditAction?.action === 'release' && <div className="document-error" role="status">
-          <span>The reservation remains held because the Worker cannot independently verify a browser-reported local model failure.</span>
+          <span>The Worker cannot determine whether a local generation is still running. Verify its outcome and confirm it has stopped before approving release.</span>
           {user?.isOwner ? <>
             <label>Reason for approving release<input value={releaseReason} onChange={(event) => setReleaseReason(event.target.value)} maxLength={160} placeholder="Explain why no usable draft was produced" /></label>
             <label>Owner approval reference<input value={releaseApprovalReference} onChange={(event) => setReleaseApprovalReference(event.target.value)} maxLength={80} placeholder="Internal ticket or approval reference" /></label>
@@ -191,6 +213,38 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
         </div>}
         <div className="crm-form-actions"><span>{task === 'match' ? `Up to ${Math.min(candidates.length, 50)} profiles, with contact details removed.` : 'Review and edit the result before using it.'}</span><button className="primary-button" disabled={busy || !models.length || Boolean(pendingCreditAction)}>{busy ? 'Working locally…' : 'Generate draft'}</button></div>
       </form>
+      {user?.isOwner && <section className="ai-credit-reconciliation" aria-labelledby="ai-credit-reconciliation-title">
+        <div className="workspace-module-heading">
+          <div>
+            <h3 id="ai-credit-reconciliation-title">AI credit reservation review</h3>
+            <p>Read-only ledger check. Holds older than 15 minutes are flagged for owner review; age alone does not prove a generation failed.</p>
+          </div>
+          <button type="button" className="secondary-button" disabled={reconciliationLoading || busy} onClick={loadReconciliation}>
+            {reconciliationLoading ? 'Checking…' : 'Refresh reservation status'}
+          </button>
+        </div>
+        {reconciliationError && <div className="document-error" role="alert">{reconciliationError}</div>}
+        {reconciliation && <div role="status" aria-live="polite">
+          <p>{reconciliation.reserved} outstanding · {reconciliation.staleReservations.length} stale for review · {reconciliation.settled} settled · {reconciliation.released} released · {reconciliation.refunded} refunded</p>
+          {reconciliation.staleReservations.length === 0
+            ? <p>No stale AI credit reservations were found in the verified ledger.</p>
+            : <div className="ai-credit-stale-list">
+              {reconciliation.staleReservations.map((reservation) => <article className="ai-credit-stale-row" key={reservation.generationId}>
+                <div>
+                  <strong>{taskLabels[reservation.task] || reservation.task}</strong>
+                  <span>{reservation.credits} credit · {reservation.bucket} · {reservation.month}</span>
+                  <small>Held {Math.floor(reservation.ageMs / 60_000)} minutes · {new Date(reservation.createdAt).toLocaleString('en-IN')}</small>
+                </div>
+                <button type="button" className="secondary-button" disabled={busy || Boolean(pendingCreditAction)} onClick={() => {
+                  setPendingCreditAction({ action: 'release', task: reservation.task, generationId: reservation.generationId })
+                  setReleaseReason('')
+                  setReleaseApprovalReference('')
+                  setError('Verify that this local generation has stopped and no usable draft was produced before requesting release approval.')
+                }}>Review hold</button>
+              </article>)}
+            </div>}
+        </div>}
+      </section>}
     </section>
     {result && <section className="panel ai-result-panel"><div className="workspace-module-heading"><div><h2>Draft result</h2><p>Generated with {model} on {generatedAt ? new Date(generatedAt).toLocaleString('en-IN') : 'local model'}. Edit this text before saving or sharing.</p></div>{saved && <span role="status">Saved as a Job Description document.</span>}</div><textarea aria-label="Editable AI draft" rows="18" value={result} onChange={(event) => { setResult(event.target.value); setSaved(false) }} />{task === 'jd' && selectedRequirement && canSaveJobDescription && <div className="crm-form-actions"><span>Save links the draft to {selectedRequirement.role}.</span><button className="secondary-button" disabled={busy || saved} onClick={saveJobDescription}>{busy ? 'Saving…' : saved ? 'Saved' : 'Save Job Description'}</button></div>}</section>}
   </div>

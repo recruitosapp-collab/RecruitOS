@@ -16,11 +16,12 @@ function request(body, headers = {}) {
   });
 }
 
-function reservationEntry() {
+function reservationEntry(overrides = {}) {
   return {
     id: 'reservation-1', type: 'reservation', bucket: 'included', creditsDelta: -1,
     month: '2026-11', task: 'cv', idempotencyKey: 'ai-reservation:' + generationId,
     referenceId: generationId, createdAt: '2026-11-25T00:00:00.000Z',
+    ...overrides,
   };
 }
 
@@ -194,4 +195,62 @@ test('allows the reserving actor to settle without rereading mutable role or bil
   const response = await handleAiUsageRoute(request({ action: 'settle', task: 'cv', generationId }), { ...h, now });
   assert.equal(response.status, 200);
   assert.equal(h.calls[0].input.actorId, user.id);
+});
+
+
+function reconciliationRequest() {
+  return new Request('https://recruitos.test/api/ai/usage?view=reconciliation', {
+    method: 'GET',
+    headers: { Cookie: 'recruitos_session=' + token, Origin: 'https://recruitos.test' },
+  });
+}
+
+test('owner reconciliation reports stale holds without mutating the ledger or releasing credits', async () => {
+  const h = harness();
+  let requestedLimit = 0;
+  h.stores.readAiCreditLedgerComplete = async (limit) => {
+    requestedLimit = limit;
+    return [reservationEntry({ createdAt: '2026-11-24T00:00:00.000Z' })];
+  };
+  const response = await handleAiUsageRoute(reconciliationRequest(), {
+    ...h,
+    now: () => Date.parse('2026-11-25T01:00:00.000Z'),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(requestedLimit, 10_000);
+  assert.equal(body.report.reserved, 1);
+  assert.equal(body.report.staleReservations.length, 1);
+  assert.equal(body.report.staleReservations[0].generationId, generationId);
+  assert.equal(body.report.staleReservations[0].task, 'cv');
+  assert.equal(body.report.staleReservations[0].stale, true);
+  assert.deepEqual(h.calls, []);
+  assert.deepEqual(h.writes, []);
+});
+
+test('non-owner cannot read AI credit reconciliation and the ledger is not queried', async () => {
+  const h = harness({ actor: { ...user, isOwner: false, roleId: 'viewer' } });
+  let read = false;
+  h.stores.readAiCreditLedgerComplete = async () => { read = true; return []; };
+  const response = await handleAiUsageRoute(reconciliationRequest(), { ...h, now });
+  assert.equal(response.status, 403);
+  assert.equal(read, false);
+});
+
+test('reconciliation fails closed when the ledger adapter is missing or the bounded result may be truncated', async () => {
+  const missing = harness();
+  assert.equal((await handleAiUsageRoute(reconciliationRequest(), { ...missing, now })).status, 503);
+  const fullPage = harness();
+  fullPage.stores.readAiCreditLedgerComplete = async () => Array.from({ length: 10_001 }, () => reservationEntry());
+  const response = await handleAiUsageRoute(reconciliationRequest(), { ...fullPage, now });
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'AI_CREDIT_RECONCILIATION_INCOMPLETE');
+});
+
+test('reconciliation rejects corrupt ledger entries instead of returning a partial balance report', async () => {
+  const h = harness();
+  h.stores.readAiCreditLedgerComplete = async () => [{ ...reservationEntry(), creditsDelta: '-1' }];
+  const response = await handleAiUsageRoute(reconciliationRequest(), { ...h, now });
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'AI_CREDIT_RECONCILIATION_INVALID');
 });
