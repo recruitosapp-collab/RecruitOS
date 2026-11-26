@@ -71,7 +71,8 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
   if (!actorId) return fail('An authenticated workspace actor is required to change interviews.', 403);
   if (!validTimestamp(at) || !validDateOnly(today)) return fail('Interview audit time or agency date is invalid.', 500);
   if (!nextWorkspace || typeof nextWorkspace !== 'object' || Array.isArray(nextWorkspace)) return fail('Workspace data is invalid.');
-  if (!Array.isArray(nextWorkspace.interviews)) return fail('Interview records must be stored as a list.');
+  if (nextWorkspace.interviews != null && !Array.isArray(nextWorkspace.interviews)) return fail('Interview records must be stored as a list.');
+  const workspaceInput = Array.isArray(nextWorkspace.interviews) ? nextWorkspace : { ...nextWorkspace, interviews: [] };
 
   const previousRows = Array.isArray(previousWorkspace?.interviews) ? previousWorkspace.interviews : [];
   const previousById = new Map(previousRows.filter((row) => row?.id != null).map((row) => [idOf(row.id), row]));
@@ -79,7 +80,7 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
   const seenCodes = new Set();
   const outputRows = [];
 
-  for (const source of nextWorkspace.interviews) {
+  for (const source of workspaceInput.interviews) {
     if (!source || typeof source !== 'object' || Array.isArray(source)) return fail('Each interview must be a structured record.');
     const id = idOf(source.id);
     if (!id || id.length > 100) return fail('Every interview needs a valid record ID.');
@@ -104,10 +105,10 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
     }
 
     const candidateId = idOf(source.candidateId || previous?.candidateId);
-    let candidate = candidateId ? findById(nextWorkspace.candidates, candidateId) : [];
+    let candidate = candidateId ? findById(workspaceInput.candidates, candidateId) : [];
     if (candidate.length !== 1 && !previous) return fail('A new interview must link to one candidate by record ID.');
     if (candidate.length !== 1 && previous && !candidateId) {
-      const matches = (nextWorkspace.candidates || []).filter((row) => normalize(row?.name) === normalize(source.candidate || previous.candidate));
+      const matches = (workspaceInput.candidates || []).filter((row) => normalize(row?.name) === normalize(source.candidate || previous.candidate));
       if (matches.length !== 1) return fail('The legacy interview candidate must be resolved to one workspace candidate before editing.');
       candidate = matches;
     }
@@ -122,7 +123,7 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
     let clientId = idOf(source.clientId || previous?.clientId);
     let client = null;
     if (requirementId) {
-      const matches = findById(nextWorkspace.requirements, requirementId);
+      const matches = findById(workspaceInput.requirements, requirementId);
       if (matches.length !== 1) return fail('The interview requirement could not be found uniquely in this workspace.');
       requirement = matches[0];
       const submissionMatches = candidateHasRequirement(candidate, requirement);
@@ -266,6 +267,10 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
         at,
       }];
     }
+    if (previous && changes.length === 0) {
+      record.updatedAt = previous.updatedAt || at;
+      record.updatedBy = previous.updatedBy || actorId;
+    }
     record.history = history;
     outputRows.push(record);
   }
@@ -274,7 +279,7 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
     if (!seenIds.has(idOf(previous?.id))) return fail('Interview records cannot be deleted; cancel the interview to preserve its audit history.');
   }
 
-  return { ok: true, workspace: { ...nextWorkspace, interviews: outputRows } };
+  return { ok: true, workspace: { ...workspaceInput, interviews: outputRows } };
 }
 
 export { applyInterviewLifecycle };
