@@ -91,9 +91,12 @@ export async function handleAiUsageRoute(request, { sessions, stores, now = () =
         return json({ error: 'The AI credit ledger is too large to verify completely. No partial reconciliation was returned.', code: 'AI_CREDIT_RECONCILIATION_INCOMPLETE' }, 503);
       }
       const report = reconcileAiCreditReservations(ledger, { at: new Date(now()), staleAfterMs: 15 * 60 * 1000 });
+      const taskByGeneration = new Map(ledger
+        .filter((entry) => entry.type === 'reservation' && entry.referenceId)
+        .map((entry) => [entry.referenceId, entry.task]));
       const safeRow = (row) => ({
         generationId: row.generationId,
-        task: ledger.find((entry) => entry.referenceId === row.generationId && entry.type === 'reservation')?.task || null,
+        task: taskByGeneration.get(row.generationId) || null,
         status: row.status,
         bucket: row.bucket,
         credits: row.credits,
