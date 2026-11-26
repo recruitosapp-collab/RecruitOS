@@ -314,6 +314,9 @@ function mergeWorkspaceForRole(input, current, user, entitlements = null) {
       if (roleCan(user, module, 'write') && Array.isArray(input.workspaceData?.[key])) merged.workspaceData[key] = input.workspaceData[key]
     }
   }
+  if (!Array.isArray(input.workspaceData?.BankStatementImports)) {
+    merged.workspaceData.BankStatementImports = current?.workspaceData?.BankStatementImports || []
+  }
   for (const key of workspaceDataFields) {
     const feature = workspaceDataFeature(key)
     if (feature && !planFeatureEnabled(entitlements, feature)) merged.workspaceData[key] = current?.workspaceData?.[key] || []
