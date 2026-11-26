@@ -54,8 +54,8 @@ export function applyRequirementAudit(nextWorkspace, previousWorkspace, actor, {
         if (text(previous.updatedAt)) record.updatedAt = previous.updatedAt; else delete record.updatedAt
         if (text(previous.updatedBy)) record.updatedBy = previous.updatedBy; else delete record.updatedBy
       } else {
-        record.createdAt = text(previous.createdAt) || at
-        record.createdBy = text(previous.createdBy) || 'legacy-import'
+        // Do not invent a creation time for legacy rows. The relational projection
+        // records legacy-import metadata once; the workspace snapshot stays honest.
         record.updatedAt = at
         record.updatedBy = actorId
       }
