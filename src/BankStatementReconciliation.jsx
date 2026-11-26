@@ -139,7 +139,7 @@ export default function BankStatementReconciliation({ imports = EMPTY, collectio
       </div>}
 
       {error && <p className="document-error" role="alert">{error}</p>}
-      {preview.length > 0 && <div className="table-scroll"><table className="workspace-data-table"><thead><tr><th>Date</th><th>Description</th><th>Reference</th><th>Direction</th><th>Amount</th></tr></thead><tbody>{preview.slice(0, 12).map((row) => <tr key={row.id}><td>{row.transactionDate}</td><td>{row.description}</td><td>{row.reference || '—'}</td><td>{row.direction}</td><td>{money(row.amount, row.currency)}</td></tr>)}</tbody></table>{preview.length > 12 && <small>Showing first 12 of {preview.length} rows.</small>}</div>}
+      {preview.length > 0 && <div className="table-wrap"><table className="crm-table"><thead><tr><th>Date</th><th>Description</th><th>Reference</th><th>Direction</th><th>Amount</th></tr></thead><tbody>{preview.slice(0, 12).map((row) => <tr key={row.id}><td>{row.transactionDate}</td><td>{row.description}</td><td>{row.reference || '—'}</td><td>{row.direction}</td><td>{money(row.amount, row.currency)}</td></tr>)}</tbody></table>{preview.length > 12 && <small>Showing first 12 of {preview.length} rows.</small>}</div>}
 
       {statementRows.map((statement) => {
         const rows = Array.isArray(statement.rows) ? statement.rows : []
@@ -150,7 +150,7 @@ export default function BankStatementReconciliation({ imports = EMPTY, collectio
               <strong>{statement.fileName}</strong>
               <small>{statement.accountLabel || 'Bank account'} · {statement.currency} · {statement.importedAt ? new Date(statement.importedAt).toLocaleString('en-IN') : 'Saving import…'}</small>
             </div>
-            <span className={statement.status === 'Reconciled' ? 'status-pill status-success' : 'status-pill'}>{statement.status || 'Processing'}</span>
+            <span className={statement.status === 'Reconciled' ? 'status status-active' : 'status status-hold'}>{statement.status || 'Processing'}</span>
           </div>
           <div className="bank-statement-summary">
             <span>{statement.matchedCount || 0} matched</span>
@@ -176,6 +176,8 @@ export default function BankStatementReconciliation({ imports = EMPTY, collectio
                   <td>
                     <strong>{row.status || 'Unmatched'}</strong>
                     {row.matchMethod && <small>{row.matchMethod}</small>}
+                    {row.matchedAt && <small>Matched {new Date(row.matchedAt).toLocaleString('en-IN')} · {row.matchedByName || row.matchedBy || 'System'}</small>}
+                    {row.ignoredAt && <small>Ignored {new Date(row.ignoredAt).toLocaleString('en-IN')}</small>}
                     {receipt && <small>{receipt.paymentReference || receipt.invoice || receipt.id} · receipt saved</small>}
                     {row.duplicateReason && <small>{row.duplicateReason}</small>}
                     {row.manualMatchReason && <small>{row.manualMatchReason}</small>}
@@ -210,6 +212,7 @@ export default function BankStatementReconciliation({ imports = EMPTY, collectio
           {rows.length > 20 && <button type="button" className="secondary-button" onClick={() => setExpanded((previous) => ({ ...previous, [statement.id]: !previous[statement.id] }))}>{expanded[statement.id] ? 'Show fewer rows' : `Show all ${rows.length} rows`}</button>}
         </div>
       })}
+      {statementRows.some((statement) => Array.isArray(statement.history) && statement.history.length) && <details className="agreement-history"><summary>Statement import audit history</summary><div>{statementRows.flatMap((statement) => (statement.history || []).map((event, index) => ({ ...event, fileName: statement.fileName, key: statement.id + ':' + index }))).slice(-30).reverse().map((event) => <article key={event.key}><strong>{event.fileName} · {String(event.action || '').replaceAll('_', ' ')}</strong><small>{event.at ? new Date(event.at).toLocaleString('en-IN') : 'Time not recorded'} · {event.by || 'System'}</small>{event.reason && <span>{event.reason}</span>}</article>)}</div></details>}
       {!statementRows.length && <small>No bank statements have been imported.</small>}
     </section>
   )
