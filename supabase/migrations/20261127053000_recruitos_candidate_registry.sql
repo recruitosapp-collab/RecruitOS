@@ -528,7 +528,7 @@ begin
          or v_existing_event.event_type is distinct from v_event_type
          or v_existing_event.changed_fields is distinct from v_changed_fields
          or v_existing_event.actor_id is distinct from p_actor_id
-         or v_existing_event.actor_name is distinct from v_event ->> 'actorName'
+         or v_existing_event.actor_name is distinct from left(v_event ->> 'actorName',120)
          or v_existing_event.occurred_at is distinct from (v_event ->> 'at')::timestamptz
          or v_existing_event.event_snapshot is distinct from v_event_snapshot then
         raise exception using errcode = '23505', message = 'Candidate audit event ID conflicts with existing history.';
