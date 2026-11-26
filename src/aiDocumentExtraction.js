@@ -167,7 +167,7 @@ async function extractDocxText(file, options = {}) {
   if (!documentEntry) throw new Error('The DOCX archive does not contain a readable document body.')
 
   const { flags, method, checksum, compressedSize, uncompressedSize, localOffset, nameBytes } = documentEntry
-  if (flags & 0x41) throw new Error('Encrypted DOCX files are not supported.')
+  if (flags & (0x41 | 0x2020)) throw new Error('Encrypted or unsupported DOCX flags are not supported.')
   if (method !== 0 && method !== 8) throw new Error('DOCX uses an unsupported compression method.')
   if (uncompressedSize > MAX_DOCX_XML_BYTES) throw new Error('DOCX document text expands beyond the 20 MB safety limit.')
   if (uncompressedSize > 0 && (compressedSize === 0 || uncompressedSize / compressedSize > MAX_DOCX_COMPRESSION_RATIO)) {
