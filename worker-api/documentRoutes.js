@@ -53,6 +53,13 @@ function preserveCandidateRetentionFields(document, existing, actor) {
   return safe;
 }
 
+function validRetentionDate(value) {
+  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
 function candidateForDocument(document, candidates = []) {
   const linkedIds = [
     document.relatedRecordType === 'Candidates' ? document.relatedRecordId : null,
@@ -284,7 +291,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
         const candidate = candidateForDocument(target, workspace.candidates || []);
         if (!candidate) return json({ error: 'Link this CV to one candidate before deletion.' }, 409);
         const today = new Date(now()).toISOString().slice(0, 10);
-        if (!candidate.retentionUntil) return json({ error: 'Set the candidate retention review date before deleting this CV.' }, 409);
+        if (!validRetentionDate(candidate.retentionUntil)) return json({ error: 'Set a valid candidate retention review date before deleting this CV.' }, 409);
         if (candidate.retentionUntil > today) return json({ error: 'The candidate retention review date has not been reached.' }, 409);
         const reviewer = users.find((user) => user.id === target.retentionReviewBy && user.isOwner && user.active === true);
         if (target.retentionStatus !== 'Reviewed' || !reviewer) return json({ error: 'An active workspace owner must review this CV before deletion.' }, 409);
