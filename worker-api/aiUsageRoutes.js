@@ -1,6 +1,6 @@
 import { getAiUsageMonth, normalizeAiMonthlyUsage } from '../server/aiCreditUsage.js';
 import { resolveWorkspaceEntitlements } from '../server/entitlementService.js';
-import { reconcileAiCreditReservations } from '../server/aiCreditReservations.js';
+import { reconcileAiCreditReservations, listAiCreditRefundHistory } from '../server/aiCreditReservations.js';
 
 const AI_TASKS = new Set(['match', 'jd', 'cv', 'email']);
 const AI_ACTIONS = new Set(['reserve', 'settle', 'release', 'refund']);
@@ -53,7 +53,8 @@ export async function handleAiUsageRoute(request, { sessions, stores, now = () =
   const url = new URL(request.url);
   if (url.pathname !== '/api/ai/usage') return null;
   const reconciliationRequest = request.method === 'GET' && url.searchParams.get('view') === 'reconciliation';
-  if (!reconciliationRequest && request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+  const refundHistoryRequest = request.method === 'GET' && url.searchParams.get('view') === 'refund-history';
+  if (!reconciliationRequest && !refundHistoryRequest && request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   const origin = request.headers.get('origin');
   if (origin) {
     try { if (new URL(origin).origin !== url.origin) return json({ error: 'Origin is not allowed.' }, 403); }
@@ -76,9 +77,20 @@ export async function handleAiUsageRoute(request, { sessions, stores, now = () =
     return json({ error: 'Sign in required.' }, 401);
   }
 
-  if (reconciliationRequest) {
+  if (reconciliationRequest || refundHistoryRequest) {
     if (actor.isOwner !== true) {
-      return json({ error: 'Only the workspace owner can review AI credit reservations.', code: 'AI_CREDIT_RECONCILIATION_OWNER_REQUIRED' }, 403);
+      return json({ error: 'Only the workspace owner can review AI credit history.', code: 'AI_CREDIT_HISTORY_OWNER_REQUIRED' }, 403);
+    }
+    let historyLimit = 25;
+    let historyOffset = 0;
+    if (refundHistoryRequest) {
+      const rawLimit = url.searchParams.get('limit') ?? '25';
+      const rawOffset = url.searchParams.get('offset') ?? '0';
+      if (!/^(?:[1-9]|[1-9]\d|100)$/.test(rawLimit) || !/^(?:0|[1-9]\d{0,3}|10000)$/.test(rawOffset)) {
+        return json({ error: 'AI credit refund history pagination is invalid.', code: 'AI_CREDIT_REFUND_HISTORY_PAGE_INVALID' }, 400);
+      }
+      historyLimit = Number(rawLimit);
+      historyOffset = Number(rawOffset);
     }
     if (typeof stores.readAiCreditLedgerComplete !== 'function') {
       return json({ error: 'AI credit ledger reconciliation is unavailable.', code: 'AI_CREDIT_RECONCILIATION_UNAVAILABLE' }, 503);
@@ -88,7 +100,11 @@ export async function handleAiUsageRoute(request, { sessions, stores, now = () =
       // A bounded or incomplete result must never be presented as reconciliation.
       const ledger = await stores.readAiCreditLedgerComplete(10_000);
       if (!Array.isArray(ledger) || ledger.length > 10_000) {
-        return json({ error: 'The AI credit ledger is too large to verify completely. No partial reconciliation was returned.', code: 'AI_CREDIT_RECONCILIATION_INCOMPLETE' }, 503);
+        return json({ error: 'The AI credit ledger is too large to verify completely. No partial history or reconciliation was returned.', code: 'AI_CREDIT_RECONCILIATION_INCOMPLETE' }, 503);
+      }
+      if (refundHistoryRequest) {
+        const history = listAiCreditRefundHistory(ledger, { limit: historyLimit, offset: historyOffset });
+        return json({ ok: true, history });
       }
       const report = reconcileAiCreditReservations(ledger, { at: new Date(now()), staleAfterMs: 15 * 60 * 1000 });
       const taskByGeneration = new Map(ledger
@@ -118,7 +134,12 @@ export async function handleAiUsageRoute(request, { sessions, stores, now = () =
         },
       });
     } catch {
-      return json({ error: 'AI credit ledger integrity could not be verified. No reconciliation results were returned.', code: 'AI_CREDIT_RECONCILIATION_INVALID' }, 503);
+      return json({
+        error: refundHistoryRequest
+          ? 'AI credit refund history could not be verified. No partial history was returned.'
+          : 'AI credit ledger integrity could not be verified. No reconciliation results were returned.',
+        code: refundHistoryRequest ? 'AI_CREDIT_REFUND_HISTORY_INVALID' : 'AI_CREDIT_RECONCILIATION_INVALID',
+      }, 503);
     }
   }
 
