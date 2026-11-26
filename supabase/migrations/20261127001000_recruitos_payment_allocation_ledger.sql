@@ -40,7 +40,7 @@ create table if not exists public.payments (
     (status = 'Recorded' and voided_at is null and voided_by is null and void_reason is null)
     or
     (status = 'Voided' and voided_at is not null and voided_by is not null
-      and char_length(trim(void_reason)) between 8 and 500)
+      and void_reason is not null and char_length(trim(void_reason)) between 8 and 500)
   )
 );
 
@@ -275,6 +275,7 @@ declare
   v_seen_invoice_ids text[];
   v_payment_ids text[] := array[]::text[];
   v_client_id text;
+  v_duplicate_client_id text;
   v_client_name text;
   v_first_client_id text;
   v_first_client_name text;
@@ -403,7 +404,8 @@ begin
     end if;
 
     v_client_name := trim(coalesce(v_receipt ->> 'client', ''));
-    v_client_id := nullif(trim(v_receipt ->> 'clientId'), '');
+    v_duplicate_client_id := nullif(trim(v_receipt ->> 'clientId'), '');
+    v_client_id := v_duplicate_client_id;
     v_currency := upper(nullif(trim(v_receipt ->> 'currency'), ''));
     v_seen_invoice_ids := array[]::text[];
     v_allocated_minor := 0;
@@ -550,6 +552,9 @@ begin
     v_created_by := coalesce(nullif(trim(v_receipt ->> 'createdBy'), ''), 'legacy-import');
     v_updated_at := coalesce(nullif(v_receipt ->> 'updatedAt', '')::timestamptz, v_created_at);
     v_updated_by := coalesce(nullif(trim(v_receipt ->> 'updatedBy'), ''), v_created_by);
+    if v_voided and (v_voided_at is distinct from v_updated_at or v_voided_by is distinct from v_updated_by) then
+      raise exception using errcode = '23514', message = 'Payment void actor and timestamp must match the server-stamped update metadata.';
+    end if;
     v_client_id := coalesce(v_client_id, v_first_client_id);
     v_source_snapshot := jsonb_build_object(
       'paymentId', v_payment_id,
@@ -626,7 +631,7 @@ begin
 
     v_payment_meta := v_payment_meta || jsonb_build_array(jsonb_build_object(
       'paymentId', v_payment_id,
-      'clientId', v_client_id,
+      'clientId', v_duplicate_client_id,
       'clientName', lower(v_client_name),
       'reference', lower(v_reference),
       'active', not v_voided,
