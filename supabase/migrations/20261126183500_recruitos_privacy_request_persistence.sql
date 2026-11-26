@@ -289,6 +289,12 @@ declare
   v_old_hold boolean;
   v_new_hold boolean;
   v_allowed boolean := false;
+  v_mutable_fields text[] := array[
+    'status', 'verificationStatus', 'identityVerifiedAt', 'identityVerifiedBy',
+    'verificationMethod', 'legalHold', 'erasurePlanRef', 'erasurePlanApprovedAt',
+    'erasurePlanApprovedBy', 'fulfilledAt', 'fulfilledBy', 'completionRef',
+    'fulfilmentAction', 'deliveryMode'
+  ];
 begin
   if p_tenant_id is null or p_expected_version is null or p_expected_version < 1
      or not public.recruitos_privacy_ref_valid(p_request_id, 160)
@@ -338,7 +344,8 @@ begin
      or cardinality(v_changed) <> (select count(distinct f) from unnest(v_changed) as x(f))
      or exists (select 1 from unnest(v_changed) as x(f) where f not in (
        'status', 'verificationStatus', 'identityVerifiedAt', 'identityVerifiedBy',
-       'verificationMethod', 'legalHold', 'fulfilledAt', 'fulfilledBy', 'completionRef',
+       'verificationMethod', 'legalHold', 'erasurePlanRef', 'erasurePlanApprovedAt',
+       'erasurePlanApprovedBy', 'fulfilledAt', 'fulfilledBy', 'completionRef',
        'fulfilmentAction', 'deliveryMode'
      ))
      or (p_event->>'reasonCode' is not null and p_event->>'reasonCode' not in (
@@ -416,6 +423,17 @@ begin
     raise exception 'RecruitOS privacy request state is invalid' using errcode = '22023';
   end if;
 
+  if exists (
+    select 1 from unnest(v_mutable_fields) as f(field)
+    where (p_request->field) is distinct from (v_current.payload->field)
+      and not (field = any(v_changed))
+  ) or exists (
+    select 1 from unnest(v_changed) as f(field)
+    where (p_request->field) is not distinct from (v_current.payload->field)
+  ) then
+    raise exception 'RecruitOS privacy event changed_fields do not match the state delta' using errcode = '22023';
+  end if;
+
   v_old_status := v_current.status;
   v_new_status := p_request->>'status';
   v_old_verification := v_current.verification_status;
@@ -482,6 +500,9 @@ begin
     if not v_new_hold or v_old_hold or v_new_status <> v_old_status or v_new_verification <> v_old_verification or not ('legalHold' = any(v_changed))
        or p_request->'legalHold'->>'placedBy' is distinct from v_actor_id
        or p_request->'legalHold'->>'placedAt' is distinct from p_event->>'at'
+       or coalesce(jsonb_typeof(p_request->'legalHold'), '') <> 'object'
+       or exists (select 1 from jsonb_object_keys(p_request->'legalHold') as k(key) where key not in ('active', 'reasonCode', 'evidenceRef', 'placedAt', 'placedBy'))
+       or p_request->'legalHold'->>'reasonCode' is distinct from p_event->>'reasonCode'
        or not public.recruitos_privacy_ref_valid(p_request->'legalHold'->>'evidenceRef', 160)
        or p_event->>'reasonCode' is null
        or p_event->>'evidenceRef' is distinct from p_request->'legalHold'->>'evidenceRef' then
@@ -491,6 +512,9 @@ begin
     if v_old_hold or v_new_hold or v_new_status <> v_old_status or v_new_verification <> v_old_verification or not ('legalHold' = any(v_changed))
        or p_request->'legalHold'->>'releasedBy' is distinct from v_actor_id
        or p_request->'legalHold'->>'releasedAt' is distinct from p_event->>'at'
+       or coalesce(jsonb_typeof(p_request->'legalHold'), '') <> 'object'
+       or exists (select 1 from jsonb_object_keys(p_request->'legalHold') as k(key) where key not in ('active', 'reasonCode', 'evidenceRef', 'placedAt', 'placedBy', 'releasedAt', 'releasedBy', 'releaseReasonCode', 'releaseEvidenceRef'))
+       or p_request->'legalHold'->>'releaseReasonCode' is distinct from p_event->>'reasonCode'
        or not public.recruitos_privacy_ref_valid(p_request->'legalHold'->>'releaseEvidenceRef', 160)
        or p_event->>'reasonCode' is null
        or p_event->>'evidenceRef' is distinct from p_request->'legalHold'->>'releaseEvidenceRef' then
@@ -539,7 +563,7 @@ begin
     raise exception 'RecruitOS active legal hold prevents erasure fulfilment' using errcode = '55000';
   end if;
 
-  if v_event_type = 'identity_verified' and p_request->>'verificationMethod' not in ('existing_account', 'verified_email', 'signed_authority', 'manual_review') then
+  if v_event_type = 'identity_verified' and (p_request->>'verificationMethod' is null or p_request->>'verificationMethod' not in ('existing_account', 'verified_email', 'signed_authority', 'manual_review')) then
     raise exception 'RecruitOS verification method is invalid' using errcode = '22023';
   end if;
 
