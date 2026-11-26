@@ -17,6 +17,8 @@ select
   not has_function_privilege('authenticated', 'public.recruitos_record_client_registry(uuid,jsonb,jsonb,text)', 'execute') as authenticated_cannot_execute_rpc,
   not has_table_privilege('anon', 'public.clients', 'select') as anon_cannot_read_clients,
   not has_table_privilege('authenticated', 'public.client_contacts', 'select') as authenticated_cannot_read_client_contacts,
+  not has_table_privilege('service_role', 'public.clients', 'select') as service_role_cannot_read_clients_directly,
+  not has_table_privilege('service_role', 'public.client_activities', 'select') as service_role_cannot_read_client_activities_directly,
   exists (
     select 1 from pg_trigger where tgrelid = 'public.client_activities'::regclass
       and tgname = 'client_activities_append_only' and not tgisinternal and tgenabled <> 'D'
