@@ -235,10 +235,20 @@ begin
     end if;
   end if;
 
+  -- A zero-credit entitlement must not inherit unused credits from an older plan grant.
+  if p_enforcement_enabled and p_included_credits = 0 then
+    return jsonb_build_object(
+      'blocked', true,
+      'reason', 'AI credits exhausted',
+      'availableCredits', 0
+    );
+  end if;
+
   select coalesce(sum(credits_delta), 0)::bigint into v_included_balance
   from public.ai_credit_ledger
   where tenant_id = p_tenant_id
     and bucket = 'included'
+    and month = p_month
     and (expires_at is null or expires_at > now());
 
   if p_enforcement_enabled and p_included_credits is not null and v_included_balance < p_credits then
@@ -337,6 +347,18 @@ begin
       raise exception 'AI credit settlement history is inconsistent';
     end if;
     if v_has_refund then
+      if v_refund.entry_type <> 'refund'
+         or v_refund.credits_delta <> -v_reservation.credits_delta
+         or v_refund.bucket <> v_reservation.bucket
+         or v_refund.month <> v_reservation.month
+         or v_refund.task <> v_reservation.task
+         or v_refund.reference_id <> p_generation_id
+         or v_refund.actor_id is null
+         or length(trim(v_refund.actor_id)) = 0
+         or v_refund.reason is null
+         or position(' [approval-ref: ' in v_refund.reason) = 0 then
+        raise exception 'AI credit refund history is inconsistent';
+      end if;
       return jsonb_build_object('duplicate', true, 'status', 'refunded', 'entry', to_jsonb(v_usage));
     end if;
     return jsonb_build_object('duplicate', true, 'status', 'settled', 'entry', to_jsonb(v_usage));
