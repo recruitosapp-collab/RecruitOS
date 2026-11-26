@@ -77,6 +77,27 @@ test('refuses to create a session without an active tenant membership', async ()
   assert.equal(created, false)
 })
 
+test('fails closed when the membership lookup is ambiguous or unavailable', async () => {
+  for (const membershipResponse of [
+    Response.json([{ status: 'active' }, { status: 'active' }]),
+    new Response('not-json', { status: 200 }),
+    new Response('upstream unavailable', { status: 503 }),
+  ]) {
+    let sessionWriteAttempted = false;
+    const repository = createSessionRepository({
+      ...config,
+      fetchImpl: async (url) => {
+        const target = new URL(url);
+        if (target.pathname.endsWith('/workspace_memberships')) return membershipResponse.clone();
+        sessionWriteAttempted = true;
+        return new Response(null, { status: 201 });
+      },
+    });
+    await assert.rejects(repository.create(userId));
+    assert.equal(sessionWriteAttempted, false);
+  }
+});
+
 test('returns null for malformed tokens or absent sessions', async () => {
   let calls = 0
   const repository = createSessionRepository({ ...config, fetchImpl: async () => { calls += 1; return Response.json([]) } })
