@@ -100,7 +100,8 @@ export function applyReplacementGuaranteeLifecycle(nextWorkspace, previousWorksp
 
   const atDate = options.today || new Date().toISOString().slice(0, 10)
   const at = options.at || new Date().toISOString()
-  const idFactory = options.idFactory || (() => 'replacement-event-' + Math.random().toString(36).slice(2))
+  const idFactory = options.idFactory
+  if (typeof idFactory !== 'function') return resultError('A secure server ID generator is required.')
   if (!validDateOnly(atDate) || !Number.isFinite(new Date(at).getTime())) return resultError('Replacement audit time is invalid.')
 
   const previousById = new Map(previousRows.map((row) => [idOf(row), row]))
@@ -194,6 +195,8 @@ export function applyReplacementGuaranteeLifecycle(nextWorkspace, previousWorksp
     if (existingCase && !statusChanged && !noteChanged && editableChanged) {
       return resultError('Only a valid status transition or an appended case note can change a replacement case.')
     }
+
+    if (caseTouched && (!actor?.id || !actor?.name)) return resultError('An authenticated workspace actor is required for replacement case changes.', 403)
 
     if (!caseTouched) {
       placement.replacementCaseStatus = oldStatus
