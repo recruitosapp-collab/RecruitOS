@@ -52,13 +52,14 @@ checks as (
     count(*) filter (where coalesce(candidate ->> 'consentStatus','Not captured') not in ('Not captured','Captured','Withdrawn')) as unsupported_consent_statuses,
     count(*) filter (where coalesce(candidate ->> 'ownershipStatus','Not claimed') not in ('Not claimed','Active','Expired','Released','Disputed')) as unsupported_ownership_statuses,
     count(*) filter (where nullif(candidate ->> 'createdAt','') is not null and
-      (candidate ->> 'createdAt') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T')) as invalid_created_timestamps,
+      (candidate ->> 'createdAt') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T') as invalid_created_timestamps,
     count(*) filter (where nullif(candidate ->> 'updatedAt','') is not null and
-      (candidate ->> 'updatedAt') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T')) as invalid_updated_timestamps,
+      (candidate ->> 'updatedAt') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T') as invalid_updated_timestamps,
     count(*) filter (where case when coalesce(candidate ->> 'createdAt','') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
       then left(candidate ->> 'createdAt',10) > to_char(current_date,'YYYY-MM-DD') else false end) as future_created_timestamps,
     count(*) filter (where case when coalesce(candidate ->> 'updatedAt','') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
       then left(candidate ->> 'updatedAt',10) > to_char(current_date,'YYYY-MM-DD') else false end) as future_updated_timestamps,
+    count(*) filter (where nullif(candidate ->> 'createdAt','') is null and nullif(candidate ->> 'updatedAt','') is not null) as updated_without_created_timestamp,
     count(*) filter (where nullif(candidate ->> 'createdAt','') is not null and nullif(candidate ->> 'updatedAt','') is not null
       and (candidate ->> 'updatedAt') < (candidate ->> 'createdAt')) as updated_before_created
   from candidate_rows
@@ -88,6 +89,6 @@ select c.*, i.duplicate_groups as duplicate_id_groups,
 from checks c cross join duplicate_ids i cross join duplicate_codes co cross join duplicate_emails e;
 
 -- Duplicate email groups are informational: the current ATS explicitly allows an operator-confirmed
--- separate profile. Duplicate IDs/codes, missing name/role, invalid consent and invalid ownership
--- require reconciliation before the first relational candidate write.
+-- separate profile. Duplicate IDs/codes, missing IDs/codes/name/role, invalid contacts, consent,
+-- ownership references and audit timestamps require reconciliation before the first relational write.
 rollback;
