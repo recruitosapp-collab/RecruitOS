@@ -129,7 +129,7 @@ export function createTenantStoreRepository({
         if (!Array.isArray(page)) throw new Error('RecruitOS AI credit ledger returned an unexpected result.');
 
         const contentRange = String(response.headers.get('Content-Range') || '').trim();
-        const match = /^(?:\\*|(\\d+)-(\\d+))\\/(\\d+|\\*)$/.exec(contentRange);
+        const match = /^(?:\*|(\d+)-(\d+))\/(\d+|\*)$/.exec(contentRange);
         if (!match || match[3] === '*') {
           throw new Error('RecruitOS AI credit ledger exact row count is unavailable; backup export is blocked.');
         }
