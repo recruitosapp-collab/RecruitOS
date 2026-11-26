@@ -897,9 +897,9 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
     if (!target) return
     setWorkspaceData((data) => {
       const collections = (data.Collections || []).map((item) => String(item.id) === String(target.id) ? { ...item, status: 'Voided', voidReason: reason } : item)
-      const invoice = (data.Invoices || []).find((item) => String(item.id) === String(target.invoiceId))
+      const invoice = (data.Invoices || []).find((item) => String(item.id) === String(target.invoiceId)) || (data.Invoices || []).find((item) => item.invoice === target.invoice)
       if (!invoice) return { ...data, Collections: collections }
-      const received = collections.filter((item) => !item.voidedAt && item.status !== 'Voided' && String(item.invoiceId) === String(invoice.id)).reduce((sum, item) => sum + (Number(item.received) || 0), 0)
+      const received = collections.filter((item) => !item.voidedAt && item.status !== 'Voided' && (String(item.invoiceId) === String(invoice.id) || (!item.invoiceId && item.invoice === invoice.invoice))).reduce((sum, item) => sum + (Number(item.received) || 0), 0)
       const total = invoiceAdjustedTotal(invoice)
       const overdue = invoice.dueDate && invoice.dueDate < localDateString(new Date())
       const status = received >= total && total > 0 ? 'Paid' : received > 0 ? 'Partially Paid' : overdue ? 'Overdue' : ['Draft', 'Approved', 'Credited', 'Cancelled'].includes(invoice.status) ? invoice.status : 'Sent'
