@@ -127,6 +127,13 @@ export function applyRecruiterIncentiveLifecycle(workspace, previousWorkspace, a
         nextById.add(id);
 
         const previous = oldById.get(id);
+        const number = text(source.number, 40);
+        if (number) {
+          if (seenNumbers.has(number)) return fail('Recruiter incentive reference numbers must be unique across the workspace.');
+          seenNumbers.add(number);
+        } else if (!previous) {
+          return fail('Every new recruiter incentive requires a reference number.');
+        }
         const previousGlobal = previousById.get(id);
         if (previousGlobal && previousGlobal.recruiterId !== recruiterId) {
           return fail('An incentive cannot be moved to another recruiter.');
@@ -139,11 +146,6 @@ export function applyRecruiterIncentiveLifecycle(workspace, previousWorkspace, a
           if (SERVER_FIELDS.some((field) => Object.prototype.hasOwnProperty.call(source, field))) {
             return fail('Incentive creator, timestamps, payment state and history are server-generated.');
           }
-          const number = text(source.number, 40);
-          if (!number) return fail('Every recruiter incentive requires a reference number.');
-          if (seenNumbers.has(number)) return fail('Recruiter incentive reference numbers must be unique.');
-          seenNumbers.add(number);
-
           const placementId = text(source.placementId, 128);
           const placement = uniqueById(placements, placementId);
           if (!placement || placement.status !== 'Joined' || !placementBelongsToRecruiter(placement, recruiter)) {
@@ -251,7 +253,8 @@ export function applyRecruiterIncentiveLifecycle(workspace, previousWorkspace, a
     for (const recruiter of nextRecruiters) {
       for (const incentive of rows(recruiter.incentives, 'Recruiter incentives')) {
         const placementId = text(incentive.placementId, 128);
-        const minor = amountMinor(incentive.amount);
+        let minor;
+        try { minor = amountMinor(incentive.amount); } catch { continue; }
         placementTotals.set(placementId, (placementTotals.get(placementId) || 0) + minor);
       }
     }
