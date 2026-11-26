@@ -1295,7 +1295,11 @@ const server = createServer(async (request, response) => {
                 incentiveEvents: incentiveProjection?.incentiveEventRows || [],
               })
               if (!persisted.saved) {
-                if (['incentive_conflict', 'incentive_link_conflict', 'incentive_invalid'].includes(persisted.reason)) {
+                if (persisted.reason === 'incentive_invalid') {
+                  incentiveValidationError = 'Recruiter incentive ledger rejected an invalid amount, status or event snapshot.'
+                  return
+                }
+                if (['incentive_conflict', 'incentive_link_conflict'].includes(persisted.reason)) {
                   incentiveConflictReason = persisted.reason
                   return
                 }
