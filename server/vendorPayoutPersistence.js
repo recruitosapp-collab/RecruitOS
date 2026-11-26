@@ -73,6 +73,7 @@ export function toVendorPayoutPersistenceRows({ changedPayouts, events, payments
     }
     return {
       paymentId: payment.id, payoutId, vendorId, amountMinor: amount, paidDate: payment.paidDate,
+      currency: payoutRows.find((row) => row.payoutId === String(payoutId))?.currency || 'INR',
       method: payment.method, transactionReference: payment.transactionReference || null, note: payment.note || '',
       actorId: payment.actorId, actorName: payment.actorName, recordedAt: iso(payment.recordedAt),
     };
