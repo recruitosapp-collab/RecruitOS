@@ -81,3 +81,16 @@ Paid services or subscriptions, external account changes, WhatsApp/email/calenda
 ## Working rule
 
 Continue through the roadmap without asking for another “next” prompt. Stop only for a decision that cannot safely be inferred, a needed credential/permission, an external/paid action, or a genuine blocker. Consolidate related edits and run existing build/lint checks at useful milestones to conserve usage.
+
+
+## 2026-11-26 implementation increment — relational offer, placement and replacement guarantee lifecycle
+
+- [x] Add tenant-scoped placements, placement_offer_documents, placement_offer_document_events, replacement_guarantees, and replacement_guarantee_events schema with composite tenant keys, RLS, revoked direct grants, immutable event triggers, offer completion guards, joined-placement locks and replacement-case transition guards.
+- [x] Add service-role-only recruitos_record_placement_workflow RPC. It composes the existing candidate-pipeline/interview RPCs inside the same database transaction when those workflows change; placement-only writes use the same tenant lock and workspace compare-and-swap before relational projections and audit-store append.
+- [x] Integrate the RPC into both Worker and Node cloud workspace write paths. Placement changes fail closed with PLACEMENT_PERSISTENCE_UNAVAILABLE; they never fall back to a non-atomic cloud workspace write.
+- [x] Project server-validated placement snapshots, offer checklist rows, offer completion events, guarantee terms and replacement claim events. Validate candidate/client/requirement/recruiter/vendor IDs against the current tenant workspace before projection; preserve original actor/time provenance for legacy events and skip only unverifiable legacy history.
+- [x] Add helper, Worker adapter, Worker route, migration-contract and cross-runtime integration regression tests.
+- [ ] Apply the migration only in an isolated non-production Supabase environment, then verify RPC privileges, RLS, transaction rollback, idempotent event replay, unique conflicts and concurrent workspace writes. No database migration was applied in this increment.
+- [ ] Backfill unchanged legacy placements and checklist/guarantee history in a bounded, audited migration job after stable candidate/client/requirement parent tables are available.
+- [ ] Normalize candidate, client, requirement, recruiter and vendor parent tables; current relational placement references retain workspace record IDs as text until those parent tables exist.
+- Acceptance: an offer extension, checklist completion, joining confirmation, replacement claim and any simultaneous pipeline/interview change either commit together with their relational projections and audit events, or leave the prior workspace snapshot unchanged.
