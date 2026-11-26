@@ -1,3 +1,5 @@
+import { isValidRetentionDate } from './retentionDates.js'
+
 export function linkedCandidateForDocument(document, candidates = []) {
   const linkedIds = [
     document.relatedRecordType === 'Candidates' ? document.relatedRecordId : null,
@@ -9,13 +11,6 @@ export function linkedCandidateForDocument(document, candidates = []) {
   const names = new Set([document.candidate, document.relatedTo].filter(Boolean).map((name) => String(name).trim().toLowerCase()))
   const matches = candidates.filter((candidate) => names.has(String(candidate.name || '').trim().toLowerCase()))
   return matches.length === 1 ? matches[0] : null
-}
-
-export function isValidRetentionDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const [year, month, day] = value.split('-').map(Number)
-  const date = new Date(Date.UTC(year, month - 1, day))
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
 }
 
 export function candidateCvDeletionBlock(document, candidates, user, today = new Date().toISOString().slice(0, 10)) {
