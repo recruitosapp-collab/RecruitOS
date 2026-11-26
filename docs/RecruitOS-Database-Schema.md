@@ -77,6 +77,7 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 - Unique email within an agency; a person's multiple agency memberships belong in a separate membership table if cross-agency users are supported.
 - Index all tenant-scoped lists by status/date/owner and all foreign keys; candidate search gets a dedicated searchable index and duplicate review workflow.
 - Invoice totals, allocated payment balance, and agreement term snapshots are validated transactionally.
+- Candidate consent capture/withdrawal uses a tenant-bound atomic RPC: lock the agency and workspace/audit rows, compare the expected workspace snapshot, then append the consent ledger event and audit events with the new workspace in one transaction. Replayed event IDs are idempotent; direct ledger table access is revoked and UPDATE/DELETE are blocked by trigger. The migration remains unapplied until isolated staging verification.
 - Consent, retention, access logs, encrypted transport, private-file authorization, backup/restore and export are release gates, not optional polish.
 
 ## Current implementation gap
