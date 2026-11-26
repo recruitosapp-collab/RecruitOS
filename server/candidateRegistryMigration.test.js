@@ -13,6 +13,7 @@ test('candidate registry migration creates tenant-scoped profile and child ledge
 });
 
 test('candidate identity and consent guards are enforced in PostgreSQL', () => {
+  assert.match(migration, /v_registry_attribution_version/i);
   assert.match(migration, /recruitos_guard_candidate_row/i);
   assert.match(migration, /Candidate identity, record code and creator attribution are immutable/i);
   assert.match(migration, /A captured candidate consent date cannot be rewritten/i);
