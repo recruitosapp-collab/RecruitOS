@@ -128,10 +128,10 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
       requirement = matches[0];
       const submissionMatches = candidateHasRequirement(candidate, requirement);
       const requirementChanged = !previous || idOf(previous.requirementId) !== requirementId;
+      if (submissionMatches.length > 1) return fail('The candidate has duplicate submissions to this requirement; resolve them before scheduling.');
       if (requirementChanged && submissionMatches.length !== 1) {
         return fail('The candidate must have exactly one submission to the selected requirement before an interview can be scheduled.');
       }
-      if (submissionMatches.length > 1) return fail('The candidate has duplicate submissions to this requirement; resolve them before scheduling.');
       if (requirement.clientId) {
         if (clientId && clientId !== idOf(requirement.clientId)) return fail('The interview requirement and client must belong to the same workspace relationship.');
         clientId = idOf(requirement.clientId);
