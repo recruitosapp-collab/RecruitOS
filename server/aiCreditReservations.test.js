@@ -92,6 +92,26 @@ test('reconciliation reports stale reservations without automatically refunding 
   assert.equal(getAiCreditReservationState(first.ledger, 'generation-1').status, 'reserved')
 })
 
+test('reservation operations reject malformed or duplicate ledger rows instead of undercounting credits', () => {
+  const first = reserve()
+  const malformed = [...first.ledger, {
+    id: 'corrupt-entry', type: 'usage', bucket: 'included', creditsDelta: 'minus-one',
+    month: '2026-11', task: 'cv', idempotencyKey: 'corrupt-entry',
+    createdAt: at.toISOString(),
+  }]
+  assert.throws(() => reserve(malformed, { generationId: 'generation-2' }), /malformed entries/)
+
+  const duplicate = [...first.ledger, { ...first.ledger[0], id: 'duplicate-id' }]
+  assert.throws(() => getAiCreditReservationState(duplicate, 'generation-1'), /duplicate idempotency keys/)
+})
+
+test('reconciliation rejects a settlement whose usage debit is missing', () => {
+  const first = reserve()
+  const settled = settleAiCreditReservation({ ledger: first.ledger, generationId: 'generation-1', at, idFactory: makeIds() })
+  const corrupted = settled.ledger.filter((entry) => entry.idempotencyKey !== 'ai-generation:generation-1')
+  assert.throws(() => reconcileAiCreditReservations(corrupted, { at }), /missing its usage debit/)
+})
+
 test('reservation inputs fail closed for malformed values', () => {
   for (const month of ['2026-13', '0000-11', '2026-1']) assert.throws(() => reserve([], { month }), /valid YYYY-MM/)
   for (const includedCredits of [undefined, 'unlimited', -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
