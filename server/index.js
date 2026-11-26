@@ -9,6 +9,7 @@ import { applyReplacementGuaranteeLifecycle } from './replacementGuarantees.js'
 import { applyOfferDocumentLifecycle } from './offerDocumentLifecycle.js'
 import { applyInterviewLifecycle } from './interviewLifecycle.js'
 import { applyCandidateSubmissionLifecycle } from './candidateSubmissionLifecycle.js'
+import { applyCandidateRegistryLifecycle } from './candidateRegistryValidation.js'
 import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, recordCloudCandidatePipeline, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
@@ -1231,16 +1232,26 @@ const server = createServer(async (request, response) => {
             idFactory: randomUUID,
           })
           if (!interviewResult.ok) { interviewError = interviewResult; return }
-          const validatedWorkspace = interviewResult.workspace
+          const candidateResult = applyCandidateRegistryLifecycle(interviewResult.workspace, current, actor, {
+            at: now.toISOString(),
+            idFactory: randomUUID,
+          })
+          if (!candidateResult.ok) { submissionError = candidateResult; return }
+          const validatedWorkspace = candidateResult.workspace
           financeError = validateFinanceWorkspace(validatedWorkspace, current)
           if (financeError) return
           auditEvents = workspaceAuditDiff(current, validatedWorkspace, actor)
-          if (submissionResult.events.length && cloudPersistenceEnabled) {
+          if ((candidateResult.candidateEvents.length || submissionResult.events.length) && cloudPersistenceEnabled) {
             try {
               const persisted = await recordCloudCandidatePipeline({
                 expectedWorkspace: current,
                 workspace: validatedWorkspace,
                 auditEvents,
+                candidateRows: candidateResult.candidateRows,
+                candidateSkills: candidateResult.candidateSkills,
+                candidateEmployments: candidateResult.candidateEmployments,
+                candidateEducation: candidateResult.candidateEducation,
+                candidateEvents: candidateResult.candidateEvents,
                 submissions: submissionResult.changedSubmissions,
                 pipelineEvents: submissionResult.events,
               })
@@ -1263,7 +1274,7 @@ const server = createServer(async (request, response) => {
         if (interviewError) return send(response, interviewError.status || 400, { error: interviewError.error })
         if (financeError) return send(response, 400, { error: financeError })
         if (submissionConflict) return send(response, 409, { error: 'Workspace changed while the candidate pipeline was being saved. Reload and retry.', code: 'WORKSPACE_CONFLICT' })
-        if (submissionPersistenceError) return send(response, 503, { error: 'Candidate pipeline relational persistence is unavailable. Apply the candidate pipeline migration before recording submissions.', code: 'CANDIDATE_PIPELINE_PERSISTENCE_UNAVAILABLE' })
+        if (submissionPersistenceError) return send(response, 503, { error: 'Candidate profile and pipeline relational persistence is unavailable. Apply the candidate registry and pipeline migrations before changing candidate profiles or submissions.', code: 'CANDIDATE_WORKFLOW_PERSISTENCE_UNAVAILABLE' })
         if (!auditPersistedAtomically) await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true, workspace: savedWorkspace })
       }
