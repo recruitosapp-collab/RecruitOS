@@ -159,3 +159,13 @@ test('requires a server actor and a UUID event generator for new incentives', ()
   const invalidId = run(withIncentives(draft()), base(), { idFactory: () => 'not-a-uuid' });
   assert.equal(invalidId.status, 503);
 });
+
+test('locks joined placement status and recruiter/candidate attribution after an incentive exists', () => {
+  const created = run(withIncentives(draft()));
+  const changed = structuredClone(created.workspace);
+  changed.workspaceData.Placements[0].status = 'Replacement';
+  assert.match(run(changed, created.workspace).error, /placement linked to a recruiter incentive cannot be changed/);
+  const reassigned = structuredClone(created.workspace);
+  reassigned.workspaceData.Placements[0].recruiterId = 'recruiter-2';
+  assert.match(run(reassigned, created.workspace).error, /placement linked to a recruiter incentive cannot be changed/);
+});
