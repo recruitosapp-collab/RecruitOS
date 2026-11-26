@@ -114,3 +114,18 @@ Staleness is a review signal only, not proof that the generation failed. The UI 
 
 
 The reconciliation read uses 500-row pages ordered by creation time and row ID, requests PostgREST exact counts on every page, verifies each Content-Range start/end matches the requested offset and page length, and verifies the total remains unchanged until the full ledger is assembled. The legacy bounded reader remains unchanged for its existing callers; the reconciliation endpoint exclusively uses the complete reader.
+
+
+## Owner-approved post-settlement refund API
+
+The Worker `POST /api/ai/usage` route now supports an explicit `refund` action for a previously settled generation.
+
+- Only an authenticated active workspace owner can request a refund.
+- Every request requires a bounded reason and an owner approval reference; the Worker supplies the authenticated actor ID and never accepts an actor identity from the browser.
+- The tenant repository calls the service-role-only `recruitos_ai_credit_refund` RPC with the configured tenant ID. It validates the returned tenant, positive refund event, original generation/task, deterministic idempotency key, approval actor and exact approval-reference marker.
+- The database RPC verifies the original reservation, matching settlement release and usage debit before appending one refund to the original bucket with its original expiry. A repeated request with the same approval details is idempotent; a changed reason/reference under the same generation key is rejected.
+- A successful refund writes an actor-attributed audit event with reason/reference metadata only. Prompts, CV text and generated drafts are not recorded.
+- The AI Assistant exposes the refund action only to the workspace owner for the most recently settled generation in the current UI session. After an ambiguous response, the UI locks the original reason/reference and retries the same idempotent request. This is not a payment-gateway refund and does not reverse any Cashfree/payment transaction.
+- Historical settled-generation discovery and post-refresh refund recovery are not yet exposed in the UI; the owner-only reconciliation report currently focuses on outstanding reservations.
+
+The route, tenant adapter and client regression tests were added. They are included by the existing Node test globs but were not executed in this automation run. PostgreSQL execution, the complete repository suite, build/lint and signed-in Preview verification remain release gates. No migration or deployment was performed.
