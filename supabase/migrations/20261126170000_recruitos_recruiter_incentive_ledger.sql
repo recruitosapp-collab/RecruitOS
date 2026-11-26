@@ -128,7 +128,8 @@ begin
       or new.client_record_id is distinct from old.client_record_id
       or new.requirement_record_id is distinct from old.requirement_record_id
       or new.recruiter_id is distinct from old.recruiter_id
-      or new.recruiter_name is distinct from old.recruiter_name then
+      or new.recruiter_name is distinct from old.recruiter_name
+      or new.currency is distinct from old.currency then
       raise exception 'A placement linked to recruiter incentives cannot be changed or reassigned' using errcode='55000';
     end if;
   end if;
@@ -273,7 +274,7 @@ begin
     end if;
     select * into v_placement_row from public.placements
       where tenant_id=p_tenant_id and placement_id=v_row.placement_id for update;
-    if not found or v_placement_row.status<>'Joined'
+    if not found or v_placement_row.status<>'Joined' or v_placement_row.currency is distinct from v_row.currency
       or v_placement_row.candidate_record_id is distinct from v_row.candidate_record_id
       or (v_placement_row.recruiter_id is not null and v_placement_row.recruiter_id is distinct from v_row.recruiter_record_id)
       or (v_placement_row.recruiter_id is null and lower(trim(v_placement_row.recruiter_name)) <> lower(trim(coalesce(v_recruiter->>'name','')))) then
