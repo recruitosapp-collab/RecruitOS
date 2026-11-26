@@ -231,6 +231,7 @@ declare
   v_event record;
   v_payment record;
   v_existing public.vendor_payouts%rowtype;
+  v_existing_found boolean;
   v_existing_event public.vendor_payout_events%rowtype;
   v_existing_payment public.vendor_payout_payments%rowtype;
   v_placement public.placements%rowtype;
@@ -301,7 +302,8 @@ begin
     end if;
     select * into v_existing from public.vendor_payouts
       where tenant_id=p_tenant_id and payout_id=v_row.payout_id for update;
-    if found then
+    v_existing_found := found;
+    if v_existing_found then
       if v_existing.commission_rate is distinct from v_row.commission_rate
         or v_existing.legacy_imported is distinct from v_row.legacy_imported then
         raise exception 'Vendor payout commission snapshot conflicts' using errcode='23505';
@@ -329,7 +331,7 @@ begin
       raise exception 'Vendor payout exceeds the placement commission cap' using errcode='23514';
     end if;
 
-    if found then
+    if v_existing_found then
       if v_existing.payout_number is distinct from v_row.payout_number
         or v_existing.vendor_record_id is distinct from v_row.vendor_record_id
         or v_existing.placement_id is distinct from v_row.placement_id
