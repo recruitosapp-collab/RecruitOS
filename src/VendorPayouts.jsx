@@ -178,7 +178,7 @@ export default function VendorPayouts({ workspaceData, setWorkspaceData, documen
       <div className="crm-form-actions form-wide"><button className="primary-button" disabled={!maximumAllocation || !draft.amount}>Create payout draft</button></div>
     </form>}
     {error && <p role="alert" className="document-error">{error}</p>}
-    {message && <p role="status" className="document-success">{message}</p>}
+    {message && <p role="status" className="ai-local-notice">{message}</p>}
     <div className="table-wrap">
       <table className="workspace-register-table">
         <thead><tr><th>PAYOUT</th><th>VENDOR / PLACEMENT</th><th>VENDOR INVOICE</th><th>PAYABLE</th><th>PAID</th><th>BALANCE</th><th>STATUS</th><th>ACTIONS</th></tr></thead>
