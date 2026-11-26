@@ -59,6 +59,8 @@ test('rejects candidate mismatch, invalid amounts, currency, date and note lengt
     assert.match(run(withIncentives(draft({ amount }))).error, /amount|range/i);
   }
   assert.match(run(withIncentives(draft({ currency: 'RUPEE' }))).error, /currency/);
+  const mismatchedCurrency = withIncentives(draft({ currency: 'USD' }));
+  assert.match(run(mismatchedCurrency).error, /match the linked placement currency/);
   assert.match(run(withIncentives(draft({ dueDate: '2026-02-30' }))).error, /calendar date/);
   assert.match(run(withIncentives(draft({ note: 'x'.repeat(501) }))).error, /500 characters/);
 });
