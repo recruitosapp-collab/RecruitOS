@@ -27,6 +27,6 @@ Extraction never triggers AI generation. The preview remains editable. AI output
 
 ## Verification
 
-- `server/resumeTextExtraction.test.js`: 14 focused cases covering text, DOCX ZIP/CRC/encryption/multi-disk/unsupported compression, PDF literal/hex/Flate, scanned-PDF rejection, MIME mismatch and size-limit handling.
+- `server/resumeTextExtraction.test.js`: 15 focused cases covering text, DOCX ZIP/CRC/encryption/multi-disk/unsupported compression, PDF literal/hex/Flate, unsupported-filter warning, scanned-PDF rejection, MIME mismatch and size-limit handling.
 - `server/aiResumeExtractionApi.test.js`: authentication ordering, metadata-only audit, no file persistence/credit spend and UI separation.
 - Full repository test/build/lint and a signed-in local browser walkthrough remain release-validation items.
