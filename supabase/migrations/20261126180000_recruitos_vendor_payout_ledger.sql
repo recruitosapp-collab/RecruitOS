@@ -189,7 +189,8 @@ begin
       or new.vendor_id is distinct from old.vendor_id
       or new.candidate_record_id is distinct from old.candidate_record_id
       or new.client_record_id is distinct from old.client_record_id
-      or new.currency is distinct from old.currency then
+      or new.currency is distinct from old.currency
+      or new.fee_amount_minor is distinct from old.fee_amount_minor then
       raise exception 'A placement linked to vendor payouts cannot be reassigned or unjoined' using errcode='55000';
     end if;
   end if;
