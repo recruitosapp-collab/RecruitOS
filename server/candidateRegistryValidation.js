@@ -246,7 +246,7 @@ export function applyCandidateRegistryLifecycle(nextWorkspace, previousWorkspace
         return fail('Candidate event ID generator returned an invalid UUID.');
       }
       const action = previous ? 'updated' : 'created';
-      const changedKeys = previous ? fields : [...new Set([
+      const changedKeys = previous ? [...new Set([...fields, ...(!previous.recordCode ? ['recordCode'] : [])])] : [...new Set([
         ...PROFILE_FIELDS.filter((key) => {
           const value = candidate[key];
           return value != null && value !== '' && !(Array.isArray(value) && value.length === 0);
