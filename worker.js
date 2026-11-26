@@ -153,7 +153,7 @@ export default {
         };
         const stores = createTenantStoreRepository(repositoryConfig);
         const sessions = createSessionRepository(repositoryConfig);
-        const nativeResponse = await handleAuthSessionRoute(request, { sessions, stores, setupToken: env.RECRUITOS_SETUP_TOKEN || '' });
+        const nativeResponse = await handleAuthSessionRoute(request, { sessions, stores, tenantId: runtimeTenantId, setupToken: env.RECRUITOS_SETUP_TOKEN || '' });
         if (nativeResponse) return nativeResponse;
       } catch {
         return Response.json({ error: 'RecruitOS authentication service is not configured correctly.' }, {
