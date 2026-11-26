@@ -186,8 +186,6 @@ alter table public.bank_statement_events
   foreign key (tenant_id, payment_id)
   references public.payments (tenant_id, payment_id) on delete restrict;
 
-create or replace function public.recruitos_link_bank_statement_payment()
-
 create table if not exists public.bank_statement_event_payment_links (
   tenant_id uuid not null,
   event_id uuid not null,
