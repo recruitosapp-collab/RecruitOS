@@ -28,6 +28,7 @@ function harness({ actor = owner, workspace = baseWorkspace(), settings = {} } =
   const data = { users: [actor], roles, workspace, settings, 'audit-events': [] };
   const writes = [];
   const recruitmentCalls = [];
+  const placementCalls = [];
   const stores = {
     async readStore(key) { return data[key] ?? null; },
     async writeStore(key, value) { data[key] = value; writes.push({ key, value }); },
@@ -37,9 +38,15 @@ function harness({ actor = owner, workspace = baseWorkspace(), settings = {} } =
       data['audit-events'] = [...(data['audit-events'] || []), ...payload.auditEvents];
       return {saved:true,reason:null,duplicate:false};
     },
+    async recordPlacementWorkflow(payload) {
+      placementCalls.push(payload);
+      data.workspace = payload.workspace;
+      data['audit-events'] = [...(data['audit-events'] || []), ...payload.auditEvents];
+      return {saved:true,reason:null,duplicate:false};
+    },
   };
   const sessions = { async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {} };
-  return { data, writes, stores, sessions, recruitmentCalls };
+  return { data, writes, stores, sessions, recruitmentCalls, placementCalls };
 }
 
 test('GET returns workspace data filtered by role permissions and plan entitlements', async () => {
@@ -129,6 +136,10 @@ test('Worker owner opens a replacement case on an existing joined placement and 
   assert.equal(saved.replacementOpenedBy, owner.id);
   assert.equal(saved.replacementCaseHistory.length, 1);
   assert.equal(saved.replacementCaseHistory[0].actorId, owner.id);
+  assert.equal(h.placementCalls.length, 1);
+  assert.equal(h.placementCalls[0].placementRows[0].placement_id, 'placement-1');
+  assert.equal(h.placementCalls[0].guaranteeRows[0].case_status, 'Reported');
+  assert.equal(h.placementCalls[0].guaranteeEvents.length, 1);
   assert.equal(h.data['audit-events'].some((event) => event.entityType === 'Placement'), true);
 });
 
