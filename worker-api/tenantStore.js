@@ -248,7 +248,7 @@ export function createTenantStoreRepository({
           reference_id: entry.referenceId || null,
           reason: entry.reason || null,
           actor_id: entry.actorId || null,
-          created_at: entry.createdAt || now().toISOString(),
+          created_at: entry.createdAt || null,
           expires_at: entry.expiresAt || null,
         };
       });
