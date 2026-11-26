@@ -271,3 +271,17 @@ test('new invoice agreement version must match the current approved terms versio
   assert.match(validateFinanceWorkspace(workspace(wrong, contract, [placement()])), /does not match the current approved agreement version/)
   assert.equal(validateFinanceWorkspace(workspace(correct, contract, [placement()])), '')
 })
+
+
+test('new agreement-linked invoices require a stable tenant client ID even when company text matches', () => {
+  const contract = agreement()
+  const record = invoice({ clientId: '', agreementId: contract.id, billingModel: 'Placement Fee', agreementTermsSnapshot: { feeModel: contract.feeModel, feeRate: contract.feeRate } })
+  assert.match(validateFinanceWorkspace(workspace(record, contract, [placement()])), /same tenant client ID/)
+})
+
+test('legacy invoice with the same agreement can retain its captured company snapshot during migration', () => {
+  const contract = agreement({ clientId: '' })
+  const existing = invoice({ clientId: '', agreementId: contract.id, billingModel: 'Placement Fee', agreementTermsSnapshot: { feeModel: contract.feeModel, feeRate: contract.feeRate } })
+  const updated = { ...existing, status: 'Paid' }
+  assert.equal(validateFinanceWorkspace(workspace(updated, contract, [placement()]), workspace(existing, contract, [placement()])), '')
+})
