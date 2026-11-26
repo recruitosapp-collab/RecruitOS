@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { nextRecordCode } from './recordIds'
 import { updateDocumentRetention } from './documentStorage'
 import { linkedCandidateForDocument } from './candidateCvRetention'
+import { validateCandidatePrivacyDates } from './retentionDates'
 
 const timestampNow = () => Date.now()
 const isoNow = () => new Date().toISOString()
@@ -116,6 +117,9 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
 
   const saveCandidate = (event) => {
     event.preventDefault()
+    const privacyDateError = validateCandidatePrivacyDates([form])
+    if (privacyDateError) { setRetentionError(privacyDateError); return }
+    setRetentionError('')
     if (potentialDuplicates.length && !window.confirm('Possible existing candidate: ' + potentialDuplicates.map((person) => person.name + ' (' + (person.recordCode || person.email || person.phone) + ')').join(', ') + '. Save as a separate profile anyway?')) return
     const at = isoNow()
     const consentChanged = editing && (editing.consentStatus !== form.consentStatus || editing.consentDate !== form.consentDate || editing.retentionUntil !== form.retentionUntil)
