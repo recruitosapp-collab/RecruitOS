@@ -103,3 +103,17 @@ test('an invalid configured default fails closed as an empty tenant context', ()
     productionTenantId: 'invalid',
   }), { ok: true, tenantId: '', source: 'environment-default' });
 });
+
+test('one-time owner setup cannot select another tenant with the shared setup credential', () => {
+  const result = resolveRequestTenant({
+    request: new Request('https://recruitos.example/api/auth/setup', {
+      method: 'POST',
+      headers: { 'x-recruitos-tenant-id': tenantB },
+    }),
+    env: { RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED: 'true' },
+    productionTenantId: tenantA,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 400);
+  assert.equal(result.code, 'TENANT_SELECTOR_NOT_ALLOWED');
+});
