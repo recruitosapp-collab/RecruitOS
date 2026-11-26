@@ -34,3 +34,18 @@ test('rejects malformed currency, timestamps and non-canonical money', () => {
     events: [], payments: [],
   }));
 });
+
+test('rejects commission snapshots with more precision than the database ledger', () => {
+  assert.throws(() => toVendorPayoutPersistenceRows({
+    changedPayouts: [{ vendorId: 'vendor-1', payout: { ...payout, commissionRate: 50.00001 } }],
+    events: [{ id: 'event-2', payoutId: 'payout-1', vendorId: 'vendor-1', action: 'status_changed', fromStatus: 'Approved', toStatus: 'Partially Paid', actorId: 'owner-1', actorName: 'Owner', at: '2026-11-26T11:00:00.000Z' }],
+    payments: [{ vendorId: 'vendor-1', payoutId: 'payout-1', payment: payout.payments[0] }],
+  }));
+});
+
+test('requires an event for every changed payout and reconciled payment rows', () => {
+  assert.throws(() => toVendorPayoutPersistenceRows({
+    changedPayouts: [{ vendorId: 'vendor-1', payout: { ...payout, status: 'Approved', paidAmount: 0, payments: [], paidAt: '' } }],
+    events: [], payments: [],
+  }));
+});
