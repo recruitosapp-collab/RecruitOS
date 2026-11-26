@@ -89,6 +89,7 @@ export function applyRecruiterIncentiveLifecycle(workspace, previousWorkspace, a
     const recruiters = rows(data.Recruiters, 'Recruiters');
     const previousRecruiters = rows(previousData.Recruiters, 'Previous recruiters');
     const placements = rows(data.Placements, 'Placements');
+    const previousPlacements = rows(previousData.Placements, 'Previous placements');
     const previousById = new Map();
     const previousIds = new Set();
 
@@ -203,6 +204,11 @@ export function applyRecruiterIncentiveLifecycle(workspace, previousWorkspace, a
         if (!immutableFieldsMatch(source, previous)) {
           return fail('Existing incentive commercial details and placement attribution cannot be changed.');
         }
+        const previousPlacement = uniqueById(previousPlacements, previous.placementId);
+        const currentPlacement = uniqueById(placements, previous.placementId);
+        if (previousPlacement && !same(previousPlacement, currentPlacement)) {
+          return fail('A placement linked to a recruiter incentive cannot be changed, deleted or reassigned.');
+        }
         const status = text(source.status, 40);
         if (status === previous.status) {
           if (!same(source.history, previous.history) || !same(source.paidAt, previous.paidAt)
@@ -215,6 +221,10 @@ export function applyRecruiterIncentiveLifecycle(workspace, previousWorkspace, a
         }
 
         if (!actorId || !actorName) return fail('An authenticated actor is required to change incentive status.', 401);
+        if (!currentPlacement || currentPlacement.status !== 'Joined' || !placementBelongsToRecruiter(currentPlacement, recruiter)
+          || text(currentPlacement.candidateId, 128) !== text(previous.candidateId, 128)) {
+          return fail('Only an unchanged Joined placement owned by this recruiter can advance an incentive.');
+        }
         if (!STATUSES.has(previous.status) || NEXT_STATUS[previous.status] !== status) {
           return fail('Recruiter incentives must move Draft → Pending Approval → Approved → Paid.');
         }
