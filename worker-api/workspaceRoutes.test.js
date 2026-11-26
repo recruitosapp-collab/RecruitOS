@@ -98,3 +98,26 @@ test('rejects cross-origin workspace requests', async () => {
   const response = await handleWorkspaceRoute(request('GET', undefined, { Origin: 'https://attacker.example' }), h);
   assert.equal(response.status, 403);
 });
+
+test('rejects malformed candidate consent and retention dates before saving workspace', async () => {
+  for (const [field, value] of [['consentDate', '2026-02-30'], ['retentionUntil', '2026-13-01'], ['retentionUntil', 'not-a-date']]) {
+    const h = harness();
+    const input = baseWorkspace();
+    input.candidates[0][field] = value;
+    const response = await handleWorkspaceRoute(request('PUT', input), h);
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /valid YYYY-MM-DD calendar date/i);
+    assert.deepEqual(h.data.workspace, baseWorkspace());
+    assert.equal(h.writes.length, 0);
+  }
+});
+
+test('accepts valid leap-day candidate consent and retention dates', async () => {
+  const h = harness();
+  const input = baseWorkspace();
+  input.candidates[0].consentDate = '2024-02-29';
+  input.candidates[0].retentionUntil = '2028-02-29';
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 200);
+  assert.equal(h.data.workspace.candidates[0].retentionUntil, '2028-02-29');
+});
