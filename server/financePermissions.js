@@ -12,7 +12,7 @@ export function userCanApproveFinance(user, role) {
   return Boolean(user?.isOwner || user?.roleId === 'owner' || roleCanApproveFinance(role))
 }
 
-const recordId = (record) => String(record?.id || record?.number || '')
+const recordId = (record, fallback = '') => String(record?.id || record?.number || fallback)
 
 export function validateFinanceApprovalTransitions(nextWorkspace, previousWorkspace, actor, role) {
   const allowed = userCanApproveFinance(actor, role)
@@ -41,9 +41,9 @@ export function validateFinanceApprovalTransitions(nextWorkspace, previousWorksp
     }
 
     const previousAdjustments = Array.isArray(previous?.adjustments) ? previous.adjustments : []
-    const previousAdjustmentById = new Map(previousAdjustments.map((note) => [recordId(note), note]))
-    for (const note of Array.isArray(invoice.adjustments) ? invoice.adjustments : []) {
-      const previousNote = previousAdjustmentById.get(recordId(note)) || null
+    const previousAdjustmentById = new Map(previousAdjustments.map((note, index) => [recordId(note, `legacy-adjustment-${index}`), note]))
+    for (const [index, note] of (Array.isArray(invoice.adjustments) ? invoice.adjustments : []).entries()) {
+      const previousNote = previousAdjustmentById.get(recordId(note, `legacy-adjustment-${index}`)) || null
       if (PRIVILEGED_ADJUSTMENT_STATUSES.has(note?.status) && previousNote?.status !== note.status) {
         if (!allowed) {
           return `Your role cannot ${note.status === 'Approved' ? 'approve' : 'issue'} credit/debit notes. Ask the workspace owner to grant finance approval permission.`
