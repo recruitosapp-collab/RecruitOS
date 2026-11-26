@@ -19,7 +19,7 @@ function request(method = 'GET', body, headers = {}) {
   });
 }
 
-function harness({ actor = owner, users = [owner], initial = {}, failWrite = null } = {}) {
+function harness({ actor = owner, users = [owner], initial = {}, failWrite = null, failLedgerImport = false } = {}) {
   const data = { users, workspace, documents: [], roles, settings: {}, 'audit-events': [], ...initial };
   const imported = [];
   const removed = [];
@@ -32,7 +32,10 @@ function harness({ actor = owner, users = [owner], initial = {}, failWrite = nul
     },
     async deleteStore(key) { delete data[key]; },
     async readAiCreditLedger() { return []; },
-    async importAiCreditLedger(entries) { imported.push(...entries); },
+    async importAiCreditLedger(entries) {
+      if (failLedgerImport) throw new Error('atomic ledger import failed');
+      imported.push(...entries);
+    },
   };
   const sessions = { async get() { return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {} };
   const files = {
@@ -114,6 +117,21 @@ test('restore rolls back persisted stores and removes staged files after a write
   assert.equal(response.status, 503);
   assert.deepEqual(h.data.workspace, workspace);
   assert.deepEqual(h.data.documents, []);
+  assert.deepEqual(h.removed, ['new-file-0']);
+});
+
+test('restore rolls back workspace stores and staged files when atomic ledger import fails', async () => {
+  const h = harness({ failLedgerImport: true });
+  const response = await handleBackupRoute(request('POST', { backup: validBackup({
+    workspace: { ...structuredClone(workspace), clients: [{ id: 'restored-client' }] },
+    documents: [{ id: 'restored-doc', title: 'Restored CV', type: 'Candidate CV', fileData: 'data:application/pdf;base64,QQ==' }],
+  }) }), h);
+  assert.equal(response.status, 503);
+  assert.deepEqual(h.data.workspace, workspace);
+  assert.deepEqual(h.data.documents, []);
+  assert.deepEqual(h.data.roles, roles);
+  assert.deepEqual(h.data.settings, {});
+  assert.deepEqual(h.imported, []);
   assert.deepEqual(h.removed, ['new-file-0']);
 });
 
