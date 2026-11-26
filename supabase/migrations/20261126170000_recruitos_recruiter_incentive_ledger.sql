@@ -265,7 +265,7 @@ begin
     select p.value into v_placement
     from jsonb_array_elements(p_workspace->'workspaceData'->'Placements') p(value)
     where p.value->>'id'=v_row.placement_id;
-    if v_placement->>'status'<>'Joined' or v_placement->>'currency' is distinct from v_row.currency
+    if v_placement->>'status'<>'Joined' or upper(coalesce(v_placement->>'currency','INR')) is distinct from v_row.currency
       or v_placement->>'candidateId' is distinct from v_row.candidate_record_id
       or not (
         v_placement->>'recruiterId'=v_row.recruiter_record_id
