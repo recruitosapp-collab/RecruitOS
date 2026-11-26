@@ -18,7 +18,7 @@ test('accepts a valid client register and server-stamps new records', () => {
 })
 
 test('rejects duplicate client IDs and codes', () => {
-  assert.match(validateClientWorkspace(workspace([client(), client({ id: 'client-2' })])), /IDs/)
+  assert.match(validateClientWorkspace(workspace([client(), client() ])), /IDs/)
   assert.match(validateClientWorkspace(workspace([client(), client({ id: 'client-2', company: 'Other', recordCode: 'clt-001' })])), /codes/)
 })
 
