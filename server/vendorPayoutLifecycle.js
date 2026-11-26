@@ -72,6 +72,7 @@ function fail(error) {
  */
 export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorInput, {
   at = new Date().toISOString(),
+  today = at.slice(0, 10),
   idFactory,
   documents = [],
 } = {}) {
@@ -82,11 +83,19 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
     const instant = new Date(at);
     if (!Number.isFinite(instant.getTime()) || instant.toISOString() !== at) throw new Error('Vendor payout timestamp is invalid.');
     if (typeof idFactory !== 'function') throw new Error('A secure vendor payout ID generator is required.');
-    const today = at.slice(0, 10);
+    const agencyToday = dateOnly(today, 'Agency current date');
     const data = workspace.workspaceData || {};
     const oldData = previousWorkspace?.workspaceData || {};
     const vendors = Array.isArray(data.Vendors) ? data.Vendors : [];
     const oldVendors = Array.isArray(oldData.Vendors) ? oldData.Vendors : [];
+    for (const vendor of vendors) {
+      const previousVendor = oldVendors.find((item) => idOf(item.id) === idOf(vendor.id));
+      const nextRate = Number(vendor.commissionRate) || 0;
+      const previousRate = Number(previousVendor?.commissionRate) || 0;
+      if ((!previousVendor && nextRate > 0) || (previousVendor && nextRate !== previousRate)) {
+        if (!actor.isOwner) throw new Error('Only the agency owner can create or change vendor commission terms.');
+      }
+    }
     const placements = Array.isArray(data.Placements) ? data.Placements : [];
     const allOldPayouts = oldVendors.flatMap((vendor) => (Array.isArray(vendor.payouts) ? vendor.payouts : []).map((payout) => ({ vendorId: idOf(vendor.id), payout })));
     const allNewPayouts = vendors.flatMap((vendor) => (Array.isArray(vendor.payouts) ? vendor.payouts : []).map((payout) => ({ vendorId: idOf(vendor.id), payout })));
@@ -176,7 +185,7 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
             for (const input of newPaymentInputs) {
               const amountMinor = minor(input?.amount, 'Vendor payment amount');
               const paidDate = dateOnly(input?.paidDate, 'Payment date');
-              if (paidDate > today) throw new Error('Vendor payment date cannot be in the future.');
+              if (paidDate > agencyToday) throw new Error('Vendor payment date cannot be in the future.');
               const method = idOf(input?.method);
               if (!PAYMENT_METHODS.has(method)) throw new Error('Select a supported vendor payment method.');
               const transactionReference = clean(input?.transactionReference, 100, 'Transaction reference');
@@ -271,7 +280,7 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
           .reduce((sum, item) => sum + minor(item.payout.amount, 'Existing vendor payout amount'), 0);
         if (alreadyCommitted + amountMinor > commissionCap) throw new Error('Vendor payout exceeds the remaining commission allowed by the vendor agreement.');
         const dueDate = dateOnly(incoming.dueDate, 'Vendor payout due date');
-        if (dueDate < today) throw new Error('A new vendor payout due date cannot be in the past.');
+        if (dueDate < agencyToday) throw new Error('A new vendor payout due date cannot be in the past.');
         const currency = idOf(placement.currency || 'INR').toUpperCase();
         if (!/^[A-Z]{3}$/.test(currency)) throw new Error('Placement currency is invalid.');
         const vendorInvoiceId = idOf(incoming.vendorInvoiceId);
@@ -299,7 +308,7 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
         if (note.length < 3) throw new Error('A short explanation is required for a vendor payout.');
         const payoutId = idOf(idFactory());
         if (!payoutId || oldIds.has(payoutId)) throw new Error('A secure unique vendor payout ID could not be generated.');
-        const payoutNumber = `VPO-${today.slice(0, 4)}-${payoutId.replace(/[^a-z0-9]/gi, '').slice(0, 10).toUpperCase()}`;
+        const payoutNumber = `VPO-${agencyToday.slice(0, 4)}-${payoutId.replace(/[^a-z0-9]/gi, '').slice(0, 10).toUpperCase()}`;
         if (referenceNumbers.has(payoutNumber.toLowerCase())) throw new Error('A duplicate vendor payout number was generated.');
         referenceNumbers.add(payoutNumber.toLowerCase());
         const event = eventFactory(idFactory, actor, at, payoutId, vendorId, 'created', null, 'Draft', note);
