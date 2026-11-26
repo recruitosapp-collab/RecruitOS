@@ -195,10 +195,11 @@ export function createTenantStoreRepository({
       expectedWorkspace, workspace, auditEvents, submissions = [], pipelineEvents = [],
       interviews = [], interviewEvents = [], placementRows = [], offerDocumentRows = [],
       offerDocumentEvents = [], guaranteeRows = [], guaranteeEvents = [], deletedPlacementIds = [],
-      incentiveRows = [], incentiveEvents = [],
+      incentiveRows = [], incentiveEvents = [], vendorPayoutRows = [], vendorPayoutEvents = [], vendorPayoutPayments = [],
     }) {
       const arrays = [auditEvents, submissions, pipelineEvents, interviews, interviewEvents, placementRows,
-        offerDocumentRows, offerDocumentEvents, guaranteeRows, guaranteeEvents, deletedPlacementIds, incentiveRows, incentiveEvents];
+        offerDocumentRows, offerDocumentEvents, guaranteeRows, guaranteeEvents, deletedPlacementIds, incentiveRows, incentiveEvents,
+        vendorPayoutRows, vendorPayoutEvents, vendorPayoutPayments];
       if (!workspace || typeof workspace !== 'object' || Array.isArray(workspace) || arrays.some((value) => !Array.isArray(value))) {
         throw new Error('RecruitOS placement transaction payload is invalid.');
       }
@@ -238,7 +239,30 @@ export function createTenantStoreRepository({
       }));
       if (interviews.length && !interviewEvents.length) throw new Error('RecruitOS interview event payload is incomplete.');
       if (incentiveRows.length !== incentiveEvents.length) throw new Error('RecruitOS recruiter incentive event payload is incomplete.');
+      if (vendorPayoutRows.length === 0 && (vendorPayoutEvents.length || vendorPayoutPayments.length)) throw new Error('RecruitOS vendor payout event payload is incomplete.');
+      if (vendorPayoutRows.length && vendorPayoutEvents.length < vendorPayoutRows.length) throw new Error('RecruitOS vendor payout event payload is incomplete.');
       const { interviewRows, interviewEventRows } = interviewEvents.length ? toInterviewPersistenceRows({ interviews, events: interviewEvents }) : { interviewRows: [], interviewEventRows: [] };
+      const vendorPayoutJsonRows = vendorPayoutRows.map((row) => ({
+        payout_id: row.payoutId, payout_number: row.payoutNumber, vendor_record_id: row.vendorId,
+        placement_id: row.placementId, candidate_record_id: row.candidateId, amount_minor: row.amountMinor,
+        currency: row.currency, due_date: row.dueDate, vendor_invoice_document_id: row.vendorInvoiceId,
+        vendor_invoice_reference: row.vendorInvoiceReference, note: row.note, status: row.status,
+        paid_amount_minor: row.paidAmountMinor, paid_at: row.paidAt, created_at: row.createdAt,
+        created_by: row.createdBy, created_by_name: row.createdByName, updated_at: row.updatedAt,
+        updated_by: row.updatedBy, updated_by_name: row.updatedByName, version: row.version,
+        legacy_paid: row.legacyPaid, snapshot: row.snapshot,
+      }));
+      const vendorPayoutEventJsonRows = vendorPayoutEvents.map((row) => ({
+        event_id: row.eventId, payout_id: row.payoutId, vendor_record_id: row.vendorId, action: row.action,
+        from_status: row.fromStatus, to_status: row.toStatus, actor_id: row.actorId, actor_name: row.actorName,
+        occurred_at: row.occurredAt, note: row.note, payment_id: row.paymentId,
+      }));
+      const vendorPayoutPaymentJsonRows = vendorPayoutPayments.map((row) => ({
+        payment_id: row.paymentId, payout_id: row.payoutId, vendor_record_id: row.vendorId,
+        amount_minor: row.amountMinor, paid_date: row.paidDate, currency: row.currency, method: row.method,
+        transaction_reference: row.transactionReference, note: row.note, actor_id: row.actorId,
+        actor_name: row.actorName, recorded_at: row.recordedAt,
+      }));
       const response = await request('/rest/v1/rpc/recruitos_record_placement_workflow', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -259,6 +283,9 @@ export function createTenantStoreRepository({
           p_deleted_placement_ids: deletedPlacementIds,
           p_recruiter_incentives: incentiveRows,
           p_recruiter_incentive_events: incentiveEvents,
+          p_vendor_payouts: vendorPayoutJsonRows,
+          p_vendor_payout_events: vendorPayoutEventJsonRows,
+          p_vendor_payout_payments: vendorPayoutPaymentJsonRows,
         }),
       });
       let result;
