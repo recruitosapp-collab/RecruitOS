@@ -6,8 +6,8 @@ import { join } from 'node:path'
 import { persistBankStatementWorkspace } from './bankStatementPersistence.js'
 
 const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
-const expectedWorkspace = { workspaceData: { BankStatementImports: [] } }
-const nextWorkspace = { workspaceData: { BankStatementImports: [{ id: 'statement-1', rows: [{ id: 'row-1' }] }] } }
+const expectedWorkspace = { workspaceData: { Collections: [], BankStatementImports: [] } }
+const nextWorkspace = { workspaceData: { Collections: [], BankStatementImports: [{ id: 'statement-1', rows: [{ id: 'row-1' }] }] } }
 
 test('persists a tenant-bound workspace and bank statement projection through one RPC', async () => {
   let call
@@ -55,17 +55,22 @@ test('rejects malformed workspace snapshots and missing import arrays', async ()
     (error) => error.code === 'BANK_STATEMENT_SNAPSHOT_INVALID',
   )
   await assert.rejects(
-    persistBankStatementWorkspace({ rpc: async () => ({}), tenantId, expectedWorkspace, nextWorkspace: { workspaceData: {} } }),
+    persistBankStatementWorkspace({ rpc: async () => ({}), tenantId, expectedWorkspace, nextWorkspace: { workspaceData: { Collections: [] } } }),
     (error) => error.code === 'BANK_STATEMENT_LIMIT_EXCEEDED',
   )
 })
 
 test('rejects imports without row arrays and enforces the aggregate row limit', async () => {
   await assert.rejects(
-    persistBankStatementWorkspace({ rpc: async () => ({}), tenantId, nextWorkspace: { workspaceData: { BankStatementImports: [{ id: 'bad' }] } } }),
+    persistBankStatementWorkspace({ rpc: async () => ({}), tenantId, nextWorkspace: { workspaceData: { Collections: [], BankStatementImports: [{ id: 'bad' }] } } }),
     (error) => error.code === 'BANK_STATEMENT_SNAPSHOT_INVALID',
   )
-  const tooManyRows = { workspaceData: { BankStatementImports: [{ id: 'large', rows: Array.from({ length: 10_001 }, (_, index) => ({ id: String(index) })) }] } }
+  const tooManyRows = { workspaceData: { Collections: [], BankStatementImports: [{ id: 'large', rows: Array.from({ length: 10_001 }, (_, index) => ({ id: String(index) })) }] } }
+  const oversizedImport = { workspaceData: { Collections: [], BankStatementImports: [{ id: 'large', rows: Array.from({ length: 2_001 }, (_, index) => ({ id: String(index) })) }] } }
+  await assert.rejects(
+    persistBankStatementWorkspace({ rpc: async () => ({}), tenantId, nextWorkspace: oversizedImport }),
+    (error) => error.code === 'BANK_STATEMENT_LIMIT_EXCEEDED',
+  )
   await assert.rejects(
     persistBankStatementWorkspace({ rpc: async () => ({}), tenantId, nextWorkspace: tooManyRows }),
     (error) => error.code === 'BANK_STATEMENT_LIMIT_EXCEEDED',
