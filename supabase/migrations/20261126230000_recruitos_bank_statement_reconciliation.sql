@@ -224,6 +224,13 @@ declare
   v_amount_minor bigint;
   v_balance_minor bigint;
   v_row_status text;
+  v_receipt jsonb;
+  v_receipt_count integer;
+  v_receipt_id text;
+  v_receipt_amount numeric;
+  v_receipt_currency text;
+  v_receipt_status text;
+  v_receipt_date date;
   v_event_id uuid;
   v_event_action text;
   v_event_at timestamptz;
@@ -383,6 +390,49 @@ begin
         raise exception using errcode = '22023', message = 'A bank statement balance must use at most two decimal places.';
       end if;
       v_amount_minor := (v_amount * 100)::bigint;
+
+      if v_row_status = 'Matched' then
+        v_receipt_id := nullif(v_row ->> 'matchedCollectionId', '');
+        select count(*) into v_receipt_count
+        from jsonb_array_elements(coalesce(p_next_workspace #> '{workspaceData,Collections}', '[]'::jsonb)) receipt_row
+        where receipt_row ->> 'id' = v_receipt_id;
+        if v_receipt_id is null or v_receipt_count <> 1 then
+          raise exception using errcode = '23503', message = 'A matched bank row must reference exactly one tenant-local collection receipt.';
+        end if;
+        select receipt_row into v_receipt
+        from jsonb_array_elements(coalesce(p_next_workspace #> '{workspaceData,Collections}', '[]'::jsonb)) receipt_row
+        where receipt_row ->> 'id' = v_receipt_id
+        limit 1;
+        v_receipt_status := coalesce(v_receipt ->> 'status', '');
+        v_receipt_amount := coalesce(nullif(v_receipt ->> 'received', ''), nullif(v_receipt ->> 'amount', ''))::numeric;
+        v_receipt_currency := coalesce(nullif(v_receipt ->> 'currency', ''), v_currency);
+        v_receipt_date := nullif(v_receipt ->> 'receivedDate', '')::date;
+        if coalesce(v_receipt ->> 'voidedAt', '') <> ''
+           or v_receipt_status in ('Voided', 'Pending', 'Overdue', 'Draft', 'Cancelled')
+           or v_row ->> 'direction' <> 'Credit'
+           or v_receipt_amount is null or v_receipt_amount <= 0
+           or round(v_receipt_amount * 100)::bigint <> v_amount_minor
+           or v_receipt_currency <> v_currency
+           or v_receipt_date is null then
+          raise exception using errcode = '23514', message = 'A bank statement match must reference an active receipt with the exact amount, currency and credit direction.';
+        end if;
+        if v_row ->> 'matchMethod' = 'Manual' then
+          if length(trim(coalesce(v_row ->> 'manualMatchReason', ''))) < 8
+             or length(trim(coalesce(v_row ->> 'manualMatchReason', ''))) > 500
+             or (abs(coalesce(v_value_date, v_transaction_date) - v_receipt_date) > 7
+                 and length(trim(coalesce(v_row ->> 'manualMatchReason', ''))) < 20) then
+            raise exception using errcode = '23514', message = 'A manual bank match needs a valid review explanation.';
+          end if;
+        elsif v_row ->> 'matchMethod' = 'Exact reference + amount + date' then
+          if regexp_replace(upper(trim(coalesce(v_row ->> 'reference', ''))), '[^A-Z0-9]', '', 'g')
+               <> regexp_replace(upper(trim(coalesce(v_receipt ->> 'paymentReference', ''))), '[^A-Z0-9]', '', 'g')
+             or abs(coalesce(v_value_date, v_transaction_date) - v_receipt_date) > 7 then
+            raise exception using errcode = '23514', message = 'An automatic bank match must have an exact normalized reference and be within seven days.';
+          end if;
+        else
+          raise exception using errcode = '23514', message = 'The bank statement match method is invalid.';
+        end if;
+      end if;
 
       insert into public.bank_statement_rows (
         tenant_id, import_id, row_id, transaction_date, value_date, description,
