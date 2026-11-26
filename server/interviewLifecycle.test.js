@@ -118,7 +118,7 @@ test('rejects past dates for new and rescheduled interviews', () => {
 test('requires an actionable follow-up date while feedback is outstanding', () => {
   const created = run(withInterview(interview()));
   assert.equal(created.ok, true);
-  assert.match(run(advance(created, 'Awaiting Feedback')).error, /follow-up date is required/);
+  assert.match(run(advance(created, 'Awaiting Feedback'), created.workspace).error, /follow-up date is required/);
   assert.match(run(advance(created, 'Awaiting Feedback', { followUpDate: '2026-11-26' }), created.workspace).error, /cannot be earlier/);
   const valid = run(advance(created, 'Awaiting Feedback', { followUpDate: '2026-11-28' }), created.workspace);
   assert.equal(valid.ok, true);
