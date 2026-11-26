@@ -160,12 +160,15 @@ begin
      or v_actor_id is distinct from p_request->>'createdBy'
      or not public.recruitos_privacy_ref_valid(v_actor_id, 160)
      or (v_actor_role is not null and not public.recruitos_privacy_ref_valid(v_actor_role, 80))
+     or p_request->>'requesterType' is null
      or p_request->>'requesterType' not in ('data_subject', 'authorised_representative', 'agency_initiated')
-     or (p_request->>'requestType') not in ('access', 'correction', 'erasure', 'consent_withdrawal', 'grievance')
-     or (p_request->>'channel') not in ('portal', 'email', 'phone', 'written', 'other')
-     or (p_request->>'status') <> 'received'
-     or (p_request->>'verificationStatus') <> 'pending'
-     or jsonb_typeof(p_request->'legalHold') not in ('null')
+     or p_request->>'requestType' is null
+     or p_request->>'requestType' not in ('access', 'correction', 'erasure', 'consent_withdrawal', 'grievance')
+     or p_request->>'channel' is null
+     or p_request->>'channel' not in ('portal', 'email', 'phone', 'written', 'other')
+     or p_request->>'status' is distinct from 'received'
+     or p_request->>'verificationStatus' is distinct from 'pending'
+     or coalesce(jsonb_typeof(p_request->'legalHold'), 'null') <> 'null'
      or p_request->>'receivedAt' is null
      or p_request->>'createdAt' is distinct from p_request->>'receivedAt'
      or p_request->>'updatedAt' is distinct from p_request->>'receivedAt'
@@ -196,7 +199,7 @@ begin
        'legal_hold_required', 'hold_released', 'policy_review', 'agency_initiated'
      ))
      or (p_request->>'dueAt' is not null and (p_request->>'dueAt')::timestamptz < (p_request->>'receivedAt')::timestamptz)
-     or p_event->>'type' <> 'request_received'
+     or p_event->>'type' is distinct from 'request_received'
      or p_event->>'at' is distinct from p_request->>'receivedAt'
      or v_at is null
      or cardinality(v_changed) < 2
@@ -324,7 +327,7 @@ begin
   v_at := nullif(p_event->>'at', '')::timestamptz;
   v_changed := array(select jsonb_array_elements_text(p_event->'changedFields'));
 
-  if v_event_type not in (
+  if v_event_type is null or v_event_type not in (
     'identity_verified', 'identity_verification_failed', 'review_started',
     'clarification_requested', 'request_approved', 'request_rejected',
     'request_cancelled', 'legal_hold_placed', 'legal_hold_released', 'request_fulfilled'
@@ -335,7 +338,8 @@ begin
      or cardinality(v_changed) <> (select count(distinct f) from unnest(v_changed) as x(f))
      or exists (select 1 from unnest(v_changed) as x(f) where f not in (
        'status', 'verificationStatus', 'identityVerifiedAt', 'identityVerifiedBy',
-       'legalHold', 'fulfilledAt', 'fulfilledBy', 'completionRef', 'deliveryMode'
+       'verificationMethod', 'legalHold', 'fulfilledAt', 'fulfilledBy', 'completionRef',
+       'fulfilmentAction', 'deliveryMode'
      ))
      or (p_event->>'reasonCode' is not null and p_event->>'reasonCode' not in (
        'missing_scope', 'identity_evidence', 'authority_evidence', 'ambiguous_request',
@@ -444,7 +448,9 @@ begin
        or p_request->>'identityVerifiedAt' is distinct from p_event->>'at'
        or not ('verificationStatus' = any(v_changed))
        or not ('identityVerifiedAt' = any(v_changed))
-       or not ('identityVerifiedBy' = any(v_changed)) then
+       or not ('identityVerifiedBy' = any(v_changed))
+       or not ('verificationMethod' = any(v_changed))
+       or v_new_status <> v_old_status then
       raise exception 'RecruitOS identity verification event does not match request state' using errcode = '22023';
     end if;
   elsif v_event_type = 'identity_verification_failed' then
@@ -453,11 +459,11 @@ begin
       raise exception 'RecruitOS identity failure event does not match request state' using errcode = '22023';
     end if;
   elsif v_event_type = 'review_started' then
-    if v_new_status <> 'in_review' or v_new_verification <> 'verified' or not ('status' = any(v_changed)) then
+    if v_new_status <> 'in_review' or v_new_verification <> v_old_verification or not ('status' = any(v_changed)) then
       raise exception 'RecruitOS review event does not match request state' using errcode = '22023';
     end if;
   elsif v_event_type = 'clarification_requested' then
-    if v_new_status <> 'awaiting_clarification' or not ('status' = any(v_changed)) then
+    if v_new_status <> 'awaiting_clarification' or v_new_verification <> v_old_verification or not ('status' = any(v_changed)) then
       raise exception 'RecruitOS clarification event does not match request state' using errcode = '22023';
     end if;
   elsif v_event_type = 'request_approved' then
@@ -465,25 +471,29 @@ begin
       raise exception 'RecruitOS approval event does not match request state' using errcode = '22023';
     end if;
   elsif v_event_type = 'request_rejected' then
-    if v_new_status <> 'rejected' or not ('status' = any(v_changed)) then
+    if v_new_status <> 'rejected' or v_new_verification <> v_old_verification or not ('status' = any(v_changed)) then
       raise exception 'RecruitOS rejection event does not match request state' using errcode = '22023';
     end if;
   elsif v_event_type = 'request_cancelled' then
-    if v_new_status <> 'cancelled' or not ('status' = any(v_changed)) then
+    if v_new_status <> 'cancelled' or v_new_verification <> v_old_verification or not ('status' = any(v_changed)) then
       raise exception 'RecruitOS cancellation event does not match request state' using errcode = '22023';
     end if;
   elsif v_event_type = 'legal_hold_placed' then
-    if not v_new_hold or v_old_hold or not ('legalHold' = any(v_changed))
+    if not v_new_hold or v_old_hold or v_new_status <> v_old_status or v_new_verification <> v_old_verification or not ('legalHold' = any(v_changed))
        or p_request->'legalHold'->>'placedBy' is distinct from v_actor_id
        or p_request->'legalHold'->>'placedAt' is distinct from p_event->>'at'
-       or not public.recruitos_privacy_ref_valid(p_request->'legalHold'->>'evidenceRef', 160) then
+       or not public.recruitos_privacy_ref_valid(p_request->'legalHold'->>'evidenceRef', 160)
+       or p_event->>'reasonCode' is null
+       or p_event->>'evidenceRef' is distinct from p_request->'legalHold'->>'evidenceRef' then
       raise exception 'RecruitOS legal hold placement is invalid' using errcode = '22023';
     end if;
   elsif v_event_type = 'legal_hold_released' then
-    if v_old_hold or v_new_hold or not ('legalHold' = any(v_changed))
+    if v_old_hold or v_new_hold or v_new_status <> v_old_status or v_new_verification <> v_old_verification or not ('legalHold' = any(v_changed))
        or p_request->'legalHold'->>'releasedBy' is distinct from v_actor_id
        or p_request->'legalHold'->>'releasedAt' is distinct from p_event->>'at'
-       or not public.recruitos_privacy_ref_valid(p_request->'legalHold'->>'releaseEvidenceRef', 160) then
+       or not public.recruitos_privacy_ref_valid(p_request->'legalHold'->>'releaseEvidenceRef', 160)
+       or p_event->>'reasonCode' is null
+       or p_event->>'evidenceRef' is distinct from p_request->'legalHold'->>'releaseEvidenceRef' then
       raise exception 'RecruitOS legal hold release is invalid' using errcode = '22023';
     end if;
   elsif v_event_type = 'request_fulfilled' then
@@ -494,13 +504,25 @@ begin
        or not public.recruitos_privacy_ref_valid(p_event->>'completionRef', 160)
        or not ('fulfilledAt' = any(v_changed))
        or not ('fulfilledBy' = any(v_changed))
-       or not ('completionRef' = any(v_changed)) then
+       or not ('completionRef' = any(v_changed))
+       or not ('fulfilmentAction' = any(v_changed))
+       or not ('deliveryMode' = any(v_changed))
+       or p_request->>'fulfilmentAction' is distinct from case v_current.request_type
+         when 'access' then 'export_delivered'
+         when 'correction' then 'correction_applied'
+         when 'erasure' then 'erasure_plan_executed'
+         when 'consent_withdrawal' then 'withdrawal_recorded'
+         when 'grievance' then 'grievance_responded'
+       end then
       raise exception 'RecruitOS privacy fulfilment event is invalid' using errcode = '22023';
+    end if;
+    if v_current.request_type <> 'access' and p_request->>'deliveryMode' is not null then
+      raise exception 'RecruitOS non-access fulfilment cannot set a delivery mode' using errcode = '22023';
     end if;
     if v_current.request_type = 'erasure' then
       raise exception 'Erasure fulfilment requires the separately persisted and approved erasure-plan workflow' using errcode = '55000';
     elsif v_current.request_type = 'access'
-      and p_request->>'deliveryMode' not in ('secure_portal', 'encrypted_archive') then
+      and (p_request->>'deliveryMode' is null or p_request->>'deliveryMode' not in ('secure_portal', 'encrypted_archive')) then
       raise exception 'Access fulfilment requires secure delivery' using errcode = '22023';
     end if;
   else
