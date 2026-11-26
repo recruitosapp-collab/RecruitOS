@@ -248,8 +248,8 @@ export function createTenantStoreRepository({
           reference_id: entry.referenceId || null,
           reason: entry.reason || null,
           actor_id: entry.actorId || null,
-          created_at: entry.createdAt ? new Date(entry.createdAt).toISOString() : now().toISOString(),
-          expires_at: entry.expiresAt ? new Date(entry.expiresAt).toISOString() : null,
+          created_at: entry.createdAt || now().toISOString(),
+          expires_at: entry.expiresAt || null,
         };
       });
       const response = await request('/rest/v1/rpc/recruitos_import_ai_credit_ledger', {
