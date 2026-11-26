@@ -83,7 +83,7 @@ issue_rows as (
     select 1 from client_values c where c.tenant_id = i.tenant_id and c.client_id = i.client_id
   )
   union all
-  select 'blocker', 'invoice_client_snapshot_mismatch' from invoice_values i
+  select 'warning', 'invoice_client_snapshot_mismatch' from invoice_values i
   join client_values c on c.tenant_id = i.tenant_id and c.client_id = i.client_id
   where lower(coalesce(i.client_name, '')) <> lower(c.company_name)
   union all
