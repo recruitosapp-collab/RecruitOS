@@ -64,7 +64,6 @@ export function validateCollectionReceipts({ collections = [], previousCollectio
   }
 
   const touchedInvoiceIds = new Set()
-  const referencesByInvoice = new Map()
   for (const receipt of collections) {
     const id = idOf(receipt)
     const previous = previousById.get(id) || null
@@ -117,16 +116,9 @@ export function validateCollectionReceipts({ collections = [], previousCollectio
 
     const reference = String(receipt.paymentReference || '').trim().toLowerCase()
     if ((!previous || changed(previous.paymentReference, receipt.paymentReference)) && reference) {
-      const invoiceKey = idOf(invoice)
-      const used = referencesByInvoice.get(invoiceKey) || new Set()
-      if (used.has(reference)) return 'This payment reference is already recorded against the selected invoice.'
-      used.add(reference)
-      referencesByInvoice.set(invoiceKey, used)
-    } else if (reference) {
-      const invoiceKey = idOf(invoice)
-      const used = referencesByInvoice.get(invoiceKey) || new Set()
-      used.add(reference)
-      referencesByInvoice.set(invoiceKey, used)
+      const duplicate = collections.some((other) => idOf(other) !== id && String(other.invoiceId || '') === idOf(invoice)
+        && String(other.paymentReference || '').trim().toLowerCase() === reference)
+      if (duplicate) return 'This payment reference is already recorded against the selected invoice.'
     }
     touchedInvoiceIds.add(idOf(invoice))
   }
