@@ -314,8 +314,8 @@ function mergeWorkspaceForRole(input, current, user, entitlements = null) {
     }
   }
   for (const key of workspaceDataFields) {
-    const feature = workspaceDataFeature(key)
-    if (feature && !planFeatureEnabled(entitlements, feature)) merged.workspaceData[key] = current?.workspaceData?.[key] || []
+    const features = workspaceDataFeatures(key)
+    if (!features.every((feature) => planFeatureEnabled(entitlements, feature))) merged.workspaceData[key] = current?.workspaceData?.[key] || []
   }
   return merged
 }
