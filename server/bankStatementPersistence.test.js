@@ -135,6 +135,7 @@ test('migration creates tenant-scoped relational imports, rows and append-only e
   assert.match(migration, /recruitos_record_bank_statement_reconciliation/i)
   assert.match(migration, /workspaceData,Collections/)
   assert.match(migration, /v_receipt_amount/)
+  assert.match(migration, /source_snapshot = v_import - 'rows' - 'history'/)
   assert.match(migration, /bank_statement_rows_one_active_receipt_match_idx/)
   assert.match(migration, /exactly one tenant-local collection receipt/i)
   assert.match(migration, /exact normalized reference/i)
