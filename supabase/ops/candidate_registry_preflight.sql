@@ -34,7 +34,13 @@ checks as (
         or nullif(candidate ->> 'ownershipValidUntil','') is null
         or candidate ->> 'ownershipValidUntil' < candidate ->> 'ownershipStartDate')) as invalid_active_ownership,
     count(*) filter (where coalesce(candidate ->> 'status','Sourced') not in
-      ('Sourced','Screening','Shortlisted','Interview','Selected','Offered','Offer','Placed','Joined','Rejected','Withdrawn')) as unsupported_statuses
+      ('Sourced','Screening','Shortlisted','Interview','Selected','Offered','Offer','Placed','Joined','Rejected','Withdrawn')) as unsupported_statuses,
+    count(*) filter (where nullif(candidate ->> 'createdAt','') is not null and
+      (candidate ->> 'createdAt') !~ '^\\d{4}-\\d{2}-\\d{2}T')) as invalid_created_timestamps,
+    count(*) filter (where nullif(candidate ->> 'updatedAt','') is not null and
+      (candidate ->> 'updatedAt') !~ '^\\d{4}-\\d{2}-\\d{2}T')) as invalid_updated_timestamps,
+    count(*) filter (where nullif(candidate ->> 'createdAt','') is not null and nullif(candidate ->> 'updatedAt','') is not null
+      and (candidate ->> 'updatedAt') < (candidate ->> 'createdAt')) as updated_before_created
   from candidate_rows
 ),
 duplicate_ids as (
