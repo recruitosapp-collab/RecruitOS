@@ -46,3 +46,11 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 ## Accessibility and responsive behavior
 
 Keyboard-operable menus/dialogs, visible focus, labels and validation messages; do not encode status by color alone. On narrow screens, turn wide registers into compact cards or horizontally scrollable tables without hiding key actions.
+
+
+### Placement persistence and lifecycle behavior
+
+- Offer status, placement commercial terms, checklist items, document-completion events and replacement guarantee events are persisted through one tenant-scoped transaction with the workspace snapshot and audit log.
+- A missing placement migration/RPC blocks cloud placement writes with an explicit service-unavailable error; the client must not silently fall back to a non-atomic save.
+- Joined placements retain an immutable candidate/client/requirement/recruiter/vendor and commercial snapshot. Replacement claims show the database-backed conflict response and preserve their append-only event history.
+- Relational candidate/client/requirement/recruiter/vendor foreign keys and the legacy backfill status remain visible as release blockers until parent tables and an audited migration exist.
