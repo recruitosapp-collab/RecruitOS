@@ -306,8 +306,8 @@ begin
     from public.bank_statement_imports existing
     where existing.tenant_id = p_tenant_id
       and not exists (
-        select 1 from jsonb_array_elements(v_imports) incoming
-        where incoming ->> 'id' = existing.import_id
+        select 1 from jsonb_array_elements(v_imports) as incoming_rows(value)
+        where value ->> 'id' = existing.import_id
       )
   ) then
     raise exception using errcode = '55000', message = 'Bank statement import history cannot be removed.';
@@ -319,10 +319,10 @@ begin
     where existing.tenant_id = p_tenant_id
       and not exists (
         select 1
-        from jsonb_array_elements(v_imports) incoming
-        cross join lateral jsonb_array_elements(incoming -> 'rows') incoming_row
-        where incoming ->> 'id' = existing.import_id
-          and incoming_row ->> 'id' = existing.row_id
+        from jsonb_array_elements(v_imports) as incoming_rows(value)
+        cross join lateral jsonb_array_elements(incoming_rows.value -> 'rows') as row_values(value)
+        where incoming_rows.value ->> 'id' = existing.import_id
+          and row_values.value ->> 'id' = existing.row_id
       )
   ) then
     raise exception using errcode = '55000', message = 'Imported bank statement rows cannot be removed.';
