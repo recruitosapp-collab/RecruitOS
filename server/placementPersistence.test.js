@@ -141,8 +141,11 @@ test('rejects candidate, client, requirement and recruiter IDs outside the works
 
 test('rejects unsafe currency and fractional minor-unit values', () => {
   assert.throws(() => toPlacementPersistenceRows({
-    previousWorkspace: workspace([]), workspace: workspace([placement({ currency: 'INR!', offerAmount: '10.001' })]), actor, at, idFactory,
-  }), /two decimal places|ISO 4217/);
+    previousWorkspace: workspace([]), workspace: workspace([placement({ currency: 'INR!' })]), actor, at, idFactory,
+  }), /ISO 4217/);
+  assert.throws(() => toPlacementPersistenceRows({
+    previousWorkspace: workspace([]), workspace: workspace([placement({ offerAmount: '10.001' })]), actor, at, idFactory,
+  }), /two decimal places/);
 });
 
 test('prevents deleting placements with offer or replacement history', () => {
