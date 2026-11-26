@@ -225,6 +225,9 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
           const paidAt = status === 'Paid' ? (oldStatus === 'Paid' ? previous.paidAt || at : at) : '';
           const next = {
             ...previous,
+            createdAt: previous.createdAt || at,
+            createdBy: previous.createdBy || actor.id,
+            createdByName: previous.createdByName || actor.name,
             status,
             payments: [...oldPayments, ...newPayments],
             paidAmount: paidMinor / 100,
