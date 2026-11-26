@@ -220,6 +220,27 @@ test('rejects a ledger whose exact count exceeds the backup entry cap', async ()
   assert.equal(calls, 1);
 });
 
+test('accepts an empty ledger only with an explicit exact zero count', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      assert.equal(init.headers.Prefer, 'count=exact');
+      return Response.json([], { headers: { 'Content-Range': '*/0' } });
+    },
+  });
+  assert.deepEqual(await repository.readAiCreditLedger(), []);
+});
+
+test('rejects a page whose Content-Range does not match its returned rows', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json([{ id: 'ledger-1' }], {
+      headers: { 'Content-Range': '0-1/2' },
+    }),
+  });
+  await assert.rejects(repository.readAiCreditLedger(10), /incomplete or inconsistent page/i);
+});
+
 test('rejects missing exact counts instead of signing a potentially truncated backup', async () => {
   const repository = createTenantStoreRepository({
     ...config,
