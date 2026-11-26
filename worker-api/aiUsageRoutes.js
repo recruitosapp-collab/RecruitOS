@@ -74,14 +74,6 @@ export async function handleAiUsageRoute(request, { sessions, stores, now = () =
     return json({ error: 'Sign in required.' }, 401);
   }
 
-  let roles, settings;
-  try {
-    [roles, settings] = await Promise.all([stores.readStore('roles'), stores.readStore('settings')]);
-  } catch { return json({ error: 'AI permissions could not be verified.' }, 503); }
-  const role = Array.isArray(roles) ? roles.find((item) => item.id === actor.roleId) : null;
-  const modules = Array.isArray(role?.modules) ? role.modules : [];
-  if (actor.isOwner !== true && !modules.includes('AI Assistant')) return json({ error: 'Ask the workspace owner to enable AI Assistant for your role.' }, 403);
-
   const parsed = await readJson(request);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const action = String(parsed.value.action || '');
@@ -93,6 +85,15 @@ export async function handleAiUsageRoute(request, { sessions, stores, now = () =
 
   try {
     if (action === 'reserve') {
+      let roles, settings;
+      try {
+        [roles, settings] = await Promise.all([stores.readStore('roles'), stores.readStore('settings')]);
+      } catch { return json({ error: 'AI permissions or billing settings could not be verified.' }, 503); }
+      const role = Array.isArray(roles) ? roles.find((item) => item.id === actor.roleId) : null;
+      const modules = Array.isArray(role?.modules) ? role.modules : [];
+      if (actor.isOwner !== true && !modules.includes('AI Assistant')) {
+        return json({ error: 'Ask the workspace owner to enable AI Assistant for your role.' }, 403);
+      }
       const saved = settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {};
       const billing = saved.billing && typeof saved.billing === 'object' && !Array.isArray(saved.billing) ? saved.billing : {};
       const { entitlements } = resolveWorkspaceEntitlements(saved, new Date(now()));
