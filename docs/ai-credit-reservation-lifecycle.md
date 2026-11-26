@@ -113,4 +113,4 @@ Staleness is a review signal only, not proof that the generation failed. The UI 
 - GitHub Actions/workflow runs are intentionally deferred under the active CI hold. Full repository tests/build/lint, PostgreSQL execution, and signed-in Preview verification remain outstanding.
 
 
-The reconciliation read uses 500-row pages ordered by creation time and row ID, requests PostgREST exact counts on every page, and verifies the total remains unchanged until the full ledger is assembled. The legacy bounded reader remains unchanged for its existing callers; the reconciliation endpoint exclusively uses the complete reader.
+The reconciliation read uses 500-row pages ordered by creation time and row ID, requests PostgREST exact counts on every page, verifies each Content-Range start/end matches the requested offset and page length, and verifies the total remains unchanged until the full ledger is assembled. The legacy bounded reader remains unchanged for its existing callers; the reconciliation endpoint exclusively uses the complete reader.
