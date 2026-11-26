@@ -38,6 +38,9 @@ test('agreement preflight is read-only and checks tenant client mappings and leg
     'agreement_status_invalid',
     'agreement_date_order_invalid',
     'active_agreement_approval_metadata_missing',
+    'requirement_agreement_reference_missing',
+    'requirement_agreement_client_mismatch',
+    'requirement_agreement_snapshot_missing',
   ]) assert.ok(sql.includes(token), token)
   assert.match(sql, /jsonb_array_elements/i)
   assert.match(sql, /public\.clients/i)
