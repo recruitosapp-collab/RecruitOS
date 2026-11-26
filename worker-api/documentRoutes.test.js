@@ -93,6 +93,16 @@ test('DELETE enforces candidate CV retention review before removing private file
   assert.deepEqual(h.fileCalls.remove, ['private-key']);
 });
 
+test('rejects malformed candidate retention dates before deleting a CV', async () => {
+  const doc = { id: 'cv-1', title: 'Candidate CV', type: 'Candidate CV', candidateId: 'candidate-1', privateFile: true, privateFileKey: 'private-key', retentionStatus: 'Reviewed', retentionReviewBy: owner.id };
+  const h = harness({ docs: [doc], workspace: { candidates: [{ id: 'candidate-1', name: 'Candidate', retentionUntil: '2000-99-99' }] } });
+  const response = await handleDocumentRoute(request('/api/documents/cv-1', 'DELETE'), h);
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /valid candidate retention review date/i);
+  assert.equal(h.data.documents.length, 1);
+  assert.equal(h.fileCalls.remove.length, 0);
+});
+
 test('rejects candidate CV deletion before retention date', async () => {
   const doc = { id: 'cv-1', title: 'Candidate CV', type: 'Candidate CV', privateFile: true, privateFileKey: 'private-key', retentionStatus: 'Reviewed', retentionReviewBy: owner.id };
   const h = harness({ docs: [doc], workspace: { candidates: [{ id: 'candidate-1', name: 'Candidate', retentionUntil: '2099-01-01' }] } });
