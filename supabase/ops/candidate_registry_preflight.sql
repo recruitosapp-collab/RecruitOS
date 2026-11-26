@@ -28,6 +28,11 @@ checks as (
       and lower(trim(candidate ->> 'email')) !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$') as invalid_emails,
     count(*) filter (where coalesce(candidate ->> 'consentStatus','Not captured') = 'Captured'
       and nullif(candidate ->> 'consentDate','') is null) as captured_without_date,
+    count(*) filter (where coalesce(candidate ->> 'consentStatus','Not captured') = 'Withdrawn'
+      and nullif(candidate ->> 'consentWithdrawnAt','') is null) as withdrawn_without_timestamp,
+    count(*) filter (where nullif(candidate ->> 'phone','') is not null
+      and (char_length(regexp_replace(candidate ->> 'phone','[^0-9]','','g')) < 7
+        or char_length(regexp_replace(candidate ->> 'phone','[^0-9]','','g')) > 20)) as invalid_phone_numbers,
     count(*) filter (where coalesce(candidate ->> 'ownershipStatus','Not claimed') = 'Active'
       and (nullif(candidate ->> 'ownershipVendorId','') is null
         or nullif(candidate ->> 'ownershipStartDate','') is null
