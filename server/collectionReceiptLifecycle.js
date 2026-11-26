@@ -1,6 +1,6 @@
 const paymentMethods = new Set(['Bank Transfer', 'UPI', 'Cheque', 'Cash', 'Other'])
 const referenceRequiredMethods = new Set(['Bank Transfer', 'UPI', 'Cheque'])
-const financialFields = ['invoice', 'client', 'received', 'receivedDate', 'paymentReference', 'paymentMethod', 'invoiceId', 'clientId', 'currency', 'allocations']
+const financialFields = ['invoice', 'client', 'received', 'receivedDate', 'paymentReference', 'paymentMethod', 'invoiceId', 'clientId', 'currency', 'allocations', 'receiptDocumentId']
 const followUpFields = ['followUpDate', 'followUpOwner', 'followUpNote']
 
 const idOf = (record) => record?.id == null ? '' : String(record.id)
