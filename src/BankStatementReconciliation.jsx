@@ -164,7 +164,8 @@ export default function BankStatementReconciliation({ imports = EMPTY, collectio
               <tbody>{visibleRows.map((row) => {
                 const key = rowKey(statement.id, row.id)
                 const decision = decisions[key] || {}
-                const editable = canEdit && ['Unmatched', 'Duplicate'].includes(row.status)
+                const canMatch = canEdit && row.status === 'Unmatched'
+                const canIgnore = canEdit && ['Unmatched', 'Duplicate'].includes(row.status)
                 const receipt = receipts.find((item) => String(item.id) === String(row.matchedCollectionId))
                 return <tr key={row.id}>
                   <td>{row.transactionDate}</td>
@@ -181,7 +182,7 @@ export default function BankStatementReconciliation({ imports = EMPTY, collectio
                     {row.reversalReason && <small>Reversed: {row.reversalReason}</small>}
                   </td>
                   <td>
-                    {editable && row.direction === 'Credit' && <>
+                    {canMatch && row.direction === 'Credit' && <>
                       <select aria-label="Select collection receipt" value={decision.receiptId || ''} onChange={(event) => setDecision(statement, row, 'receiptId', event.target.value)}>
                         <option value="">Select receipt</option>
                         {receipts.map((item) => <option key={item.id} value={item.id} disabled={statementRows.some((other) => other.rows?.some((otherRow) => otherRow.status === 'Matched' && String(otherRow.matchedCollectionId) === String(item.id) && !(other.id === statement.id && otherRow.id === row.id)))}>
@@ -191,7 +192,7 @@ export default function BankStatementReconciliation({ imports = EMPTY, collectio
                       <input aria-label="Manual match reason" maxLength={500} placeholder="Reason (8–500 chars)" value={decision.reason || ''} onChange={(event) => setDecision(statement, row, 'reason', event.target.value)} />
                       <button type="button" className="secondary-button" onClick={() => decide(statement, row, 'match')}>Match receipt</button>
                     </>}
-                    {editable && <div className="bank-statement-action">
+                    {canIgnore && <div className="bank-statement-action">
                       <input aria-label="Ignore reason" maxLength={500} placeholder="Ignore reason (8–500 chars)" value={decision.reason || ''} onChange={(event) => setDecision(statement, row, 'reason', event.target.value)} />
                       <button type="button" className="secondary-button" onClick={() => decide(statement, row, 'ignore')}>Ignore row</button>
                     </div>}
