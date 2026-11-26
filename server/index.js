@@ -14,6 +14,7 @@ import { applyRecruiterIncentiveLifecycle } from './recruiterIncentiveLifecycle.
 import { toRecruiterIncentivePersistenceRows } from './recruiterIncentivePersistence.js'
 import { applyVendorPayoutLifecycle } from './vendorPayoutLifecycle.js'
 import { toVendorPayoutPersistenceRows } from './vendorPayoutPersistence.js'
+import { isVendorInvoiceDocumentLocked, vendorInvoiceDocumentLockMessage, validateVendorInvoiceDocumentWrite } from './vendorInvoiceDocumentGuard.js'
 import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
@@ -238,7 +239,8 @@ function candidateForDocument(document, candidates = []) {
 
 async function backupSnapshot() {
   const currentDocuments = await readStore(documentsFile) || []
-  const savedDocuments = await secureDocumentList(currentDocuments)
+  const backupWorkspace = await readStore(workspaceFile) || {}
+  const savedDocuments = await secureDocumentList(currentDocuments, backupWorkspace)
   if (currentDocuments.some((document) => typeof document.fileData === 'string')) await writeStore(documentsFile, savedDocuments)
   const settings = await readStore(settingsFile) || {}
   const aiCreditLedger = cloudPersistenceEnabled
@@ -247,7 +249,7 @@ async function backupSnapshot() {
   return {
     schemaVersion: 'recruitos-backup-v1',
     exportedAt: new Date().toISOString(),
-    workspace: await readStore(workspaceFile) || { clients: [], requirements: [], candidates: [], interviews: [], workspaceData: Object.fromEntries(workspaceDataFields.map((key) => [key, []])) },
+    workspace: backupWorkspace || { clients: [], requirements: [], candidates: [], interviews: [], workspaceData: Object.fromEntries(workspaceDataFields.map((key) => [key, []])) },
     documents: await Promise.all(savedDocuments.map(async (document) => document.privateFile
       ? { ...document, fileData: await readPrivateFile(document.privateFileKey || document.id, privateDocumentsDirectory, document.mimeType) }
       : document)),
@@ -297,8 +299,8 @@ async function protectDocumentFile(document, existing = null) {
   return protectedDocument
 }
 
-async function secureDocumentList(documents) {
-  return Promise.all(documents.map((document) => protectDocumentFile(document)))
+async function secureDocumentList(documents, workspace = null) {
+  return Promise.all(documents.map((document) => isVendorInvoiceDocumentLocked(document.id, workspace) ? document : protectDocumentFile(document)))
 }
 
 async function hydratePrivateDocuments(documents) {
@@ -845,7 +847,7 @@ const server = createServer(async (request, response) => {
         const restoredRoles = input.backup.roles.map((role) => role.id === 'owner' ? { ...role, modules: allModules, canEdit: true, canManageTeam: true } : role)
         try {
           await writeStore(workspaceFile, input.backup.workspace)
-          const restoredDocuments = await secureDocumentList(input.backup.documents)
+          const restoredDocuments = await secureDocumentList(input.backup.documents, input.backup.workspace)
           await writeStore(documentsFile, restoredDocuments)
           roles = restoredRoles
           await writeStore(rolesFile, roles)
@@ -1407,8 +1409,9 @@ const server = createServer(async (request, response) => {
         await queueWrite('documents', async () => {
           documents = await readStore(documentsFile)
           if (documents !== null) {
-            const secured = await secureDocumentList(documents)
-            if (documents.some((document) => typeof document.fileData === 'string')) await writeStore(documentsFile, secured)
+            const documentWorkspace = await readStore(workspaceFile) || {}
+            const secured = await secureDocumentList(documents, documentWorkspace)
+            if (documents.some((document) => typeof document.fileData === 'string' && !isVendorInvoiceDocumentLocked(document.id, documentWorkspace))) await writeStore(documentsFile, secured)
             documents = await hydratePrivateDocuments(secured)
           }
         })
@@ -1419,16 +1422,29 @@ const server = createServer(async (request, response) => {
         const input = await bodyOf(request, 24_000_000)
         if (!Array.isArray(input.documents)) return send(response, 400, { error: 'Document list is invalid.' })
         let auditEvents = []
+        let vendorInvoiceLockError = ''
         await queueWrite('documents', async () => {
           const current = await readStore(documentsFile)
+          const previousDocuments = current || []
+          const documentWorkspace = await readStore(workspaceFile) || {}
+          const lockCheck = await validateVendorInvoiceDocumentWrite({
+            previousDocuments, submittedDocuments: input.documents, workspace: documentWorkspace,
+            canWrite: (document) => documentAllowed(document, actor, 'write'),
+            readPrivateFile: (document) => readPrivateFile(document.privateFileKey || document.id, privateDocumentsDirectory, document.mimeType),
+          })
+          if (!lockCheck.ok) { vendorInvoiceLockError = lockCheck.error; return }
+          const submittedDocuments = input.documents.map((document) => {
+            if (!lockCheck.lockedIds.has(String(document?.id))) return document
+            const safe = { ...document }; delete safe.fileData; return safe
+          })
           if (current === null) {
-            const allowed = await Promise.all(input.documents.filter((document) => documentAllowed(document, actor, 'write')).map(async (document) => protectDocumentFile(preserveCandidateRetentionFields(document, null, actor))))
+            const allowed = await Promise.all(submittedDocuments.filter((document) => documentAllowed(document, actor, 'write')).map(async (document) => protectDocumentFile(preserveCandidateRetentionFields(document, null, actor))))
             await writeStore(documentsFile, allowed)
             auditEvents = documentAuditDiff([], allowed, actor)
           } else {
             const preserved = current.filter((document) => !documentAllowed(document, actor, 'write') || (document.type === 'Candidate CV' && !actor.isOwner))
             const existingById = new Map(current.filter((document) => document?.id != null).map((document) => [String(document.id), document]))
-            const allowed = await Promise.all(input.documents.filter((document) => documentAllowed(document, actor, 'write')).map(async (document) => {
+            const allowed = await Promise.all(submittedDocuments.filter((document) => documentAllowed(document, actor, 'write')).map(async (document) => {
               const existing = existingById.get(String(document.id))
               return protectDocumentFile(preserveCandidateRetentionFields(document, existing, actor), existing)
             }))
@@ -1440,6 +1456,7 @@ const server = createServer(async (request, response) => {
             auditEvents = documentAuditDiff(current, nextDocuments, actor)
           }
         })
+        if (vendorInvoiceLockError) return send(response, 409, { error: vendorInvoiceLockError, code: 'VENDOR_INVOICE_DOCUMENT_LOCKED' })
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true })
       }
@@ -1452,9 +1469,13 @@ const server = createServer(async (request, response) => {
         if (typeof document.fileData === 'string' && document.fileData.length > 22_000_000) return send(response, 413, { error: 'Uploaded file exceeds the 15 MB limit.' })
         let auditEvents = []
         let deniedRetention = false
+        let deniedVendorInvoiceLock = false
+        let deniedVendorInvoiceLockMessage = ''
         await queueWrite('documents', async () => {
           const current = await readStore(documentsFile) || []
           const existing = current.find((item) => String(item.id) === String(document.id))
+          const documentWorkspace = await readStore(workspaceFile) || {}
+          if (isVendorInvoiceDocumentLocked(document.id, documentWorkspace)) { deniedVendorInvoiceLock = true; deniedVendorInvoiceLockMessage = vendorInvoiceDocumentLockMessage(document.id, documentWorkspace); return }
           if (document.type === 'Candidate CV' && !actor.isOwner && candidateRetentionFields.some((field) => JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null))) {
             deniedRetention = true
             return
@@ -1465,6 +1486,7 @@ const server = createServer(async (request, response) => {
           await deleteRemovedDocumentFiles(current, next)
           auditEvents = documentAuditDiff(current, next, actor)
         })
+        if (deniedVendorInvoiceLock) return send(response, 409, { error: deniedVendorInvoiceLockMessage, code: 'VENDOR_INVOICE_DOCUMENT_LOCKED' })
         if (deniedRetention) return send(response, 403, { error: 'Only the workspace owner can update candidate CV retention reviews.' })
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true })
@@ -1506,10 +1528,11 @@ const server = createServer(async (request, response) => {
           const target = current.find((document) => String(document.id) === id)
           if (!target) { notFound = true; return }
           if (!documentAllowed(target, actor, 'write')) { denied = true; return }
+          const documentWorkspace = await readStore(workspaceFile) || {}
+          if (isVendorInvoiceDocumentLocked(id, documentWorkspace)) { deniedStatus = 409; denialMessage = vendorInvoiceDocumentLockMessage(id, documentWorkspace); return }
           if (target.type === 'Candidate CV') {
             if (!actor.isOwner) { denied = true; denialMessage = 'Only the workspace owner can delete candidate CVs.'; return }
-            const workspace = await readStore(workspaceFile) || {}
-            const candidate = candidateForDocument(target, workspace.candidates || [])
+            const candidate = candidateForDocument(target, documentWorkspace.candidates || [])
             if (!candidate) { deniedStatus = 409; denialMessage = 'Link this CV to one candidate before deletion.'; return }
             const today = new Date().toISOString().slice(0, 10)
             if (!candidate.retentionUntil) { deniedStatus = 409; denialMessage = 'Set the candidate retention review date before deleting this CV.'; return }
