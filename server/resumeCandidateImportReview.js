@@ -30,8 +30,12 @@ function recruiterOwnership(candidate, recruiters) {
   const recruiterName = typeof candidate?.recruiter === 'string' ? candidate.recruiter.trim() : ''
   let matches = []
 
-  if (recruiterId) matches = recruiters.filter((item) => item?.id != null && String(item.id) === recruiterId)
-  else if (recruiterName) {
+  if (recruiterId) {
+    matches = recruiters.filter((item) => item?.id != null && String(item.id) === recruiterId)
+    if (matches.length === 1 && recruiterName && normalizeName(matches[0]?.name) !== normalizeName(recruiterName)) {
+      return { status: 'unresolved', recruiterId, recruiterName }
+    }
+  } else if (recruiterName) {
     const target = normalizeName(recruiterName)
     matches = recruiters.filter((item) => normalizeName(item?.name) === target)
   }
@@ -55,7 +59,8 @@ function formatExperience(value) {
 
 function formatEmployment(item) {
   const dates = [item.start, item.end].filter(Boolean).join(' – ')
-  return [item.employer, item.title, dates].filter(Boolean).join(' · ')
+  const highlights = item.highlights.length ? 'Highlights: ' + item.highlights.join('; ') : ''
+  return [item.employer, item.title, dates, highlights].filter(Boolean).join(' · ')
 }
 
 function formatEducation(item) {
@@ -185,9 +190,10 @@ export function prepareResumeCandidateImportReview({ sourceText, content, existi
   warnings.push({ code: 'CONSENT_NOT_CAPTURED', message: 'Candidate consent remains Not captured. Record a valid consent basis through the existing candidate workflow before any consent-dependent use.' })
   warnings.push({ code: 'RECRUITER_NOT_ASSIGNED', message: 'No recruiter or vendor attribution is inferred from the resume.' })
 
+  const invalidContact = Boolean((profile.email && !email) || (profile.phone && !phone))
   let reviewStatus = 'ready_for_human_review'
   if (!profile.name || !profile.currentRole || (!email && !phone)) reviewStatus = 'blocked_incomplete_identity'
-  if (weakReviewSignalCount && reviewStatus === 'ready_for_human_review') reviewStatus = 'manual_identity_review'
+  if ((weakReviewSignalCount || invalidContact) && reviewStatus === 'ready_for_human_review') reviewStatus = 'manual_identity_review'
   if (duplicateMatchCount) reviewStatus = 'blocked_duplicate_review'
 
   return {
