@@ -22,6 +22,8 @@ checks as (
     count(*) as total_candidates,
     count(*) filter (where nullif(trim(candidate ->> 'id'),'') is null or char_length(trim(candidate ->> 'id')) > 116) as missing_or_oversized_ids,
     count(*) filter (where nullif(trim(candidate ->> 'recordCode'),'') is null or char_length(trim(candidate ->> 'recordCode')) > 120) as missing_or_oversized_codes,
+    count(*) filter (where coalesce(candidate ->> 'id','') <> trim(coalesce(candidate ->> 'id',''))
+      or coalesce(candidate ->> 'recordCode','') <> trim(coalesce(candidate ->> 'recordCode',''))) as noncanonical_id_code_whitespace,
     count(*) filter (where nullif(trim(candidate ->> 'name'),'') is null or char_length(trim(candidate ->> 'name')) > 160) as missing_or_oversized_names,
     count(*) filter (where nullif(trim(candidate ->> 'role'),'') is null or char_length(trim(candidate ->> 'role')) > 160) as missing_or_oversized_roles,
     count(*) filter (where nullif(trim(candidate ->> 'email'),'') is not null
@@ -59,6 +61,7 @@ checks as (
       then left(candidate ->> 'createdAt',10) > to_char(current_date,'YYYY-MM-DD') else false end) as future_created_timestamps,
     count(*) filter (where case when coalesce(candidate ->> 'updatedAt','') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
       then left(candidate ->> 'updatedAt',10) > to_char(current_date,'YYYY-MM-DD') else false end) as future_updated_timestamps,
+    count(*) filter (where nullif(candidate ->> 'createdAt','') is null and nullif(candidate ->> 'updatedAt','') is not null) as updated_without_created_timestamp,
     count(*) filter (where nullif(candidate ->> 'createdAt','') is null and nullif(candidate ->> 'updatedAt','') is not null) as updated_without_created_timestamp,
     count(*) filter (where nullif(candidate ->> 'createdAt','') is not null and nullif(candidate ->> 'updatedAt','') is not null
       and (candidate ->> 'updatedAt') < (candidate ->> 'createdAt')) as updated_before_created
