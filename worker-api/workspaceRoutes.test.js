@@ -31,11 +31,19 @@ function consentRequest(candidateId, body, headers = {}) {
   });
 }
 function harness({ actor = owner, workspace = baseWorkspace(), settings = {} } = {}) {
-  const data = { users: [actor], roles, workspace, settings, 'audit-events': [] };
+  const data = { users: [actor], roles, workspace, settings, 'audit-events': [], candidateConsentEvents: [] };
   const writes = [];
   const stores = {
     async readStore(key) { return data[key] ?? null; },
     async writeStore(key, value) { data[key] = value; writes.push({ key, value }); },
+    async writeCandidateConsentAndAudit(expectedWorkspace, nextWorkspace, events, consentEvent) {
+      if (JSON.stringify(data.workspace) !== JSON.stringify(expectedWorkspace)) return { saved: false, reason: 'conflict' };
+      data.workspace = structuredClone(nextWorkspace);
+      data['audit-events'] = [...data['audit-events'], ...structuredClone(events)];
+      data.candidateConsentEvents.push(structuredClone(consentEvent));
+      writes.push({ key: 'candidate-consent-transaction', value: { workspace: nextWorkspace, events, consentEvent } });
+      return { saved: true, reason: null, duplicate: false };
+    },
   };
   const sessions = { async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {} };
   return { data, writes, stores, sessions };
@@ -148,6 +156,12 @@ test('Worker captures candidate consent through the dedicated authenticated endp
   assert.equal(body.candidate.consentHistory.length, 1);
   assert.equal(h.data['audit-events'][0].action, 'consent_captured');
   assert.ok(h.data['audit-events'][0].changedFields.includes('consentHistory'));
+  assert.equal(h.data.candidateConsentEvents.length, 1);
+  assert.equal(h.data.candidateConsentEvents[0].action, 'captured');
+  assert.equal(h.data.candidateConsentEvents[0].candidate_record_id, 'candidate-1');
+  assert.equal(h.data.candidateConsentEvents[0].actor_id, owner.id);
+  assert.equal(h.writes.filter((write) => write.key === 'candidate-consent-transaction').length, 1);
+  assert.equal(h.writes.filter((write) => write.key === 'workspace' || write.key === 'audit-events').length, 0);
 });
 
 test('Worker denies candidate consent changes to read-only roles', async () => {
@@ -203,6 +217,10 @@ test('Worker records consent withdrawal with server actor and immutable history'
   assert.equal(h.data.workspace.interviews[0].history.at(-1).action, 'cancelled_consent');
   assert.ok(h.data['audit-events'].some((event) => event.action === 'consent_withdrawn'));
   assert.ok(h.data['audit-events'].some((event) => event.action === 'cancelled_consent'));
+  assert.equal(h.data.candidateConsentEvents.length, 1);
+  assert.equal(h.data.candidateConsentEvents[0].action, 'withdrawn');
+  assert.equal(h.data.candidateConsentEvents[0].reason, 'Candidate requested withdrawal');
+  assert.equal(h.writes.filter((write) => write.key === 'candidate-consent-transaction').length, 1);
 });
 
 test('Worker generic workspace writes cannot forge or erase existing consent evidence', async () => {
@@ -239,4 +257,34 @@ test('Worker rejects a new candidate with client-forged consent evidence', async
   assert.equal(response.status, 400);
   assert.match((await response.json()).error, /only be captured or withdrawn through the consent workflow/);
   assert.equal(h.data.workspace.candidates.length, 1);
+});
+
+test('Worker fails closed when atomic candidate consent persistence is unavailable', async () => {
+  const h = harness();
+  delete h.stores.writeCandidateConsentAndAudit;
+  const before = structuredClone(h.data.workspace);
+  const response = await handleWorkspaceRoute(consentRequest('candidate-1', {
+    action: 'capture', consentDate: '2026-11-25', method: 'Email',
+    purposes: ['recruitment_and_job_matching'], noticeVersion: 'privacy-notice-v1',
+  }), { ...h, now: () => Date.parse('2026-11-26T12:00:00.000Z') });
+  assert.equal(response.status, 503);
+  assert.deepEqual(h.data.workspace, before);
+  assert.equal(h.data['audit-events'].length, 0);
+  assert.equal(h.data.candidateConsentEvents.length, 0);
+  assert.equal(h.writes.length, 0);
+});
+
+test('Worker returns a conflict without partially changing consent or audit state', async () => {
+  const h = harness();
+  h.stores.writeCandidateConsentAndAudit = async () => ({ saved: false, reason: 'conflict' });
+  const before = structuredClone(h.data.workspace);
+  const response = await handleWorkspaceRoute(consentRequest('candidate-1', {
+    action: 'capture', consentDate: '2026-11-25', method: 'Email',
+    purposes: ['recruitment_and_job_matching'], noticeVersion: 'privacy-notice-v1',
+  }), { ...h, now: () => Date.parse('2026-11-26T12:00:00.000Z') });
+  assert.equal(response.status, 409);
+  assert.deepEqual(h.data.workspace, before);
+  assert.equal(h.data['audit-events'].length, 0);
+  assert.equal(h.data.candidateConsentEvents.length, 0);
+  assert.equal(h.writes.length, 0);
 });

@@ -144,3 +144,73 @@ test('returns optimistic conflict without overwriting newer user data', async ()
   });
   assert.deepEqual(await repository.replaceUsers([], []), { saved: false, reason: 'conflict' });
 });
+
+test('persists candidate consent, workspace and audit events through one tenant-bound RPC', async () => {
+  let captured;
+  const expectedWorkspace = { candidates: [{ id: 'candidate-1', consentStatus: 'Not captured' }] };
+  const workspace = { candidates: [{ id: 'candidate-1', consentStatus: 'Captured' }] };
+  const auditEvents = [{ id: 'audit-1', action: 'consent_captured' }];
+  const consentEvent = {
+    event_id: 'd0c6c72e-0d63-4e3e-9d3a-28a5f8b3c711',
+    candidate_record_id: 'candidate-1',
+    action: 'captured',
+    method: 'Email',
+    purpose_codes: ['recruitment_and_job_matching'],
+    notice_version: 'privacy-notice-v1',
+    evidence_reference: null,
+    consent_date: '2026-11-25',
+    reason: null,
+    actor_id: 'owner-1',
+    actor_name: 'Owner',
+    occurred_at: '2026-11-26T12:00:00.000Z',
+  };
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return Response.json({ saved: true, duplicate: false, event_id: consentEvent.event_id });
+    },
+  });
+  assert.deepEqual(await repository.writeCandidateConsentAndAudit(expectedWorkspace, workspace, auditEvents, consentEvent), {
+    saved: true, reason: null, duplicate: false,
+  });
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_record_candidate_consent');
+  assert.equal(captured.init.method, 'POST');
+  assert.equal(captured.init.headers.Authorization, `Bearer ${config.serviceRoleKey}`);
+  assert.deepEqual(JSON.parse(captured.init.body), {
+    p_tenant_id: config.tenantId,
+    p_expected_workspace: expectedWorkspace,
+    p_workspace: workspace,
+    p_audit_events: auditEvents,
+    p_consent_event: consentEvent,
+  });
+});
+
+test('returns optimistic conflict and idempotent retry metadata for candidate consent RPC', async () => {
+  const conflictRepository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json({ saved: false, reason: 'conflict' }),
+  });
+  assert.deepEqual(await conflictRepository.writeCandidateConsentAndAudit({}, {}, [], {}), {
+    saved: false, reason: 'conflict', duplicate: false,
+  });
+
+  const duplicateRepository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json({ saved: true, duplicate: true }),
+  });
+  assert.deepEqual(await duplicateRepository.writeCandidateConsentAndAudit({}, {}, [], {}), {
+    saved: true, reason: null, duplicate: true,
+  });
+});
+
+test('rejects invalid candidate consent transaction payloads before network access', async () => {
+  let called = false;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => { called = true; return Response.json({ saved: true }); },
+  });
+  await assert.rejects(repository.writeCandidateConsentAndAudit(null, {}, [], {}), /transaction is invalid/i);
+  await assert.rejects(repository.writeCandidateConsentAndAudit({}, {}, {}, {}), /transaction is invalid/i);
+  assert.equal(called, false);
+});
