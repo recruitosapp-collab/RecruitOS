@@ -11,6 +11,7 @@ const blankInterview = {
   date: '',
   time: '',
   timeZone: 'Asia/Kolkata',
+  durationMinutes: 60,
   meetingLink: '',
   type: 'Video',
   interviewer: '',
@@ -148,7 +149,7 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
               <tbody>
                 {pageRows.map((item) => (
                   <tr key={item.id}>
-                    <td><strong>{item.date}</strong><small>{item.recordCode} · {item.time}</small></td>
+                    <td><strong>{item.date}</strong><small>{item.recordCode} · {item.time} · {item.durationMinutes || 60} min · {item.timeZone || 'Asia/Kolkata'}</small></td>
                     <td><strong>{item.candidate}</strong><small>{item.candidateCode || candidates.find((person) => String(person.id) === String(item.candidateId))?.recordCode || ''}</small></td><td><strong>{item.role}</strong><small>{item.round || 'Round 1'}</small></td><td>{item.client}</td>
                     <td>{item.interviewer || 'Unassigned'}</td><td>{item.type}</td>
                     <td><span className={'status interview-status-' + item.status.toLowerCase().replaceAll(' ', '-')}>{item.status}</span></td>
@@ -179,6 +180,7 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
                 <label>Interviewer<input name="interviewer" value={form.interviewer} onChange={updateField} placeholder="Interviewer name" /></label>
                 <label>Date<input required type="date" min={!editing || rescheduling ? today : undefined} name="date" value={form.date} onChange={updateField} /></label>
                 <label>Time<input required type="time" name="time" value={form.time} onChange={updateField} /></label>
+                <label>Duration (minutes)<input required type="number" min="15" max="480" step="5" name="durationMinutes" value={form.durationMinutes ?? 60} onChange={updateField} /></label>
                 <label>Time zone<input required name="timeZone" value={form.timeZone || 'Asia/Kolkata'} onChange={updateField} placeholder="Asia/Kolkata" /></label>
                 <label>Meeting link<input type="url" name="meetingLink" value={form.meetingLink || ''} onChange={updateField} placeholder="https://meet.example.com/..." /></label>
                 <label>Interview round<input required maxLength={80} name="round" value={form.round || 'Round 1'} onChange={updateField} placeholder="Round 1 / Technical / HR" /></label>
