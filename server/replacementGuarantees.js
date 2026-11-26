@@ -140,7 +140,8 @@ export function applyReplacementGuaranteeLifecycle(nextWorkspace, previousWorksp
 
     const statusChanged = oldStatus !== nextStatus
     const editableChanged = CASE_EDIT_FIELDS.some((field) => !same(previous?.[field], placement[field]))
-    const caseTouched = statusChanged || editableChanged
+    const nonStatusCaseData = ['replacementReason', 'requestedResolution', 'resolutionNotes', 'replacementNotes'].some((field) => String(placement[field] || '').trim() !== '')
+    const caseTouched = statusChanged || (previous ? editableChanged : nonStatusCaseData)
     const existingCase = oldStatus !== 'Not applicable'
 
     if (existingCase && TERMINAL.has(oldStatus) && caseTouched) {
@@ -172,6 +173,7 @@ export function applyReplacementGuaranteeLifecycle(nextWorkspace, previousWorksp
       const reason = String(placement.replacementReason || '').trim()
       if (reason.length < 10 || reason.length > 1000) return resultError('Enter a replacement claim reason between 10 and 1,000 characters.')
       if (!RESOLUTIONS.has(placement.requestedResolution)) return resultError('Choose a supported requested replacement resolution.')
+      if (String(placement.replacementNotes || '').trim() && (String(placement.replacementNotes).trim().length < 3 || String(placement.replacementNotes).length > 1000)) return resultError('Replacement case notes must contain 3 to 1,000 characters.')
     }
 
     if (existingCase && statusChanged && TERMINAL.has(nextStatus)) {
@@ -287,6 +289,14 @@ export function applyReplacementGuaranteeLifecycle(nextWorkspace, previousWorksp
       seenCaseIds.add(String(caseId))
     }
     placements.push(placement)
+  }
+
+  const nextCaseIds = new Set()
+  for (const placement of placements) {
+    if (!placement.replacementCaseId) continue
+    const caseId = String(placement.replacementCaseId)
+    if (nextCaseIds.has(caseId)) return resultError('Duplicate replacement case IDs are not allowed.')
+    nextCaseIds.add(caseId)
   }
 
   const nextIds = new Set(placements.map(idOf))
