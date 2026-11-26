@@ -137,7 +137,7 @@ export function validateCollectionReceipts({ collections = [], previousCollectio
     if (!invoice) continue
     const willBeVoided = new Set(collections.filter((receipt) => isVoiding(receipt, previousById.get(idOf(receipt)))).map(idOf))
     const received = collections
-      .filter((receipt) => String(receipt.invoiceId || '') === invoiceId && !receipt.voidedAt && !willBeVoided.has(idOf(receipt)))
+      .filter((receipt) => (String(receipt.invoiceId || '') === invoiceId || (!receipt.invoiceId && String(receipt.invoice || '').trim() === String(invoice.invoice || '').trim())) && !receipt.voidedAt && !willBeVoided.has(idOf(receipt)))
       .reduce((sum, receipt) => sum + (Number(receipt.received) || 0), 0)
     if (received > invoiceGross(invoice) + 1e-7) return `Receipts exceed the remaining gross value on invoice ${invoice.invoice}.`
   }
@@ -251,7 +251,7 @@ export function applyCollectionAudit(nextWorkspace, previousWorkspace, actor, at
     const invoiceId = idOf(invoice)
     if (!affectedInvoiceIds.has(invoiceId)) return invoice
     const received = collections
-      .filter((receipt) => String(receipt.invoiceId || '') === invoiceId && !receipt.voidedAt)
+      .filter((receipt) => (String(receipt.invoiceId || '') === invoiceId || (!receipt.invoiceId && String(receipt.invoice || '').trim() === String(invoice.invoice || '').trim())) && !receipt.voidedAt)
       .reduce((sum, receipt) => sum + (Number(receipt.received) || 0), 0)
     return { ...invoice, status: invoiceCollectionStatus(invoice, received, today) }
   })
@@ -262,7 +262,7 @@ export function applyCollectionAudit(nextWorkspace, previousWorkspace, actor, at
     const invoice = invoiceById.get(String(receipt.invoiceId || ''))
     if (!invoice || !affectedInvoiceIds.has(idOf(invoice))) return receipt
     const received = collections
-      .filter((item) => String(item.invoiceId || '') === idOf(invoice) && !item.voidedAt)
+      .filter((item) => (String(item.invoiceId || '') === idOf(invoice) || (!item.invoiceId && String(item.invoice || '').trim() === String(invoice.invoice || '').trim())) && !item.voidedAt)
       .reduce((sum, item) => sum + (Number(item.received) || 0), 0)
     return { ...receipt, status: receiptCollectionStatus(invoice, received, today) }
   })
