@@ -24,6 +24,12 @@ function harness({ actor = owner, users = [owner], docs = [], workspace = { cand
   const stores = {
     async readStore(key) { return data[key] ?? null; },
     async writeStore(key, value) { data[key] = value; writes.push({ key, value }); },
+    async writeDocumentsAndAudit(expected, documents, events) {
+      if (JSON.stringify(data.documents) !== JSON.stringify(expected)) throw new Error('conflict');
+      data.documents = documents;
+      data['audit-events'] = [...data['audit-events'], ...events];
+      writes.push({ key: 'documents+audit-events', value: { documents, events } });
+    },
   };
   const sessions = {
     async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; },
@@ -173,5 +179,17 @@ test('batch consent-withdrawal review validates unique bounded IDs', async () =>
   const h = harness();
   const response = await handleDocumentRoute(request('/api/documents/retention/review-required', 'POST', { documentIds: ['cv-1', 'cv-1'] }), h);
   assert.equal(response.status, 400);
+  assert.equal(h.writes.length, 0);
+});
+
+test('batch consent-withdrawal review does not persist documents if atomic audit transaction fails', async () => {
+  const h = harness({ docs: [
+    { id: 'cv-1', title: 'Candidate CV', type: 'Candidate CV', candidateId: 'candidate-1' },
+  ] });
+  h.stores.writeDocumentsAndAudit = async () => { throw new Error('database unavailable'); };
+  const response = await handleDocumentRoute(request('/api/documents/retention/review-required', 'POST', { documentIds: ['cv-1'] }), h);
+  assert.equal(response.status, 503);
+  assert.equal(h.data.documents[0].retentionStatus, undefined);
+  assert.equal(h.data['audit-events'].length, 0);
   assert.equal(h.writes.length, 0);
 });
