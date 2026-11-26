@@ -10,7 +10,7 @@ const clean = (value, max, label) => {
 
 function dateOnly(value, label, optional = false) {
   if (optional && (value == null || value === '')) return '';
-  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) throw new Error(`${label} must be a valid calendar date.`);
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error(`${label} must be a valid calendar date.`);
   const date = new Date(`${value}T00:00:00.000Z`);
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) throw new Error(`${label} must be a valid calendar date.`);
   return value;
