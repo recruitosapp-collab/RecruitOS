@@ -54,3 +54,9 @@ Keyboard-operable menus/dialogs, visible focus, labels and validation messages; 
 - A missing placement migration/RPC blocks cloud placement writes with an explicit service-unavailable error; the client must not silently fall back to a non-atomic save.
 - Joined placements retain an immutable candidate/client/requirement/recruiter/vendor and commercial snapshot. Replacement claims show the database-backed conflict response and preserve their append-only event history.
 - Relational candidate/client/requirement/recruiter/vendor foreign keys and the legacy backfill status remain visible as release blockers until parent tables and an audited migration exist.
+
+## Vendor payout payment capture
+
+The Vendor → Payouts tab shows payable amount, paid-to-date, remaining balance, due date, status and linked invoice. A permitted Vendors editor can create a Draft and request approval. Only the agency owner can approve, cancel an unpaid Draft/Pending Approval payout, or record a payment against an Approved/Partially Paid balance.
+
+Payment capture requires amount, date, method and a transaction reference for non-cash methods. Payment history shows date, method, reference, amount and recorded actor. The UI does not expose a direct Paid status action; Partially Paid/Paid are server-derived from payment entries. This ledger records payment evidence and does not initiate an external bank transfer.
