@@ -517,7 +517,7 @@ function RoleEditor({ role, creating = false, modules, busy, onSave, onDelete, o
   const canToggleFinanceApproval = !lockedOwner && draft.canEdit && draft.modules.includes('Invoices')
   const canToggleAgreementApproval = !lockedOwner && draft.canEdit && draft.modules.includes('Agreements')
   const setField = (key, value) => setDraft((previous) => ({ ...previous, [key]: value }))
-  const toggleModule = (module) => setDraft((previous) => ({ ...previous, modules: previous.modules.includes(module) ? previous.modules.filter((item) => item !== module) : [...previous.modules, module] }))
+  const toggleModule = (module) => setDraft((previous) => { const removing = previous.modules.includes(module); return { ...previous, modules: removing ? previous.modules.filter((item) => item !== module) : [...previous.modules, module], ...(removing && module === 'Agreements' ? { canApproveAgreements: false } : {}), ...(removing && module === 'Invoices' ? { canApproveFinance: false } : {}) } })
   return <form className="role-editor" onSubmit={(event) => { event.preventDefault(); onSave(draft) }}>
     <div className="role-editor-heading"><strong>{creating ? 'Create role' : draft.name}</strong>{role?.builtIn && <span>Standard role · owner editable</span>}</div>
     <div className="role-editor-fields"><label>Role name<input required maxLength={80} value={draft.name} onChange={(event) => setField('name', event.target.value)} /></label><label>Description<input maxLength={240} value={draft.description || ''} onChange={(event) => setField('description', event.target.value)} /></label></div>
