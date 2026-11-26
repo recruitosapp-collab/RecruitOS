@@ -91,12 +91,12 @@ function validateRowFacts(row, statement) {
   if (currencyCode(row.currency || statement.currency) !== currencyCode(statement.currency)) return 'Every bank statement row must use the statement currency.'
   if (row.balance !== undefined && row.balance !== null && row.balance !== '') {
     const balance = Number(row.balance)
-    if (!Number.isFinite(balance) || balance < 0 || Math.abs(balance * 100 - Math.round(balance * 100)) > 0.000001) return 'Bank statement balances must be non-negative and limited to two decimal places.'
+    if (!Number.isFinite(balance) || Math.abs(balance * 100 - Math.round(balance * 100)) > 0.000001) return 'Bank statement balances must be non-negative and limited to two decimal places.'
   }
   return ''
 }
 
-function validateReceiptMatch(row, statement, collections, imports, currentStatementId, actor) {
+function validateReceiptMatch(row, statement, collections, imports, actor) {
   const receiptId = String(row.matchedCollectionId || '').trim()
   if (!receiptId) return 'Choose a saved collection receipt to match this bank credit.'
   const receipt = collections.find((item) => idOf(item) === receiptId)
@@ -177,7 +177,7 @@ export function validateBankStatementImports(nextWorkspace = {}, previousWorkspa
         const nextStatus = row.status || oldStatus
         if (nextStatus !== oldStatus) {
           if (oldStatus === 'Unmatched' && nextStatus === 'Matched') {
-            const matchError = validateReceiptMatch(row, statement, collections, previousImports, id, actor)
+            const matchError = validateReceiptMatch(row, statement, collections, previousImports, actor)
             if (matchError) return matchError
           } else if (oldStatus === 'Reversed' && nextStatus === 'Matched') {
             const matchError = validateReceiptMatch(row, statement, collections, previousImports, id, actor)
