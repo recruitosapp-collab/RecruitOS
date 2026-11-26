@@ -235,7 +235,7 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
             createdAt: previous.createdAt || at,
             createdBy: previous.createdBy || actor.id,
             createdByName: previous.createdByName || actor.name,
-            commissionRate: Number(previous.commissionRate) > 0 ? Number(previous.commissionRate) : Number(vendor.commissionRate),
+            commissionRate: Number(previous.commissionRate) > 0 ? Number(previous.commissionRate) : Math.round(Number(vendor.commissionRate) * 10000) / 10000,
             legacyImported: previous.legacyImported === true || !previous.createdBy,
             status,
             payments: [...oldPayments, ...newPayments],
@@ -259,8 +259,10 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
         const placement = placementMatches[0];
         if (idOf(placement.status) !== 'Joined' || idOf(placement.vendorId) !== vendorId) throw new Error('Vendor payouts require a Joined placement attributed to this vendor.');
         if (String(vendor.status || '').toLowerCase() !== 'active') throw new Error('Only active vendors can receive new payouts.');
-        const commissionRate = Number(vendor.commissionRate);
-        if (!Number.isFinite(commissionRate) || commissionRate <= 0 || commissionRate > 100) throw new Error('A valid vendor commission rate is required before creating a payout.');
+        const rawCommissionRate = Number(vendor.commissionRate);
+        const commissionRate = Math.round(rawCommissionRate * 10000) / 10000;
+        if (!Number.isFinite(rawCommissionRate) || commissionRate <= 0 || commissionRate > 100
+          || Math.abs(rawCommissionRate - commissionRate) > 0.0000001) throw new Error('A valid vendor commission rate with at most four decimal places is required before creating a payout.');
         const feeMinor = minor(placement.fee, 'Placement fee');
         const amountMinor = minor(incoming.amount, 'Vendor payout amount');
         const commissionCap = Math.floor((feeMinor * commissionRate) / 100);
