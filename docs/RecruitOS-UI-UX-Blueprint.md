@@ -21,7 +21,7 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 | Interviews | Calendar/list, round detail, interviewer/meeting info, feedback, reminders and reschedule history |
 | Placements | Offer/joining tracker, required-document checklist with server-audited completion time/actor and a complete-before-Joined gate, recruiter attribution, fee and replacement guarantee lifecycle |
 | Invoices | Register with auto-number, client/agreement mapping and GST/TDS; placement-fee candidate lines, retained-search milestone/date/amount capture, contract-staffing billing period/quantity/unit/rate, documented manual adjustments, approval, PDF and status history |
-| Collections | Client/invoice ageing, invoice-linked receipts with payment date/method/reference, immutable payment details, reason-based void/correction, server-attributed receipt history, follow-up owner/notes, reconciliation and overdue actions |
+| Collections | Client/invoice ageing, one payment allocated across multiple invoices for the same client, allocation breakdown, payment date/method/reference, immutable payment details, reason-based void/correction, server-attributed receipt history, follow-up owner/notes, reconciliation and overdue actions |
 | Recruiters | Team profile, owned requirements/candidates, workload, goals and performance breakdown |
 | Vendors | Vendor register/detail, agreements, submissions, commission, invoices/payouts and performance |
 | Reports | KPI reports with dates/filters and CSV export; dashboard totals link back to source rows |
