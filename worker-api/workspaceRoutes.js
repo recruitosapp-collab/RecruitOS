@@ -254,11 +254,14 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
         idFactory: () => globalThis.crypto.randomUUID(),
       });
       if (!incentiveResult.ok) return { status: incentiveResult.status || 400, body: { error: incentiveResult.error } };
+      const existingVendorPayoutIds = new Set((current?.workspaceData?.Vendors || []).flatMap((vendor) => (vendor.payouts || []).map((payout) => String(payout.id || ''))));
+      const needsVendorInvoiceLookup = (merged.workspaceData?.Vendors || []).some((vendor) => (vendor.payouts || []).some((payout) => !existingVendorPayoutIds.has(String(payout.id || '')) && payout.vendorInvoiceId));
+      const vendorInvoiceDocuments = needsVendorInvoiceLookup ? (await stores.readStore('documents') ?? []) : [];
       const vendorPayoutResult = applyVendorPayoutLifecycle(incentiveResult.workspace, current, actor, {
         at: instant.toISOString(),
         today,
         idFactory: () => globalThis.crypto.randomUUID(),
-        documents: await stores.readStore('documents') ?? [],
+        documents: vendorInvoiceDocuments,
       });
       if (!vendorPayoutResult.ok) return { status: vendorPayoutResult.status || 400, body: { error: vendorPayoutResult.error, code: 'VENDOR_PAYOUT_INVALID' } };
       const validatedWorkspace = vendorPayoutResult.workspace;
