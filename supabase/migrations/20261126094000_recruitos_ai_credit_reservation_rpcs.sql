@@ -160,6 +160,13 @@ begin
        and v_release.reason is not distinct from 'Released reservation when settling successful AI generation' then
       raise exception 'AI reservation settlement is missing its usage debit';
     end if;
+    if v_has_release and not v_has_usage
+       and (v_release.actor_id is null
+         or length(trim(v_release.actor_id)) = 0
+         or v_release.reason is null
+         or position(' [approval-ref: ' in v_release.reason) = 0) then
+      raise exception 'AI reservation release is missing owner approval attribution';
+    end if;
     if v_has_refund and (not v_has_usage or not v_has_release) then
       raise exception 'AI reservation refund is missing its settled generation';
     end if;
@@ -409,19 +416,21 @@ create or replace function public.recruitos_ai_credit_release(
   p_tenant_id uuid,
   p_generation_id text,
   p_reason text,
-  p_actor_id text default null
+  p_approved_by text,
+  p_approval_reference text
 )
 returns jsonb
 language plpgsql
 security invoker
 set search_path = public
-as $$
+as $
 declare
   v_reservation public.ai_credit_ledger%rowtype;
   v_usage public.ai_credit_ledger%rowtype;
   v_release public.ai_credit_ledger%rowtype;
   v_refund public.ai_credit_ledger%rowtype;
   v_release_key text;
+  v_release_reason text;
   v_has_usage boolean := false;
   v_has_release boolean := false;
   v_has_refund boolean := false;
@@ -430,12 +439,15 @@ begin
      or p_generation_id <> trim(p_generation_id)
      or length(p_generation_id) < 1 or length(p_generation_id) > 128
      or p_generation_id ~ '[^A-Za-z0-9._:-]'
-     or p_reason is null or length(trim(p_reason)) < 3 or length(trim(p_reason)) > 300
-     or (p_actor_id is not null and length(p_actor_id) > 128) then
-    raise exception 'Invalid AI credit reservation release arguments';
+     or p_reason is null or length(trim(p_reason)) < 3 or length(trim(p_reason)) > 160
+     or p_approved_by is null or length(trim(p_approved_by)) < 1 or length(p_approved_by) > 128
+     or p_approval_reference is null or length(trim(p_approval_reference)) < 1 or length(trim(p_approval_reference)) > 80 then
+    raise exception 'Invalid AI credit reservation release approval arguments';
   end if;
 
   v_release_key := 'ai-reservation-release:' || p_generation_id;
+  v_release_reason := trim(p_reason) || ' [approval-ref: ' || trim(p_approval_reference) || ']';
+  if length(v_release_reason) > 300 then raise exception 'AI credit release approval details are too long'; end if;
   perform pg_advisory_xact_lock(hashtext('ai-credit-ledger:' || p_tenant_id::text));
 
   select * into v_reservation from public.ai_credit_ledger
@@ -468,10 +480,11 @@ begin
        and v_release.month = v_reservation.month
        and v_release.task = v_reservation.task
        and v_release.reference_id = p_generation_id
-       and v_release.reason = trim(p_reason) then
+       and v_release.reason = v_release_reason
+       and v_release.actor_id = trim(p_approved_by) then
       return jsonb_build_object('duplicate', true, 'status', 'released', 'entry', to_jsonb(v_release));
     end if;
-    raise exception 'AI reservation release idempotency key was reused with different details';
+    raise exception 'AI reservation release idempotency key was reused with different approval details';
   end if;
 
   insert into public.ai_credit_ledger (
@@ -480,7 +493,7 @@ begin
   ) values (
     p_tenant_id, 'reservation_release', v_reservation.bucket, -v_reservation.credits_delta,
     v_reservation.month, v_reservation.task, v_release_key, p_generation_id,
-    trim(p_reason), p_actor_id, v_reservation.expires_at
+    v_release_reason, trim(p_approved_by), v_reservation.expires_at
   ) returning * into v_release;
 
   return jsonb_build_object('duplicate', false, 'status', 'released', 'entry', to_jsonb(v_release));
@@ -589,19 +602,19 @@ $$;
 
 revoke execute on function public.recruitos_ai_credit_reserve(uuid, text, text, text, integer, integer, integer, boolean, text) from public, anon, authenticated;
 revoke execute on function public.recruitos_ai_credit_settle(uuid, text, text) from public, anon, authenticated;
-revoke execute on function public.recruitos_ai_credit_release(uuid, text, text, text) from public, anon, authenticated;
+revoke execute on function public.recruitos_ai_credit_release(uuid, text, text, text, text) from public, anon, authenticated;
 revoke execute on function public.recruitos_ai_credit_refund(uuid, text, text, text, text) from public, anon, authenticated;
 
 grant execute on function public.recruitos_ai_credit_reserve(uuid, text, text, text, integer, integer, integer, boolean, text) to service_role;
 grant execute on function public.recruitos_ai_credit_settle(uuid, text, text) to service_role;
-grant execute on function public.recruitos_ai_credit_release(uuid, text, text, text) to service_role;
+grant execute on function public.recruitos_ai_credit_release(uuid, text, text, text, text) to service_role;
 grant execute on function public.recruitos_ai_credit_refund(uuid, text, text, text, text) to service_role;
 
 comment on function public.recruitos_ai_credit_reserve(uuid, text, text, text, integer, integer, integer, boolean, text) is
   'Atomically reserves tenant AI credits before generation. Only service_role may execute; included credits are used first and purchased/admin buckets are not spent until an approved spend policy exists.';
 comment on function public.recruitos_ai_credit_settle(uuid, text, text) is
   'Atomically releases a reservation hold and appends the successful usage debit. Only service_role may execute.';
-comment on function public.recruitos_ai_credit_release(uuid, text, text, text) is
-  'Atomically releases an outstanding reservation only when no successful usage debit exists. Only service_role may execute.';
+comment on function public.recruitos_ai_credit_release(uuid, text, text, text, text) is
+  'Atomically releases an outstanding reservation only when no successful usage debit exists and the workspace owner supplies a reason and approval reference. Only service_role may execute.';
 comment on function public.recruitos_ai_credit_refund(uuid, text, text, text, text) is
   'Refunds a settled generation only with a server-verified human approval identity and approval reference. Only service_role may execute.';
