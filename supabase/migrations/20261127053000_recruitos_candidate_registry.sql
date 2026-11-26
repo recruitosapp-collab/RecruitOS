@@ -223,6 +223,7 @@ declare
   v_created_by text;
   v_updated_at timestamptz;
   v_updated_by text;
+  v_registry_attribution_version integer;
   v_profile jsonb;
   v_source_snapshot jsonb;
   v_skills jsonb;
@@ -240,6 +241,7 @@ declare
   v_event_snapshot jsonb;
   v_seen_ids text[] := '{}';
   v_seen_codes text[] := '{}';
+  v_seen_skills text[] := '{}';
   v_candidate_count integer := 0;
   v_event_count integer := 0;
   v_now timestamptz := clock_timestamp();
@@ -312,9 +314,17 @@ begin
       v_consent_withdrawn_at := nullif(v_row ->> 'consentWithdrawnAt','')::timestamptz;
       v_retention_until := nullif(v_row ->> 'retentionUntil','')::date;
       v_created_at := coalesce(nullif(v_row ->> 'createdAt','')::timestamptz,v_now);
-      v_created_by := coalesce(nullif(trim(v_row ->> 'createdBy'),''),'legacy-import');
       v_updated_at := coalesce(nullif(v_row ->> 'updatedAt','')::timestamptz,v_now);
-      v_updated_by := coalesce(nullif(trim(v_row ->> 'updatedBy'),''),trim(p_actor_id));
+      v_registry_attribution_version := coalesce(nullif(v_row ->> 'registryAttributionVersion','')::integer,0);
+      if v_registry_attribution_version = 1 then
+        v_created_by := coalesce(nullif(trim(v_row ->> 'createdBy'),''),'legacy-import');
+        v_updated_by := coalesce(nullif(trim(v_row ->> 'updatedBy'),''),'legacy-import');
+      else
+        v_created_by := 'legacy-import';
+        v_updated_by := 'legacy-import';
+      end if;
+      if v_created_at > v_now then v_created_at := v_now; end if;
+      if v_updated_at < v_created_at or v_updated_at > v_now then v_updated_at := v_now; end if;
     exception when others then
       raise exception using errcode = '22023', message = 'Candidate consent, retention, ownership or audit dates are invalid.';
     end;
@@ -362,8 +372,8 @@ begin
       raise exception using errcode = '23503', message = 'Candidate ownership vendor must resolve inside the same workspace.';
     end if;
 
-    v_profile := v_row - array['activities','submissions','skills','workHistory','education','consentHistory','createdAt','createdBy','updatedAt','updatedBy','registryVersion','documents','resume','resumeData','fileData','content'];
-    v_source_snapshot := v_row - array['activities','submissions','skills','workHistory','education','consentHistory','registryVersion','documents','resume','resumeData','fileData','content'];
+    v_profile := v_row - array['activities','submissions','skills','workHistory','education','consentHistory','createdAt','createdBy','updatedAt','updatedBy','registryAttributionVersion','documents','resume','resumeData','fileData','content'];
+    v_source_snapshot := v_row - array['activities','submissions','skills','workHistory','education','consentHistory','registryAttributionVersion','documents','resume','resumeData','fileData','content'];
     insert into public.candidates (
       tenant_id,candidate_id,candidate_code,full_name,target_role,email,phone,location,experience_text,status,source,
       recruiter_id,recruiter_name_snapshot,vendor_id,vendor_name_snapshot,ownership_vendor_id,ownership_vendor_name_snapshot,
@@ -400,6 +410,7 @@ begin
       raise exception using errcode = '22023', message = 'Candidate skills must contain at most 100 entries.';
     end if;
     v_position := 0;
+    v_seen_skills := '{}';
     for v_item in select value from jsonb_array_elements(v_skills)
     loop
       v_skill := nullif(trim(v_item #>> '{}'),'');
@@ -407,6 +418,8 @@ begin
         raise exception using errcode = '22023', message = 'Candidate skill names must be non-empty and at most 80 characters.';
       end if;
       v_normalized_skill := lower(v_skill);
+      if v_normalized_skill = any(v_seen_skills) then continue; end if;
+      v_seen_skills := array_append(v_seen_skills,v_normalized_skill);
       insert into public.candidate_skills(tenant_id,candidate_id,normalized_skill,skill_name,position)
       values(p_tenant_id,v_id,v_normalized_skill,v_skill,v_position);
       v_position := v_position + 1;
@@ -486,7 +499,7 @@ begin
     v_event_id := (v_event ->> 'id')::uuid;
     select coalesce(array_agg(distinct value order by value),'{}') into v_changed_fields
     from jsonb_array_elements_text(coalesce(v_event -> 'changedFields','[]'::jsonb)) item(value)
-    where value not in ('activities','submissions','consentHistory','createdAt','createdBy','updatedAt','updatedBy','registryVersion','documents','resume','resumeData','fileData','content');
+    where value not in ('activities','submissions','consentHistory','createdAt','createdBy','updatedAt','updatedBy','registryAttributionVersion','documents','resume','resumeData','fileData','content');
     if cardinality(v_changed_fields) = 0 then
       continue;
     end if;
