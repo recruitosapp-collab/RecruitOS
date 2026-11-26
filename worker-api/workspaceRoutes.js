@@ -298,7 +298,10 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
           }
           return { status: 503, body: { error: 'Offer, placement and replacement guarantee changes could not be persisted atomically. Apply and verify the placement lifecycle migration.', code: 'PLACEMENT_PERSISTENCE_UNAVAILABLE' } };
         }
-        if (!persisted.saved && ['incentive_conflict', 'incentive_link_conflict', 'incentive_invalid'].includes(persisted.reason)) {
+        if (!persisted.saved && persisted.reason === 'incentive_invalid') {
+          return { status: 400, body: { error: 'Recruiter incentive ledger rejected an invalid amount, status or event snapshot.', code: 'RECRUITER_INCENTIVE_INVALID' } };
+        }
+        if (!persisted.saved && ['incentive_conflict', 'incentive_link_conflict'].includes(persisted.reason)) {
           return { status: 409, body: { error: 'Recruiter incentive changed concurrently or conflicts with its joined placement. Reload and resolve the conflict.', code: 'RECRUITER_INCENTIVE_CONFLICT' } };
         }
         if (!persisted.saved && ['placement_conflict', 'placement_link_conflict', 'placement_event_conflict'].includes(persisted.reason)) {
