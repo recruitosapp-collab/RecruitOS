@@ -35,6 +35,9 @@ export async function persistBankStatementWorkspace({
     throw persistenceError('BANK_STATEMENT_SNAPSHOT_INVALID', 'The next workspace snapshot is invalid.')
   }
 
+  if (!Array.isArray(nextWorkspace.workspaceData.Collections)) {
+    throw persistenceError('BANK_STATEMENT_SNAPSHOT_INVALID', 'The workspace collection register is invalid.')
+  }
   const imports = nextWorkspace.workspaceData.BankStatementImports
   if (!Array.isArray(imports) || imports.length > 100) {
     throw persistenceError('BANK_STATEMENT_LIMIT_EXCEEDED', 'The workspace bank statement import list is invalid or exceeds its limit.')
@@ -43,6 +46,9 @@ export async function persistBankStatementWorkspace({
   for (const statement of imports) {
     if (!isRecord(statement) || !Array.isArray(statement.rows)) {
       throw persistenceError('BANK_STATEMENT_SNAPSHOT_INVALID', 'Every bank statement import must contain a row list.')
+    }
+    if (statement.rows.length < 1 || statement.rows.length > 2_000) {
+      throw persistenceError('BANK_STATEMENT_LIMIT_EXCEEDED', 'Each bank statement import must contain between one and 2,000 rows.')
     }
     rowCount += statement.rows.length
     if (rowCount > 10_000) {
