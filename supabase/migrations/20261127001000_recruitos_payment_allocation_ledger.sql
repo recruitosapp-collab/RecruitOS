@@ -187,6 +187,27 @@ alter table public.bank_statement_events
   references public.payments (tenant_id, payment_id) on delete restrict;
 
 create or replace function public.recruitos_link_bank_statement_payment()
+
+create table if not exists public.bank_statement_event_payment_links (
+  tenant_id uuid not null,
+  event_id uuid not null,
+  payment_id text not null,
+  linked_at timestamptz not null default now(),
+  link_source text not null check (link_source in ('event_insert', 'legacy_projection')),
+  primary key (tenant_id, event_id),
+  foreign key (tenant_id, event_id)
+    references public.bank_statement_events (tenant_id, event_id) on delete restrict,
+  foreign key (tenant_id, payment_id)
+    references public.payments (tenant_id, payment_id) on delete restrict
+);
+
+create index if not exists bank_statement_event_payment_links_payment_idx
+  on public.bank_statement_event_payment_links (tenant_id, payment_id, event_id);
+
+alter table public.bank_statement_event_payment_links enable row level security;
+revoke all on table public.bank_statement_event_payment_links from public, anon, authenticated, service_role;
+
+create or replace function public.recruitos_link_bank_statement_payment()
 returns trigger
 language plpgsql
 set search_path = pg_catalog, public
@@ -244,6 +265,45 @@ drop trigger if exists bank_statement_events_payment_link on public.bank_stateme
 create trigger bank_statement_events_payment_link
 before insert on public.bank_statement_events
 for each row execute function public.recruitos_link_bank_statement_event_payment();
+
+
+create or replace function public.recruitos_reject_bank_statement_event_payment_link_mutation()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public
+as $$
+begin
+  raise exception using errcode = '55000', message = 'Bank statement event payment links are append-only.';
+end;
+$$;
+
+drop trigger if exists bank_statement_event_payment_links_append_only on public.bank_statement_event_payment_links;
+create trigger bank_statement_event_payment_links_append_only
+before update or delete on public.bank_statement_event_payment_links
+for each row execute function public.recruitos_reject_bank_statement_event_payment_link_mutation();
+
+create or replace function public.recruitos_record_bank_statement_event_payment_link()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $$
+begin
+  if new.payment_id is not null then
+    insert into public.bank_statement_event_payment_links (
+      tenant_id, event_id, payment_id, linked_at, link_source
+    ) values (
+      new.tenant_id, new.event_id, new.payment_id, clock_timestamp(), 'event_insert'
+    ) on conflict (tenant_id, event_id) do nothing;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists bank_statement_events_payment_link_ledger on public.bank_statement_events;
+create trigger bank_statement_events_payment_link_ledger
+after insert on public.bank_statement_events
+for each row execute function public.recruitos_record_bank_statement_event_payment_link();
 
 create or replace function public.recruitos_record_collection_finance(
   p_tenant_id uuid,
@@ -756,6 +816,29 @@ begin
     raise exception using errcode = '23503', message = 'A matched bank statement row references a receipt that is absent from the payment ledger.';
   end if;
 
+
+  if exists (
+    select 1
+    from public.bank_statement_events e
+    where e.tenant_id = p_tenant_id and e.collection_id is not null
+      and not exists (
+        select 1 from public.payments p
+        where p.tenant_id = e.tenant_id and p.payment_id = e.collection_id
+      )
+  ) then
+    raise exception using errcode = '23503', message = 'A historical bank statement event references a receipt absent from the payment ledger.';
+  end if;
+
+  insert into public.bank_statement_event_payment_links (
+    tenant_id, event_id, payment_id, linked_at, link_source
+  )
+  select e.tenant_id, e.event_id, e.collection_id, clock_timestamp(), 'legacy_projection'
+  from public.bank_statement_events e
+  join public.payments p
+    on p.tenant_id = e.tenant_id and p.payment_id = e.collection_id
+  where e.tenant_id = p_tenant_id and e.collection_id is not null
+  on conflict (tenant_id, event_id) do nothing;
+
   v_bank_changed := coalesce(p_expected_workspace #> '{workspaceData,BankStatementImports}', '[]'::jsonb)
     is distinct from v_imports
     and (jsonb_array_length(v_imports) > 0
@@ -795,5 +878,7 @@ comment on table public.payment_allocations is
   'Immutable per-payment invoice allocations. Invoice IDs remain tenant-local workspace references until invoices are normalized.';
 comment on table public.payment_events is
   'Append-only payment recording and voiding history.';
+comment on table public.bank_statement_event_payment_links is
+  'Append-only tenant-scoped links from immutable bank statement events to normalized payment receipts; historical links are projected without rewriting event evidence.';
 comment on function public.recruitos_record_collection_finance(uuid, jsonb, jsonb) is
   'Service-role-only atomic workspace compare-and-swap, payment/allocation projection and bank statement payment linkage.';
