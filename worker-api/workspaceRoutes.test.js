@@ -460,3 +460,66 @@ test('Worker rejects overlapping interviews for the same candidate across differ
   assert.match((await response.json()).error, /Candidate already has an overlapping scheduled interview/);
   assert.equal(h.data.workspace.interviews.length, 0);
 });
+
+
+test('candidate submissions are server-stamped and atomically projected to the tenant ledger', async () => {
+  const h = harness();
+  h.data.workspace.clients = [{ id: 'client-1', company: 'Client One', name: 'Client One' }];
+  h.data.workspace.requirements = [{ id: 'job-1', status: 'Open', role: 'Sales Manager', clientId: 'client-1', client: 'Client One', openings: 1 }];
+  h.data.workspace.candidates[0].consentStatus = 'Captured';
+  h.data.workspace.candidates[0].consentDate = '2026-11-20';
+  const input = structuredClone(h.data.workspace);
+  input.candidates[0].submissions = [{ id: 'SUB-1', requirementId: 'job-1', stage: 'Submitted', notes: 'Relevant profile' }];
+  let captured;
+  h.stores.recordCandidatePipeline = async (payload) => {
+    captured = payload;
+    h.data.workspace = payload.workspace;
+    h.data['audit-events'] = [...h.data['audit-events'], ...payload.auditEvents];
+    return { saved: true, duplicate: false };
+  };
+  const response = await handleWorkspaceRoute(request('PUT', input), {
+    ...h,
+    now: () => Date.parse('2026-11-26T12:00:00.000Z'),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  const saved = body.workspace.candidates[0].submissions[0];
+  assert.equal(saved.createdBy, owner.id);
+  assert.equal(saved.stageHistory[0].actorId, owner.id);
+  assert.equal(captured.submissions.length, 1);
+  assert.equal(captured.submissions[0].serverCreated, true);
+  assert.equal(captured.pipelineEvents[0].actorId, owner.id);
+  assert.equal(captured.pipelineEvents[0].action, 'submitted');
+  assert.equal(body.workspace.requirements[0].status, 'Candidates Submitted');
+  assert.equal(h.writes.some((item) => item.key === 'workspace'), false);
+});
+
+test('candidate pipeline changes fail closed when the atomic persistence RPC is unavailable', async () => {
+  const h = harness();
+  h.data.workspace.clients = [{ id: 'client-1', company: 'Client One', name: 'Client One' }];
+  h.data.workspace.requirements = [{ id: 'job-1', status: 'Open', role: 'Sales Manager', clientId: 'client-1', client: 'Client One' }];
+  h.data.workspace.candidates[0].consentStatus = 'Captured';
+  h.data.workspace.candidates[0].consentDate = '2026-11-20';
+  const input = structuredClone(h.data.workspace);
+  input.candidates[0].submissions = [{ id: 'SUB-1', requirementId: 'job-1', stage: 'Submitted' }];
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'CANDIDATE_PIPELINE_PERSISTENCE_UNAVAILABLE');
+  assert.equal((h.data.workspace.candidates[0].submissions || []).length, 0);
+  assert.equal(h.writes.length, 0);
+});
+
+test('candidate pipeline optimistic conflicts do not overwrite the latest workspace', async () => {
+  const h = harness();
+  h.data.workspace.clients = [{ id: 'client-1', company: 'Client One', name: 'Client One' }];
+  h.data.workspace.requirements = [{ id: 'job-1', status: 'Open', role: 'Sales Manager', clientId: 'client-1', client: 'Client One' }];
+  h.data.workspace.candidates[0].consentStatus = 'Captured';
+  h.data.workspace.candidates[0].consentDate = '2026-11-20';
+  const input = structuredClone(h.data.workspace);
+  input.candidates[0].submissions = [{ id: 'SUB-1', requirementId: 'job-1', stage: 'Submitted' }];
+  h.stores.recordCandidatePipeline = async () => ({ saved: false, reason: 'conflict' });
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).code, 'WORKSPACE_CONFLICT');
+  assert.equal((h.data.workspace.candidates[0].submissions || []).length, 0);
+});

@@ -3,6 +3,7 @@ import { validateFinanceWorkspace } from '../server/financeValidation.js';
 import { applyReplacementGuaranteeLifecycle } from '../server/replacementGuarantees.js';
 import { applyOfferDocumentLifecycle } from '../server/offerDocumentLifecycle.js';
 import { applyInterviewLifecycle } from '../server/interviewLifecycle.js';
+import { applyCandidateSubmissionLifecycle } from '../server/candidateSubmissionLifecycle.js';
 
 const MAX_BODY_BYTES = 10_000_000;
 const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors'];
@@ -230,7 +231,13 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
         idFactory: () => globalThis.crypto.randomUUID(),
       });
       if (!offerResult.ok) return { status: offerResult.status || 400, body: { error: offerResult.error } };
-      const interviewResult = applyInterviewLifecycle(offerResult.workspace, current, actor, {
+      const submissionResult = applyCandidateSubmissionLifecycle(offerResult.workspace, current, actor, {
+        at: instant.toISOString(),
+        today,
+        idFactory: () => globalThis.crypto.randomUUID(),
+      });
+      if (!submissionResult.ok) return { status: submissionResult.status || 400, body: { error: submissionResult.error } };
+      const interviewResult = applyInterviewLifecycle(submissionResult.workspace, current, actor, {
         at: instant.toISOString(),
         today,
         timeZone: String(billingSettings.timezone || 'Asia/Kolkata'),
@@ -240,8 +247,23 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       const validatedWorkspace = interviewResult.workspace;
       const financeError = validateFinanceWorkspace(validatedWorkspace, current);
       if (financeError) return { status: 400, body: { error: financeError } };
-      await stores.writeStore('workspace', validatedWorkspace);
-      await persistAudit(stores, workspaceAuditDiff(current, validatedWorkspace, actor));
+      const auditEvents = workspaceAuditDiff(current, validatedWorkspace, actor);
+      if (submissionResult.events.length) {
+        if (typeof stores.recordCandidatePipeline !== 'function') {
+          return { status: 503, body: { error: 'Candidate pipeline relational persistence is not installed. Apply the candidate pipeline migration before recording submissions.', code: 'CANDIDATE_PIPELINE_PERSISTENCE_UNAVAILABLE' } };
+        }
+        const persisted = await stores.recordCandidatePipeline({
+          expectedWorkspace: current,
+          workspace: validatedWorkspace,
+          auditEvents,
+          submissions: submissionResult.changedSubmissions,
+          pipelineEvents: submissionResult.events,
+        });
+        if (!persisted.saved) return { status: 409, body: { error: 'Workspace changed while the candidate pipeline was being saved. Reload and retry.', code: 'WORKSPACE_CONFLICT' } };
+      } else {
+        await stores.writeStore('workspace', validatedWorkspace);
+        await persistAudit(stores, auditEvents);
+      }
       return { status: 200, body: { ok: true, workspace: workspaceVisibleTo(validatedWorkspace, actor, roles, planEnforcement) } };
     });
     writeQueue = operation.catch(() => {});

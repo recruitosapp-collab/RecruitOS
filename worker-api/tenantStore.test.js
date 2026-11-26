@@ -144,3 +144,55 @@ test('returns optimistic conflict without overwriting newer user data', async ()
   });
   assert.deepEqual(await repository.replaceUsers([], []), { saved: false, reason: 'conflict' });
 });
+
+
+test('records candidate pipeline changes through the tenant-bound atomic RPC', async () => {
+  let captured
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init }
+      return Response.json({ saved: true, duplicate: false })
+    },
+  })
+  const result = await repository.recordCandidatePipeline({
+    expectedWorkspace: { candidates: [] },
+    workspace: { candidates: [{ id: 'candidate-1' }], requirements: [] },
+    auditEvents: [{ id: 'audit-1' }],
+    submissions: [{ submissionId: 'SUB-1', candidateRecordId: 'candidate-1', requirementRecordId: 'job-1', stage: 'Submitted', version: 1, serverCreated: true }],
+    pipelineEvents: [{ id: '00000000-0000-4000-8000-000000000001', submissionId: 'SUB-1', candidateId: 'candidate-1', requirementId: 'job-1', stage: 'Submitted', action: 'submitted', actorId: 'user-1', actorName: 'Recruiter', at: '2026-11-26T12:00:00.000Z' }],
+  })
+  assert.deepEqual(result, { saved: true, reason: null, duplicate: false })
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_record_candidate_pipeline')
+  assert.equal(captured.init.method, 'POST')
+  const body = JSON.parse(captured.init.body)
+  assert.equal(body.p_tenant_id, config.tenantId)
+  assert.equal(body.p_submissions[0].submission_id, 'SUB-1')
+  assert.equal(body.p_pipeline_events[0].event_id, '00000000-0000-4000-8000-000000000001')
+})
+
+test('returns an optimistic conflict from the candidate pipeline RPC', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json({ saved: false, reason: 'conflict' }),
+  })
+  assert.deepEqual(await repository.recordCandidatePipeline({
+    expectedWorkspace: { candidates: [] }, workspace: { candidates: [], requirements: [] },
+    auditEvents: [], submissions: [], pipelineEvents: [{ id: 'event-1' }],
+  }), { saved: false, reason: 'conflict', duplicate: false })
+})
+
+test('does not expose upstream response bodies or service credentials on candidate pipeline failure', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => new Response('private pipeline SQL details', { status: 500 }),
+  })
+  await assert.rejects(repository.recordCandidatePipeline({
+    expectedWorkspace: {}, workspace: { candidates: [], requirements: [] },
+    auditEvents: [], submissions: [], pipelineEvents: [{ id: 'event-1' }],
+  }), (error) => {
+    assert.match(error.message, /HTTP 500/)
+    assert.doesNotMatch(error.message, /private pipeline SQL details|server-only-test-secret/)
+    return true
+  })
+})
