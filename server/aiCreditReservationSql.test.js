@@ -91,3 +91,24 @@ test('duplicate settlement validates the complete approved refund ledger entry',
   assert.match(settle, /v_refund\.actor_id is null/)
   assert.match(settle, /approval-ref:/)
 })
+
+
+test('legacy monthly meter backfill is skipped when usage is already present in the tenant ledger', async () => {
+  const sql = await readFile(migrationUrl, 'utf8')
+  assert.match(sql, /p_prior_usage_credits > 0 and not exists \([\s\S]*?tenant_id = p_tenant_id and month = p_month and entry_type = 'usage'/)
+})
+
+test('reservation retry and refund validation verify linked event types and human approval attribution', async () => {
+  const sql = await readFile(migrationUrl, 'utf8')
+  const reserve = sql.split('create or replace function public.recruitos_ai_credit_reserve')[1]
+    .split('create or replace function public.recruitos_ai_credit_settle')[0]
+  const settle = sql.split('create or replace function public.recruitos_ai_credit_settle')[1]
+    .split('create or replace function public.recruitos_ai_credit_release')[0]
+  const refund = sql.split('create or replace function public.recruitos_ai_credit_refund')[1]
+    .split('revoke execute on function public.recruitos_ai_credit_reserve')[0]
+  assert.match(reserve, /v_refund\.actor_id is null/)
+  assert.match(reserve, /position\('\s*\[approval-ref: '/)
+  assert.match(settle, /v_release\.entry_type <> 'reservation_release'/)
+  assert.match(refund, /v_usage\.entry_type <> 'usage'/)
+  assert.match(refund, /v_release\.entry_type <> 'reservation_release'/)
+})
