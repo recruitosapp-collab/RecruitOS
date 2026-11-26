@@ -39,6 +39,7 @@ test('exposes only non-secret Preview runtime readiness diagnostics', async () =
     RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED: 'true',
     RECRUITOS_WORKER_TEAM_ROUTES_ENABLED: 'true',
     RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED: 'true',
+    RECRUITOS_AI_CREDIT_RESERVATION_SCHEMA_READY: 'true',
     RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
   });
   assert.equal(response.status, 200);
@@ -53,6 +54,7 @@ test('exposes only non-secret Preview runtime readiness diagnostics', async () =
     workspaceRoutesEnabled: true,
     teamRoutesEnabled: true,
     settingsRoutesEnabled: true,
+    aiCreditReservationSchemaReady: true,
     legacyFallbackDisabled: true,
   });
 });
@@ -403,4 +405,80 @@ test('retires legacy server-side AI inference endpoints', async () => {
   assert.equal(generate.status, 410);
   assert.equal((await models.json()).code, 'LOCAL_AI_ONLY');
   assert.equal((await generate.json()).code, 'LOCAL_AI_ONLY');
+});
+
+
+test('AI usage route fails closed when schema readiness is missing even if the route flag is enabled', async () => {
+  const originalFetch = globalThis.fetch;
+  let supabaseCalled = false;
+  globalThis.fetch = async () => { supabaseCalled = true; throw new Error('schema gate must stop before Supabase'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/usage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'reserve' }),
+    }), {
+      RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'AI_CREDIT_SCHEMA_NOT_READY');
+    assert.equal(supabaseCalled, false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('AI usage route fails closed when schema readiness is explicitly false', async () => {
+  const originalFetch = globalThis.fetch;
+  let supabaseCalled = false;
+  globalThis.fetch = async () => { supabaseCalled = true; throw new Error('schema gate must stop before Supabase'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/usage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'reserve' }),
+    }), {
+      RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED: 'true',
+      RECRUITOS_AI_CREDIT_RESERVATION_SCHEMA_READY: 'false',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'AI_CREDIT_SCHEMA_NOT_READY');
+    assert.equal(supabaseCalled, false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('AI usage route reaches the tenant-scoped handler only after explicit schema readiness', async () => {
+  const originalFetch = globalThis.fetch;
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const requested = [];
+  globalThis.fetch = async (url) => {
+    const target = new URL(url);
+    requested.push(target);
+    if (target.pathname === '/rest/v1/workspace_stores') return Response.json([{ payload: [] }]);
+    throw new Error('unexpected Supabase request');
+  };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/usage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'reserve' }),
+    }), {
+      RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED: 'true',
+      RECRUITOS_AI_CREDIT_RESERVATION_SCHEMA_READY: 'true',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: tenantId,
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 401);
+    assert.equal(requested.length, 1);
+    assert.equal(requested[0].searchParams.get('tenant_id'), 'eq.' + tenantId);
+    assert.equal(requested[0].searchParams.get('store_key'), 'eq.users');
+  } finally { globalThis.fetch = originalFetch; }
 });
