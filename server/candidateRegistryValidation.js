@@ -21,11 +21,6 @@ function changedFields(previous, next) {
     && JSON.stringify(previous?.[key]) !== JSON.stringify(next?.[key])).sort();
 }
 
-function normalizedTimestamp(value) {
-  const parsed = new Date(value || '');
-  return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : '';
-}
-
 function validDateOnly(value) {
   const date = text(value);
   if (date.length !== 10 || date[4] !== '-' || date[7] !== '-') return false;
@@ -184,8 +179,7 @@ export function applyCandidateRegistryAudit(nextWorkspace, previousWorkspace, ac
       return { ...candidate, activities: Array.isArray(previous?.activities) ? previous.activities : [] };
     }
     const recordCode = text(previous?.recordCode || candidate.recordCode || (isNew ? 'CND-' + id : ''));
-    const parsedCreatedAt = normalizedTimestamp(previous?.createdAt);
-    const createdAt = parsedCreatedAt && Date.parse(parsedCreatedAt) <= Date.parse(occurredAt) ? parsedCreatedAt : occurredAt;
+    const createdAt = isNew ? occurredAt : (previous?.createdAt || occurredAt);
     const hasRegistryAttribution = previous?.registryAttributionVersion === 1;
     const createdBy = isNew ? actorId : hasRegistryAttribution ? (previous.createdBy || 'legacy-import') : 'legacy-import';
     const priorActivities = Array.isArray(previous?.activities) ? previous.activities : [];
