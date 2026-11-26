@@ -1272,6 +1272,32 @@ const server = createServer(async (request, response) => {
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true })
       }
+      if (url.pathname === '/api/documents/retention/review-required' && request.method === 'POST') {
+        if (!roleCan(actor, 'Candidates', 'write')) return send(response, 403, { error: 'This role cannot manage candidate CV retention.' })
+        const input = await bodyOf(request)
+        const ids = input.documentIds
+        if (!Array.isArray(ids) || ids.length < 1 || ids.length > 100 || ids.some((id) => (typeof id !== 'string' && typeof id !== 'number') || !String(id).trim()) || new Set(ids.map(String)).size !== ids.length) {
+          return send(response, 400, { error: 'Provide 1–100 unique candidate CV document IDs.' })
+        }
+        let updatedDocuments = null
+        let auditEvents = []
+        await queueWrite('documents', async () => {
+          const current = await readStore(documentsFile) || []
+          const selected = ids.map((id) => current.find((document) => String(document.id) === String(id)))
+          if (selected.some((document) => !document || document.type !== 'Candidate CV' || !documentAllowed(document, actor, 'write'))) return
+          const at = new Date().toISOString()
+          const selectedIds = new Set(ids.map(String))
+          const next = current.map((document) => selectedIds.has(String(document.id))
+            ? { ...document, retentionStatus: 'Review Required', retentionReviewAt: at, retentionReviewBy: null, retentionReason: 'Candidate consent withdrawn' }
+            : document)
+          await writeStore(documentsFile, next)
+          updatedDocuments = next.filter((document) => selectedIds.has(String(document.id)))
+          auditEvents = documentAuditDiff(current, next, actor)
+        })
+        if (!updatedDocuments) return send(response, 404, { error: 'One or more candidate CV documents were not found or cannot be updated.' })
+        await persistAuditEvents(auditEvents)
+        return send(response, 200, { documents: updatedDocuments })
+      }
       const retentionRoute = url.pathname.match(/^\/api\/documents\/([^/]+)\/retention$/)
       if (retentionRoute && request.method === 'PATCH') {
         const input = await bodyOf(request)
