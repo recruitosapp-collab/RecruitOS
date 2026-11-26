@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import { extractResumeText, MAX_RESUME_BYTES } from './resumeTextExtraction.js'
+import { validateResumeProfileDraft } from './resumeProfileValidation.js'
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -1123,6 +1124,15 @@ const server = createServer(async (request, response) => {
         const extracted = extractResumeText({ dataUrl: input.dataUrl, fileName: input.fileName })
         await persistAuditEvents([auditEvent(actor, 'extracted', 'Resume text', 'local-preview', ['format', 'character_count', 'local_only'])])
         return send(response, 200, extracted)
+      }
+      if (request.method === 'POST' && url.pathname === '/api/ai/validate-resume-profile') {
+        const input = await bodyOf(request, 210_000)
+        if (typeof input.sourceText !== 'string' || input.sourceText.length > 80_000 || typeof input.content !== 'string' || input.content.length > 120_000) {
+          return send(response, 400, { error: 'Provide the reviewed resume text and structured draft within the size limits.' })
+        }
+        const validation = validateResumeProfileDraft({ sourceText: input.sourceText, content: input.content })
+        await persistAuditEvents([auditEvent(actor, 'validated', 'Resume profile draft', validation.ok ? 'source-evidence-passed' : 'source-evidence-review', ['field_count', 'verified_field_count', 'local_only'])])
+        return send(response, 200, validation)
       }
       if (request.method === 'GET' && url.pathname === '/api/ai/models') {
         try {
