@@ -121,6 +121,7 @@ test('migration uses one service-role RPC for workspace, allocations and bank ma
   assert.match(sql, /security definer/i)
   assert.match(sql, /auth\.role\(\).*service_role/is)
   assert.match(sql, /recruitos_record_bank_statement_reconciliation/i)
+  assert.match(sql, /v_bank_result ->> 'ok'/i)
   assert.match(sql, /is distinct from p_expected_workspace/i)
   assert.match(sql, /active payment allocations exceed/i)
   assert.match(sql, /grant execute on function public\.recruitos_record_collection_finance.*to service_role/is)
