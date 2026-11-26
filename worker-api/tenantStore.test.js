@@ -423,3 +423,21 @@ test('fails closed on a reservation RPC response for a different tenant or gener
     includedCredits: 10, priorUsageCredits: 0, enforcementEnabled: true,
   }), /inconsistent ledger entry/);
 });
+
+test('requires actor attribution for reservation/settlement and owner approval for release', async () => {
+  let called = false;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => { called = true; return Response.json({}); },
+  });
+  await assert.rejects(repository.reserveAiCredit({
+    month: '2026-11', task: 'cv', generationId: reservationGenerationId,
+    includedCredits: 10, priorUsageCredits: 0, enforcementEnabled: true,
+  }), /reservation request is invalid/);
+  await assert.rejects(repository.settleAiCredit({ task: 'cv', generationId: reservationGenerationId }), /settlement request is invalid/);
+  await assert.rejects(repository.releaseAiCredit({
+    task: 'cv', generationId: reservationGenerationId,
+    reason: 'Ollama failed', approvalReference: '', actorId: 'owner-1',
+  }), /release approval is invalid/);
+  assert.equal(called, false);
+});
