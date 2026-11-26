@@ -12,18 +12,65 @@ export function normalizeAiCreditLedger(ledger = []) {
     && typeof entry.id === 'string' && typeof entry.idempotencyKey === 'string')
 }
 
-export function appendAiCreditLedgerEntry(ledger = [], entry) {
+export function assertAiCreditLedgerIntegrity(ledger = []) {
+  if (!Array.isArray(ledger)) throw new TypeError('AI credit ledger must be an array.')
   const normalized = normalizeAiCreditLedger(ledger)
-  if (!entry || !ledgerEntryTypes.has(entry.type) || !ledgerBuckets.has(entry.bucket)
-    || !Number.isInteger(entry.creditsDelta) || entry.creditsDelta === 0
-    || !entry.id || !entry.idempotencyKey) throw new TypeError('Invalid AI credit ledger entry.')
+  if (normalized.length !== ledger.length) {
+    throw new TypeError('AI credit ledger contains malformed entries; refusing to calculate or mutate balances.')
+  }
+
+  const idempotencyKeys = new Set()
+  const bucketTotals = Object.fromEntries([...ledgerBuckets].map((bucket) => [bucket, 0]))
+  let total = 0
+  for (const entry of normalized) {
+    if (!Number.isSafeInteger(entry.creditsDelta)) {
+      throw new TypeError('AI credit ledger contains an unsafe credit amount.')
+    }
+    if (typeof entry.id !== 'string' || !entry.id.trim()
+      || typeof entry.idempotencyKey !== 'string' || !entry.idempotencyKey.trim()) {
+      throw new TypeError('AI credit ledger contains a missing identifier.')
+    }
+    if (idempotencyKeys.has(entry.idempotencyKey)) {
+      throw new TypeError('AI credit ledger contains duplicate idempotency keys.')
+    }
+    idempotencyKeys.add(entry.idempotencyKey)
+    if (!validMonth(entry.month)) throw new TypeError('AI credit ledger contains an invalid calendar month.')
+    if (typeof entry.createdAt !== 'string' || !Number.isFinite(Date.parse(entry.createdAt))) {
+      throw new TypeError('AI credit ledger contains an invalid creation timestamp.')
+    }
+    if (entry.expiresAt !== undefined && entry.expiresAt !== null
+      && (typeof entry.expiresAt !== 'string' || !Number.isFinite(Date.parse(entry.expiresAt)))) {
+      throw new TypeError('AI credit ledger contains an invalid expiry timestamp.')
+    }
+    if (entry.task !== undefined && (typeof entry.task !== 'string' || !entry.task.trim() || entry.task.length > 50)) {
+      throw new TypeError('AI credit ledger contains an invalid task name.')
+    }
+    if (entry.referenceId !== undefined && entry.referenceId !== null && typeof entry.referenceId !== 'string') {
+      throw new TypeError('AI credit ledger contains an invalid reference ID.')
+    }
+
+    bucketTotals[entry.bucket] += entry.creditsDelta
+    total += entry.creditsDelta
+    if (!Number.isSafeInteger(bucketTotals[entry.bucket]) || !Number.isSafeInteger(total)) {
+      throw new TypeError('AI credit ledger balance exceeds the supported safe integer range.')
+    }
+  }
+  return normalized
+}
+
+export function appendAiCreditLedgerEntry(ledger = [], entry) {
+  const normalized = assertAiCreditLedgerIntegrity(ledger)
+  assertAiCreditLedgerIntegrity([entry])
   const duplicate = normalized.find((item) => item.idempotencyKey === entry.idempotencyKey)
   if (duplicate) return { ledger: normalized, entry: duplicate, duplicate: true }
-  return { ledger: [...normalized, { ...entry }], entry, duplicate: false }
+  const nextLedger = assertAiCreditLedgerIntegrity([...normalized, { ...entry }])
+  return { ledger: nextLedger, entry: nextLedger[nextLedger.length - 1], duplicate: false }
 }
 
 export function getAiCreditLedgerBalances(ledger = [], { month, at = new Date() } = {}) {
-  const normalized = normalizeAiCreditLedger(ledger)
+  const normalized = assertAiCreditLedgerIntegrity(ledger)
+  if (!(at instanceof Date) || !Number.isFinite(at.getTime())) throw new TypeError('AI credit balance timestamp is invalid.')
+  if (month !== undefined && month !== null && !validMonth(month)) throw new TypeError('AI credit balance month must be a valid YYYY-MM value.')
   const now = at.toISOString()
   const entries = normalized.filter((entry) => !entry.expiresAt || entry.expiresAt > now)
   const balanceByBucket = Object.fromEntries([...ledgerBuckets].map((bucket) => [bucket, 0]))
@@ -56,10 +103,15 @@ export function createIncludedGrant({ month, credits, id, idempotencyKey, at = n
 
 export function createAiUsageLedgerEntries({ ledger = [], month, task, generationId, includedCredits, priorUsageCredits = 0, at = new Date(), idFactory }) {
   if (!validMonth(month)) throw new TypeError('AI usage month must be a valid YYYY-MM value.')
+  if (typeof task !== 'string' || !task.trim() || task.trim().length > 50) throw new TypeError('AI usage task is invalid.')
+  if (typeof generationId !== 'string' || !generationId.trim() || generationId.length > 128) throw new TypeError('AI usage generation ID is invalid.')
+  if (!Number.isSafeInteger(priorUsageCredits) || priorUsageCredits < 0) throw new TypeError('Prior AI usage must be a non-negative safe integer.')
+  if (!(at instanceof Date) || !Number.isFinite(at.getTime())) throw new TypeError('AI usage timestamp is invalid.')
+  if (typeof idFactory !== 'function') throw new TypeError('AI usage ID factory is required.')
   if (includedCredits !== null && (!Number.isSafeInteger(includedCredits) || includedCredits < 0)) {
     throw new TypeError('Included AI credits must be a non-negative safe integer or explicit null for unlimited.')
   }
-  let nextLedger = normalizeAiCreditLedger(ledger)
+  let nextLedger = assertAiCreditLedgerIntegrity(ledger)
   const grantKey = 'included-grant:' + month
   const hasGrant = nextLedger.some((entry) => entry.idempotencyKey === grantKey)
   if (Number.isSafeInteger(includedCredits) && includedCredits > 0 && !hasGrant) {
@@ -89,7 +141,11 @@ export function createAiUsageLedgerEntries({ ledger = [], month, task, generatio
 }
 
 export function createAiCreditAdjustment({ creditsDelta, reason, actorId, id, idempotencyKey, at = new Date() }) {
-  if (!Number.isInteger(creditsDelta) || creditsDelta === 0 || Math.abs(creditsDelta) > 10_000) throw new TypeError('Adjustment must be a non-zero integer between -10,000 and 10,000.')
+  if (!Number.isSafeInteger(creditsDelta) || creditsDelta === 0 || Math.abs(creditsDelta) > 10_000) throw new TypeError('Adjustment must be a non-zero safe integer between -10,000 and 10,000.')
+  if (!(at instanceof Date) || !Number.isFinite(at.getTime())) throw new TypeError('AI credit adjustment timestamp is invalid.')
+  if (typeof id !== 'string' || !id.trim() || typeof idempotencyKey !== 'string' || !idempotencyKey.trim()) {
+    throw new TypeError('AI credit adjustment identifiers are required.')
+  }
   const cleanReason = String(reason || '').trim()
   if (cleanReason.length < 3 || cleanReason.length > 300) throw new TypeError('Adjustment reason must be between 3 and 300 characters.')
   return { id, type: 'admin_adjustment', bucket: 'admin', creditsDelta, month: at.toISOString().slice(0, 7),
