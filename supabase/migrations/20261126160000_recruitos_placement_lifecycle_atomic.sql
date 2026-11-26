@@ -30,7 +30,9 @@ create table if not exists public.placements (
   primary key (tenant_id, placement_id),
   unique (tenant_id, record_code),
   check (status not in ('Joined','Replacement') or (joining_date is not null and candidate_record_id <> '' and client_record_id <> '')),
-  check (guarantee_until is null or joining_date is not null)
+  check (guarantee_until is null or joining_date is not null),
+  check (status not in ('Joined','Replacement') or
+    ((guarantee_days=0 and guarantee_until is null) or (guarantee_days>0 and guarantee_until=joining_date+guarantee_days)))
 );
 create index if not exists placements_tenant_status_joining_idx on public.placements(tenant_id,status,joining_date desc);
 create index if not exists placements_tenant_candidate_idx on public.placements(tenant_id,candidate_record_id);
@@ -163,7 +165,9 @@ begin
     or new.requirement_record_id is distinct from old.requirement_record_id
     or new.requirement_role is distinct from old.requirement_role
     or new.recruiter_id is distinct from old.recruiter_id
+    or new.recruiter_name is distinct from old.recruiter_name
     or new.vendor_id is distinct from old.vendor_id
+    or new.vendor_name is distinct from old.vendor_name
     or new.offer_date is distinct from old.offer_date
     or new.joining_date is distinct from old.joining_date
     or new.offer_amount_minor is distinct from old.offer_amount_minor
@@ -172,6 +176,12 @@ begin
     or new.guarantee_days is distinct from old.guarantee_days
     or new.guarantee_until is distinct from old.guarantee_until
   ) then raise exception 'Joined placement terms and ownership are immutable' using errcode='55000'; end if;
+  if new.status is distinct from old.status and not (
+    (old.status='Offer Draft' and new.status in ('Offer Extended','Cancelled'))
+    or (old.status='Offer Extended' and new.status in ('Offer Accepted','Cancelled'))
+    or (old.status='Offer Accepted' and new.status in ('Joined','Cancelled'))
+    or (old.status='Joined' and new.status='Replacement')
+  ) then raise exception 'Invalid offer and placement status transition' using errcode='23514'; end if;
   if old.status='Cancelled' and to_jsonb(new) is distinct from to_jsonb(old) then
     raise exception 'Cancelled placements are immutable' using errcode='55000';
   end if;
@@ -229,10 +239,17 @@ begin
     or new.guarantee_end_date is distinct from old.guarantee_end_date
     or new.guarantee_days is distinct from old.guarantee_days
     or new.case_id is distinct from old.case_id
+    or new.reported_at is distinct from old.reported_at
+    or new.opened_at is distinct from old.opened_at
+    or new.opened_by is distinct from old.opened_by
     or new.claim_reason is distinct from old.claim_reason
     or new.requested_resolution is distinct from old.requested_resolution
     or new.terms_snapshot is distinct from old.terms_snapshot
   ) then raise exception 'Opened replacement claim terms are immutable' using errcode='55000'; end if;
+  if old.case_status not in ('Not applicable','Resolved','Declined') and new.case_status not in ('Resolved','Declined')
+    and new.resolution_notes is distinct from old.resolution_notes then
+    raise exception 'Replacement resolution notes can only be set when a claim is closed' using errcode='55000';
+  end if;
   if new.case_status is distinct from old.case_status and not (
     (old.case_status='Not applicable' and new.case_status='Reported')
     or (old.case_status='Reported' and new.case_status in ('Under review','Declined'))
@@ -479,6 +496,16 @@ begin
       or coalesce(nullif(v_snapshot->>'guaranteeDays',''),'0')::integer is distinct from v_guarantee.guarantee_days
       or nullif(v_snapshot->>'guaranteeUntil','') is distinct from
         case when v_guarantee.guarantee_end_date is null then null else to_char(v_guarantee.guarantee_end_date,'YYYY-MM-DD') end
+      or coalesce(v_snapshot->>'replacementReason','') is distinct from v_guarantee.claim_reason
+      or coalesce(v_snapshot->>'requestedResolution','') is distinct from v_guarantee.requested_resolution
+      or coalesce(v_snapshot->>'resolutionNotes','') is distinct from v_guarantee.resolution_notes
+      or coalesce(v_snapshot->>'replacementNotes','') is distinct from v_guarantee.replacement_notes
+      or coalesce(v_snapshot->>'replacementReportedAt','') is distinct from
+        case when v_guarantee.reported_at is null then '' else to_char(v_guarantee.reported_at,'YYYY-MM-DD') end
+      or coalesce(v_snapshot->>'replacementOpenedBy','') is distinct from coalesce(v_guarantee.opened_by,'')
+      or coalesce(v_snapshot->>'replacementClosedBy','') is distinct from coalesce(v_guarantee.closed_by,'')
+      or coalesce(v_snapshot->>'replacementClosedAt','') is distinct from
+        case when v_guarantee.closed_at is null then '' else to_char(v_guarantee.closed_at,'YYYY-MM-DD') end
     then raise exception 'Replacement guarantee projection does not match workspace placement' using errcode='22023'; end if;
     insert into public.replacement_guarantees(
       tenant_id,placement_id,candidate_record_id,client_record_id,requirement_record_id,
