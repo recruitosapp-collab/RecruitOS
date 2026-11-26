@@ -13,10 +13,10 @@ export function normalizeAiCreditLedger(ledger = []) {
 }
 
 export function assertAiCreditLedgerIntegrity(ledger = []) {
-  if (!Array.isArray(ledger)) throw new TypeError('AI credit ledger must be an array.')
+  if (!Array.isArray(ledger)) throw new Error('AI credit ledger must be an array.')
   const normalized = normalizeAiCreditLedger(ledger)
   if (normalized.length !== ledger.length) {
-    throw new TypeError('AI credit ledger contains malformed entries; refusing to calculate or mutate balances.')
+    throw new Error('AI credit ledger contains malformed entries; refusing to calculate or mutate balances.')
   }
 
   const idempotencyKeys = new Set()
@@ -24,35 +24,35 @@ export function assertAiCreditLedgerIntegrity(ledger = []) {
   let total = 0
   for (const entry of normalized) {
     if (!Number.isSafeInteger(entry.creditsDelta)) {
-      throw new TypeError('AI credit ledger contains an unsafe credit amount.')
+      throw new Error('AI credit ledger contains an unsafe credit amount.')
     }
     if (typeof entry.id !== 'string' || !entry.id.trim()
       || typeof entry.idempotencyKey !== 'string' || !entry.idempotencyKey.trim()) {
-      throw new TypeError('AI credit ledger contains a missing identifier.')
+      throw new Error('AI credit ledger contains a missing identifier.')
     }
     if (idempotencyKeys.has(entry.idempotencyKey)) {
-      throw new TypeError('AI credit ledger contains duplicate idempotency keys.')
+      throw new Error('AI credit ledger contains duplicate idempotency keys.')
     }
     idempotencyKeys.add(entry.idempotencyKey)
-    if (!validMonth(entry.month)) throw new TypeError('AI credit ledger contains an invalid calendar month.')
+    if (!validMonth(entry.month)) throw new Error('AI credit ledger contains an invalid calendar month.')
     if (typeof entry.createdAt !== 'string' || !Number.isFinite(Date.parse(entry.createdAt))) {
-      throw new TypeError('AI credit ledger contains an invalid creation timestamp.')
+      throw new Error('AI credit ledger contains an invalid creation timestamp.')
     }
     if (entry.expiresAt !== undefined && entry.expiresAt !== null
       && (typeof entry.expiresAt !== 'string' || !Number.isFinite(Date.parse(entry.expiresAt)))) {
-      throw new TypeError('AI credit ledger contains an invalid expiry timestamp.')
+      throw new Error('AI credit ledger contains an invalid expiry timestamp.')
     }
     if (entry.task !== undefined && (typeof entry.task !== 'string' || !entry.task.trim() || entry.task.length > 50)) {
-      throw new TypeError('AI credit ledger contains an invalid task name.')
+      throw new Error('AI credit ledger contains an invalid task name.')
     }
     if (entry.referenceId !== undefined && entry.referenceId !== null && typeof entry.referenceId !== 'string') {
-      throw new TypeError('AI credit ledger contains an invalid reference ID.')
+      throw new Error('AI credit ledger contains an invalid reference ID.')
     }
 
     bucketTotals[entry.bucket] += entry.creditsDelta
     total += entry.creditsDelta
     if (!Number.isSafeInteger(bucketTotals[entry.bucket]) || !Number.isSafeInteger(total)) {
-      throw new TypeError('AI credit ledger balance exceeds the supported safe integer range.')
+      throw new Error('AI credit ledger balance exceeds the supported safe integer range.')
     }
   }
   return normalized
