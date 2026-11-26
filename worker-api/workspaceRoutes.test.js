@@ -7,6 +7,7 @@ const roles = [
   { id: 'owner', name: 'Agency Owner', modules: ['Dashboard', 'Leads & CRM', 'Requirements', 'Candidates', 'Interviews', 'Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors'], canEdit: true, canManageTeam: true },
   { id: 'recruiter', name: 'Recruiter', modules: ['Candidates'], canEdit: true, canManageTeam: false },
   { id: 'placement-manager', name: 'Placement Manager', modules: ['Placements'], canEdit: true, canManageTeam: false },
+  { id: 'interview-coordinator', name: 'Interview Coordinator', modules: ['Interviews'], canEdit: true, canManageTeam: false },
 ];
 const token = 'session-token-abcdefghijklmnopqrstuvwxyz';
 const baseWorkspace = () => ({
@@ -276,4 +277,91 @@ test('rejects cross-origin workspace requests', async () => {
   const h = harness();
   const response = await handleWorkspaceRoute(request('GET', undefined, { Origin: 'https://attacker.example' }), h);
   assert.equal(response.status, 403);
+});
+
+
+function interviewWorkspace(base = baseWorkspace(), overrides = {}) {
+  base.clients = [{ id: 'client-1', name: 'Client One', company: 'Client One' }];
+  base.requirements = [{ id: 'job-1', status: 'Open', role: 'Sales Manager', clientId: 'client-1', client: 'Client One' }];
+  base.candidates = [{ id: 'candidate-1', name: 'Candidate One', submissions: [{ requirementId: 'job-1', stage: 'Interview' }] }];
+  base.interviews = [{
+    id: 'interview-1',
+    recordCode: 'INT-0001',
+    candidateId: 'candidate-1',
+    candidate: 'Candidate One',
+    requirementId: 'job-1',
+    clientId: 'client-1',
+    client: 'Client One',
+    role: 'Sales Manager',
+    date: '2026-11-27',
+    time: '10:30',
+    timeZone: 'Asia/Kolkata',
+    type: 'Video',
+    interviewer: 'Hiring Manager',
+    meetingLink: 'https://meet.example.test/room/1',
+    status: 'Scheduled',
+    outcome: '',
+    feedback: '',
+    followUpDate: '',
+    history: [],
+    ...overrides,
+  }];
+  return base;
+}
+
+test('Worker persists a scheduled interview with server-owned actor and activity history', async () => {
+  const h = harness();
+  const input = interviewWorkspace();
+  const fixedNow = () => new Date('2026-11-26T09:00:00.000Z').getTime();
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: fixedNow });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  const saved = body.workspace.interviews[0];
+  assert.equal(saved.createdBy, owner.id);
+  assert.equal(saved.updatedBy, owner.id);
+  assert.equal(saved.history.length, 1);
+  assert.equal(saved.history[0].actorId, owner.id);
+  assert.equal(saved.history[0].action, 'scheduled');
+  assert.equal(saved.history[0].at, '2026-11-26T09:00:00.000Z');
+  assert.equal(h.data.workspace.interviews[0].meetingLink, 'https://meet.example.test/room/1');
+});
+
+test('Worker rejects forged interview history before workspace persistence', async () => {
+  const h = harness();
+  const input = interviewWorkspace();
+  input.interviews[0].history = [{ id: 'fake-event', actorId: 'attacker', at: '2000-01-01T00:00:00.000Z' }];
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /cannot supply their own activity history/);
+  assert.equal(h.data.workspace.interviews.length, 0);
+});
+
+test('Worker rejects an interview candidate ID outside the current workspace', async () => {
+  const h = harness();
+  const input = interviewWorkspace();
+  input.interviews[0].candidateId = 'candidate-from-another-tenant';
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /candidate could not be found/);
+  assert.equal(h.data.workspace.interviews.length, 0);
+});
+
+test('Interview-only role can schedule interviews without gaining candidate write access', async () => {
+  const coordinator = { ...owner, id: 'coordinator-1', roleId: 'interview-coordinator', isOwner: false };
+  const h = harness({ actor: coordinator });
+  const input = interviewWorkspace();
+  const response = await handleWorkspaceRoute(request('PUT', input), h, { now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
+  assert.equal(response.status, 200);
+  assert.equal(h.data.workspace.interviews.length, 1);
+  assert.equal(h.data.workspace.candidates[0].name, 'Candidate One');
+  assert.equal(h.data.workspace.interviews[0].history[0].actorId, coordinator.id);
+});
+
+test('Candidate-only role cannot inject interview records through a workspace write', async () => {
+  const recruiter = { ...owner, id: 'recruiter-2', roleId: 'recruiter', isOwner: false };
+  const h = harness({ actor: recruiter });
+  const input = interviewWorkspace();
+  const response = await handleWorkspaceRoute(request('PUT', input), h, { now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
+  assert.equal(response.status, 200);
+  assert.equal(h.data.workspace.interviews.length, 0);
 });
