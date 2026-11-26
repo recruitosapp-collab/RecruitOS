@@ -10,7 +10,7 @@ function fail(message, status = 422) {
 }
 function cleanText(value) {
   const text = value.replace(/\u0000/g, '').replace(/\r\n?/g, '\n').replace(/[\t ]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
-  if (!text) fail('No extractable text was found. Scanned/image-only PDFs need OCR, which is not enabled.')
+  if (!text) fail('No extractable text was found. Check that the file contains readable text; scanned PDFs require OCR, which is not enabled.')
   return { text: text.slice(0, MAX_RESUME_TEXT_CHARS), truncated: text.length > MAX_RESUME_TEXT_CHARS }
 }
 const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
@@ -70,7 +70,7 @@ function extractDocx(bytes) {
     const parts = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>|<w:tab\b[^>]*\/?\s*>|<w:br\b[^>]*\/?\s*>/g
     let text = '', part
     while ((part = parts.exec(paragraph[1]))) text += part[1] !== undefined
-      ? part[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+      ? part[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, value) => String.fromCodePoint(Number(value))).replace(/&#x([\da-f]+);/gi, (_, value) => String.fromCodePoint(Number.parseInt(value, 16)))
       : /^<w:tab\b/.test(part[0]) ? '\t' : '\n'
     if (text) paragraphs.push(text)
   }
@@ -126,7 +126,7 @@ function extractPdf(bytes) {
     if (end < start || end > bytes.length) { cursor += 6; continue }
     let data = bytes.subarray(start, end)
     const flate = /\/FlateDecode\b/.test(dictionary)
-    const unsupportedFilter = /\/Filter\s*\[/.test(dictionary) || (/\/Filter\s*\//.test(dictionary) && !flate)
+    const unsupportedFilter = /\/Filter\s*\[/.test(dictionary) || /\/DecodeParms\b/.test(dictionary) || (/\/Filter\s*\//.test(dictionary) && !flate)
     if (unsupportedFilter) skippedFilters = true
     else if (flate) { try { data = inflateSync(data, { maxOutputLength: 12 * 1024 * 1024 }) } catch { fail('A compressed PDF stream could not be decoded.') } }
     if (!unsupportedFilter) {
