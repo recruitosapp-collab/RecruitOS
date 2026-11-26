@@ -66,6 +66,11 @@ function materialTerms(record) {
 function same(left, right) {
   return JSON.stringify(left) === JSON.stringify(right)
 }
+function businessRecordSnapshot(record) {
+  const copy = { ...record }
+  for (const key of ['createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'approvedAt', 'approvedBy', 'approvedById', 'approvalHistory', 'versions']) delete copy[key]
+  return JSON.stringify(copy)
+}
 function approvalHistory(record) {
   return Array.isArray(record?.approvalHistory) ? record.approvalHistory : []
 }
@@ -91,6 +96,8 @@ export function validateAgreementWorkspace(nextWorkspace, previousWorkspace = nu
   for (const agreement of agreements) {
     if (!isRecord(agreement)) return 'Each agreement must be an object.'
     const id = idOf(agreement.id)
+    const previous = previousById.get(id) || null
+    const recordChanged = !previous || businessRecordSnapshot(previous) !== businessRecordSnapshot(agreement)
     const name = text(agreement.agreement)
     const clientId = idOf(agreement.clientId)
     const client = clientsById.get(clientId)
@@ -101,7 +108,8 @@ export function validateAgreementWorkspace(nextWorkspace, previousWorkspace = nu
     if (!id || id.length > 120 || ids.has(id)) return 'Agreement IDs must be present, valid and unique.'
     ids.add(id)
     if (!name || name.length > 200) return 'Agreement name is required and must not exceed 200 characters.'
-    if (!clientId || !client) return 'Every agreement must reference an existing client by client ID.'
+    if (previous && !recordChanged) continue
+    if (!clientId || !client) return 'Every changed agreement must reference an existing client by client ID.'
     if (!AGREEMENT_STATUSES.has(status)) return 'Agreement status is invalid.'
     if (!AGREEMENT_TYPES.has(type)) return 'Agreement type is invalid.'
     if (!FEE_MODELS.has(feeModel)) return 'Agreement fee model is invalid.'
@@ -135,15 +143,14 @@ export function validateAgreementWorkspace(nextWorkspace, previousWorkspace = nu
     if (status === 'Active' && (!text(agreement.paymentTerms) || !text(agreement.startDate) || !text(agreement.endDate))) {
       return 'Active agreements require payment terms and effective/expiry dates.'
     }
-    if (!Array.isArray(agreement.approvalHistory) || agreement.approvalHistory.length > 1000
-        || !Array.isArray(agreement.versions) || agreement.versions.length > 1000) {
+    if ((agreement.approvalHistory !== undefined && (!Array.isArray(agreement.approvalHistory) || agreement.approvalHistory.length > 1000))
+        || (agreement.versions !== undefined && (!Array.isArray(agreement.versions) || agreement.versions.length > 1000))) {
       return 'Agreement approval and version histories must be arrays of at most 1,000 entries.'
     }
 
-    const previous = previousById.get(id) || null
     if (!previous && status !== 'Draft') return 'New agreements must start in Draft before approval.'
     if (previous) {
-      if (idOf(previous.clientId) !== clientId) return 'An agreement cannot be reassigned to another client.'
+      if (idOf(previous.clientId) && idOf(previous.clientId) !== clientId) return 'An agreement cannot be reassigned to another client.'
       if (text(previous.recordCode) !== text(agreement.recordCode)) return 'An agreement code cannot be changed after creation.'
       const termsChanged = materialTerms(previous) !== materialTerms(agreement)
       if (previous.status === 'Active' && termsChanged && status === 'Active') {
@@ -194,9 +201,10 @@ export function applyAgreementAudit(nextWorkspace, previousWorkspace, actor, {
   const Agreements = nextWorkspace.workspaceData.Agreements.map((input) => {
     if (!isRecord(input)) return input
     const previous = previousById.get(idOf(input.id)) || null
+    if (previous && businessRecordSnapshot(previous) === businessRecordSnapshot(input)) return previous
     const client = clientsById.get(idOf(input.clientId))
     let record = { ...input }
-    if (!previous) {
+    if (!previous || (!idOf(previous.clientId) && idOf(record.clientId))) {
       record.client = text(record.client) || text(client?.company)
       record.clientAddress = text(record.clientAddress) || text(client?.billingAddress)
       record.clientGstin = text(record.clientGstin) || text(client?.gstin)
