@@ -39,46 +39,47 @@ function adjustmentIdentity(note, index) {
   return String(note?.id || note?.number || `legacy-adjustment-${index}`)
 }
 
-function validateIssuedInvoiceMutation(invoice, previousInvoice) {
-  if (!previousInvoice || !isIssuedInvoice(previousInvoice)) return ''
-
-  const label = invoice.invoice || idOf(invoice) || 'Issued invoice'
-  if (!isIssuedInvoice(invoice) || !issuedInvoiceStatuses.has(invoice.status)) {
+function validateInvoiceMutation(invoice, previousInvoice) {
+  const label = invoice.invoice || idOf(invoice) || 'Invoice'
+  const wasIssued = Boolean(previousInvoice && isIssuedInvoice(previousInvoice))
+  if (wasIssued && (!isIssuedInvoice(invoice) || !issuedInvoiceStatuses.has(invoice.status))) {
     return `Issued invoice ${label} cannot return to a draft or approval state.`
   }
 
-  for (const field of invoiceImmutableFields) {
-    if (changed(previousInvoice[field], invoice[field])) {
-      return `Issued invoice ${label} has immutable ${field} details; use an approved credit or debit note instead.`
+  if (wasIssued) {
+    for (const field of invoiceImmutableFields) {
+      if (changed(previousInvoice[field], invoice[field])) {
+        return `Issued invoice ${label} has immutable ${field} details; use an approved credit or debit note instead.`
+      }
     }
   }
 
-  const previousAdjustments = Array.isArray(previousInvoice.adjustments) ? previousInvoice.adjustments : []
+  const previousAdjustments = Array.isArray(previousInvoice?.adjustments) ? previousInvoice.adjustments : []
   const nextAdjustments = Array.isArray(invoice.adjustments) ? invoice.adjustments : []
   if (nextAdjustments.length < previousAdjustments.length) {
-    return `Issued invoice ${label} credit/debit note history cannot be removed.`
+    return `Invoice ${label} credit/debit note history cannot be removed.`
   }
 
   for (let index = 0; index < previousAdjustments.length; index += 1) {
     const before = previousAdjustments[index]
     const after = nextAdjustments[index]
     if (!after || adjustmentIdentity(before, index) !== adjustmentIdentity(after, index)) {
-      return `Issued invoice ${label} credit/debit note history cannot be removed or reordered.`
+      return `Invoice ${label} credit/debit note history cannot be removed or reordered.`
     }
     for (const field of adjustmentImmutableFields) {
       if (changed(before[field], after[field])) {
-        return `Issued invoice ${label} adjustment ${field} is immutable; create a separate correcting note.`
+        return `Invoice ${label} adjustment ${field} is immutable; create a separate correcting note.`
       }
     }
     if (before.status !== after.status && !adjustmentTransitions[before.status]?.has(after.status)) {
-      return `Issued invoice ${label} adjustment status must advance through Draft, Pending Approval, Approved and Issued.`
+      return `Invoice ${label} adjustment status must advance through Draft, Pending Approval, Approved and Issued.`
     }
   }
 
   for (let index = previousAdjustments.length; index < nextAdjustments.length; index += 1) {
     const note = nextAdjustments[index]
     if (!note || note.status !== 'Draft') {
-      return `New adjustments on issued invoice ${label} must start in Draft.`
+      return `New adjustments on invoice ${label} must start in Draft.`
     }
   }
 
@@ -149,7 +150,7 @@ function validateInvoice(invoice, allInvoices, workspace, previousInvoice = null
     let issuedCredits = 0
     let issuedDebits = 0
     for (const note of invoice.adjustments) {
-      if (!note || !['Credit', 'Debit'].includes(note.kind) || !adjustmentStatuses.has(note.status) || !finiteAmount(note.amount) || Number(note.amount) <= 0 || !String(note.reason || '').trim()) return `Invoice ${label} has an invalid credit or debit note.`
+      if (!note || !['Credit', 'Debit'].includes(note.kind) || !adjustmentStatuses.has(note.status) || !finiteAmount(note.amount) || Number(note.amount) <= 0 || String(note.reason || '').trim().length < 8 || String(note.reason || '').trim().length > 500) return `Invoice ${label} has an invalid credit or debit note; its reason must contain 8–500 characters.`
       if (note.number) {
         const number = String(note.number).trim().toLowerCase()
         if (numbers.has(number)) return `Invoice ${label} has duplicate adjustment numbers.`
@@ -167,7 +168,7 @@ function validateInvoice(invoice, allInvoices, workspace, previousInvoice = null
     }
     if (issuedCredits > Number(invoice.amount) + issuedDebits + 0.01) return `Issued credit notes exceed the available value on invoice ${label}.`
   }
-  const lifecycleError = validateIssuedInvoiceMutation(invoice, previousInvoice)
+  const lifecycleError = validateInvoiceMutation(invoice, previousInvoice)
   if (lifecycleError) return lifecycleError
   const agreementError = validateAgreementInvoice(invoice, workspace, previousInvoice)
   if (agreementError) return agreementError
@@ -236,7 +237,8 @@ export function applyInvoiceAudit(nextWorkspace, previousWorkspace, actor, { at 
       const identity = adjustmentIdentity(note, index)
       const before = previousAdjustmentsByIdentity.get(identity)
       if (!before) {
-        const id = note.id || (createId() ? `ADJ-${createId()}` : `ADJ-${at.replace(/[^0-9]/g, '').slice(0, 14)}-${index}`)
+        const generatedId = typeof createId === 'function' ? createId() : ''
+        const id = note.id || (generatedId ? `ADJ-${generatedId}` : `ADJ-${at.replace(/[^0-9]/g, '').slice(0, 14)}-${index}`)
         return {
           ...note,
           id,
