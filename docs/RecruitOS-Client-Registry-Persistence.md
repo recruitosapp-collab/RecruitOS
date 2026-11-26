@@ -5,7 +5,7 @@ This increment adds a tenant-scoped relational write-side projection for the exi
 
 ## Tables
 - clients: company profile, client code, primary contact snapshot, owner/source/status/follow-up and server audit attribution.
-- client_contacts: primary and additional contact projections. Additional contacts are retained and deactivated rather than deleted.
+- client_contacts: primary and additional contact projections. Additional contacts are retained and deactivated rather than deleted; a deactivated contact ID cannot be reused for different contact facts.
 - client_activities: append-only activity history with actor and occurrence time.
 - client_events: append-only server-attributed client profile/lifecycle changes.
 
