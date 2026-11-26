@@ -111,6 +111,10 @@ test('access fulfilment requires secure delivery and matching action type', () =
   item = transitionPrivacyRequest(item, { type: 'approve' }, actor, t3)
   assert.throws(() => transitionPrivacyRequest(item, { type: 'fulfill', actionType: 'erasure_plan_executed', completionRef: 'delivery:1' }, actor, t4), /does not match/i)
   assert.throws(() => transitionPrivacyRequest(item, { type: 'fulfill', actionType: 'export_delivered', completionRef: 'delivery:1' }, actor, t4), /secure delivery/i)
+  const fulfilled = transitionPrivacyRequest(item, { type: 'fulfill', actionType: 'export_delivered', completionRef: 'delivery:secure', deliveryMode: 'secure_portal' }, actor, t4)
+  assert.equal(fulfilled.status, 'fulfilled')
+  assert.ok(fulfilled.events.at(-1).changedFields.includes('fulfilmentAction'))
+  assert.ok(fulfilled.events.at(-1).changedFields.includes('deliveryMode'))
 })
 test('summaries omit subject and requester references; history is chronological and terminal', () => {
   const item = request(), summary = summarizePrivacyRequest(item)
