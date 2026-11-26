@@ -8,7 +8,7 @@ import { validateFinanceWorkspace } from './financeValidation.js'
 import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
-import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
+import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger, assertAiCreditLedgerIntegrity } from './aiCreditLedger.js'
 import { startTrial, switchToFree, subscriptionSummary } from './subscriptionLifecycle.js'
 import { resolveRequestTenant } from './tenantIsolation.js'
 import { cashfreeConfig, createCashfreeOrder, fetchCashfreeOrder, fetchCashfreePayments, verifyCashfreeWebhookFromConfig } from './cashfreeGateway.js'
@@ -236,7 +236,7 @@ async function backupSnapshot() {
   const settings = await readStore(settingsFile) || {}
   const aiCreditLedger = cloudPersistenceEnabled
     ? await readCloudAiCreditLedger()
-    : normalizeAiCreditLedger(settings.billing?.aiCreditLedger || [])
+    : assertAiCreditLedgerIntegrity(settings.billing?.aiCreditLedger || [])
   return {
     schemaVersion: 'recruitos-backup-v1',
     exportedAt: new Date().toISOString(),
@@ -261,7 +261,9 @@ function validBackupPayload(payload) {
   if (payload.documents.some((document) => typeof document.fileData === 'string' && document.fileData.length > 22_000_000)) return false
   if (!Array.isArray(payload.roles) || !payload.roles.some((role) => role?.id === 'owner')) return false
   if (payload.settings !== undefined && (!payload.settings || typeof payload.settings !== 'object' || Array.isArray(payload.settings))) return false
-  if (payload.aiCreditLedger !== undefined && (!Array.isArray(payload.aiCreditLedger) || payload.aiCreditLedger.some((entry) => !entry || typeof entry.idempotencyKey !== 'string' || typeof entry.type !== 'string' || typeof entry.bucket !== 'string' || !Number.isInteger(entry.creditsDelta) || typeof entry.month !== 'string'))) return false
+  if (payload.aiCreditLedger !== undefined) {
+    try { assertAiCreditLedgerIntegrity(payload.aiCreditLedger) } catch { return false }
+  }
   const roleIds = new Set()
   const roleNames = new Set()
   for (const role of payload.roles) {
@@ -387,7 +389,7 @@ async function commitAiCreditUsage(month, task, generationId) {
     }
     const settings = await readStore(settingsFile) || {}
     const billing = settings.billing || {}
-    const ledger = normalizeAiCreditLedger(billing.aiCreditLedger || [])
+    const ledger = assertAiCreditLedgerIntegrity(billing.aiCreditLedger || [])
     const existing = ledger.find((entry) => entry.idempotencyKey === 'ai-generation:' + generationId)
     if (existing) return { duplicate: true, entry: existing }
     const { entitlements } = resolveWorkspaceEntitlements(settings)
@@ -856,7 +858,7 @@ const server = createServer(async (request, response) => {
             restoredSettings.billing = { ...(restoredSettings.billing || {}) }
             if (Array.isArray(input.backup.aiCreditLedger)) {
               if (cloudPersistenceEnabled) delete restoredSettings.billing.aiCreditLedger
-              else restoredSettings.billing.aiCreditLedger = normalizeAiCreditLedger(input.backup.aiCreditLedger)
+              else restoredSettings.billing.aiCreditLedger = assertAiCreditLedgerIntegrity(input.backup.aiCreditLedger)
             }
             await writeStore(settingsFile, restoredSettings)
           }
@@ -1020,7 +1022,7 @@ const server = createServer(async (request, response) => {
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can view or adjust AI credit ledger entries.' })
       const savedSettings = await readStore(settingsFile) || {}
-      const ledger = cloudPersistenceEnabled ? await readCloudAiCreditLedger() : normalizeAiCreditLedger(savedSettings.billing?.aiCreditLedger || [])
+      const ledger = cloudPersistenceEnabled ? await readCloudAiCreditLedger() : assertAiCreditLedgerIntegrity(savedSettings.billing?.aiCreditLedger || [])
       if (request.method === 'GET') {
         const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 50))
         const entries = [...ledger].reverse().slice(0, limit)
@@ -1041,7 +1043,7 @@ const server = createServer(async (request, response) => {
         } else {
           const next = aiUsageQueue.then(async () => {
             const freshSettings = await readStore(settingsFile) || {}
-            const freshLedger = normalizeAiCreditLedger(freshSettings.billing?.aiCreditLedger || [])
+            const freshLedger = assertAiCreditLedgerIntegrity(freshSettings.billing?.aiCreditLedger || [])
             const adjustment = createAiCreditAdjustment({ creditsDelta, reason, actorId: actor.id, id: randomUUID(), idempotencyKey: adjustmentKey })
             const appended = appendAiCreditLedgerEntry(freshLedger, adjustment)
             if (appended.duplicate) return { duplicate: true, entry: appended.entry, ledger: freshLedger }
@@ -1074,7 +1076,7 @@ const server = createServer(async (request, response) => {
       const { plan, entitlements, planCatalogueVersion, isDraftCatalogue } = resolveWorkspaceEntitlements(savedSettings)
       const activeJobs = countActiveJobs(savedWorkspace.requirements || [])
       const aiUsageMonth = getAiUsageMonth()
-      const ledger = cloudPersistenceEnabled ? await readCloudAiCreditLedger() : normalizeAiCreditLedger(savedSettings.billing?.aiCreditLedger || [])
+      const ledger = cloudPersistenceEnabled ? await readCloudAiCreditLedger() : assertAiCreditLedgerIntegrity(savedSettings.billing?.aiCreditLedger || [])
       const aiUsage = cloudPersistenceEnabled ? monthlyAiUsageFromLedger(ledger, aiUsageMonth) : normalizeAiMonthlyUsage(savedSettings.billing || {}, aiUsageMonth)
       const usage = { seats: users.filter((user) => user.active).length, activeJobs, storageBytes: null, aiCredits: aiUsage.creditsUsed }
       const enforcementEnabled = savedSettings.billing?.enforcementEnabled === true
