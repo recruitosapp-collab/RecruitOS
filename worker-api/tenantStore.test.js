@@ -383,14 +383,16 @@ test('settles and releases through separate tenant-scoped RPCs with validated ev
   const settled = await repository.settleAiCredit({ task: 'cv', generationId: reservationGenerationId, actorId: 'owner-1' });
   const released = await repository.releaseAiCredit({
     task: 'cv', generationId: reservationGenerationId,
-    reason: 'Local Ollama failed before a usable draft was returned', actorId: 'owner-1',
+    reason: 'Ollama failed before a usable response', approvalReference: 'OWNER-REVIEW-2026-11-26', actorId: 'owner-1',
   });
   assert.deepEqual(calls.map((call) => call.path), [
     '/rest/v1/rpc/recruitos_ai_credit_settle',
     '/rest/v1/rpc/recruitos_ai_credit_release',
   ]);
   assert.equal(calls[0].body.p_tenant_id, config.tenantId);
-  assert.equal(calls[1].body.p_reason, 'Local Ollama failed before a usable draft was returned');
+  assert.equal(calls[1].body.p_reason, 'Ollama failed before a usable response');
+  assert.equal(calls[1].body.p_approved_by, 'owner-1');
+  assert.equal(calls[1].body.p_approval_reference, 'OWNER-REVIEW-2026-11-26');
   assert.equal(settled.entry.type, 'usage');
   assert.equal(released.entry.type, 'reservation_release');
 });
