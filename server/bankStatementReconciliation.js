@@ -105,7 +105,6 @@ function validateReceiptMatch(row, statement, collections, imports, currentState
   if (cents(receiptAmount(receipt)) !== cents(row.amount)) return 'The bank credit amount must exactly equal the collection receipt amount.'
   if (currencyCode(receipt.currency || statement.currency) !== currencyCode(statement.currency)) return 'The bank credit and collection receipt currencies must match.'
   const used = matchedReceiptIds(imports)
-  used.delete(receiptId)
   if (used.has(receiptId)) return 'This collection receipt is already matched to another bank statement row.'
   const reason = String(row.manualMatchReason || '').trim()
   if (reason.length < 8 || reason.length > 500) return 'Manual matches need an explanation of 8–500 characters.'
