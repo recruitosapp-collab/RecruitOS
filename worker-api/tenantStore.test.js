@@ -14,7 +14,7 @@ test('reads only the configured tenant and returns the stored payload', async ()
     ...config,
     fetchImpl: async (url, init) => {
       captured = { url: new URL(url), init }
-      return Response.json([{ payload: { candidates: [{ id: 'candidate-1' }] } }])
+      return Response.json([{ tenant_id: config.tenantId, store_key: 'workspace', payload: { candidates: [{ id: 'candidate-1' }] } }])
     },
   })
 
@@ -23,7 +23,7 @@ test('reads only the configured tenant and returns the stored payload', async ()
   assert.equal(captured.url.pathname, '/rest/v1/workspace_stores')
   assert.equal(captured.url.searchParams.get('tenant_id'), `eq.${config.tenantId}`)
   assert.equal(captured.url.searchParams.get('store_key'), 'eq.workspace')
-  assert.equal(captured.url.searchParams.get('select'), 'payload')
+  assert.equal(captured.url.searchParams.get('select'), 'tenant_id,store_key,payload')
   assert.equal(captured.init.method, 'GET')
   assert.equal(captured.init.headers.Authorization, `Bearer ${config.serviceRoleKey}`)
 })
@@ -148,6 +148,7 @@ test('returns optimistic conflict without overwriting newer user data', async ()
 test('reads only the configured tenant AI credit ledger and maps its records', async () => {
   let captured;
   const row = {
+    tenant_id: config.tenantId,
     id: 'ledger-1', entry_type: 'usage', bucket: 'included', credits_delta: -1,
     month: '2026-11', task: 'candidate_summary', idempotency_key: 'usage-1',
     reference_id: 'generation-1', reason: 'Successful generation',
@@ -261,4 +262,83 @@ test('rejects malformed Cashfree payment records before calling Supabase', async
     subscription: {}, invoice: { status: 'paid' },
   }), /finalization details are invalid/);
   assert.equal(called, false);
+});
+
+
+test('fails closed when a workspace response has a foreign tenant or mismatched store key', async () => {
+  const mismatchedRows = [
+    { tenant_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', store_key: 'workspace', payload: { candidates: [{ id: 'foreign' }] } },
+    { tenant_id: config.tenantId, store_key: 'settings', payload: { timezone: 'Asia/Kolkata' } },
+  ];
+  for (const row of mismatchedRows) {
+    const repository = createTenantStoreRepository({
+      ...config,
+      fetchImpl: async () => Response.json([row]),
+    });
+    await assert.rejects(repository.readStore('workspace'), /outside the requested tenant scope/);
+  }
+});
+
+test('rejects a foreign-tenant AI credit ledger row before mapping backup data', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json([{
+      tenant_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      id: 'foreign-ledger-entry',
+      entry_type: 'deduction',
+      bucket: 'included',
+      credits_delta: -100,
+      month: '2026-11',
+      idempotency_key: 'foreign-job',
+      created_at: '2026-11-26T00:00:00.000Z',
+    }]),
+  });
+  await assert.rejects(repository.readAiCreditLedger(10), /outside the requested tenant scope/);
+});
+
+test('normalizes the tenant UUID across workspace and AI-ledger operations', async () => {
+  const uppercaseTenant = config.tenantId.toUpperCase();
+  const requests = [];
+  const owner = { id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566', email: 'owner@example.test', roleId: 'owner' };
+  const repository = createTenantStoreRepository({
+    ...config,
+    tenantId: uppercaseTenant,
+    fetchImpl: async (url, init = {}) => {
+      const target = new URL(url);
+      requests.push({ target, init });
+      if (target.pathname === '/rest/v1/workspace_stores' && init.method === 'GET') {
+        return Response.json([{ tenant_id: config.tenantId, store_key: 'settings', payload: { timezone: 'Asia/Kolkata' } }]);
+      }
+      if (target.pathname === '/rest/v1/ai_credit_ledger') {
+        return Response.json([{
+          tenant_id: config.tenantId,
+          id: 'ledger-entry-1',
+          entry_type: 'deduction',
+          bucket: 'included',
+          credits_delta: -1,
+          month: '2026-11',
+          idempotency_key: 'job-1',
+          created_at: '2026-11-26T00:00:00.000Z',
+        }]);
+      }
+      if (target.pathname === '/rest/v1/rpc/recruitos_bootstrap_workspace_owner') {
+        return Response.json({ created: true, users: [owner] });
+      }
+      return new Response(null, { status: 204 });
+    },
+  });
+
+  assert.deepEqual(await repository.readStore('settings'), { timezone: 'Asia/Kolkata' });
+  assert.equal((await repository.readAiCreditLedger(10))[0].id, 'ledger-entry-1');
+  await repository.bootstrapOwner(owner);
+  await repository.writeStore('settings', { timezone: 'Asia/Kolkata' });
+  await repository.deleteStore('settings');
+
+  const filters = requests.map(({ target }) => target.searchParams.get('tenant_id')).filter(Boolean);
+  assert.ok(filters.length >= 3);
+  assert.ok(filters.every((value) => value === `eq.${config.tenantId}`));
+  const rpc = requests.find(({ target }) => target.pathname === '/rest/v1/rpc/recruitos_bootstrap_workspace_owner');
+  assert.equal(JSON.parse(rpc.init.body).p_tenant_id, config.tenantId);
+  const write = requests.find(({ target, init }) => target.pathname === '/rest/v1/workspace_stores' && init.method === 'POST');
+  assert.equal(JSON.parse(write.init.body)[0].tenant_id, config.tenantId);
 });
