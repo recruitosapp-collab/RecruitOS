@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { validateFinanceWorkspace } from './financeValidation.js'
+import { buildInvoiceAdjustmentTaxSnapshot, invoiceGrossAmount } from '../shared/invoiceAdjustmentTax.js'
+import { invoiceAdjustedTotal } from '../src/invoiceTotals.js'
 
 const invoice = (overrides = {}) => ({
   id: 'invoice-1', invoice: 'INV-001', client: 'Northstar', amount: 1080, status: 'Sent',
@@ -147,4 +149,62 @@ test('server owns adjustment issue timestamps and history on status transitions'
 test('requires a meaningful reason for every credit or debit note', () => {
   const shortReason = invoice({ adjustments: [{ id: 'note-short', number: 'CN-SHORT', kind: 'Credit', amount: 10, date: '2026-11-21', reason: 'fix', status: 'Draft' }] })
   assert.match(validateFinanceWorkspace(workspace([shortReason])), /reason must contain 8–500 characters/)
+})
+
+
+test('reconciles gross credit-note value separately from net receivable after TDS', () => {
+  const base = issued()
+  const tax = buildInvoiceAdjustmentTaxSnapshot(1100, base)
+  assert.deepEqual(tax, {
+    amount: 1100,
+    taxableAmount: 932.2,
+    gstAmount: 167.8,
+    tdsAmount: 93.22,
+    netAmount: 1006.78,
+    taxRate: 18,
+    tdsRate: 10,
+    taxBasis: 'invoice-rate-proportional-v1',
+  })
+  const note = { id: 'credit-tax-1', number: 'CN-TAX-1', kind: 'Credit', date: '2026-11-21', reason: 'Agreed fee correction', status: 'Draft', ...tax }
+  const before = workspace([base])
+  const draft = workspace([issued({ adjustments: [note] })])
+  assert.equal(validateFinanceWorkspace(draft, before), '')
+
+  const pendingNote = { ...note, status: 'Pending Approval' }
+  const pending = workspace([issued({ adjustments: [pendingNote] })])
+  assert.equal(validateFinanceWorkspace(pending, draft), '')
+
+  const approvedNote = { ...pendingNote, status: 'Approved' }
+  const approved = workspace([issued({ adjustments: [approvedNote] })])
+  assert.equal(validateFinanceWorkspace(approved, pending), '')
+
+  const issuedNote = { ...approvedNote, status: 'Issued' }
+  const issuedWorkspace = workspace([issued({ adjustments: [issuedNote] })])
+  assert.equal(validateFinanceWorkspace(issuedWorkspace, approved), '')
+  assert.equal(invoiceAdjustedTotal(issuedWorkspace.workspaceData.Invoices[0]), 73.22)
+  assert.equal(invoiceGrossAmount(issuedWorkspace.workspaceData.Invoices[0]), 1180)
+})
+
+test('allows a full gross credit note up to the original gross invoice value', () => {
+  const base = issued()
+  const tax = buildInvoiceAdjustmentTaxSnapshot(1180, base)
+  const note = { id: 'credit-tax-full', number: 'CN-TAX-FULL', kind: 'Credit', date: '2026-11-21', reason: 'Full invoice cancellation', status: 'Issued', ...tax }
+  const previous = workspace([issued({ adjustments: [{ ...note, status: 'Approved' }] })])
+  const next = workspace([issued({ adjustments: [note] })])
+  assert.equal(validateFinanceWorkspace(next, previous), '')
+  assert.equal(invoiceAdjustedTotal(next.workspaceData.Invoices[0]), 0)
+})
+
+test('rejects a credit note whose gross and net tax snapshot does not reconcile', () => {
+  const base = issued()
+  const tax = buildInvoiceAdjustmentTaxSnapshot(100, base)
+  const invalid = { id: 'credit-tax-invalid', number: 'CN-TAX-INVALID', kind: 'Credit', date: '2026-11-21', reason: 'Incorrect tax allocation', status: 'Draft', ...tax, gstAmount: 5 }
+  assert.match(validateFinanceWorkspace(workspace([issued({ adjustments: [invalid] })])), /inconsistent credit\/debit note tax snapshot/)
+})
+
+test('preserves legacy credit-note balance semantics when no tax snapshot exists', () => {
+  const legacy = { id: 'credit-legacy', number: 'CN-LEGACY', kind: 'Credit', date: '2026-11-21', reason: 'Legacy adjustment', status: 'Issued', amount: 100 }
+  const item = issued({ adjustments: [legacy] })
+  assert.equal(invoiceAdjustedTotal(item), 980)
+  assert.equal(invoiceGrossAmount(item), 1180)
 })
