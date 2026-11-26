@@ -107,3 +107,10 @@ test('limit status fails closed for invalid or unavailable usage', () => {
   assert.equal(status.seats.canAdd, false)
   assert.equal(status.activeJobs.canAdd, false)
 })
+test('limit status safely preserves hostile own keys without changing its prototype', () => {
+  const limits = JSON.parse('{"__proto__":2,"seats":1}')
+  const status = getLimitStatus({ limits }, { seats: 0 })
+  assert.equal(Object.hasOwn(status, '__proto__'), true)
+  assert.equal(Object.getPrototypeOf(status), Object.prototype)
+  assert.equal(status.__proto__.configurationValid, true)
+})
