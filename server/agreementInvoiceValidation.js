@@ -20,9 +20,12 @@ function modelForAgreement(feeModel) {
   return 'Custom'
 }
 
-function clientMatches(invoice, agreement) {
+function clientMatches(invoice, agreement, previousInvoice = null, sameAgreement = false) {
   if (invoice.clientId && agreement.clientId) return idOf(invoice.clientId) === idOf(agreement.clientId)
-  return String(invoice.client || '').trim().toLowerCase() === String(agreement.client || '').trim().toLowerCase()
+  // Preserve a legacy invoice's captured client name only when it already
+  // references the same agreement. New links always require stable client IDs.
+  return Boolean(sameAgreement && previousInvoice
+    && String(previousInvoice.client || '').trim().toLowerCase() === String(agreement.client || '').trim().toLowerCase())
 }
 
 function adjustmentReason(invoice) {
@@ -60,6 +63,14 @@ export function validateAgreementInvoice(invoice, workspace, previousInvoice = n
 
   const sameAgreement = Boolean(previousInvoice && idOf(previousInvoice.agreementId) && idOf(previousInvoice.agreementId) === idOf(invoice.agreementId))
   const previousSnapshot = sameAgreement ? previousInvoice.agreementTermsSnapshot : null
+  const versionHistory = Array.isArray(agreement?.versions) ? agreement.versions : []
+  const currentAgreementVersion = versionHistory.reduce((max, item) => Math.max(max, Number(item?.version) || 0), 0) || 1
+  if (sameAgreement && (invoice.agreementVersion ?? null) !== (previousInvoice.agreementVersion ?? null)) {
+    return 'Invoice agreement version cannot be changed after the invoice is linked to an agreement.'
+  }
+  if (!sameAgreement && invoice.agreementVersion != null && Number(invoice.agreementVersion) !== currentAgreementVersion) {
+    return 'New invoice agreement version does not match the current approved agreement version.'
+  }
   const snapshot = previousSnapshot || invoice.agreementTermsSnapshot
   const terms = snapshot || agreement || {}
   const derivedModel = modelForAgreement(terms.feeModel || agreement?.feeModel)
@@ -74,14 +85,14 @@ export function validateAgreementInvoice(invoice, workspace, previousInvoice = n
 
   if (agreement) {
     if (agreement.status !== 'Active' && !sameAgreement) return 'New invoices can only use an active client agreement.'
-    if (!clientMatches(invoice, agreement)) return 'Invoice client does not match the selected agreement.'
+    if (!clientMatches(invoice, agreement, previousInvoice, sameAgreement)) return 'Invoice must reference the same tenant client ID as the selected agreement.'
     if (derivedModel !== 'Custom' && model !== derivedModel) return 'Invoice billing model does not match the selected agreement.'
     if (derivedModel === 'Custom' && !reason) return 'Custom agreements require a documented manual billing adjustment reason.'
 
     if (sameAgreement && previousSnapshot && JSON.stringify(invoice.agreementTermsSnapshot || null) !== JSON.stringify(previousSnapshot)) {
       return 'Invoice agreement terms snapshot cannot be changed after creation.'
     }
-    if (!sameAgreement && !snapshot) return 'New agreement-linked invoices must store a terms snapshot.'
+    // New invoice snapshots are stamped server-side after agreement versioning.
 
     if (invoice.issued) {
       if (!validDateOnly(invoice.issued)) return 'Invoice issue date must be a valid calendar date.'

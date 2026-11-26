@@ -205,6 +205,13 @@ const [selectedClient, setSelectedClient] = useState(null)
       setWorkspaceSaveState('saving')
       writeWorkspace({ clients, requirements, candidates, interviews, workspaceData }).then((result) => {
         if (Array.isArray(result?.clients) && JSON.stringify(result.clients) !== JSON.stringify(clients)) setClients(result.clients)
+        if (Array.isArray(result?.agreements) && JSON.stringify(result.agreements) !== JSON.stringify(workspaceData.Agreements || [])) {
+          setWorkspaceData((previous) => ({ ...previous, Agreements: result.agreements }))
+        }
+        if (Array.isArray(result?.invoices) && JSON.stringify(result.invoices) !== JSON.stringify(workspaceData.Invoices || [])) {
+          setWorkspaceData((previous) => ({ ...previous, Invoices: result.invoices }))
+        }
+        if (Array.isArray(result?.requirements) && JSON.stringify(result.requirements) !== JSON.stringify(requirements)) setRequirements(result.requirements)
         if (Array.isArray(result?.collectionFollowUps) && result.collectionFollowUps.length) {
           const savedById = new Map(result.collectionFollowUps.map((item) => [String(item.id), item]))
           setWorkspaceData((previous) => {
@@ -715,7 +722,7 @@ const convertToClient = (id) => {
           ) : activePage === 'Candidates' ? (
             <><Candidates candidates={candidates} setCandidates={setCandidates} selectedId={selectedCandidate} setSelectedId={setSelectedCandidate} requirements={requirements} setRequirements={setRequirements} vendors={workspaceData.Vendors || []} recruiters={workspaceData.Recruiters || []} documents={documents} setDocuments={setDocuments} user={user} /><Documents documents={documents} setDocuments={setDocuments} settings={workspaceSettings} documentsReady={documentsReady} allowedTypes={['Candidate CV']} prefillRecords={candidates} user={user} embedded /></>
           ) : activePage === 'Requirements' ? (
-            <><Requirements requirements={requirements} setRequirements={setRequirements} candidates={candidates} recruiters={workspaceData.Recruiters || []} clients={clients} searchTerm={requirementsSearchTerm} /><Documents documents={documents} setDocuments={setDocuments} settings={workspaceSettings} documentsReady={documentsReady} allowedTypes={['Job Description']} prefillRecords={requirements} user={user} embedded /></>
+            <><Requirements requirements={requirements} setRequirements={setRequirements} candidates={candidates} recruiters={workspaceData.Recruiters || []} clients={clients} agreements={workspaceData.Agreements || []} searchTerm={requirementsSearchTerm} /><Documents documents={documents} setDocuments={setDocuments} settings={workspaceSettings} documentsReady={documentsReady} allowedTypes={['Job Description']} prefillRecords={requirements} user={user} embedded /></>
           ) : activePage === 'Clients' || activePage === 'Leads & CRM' ? (
   <ClientsCRM activePage={activePage} clients={clients} setClients={setClients} clientSearch={clientSearch} setClientSearch={setClientSearch} clientFilter={clientFilter} setClientFilter={setClientFilter} selectedClient={selectedClient} setSelectedClient={setSelectedClient} showClientForm={showClientForm} setShowClientForm={setShowClientForm} editingClient={editingClient} openClientForm={openClientForm} saveClient={saveClient} clientForm={clientForm} updateClientField={updateClientField} convertToClient={convertToClient} workspaceData={workspaceData} requirements={requirements} candidates={candidates} documents={documents} setDocuments={setDocuments} documentsReady={documentsReady} settings={workspaceSettings} recruiters={workspaceData.Recruiters || []} />
 ) : (

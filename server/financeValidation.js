@@ -1,4 +1,5 @@
 import { validateAgreementInvoice } from './agreementInvoiceValidation.js'
+import { agreementTermsSnapshot } from './agreementRegistryValidation.js'
 import { validateCollectionReceipts } from './collectionReceiptLifecycle.js'
 import { buildInvoiceAdjustmentTaxSnapshot, invoiceAdjustmentNetAmount, invoiceGrossAmount, INVOICE_ADJUSTMENT_TAX_BASIS, roundMoney } from '../shared/invoiceAdjustmentTax.js'
 
@@ -14,7 +15,7 @@ const changed = (before, after) => JSON.stringify(before ?? null) !== JSON.strin
 const issuedInvoiceStatuses = new Set(['Sent', 'Partially Paid', 'Overdue', 'Paid', 'Credited'])
 const invoiceImmutableFields = [
   'id', 'invoice', 'clientId', 'client', 'clientAddress', 'clientGstin',
-  'agreementId', 'agreement', 'agreementTermsSnapshot', 'billingModel',
+  'agreementId', 'agreement', 'agreementTermsSnapshot', 'agreementVersion', 'billingModel',
   'candidateIds', 'candidateNames', 'candidate', 'candidateId', 'candidateLabel',
   'lineItems', 'subtotal', 'taxRate', 'gstAmount', 'tdsRate', 'tdsAmount', 'amount',
   'currency', 'issued', 'dueDate', 'paymentTerms', 'milestone', 'milestoneDate',
@@ -244,6 +245,40 @@ export function validateFinanceWorkspace(nextWorkspace, previousWorkspace = null
  * Replaces browser-supplied invoice audit metadata with server-owned actor/time
  * history. Financial facts are validated separately before this projection.
  */
+export function applyInvoiceAgreementSnapshots(nextWorkspace, previousWorkspace, { at = new Date().toISOString() } = {}) {
+  if (!nextWorkspace?.workspaceData || !Array.isArray(nextWorkspace.workspaceData.Invoices)) return nextWorkspace
+  const agreements = Array.isArray(nextWorkspace.workspaceData.Agreements) ? nextWorkspace.workspaceData.Agreements : []
+  const agreementsById = new Map(agreements.map((agreement) => [String(agreement?.id ?? ''), agreement]))
+  const previousInvoices = Array.isArray(previousWorkspace?.workspaceData?.Invoices) ? previousWorkspace.workspaceData.Invoices : []
+  const previousById = new Map(previousInvoices.map((invoice) => [String(invoice?.id ?? ''), invoice]))
+  const invoices = nextWorkspace.workspaceData.Invoices.map((invoice) => {
+    if (!invoice || typeof invoice !== 'object' || Array.isArray(invoice)) return invoice
+    const agreementId = String(invoice.agreementId ?? '').trim()
+    if (!agreementId) return { ...invoice, agreementVersion: null, agreementTermsSnapshot: null, agreementName: '' }
+    const previous = previousById.get(String(invoice.id ?? '')) || null
+    const sameAgreement = Boolean(previous && String(previous.agreementId ?? '').trim() === agreementId)
+    if (sameAgreement) {
+      return {
+        ...invoice,
+        agreementName: previous.agreementName || invoice.agreementName || '',
+        agreementVersion: previous.agreementVersion ?? null,
+        agreementTermsSnapshot: previous.agreementTermsSnapshot ?? null,
+      }
+    }
+    const agreement = agreementsById.get(agreementId)
+    if (!agreement) return invoice
+    const versions = Array.isArray(agreement.versions) ? agreement.versions : []
+    const agreementVersion = versions.reduce((max, item) => Math.max(max, Number(item?.version) || 0), 0) || 1
+    return {
+      ...invoice,
+      agreementName: agreement.agreement || '',
+      agreementVersion,
+      agreementTermsSnapshot: { ...agreementTermsSnapshot(agreement), capturedAt: at },
+    }
+  })
+  return { ...nextWorkspace, workspaceData: { ...nextWorkspace.workspaceData, Invoices: invoices } }
+}
+
 export function applyInvoiceAudit(nextWorkspace, previousWorkspace, actor, { at = new Date().toISOString(), createId = () => '' } = {}) {
   const nextData = nextWorkspace?.workspaceData || {}
   const previousData = previousWorkspace?.workspaceData || {}
@@ -297,6 +332,24 @@ export function applyInvoiceAudit(nextWorkspace, previousWorkspace, actor, { at 
       }
     })
 
+    const sameAgreement = Boolean(previous && idOf(previous.agreementId) && idOf(previous.agreementId) === idOf(invoice.agreementId))
+    const linkedAgreement = invoice.agreementId
+      ? (Array.isArray(nextData.Agreements) ? nextData.Agreements.find((item) => idOf(item.id) === idOf(invoice.agreementId)) : null)
+      : null
+    const agreementVersionHistory = Array.isArray(linkedAgreement?.versions) ? linkedAgreement.versions : []
+    const currentAgreementVersion = agreementVersionHistory.reduce((max, item) => Math.max(max, Number(item?.version) || 0), 0) || 1
+    const agreementVersion = !invoice.agreementId
+      ? null
+      : sameAgreement
+        ? previous.agreementVersion ?? null
+        : currentAgreementVersion
+    const serverAgreementSnapshot = !invoice.agreementId
+      ? null
+      : sameAgreement
+        ? previous.agreementTermsSnapshot ?? null
+        : linkedAgreement
+          ? { ...agreementTermsSnapshot(linkedAgreement), capturedAt: at }
+          : invoice.agreementTermsSnapshot ?? null
     const businessChanged = !previous || Object.keys(invoice).some((key) => (
       !['createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'approvalHistory', 'adjustments'].includes(key)
       && changed(previous[key], invoice[key])
@@ -304,6 +357,8 @@ export function applyInvoiceAudit(nextWorkspace, previousWorkspace, actor, { at 
       || changed(previous?.approvalHistory || [], invoice.approvalHistory || [])
     return {
       ...invoice,
+      agreementVersion,
+      agreementTermsSnapshot: serverAgreementSnapshot,
       adjustments,
       approvalHistory,
       createdAt: previous?.createdAt || at,

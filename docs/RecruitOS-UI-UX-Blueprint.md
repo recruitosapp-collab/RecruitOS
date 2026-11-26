@@ -68,3 +68,21 @@ Keyboard-operable menus/dialogs, visible focus, labels and validation messages; 
 - Additional contacts are retained as append-only records; removal is represented by deactivation, not deletion. Primary contact details remain editable on the client profile.
 - Client activity is append-only. The server stamps actor and time for new activities and returns the normalized client snapshot so the browser synchronizes generated IDs and audit metadata.
 - Client writes and simultaneous collection/bank-statement changes share one tenant-scoped database transaction. If durable persistence is unavailable or the workspace snapshot changed concurrently, the API fails closed and reports the conflict.
+
+
+## Agreement registry and approval contract
+
+- Agreement creation and editing must select a client by stable Client ID from the tenant Client CRM; company-name matching is not a persistence key.
+- New agreements start in Draft. Editors may request approval; only roles with the separate `canApproveAgreements` capability may approve Pending → Active.
+- The owner-managed role editor can grant agreement approval only when the role also has Agreements module access and record-edit permission. Agency Owner and Super Admin retain the default capability; custom roles default to no approval.
+- Material edits to an Active agreement create a new terms version and return the agreement to Pending. Existing invoice terms snapshots remain unchanged. Expired agreements are not reopened; renewal creates a new agreement.
+- Approval and version history is server-attributed and append-only. Browser-provided actor names/timestamps are not authoritative.
+- Agreement register reads remain on the workspace compatibility snapshot until a separately reviewed tenant-scoped relational read API is delivered. The relational tables are a write-side projection only.
+
+
+## Requirement-to-agreement linkage
+
+- Requirement creation selects a client by stable Client ID and may select an Active agreement for that same client. Free-text company-name matching is not a relationship key.
+- New links to Pending, Expired or another client's agreement are rejected by the API. Once a requirement is linked, the agreement reference and client attribution cannot be silently removed or reassigned.
+- The server captures the agreement version and terms snapshot when the requirement is linked. Existing requirements retain that original snapshot when an agreement is revised and returned to Pending; new requirements cannot use the revised terms until reapproval.
+- Requirements remain in the workspace compatibility store; normalized requirement tables and relational foreign keys are still a separate release gate.

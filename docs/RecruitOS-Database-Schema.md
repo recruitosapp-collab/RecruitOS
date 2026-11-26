@@ -31,14 +31,15 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 | `clients` | agency, generated client code, company/legal name, industry, size, source, pipeline status, owner, GSTIN, billing address, notes |
 | `client_contacts` | client, name, title, email, phone, decision-maker flag, preferred channel |
 | `client_activities` | client, actor, activity type, timestamp, summary, next follow-up |
-| `agreements` | client, type (MSA/NDA/SOW), status, effective/expiry dates, currency, payment terms, fee model/rate, fixed placement fee, retained-search initial-retainer/shortlist/completion milestone amounts, contract-staffing rate/unit, replacement guarantee, current version |
-| `agreement_versions` | agreement, version number, document asset, terms snapshot, submitted/approved/signed metadata |
+| `agreements` | tenant-scoped agreement ID/code, composite client FK, type/status, effective/expiry dates, currency, payment terms, fee model, percentage basis points, fixed/retained/staffing/value amounts in minor units, replacement guarantee, current version and server approval/audit metadata |
+| `agreement_versions` | tenant/agreement/version number, document asset reference, immutable terms snapshot, status and server creation attribution |
+| `agreement_events` | tenant/agreement, append-only submission/approval/revision/expiry event, actor, timestamp and event snapshot |
 
 ## Recruitment operations
 
 | Table | Core fields and relationships |
 | --- | --- |
-| `requirements` | client, agreement, generated code, title, JD, skills, experience bounds, location, salary bounds, openings, priority, TAT, assigned account manager/recruiter, status |
+| `requirements` | client, agreement ID and immutable agreement-version/terms snapshot, generated code, title, JD, skills, experience bounds, location, salary bounds, openings, priority, TAT, assigned account manager/recruiter, status |
 | `candidates` | generated code, name, contacts, current/preferred location, experience, current/expected CTC, notice period, consent state/date, assigned recruiter, status |
 | `candidate_skills` | candidate, normalized skill, proficiency/years |
 | `candidate_employments` / `candidate_education` | candidate, employer/school, dates, role/degree, details |
@@ -54,7 +55,7 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 
 | Table | Core fields and relationships |
 | --- | --- |
-| `invoices` | generated editable number before issue; after issue, invoice number, client, agreement and immutable terms snapshot, billing model (placement/retained/staffing), retained milestone/date/amount or staffing period/quantity/unit/rate, issue/due dates, currency, subtotal/tax/TDS/total/balance, status, approval/sent metadata, manual adjustment reason |
+| `invoices` | generated editable number before issue; after issue, invoice number, client, agreement ID, captured agreement version and immutable terms snapshot, billing model (placement/retained/staffing), retained milestone/date/amount or staffing period/quantity/unit/rate, issue/due dates, currency, subtotal/tax/TDS/total/balance, status, approval/sent metadata, manual adjustment reason |
 | `invoice_items` | invoice, optional candidate/placement/requirement (required for placement-fee lines), description, quantity, unit, unit rate, amount, tax rate, agreed-term snapshot, manual adjustment reason |
 
 Issued invoice facts are immutable: client and agreement snapshots, line items, original subtotal/tax/TDS/total, currency, issue/due dates and payment terms cannot be edited after issue. Financial corrections must use append-only credit/debit notes with forward-only approval history. New notes store gross amount separately from net receivable impact and snapshot the invoice-level GST/TDS rates using `invoice-rate-proportional-v1`; legacy notes without a tax snapshot retain their historical amount-as-net balance behavior. This single-rate projection does not classify HSN/SAC, place of supply, mixed-rate lines, exemptions or statutory note eligibility and is not a substitute for finance/tax review. Issued or payment/follow-up-referenced invoices cannot be deleted. The current workspace API enforces this contract; relational invoice/client foreign keys, database triggers and the normalized invoice read model remain migration work.
@@ -108,3 +109,10 @@ Migration 20261127022000_recruitos_client_registry.sql adds tenant-scoped client
 The Clients CRM UI continues to read the workspace compatibility snapshot; this is a write-side relational projection, not a relational read-side cutover. Existing clients and historical activities are projected on the first subsequent client, collection or bank-statement mutation. Legacy activity actors are marked legacy-import; new activity actor/time are stamped by the server. Client IDs and assigned client codes are immutable, client records are retained (mark Inactive instead of deleting), additional contacts are append-only, and client activity/event history is append-only.
 
 The migration adds payments_client_fk as NOT VALID so existing payment rows are not silently rewritten or rejected during migration. Run supabase/verification/client_registry_preflight.sql first; resolve all blocker counts and manually review invoice client-ID and historical name-snapshot warnings without matching by company name. Validate the foreign key only after client projection/backfill is complete in a disposable non-production project. Owner/recruiter IDs remain tenant-local compatibility references until those registries are normalized; agreements, requirements and invoice foreign keys are not part of this migration.
+
+
+## Agreement relational projection contract
+
+The agreement registry migration creates a tenant-scoped write-side projection. `agreements.client_id` references `clients(tenant_id, client_id)`; monetary terms are stored as integer minor units and percentage rates as basis points. `agreement_versions` and `agreement_events` are append-only. The service-role-only `recruitos_record_agreement_registry` RPC composes the client CRM/collection-finance transaction and projects the agreement register in the same PostgreSQL transaction.
+
+Workspace JSON remains the compatibility read model. Relational reads, requirement/invoice foreign keys, legacy mapping and migration application are not complete until separately verified.

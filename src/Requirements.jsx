@@ -4,6 +4,7 @@ import { nextRecordCode } from './recordIds'
 const emptyForm = {
   role: '',
   client: '',
+  agreementId: '',
   location: '',
   openings: 1,
   status: 'Active',
@@ -32,7 +33,7 @@ const requirementDeadline = (item) => {
   return date.toISOString().slice(0, 10)
 }
 
-function Requirements({ requirements, setRequirements, candidates = [], recruiters = [], clients = [], searchTerm = '' }) {
+function Requirements({ requirements, setRequirements, candidates = [], recruiters = [], clients = [], agreements = [], searchTerm = '' }) {
   const [search, setSearch] = useState('')
   useEffect(() => { if (searchTerm) { setSearch(searchTerm); setPage(1) } }, [searchTerm])
   const [statusFilter, setStatusFilter] = useState('All')
@@ -41,6 +42,7 @@ function Requirements({ requirements, setRequirements, candidates = [], recruite
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState(emptyForm)
   const [formOpen, setFormOpen] = useState(false)
+  const [saveError, setSaveError] = useState('')
   const [today] = useState(() => new Date().toISOString().slice(0, 10))
   const [tatCutoff] = useState(() => { const date = new Date(); date.setDate(date.getDate() + 7); return date.toISOString().slice(0, 10) })
 
@@ -54,7 +56,7 @@ function Requirements({ requirements, setRequirements, candidates = [], recruite
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase()
     return requirements.filter((item) => {
-      const matchesQuery = !query || [item.role, item.client, item.location, item.recruiter]
+      const matchesQuery = !query || [item.role, item.client, item.agreementName, item.location, item.recruiter]
         .some((value) => (value || '').toLowerCase().includes(query))
       return matchesQuery &&
       (statusFilter === 'All' || item.status === statusFilter) &&
@@ -68,7 +70,7 @@ function Requirements({ requirements, setRequirements, candidates = [], recruite
   const tatAttention = requirements.map((item) => ({ item, deadline: requirementDeadline(item) })).filter(({ item, deadline }) => openStages.includes(item.status) && deadline && deadline <= tatCutoff).sort((a, b) => a.deadline.localeCompare(b.deadline))
 
   const exportRequirementsCsv = () => {
-    const columns = ['recordCode','role','client','clientId','location','openings','status','priority','recruiter','accountManager','skills','minExperience','maxExperience','salaryMin','salaryMax','billingTerms','tatDays','dueDate','description','createdAt','updatedAt']
+    const columns = ['recordCode','role','client','clientId','agreementId','agreementName','agreementVersion','location','openings','status','priority','recruiter','accountManager','skills','minExperience','maxExperience','salaryMin','salaryMax','billingTerms','tatDays','dueDate','description','createdAt','updatedAt']
     const quote = value => '"' + String(Array.isArray(value) ? value.join('; ') : value ?? '').replace(/"/g, '""') + '"'
     const rows = [columns, ...filtered.map(item => columns.map(column => item[column]))]
     const csv = rows.map(row => row.map(quote).join(',')).join('\n')
@@ -81,16 +83,25 @@ function Requirements({ requirements, setRequirements, candidates = [], recruite
 
   const openForm = (item = null) => {
     setEditing(item)
+    setSaveError('')
     setForm(item ? { ...emptyForm, ...item } : { ...emptyForm, recordCode: nextRecordCode(requirements, 'REQ') })
     setFormOpen(true)
   }
 
   const saveRequirement = (event) => {
     event.preventDefault()
+    setSaveError('')
+    const client = clients.find((item) => String(item.id) === String(form.clientId))
+    if (!client) { setSaveError('Select a client from the tenant Client CRM. Company-name matching is not used to link requirements.'); return }
+    const agreement = form.agreementId ? agreements.find((item) => String(item.id) === String(form.agreementId)) : null
+    const keepingExistingAgreement = Boolean(editing?.agreementId && String(editing.agreementId) === String(form.agreementId))
+    if (form.agreementId && (!agreement || agreement.clientId && String(agreement.clientId) !== String(client.id) || agreement.status !== 'Active' && !keepingExistingAgreement)) {
+      setSaveError('Choose an Active agreement belonging to the selected client. Existing linked requirements retain their original agreement version.')
+      return
+    }
     const assignedRecruiter = recruiters.find((person) => String(person.id) === String(form.recruiterId) || person.name === form.recruiter)
     const assignedAccountManager = recruiters.find((person) => String(person.id) === String(form.accountManagerId) || person.name === form.accountManager)
-    const client = clients.find((item) => String(item.id) === String(form.clientId) || item.company === form.client)
-    const record = { ...form, createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString(), client: client?.company || form.client, clientId: client?.id || null, openings: Math.max(1, Number(form.openings) || 1), skills: (typeof form.skills === 'string' ? form.skills : (form.skills || []).join(',')).split(',').map((skill) => skill.trim()).filter(Boolean), recruiter: assignedRecruiter?.name || form.recruiter || '', recruiterId: assignedRecruiter?.id || null, accountManager: assignedAccountManager?.name || form.accountManager || '', accountManagerId: assignedAccountManager?.id || null, minExperience: Number(form.minExperience) || 0, maxExperience: Number(form.maxExperience) || 0, salaryMin: Number(form.salaryMin) || 0, salaryMax: Number(form.salaryMax) || 0, tatDays: Number(form.tatDays) || 0 }
+    const record = { ...form, createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString(), client: client.company, clientId: client.id, agreementId: agreement?.id || '', agreementName: agreement?.agreement || editing?.agreementName || '', billingTerms: agreement?.paymentTerms || form.billingTerms || '', openings: Math.max(1, Number(form.openings) || 1), skills: (typeof form.skills === 'string' ? form.skills : (form.skills || []).join(',')).split(',').map((skill) => skill.trim()).filter(Boolean), recruiter: assignedRecruiter?.name || form.recruiter || '', recruiterId: assignedRecruiter?.id || null, accountManager: assignedAccountManager?.name || form.accountManager || '', accountManagerId: assignedAccountManager?.id || null, minExperience: Number(form.minExperience) || 0, maxExperience: Number(form.maxExperience) || 0, salaryMin: Number(form.salaryMin) || 0, salaryMax: Number(form.salaryMax) || 0, tatDays: Number(form.tatDays) || 0 }
     if (editing) {
       setRequirements((items) => items.map((item) => item.id === editing.id ? { ...item, ...record } : item))
     } else {
@@ -141,7 +152,7 @@ function Requirements({ requirements, setRequirements, candidates = [], recruite
                 {pageRows.map((item) => (
                   <tr key={item.id || item.role}>
                     <td><strong>{item.role}</strong><small>{item.recordCode}{item.dueDate ? ` · Target ${item.dueDate}` : ''}</small></td>
-                    <td>{item.client}</td><td>{item.location}</td><td>{item.openings}</td>
+                    <td>{item.client}<small>{item.agreementName ? `${item.agreementName} · v${item.agreementVersion || 1}` : 'Manual terms'}</small></td><td>{item.location}</td><td>{item.openings}</td>
                     <td><span className={'requirement-priority priority-' + (item.priority || 'Medium').toLowerCase()}>{item.priority || 'Medium'}</span></td>
                     <td>{item.recruiter || 'Unassigned'}</td><td><details className="requirement-submissions"><summary>{candidates.flatMap((person) => person.submissions || []).filter((submission) => String(submission.requirementId) === String(item.id)).length} candidates</summary><div>{candidates.flatMap((person) => (person.submissions || []).filter((submission) => String(submission.requirementId) === String(item.id)).map((submission) => ({ person, submission }))).map(({ person, submission }) => <span key={submission.id}>{person.name} · {person.recordCode || ''} · {submission.stage}</span>)}{!candidates.flatMap((person) => person.submissions || []).some((submission) => String(submission.requirementId) === String(item.id)) && <small>No candidates submitted</small>}</div></details></td>
                     <td><span className={'status ' + (item.status === 'Active' ? 'status-active' : item.status === 'Filled' ? 'status-filled' : 'status-hold')}>{item.status}</span></td>
@@ -163,10 +174,11 @@ function Requirements({ requirements, setRequirements, candidates = [], recruite
               <button className="crm-row-action" aria-label="Close" onClick={() => setFormOpen(false)}>×</button>
             </div>
             <form onSubmit={saveRequirement}>
-              <div className="crm-form-grid">
+              <div className="crm-form-grid">{saveError && <div className="document-error" role="alert">{saveError}</div>}
                 <label>Requirement ID<input readOnly value={form.recordCode || editing?.recordCode || ''} /></label>
                 <label>Position title<input required value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })} placeholder="e.g. Senior Recruiter" /></label>
-                <label>Client<select required value={form.clientId || clients.find((client) => client.company === form.client)?.id || ''} onChange={(event) => { const client = clients.find((item) => String(item.id) === event.target.value); setForm({ ...form, clientId: client?.id || '', client: client?.company || '' }) }}><option value="">Select client</option>{clients.filter((client) => client.status === 'Active' || String(client.id) === String(form.clientId)).map((client) => <option key={client.id} value={client.id}>{client.company} · {client.recordCode || 'Client'}</option>)}</select></label>
+                <label>Client<select required value={form.clientId || ''} disabled={Boolean(editing?.agreementId)} onChange={(event) => { const client = clients.find((item) => String(item.id) === event.target.value); setForm({ ...form, clientId: client?.id || '', client: client?.company || '', agreementId: editing?.agreementId || '' }) }}><option value="">Select client</option>{clients.filter((client) => client.status === 'Active' || String(client.id) === String(form.clientId)).map((client) => <option key={client.id} value={client.id}>{client.company} · {client.recordCode || 'Client'}</option>)}</select></label>
+                <label>Client agreement<select value={form.agreementId || ''} disabled={Boolean(editing?.agreementId)} onChange={(event) => { const agreement = agreements.find((item) => String(item.id) === event.target.value); setForm({ ...form, agreementId: agreement?.id || '', agreementName: agreement?.agreement || '', billingTerms: agreement?.paymentTerms || form.billingTerms || '' }) }}><option value="">No agreement / manual terms</option>{agreements.filter((agreement) => String(agreement.clientId) === String(form.clientId) && (agreement.status === 'Active' || String(agreement.id) === String(form.agreementId))).map((agreement) => <option key={agreement.id} value={agreement.id}>{agreement.recordCode || agreement.agreement} · {agreement.status} · v{agreement.versions?.at?.(-1)?.version || agreement.currentVersion || 1}</option>)}</select></label>
                 <label>Location<input value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })} placeholder="City or remote" /></label>
                 <label>Openings<input required type="number" min="1" value={form.openings} onChange={(event) => setForm({ ...form, openings: event.target.value })} /></label>
                 <label>Minimum experience (years)<input type="number" min="0" value={form.minExperience || ''} onChange={(event) => setForm({ ...form, minExperience: event.target.value })} /></label>

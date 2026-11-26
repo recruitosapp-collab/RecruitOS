@@ -4,6 +4,7 @@ import { currentTenantId } from './tenantContext.js'
 import { persistBankStatementWorkspace } from './bankStatementPersistence.js'
 import { persistCollectionFinanceWorkspace } from './collectionFinancePersistence.js'
 import { persistClientRegistryWorkspace } from './clientRegistryPersistence.js'
+import { persistAgreementRegistryWorkspace } from './agreementRegistryPersistence.js'
 
 const localDefaultTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
 const storeKeyByFileName = new Map([
@@ -103,6 +104,21 @@ export async function writeCloudClientRegistryWorkspace(expectedWorkspace, nextW
     throw error
   }
   return persistClientRegistryWorkspace({
+    rpc: (name, args) => supabase.rpc(name, args),
+    tenantId: activeTenantId(),
+    actorId,
+    expectedWorkspace: expectedWorkspace ?? null,
+    nextWorkspace,
+  })
+}
+
+export async function writeCloudAgreementRegistryWorkspace(expectedWorkspace, nextWorkspace, actorId) {
+  if (!cloudPersistenceEnabled || !supabase) {
+    const error = new Error('Durable agreement registry persistence is unavailable.')
+    error.code = 'AGREEMENT_REGISTRY_PERSISTENCE_UNAVAILABLE'
+    throw error
+  }
+  return persistAgreementRegistryWorkspace({
     rpc: (name, args) => supabase.rpc(name, args),
     tenantId: activeTenantId(),
     actorId,

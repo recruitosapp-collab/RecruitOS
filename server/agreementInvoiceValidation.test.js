@@ -253,3 +253,42 @@ test('caps retained-search milestone invoices at the agreement value unless an e
   assert.match(validateFinanceWorkspace(workspace(current, contract, [], [candidate], [previous]), previousWorkspace), /exceed the agreement value/)
   assert.equal(validateFinanceWorkspace(workspace({ ...current, manualAdjustmentReason: 'Approved contract value exception' }, contract, [], [candidate], [previous]), previousWorkspace), '')
 })
+
+
+test('invoice cannot change its captured agreement version after linking', () => {
+  const contract = agreement({ versions: [{ version: 2, terms: { feeRate: 10, status: 'Active' } }] })
+  const captured = { feeModel: contract.feeModel, feeRate: contract.feeRate, startDate: contract.startDate, endDate: contract.endDate }
+  const existing = invoice({ agreementId: contract.id, agreementVersion: 1, billingModel: 'Placement Fee', agreementTermsSnapshot: captured })
+  const changed = { ...existing, agreementVersion: 2 }
+  assert.match(validateFinanceWorkspace(workspace(changed, contract, [placement()]), workspace(existing, contract, [placement()])), /version cannot be changed/)
+})
+
+test('new invoice agreement version must match the current approved terms version', () => {
+  const contract = agreement({ versions: [{ version: 2, terms: { feeRate: 10, status: 'Active' } }] })
+  const captured = { feeModel: contract.feeModel, feeRate: contract.feeRate, startDate: contract.startDate, endDate: contract.endDate }
+  const wrong = invoice({ agreementId: contract.id, agreementVersion: 1, billingModel: 'Placement Fee', agreementTermsSnapshot: captured })
+  const correct = { ...wrong, agreementVersion: 2 }
+  assert.match(validateFinanceWorkspace(workspace(wrong, contract, [placement()])), /does not match the current approved agreement version/)
+  assert.equal(validateFinanceWorkspace(workspace(correct, contract, [placement()])), '')
+})
+
+
+test('new agreement-linked invoices require a stable tenant client ID even when company text matches', () => {
+  const contract = agreement()
+  const record = invoice({ clientId: '', agreementId: contract.id, billingModel: 'Placement Fee', agreementTermsSnapshot: { feeModel: contract.feeModel, feeRate: contract.feeRate } })
+  assert.match(validateFinanceWorkspace(workspace(record, contract, [placement()])), /same tenant client ID/)
+})
+
+test('legacy invoice with the same agreement can retain its captured company snapshot during migration', () => {
+  const contract = agreement({ clientId: '' })
+  const existing = invoice({ clientId: '', agreementId: contract.id, billingModel: 'Placement Fee', agreementTermsSnapshot: { feeModel: contract.feeModel, feeRate: contract.feeRate } })
+  const updated = { ...existing, status: 'Paid' }
+  assert.equal(validateFinanceWorkspace(workspace(updated, contract, [placement()]), workspace(existing, contract, [placement()])), '')
+})
+
+
+test('new agreement-linked invoice may omit browser snapshot because the server stamps it', () => {
+  const contract = agreement()
+  const record = invoice({ agreementId: contract.id, billingModel: 'Placement Fee', agreementTermsSnapshot: undefined })
+  assert.equal(validateFinanceWorkspace(workspace(record, contract, [placement()])), '')
+})
