@@ -1,5 +1,13 @@
-const payoutStatuses = new Set(['Draft', 'Pending Approval', 'Approved', 'Paid'])
-const nextPayoutStatus = { Draft: 'Pending Approval', 'Pending Approval': 'Approved', Approved: 'Paid' }
+const payoutStatuses = new Set(['Draft', 'Pending Approval', 'Approved', 'Partially Paid', 'Paid', 'Cancelled'])
+const payoutStatusTransitions = {
+  Draft: new Set(['Pending Approval', 'Cancelled']),
+  'Pending Approval': new Set(['Approved', 'Cancelled']),
+  Approved: new Set(),
+  'Partially Paid': new Set(),
+  Paid: new Set(),
+  Cancelled: new Set(),
+}
+const paymentMethods = new Set(['Bank Transfer', 'UPI', 'Cheque', 'Cash', 'Other'])
 const immutableFields = [
   'payoutNumber', 'placementId', 'candidateId', 'candidate', 'client', 'role', 'amount', 'dueDate',
   'vendorInvoiceId', 'vendorInvoice', 'note', 'gstRate', 'tdsRate', 'tdsSection',
@@ -47,6 +55,17 @@ function payoutTax(payout) {
   return { gstAmount, tdsAmount, grossAmount, netPayable: roundMoney(grossAmount - tdsAmount) }
 }
 
+function paymentTotal(payments) {
+  return roundMoney((Array.isArray(payments) ? payments : []).reduce((sum, payment) => sum + Number(payment?.amount || 0), 0))
+}
+
+function payoutPayable(payout) {
+  const stored = Number(payout?.netPayable)
+  return payout?.netPayable !== null && payout?.netPayable !== undefined && Number.isFinite(stored)
+    ? roundMoney(stored)
+    : payoutTax(payout || {}).netPayable
+}
+
 function documentRows(documents) {
   if (Array.isArray(documents)) return documents
   if (Array.isArray(documents?.documents)) return documents.documents
@@ -71,9 +90,9 @@ export function isVendorInvoiceReferencedByPayout(workspace, documentId) {
 }
 
 function fieldsChangedExcept(before, after, allowed) {
-  const keys = new Set([...Object.keys(before || {}), ...Object.keys(after || {})])
-  for (const key of keys) {
-    if (!allowed.has(key) && changed(before?.[key], after?.[key])) return true
+  for (const key of Object.keys(after || {})) {
+    if (allowed.has(key)) continue
+    if (!Object.hasOwn(before || {}, key) || changed(before?.[key], after?.[key])) return true
   }
   return false
 }
@@ -90,6 +109,8 @@ export function validateVendorPayouts(nextWorkspace, previousWorkspace = null, d
     const placementById = new Map(placements.map((placement) => [idOf(placement), placement]))
     const payoutIds = new Set()
     const payoutNumbers = new Set()
+    const paymentIds = new Set()
+    const paymentReferences = new Set()
 
     for (const previousVendor of previousVendors) {
       const previousPayouts = Array.isArray(previousVendor?.payouts) ? previousVendor.payouts : []
@@ -120,34 +141,53 @@ export function validateVendorPayouts(nextWorkspace, previousWorkspace = null, d
         if (!payoutStatuses.has(payout.status)) return 'Vendor payout has an unsupported approval or payment status.'
 
         const previous = previousPayoutById.get(payoutId)
+        const previousPayments = Array.isArray(previous?.payments) ? previous.payments : []
+        const payments = Array.isArray(payout.payments) ? payout.payments : []
+        if (payout.payments !== undefined && !Array.isArray(payout.payments)) return 'Vendor payout payments must be a list.'
+        const newPayments = previous ? payments.slice(previousPayments.length) : payments
+
         if (previous) {
-          if (immutableFields.some((field) => changed(previous[field], payout[field]))) {
+          if (immutableFields.some((field) => Object.hasOwn(payout, field) && changed(previous[field], payout[field]))) {
             return 'Vendor payout financial terms and invoice links are immutable after draft creation.'
           }
-          if (previous.status === payout.status) {
-            if (changed(previous, payout)) return 'Vendor payout records can only change through the next approval or payment step.'
-            continue
+          const paymentCoreFields = ['id', 'reference', 'amount', 'method', 'paymentDate', 'note']
+          if (payments.length < previousPayments.length || payments.slice(0, previousPayments.length).some((payment, index) =>
+            paymentCoreFields.some((field) => changed(payment?.[field], previousPayments[index]?.[field])))) {
+            return 'Vendor payout payment entries are append-only and cannot be edited or removed.'
           }
-          if (nextPayoutStatus[previous.status] !== payout.status) {
-            return 'Vendor payouts must move Draft → Pending Approval → Approved → Paid.'
+          const statusChanged = previous.status !== payout.status
+
+          if (newPayments.length) {
+            if (!['Approved', 'Partially Paid'].includes(previous.status)) {
+              return 'Payments can only be added to an approved or partially paid vendor payout.'
+            }
+            if (actor?.isOwner !== true) return 'Only the agency owner can record vendor payout payments.'
+            const expectedStatus = paymentTotal(payments) >= payoutPayable(previous) - 0.005 ? 'Paid' : 'Partially Paid'
+            if (payout.status !== expectedStatus) return 'Vendor payout status must match the recorded payment balance.'
+          } else if (statusChanged) {
+            if (!payoutStatusTransitions[previous.status]?.has(payout.status)) {
+              return 'Vendor payouts must move Draft → Pending Approval → Approved, or be cancelled before approval. Paid states require payment entries.'
+            }
+            if (['Approved', 'Cancelled'].includes(payout.status) && actor?.isOwner !== true) {
+              return 'Only the agency owner can approve or cancel a vendor payout.'
+            }
+            if (payout.status === 'Cancelled' && previousPayments.length) {
+              return 'A vendor payout with payment history cannot be cancelled.'
+            }
           }
-          const previousHistory = Array.isArray(previous.history) ? previous.history : []
-          const nextHistory = Array.isArray(payout.history) ? payout.history : []
-          if (nextHistory.length !== previousHistory.length + 1
-            || changed(nextHistory.slice(0, -1), previousHistory)
-            || nextHistory[nextHistory.length - 1]?.status !== payout.status) {
-            return 'A vendor payout status change must append exactly one matching history entry.'
+
+          if (fieldsChangedExcept(previous, payout, new Set([
+            'status', 'history', 'payments', 'paidAmount', 'balanceAmount', 'paidAt', 'paidBy',
+            'approvedAt', 'approvedBy', 'submittedAt', 'submittedBy', 'cancelledAt', 'cancelledBy',
+            'updatedAt', 'updatedBy',
+          ]))) {
+            return 'Vendor payout status and payment updates cannot alter financial or vendor invoice details.'
           }
-          if (['Approved', 'Paid'].includes(payout.status) && actor?.isOwner !== true) {
-            return 'Only the agency owner can approve or mark a vendor payout as paid.'
-          }
-          if (fieldsChangedExcept(previous, payout, new Set(['status', 'history', 'paidAt', 'paidBy', 'approvedAt', 'approvedBy', 'submittedAt', 'submittedBy', 'updatedAt']))) {
-            return 'Vendor payout status changes cannot alter financial or vendor invoice details.'
-          }
-          continue
         }
 
-        if (payout.status !== 'Draft') return 'New vendor payouts must start in Draft status.'
+        if (!previous) {
+          if (payout.status !== 'Draft') return 'New vendor payouts must start in Draft status.'
+        if (payments.length || payout.paidAt || Number(payout.paidAmount || 0) > 0) return 'New vendor payouts must start with an empty payment ledger.'
         if (!validMoney(payout.amount, true)) return 'Vendor commission base must be a positive amount with at most two decimal places.'
         if (!validDateOnly(payout.dueDate)) return 'Vendor payout due date must be a valid calendar date.'
         if (typeof payout.note !== 'string' || payout.note.length > 500) return 'Vendor payout notes must be 500 characters or fewer.'
@@ -185,31 +225,69 @@ export function validateVendorPayouts(nextWorkspace, previousWorkspace = null, d
           if (!invoice) return 'GST-bearing vendor payouts must link to an uploaded vendor invoice with a recorded amount.'
         }
         const tax = payoutTax({ ...payout, gstRate, tdsRate })
-        if (tax.netPayable < 0) return 'TDS cannot exceed the gross vendor invoice amount.'
+        if (tax.netPayable <= 0) return 'The vendor payout must have a positive net payable after GST and TDS.'
         const commissionCap = roundMoney((Number(placement.fee) || 0) * commissionRate / 100)
         if (commissionCap <= 0) return 'The joined placement must have a positive fee before a vendor commission can be paid.'
         const samePlacementBase = payoutRows(vendors)
-          .filter((row) => String(row.vendor.id) === String(vendor.id) && String(row.payout.placementId) === String(placement.id))
+          .filter((row) => row.payout.status !== 'Cancelled' && String(row.vendor.id) === String(vendor.id) && String(row.payout.placementId) === String(placement.id))
           .reduce((sum, row) => sum + (Number(row.payout.amount) || 0), 0)
         if (samePlacementBase > commissionCap + 0.005) {
           return `Vendor payouts for placement ${placement.id} exceed the commission cap of ₹${commissionCap.toLocaleString('en-IN')}.`
         }
+        }
+
+      let paidTotal = 0
+      for (let index = 0; index < payments.length; index += 1) {
+        const payment = payments[index]
+        const isNewPayment = Boolean(previous && index >= previousPayments.length)
+        if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return 'A vendor payout payment record is invalid.'
+        const authoritativePayment = isNewPayment ? payment : previousPayments[index]
+        const paymentId = String(authoritativePayment?.id ?? '').trim()
+        const reference = String(authoritativePayment?.reference || '').trim()
+        if (!paymentId || paymentIds.has(paymentId)) return 'Vendor payout payment IDs must be unique across the workspace.'
+        paymentIds.add(paymentId)
+        if (!validMoney(authoritativePayment.amount, true) || !reference || reference.length > 100) return 'Every vendor payout payment needs a positive amount and a reference of 100 characters or fewer.'
+        if (!paymentMethods.has(authoritativePayment.method)) return 'Choose a valid vendor payout payment method.'
+        if (!validDateOnly(authoritativePayment.paymentDate)) return 'Vendor payout payment date must be a valid calendar date.'
+        if (typeof authoritativePayment.note !== 'undefined' && (typeof authoritativePayment.note !== 'string' || authoritativePayment.note.length > 250)) return 'Vendor payout payment notes must be 250 characters or fewer.'
+        if (!isNewPayment && (!Number.isFinite(Date.parse(authoritativePayment.recordedAt || '')))) {
+          return 'Existing vendor payout payments must retain their server-recorded timestamp.'
+        }
+        if (!isNewPayment && (typeof authoritativePayment.recordedBy !== 'string' || !authoritativePayment.recordedBy.trim())) {
+          return 'Existing vendor payout payments must retain their server-recorded actor.'
+        }
+        const referenceKey = reference.toLowerCase()
+        if (paymentReferences.has(referenceKey)) return 'Vendor payout payment references must be unique across the workspace.'
+        paymentReferences.add(referenceKey)
+        paidTotal = roundMoney(paidTotal + Number(authoritativePayment.amount))
+      }
+      if (paidTotal > (previous ? payoutPayable(previous) : payoutPayable(payout)) + 0.005) return 'Vendor payout payments exceed the net payable amount.'
+      if (previous && newPayments.length) {
+        const expectedStatus = paidTotal >= (previous ? payoutPayable(previous) : payoutPayable(payout)) - 0.005 ? 'Paid' : 'Partially Paid'
+        if (payout.status !== expectedStatus) return 'Vendor payout status must match the cumulative payment total.'
+      }
+      if (previous && !newPayments.length && ['Partially Paid', 'Paid'].includes(payout.status) && previous.status !== payout.status) {
+        return 'A vendor payout cannot be marked partially paid or paid without a new payment entry.'
+      }
       }
     }
 
     const invoiceSettlements = new Map()
     for (const { vendor, payout } of payoutRows(vendors)) {
-      if (!payout.vendorInvoiceId || payout.status === 'Cancelled') continue
-      const invoice = findVendorInvoice(documents, vendor, payout.vendorInvoiceId)
+      if (payout.status === 'Cancelled') continue
+      const previousVendor = previousVendorById.get(idOf(vendor))
+      const previousPayout = (Array.isArray(previousVendor?.payouts) ? previousVendor.payouts : []).find((item) => idOf(item) === idOf(payout))
+      const effectivePayout = previousPayout ? { ...previousPayout, ...payout } : payout
+      if (!effectivePayout.vendorInvoiceId) continue
+      const invoice = findVendorInvoice(documents, vendor, effectivePayout.vendorInvoiceId)
       if (!invoice) {
-        const previousVendor = previousVendorById.get(idOf(vendor))
-        const wasPreviouslyRecorded = (Array.isArray(previousVendor?.payouts) ? previousVendor.payouts : []).some((item) => idOf(item) === idOf(payout))
+        const wasPreviouslyRecorded = Boolean(previousPayout)
         if (!wasPreviouslyRecorded) return 'The linked vendor invoice does not belong to this vendor or is unavailable.'
         continue
       }
-      const settled = Number.isFinite(Number(payout.grossAmount))
-        ? Number(payout.grossAmount)
-        : payoutTax({ ...payout, gstRate: payout.gstRate || 0, tdsRate: payout.tdsRate || 0 }).grossAmount
+      const settled = Number.isFinite(Number(effectivePayout.grossAmount))
+        ? Number(effectivePayout.grossAmount)
+        : payoutTax({ ...effectivePayout, gstRate: effectivePayout.gstRate || 0, tdsRate: effectivePayout.tdsRate || 0 }).grossAmount
       invoiceSettlements.set(String(invoice.id), (invoiceSettlements.get(String(invoice.id)) || 0) + settled)
       if (invoiceSettlements.get(String(invoice.id)) > Number(invoice.amount) + 0.005) {
         return 'Vendor payout gross settlements exceed the linked vendor invoice amount.'
@@ -263,23 +341,49 @@ export function applyVendorPayoutAudit(nextWorkspace, previousWorkspace = null, 
           approvedBy: '',
           paidAt: '',
           paidBy: '',
+          paidAmount: 0,
+          balanceAmount: tax.netPayable,
+          payments: [],
           updatedAt: at,
           history: [{ status: 'Draft', at, by: actorLabel }],
         }
       }
-      if (previous.status === payout.status) return payout
-      const history = [...(Array.isArray(previous.history) ? previous.history : []), { status: payout.status, at, by: actorLabel }]
+      const previousPayments = Array.isArray(previous.payments) ? previous.payments : []
+      const submittedPayments = Array.isArray(payout.payments) ? payout.payments : previousPayments
+      const additions = submittedPayments.slice(previousPayments.length).map((payment) => ({
+        ...payment,
+        recordedAt: at,
+        recordedBy: actorLabel,
+      }))
+      const payments = [...previousPayments, ...additions]
+      const paidAmount = paymentTotal(payments)
+      const netPayable = payoutPayable(previous)
+      const legacyPaid = previous.status === 'Paid' && previousPayments.length === 0 && additions.length === 0
+      const status = additions.length
+        ? (paidAmount >= netPayable - 0.005 ? 'Paid' : 'Partially Paid')
+        : payout.status ?? previous.status
+      const balanceAmount = status === 'Cancelled' || legacyPaid ? 0 : roundMoney(Math.max(0, netPayable - paidAmount))
+      const history = Array.isArray(previous.history) ? [...previous.history] : []
+      if (status !== previous.status) history.push({ status, at, by: actorLabel })
+      const changedState = status !== previous.status || additions.length > 0
       return {
         ...previous,
-        status: payout.status,
+        ...payout,
+        status,
         history,
-        submittedAt: payout.status === 'Pending Approval' ? at : previous.submittedAt || '',
-        submittedBy: payout.status === 'Pending Approval' ? actorLabel : previous.submittedBy || '',
-        approvedAt: payout.status === 'Approved' ? at : previous.approvedAt || '',
-        approvedBy: payout.status === 'Approved' ? actorLabel : previous.approvedBy || '',
-        paidAt: payout.status === 'Paid' ? at : previous.paidAt || '',
-        paidBy: payout.status === 'Paid' ? actorLabel : previous.paidBy || '',
-        updatedAt: at,
+        payments,
+        paidAmount: legacyPaid ? netPayable : paidAmount,
+        balanceAmount,
+        submittedAt: status === 'Pending Approval' ? at : previous.submittedAt || '',
+        submittedBy: status === 'Pending Approval' ? actorLabel : previous.submittedBy || '',
+        approvedAt: status === 'Approved' ? at : previous.approvedAt || '',
+        approvedBy: status === 'Approved' ? actorLabel : previous.approvedBy || '',
+        cancelledAt: status === 'Cancelled' ? at : previous.cancelledAt || '',
+        cancelledBy: status === 'Cancelled' ? actorLabel : previous.cancelledBy || '',
+        paidAt: status === 'Paid' ? previous.paidAt || at : '',
+        paidBy: status === 'Paid' ? previous.paidBy || actorLabel : '',
+        updatedAt: changedState ? at : previous.updatedAt,
+        updatedBy: changedState ? actorLabel : previous.updatedBy,
       }
     })
     return { ...vendor, payouts }
