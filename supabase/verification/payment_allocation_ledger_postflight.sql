@@ -50,3 +50,9 @@ where e.collection_id is not null
     select 1 from public.bank_statement_event_payment_links l
     where l.tenant_id = e.tenant_id and l.event_id = e.event_id
   );
+
+select count(*) as bank_statement_event_payment_links_mismatched
+from public.bank_statement_event_payment_links l
+join public.bank_statement_events e
+  on e.tenant_id = l.tenant_id and e.event_id = l.event_id
+where e.collection_id is not null and l.payment_id <> e.collection_id;
