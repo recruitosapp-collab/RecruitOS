@@ -4,7 +4,7 @@
 select
   to_regprocedure('public.recruitos_ai_credit_reserve(uuid,text,text,text,integer,integer,integer,boolean,text)') is not null as reserve_rpc_installed,
   to_regprocedure('public.recruitos_ai_credit_settle(uuid,text,text)') is not null as settle_rpc_installed,
-  to_regprocedure('public.recruitos_ai_credit_release(uuid,text,text,text)') is not null as release_rpc_installed,
+  to_regprocedure('public.recruitos_ai_credit_release(uuid,text,text,text,text)') is not null as release_rpc_installed,
   to_regprocedure('public.recruitos_ai_credit_refund(uuid,text,text,text,text)') is not null as refund_rpc_installed;
 
 select
@@ -15,7 +15,7 @@ select
 from (values
   ('recruitos_ai_credit_reserve', '(uuid,text,text,text,integer,integer,integer,boolean,text)'),
   ('recruitos_ai_credit_settle', '(uuid,text,text)'),
-  ('recruitos_ai_credit_release', '(uuid,text,text,text)'),
+  ('recruitos_ai_credit_release', '(uuid,text,text,text,text)'),
   ('recruitos_ai_credit_refund', '(uuid,text,text,text,text)')
 ) as rpc(routine_name, signature);
 
@@ -35,6 +35,9 @@ select
       and r.reference_id = e.reference_id
       and r.idempotency_key = 'ai-reservation:' || e.reference_id
   )) as orphan_reservation_releases,
+  count(*) filter (where e.entry_type = 'reservation_release'
+    and e.reason is distinct from 'Released reservation when settling successful AI generation'
+    and (e.actor_id is null or e.reason not like '% [approval-ref: %')) as unapproved_pre_success_releases,
   count(*) filter (where e.entry_type = 'refund' and e.idempotency_key like 'ai-refund:%' and not exists (
     select 1 from public.ai_credit_ledger r
     where r.tenant_id = e.tenant_id
