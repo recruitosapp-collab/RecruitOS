@@ -182,6 +182,33 @@ test('preserves server history and rejects client attempts to replace case audit
   assert.equal(saved.replacementCaseHistory[1].actorId, actor.id)
 })
 
+test('preserves server case audit fields when an unrelated placement field changes', () => {
+  const previousPlacement = placement({
+    replacementCaseStatus: 'Under review',
+    replacementCaseId: 'case-1',
+    replacementReason: 'Candidate resigned shortly after joining.',
+    requestedResolution: 'Other',
+    replacementReportedAt: '2026-01-15',
+    replacementOpenedBy: actor.id,
+    replacementCaseHistory: [{ id: 'event-old', action: 'reported' }],
+  })
+  const nextPlacement = {
+    ...previousPlacement,
+    fee: 25000,
+    replacementCaseId: 'forged-case',
+    replacementCaseHistory: [{ id: 'forged-event', actorId: 'attacker' }],
+    replacementOpenedBy: 'attacker',
+    replacementReportedAt: '1999-01-01',
+  }
+  const result = run(workspace([nextPlacement]), workspace([previousPlacement]))
+  assert.equal(result.ok, true)
+  const saved = result.workspace.workspaceData.Placements[0]
+  assert.equal(saved.replacementCaseId, 'case-1')
+  assert.equal(saved.replacementCaseHistory[0].id, 'event-old')
+  assert.equal(saved.replacementOpenedBy, actor.id)
+  assert.equal(saved.replacementReportedAt, '2026-01-15')
+})
+
 test('rejects untrusted or invalid audit timestamps', () => {
   const next = workspace([placement({ replacementCaseStatus: 'Reported', replacementReason: 'Candidate resigned shortly after joining.', requestedResolution: 'Other' })])
   assert.match(run(next, workspace(), actor, { today: 'not-a-date' }).error, /audit time/)
