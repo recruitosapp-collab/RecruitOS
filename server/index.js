@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import { isValidRetentionDate, validateCandidatePrivacyDates } from '../src/retentionDates.js'
+import { applyCandidateConsentAction, enforceCandidateConsentBoundary } from '../src/candidateConsent.js'
 
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
@@ -1163,9 +1164,36 @@ const server = createServer(async (request, response) => {
       return send(response, 404, { error: 'AI endpoint not found.' })
     }
 
-    if (url.pathname === '/api/workspace' || url.pathname.startsWith('/api/documents')) {
+    if (url.pathname === '/api/workspace' || url.pathname.startsWith('/api/documents') || url.pathname.startsWith('/api/candidates/')) {
       const actor = userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
+      const consentRoute = url.pathname.match(/^\/api\/candidates\/([^/]+)\/consent$/)
+      if (consentRoute && request.method === 'POST') {
+        if (!roleCan(actor, 'Candidates', 'write')) return send(response, 403, { error: 'This role cannot manage candidate consent.' })
+        const billingSettings = await readStore(settingsFile) || {}
+        const { entitlements } = resolveWorkspaceEntitlements(billingSettings)
+        const enforcementEnabled = billingSettings.billing?.enforcementEnabled === true
+        if (enforcementEnabled && !isModuleEnabled(entitlements, 'Candidates')) return send(response, 403, { error: 'Candidate consent management is not included in this workspace plan.' })
+        const input = await bodyOf(request)
+        let candidateId = ''
+        try { candidateId = decodeURIComponent(consentRoute[1]) } catch { return send(response, 400, { error: 'Candidate ID is invalid.' }) }
+        let consentResult = null
+        let consentFailure = null
+        let auditEvents = []
+        await queueWrite('workspace', async () => {
+          const current = await readStore(workspaceFile)
+          const settings = await readStore(settingsFile) || {}
+          const result = applyCandidateConsentAction(current, candidateId, input, actor, Date.now, settings.timezone || 'Asia/Kolkata')
+          if (!result.ok) { consentFailure = { status: result.status, error: result.error }; return }
+          await writeStore(workspaceFile, result.workspace)
+          consentResult = { candidate: result.candidate, interviews: roleCan(actor, 'Interviews') && (!enforcementEnabled || isModuleEnabled(entitlements, 'Interviews')) ? result.interviews : null }
+          auditEvents = result.auditEvents
+        })
+        if (consentFailure) return send(response, consentFailure.status, { error: consentFailure.error })
+        if (!consentResult) return send(response, 503, { error: 'Candidate consent could not be saved. Try again.' })
+        await persistAuditEvents(auditEvents)
+        return send(response, 200, consentResult)
+      }
       if (url.pathname === '/api/workspace' && request.method === 'GET') {
         const billingSettings = await readStore(settingsFile) || {}
         const { entitlements } = resolveWorkspaceEntitlements(billingSettings)
@@ -1194,10 +1222,13 @@ const server = createServer(async (request, response) => {
               return
             }
           }
-          financeError = validateCandidatePrivacyDates(merged.candidates || []) || validateFinanceWorkspace(merged, current)
+          const consentBoundary = enforceCandidateConsentBoundary(merged, current)
+          if (consentBoundary.error) { financeError = consentBoundary.error; return }
+          const safeMerged = consentBoundary.workspace
+          financeError = validateCandidatePrivacyDates(safeMerged.candidates || []) || validateFinanceWorkspace(safeMerged, current)
           if (financeError) return
-          await writeStore(workspaceFile, merged)
-          auditEvents = workspaceAuditDiff(current, merged, actor)
+          await writeStore(workspaceFile, safeMerged)
+          auditEvents = workspaceAuditDiff(current, safeMerged, actor)
         })
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
         if (activeJobLimitError) return send(response, 409, activeJobLimitError)

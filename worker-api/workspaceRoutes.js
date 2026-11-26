@@ -1,6 +1,7 @@
 import { evaluateActiveJobLimit, isModuleEnabled, resolveWorkspaceEntitlements } from '../server/entitlementService.js';
 import { validateFinanceWorkspace } from '../server/financeValidation.js';
 import { validateCandidatePrivacyDates } from '../src/retentionDates.js';
+import { applyCandidateConsentAction, enforceCandidateConsentBoundary } from '../src/candidateConsent.js';
 
 const MAX_BODY_BYTES = 10_000_000;
 const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors'];
@@ -161,7 +162,9 @@ async function authenticate(request, sessions, stores, now) {
 /** Tenant-scoped Worker implementation of the RecruitOS workspace read/write API. */
 export async function handleWorkspaceRoute(request, { sessions, stores, now = () => Date.now() }) {
   const url = new URL(request.url);
-  if (url.pathname !== '/api/workspace') return null;
+  const isConsentRoute = /^\/api\/candidates\/[^/]+\/consent$/.test(url.pathname);
+  if (url.pathname !== '/api/workspace' && !isConsentRoute) return null;
+  if (isConsentRoute && request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   const origin = request.headers.get('origin');
   if (origin) {
     try { if (new URL(origin).origin !== url.origin) return json({ error: 'Origin is not allowed.' }, 403); }
@@ -174,6 +177,39 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
   if (auth.fallback) return null;
   if (auth.response) return auth.response;
   const { actor, roles } = auth;
+
+  const consentRoute = url.pathname.match(/^\/api\/candidates\/([^/]+)\/consent$/);
+  if (consentRoute && request.method === 'POST') {
+    if (!roleCan(actor, roles, 'Candidates', 'write')) return json({ error: 'This role cannot manage candidate consent.' }, 403);
+    const parsed = await readJson(request);
+    if (parsed.error) return json({ error: parsed.error }, parsed.status);
+    let candidateId;
+    try { candidateId = decodeURIComponent(consentRoute[1]); }
+    catch { return json({ error: 'Candidate ID is invalid.' }, 400); }
+    const operation = writeQueue.then(async () => {
+      const current = await stores.readStore('workspace');
+      const settings = await stores.readStore('settings') ?? {};
+      const { entitlements } = resolveWorkspaceEntitlements(settings, new Date(now()));
+      const enforcementEnabled = settings.billing?.enforcementEnabled === true;
+      if (enforcementEnabled && !isModuleEnabled(entitlements, 'Candidates')) {
+        return { status: 403, body: { error: 'Candidate consent management is not included in this workspace plan.' } };
+      }
+      const result = applyCandidateConsentAction(current, candidateId, parsed.value, actor, now, settings.timezone || 'Asia/Kolkata');
+      if (!result.ok) return { status: result.status, body: { error: result.error } };
+      await stores.writeStore('workspace', result.workspace);
+      await persistAudit(stores, result.auditEvents);
+      const canReadInterviews = roleCan(actor, roles, 'Interviews')
+        && (!enforcementEnabled || isModuleEnabled(entitlements, 'Interviews'));
+      return { status: 200, body: { candidate: result.candidate, interviews: canReadInterviews ? result.interviews : null } };
+    });
+    writeQueue = operation.catch(() => {});
+    try {
+      const result = await operation;
+      return json(result.body, result.status);
+    } catch {
+      return json({ error: 'Candidate consent could not be saved. Try again.' }, 503);
+    }
+  }
 
   if (request.method === 'GET') {
     try {
@@ -201,7 +237,10 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements };
       const merged = mergeWorkspaceForRole(parsed.value.workspace, current, actor, roles, planEnforcement);
       if (!merged) return { status: 403, body: { error: 'This role cannot modify workspace records or initialize the workspace.' } };
-      const candidateDateError = validateCandidatePrivacyDates(merged.candidates || []);
+      const consentBoundary = enforceCandidateConsentBoundary(merged, current);
+      if (consentBoundary.error) return { status: 400, body: { error: consentBoundary.error } };
+      const safeMerged = consentBoundary.workspace;
+      const candidateDateError = validateCandidatePrivacyDates(safeMerged.candidates || []);
       if (candidateDateError) return { status: 400, body: { error: candidateDateError } };
       if (billingSettings.billing?.enforcementEnabled === true) {
         const check = evaluateActiveJobLimit(entitlements, current?.requirements || [], merged.requirements || []);
@@ -216,10 +255,10 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
           },
         };
       }
-      const financeError = validateFinanceWorkspace(merged, current);
+      const financeError = validateFinanceWorkspace(safeMerged, current);
       if (financeError) return { status: 400, body: { error: financeError } };
-      await stores.writeStore('workspace', merged);
-      await persistAudit(stores, workspaceAuditDiff(current, merged, actor));
+      await stores.writeStore('workspace', safeMerged);
+      await persistAudit(stores, workspaceAuditDiff(current, safeMerged, actor));
       return { status: 200, body: { ok: true } };
     });
     writeQueue = operation.catch(() => {});
