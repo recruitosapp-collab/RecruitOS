@@ -202,7 +202,8 @@ export function validateVendorPayouts(nextWorkspace, previousWorkspace = null, d
           }
         }
 
-        if (payout.status !== 'Draft') return 'New vendor payouts must start in Draft status.'
+        if (!previous) {
+          if (payout.status !== 'Draft') return 'New vendor payouts must start in Draft status.'
         if (payments.length || payout.paidAt || Number(payout.paidAmount || 0) > 0) return 'New vendor payouts must start with an empty payment ledger.'
         if (!validMoney(payout.amount, true)) return 'Vendor commission base must be a positive amount with at most two decimal places.'
         if (!validDateOnly(payout.dueDate)) return 'Vendor payout due date must be a valid calendar date.'
@@ -250,7 +251,7 @@ export function validateVendorPayouts(nextWorkspace, previousWorkspace = null, d
         if (samePlacementBase > commissionCap + 0.005) {
           return `Vendor payouts for placement ${placement.id} exceed the commission cap of ₹${commissionCap.toLocaleString('en-IN')}.`
         }
-      }
+        }
 
       let paidTotal = 0
       for (let index = 0; index < payments.length; index += 1) {
@@ -283,6 +284,7 @@ export function validateVendorPayouts(nextWorkspace, previousWorkspace = null, d
       }
       if (previous && !newPayments.length && ['Partially Paid', 'Paid'].includes(payout.status) && previous.status !== payout.status) {
         return 'A vendor payout cannot be marked partially paid or paid without a new payment entry.'
+      }
       }
     }
 
