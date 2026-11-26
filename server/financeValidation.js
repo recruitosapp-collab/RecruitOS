@@ -1,5 +1,6 @@
 import { validateAgreementInvoice } from './agreementInvoiceValidation.js'
 import { validateCollectionReceipts } from './collectionReceiptLifecycle.js'
+import { buildInvoiceAdjustmentTaxSnapshot, invoiceAdjustmentNetAmount, invoiceGrossAmount, INVOICE_ADJUSTMENT_TAX_BASIS, roundMoney } from '../shared/invoiceAdjustmentTax.js'
 
 const invoiceStatuses = new Set(['Draft', 'Pending Approval', 'Approved', 'Sent', 'Partially Paid', 'Overdue', 'Paid', 'Credited'])
 const adjustmentStatuses = new Set(['Draft', 'Pending Approval', 'Approved', 'Issued'])
@@ -22,7 +23,8 @@ const invoiceImmutableFields = [
 ]
 const adjustmentImmutableFields = [
   'id', 'number', 'kind', 'amount', 'date', 'reason', 'invoiceId',
-  'originalInvoiceAmount', 'adjustedBalance',
+  'originalInvoiceAmount', 'adjustedBalance', 'taxableAmount', 'gstAmount', 'tdsAmount',
+  'netAmount', 'taxRate', 'tdsRate', 'taxBasis',
 ]
 const adjustmentTransitions = {
   Draft: new Set(['Pending Approval']),
@@ -133,7 +135,8 @@ function validateInvoice(invoice, allInvoices, workspace, previousInvoice = null
     }
   }
 
-  if (['subtotal', 'gstAmount', 'tdsAmount'].some((field) => invoice[field] !== undefined)) {
+  const hasNonZeroTaxRate = ['taxRate', 'tdsRate'].some((field) => invoice[field] !== undefined && Number(invoice[field]) !== 0)
+  if (hasNonZeroTaxRate || ['subtotal', 'gstAmount', 'tdsAmount'].some((field) => invoice[field] !== undefined)) {
     if (!['subtotal', 'gstAmount', 'tdsAmount'].every((field) => finiteAmount(invoice[field]))) return `Invoice ${label} has incomplete tax totals.`
     if (Number(invoice.subtotal) <= 0) return `Invoice ${label} needs a positive subtotal.`
     if (invoice.lineItems && !near(invoice.lineItems.reduce((sum, line) => sum + Number(line.amount), 0), Number(invoice.subtotal))) return `Invoice ${label} subtotal does not match its fee lines.`
@@ -147,8 +150,10 @@ function validateInvoice(invoice, allInvoices, workspace, previousInvoice = null
     if (!Array.isArray(invoice.adjustments)) return `Invoice ${label} adjustments are invalid.`
     const numbers = new Set()
     const ids = new Set()
-    let issuedCredits = 0
-    let issuedDebits = 0
+    let issuedCreditNet = 0
+    let issuedDebitNet = 0
+    let issuedCreditGross = 0
+    let issuedDebitGross = 0
     for (const note of invoice.adjustments) {
       if (!note || !['Credit', 'Debit'].includes(note.kind) || !adjustmentStatuses.has(note.status) || !finiteAmount(note.amount) || Number(note.amount) <= 0 || String(note.reason || '').trim().length < 8 || String(note.reason || '').trim().length > 500) return `Invoice ${label} has an invalid credit or debit note; its reason must contain 8–500 characters.`
       if (note.number) {
@@ -161,12 +166,38 @@ function validateInvoice(invoice, allInvoices, workspace, previousInvoice = null
         if (ids.has(id)) return `Invoice ${label} has duplicate adjustment records.`
         ids.add(id)
       }
+      const taxSnapshotFields = ['taxableAmount', 'gstAmount', 'tdsAmount', 'netAmount', 'taxRate', 'tdsRate', 'taxBasis']
+      const hasTaxSnapshot = taxSnapshotFields.some((field) => note[field] !== undefined)
+      if (hasTaxSnapshot) {
+        const expected = buildInvoiceAdjustmentTaxSnapshot(note.amount, invoice)
+        const expectedTaxRate = invoice.taxRate == null || invoice.taxRate === '' ? 0 : Number(invoice.taxRate)
+        const expectedTdsRate = invoice.tdsRate == null || invoice.tdsRate === '' ? 0 : Number(invoice.tdsRate)
+        const snapshotValid = expected
+          && note.taxBasis === INVOICE_ADJUSTMENT_TAX_BASIS
+          && roundMoney(note.amount) === Number(note.amount)
+          && ['taxableAmount', 'gstAmount', 'tdsAmount', 'netAmount', 'taxRate', 'tdsRate'].every((field) => finiteAmount(note[field]))
+          && near(note.taxableAmount, expected.taxableAmount)
+          && near(note.gstAmount, expected.gstAmount)
+          && near(note.tdsAmount, expected.tdsAmount)
+          && near(note.netAmount, expected.netAmount)
+          && near(note.taxRate, expectedTaxRate)
+          && near(note.tdsRate, expectedTdsRate)
+        if (!snapshotValid) return `Invoice ${label} has an inconsistent credit/debit note tax snapshot.`
+      }
       if (note.status === 'Issued') {
-        if (note.kind === 'Credit') issuedCredits += Number(note.amount)
-        else issuedDebits += Number(note.amount)
+        const netImpact = invoiceAdjustmentNetAmount(note)
+        const grossImpact = Number(note.amount)
+        if (note.kind === 'Credit') {
+          issuedCreditNet += netImpact
+          issuedCreditGross += grossImpact
+        } else {
+          issuedDebitNet += netImpact
+          issuedDebitGross += grossImpact
+        }
       }
     }
-    if (issuedCredits > Number(invoice.amount) + issuedDebits + 0.01) return `Issued credit notes exceed the available value on invoice ${label}.`
+    if (issuedCreditNet > Number(invoice.amount) + issuedDebitNet + 0.01) return `Issued credit notes exceed the available value on invoice ${label} after TDS reconciliation.`
+    if (issuedCreditGross > invoiceGrossAmount(invoice) + issuedDebitGross + 0.01) return `Issued credit notes exceed the original gross invoice value on invoice ${label}.`
   }
   const lifecycleError = validateInvoiceMutation(invoice, previousInvoice)
   if (lifecycleError) return lifecycleError
