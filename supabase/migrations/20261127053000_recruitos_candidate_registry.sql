@@ -48,6 +48,7 @@ create table if not exists public.candidates (
   updated_by text not null check (char_length(trim(updated_by)) between 1 and 120),
   primary key (tenant_id, candidate_id),
   check (consent_status <> 'Captured' or consent_date is not null),
+  check (consent_status <> 'Withdrawn' or consent_withdrawn_at is not null),
   check (ownership_status <> 'Active' or (ownership_vendor_id is not null and ownership_start_date is not null and ownership_valid_until is not null and ownership_valid_until >= ownership_start_date)),
   check (ownership_start_date is null or ownership_valid_until is null or ownership_valid_until >= ownership_start_date),
   check (updated_at >= created_at)
@@ -338,7 +339,9 @@ begin
     v_seen_codes := array_append(v_seen_codes,lower(v_code));
     if v_name is null or char_length(v_name) > 160 or v_role is null or char_length(v_role) > 160
        or (v_email is not null and (char_length(v_email) > 254 or v_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'))
-       or char_length(coalesce(v_phone,'')) > 40 or char_length(v_location) > 200
+       or char_length(coalesce(v_phone,'')) > 40
+       or (v_phone is not null and (char_length(regexp_replace(v_phone,'[^0-9]','','g')) < 7 or char_length(regexp_replace(v_phone,'[^0-9]','','g')) > 20))
+       or char_length(v_location) > 200
        or char_length(v_experience) > 100 or char_length(v_source) > 80
        or char_length(v_current_company) > 160
        or v_status not in ('Sourced','Screening','Shortlisted','Interview','Selected','Offered','Offer','Placed','Joined','Rejected','Withdrawn')
@@ -348,6 +351,9 @@ begin
     end if;
     if v_consent_status = 'Captured' and v_consent_date is null then
       raise exception using errcode = '23514', message = 'Captured candidate consent requires a valid consent date.';
+    end if;
+    if v_consent_status = 'Withdrawn' and v_consent_withdrawn_at is null then
+      raise exception using errcode = '23514', message = 'Withdrawn candidate consent requires a server-recorded withdrawal timestamp.';
     end if;
     if v_ownership_status = 'Active' and
        (v_ownership_vendor_id is null or v_ownership_start is null or v_ownership_end is null or v_ownership_end < v_ownership_start) then
