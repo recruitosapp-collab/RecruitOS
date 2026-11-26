@@ -13,17 +13,17 @@ workspace as (
   where w.store_key = 'workspace'
 ),
 candidate_rows as (
-  select value as candidate
+  select value as candidate, w.payload
   from workspace w
   cross join lateral jsonb_array_elements(coalesce(w.payload -> 'candidates','[]'::jsonb)) value
 ),
 checks as (
   select
     count(*) as total_candidates,
-    count(*) filter (where nullif(trim(candidate ->> 'id'),'') is null) as missing_ids,
-    count(*) filter (where nullif(trim(candidate ->> 'recordCode'),'') is null) as missing_codes,
-    count(*) filter (where nullif(trim(candidate ->> 'name'),'') is null) as missing_names,
-    count(*) filter (where nullif(trim(candidate ->> 'role'),'') is null) as missing_roles,
+    count(*) filter (where nullif(trim(candidate ->> 'id'),'') is null or char_length(trim(candidate ->> 'id')) > 116) as missing_or_oversized_ids,
+    count(*) filter (where nullif(trim(candidate ->> 'recordCode'),'') is null or char_length(trim(candidate ->> 'recordCode')) > 120) as missing_or_oversized_codes,
+    count(*) filter (where nullif(trim(candidate ->> 'name'),'') is null or char_length(trim(candidate ->> 'name')) > 160) as missing_or_oversized_names,
+    count(*) filter (where nullif(trim(candidate ->> 'role'),'') is null or char_length(trim(candidate ->> 'role')) > 160) as missing_or_oversized_roles,
     count(*) filter (where nullif(trim(candidate ->> 'email'),'') is not null
       and lower(trim(candidate ->> 'email')) !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$') as invalid_emails,
     count(*) filter (where coalesce(candidate ->> 'consentStatus','Not captured') = 'Captured'
@@ -38,8 +38,19 @@ checks as (
         or nullif(candidate ->> 'ownershipStartDate','') is null
         or nullif(candidate ->> 'ownershipValidUntil','') is null
         or candidate ->> 'ownershipValidUntil' < candidate ->> 'ownershipStartDate')) as invalid_active_ownership,
+    count(*) filter (where nullif(candidate ->> 'recruiterId','') is not null and not exists (
+      select 1 from jsonb_array_elements(coalesce(payload -> 'workspaceData' -> 'Recruiters','[]'::jsonb)) r(value)
+      where r.value ->> 'id' = candidate ->> 'recruiterId')) as unresolved_recruiters,
+    count(*) filter (where nullif(candidate ->> 'vendorId','') is not null and not exists (
+      select 1 from jsonb_array_elements(coalesce(payload -> 'workspaceData' -> 'Vendors','[]'::jsonb)) v(value)
+      where v.value ->> 'id' = candidate ->> 'vendorId')) as unresolved_source_vendors,
+    count(*) filter (where nullif(candidate ->> 'ownershipVendorId','') is not null and not exists (
+      select 1 from jsonb_array_elements(coalesce(payload -> 'workspaceData' -> 'Vendors','[]'::jsonb)) v(value)
+      where v.value ->> 'id' = candidate ->> 'ownershipVendorId')) as unresolved_ownership_vendors,
     count(*) filter (where coalesce(candidate ->> 'status','Sourced') not in
       ('Sourced','Screening','Shortlisted','Interview','Selected','Offered','Offer','Placed','Joined','Rejected','Withdrawn')) as unsupported_statuses,
+    count(*) filter (where coalesce(candidate ->> 'consentStatus','Not captured') not in ('Not captured','Captured','Withdrawn')) as unsupported_consent_statuses,
+    count(*) filter (where coalesce(candidate ->> 'ownershipStatus','Not claimed') not in ('Not claimed','Active','Expired','Released','Disputed')) as unsupported_ownership_statuses,
     count(*) filter (where nullif(candidate ->> 'createdAt','') is not null and
       (candidate ->> 'createdAt') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T')) as invalid_created_timestamps,
     count(*) filter (where nullif(candidate ->> 'updatedAt','') is not null and
