@@ -227,8 +227,16 @@ export function applyRequirementAgreementSnapshots(nextWorkspace, previousWorksp
     const agreementId = idOf(input.agreementId)
     if (!agreementId) return input
     const previous = previousById.get(idOf(input.id)) || null
-    if (previous && idOf(previous.agreementId) === agreementId && previous.agreementSnapshot) {
-      return { ...input, agreementVersion: previous.agreementVersion, agreementSnapshot: previous.agreementSnapshot, agreementLinkedAt: previous.agreementLinkedAt, agreementLinkedBy: previous.agreementLinkedBy, agreementLinkedById: previous.agreementLinkedById }
+    if (previous && idOf(previous.agreementId) === agreementId) {
+      return {
+        ...input,
+        agreementName: previous.agreementName || '',
+        agreementVersion: previous.agreementVersion ?? null,
+        agreementSnapshot: previous.agreementSnapshot ?? null,
+        agreementLinkedAt: previous.agreementLinkedAt || '',
+        agreementLinkedBy: previous.agreementLinkedBy || '',
+        agreementLinkedById: previous.agreementLinkedById || '',
+      }
     }
     const agreement = agreementsById.get(agreementId)
     if (!agreement || agreement.status !== 'Active') return input
