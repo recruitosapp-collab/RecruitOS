@@ -68,6 +68,20 @@ test('rejects DOCX CRC corruption', () => {
   bytes.writeUInt32LE(0, central + 16)
   assert.throws(() => extractResumeText({ dataUrl: dataUrl(bytes, DOCX_MIME), fileName: 'corrupt.docx' }), /integrity check/)
 })
+test('rejects multi-disk DOCX archives', () => {
+  const bytes = makeZip('word/document.xml', '<w:document/>')
+  bytes.writeUInt16LE(1, bytes.length - 22 + 4)
+  assert.throws(() => extractResumeText({ dataUrl: dataUrl(bytes, DOCX_MIME), fileName: 'multi.docx' }), /Multi-disk/)
+})
+
+test('rejects unsupported DOCX compression methods', () => {
+  const bytes = makeZip('word/document.xml', '<w:document/>')
+  const central = bytes.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]))
+  bytes.writeUInt16LE(99, 8)
+  bytes.writeUInt16LE(99, central + 10)
+  assert.throws(() => extractResumeText({ dataUrl: dataUrl(bytes, DOCX_MIME), fileName: 'unsupported.docx' }), /unsupported compression/)
+})
+
 test('extracts literal PDF text and text-array operators', () => {
   const pdf = makePdf('BT /F1 12 Tf 72 720 Td (Rajesh Yadav) Tj [(Senior ) -220 (Recruiter)] TJ ET')
   const result = extractResumeText({ dataUrl: dataUrl(pdf, 'application/pdf'), fileName: 'resume.pdf' })
