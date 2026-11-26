@@ -66,7 +66,7 @@ The current local JSON prototype represents one immutable payment/receipt in `Co
 | `recruiter_incentives` | recruiter, joined placement, amount, due date, draft/approval/payment status, actor/time history |
 | `vendors` | generated code, company/contact, specialty, status, commercial terms |
 | `vendor_agreements` | vendor, document/version, commission split, term and payout conditions |
-| `vendor_submissions` / `vendor_payouts` | vendor-candidate-requirement attribution, joined placement, commission base and rate/cap snapshot, GST rate/amount, TDS section/rate/amount, gross settlement, net payable, vendor PAN/GSTIN snapshot, linked vendor invoice asset ID/reference/gross amount retained as audit evidence and locked after payout linkage, due date, immutable financial terms and actor-attributed Draft → Pending Approval → Approved → Paid history; prototype enforces placement commission and linked bill caps |
+| `vendor_submissions` / `vendor_payouts` | vendor-candidate-requirement attribution and joined placement; payout UUID/reference, vendor and placement IDs, linked vendor invoice document ID/reference/amount snapshot, commission-rate/placement-fee/earned-commission snapshots, allocation amount/due date, Draft/Pending Approval/Approved/Partially Paid/Paid/Cancelled status, server-attributed status history, append-only payment entries (unique workspace ID/reference, method/date/amount/note, server-recorded actor/time), and derived net-paid/balance totals; prototype enforces placement commission cap, invoice gross-bill cap, owner-only payment capture and payment-total <= net payable |
 
 ## Shared services and reporting
 
