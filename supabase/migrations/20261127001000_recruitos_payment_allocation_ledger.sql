@@ -303,6 +303,9 @@ create trigger bank_statement_events_payment_link_ledger
 after insert on public.bank_statement_events
 for each row execute function public.recruitos_record_bank_statement_event_payment_link();
 
+revoke all on function public.recruitos_reject_bank_statement_event_payment_link_mutation() from public, anon, authenticated, service_role;
+revoke all on function public.recruitos_record_bank_statement_event_payment_link() from public, anon, authenticated, service_role;
+
 create or replace function public.recruitos_record_collection_finance(
   p_tenant_id uuid,
   p_expected_workspace jsonb,
@@ -836,6 +839,19 @@ begin
     on p.tenant_id = e.tenant_id and p.payment_id = e.collection_id
   where e.tenant_id = p_tenant_id and e.collection_id is not null
   on conflict (tenant_id, event_id) do nothing;
+
+
+  if exists (
+    select 1
+    from public.bank_statement_event_payment_links l
+    join public.bank_statement_events e
+      on e.tenant_id = l.tenant_id and e.event_id = l.event_id
+    where l.tenant_id = p_tenant_id
+      and e.collection_id is not null
+      and l.payment_id <> e.collection_id
+  ) then
+    raise exception using errcode = '55000', message = 'An immutable bank statement event payment link conflicts with its original receipt reference.';
+  end if;
 
   v_bank_changed := coalesce(p_expected_workspace #> '{workspaceData,BankStatementImports}', '[]'::jsonb)
     is distinct from v_imports
