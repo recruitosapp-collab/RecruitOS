@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hashPassword } from './passwordAuth.js';
-import { handleAuthSessionRoute } from './authSessionRoutes.js';
+import { handleAuthSessionRoute as handleAuthSessionRouteImpl } from './authSessionRoutes.js';
 
 const owner = {
   id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566',
@@ -12,6 +12,8 @@ const owner = {
   active: true,
 };
 const roles = [{ id: 'owner', name: 'Agency Owner', modules: ['Dashboard', 'Candidates'], canEdit: true, canManageTeam: true }];
+const tenantA = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+const tenantB = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
 
 function request(path, method = 'GET', body, cookie = '', ip = '192.0.2.10') {
   return new Request(`https://recruitos.test${path}`, {
@@ -19,6 +21,10 @@ function request(path, method = 'GET', body, cookie = '', ip = '192.0.2.10') {
     headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}), 'CF-Connecting-IP': ip },
     body: body ? JSON.stringify(body) : undefined,
   });
+}
+
+function handleAuthSessionRoute(requestValue, options = {}) {
+  return handleAuthSessionRouteImpl(requestValue, { tenantId: tenantA, ...options });
 }
 
 test('returns setup status from tenant user store', async () => {
@@ -128,13 +134,53 @@ test('Cloudflare auth treats a missing tenant user store as a fresh workspace, n
   assert.equal(logout.status, 200);
 });
 
-test('native login rate-limits repeated failed attempts per source IP', async () => {
+test('requires tenant context for native auth routes but ignores unsupported routes', async () => {
+  const missing = await handleAuthSessionRouteImpl(request('/api/auth/setup-status'), {
+    sessions: {}, stores: { readStore: async () => [] },
+  });
+  assert.equal(missing.status, 503);
+  assert.deepEqual(await missing.json(), {
+    error: 'Authentication tenant context is unavailable.',
+    code: 'TENANT_CONTEXT_UNAVAILABLE',
+  });
+  const unsupported = await handleAuthSessionRouteImpl(request('/api/auth/unsupported', 'POST'), { sessions: {}, stores: {} });
+  assert.equal(unsupported, null);
+});
+
+test('native login rate-limits repeated failed attempts per tenant and source IP', async () => {
   const h = { stores: { readStore: async () => [] }, sessions: {} };
-  let last;
-  for (let i = 0; i < 8; i++) last = await handleAuthSessionRoute(request('/api/auth/login', 'POST', { email: 'x@example.com', password: 'bad' }, '', '192.0.2.44'), h);
-  assert.equal(last.status, 401);
-  const limited = await handleAuthSessionRoute(request('/api/auth/login', 'POST', { email: 'x@example.com', password: 'bad' }, '', '192.0.2.44'), h);
-  assert.equal(limited.status, 429);
+  const ip = '192.0.2.44';
+  const attempt = (tenantId) => handleAuthSessionRoute(
+    request('/api/auth/login', 'POST', { email: 'x@example.com', password: 'bad' }, '', ip),
+    { ...h, tenantId },
+  );
+  for (let i = 0; i < 8; i++) assert.equal((await attempt(tenantA)).status, 401);
+  assert.equal((await attempt(tenantA)).status, 429);
+  // The same source IP remains independent in another agency.
+  for (let i = 0; i < 8; i++) assert.equal((await attempt(tenantB.toUpperCase())).status, 401);
+  assert.equal((await attempt(tenantB)).status, 429);
+  assert.equal((await attempt(tenantA)).status, 429);
+});
+
+test('a successful login clears only its own tenant and source-IP throttle bucket', async () => {
+  const account = { ...owner, ...await hashPassword('correct horse battery staple') };
+  const h = {
+    stores: { readStore: async (key) => key === 'users' ? [account] : roles },
+    sessions: { create: async () => ({ token: 's'.repeat(43) }) },
+  };
+  const ip = '192.0.2.45';
+  const attempt = (tenantId, password) => handleAuthSessionRoute(
+    request('/api/auth/login', 'POST', { email: account.email, password }, '', ip),
+    { ...h, tenantId },
+  );
+  for (let i = 0; i < 7; i++) {
+    assert.equal((await attempt(tenantA, 'wrong password')).status, 401);
+    assert.equal((await attempt(tenantB, 'wrong password')).status, 401);
+  }
+  assert.equal((await attempt(tenantB, 'correct horse battery staple')).status, 200);
+  assert.equal((await attempt(tenantA, 'wrong password')).status, 401);
+  assert.equal((await attempt(tenantA, 'wrong password')).status, 429);
+  assert.equal((await attempt(tenantB, 'wrong password')).status, 401);
 });
 
 test('native first-owner setup requires the configured setup token and validates the account', async () => {

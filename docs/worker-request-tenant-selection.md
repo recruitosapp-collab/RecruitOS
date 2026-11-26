@@ -36,6 +36,19 @@ tenant-B user store must contain the session's user. PostgreSQL RLS and
 server-side authorization remain required; this adapter boundary is not a
 replacement for them.
 
+## Login throttling boundary
+
+Worker-native failed-login throttling is keyed by the normalized request tenant
+UUID plus the source IP. A burst of failed attempts against one agency therefore
+does not consume another agency's in-memory attempt budget, even when both
+requests originate from the same IP. Successful login clears only that tenant/IP
+bucket.
+
+This counter is isolate-local, best-effort state. It is not globally coordinated
+across Cloudflare isolates or points of presence and may reset when an isolate
+is evicted. It does not replace a Cloudflare distributed rate-limiting rule or a
+tenant-keyed Durable Object for production-grade brute-force controls.
+
 ## Routes that cannot use the selector
 
 - One-time owner setup (`POST /api/auth/setup`) remains pinned to the configured tenant because it uses a shared one-time setup credential; tenant onboarding must use a separately authorized provisioning flow.

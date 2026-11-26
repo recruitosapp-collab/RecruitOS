@@ -902,3 +902,59 @@ test('isolates concurrent Worker auth requests across two selected tenants', asy
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('scopes failed Worker login throttles by the request-selected tenant', async () => {
+  const originalFetch = globalThis.fetch;
+  const tenantA = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const tenantB = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
+  const defaultTenantId = '4c3a2b1d-8e7f-4a6b-9c0d-123456789abc';
+  const sourceIp = '198.51.100.77';
+  const calls = [];
+
+  globalThis.fetch = async (url) => {
+    const target = new URL(url);
+    const tenantId = tenantQueryValue(target, 'tenant_id');
+    const storeKey = tenantQueryValue(target, 'store_key');
+    calls.push({ tenantId, storeKey });
+    if (target.pathname === '/rest/v1/workspace_stores') {
+      return Response.json([{ tenant_id: tenantId, store_key: storeKey, payload: [] }]);
+    }
+    throw new Error('unexpected Supabase request: ' + target.pathname);
+  };
+
+  const env = {
+    RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED: 'true',
+    RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+    SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+    SUPABASE_SECRET_KEY: 'server-only-test-key',
+    RECRUITOS_TENANT_ID: defaultTenantId,
+    ASSETS: { fetch: () => Response.error() },
+  };
+  const attempt = (tenantId) => worker.fetch(new Request('https://' + productionHost + '/api/auth/login', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'CF-Connecting-IP': sourceIp,
+      'X-RecruitOS-Tenant-ID': tenantId,
+    },
+    body: JSON.stringify({ email: 'missing@example.test', password: 'wrong-password' }),
+  }), env);
+
+  try {
+    for (let i = 0; i < 8; i++) assert.equal((await attempt(tenantA)).status, 401);
+    assert.equal((await attempt(tenantA)).status, 429);
+    // The same IP has an independent budget for tenant B.
+    for (let i = 0; i < 8; i++) assert.equal((await attempt(tenantB.toUpperCase())).status, 401);
+    assert.equal((await attempt(tenantB)).status, 429);
+    assert.equal((await attempt(tenantA)).status, 429);
+
+    assert.equal(calls.length, 32);
+    assert.equal(calls.filter((call) => call.tenantId === tenantA).length, 16);
+    assert.equal(calls.filter((call) => call.tenantId === tenantB).length, 16);
+    assert.ok(calls.every((call) => call.tenantId === tenantA || call.tenantId === tenantB));
+    assert.ok(calls.every((call) => call.storeKey === 'users' || call.storeKey === 'roles'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

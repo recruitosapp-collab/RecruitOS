@@ -1,5 +1,6 @@
 import { hashPassword, verifyPassword } from './passwordAuth.js';
 import { createDefaultRoles } from './defaultRoles.js';
+import { normalizeTenantId } from './requestTenant.js';
 
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const SESSION_TTL_SECONDS = SESSION_TTL_MS / 1000;
@@ -75,8 +76,9 @@ function setupTokenMatches(expected, provided) {
   return difference === 0;
 }
 
-function loginKey(request) {
-  return request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+function loginKey(request, tenantId) {
+  const sourceIp = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+  return `${tenantId}:${sourceIp}`;
 }
 
 function checkLoginLimit(key, now) {
@@ -101,8 +103,18 @@ function recordFailedLogin(key, now) {
  * Worker-native auth routes. If the users store has not been migrated into
  * Supabase yet, return null so the existing API remains authoritative.
  */
-export async function handleAuthSessionRoute(request, { sessions, stores, setupToken = '', now = () => Date.now() }) {
+export async function handleAuthSessionRoute(request, { sessions, stores, tenantId, setupToken = '', now = () => Date.now() }) {
   const url = new URL(request.url);
+  const isSupportedRoute = (url.pathname === '/api/auth/setup-status' && request.method === 'GET')
+    || (url.pathname === '/api/auth/setup' && request.method === 'POST')
+    || (url.pathname === '/api/auth/login' && request.method === 'POST')
+    || (url.pathname === '/api/auth/session' && request.method === 'GET')
+    || (url.pathname === '/api/auth/logout' && request.method === 'POST');
+  if (!isSupportedRoute) return null;
+  const tenantScope = normalizeTenantId(tenantId);
+  if (!tenantScope) {
+    return json({ error: 'Authentication tenant context is unavailable.', code: 'TENANT_CONTEXT_UNAVAILABLE' }, 503);
+  }
   const requestOrigin = request.headers.get('origin');
   if (requestOrigin) {
     try {
@@ -171,7 +183,7 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
   }
 
   if (url.pathname === '/api/auth/login' && request.method === 'POST') {
-    const key = loginKey(request);
+    const key = loginKey(request, tenantScope);
     const timestamp = now();
     if (!checkLoginLimit(key, timestamp)) {
       return json({ error: 'Too many attempts. Wait one minute and try again.' }, 429);
