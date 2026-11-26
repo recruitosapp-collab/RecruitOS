@@ -38,6 +38,7 @@ replacement for them.
 
 ## Routes that cannot use the selector
 
+- One-time owner setup (`POST /api/auth/setup`) remains pinned to the configured tenant because it uses a shared one-time setup credential; tenant onboarding must use a separately authorized provisioning flow.
 - Preview always uses `RECRUITOS_PREVIEW_TENANT_ID`; any selector header is
   rejected with HTTP 403. The checked-in Preview database URL remains empty
   and tenant-backed Preview routes remain disabled.
