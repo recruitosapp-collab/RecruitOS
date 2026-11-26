@@ -49,7 +49,7 @@ The new migration `20261126094000_recruitos_ai_credit_reservation_rpcs.sql` adds
 
 - `recruitos_ai_credit_reserve`: validates the calendar month, plan limit and request identity; serializes by tenant; creates the included monthly grant/backfill once; and appends a negative reservation hold before generation.
 - `recruitos_ai_credit_settle`: in one transaction, appends the positive reservation release and matching negative usage debit after a successful generation.
-- `recruitos_ai_credit_release`: releases only an outstanding reservation after a pre-success failure; it refuses to release a settled generation.
+- `recruitos_ai_credit_release`: releases only an outstanding reservation after a pre-success failure; it refuses to release a settled generation and requires a workspace-owner approval identity plus reference because the Worker cannot independently verify browser-local model failure.
 - `recruitos_ai_credit_refund`: refunds only a verified settled generation and requires a human approval identity plus approval reference. The service/API layer must authenticate and authorize that approval before calling the RPC.
 
 All RPCs are tenant-scoped, use the same tenant advisory lock and the ledger's unique `(tenant_id, idempotency_key)` constraint, and are executable only by `service_role`. New reservation event types are added through a not-yet-validated check constraint. A read-only verification script is provided under `supabase/verification/ai_credit_reservation_rpcs.sql`.
@@ -73,11 +73,11 @@ The Worker `POST /api/ai/usage` handler now accepts three authenticated actions.
 
 1. `reserve` is called before local Ollama is contacted. The Worker resolves the current tenant's plan entitlement and legacy monthly usage, then calls the service-role-only tenant reservation RPC. Exhausted credits or duplicate generation IDs stop inference.
 2. `settle` is called only after Ollama returns a non-empty draft. The database transaction converts the hold to one usage debit. The draft remains reviewable and is not automatically saved, imported, sent or used to make a hiring decision.
-3. `release` is called only when local inference fails before a usable draft is returned. The server owns the release reason; a browser cannot claim a successful generation failed.
+3. A browser-reported local inference failure never releases credits automatically. It leaves the hold reserved and asks the workspace owner to review the failure, enter a reason and approval reference, and explicitly approve release. The Worker rejects release requests from non-owners; the database records the approving actor/reference.
 4. If settlement fails after a usable draft is returned, the draft stays visible while the reservation remains held. The UI offers an idempotent settlement retry and blocks a new generation until the pending action is resolved.
-5. If release cannot be confirmed, the UI retains a retry action. Lost reserve responses trigger a best-effort idempotent release; unresolved holds remain visible to later reconciliation and are never auto-refunded.
+5. If an owner-approved release cannot be confirmed, the UI retains a retry action. A lost reserve response is treated as an unknown hold and remains pending owner review; no browser-side failure report can trigger an automatic release or refund.
 
-The tenant repository binds every RPC to its configured tenant UUID and validates the returned ledger event type, bucket, amount, task, month/idempotency key and generation reference before returning it to the route. The existing session, role and origin checks remain in place. The Worker entrypoint and tenant/session resolution logic are unchanged.
+The tenant repository binds every RPC to its configured tenant UUID and validates the returned ledger event type, bucket, amount, task, month/idempotency key and generation reference before returning it to the route. Reserve and settle rows are actor-bound; settlement remains available to the original authenticated actor even if mutable role/settings reads later fail. Pre-success release is owner-only and requires a reason plus approval reference, recorded in the ledger and audit history. The existing session, role and origin checks remain in place. The Worker entrypoint and tenant/session resolution logic are unchanged.
 
 ## Cloud RPC integrity follow-up
 
