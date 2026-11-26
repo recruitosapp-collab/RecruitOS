@@ -61,15 +61,15 @@ export function createPrivacyRequestApi({ repository = null, tenantId, now = () 
 
       const transitionMatch = pathname.match(/^\/api\/privacy\/requests\/([^/]+)\/transition$/)
       if (transitionMatch && method === 'POST') {
+        if (object(body) && body.type === 'fulfill') {
+          return result(409, { error: 'Fulfilment is disabled until encrypted delivery and separately approved execution are available.', code: 'PRIVACY_FULFILMENT_NOT_READY' })
+        }
         onlyFields(body, COMMAND_FIELDS, 'Privacy transition')
         const requestId = decodeURIComponent(transitionMatch[1])
         const current = await repository.get(requestId)
         if (!current || current.tenantId !== tenant || current.id !== requestId) return result(404, { error: 'Privacy request not found.' })
         if (!Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 1 || body.expectedVersion !== current.version) {
           return result(409, { error: 'Privacy request changed. Refresh the request before applying another review action.', code: 'PRIVACY_VERSION_CONFLICT', version: current.version })
-        }
-        if (body.type === 'fulfill') {
-          return result(409, { error: 'Fulfilment is disabled until encrypted delivery and separately approved execution are available.', code: 'PRIVACY_FULFILMENT_NOT_READY' })
         }
         const command = { ...body }
         delete command.expectedVersion
