@@ -273,10 +273,11 @@ function planFeatureEnabled(entitlements, feature) {
   return !entitlements || entitlements.features?.[feature] !== false
 }
 
-function workspaceDataFeature(key) {
-  if (['Vendors', 'VendorPayouts'].includes(key)) return 'vendor_management'
-  if (['Invoices', 'Collections'].includes(key)) return 'advanced_finance'
-  return null
+function workspaceDataFeatures(key) {
+  if (key === 'Vendors') return ['vendor_management']
+  if (key === 'VendorPayouts') return ['vendor_management', 'advanced_finance']
+  if (['Invoices', 'Collections'].includes(key)) return ['advanced_finance']
+  return []
 }
 
 function workspaceVisibleTo(workspace, user, entitlements = null) {
@@ -292,8 +293,8 @@ function workspaceVisibleTo(workspace, user, entitlements = null) {
     candidates: roleCan(user, workspaceModuleForField.candidates) ? workspace.candidates || [] : [],
     interviews: roleCan(user, workspaceModuleForField.interviews) ? workspace.interviews || [] : [],
     workspaceData: Object.fromEntries(workspaceDataFields.map((key) => {
-      const feature = workspaceDataFeature(key)
-      return [key, roleCan(user, workspaceModuleForRecord[key]) && (!feature || planFeatureEnabled(entitlements, feature)) ? workspace.workspaceData?.[key] || [] : []]
+      const features = workspaceDataFeatures(key)
+      return [key, roleCan(user, workspaceModuleForRecord[key]) && features.every((feature) => planFeatureEnabled(entitlements, feature)) ? workspace.workspaceData?.[key] || [] : []]
     })),
   }
 }
