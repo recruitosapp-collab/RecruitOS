@@ -1166,6 +1166,7 @@ const server = createServer(async (request, response) => {
         }
         let generationCompleted = false
         let creditCommitted = false
+        await persistAuditEvents([auditEvent(actor, 'reserved', 'AI credit reservation', generationId, ['task', 'credit_amount', 'idempotency_key'])]).catch(() => {})
         try {
           const modelListResponse = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(4_000) })
           if (!modelListResponse.ok) return send(response, 503, { error: 'Local AI service is not responding. Start Ollama on this device.' })
@@ -1183,13 +1184,14 @@ const server = createServer(async (request, response) => {
           creditCommitted = true
           if (usageCommit.blocked) return send(response, 429, { error: 'Monthly AI credits exhausted for this plan.', code: 'AI_CREDITS_EXHAUSTED' })
           const generatedAt = new Date().toISOString()
-          await persistAuditEvents([auditEvent(actor, 'generated', 'AI draft', task, ['task', 'model', 'local_only', 'ai_credit'])]).catch(() => {})
+          await persistAuditEvents([auditEvent(actor, 'generated', 'AI draft', task, ['task', 'model', 'local_only', 'ai_credit', 'generation_id'])]).catch(() => {})
           return send(response, 200, { content: String(result.message?.content || ''), model, task, generatedAt, aiCredit: { charged: usageCommit.duplicate ? 0 : 1, duplicate: usageCommit.duplicate, month: usageMonth } })
         } catch (error) {
           return send(response, error.name === 'TimeoutError' ? 504 : 503, { error: error.name === 'TimeoutError' ? 'The local model took too long. Try a smaller model or shorter prompt.' : 'Local Ollama is unavailable. No remote AI service was contacted.' })
         } finally {
           if (!creditCommitted && !generationCompleted) {
-            await releaseAiCreditReservation(generationId, 'Local Ollama failed before returning a successful generation response', actor.id).catch(() => {})
+            const released = await releaseAiCreditReservation(generationId, 'Local Ollama failed before returning a successful generation response', actor.id).catch(() => null)
+            if (released && !released.duplicate) await persistAuditEvents([auditEvent(actor, 'released', 'AI credit reservation', generationId, ['task', 'credit_amount', 'reason'])]).catch(() => {})
           }
         }
       }
