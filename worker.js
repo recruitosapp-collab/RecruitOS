@@ -56,6 +56,7 @@ export default {
         workspaceRoutesEnabled: env.RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED === 'true',
         teamRoutesEnabled: env.RECRUITOS_WORKER_TEAM_ROUTES_ENABLED === 'true',
         settingsRoutesEnabled: env.RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED === 'true',
+        aiCreditReservationSchemaReady: env.RECRUITOS_AI_CREDIT_RESERVATION_SCHEMA_READY === 'true',
         legacyFallbackDisabled: env.RECRUITOS_DISABLE_LEGACY_API_FALLBACK === 'true',
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
@@ -155,9 +156,28 @@ export default {
       }
     }
 
-    if (incomingUrl.pathname === '/api/ai/usage'
-      && env.RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED === 'true'
-      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && runtimeTenantId) {
+    if (incomingUrl.pathname === '/api/ai/usage') {
+      if (env.RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED !== 'true') {
+        return Response.json({ error: 'RecruitOS AI usage routes are disabled.', code: 'AI_CREDIT_ROUTES_DISABLED' }, {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+      // The reservation/refund RPC migration is still a draft. A separate,
+      // explicit schema-readiness binding is required before this route can
+      // reach Supabase; an enabled route flag alone is never sufficient.
+      if (env.RECRUITOS_AI_CREDIT_RESERVATION_SCHEMA_READY !== 'true') {
+        return Response.json({ error: 'RecruitOS AI credit reservation schema has not been verified for this environment.', code: 'AI_CREDIT_SCHEMA_NOT_READY' }, {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+      if (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY || !runtimeTenantId) {
+        return Response.json({ error: 'RecruitOS AI usage runtime configuration is incomplete.', code: 'AI_CREDIT_RUNTIME_CONFIG_INCOMPLETE' }, {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
       try {
         const repositoryConfig = {
           supabaseUrl: env.SUPABASE_URL,
@@ -174,6 +194,10 @@ export default {
           headers: { 'Cache-Control': 'no-store' },
         });
       }
+      return Response.json({ error: 'RecruitOS AI usage route did not handle the request.', code: 'AI_CREDIT_ROUTE_UNAVAILABLE' }, {
+        status: 503,
+        headers: { 'Cache-Control': 'no-store' },
+      });
     }
 
     if (incomingUrl.pathname.startsWith('/api/platform-admin')
