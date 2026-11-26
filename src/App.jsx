@@ -10,7 +10,7 @@ import AuthGate from './AuthGate'
 import PlatformAdmin from './PlatformAdmin'
 import Billing from './Billing'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { readDocuments } from './documentStorage'
 import { readWorkspace, readWorkspaceSettings, writeWorkspace } from './workspaceStorage'
 import { invoiceAdjustedTotal } from './invoiceTotals'
@@ -159,6 +159,8 @@ function WorkspaceApp({ user, onLogout }) {
   const [documents, setDocuments] = useState([])
   const [documentsReady, setDocumentsReady] = useState(false)
   const [workspaceReady, setWorkspaceReady] = useState(false)
+  const [workspaceSaveError, setWorkspaceSaveError] = useState('')
+  const suppressNextWorkspaceErrorClear = useRef(false)
   const [workspaceSettings, setWorkspaceSettings] = useState(defaultWorkspaceSettings)
 
   useEffect(() => {
@@ -223,7 +225,19 @@ const [selectedClient, setSelectedClient] = useState(null)
   useEffect(() => {
     if (!workspaceReady || user.permissions?.canEdit === false) return
     const submittedPlacements = workspaceData.Placements || []
+    const submittedCandidates = candidates
+    const submittedRequirements = requirements
     writeWorkspace({ clients, requirements, candidates, interviews, workspaceData }).then((savedWorkspace) => {
+      if (suppressNextWorkspaceErrorClear.current) suppressNextWorkspaceErrorClear.current = false
+      else setWorkspaceSaveError('')
+      if (Array.isArray(savedWorkspace?.candidates)) {
+        setCandidates((current) => JSON.stringify(current) === JSON.stringify(submittedCandidates)
+          && JSON.stringify(current) !== JSON.stringify(savedWorkspace.candidates) ? savedWorkspace.candidates : current)
+      }
+      if (Array.isArray(savedWorkspace?.requirements)) {
+        setRequirements((current) => JSON.stringify(current) === JSON.stringify(submittedRequirements)
+          && JSON.stringify(current) !== JSON.stringify(savedWorkspace.requirements) ? savedWorkspace.requirements : current)
+      }
       const savedPlacements = savedWorkspace?.workspaceData?.Placements
       if (!Array.isArray(savedPlacements)) return
       setWorkspaceData((current) => {
@@ -231,8 +245,28 @@ const [selectedClient, setSelectedClient] = useState(null)
         if (JSON.stringify(current.Placements || []) === JSON.stringify(savedPlacements)) return current
         return { ...current, Placements: savedPlacements }
       })
-    }).catch((error) => {
+    }).catch(async (error) => {
+      setWorkspaceSaveError(error?.message || 'Could not save the RecruitOS workspace. Retry after checking the form details.')
       console.error('Could not save the RecruitOS workspace.', error)
+      try {
+        const latestWorkspace = await readWorkspace()
+        if (Array.isArray(latestWorkspace?.candidates)) {
+          setCandidates((current) => {
+            if (JSON.stringify(current) !== JSON.stringify(submittedCandidates)) return current
+            if (JSON.stringify(current) === JSON.stringify(latestWorkspace.candidates)) return current
+            suppressNextWorkspaceErrorClear.current = true
+            return latestWorkspace.candidates
+          })
+        }
+        if (Array.isArray(latestWorkspace?.requirements)) {
+          setRequirements((current) => {
+            if (JSON.stringify(current) !== JSON.stringify(submittedRequirements)) return current
+            if (JSON.stringify(current) === JSON.stringify(latestWorkspace.requirements)) return current
+            suppressNextWorkspaceErrorClear.current = true
+            return latestWorkspace.requirements
+          })
+        }
+      } catch {}
     })
   }, [workspaceReady, user.permissions?.canEdit, clients, requirements, candidates, interviews, workspaceData])
 
@@ -456,6 +490,7 @@ const convertToClient = (id) => {
             <button className="top-avatar" title={user.email}>{user.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</button>
           </div>
         </header>
+        {workspaceSaveError && <div className="document-error" role="alert">{workspaceSaveError}</div>}
 
         <div className={`page-content ${user.permissions?.canEdit === false ? 'role-read-only' : ''}`}>
           <div className="welcome-row">

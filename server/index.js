@@ -8,7 +8,8 @@ import { validateFinanceWorkspace } from './financeValidation.js'
 import { applyReplacementGuaranteeLifecycle } from './replacementGuarantees.js'
 import { applyOfferDocumentLifecycle } from './offerDocumentLifecycle.js'
 import { applyInterviewLifecycle } from './interviewLifecycle.js'
-import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
+import { applyCandidateSubmissionLifecycle } from './candidateSubmissionLifecycle.js'
+import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, recordCloudCandidatePipeline, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
@@ -1181,6 +1182,10 @@ const server = createServer(async (request, response) => {
         let replacementError = null
         let offerError = null
         let interviewError = null
+        let submissionError = null
+        let submissionConflict = false
+        let submissionPersistenceError = false
+        let auditPersistedAtomically = false
         let activeJobLimitError = null
         let auditEvents = []
         let savedWorkspace = null
@@ -1213,7 +1218,13 @@ const server = createServer(async (request, response) => {
             idFactory: randomUUID,
           })
           if (!offerResult.ok) { offerError = offerResult; return }
-          const interviewResult = applyInterviewLifecycle(offerResult.workspace, current, actor, {
+          const submissionResult = applyCandidateSubmissionLifecycle(offerResult.workspace, current, actor, {
+            at: now.toISOString(),
+            today,
+            idFactory: randomUUID,
+          })
+          if (!submissionResult.ok) { submissionError = submissionResult; return }
+          const interviewResult = applyInterviewLifecycle(submissionResult.workspace, current, actor, {
             at: now.toISOString(),
             today,
             timeZone: String(billingSettings.timezone || 'Asia/Kolkata'),
@@ -1223,17 +1234,37 @@ const server = createServer(async (request, response) => {
           const validatedWorkspace = interviewResult.workspace
           financeError = validateFinanceWorkspace(validatedWorkspace, current)
           if (financeError) return
-          await writeStore(workspaceFile, validatedWorkspace)
           auditEvents = workspaceAuditDiff(current, validatedWorkspace, actor)
+          if (submissionResult.events.length && cloudPersistenceEnabled) {
+            try {
+              const persisted = await recordCloudCandidatePipeline({
+                expectedWorkspace: current,
+                workspace: validatedWorkspace,
+                auditEvents,
+                submissions: submissionResult.changedSubmissions,
+                pipelineEvents: submissionResult.events,
+              })
+              if (!persisted.saved) { submissionConflict = true; return }
+              auditPersistedAtomically = true
+            } catch {
+              submissionPersistenceError = true
+              return
+            }
+          } else {
+            await writeStore(workspaceFile, validatedWorkspace)
+          }
           savedWorkspace = workspaceVisibleTo(validatedWorkspace, actor, planEnforcement)
         })
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
         if (activeJobLimitError) return send(response, 409, activeJobLimitError)
         if (replacementError) return send(response, replacementError.status || 400, { error: replacementError.error })
         if (offerError) return send(response, offerError.status || 400, { error: offerError.error })
+        if (submissionError) return send(response, submissionError.status || 400, { error: submissionError.error })
         if (interviewError) return send(response, interviewError.status || 400, { error: interviewError.error })
         if (financeError) return send(response, 400, { error: financeError })
-        await persistAuditEvents(auditEvents)
+        if (submissionConflict) return send(response, 409, { error: 'Workspace changed while the candidate pipeline was being saved. Reload and retry.', code: 'WORKSPACE_CONFLICT' })
+        if (submissionPersistenceError) return send(response, 503, { error: 'Candidate pipeline relational persistence is unavailable. Apply the candidate pipeline migration before recording submissions.', code: 'CANDIDATE_PIPELINE_PERSISTENCE_UNAVAILABLE' })
+        if (!auditPersistedAtomically) await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true, workspace: savedWorkspace })
       }
       if (url.pathname === '/api/documents' && request.method === 'GET') {
