@@ -230,23 +230,63 @@ export function applyCandidateConsentAction(workspace, candidateId, input, actor
     return validationError('Consent action must be capture or withdraw.');
   }
 
+  if (input.action === 'withdraw' && Array.isArray(workspace.interviews)
+    && workspace.interviews.some((interview) => String(interview?.candidateId ?? '') === id
+      && ['Scheduled', 'Awaiting Feedback'].includes(interview.status)
+      && interview.history != null && !Array.isArray(interview.history))) {
+    return validationError('Interview history is invalid; candidate consent withdrawal must be reviewed before continuing.', 409);
+  }
+
+  const auditEvents = [{
+    id: makeId(),
+    actorId: actor.id,
+    actorName: actor.name || 'Workspace member',
+    action: action === 'captured' ? 'consent_captured' : 'consent_withdrawn',
+    entityType: 'Candidate',
+    entityId: id,
+    changedFields,
+    at,
+  }];
+  let interviews = workspace.interviews;
+  if (action === 'withdraw' && Array.isArray(workspace.interviews)) {
+    interviews = workspace.interviews.map((interview) => {
+      if (String(interview?.candidateId ?? '') !== id || !['Scheduled', 'Awaiting Feedback'].includes(interview.status)) return interview;
+      if (interview.history != null && !Array.isArray(interview.history)) {
+        throw new Error('Interview history is invalid; candidate consent withdrawal must be reviewed before continuing.');
+      }
+      const reason = 'Candidate consent withdrawn';
+      const historyEvent = { id: makeId(), action: 'cancelled_consent', at, actorId: actor.id, reason };
+      auditEvents.push({
+        id: makeId(),
+        actorId: actor.id,
+        actorName: actor.name || 'Workspace member',
+        action: 'cancelled_consent',
+        entityType: 'Interview',
+        entityId: String(interview.id || ''),
+        changedFields: ['status', 'outcome', 'followUpDate', 'cancelReason', 'history', 'updatedAt'],
+        at,
+      });
+      return {
+        ...interview,
+        status: 'Cancelled',
+        outcome: '',
+        followUpDate: '',
+        cancelReason: reason,
+        updatedAt: at,
+        history: [...(interview.history || []), historyEvent],
+      };
+    });
+  }
   const nextWorkspace = {
     ...workspace,
     candidates: workspace.candidates.map((row) => String(row?.id ?? '') === id ? updated : row),
+    ...(Array.isArray(interviews) ? { interviews } : {}),
   };
   return {
     ok: true,
     workspace: nextWorkspace,
     candidate: updated,
-    auditEvent: {
-      id: makeId(),
-      actorId: actor.id,
-      actorName: actor.name || 'Workspace member',
-      action: action === 'captured' ? 'consent_captured' : 'consent_withdrawn',
-      entityType: 'Candidate',
-      entityId: id,
-      changedFields,
-      at,
-    },
+    interviews: Array.isArray(interviews) ? interviews : [],
+    auditEvents,
   };
 }
