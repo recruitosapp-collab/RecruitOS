@@ -10,7 +10,9 @@ test('workspace API validates and server-stamps agreement changes before durable
     "from './agreementPermissions.js'",
     'validateAgreementWorkspace(merged, current, actor, roleFor(actor))',
     'applyAgreementAudit(clientAudited, current, actor',
-    'applyRequirementAgreementSnapshots(agreementAudited, current, actor',
+    'applyInvoiceAgreementSnapshots(agreementAudited, current)',
+    'applyRequirementAgreementSnapshots(invoiceVersionedWorkspace, current, actor',
+    'validateFinanceWorkspace(agreementLinkedWorkspace, current)',
     'writeCloudAgreementRegistryWorkspace(current, agreementAudited, actor.id)',
     'agreementRegistryPersistenceUsed',
     'AGREEMENT_REGISTRY_PERSISTENCE_UNAVAILABLE',
@@ -24,6 +26,7 @@ test('workspace API validates and server-stamps agreement changes before durable
   assert.ok(cloudStore.includes("persistAgreementRegistryWorkspace({"))
   const finance = await readFile(new URL('./financeValidation.js', import.meta.url), 'utf8')
   assert.ok(finance.includes('agreementTermsSnapshot(linkedAgreement)'))
+  assert.ok(finance.includes('export function applyInvoiceAgreementSnapshots'))
   assert.ok(finance.includes('agreementVersion'))
   const invoiceValidation = await readFile(new URL('./agreementInvoiceValidation.js', import.meta.url), 'utf8')
   assert.ok(invoiceValidation.includes('currentAgreementVersion'))
