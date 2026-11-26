@@ -32,6 +32,44 @@ checks as (
   from target
 
   union all
+  select 'append_only_insert_serialization_trigger_enabled',
+         exists (
+           select 1
+           from pg_catalog.pg_trigger as trigger_row
+           where trigger_row.tgrelid = target.table_oid
+             and trigger_row.tgname = 'recruitos_ai_credit_ledger_serialize_insert'
+             and trigger_row.tgisinternal = false
+             and trigger_row.tgenabled in ('O', 'A')
+             and (trigger_row.tgtype::integer & 7) = 7
+         )
+  from target
+
+  union all
+  select 'snapshot_export_rpc_service_role_execute',
+         exists (
+           select 1
+           from pg_catalog.pg_proc as function_row
+           join pg_catalog.pg_namespace as namespace_row on namespace_row.oid = function_row.pronamespace
+           where namespace_row.nspname = 'public'
+             and function_row.oid = pg_catalog.to_regprocedure('public.recruitos_export_ai_credit_ledger(uuid,integer)')
+             and pg_catalog.has_function_privilege('service_role', function_row.oid, 'EXECUTE')
+             and function_row.prosecdef = false
+             and coalesce(function_row.proconfig, array[]::text[]) @> array['search_path=pg_catalog, pg_temp']
+         )
+
+  union all
+  select 'snapshot_export_rpc_browser_roles_denied',
+         exists (
+           select 1
+           from pg_catalog.pg_proc as function_row
+           join pg_catalog.pg_namespace as namespace_row on namespace_row.oid = function_row.pronamespace
+           where namespace_row.nspname = 'public'
+             and function_row.oid = pg_catalog.to_regprocedure('public.recruitos_export_ai_credit_ledger(uuid,integer)')
+             and not pg_catalog.has_function_privilege('anon', function_row.oid, 'EXECUTE')
+             and not pg_catalog.has_function_privilege('authenticated', function_row.oid, 'EXECUTE')
+         )
+
+  union all
   select 'service_role_select',
          coalesce(pg_catalog.has_table_privilege('service_role', target.table_oid, 'SELECT'), false)
   from target
