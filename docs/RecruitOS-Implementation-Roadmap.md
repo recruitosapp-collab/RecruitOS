@@ -113,7 +113,7 @@ Release blockers still open: migration has not been applied or runtime-tested; t
 
 - [x] Freeze vendor invoice evidence, vendor attribution, gross amount and private-file identity once any payout references the document; lock survives cancellation.
 - [x] Enforce bulk PUT, single-document POST and DELETE protections in Node and Cloudflare Worker document APIs; unchanged locked files remain in bulk writes without being re-uploaded.
-- [x] Add an append-only tenant-scoped lock ledger and database triggers that serialize payout creation against document-store updates and reject mutation/deletion at the persistence boundary.
+- [x] Add an append-only tenant-scoped lock ledger and database triggers that serialize payout creation against document-store updates, reject mutation/deletion and enforce the aggregate active-payout cap against invoice gross.
 - [x] Require private-file-backed invoice snapshots in new payout projections and safely backfill existing relational payout links only when evidence is unambiguous.
 - [ ] Apply and verify the migration in disposable non-production staging; test payout/document write races, rollback, restore and cross-tenant isolation.
 - [ ] Reconcile legacy payout invoices that are missing, duplicated, inline-only, wrong-vendor or below the recorded payout gross amount before migration.
