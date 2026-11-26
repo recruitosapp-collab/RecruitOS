@@ -94,3 +94,16 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - [ ] Backfill unchanged legacy placements and checklist/guarantee history in a bounded, audited migration job after stable candidate/client/requirement parent tables are available.
 - [ ] Normalize candidate, client, requirement, recruiter and vendor parent tables; current relational placement references retain workspace record IDs as text until those parent tables exist.
 - Acceptance: an offer extension, checklist completion, joining confirmation, replacement claim and any simultaneous pipeline/interview change either commit together with their relational projections and audit events, or leave the prior workspace snapshot unchanged.
+
+## Vendor payout and partial-payment ledger — implementation increment
+
+Implemented on the core vendor workspace branch:
+
+- New vendor payouts require an active vendor, a Joined placement whose `vendorId` matches the vendor record, a positive commission rate, a positive two-decimal amount within the placement commission cap, a due date, and either a vendor-owned invoice document or a manual invoice reference.
+- The commission rate is snapshotted when the payout is created; later vendor-profile edits do not silently change an existing payout's commercial cap.
+- Server-owned lifecycle: Draft → Pending Approval → Approved → Partially Paid → Paid. Requesting approval is available to permitted Vendors editors; approval, cancellation and payment capture are agency-owner-only. Cancellation is allowed only before payment and while Draft/Pending Approval.
+- Payments are append-only entries with amount, date, method, transaction reference, actor and server timestamp. Duplicate transaction references are rejected case-insensitively per tenant. Paid/Partially Paid are derived from the cumulative payment ledger; direct client status changes cannot settle a payout.
+- Node and Worker workspace APIs use the same lifecycle helper and extend the existing atomic placement workflow RPC. The migration adds tenant-scoped `vendor_payouts`, `vendor_payout_payments` and `vendor_payout_events` tables, RLS, append-only triggers, placement linkage protection and commission-cap checks.
+- Vendor UI now exposes payment/balance totals, owner-only payment capture and payment history. No bank transfer is initiated by RecruitOS; this is a payment-evidence ledger only.
+
+Release blockers still open: migration has not been applied or runtime-tested; the workspace JSON remains the read model; legacy payout backfill/read-side cutover, staging PostgreSQL concurrency/rollback tests, tax invoice/TDS reconciliation, payment reversal/refunds, bank-statement reconciliation and signed-in browser E2E remain pending. GST/TDS rates are intentionally not inferred or calculated in this increment.
