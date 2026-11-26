@@ -102,3 +102,6 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - Included credits are the only bucket eligible for automatic reservation. Purchased/admin balances remain untouched until a documented commercial spend order is approved. Unlimited plans use the `unmetered` bucket; finite plans with enforcement enabled fail closed when included balance is exhausted.
 - Focused static SQL contract tests added. PostgreSQL behavior, concurrency, grants, migration ordering and cross-tenant isolation still require a non-production Supabase staging run.
 - Migration is draft and unapplied. Cloud Worker routing and the local Node cloud fail-closed guard are unchanged; do not enable cloud generation until the next integration slice and staging tests pass.
+
+
+**Cloud reservation SQL review follow-up:** The draft RPC migration now blocks enforced zero-credit entitlements even if an earlier plan grant remains unexpired, scopes included-credit balance to the requested month, and validates all material fields plus approval attribution on a duplicate-settlement refund path. Focused static regression tests cover these edge cases. The migration remains unapplied; PostgreSQL syntax/behavior and concurrency validation are still required in non-production staging.
