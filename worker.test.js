@@ -627,3 +627,114 @@ test('fails closed with HTTP 503 when any enabled Worker route group lacks runti
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('binds every Worker session and store read to the validated request-selected tenant', async () => {
+  const originalFetch = globalThis.fetch;
+  const defaultTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const selectedTenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
+  const userId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
+  const calls = [];
+
+  globalThis.fetch = async (url) => {
+    const target = new URL(url);
+    calls.push(target);
+    if (target.pathname === '/rest/v1/recruitos_sessions') {
+      return Response.json([{ user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    }
+    if (target.pathname === '/rest/v1/workspace_stores') {
+      const key = target.searchParams.get('store_key');
+      if (key === 'eq.users') {
+        return Response.json([{ payload: [{
+          id: userId, name: 'Tenant B Owner', email: 'owner-b@example.test',
+          roleId: 'owner', isOwner: true, active: true,
+        }] }]);
+      }
+      if (key === 'eq.roles') {
+        return Response.json([{ payload: [{
+          id: 'owner', name: 'Agency Owner', modules: ['Dashboard'],
+          canEdit: true, canManageTeam: true,
+        }] }]);
+      }
+    }
+    throw new Error('unexpected Supabase request');
+  };
+
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/session', {
+      headers: {
+        Cookie: 'recruitos_session=' + 'b'.repeat(43),
+        'X-RecruitOS-Tenant-ID': selectedTenantId.toUpperCase(),
+      },
+    }), {
+      RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED: 'true',
+      RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: defaultTenantId,
+      ASSETS: { fetch: () => Response.error() },
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).user.id, userId);
+    assert.equal(calls.length, 3);
+    assert.ok(calls.every((target) => target.searchParams.get('tenant_id') === 'eq.' + selectedTenantId));
+    assert.ok(calls.every((target) => target.searchParams.get('tenant_id') !== 'eq.' + defaultTenantId));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('rejects an invalid request tenant before any Supabase or asset access', async () => {
+  const originalFetch = globalThis.fetch;
+  let databaseCalls = 0;
+  let assetCalls = 0;
+  globalThis.fetch = async () => {
+    databaseCalls += 1;
+    throw new Error('database must not be called');
+  };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/setup-status', {
+      headers: { 'X-RecruitOS-Tenant-ID': 'not-a-tenant-id' },
+    }), {
+      RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED: 'true',
+      RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      ASSETS: { fetch: async () => { assetCalls += 1; return new Response('asset'); } },
+    });
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).code, 'INVALID_TENANT_SELECTOR');
+    assert.equal(databaseCalls, 0);
+    assert.equal(assetCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('rejects request tenant overrides on Platform Admin before constructing repositories', async () => {
+  const originalFetch = globalThis.fetch;
+  let databaseCalls = 0;
+  globalThis.fetch = async () => {
+    databaseCalls += 1;
+    throw new Error('database must not be called');
+  };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/platform-admin/workspaces', {
+      headers: { 'X-RecruitOS-Tenant-ID': '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43' },
+    }), {
+      RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED: 'true',
+      RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).code, 'TENANT_SELECTOR_NOT_ALLOWED');
+    assert.equal(databaseCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
