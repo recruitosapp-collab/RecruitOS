@@ -20,6 +20,7 @@ create table if not exists public.candidate_consent_events (
   primary key (tenant_id, event_id),
   check (
     (action = 'captured'
+      and method is not null
       and method in ('Candidate Portal', 'Email', 'WhatsApp', 'Signed Form', 'Recorded Call', 'Other')
       and cardinality(purpose_codes) between 1 and 3
       and purpose_codes <@ array[
@@ -130,8 +131,9 @@ begin
   end if;
 
   if v_action = 'captured' then
-    if v_method not in ('Candidate Portal', 'Email', 'WhatsApp', 'Signed Form', 'Recorded Call', 'Other')
+    if v_method is null or v_method not in ('Candidate Portal', 'Email', 'WhatsApp', 'Signed Form', 'Recorded Call', 'Other')
        or cardinality(v_purpose_codes) not between 1 and 3
+       or cardinality(v_purpose_codes) <> (select count(distinct purpose) from unnest(v_purpose_codes) as p(purpose))
        or not (v_purpose_codes <@ array[
          'recruitment_and_job_matching',
          'sharing_profile_with_prospective_employers',
