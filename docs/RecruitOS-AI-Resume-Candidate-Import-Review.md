@@ -9,7 +9,7 @@ This increment adds a provider-independent, read-only planner after PDF/DOCX/TXT
 - The planner reruns `validateResumeProfileDraft` against the reviewed source text and structured output. A browser-supplied `ok` flag is not trusted.
 - Exact normalized email and exact digit-normalized phone matches are strong duplicate signals, consistent with the existing Candidates form. Email and phone matches that point to different records remain separate and block the new import as ambiguous.
 - Same normalized name plus target role is only a weak manual-review signal; it is not treated as an identity match.
-- Invalid contact formats are withheld from the proposed candidate fields and preserved in the unmapped review data.
+- Invalid contact formats are withheld from the proposed candidate fields and preserved in the unmapped review data. Valid contact formatting is preserved in the draft while normalized values are used only for duplicate matching.
 - Match summaries contain candidate ID, record code, name, matched identifier types and recruiter ownership status, but do not return stored email or phone values. At most 100 match details are returned while the total count and truncation flag preserve the fact that more matches exist.
 
 ## Ownership and consent
