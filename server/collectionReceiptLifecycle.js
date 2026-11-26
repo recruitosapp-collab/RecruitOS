@@ -142,8 +142,8 @@ export function validateCollectionReceipts({ collections = [], previousCollectio
         if (allocation.invoice && String(allocation.invoice).trim() !== String(invoice.invoice || '').trim()) return 'Payment allocation invoice number does not match its invoice ID.'
         if (!validMoney(allocation.amount)) return 'Each invoice allocation must be positive and limited to two decimal places.'
         if (!['Sent', 'Partially Paid', 'Overdue', 'Paid'].includes(invoice.status)) return 'Only issued invoices with an outstanding balance can receive payment allocations.'
-        if (firstInvoice && String(firstInvoice.clientId || '').trim() !== String(invoice.clientId || '').trim()
-          && String(firstInvoice.client || '').trim().toLowerCase() !== String(invoice.client || '').trim().toLowerCase()) {
+        if (firstInvoice && ((firstInvoice.clientId && invoice.clientId && String(firstInvoice.clientId) !== String(invoice.clientId))
+          || ((!firstInvoice.clientId || !invoice.clientId) && String(firstInvoice.client || '').trim().toLowerCase() !== String(invoice.client || '').trim().toLowerCase()))) {
           return 'A single payment can only be allocated to invoices for the same client.'
         }
         if (firstInvoice && String(firstInvoice.currency || '').toUpperCase() !== String(invoice.currency || '').toUpperCase()) {
@@ -153,8 +153,8 @@ export function validateCollectionReceipts({ collections = [], previousCollectio
         allocationTotal += Number(allocation.amount)
         linkedEntries.push({ allocation, invoice })
       }
-      if (!near(allocationTotal, receipt.received)) return 'The sum of invoice allocations must exactly equal the payment amount.'
-      if (!finiteAmount(receipt.amount) || !near(receipt.amount, receipt.received)) return 'The payment amount must match the total allocated amount.'
+      if (Math.abs(allocationTotal - Number(receipt.received)) > 1e-7) return 'The sum of invoice allocations must exactly equal the payment amount.'
+      if (!finiteAmount(receipt.amount) || Math.abs(Number(receipt.amount) - Number(receipt.received)) > 1e-7) return 'The payment amount must match the total allocated amount.'
       if (String(receipt.client || '').trim().toLowerCase() !== String(firstInvoice.client || '').trim().toLowerCase()) return 'Payment client does not match the allocated invoices.'
       if (receipt.clientId && firstInvoice.clientId && String(receipt.clientId) !== String(firstInvoice.clientId)) return 'Payment client ID does not match the allocated invoices.'
       if (receipt.currency && firstInvoice.currency && String(receipt.currency).toUpperCase() !== String(firstInvoice.currency).toUpperCase()) return 'Payment currency does not match the allocated invoices.'
@@ -187,7 +187,7 @@ export function validateCollectionReceipts({ collections = [], previousCollectio
       if (!allocationMode && !previous && !receipt.invoiceId) return 'New payment receipts must use an invoice record ID.'
       if (!allocationMode && !previous && (!finiteAmount(receipt.amount) || !near(receipt.amount, invoiceGross(linkedEntries[0].invoice))) return 'Receipt invoice amount must match the current adjusted invoice total.'
       if (!allocationMode && !previous && linkedEntries[0].invoice.dueDate && receipt.dueDate && String(receipt.dueDate) !== String(linkedEntries[0].invoice.dueDate)) return 'Receipt due date must match the selected invoice.'
-      if (linkedEntries.some(({ invoice }) => !['Sent', 'Partially Paid', 'Overdue', 'Paid'].includes(invoice.status))) return 'Only issued invoices can receive a new payment.'
+      if (!previous && linkedEntries.some(({ invoice }) => !['Sent', 'Partially Paid', 'Overdue', 'Paid'].includes(invoice.status))) return 'Only issued invoices can receive a new payment.'
       if (!allocationMode && !previous && receivedAmount > invoiceGross(linkedEntries[0].invoice) + 1e-7) return 'Payment receipt exceeds the adjusted invoice total.'
     }
 
@@ -232,7 +232,7 @@ export function validateCollectionReceipts({ collections = [], previousCollectio
 }
 
 function receiptChanges(previous, next) {
-  return ['invoiceId', ...financialFields, ...followUpFields].filter((field) => changed(previous?.[field], next?.[field]))
+  return [...new Set([...financialFields, ...followUpFields])].filter((field) => changed(previous?.[field], next?.[field]))
 }
 
 function invoiceCollectionStatus(invoice, received, today) {
