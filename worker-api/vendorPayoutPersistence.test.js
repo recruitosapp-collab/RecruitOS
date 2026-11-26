@@ -5,7 +5,7 @@ import { createTenantStoreRepository } from './tenantStore.js';
 const tenantId = '00000000-0000-4000-8000-000000000001';
 const payoutRow = {
   payoutId: 'payout-1', payoutNumber: 'VPO-2026-1', vendorId: 'vendor-1', placementId: 'placement-1',
-  candidateId: 'candidate-1', amountMinor: 100000, currency: 'INR', dueDate: '2026-12-10',
+  candidateId: 'candidate-1', amountMinor: 100000, commissionRate: 50, legacyImported: false, currency: 'INR', dueDate: '2026-12-10',
   vendorInvoiceId: null, vendorInvoiceReference: 'INV-1', note: 'Commission', status: 'Partially Paid',
   paidAmountMinor: 30000, paidAt: null, createdAt: '2026-11-26T10:00:00.000Z',
   createdBy: 'owner-1', createdByName: 'Owner', updatedAt: '2026-11-26T11:00:00.000Z',
@@ -48,6 +48,8 @@ test('Worker tenant store sends payout, payment and event rows to the atomic pla
   assert.equal(result.saved, true);
   assert.match(capture.url, /rpc\/recruitos_record_placement_workflow$/);
   assert.equal(capture.body.p_vendor_payouts[0].vendor_record_id, 'vendor-1');
+  assert.equal(capture.body.p_vendor_payouts[0].commission_rate, 50);
+  assert.equal(capture.body.p_vendor_payouts[0].legacy_imported, false);
   assert.equal(capture.body.p_vendor_payout_events[0].payment_id, 'payment-1');
   assert.equal(capture.body.p_vendor_payout_payments[0].currency, 'INR');
 });
