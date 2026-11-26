@@ -60,7 +60,7 @@ checks(category, object_name, row_count, nonzero_status, detail) as (
     'workspace_memberships(tenant_id,user_id::uuid)',
     count(*)::bigint,
     'FAIL',
-    'Duplicate tenant/user keys would be collapsed by ON CONFLICT DO NOTHING with no deterministic role/status winner.'
+    'Duplicate tenant/user keys would be collapsed by ON CONFLICT DO NOTHING without a deterministic role/status winner.'
   from duplicate_mappable_memberships
 
   union all
@@ -81,7 +81,7 @@ checks(category, object_name, row_count, nonzero_status, detail) as (
     'workspace_memberships.role_key',
     count(*)::bigint,
     'REVIEW_REQUIRED',
-    'Unrecognized role keys are mapped to recruiter by the migration; confirm that this least-privilege fallback is acceptable.'
+    'Unrecognized role keys are mapped to recruiter by the migration. Confirm that this least-privilege fallback is acceptable.'
   from membership_source
   where lower(coalesce(role_key, '')) not in (
     'owner', 'admin', 'administrator', 'recruiter', 'viewer', 'read-only', 'readonly'
@@ -94,7 +94,7 @@ checks(category, object_name, row_count, nonzero_status, detail) as (
     'workspace_memberships.status',
     count(*)::bigint,
     'REVIEW_REQUIRED',
-    'Every status other than active is mapped to disabled; review the source values before accepting that downgrade.'
+    'Every status other than active is mapped to disabled. Review the source values before accepting that downgrade.'
   from membership_source
   where lower(coalesce(status, '')) <> 'active'
 )
