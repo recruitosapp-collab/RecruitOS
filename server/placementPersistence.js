@@ -91,20 +91,6 @@ function changedFields(previous, next) {
   return keys.filter((key) => !same(previous?.[key], next?.[key]));
 }
 
-function placementAction(previous, next) {
-  if (!previous) return 'created';
-  if (previous.status !== next.status) {
-    return ({
-      'Offer Extended': 'offer_extended',
-      'Offer Accepted': 'offer_accepted',
-      Joined: 'joined',
-      Cancelled: 'cancelled',
-      Replacement: 'replacement_started',
-    })[next.status] || 'status_changed';
-  }
-  return 'updated';
-}
-
 /**
  * Convert server-validated workspace placements into tenant-scoped relational
  * projections. Only changed placements are sent; all their current checklist
@@ -152,7 +138,6 @@ export function toPlacementPersistenceRows({
   const offerDocumentEvents = [];
   const guaranteeRows = [];
   const guaranteeEvents = [];
-  const placementEvents = [];
 
   for (const [id, placement] of changedPlacements) {
     const previous = previousById.get(id) || null;
@@ -286,21 +271,6 @@ export function toPlacementPersistenceRows({
       'guarantee',
     ));
 
-    const eventId = idFactory();
-    if (!UUID_PATTERN.test(String(eventId || ''))) throw new Error('A secure placement audit event ID could not be generated.');
-    const fields = changedFields(previous, placement);
-    const eventAction = placementAction(previous, placement);
-    placementEvents.push({
-      event_id: eventId,
-      placement_id: id,
-      action: eventAction,
-      from_status: previous?.status || null,
-      to_status: placement.status,
-      changed_fields: fields,
-      actor_id: String(actor.id),
-      actor_name: String(actor.name),
-      occurred_at: at,
-    });
   }
 
   return {
@@ -310,7 +280,6 @@ export function toPlacementPersistenceRows({
     offerDocumentEvents,
     guaranteeRows,
     guaranteeEvents,
-    placementEvents,
     deletedPlacementIds,
   };
 }
