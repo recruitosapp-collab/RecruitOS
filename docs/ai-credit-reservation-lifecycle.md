@@ -129,3 +129,13 @@ The Worker `POST /api/ai/usage` route now supports an explicit `refund` action f
 - Historical settled-generation discovery and post-refresh refund recovery are not yet exposed in the UI; the owner-only reconciliation report currently focuses on outstanding reservations.
 
 The route, tenant adapter and client regression tests were added. They are included by the existing Node test globs but were not executed in this automation run. PostgreSQL execution, the complete repository suite, build/lint and signed-in Preview verification remain release gates. No migration or deployment was performed.
+
+## Historical refund discovery and recovery
+
+The owner-only Worker endpoint `GET /api/ai/usage?view=refund-history&limit=25&offset=0` reads the same count-verified complete tenant ledger used by reconciliation. It returns only settled and refunded generation metadata (generation ID, task, original bucket, credit amount, billing month, generation timestamp and optional refund timestamp). It never returns prompts, generated content, refund reasons, approval references or actor identifiers.
+
+The ledger helper validates the complete reservation lifecycle before deriving history, sorts newest first and bounds pages to 1–100 rows with offsets no greater than 10,000. Non-owners are rejected before the ledger is read; malformed pagination, incomplete reads or lifecycle corruption fail closed with no partial result.
+
+The AI Assistant now loads this history for workspace owners, supports bounded pagination, lets an owner select a previously settled generation for explicit reason/reference approval, and shows already-refunded rows as read-only history. After a page refresh, an unresolved refund can be selected again if it remains settled; if the earlier request committed but its response was lost, the row appears as refunded instead of offering a second credit. The existing deterministic refund RPC remains the final idempotency and authorization boundary.
+
+This feature restores RecruitOS AI credits only. It is not a Cashfree/payment refund. PostgreSQL execution, full repository tests/build/lint, signed-in Preview and the unapplied migration remain release blockers.
