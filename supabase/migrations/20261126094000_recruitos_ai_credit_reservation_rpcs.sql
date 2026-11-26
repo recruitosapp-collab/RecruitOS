@@ -149,11 +149,11 @@ begin
     ) then
       raise exception 'AI reservation refund entry is inconsistent';
     end if;
-    if v_has_usage and (not v_has_release or v_release.reason <> 'Released reservation when settling successful AI generation') then
+    if v_has_usage and (not v_has_release or v_release.reason is distinct from 'Released reservation when settling successful AI generation') then
       raise exception 'AI reservation settlement is missing its matching release';
     end if;
     if v_has_release and not v_has_usage
-       and v_release.reason = 'Released reservation when settling successful AI generation' then
+       and v_release.reason is not distinct from 'Released reservation when settling successful AI generation' then
       raise exception 'AI reservation settlement is missing its usage debit';
     end if;
     if v_has_refund and (not v_has_usage or not v_has_release) then
@@ -321,6 +321,12 @@ begin
 
   if v_has_usage then
     if not v_has_release
+       or v_release.credits_delta <> -v_reservation.credits_delta
+       or v_release.bucket <> v_reservation.bucket
+       or v_release.month <> v_reservation.month
+       or v_release.task <> v_reservation.task
+       or v_release.reference_id <> p_generation_id
+       or v_release.reason is distinct from 'Released reservation when settling successful AI generation'
        or v_usage.entry_type <> 'usage'
        or v_usage.credits_delta <> v_reservation.credits_delta
        or v_usage.bucket <> v_reservation.bucket
@@ -337,7 +343,7 @@ begin
   end if;
 
   if v_has_release then
-    if v_release.reason = 'Released reservation when settling successful AI generation' then
+    if v_release.reason is not distinct from 'Released reservation when settling successful AI generation' then
       raise exception 'AI credit settlement is missing its usage debit';
     end if;
     raise exception 'AI credit reservation was already released before settlement';
@@ -505,7 +511,12 @@ begin
   v_has_refund := found;
 
   if not v_has_usage or not v_has_release
-     or v_release.reason <> 'Released reservation when settling successful AI generation'
+     or v_release.reason is distinct from 'Released reservation when settling successful AI generation'
+     or v_release.credits_delta <> -v_reservation.credits_delta
+     or v_release.bucket <> v_reservation.bucket
+     or v_release.month <> v_reservation.month
+     or v_release.task <> v_reservation.task
+     or v_release.reference_id <> p_generation_id
      or v_usage.credits_delta <> v_reservation.credits_delta
      or v_usage.bucket <> v_reservation.bucket
      or v_usage.month <> v_reservation.month
