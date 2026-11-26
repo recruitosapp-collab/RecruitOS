@@ -124,3 +124,12 @@ test('an existing unlinked requirement may receive one server-stamped link to an
 test('unlinked requirements cannot carry forged agreement names or version metadata', () => {
   assert.match(validateRequirementWorkspace(workspace([requirement({ agreementName: 'Forged MSA' })])), /cannot carry agreement linkage metadata/)
 })
+
+
+test('legacy Active agreements without a workspace version array use the registry migration version 1 snapshot', () => {
+  const legacyAgreement = { ...agreement, versions: [] }
+  const linked = requirement({ agreementId: 'agreement-1', agreementName: 'MSA Acme', agreementVersion: 1,
+    agreementSnapshot: { clientId: 'client-1', paymentTerms: 'Net 30', currency: 'INR' },
+    agreementLinkedAt: '2026-11-27T00:00:00.000Z', agreementLinkedById: 'actor-1', billingTerms: 'Net 30', currency: 'INR' })
+  assert.equal(validateRequirementWorkspace(workspace([linked], [legacyAgreement])), '')
+})
