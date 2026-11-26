@@ -270,12 +270,13 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
         let invoice = null;
         if (vendorInvoiceId) {
           invoice = documents.find((doc) => idOf(doc.id) === vendorInvoiceId);
-          if (!invoice || invoice.type !== 'Invoice' || invoice.relatedRecordType !== 'Vendors'
-            || (idOf(invoice.vendorId || invoice.relatedRecordId) && idOf(invoice.vendorId || invoice.relatedRecordId) !== vendorId)) {
+          const invoiceOwnerId = idOf(invoice?.vendorId || invoice?.relatedRecordId);
+          if (!invoice || invoice.type !== 'Invoice' || invoice.relatedRecordType !== 'Vendors' || invoiceOwnerId !== vendorId) {
             throw new Error('The linked vendor invoice does not belong to this vendor.');
           }
           if (invoice.currency && idOf(invoice.currency).toUpperCase() !== currency) throw new Error('Vendor invoice currency must match the joined placement currency.');
-          if (Number(invoice.amount) > 0) {
+          if (Number(invoice.amount) <= 0) throw new Error('A linked vendor invoice must have a positive gross amount.');
+          {
             const invoiceMinor = minor(invoice.amount, 'Vendor invoice amount');
             const reconciled = allOldPayouts
               .filter((item) => item.vendorId === vendorId && idOf(item.payout.vendorInvoiceId) === vendorInvoiceId && idOf(item.payout.status) !== 'Cancelled')
