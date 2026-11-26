@@ -121,12 +121,27 @@ function validatePlacementLinks(placement, workspace, isNew) {
 
 function normalizeChecklist(placement, previous, actor, at, idFactory) {
   const previousItems = asChecklist(previous?.offerChecklist) || [];
+  const previousChecklistMissing = Boolean(previous && (!Array.isArray(previous.offerChecklist) || previousItems.length === 0)
+    && ['Offer Draft', 'Offer Extended', 'Offer Accepted'].includes(previous.status));
   let raw = placement.offerChecklist;
-  if (raw == null && previous && previous.offerChecklist == null) return { items: null, history: Array.isArray(previous.offerChecklistHistory) ? previous.offerChecklistHistory : [], changed: false };
+  if (raw == null && previous && previous.offerChecklist == null && !previousChecklistMissing) {
+    return { items: null, history: Array.isArray(previous.offerChecklistHistory) ? previous.offerChecklistHistory : [], changed: false };
+  }
   if (raw == null && previous) raw = previous.offerChecklist;
   let entries = asChecklist(raw);
   if (!entries) return { error: 'Offer documents must be stored as a checklist.' };
-  if (!previous && placement.status === 'Offer Draft' && entries.length === 0) entries = DEFAULT_OFFER_DOCUMENTS.map((label) => ({ label, required: true, done: false }));
+  if (entries.length === 0 && ((!previous && placement.status === 'Offer Draft') || previousChecklistMissing)) {
+    entries = DEFAULT_OFFER_DOCUMENTS.map((label) => ({ label, required: true, done: false }));
+  }
+  if (previousChecklistMissing && previous.status !== 'Offer Draft') {
+    const isDefaultChecklist = entries.length === DEFAULT_OFFER_DOCUMENTS.length && entries.every((entry, index) => {
+      const label = typeof entry === 'string' ? entry : entry?.label;
+      const required = typeof entry === 'object' && entry && typeof entry.required === 'boolean' ? entry.required : true;
+      const done = typeof entry === 'object' && entry ? entry.done === true : false;
+      return normalize(label) === normalize(DEFAULT_OFFER_DOCUMENTS[index]) && required && !done;
+    });
+    if (!isDefaultChecklist) return { error: 'A legacy extended offer must first be initialized with the standard required document checklist.' };
+  }
   if (entries.length > 30) return { error: 'A placement can contain no more than 30 offer-document checklist items.' };
   if (!previous && placement.status === 'Offer Draft' && entries.length === 0) return { error: 'A new offer draft needs at least one required document.' };
 
@@ -169,14 +184,14 @@ function normalizeChecklist(placement, previous, actor, at, idFactory) {
     if (previous && previous.status !== 'Offer Draft' && old && (label !== oldLabel || required !== oldRequired)) {
       return { error: 'Offer-document definitions are locked after an offer is extended.' };
     }
-    if (previous && previous.status !== 'Offer Draft' && !old) {
+    if (previous && previous.status !== 'Offer Draft' && !old && !previousChecklistMissing) {
       return { error: 'New offer documents cannot be added after an offer is extended.' };
     }
     if (previous && ['Joined', 'Replacement', 'Cancelled'].includes(previous.status) && requestedDone !== oldDone) {
       return { error: 'Offer-document completion is locked after joining or cancellation.' };
     }
 
-    if (!old && previous && previous.status !== 'Offer Draft') {
+    if (!old && previous && previous.status !== 'Offer Draft' && !previousChecklistMissing) {
       return { error: 'Offer-document definitions are locked after an offer is extended.' };
     }
     let id = old && typeof old === 'object' && hasValue(old.id) ? idOf(old.id) : '';
