@@ -3,6 +3,7 @@ import { basename, resolve } from 'node:path'
 import { currentTenantId } from './tenantContext.js'
 import { persistBankStatementWorkspace } from './bankStatementPersistence.js'
 import { persistCollectionFinanceWorkspace } from './collectionFinancePersistence.js'
+import { persistClientRegistryWorkspace } from './clientRegistryPersistence.js'
 
 const localDefaultTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
 const storeKeyByFileName = new Map([
@@ -89,6 +90,22 @@ export async function writeCloudCollectionFinanceWorkspace(expectedWorkspace, ne
   return persistCollectionFinanceWorkspace({
     rpc: (name, args) => supabase.rpc(name, args),
     tenantId: activeTenantId(),
+    expectedWorkspace: expectedWorkspace ?? null,
+    nextWorkspace,
+  })
+}
+
+
+export async function writeCloudClientRegistryWorkspace(expectedWorkspace, nextWorkspace, actorId) {
+  if (!cloudPersistenceEnabled || !supabase) {
+    const error = new Error('Durable client CRM persistence is unavailable.')
+    error.code = 'CLIENT_REGISTRY_PERSISTENCE_UNAVAILABLE'
+    throw error
+  }
+  return persistClientRegistryWorkspace({
+    rpc: (name, args) => supabase.rpc(name, args),
+    tenantId: activeTenantId(),
+    actorId,
     expectedWorkspace: expectedWorkspace ?? null,
     nextWorkspace,
   })
