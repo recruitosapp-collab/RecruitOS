@@ -48,7 +48,7 @@ function run(next, previous = null, user = actor, options = {}) {
     ...options,
   });
 }
-const withInterview = (item, base = workspace()) => ({ ...base, interviews: [item] });
+const withInterview = (item, base = workspace()) => ({ ...base, interviews: [item] });\nconst advance = (result, status, overrides = {}) => {\n  const next = structuredClone(result.workspace);\n  next.interviews[0] = { ...next.interviews[0], ...overrides, status };\n  return next;\n};
 
 test('creates a linked interview and stamps actor, time and append-only history on the server', () => {
   const result = run(withInterview(interview()));
@@ -111,9 +111,11 @@ test('rejects past dates for new and rescheduled interviews', () => {
 });
 
 test('requires an actionable follow-up date while feedback is outstanding', () => {
-  assert.match(run(withInterview(interview({ status: 'Awaiting Feedback' }))).error, /follow-up date is required/);
-  assert.match(run(withInterview(interview({ status: 'Awaiting Feedback', followUpDate: '2026-11-26' }))).error, /cannot be earlier/);
-  const valid = run(withInterview(interview({ status: 'Awaiting Feedback', followUpDate: '2026-11-28' })));
+  const created = run(withInterview(interview()));
+  assert.equal(created.ok, true);
+  assert.match(run(advance(created, 'Awaiting Feedback')).error, /follow-up date is required/);
+  assert.match(run(advance(created, 'Awaiting Feedback', { followUpDate: '2026-11-26' }), created.workspace).error, /cannot be earlier/);
+  const valid = run(advance(created, 'Awaiting Feedback', { followUpDate: '2026-11-28' }), created.workspace);
   assert.equal(valid.ok, true);
 });
 
