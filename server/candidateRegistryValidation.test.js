@@ -123,3 +123,27 @@ test('preserves trusted registry creator attribution and labels pre-registry pro
   assert.equal(legacyResult.candidates[0].createdBy, 'legacy-import');
   assert.equal(legacyResult.candidates[0].updatedBy, actor.id);
 });
+
+test('ignores forged audit and registry metadata on unchanged candidate profiles', () => {
+  const previous = workspace([candidate({
+    createdAt: '2026-01-01T00:00:00.000Z', createdBy: 'trusted-actor',
+    updatedAt: '2026-11-20T00:00:00.000Z', updatedBy: 'trusted-editor',
+    registryAttributionVersion: 1,
+  })]);
+  const next = structuredClone(previous);
+  Object.assign(next.candidates[0], {
+    createdAt: '2000-01-01T00:00:00.000Z',
+    createdBy: 'attacker',
+    updatedAt: '2000-01-01T00:00:00.000Z',
+    updatedBy: 'attacker',
+    registryAttributionVersion: 0,
+    activities: [{ id: 'forged', action: 'forged' }],
+  });
+  const result = applyCandidateRegistryAudit(next, previous, actor, fixed);
+  assert.equal(result.candidates[0].createdAt, previous.candidates[0].createdAt);
+  assert.equal(result.candidates[0].createdBy, 'trusted-actor');
+  assert.equal(result.candidates[0].updatedAt, previous.candidates[0].updatedAt);
+  assert.equal(result.candidates[0].updatedBy, 'trusted-editor');
+  assert.equal(result.candidates[0].registryAttributionVersion, 1);
+  assert.deepEqual(result.candidates[0].activities, previous.candidates[0].activities);
+});
