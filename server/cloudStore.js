@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { basename, resolve } from 'node:path'
 import { currentTenantId } from './tenantContext.js'
+import { persistBankStatementWorkspace } from './bankStatementPersistence.js'
 
 const localDefaultTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
 const storeKeyByFileName = new Map([
@@ -61,4 +62,18 @@ export async function writeCloudStore(filePath, payload) {
     .from('workspace_stores')
     .upsert({ tenant_id: activeTenantId(), store_key: storeKey, payload, updated_at: new Date().toISOString() }, { onConflict: 'tenant_id,store_key' })
   if (error) throw new Error(`Could not save RecruitOS cloud store (${storeKey}): ${error.message}`)
+}
+
+export async function writeCloudBankStatementWorkspace(expectedWorkspace, nextWorkspace) {
+  if (!cloudPersistenceEnabled || !supabase) {
+    const error = new Error('Durable bank statement persistence is unavailable.')
+    error.code = 'BANK_STATEMENT_PERSISTENCE_UNAVAILABLE'
+    throw error
+  }
+  return persistBankStatementWorkspace({
+    rpc: (name, args) => supabase.rpc(name, args),
+    tenantId: activeTenantId(),
+    expectedWorkspace: expectedWorkspace ?? null,
+    nextWorkspace,
+  })
 }
