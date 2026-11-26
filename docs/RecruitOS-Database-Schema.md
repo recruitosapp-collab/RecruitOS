@@ -48,7 +48,7 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 | `interviews` | submission, round, datetime, time zone, interviewer, meeting link, status, feedback and reschedule history |
 | `offers` | submission/placement, offered CTC, currency, decision, dates, status, checklist |
 | `placements` | candidate, requirement, client, recruiter attribution, offered CTC, joining date, fee snapshot, status |
-| `replacement_guarantees` | placement, start/end dates, terms snapshot, claim/status, replacement placement |
+| `replacement_guarantees` | tenant, placement, immutable agreement/guarantee term snapshot, guarantee start/end dates, case reference, reported/opened/closed actor and timestamps, claim reason, requested resolution, resolution notes, current status; append-only `replacement_guarantee_events` store from/to status, note, actor and timestamp. The local JSON prototype currently nests this lifecycle in the placement record; these are the relational migration targets. |
 
 ## Finance and partner network
 
