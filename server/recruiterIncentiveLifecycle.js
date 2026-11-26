@@ -60,6 +60,12 @@ function placementBelongsToRecruiter(placement, recruiter) {
   return text(placement?.recruiter, 200).toLowerCase() === text(recruiter?.name, 200).toLowerCase();
 }
 
+function placementIncentiveAttributionChanged(before, after) {
+  if (!before || !after) return true;
+  return ['status', 'candidateId', 'clientId', 'requirementId', 'recruiterId', 'recruiter']
+    .some((field) => !same(before[field] ?? '', after[field] ?? ''));
+}
+
 function historyIsValid(history, status) {
   return Array.isArray(history) && history.length > 0
     && history.every((entry) => entry && STATUSES.has(entry.status)
@@ -206,7 +212,7 @@ export function applyRecruiterIncentiveLifecycle(workspace, previousWorkspace, a
         }
         const previousPlacement = uniqueById(previousPlacements, previous.placementId);
         const currentPlacement = uniqueById(placements, previous.placementId);
-        if (previousPlacement && !same(previousPlacement, currentPlacement)) {
+        if (previousPlacement && placementIncentiveAttributionChanged(previousPlacement, currentPlacement)) {
           return fail('A placement linked to a recruiter incentive cannot be changed, deleted or reassigned.');
         }
         const status = text(source.status, 40);
@@ -221,7 +227,9 @@ export function applyRecruiterIncentiveLifecycle(workspace, previousWorkspace, a
         }
 
         if (!actorId || !actorName) return fail('An authenticated actor is required to change incentive status.', 401);
-        if (!currentPlacement || currentPlacement.status !== 'Joined' || !placementBelongsToRecruiter(currentPlacement, recruiter)
+        if (!previousPlacement || !currentPlacement || currentPlacement.status !== 'Joined'
+          || placementIncentiveAttributionChanged(previousPlacement, currentPlacement)
+          || !placementBelongsToRecruiter(currentPlacement, recruiter)
           || text(currentPlacement.candidateId, 128) !== text(previous.candidateId, 128)) {
           return fail('Only an unchanged Joined placement owned by this recruiter can advance an incentive.');
         }
