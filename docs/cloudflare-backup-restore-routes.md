@@ -44,9 +44,10 @@ This procedure is prepared for an isolated staging project; it was not run as pa
 4. Submit the untouched tenant-A backup to tenant B's restore endpoint. Expect HTTP 403 `BACKUP_TENANT_MISMATCH`; verify no workspace-store rows changed and no Storage objects were uploaded or removed.
 5. Change one value in the signed backup without re-signing it and submit it to tenant A. Expect HTTP 400 `BACKUP_INTEGRITY_INVALID`; verify no workspace-store or Storage mutations occurred.
 6. Restore the untouched backup to tenant A. Expect success, then verify workspace records, roles, settings, audit history, documents and AI ledger. Confirm current users, password credentials, memberships and sessions were not replaced.
-7. Export a fresh safety backup before the restore, restore it to rehearse rollback, and compare the restored data with the pre-drill snapshot.
-8. Submit an unbound `recruitos-backup-v1` file and a malformed signing key. Expect HTTP 400 `BACKUP_VERSION_UNSUPPORTED` and route-preflight HTTP 503 respectively.
-9. Disable the backup route again after the drill. Keep the signing key stable; planned key rotation requires fresh verified exports because old signatures are not accepted by a new key.
+7. Repeat the same signed backup restore. The ledger RPC should report the existing exact idempotency keys as skipped and must not create duplicate entries. In a separate disposable fixture, pre-create one of those keys with different immutable event data; the import RPC must fail without inserting any other entry from that payload.
+8. Export a fresh safety backup before the restore, restore it to rehearse rollback, and compare the restored data with the pre-drill snapshot.
+9. Submit an unbound `recruitos-backup-v1` file and a malformed signing key. Expect HTTP 400 `BACKUP_VERSION_UNSUPPORTED` and route-preflight HTTP 503 respectively.
+10. Disable the backup route again after the drill. Keep the signing key stable; planned key rotation requires fresh verified exports because old signatures are not accepted by a new key.
 
 ## Validation and safety
 
