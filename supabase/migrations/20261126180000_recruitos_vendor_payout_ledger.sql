@@ -285,9 +285,9 @@ begin
       or v_placement.currency is distinct from v_row.currency then
       raise exception 'Vendor payout placement link is invalid' using errcode='23503';
     end if;
-    select item into v_vendor
-      from jsonb_array_elements(coalesce(p_workspace->'workspaceData'->'Vendors','[]'::jsonb)) item
-      where item->>'id'=v_row.vendor_record_id limit 1;
+    select item.value into v_vendor
+      from jsonb_array_elements(coalesce(p_workspace->'workspaceData'->'Vendors','[]'::jsonb)) as item(value)
+      where item.value->>'id'=v_row.vendor_record_id limit 1;
     if v_vendor is null or lower(coalesce(v_vendor->>'status',''))<>'active' then
       raise exception 'Vendor payout vendor is missing or inactive' using errcode='23503';
     end if;
@@ -319,7 +319,8 @@ begin
         or v_existing.vendor_invoice_reference is distinct from v_row.vendor_invoice_reference
         or v_existing.note is distinct from v_row.note
         or v_existing.created_at is distinct from v_row.created_at
-        or v_existing.created_by is distinct from v_row.created_by then
+        or v_existing.created_by is distinct from v_row.created_by
+        or v_existing.created_by_name is distinct from v_row.created_by_name then
         raise exception 'Vendor payout immutable fields conflict' using errcode='23505';
       end if;
       if v_existing.status is distinct from v_row.status
@@ -378,6 +379,7 @@ begin
         or v_existing_payment.transaction_reference is distinct from v_payment.transaction_reference
         or v_existing_payment.note is distinct from v_payment.note
         or v_existing_payment.actor_id is distinct from v_payment.actor_id
+        or v_existing_payment.actor_name is distinct from v_payment.actor_name
         or v_existing_payment.recorded_at is distinct from v_payment.recorded_at then
         raise exception 'Vendor payout payment ID was reused with different facts' using errcode='23505';
       end if;
@@ -424,6 +426,8 @@ begin
         or v_existing_event.from_status is distinct from v_event.from_status
         or v_existing_event.to_status is distinct from v_event.to_status
         or v_existing_event.actor_id is distinct from v_event.actor_id
+        or v_existing_event.actor_name is distinct from v_event.actor_name
+        or v_existing_event.note is distinct from v_event.note
         or v_existing_event.occurred_at is distinct from v_event.occurred_at
         or v_existing_event.payment_id is distinct from v_event.payment_id then
         raise exception 'Vendor payout event ID was reused with different metadata' using errcode='23505';
