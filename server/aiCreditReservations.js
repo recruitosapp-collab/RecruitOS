@@ -84,11 +84,17 @@ function assertReservationLifecycleIntegrity(ledger) {
         throw new TypeError('AI credit ledger contains an invalid reservation idempotency record.')
       }
     }
-    if (entry.type === 'reservation_release' && entry.idempotencyKey.startsWith('ai-reservation-release:')) {
+    if (entry.type === 'reservation_release') {
+      if (!entry.idempotencyKey.startsWith('ai-reservation-release:')) {
+        throw new TypeError('AI credit ledger contains an invalid reservation release idempotency record.')
+      }
       const generationId = entry.idempotencyKey.slice('ai-reservation-release:'.length)
       if (!reservationIds.has(generationId)) throw new TypeError('AI credit ledger contains an orphan reservation release.')
     }
-    if (entry.type === 'refund' && entry.idempotencyKey.startsWith('ai-refund:')) {
+    if (entry.type === 'refund') {
+      if (!entry.idempotencyKey.startsWith('ai-refund:')) {
+        throw new TypeError('AI credit ledger contains an invalid reservation refund idempotency record.')
+      }
       const generationId = entry.idempotencyKey.slice('ai-refund:'.length)
       if (!reservationIds.has(generationId)) throw new TypeError('AI credit ledger contains an orphan reservation refund.')
     }
