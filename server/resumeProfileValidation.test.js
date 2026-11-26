@@ -128,3 +128,12 @@ test("validation warnings never echo resume values or evidence quotations", () =
   assert.equal(serialized.includes("rajesh@example.com"), false)
   assert.equal(serialized.includes("Private value not in source"), false)
 })
+
+
+test('does not echo arbitrary model-controlled evidence paths into warnings', () => {
+  const output = validOutput()
+  output.evidence[0].path = 'email: rajesh@example.com'
+  const result = validateResumeProfileDraft({ content: JSON.stringify(output), sourceText })
+  assert.ok(result.warnings.some((entry) => entry.code === 'INVALID_EVIDENCE_PATH'))
+  assert.equal(JSON.stringify(result.warnings).includes('rajesh@example.com'), false)
+})
