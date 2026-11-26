@@ -70,11 +70,12 @@ test('creates the seven default required documents for a new offer draft with se
   assert.ok(items.every((item) => item.completedAt === '' && item.completedBy === ''));
 });
 
-test('requires new placements to start at Offer Draft and use tenant-local candidate/client IDs', () => {
-  assert.match(run(withPlacement(draft({ status: 'Joined' }))).error, /must start at Offer Draft/);
-  assert.match(run(withPlacement(draft({ candidateId: 'missing' }))).error, /candidate record in this workspace/);
-  assert.match(run(withPlacement(draft({ clientId: 'missing' }))).error, /client record in this workspace/);
-  assert.match(run(withPlacement(draft({ requirementId: 'missing' }))).error, /requirement/);
+test('requires new placements in an active workspace to start at Offer Draft and use tenant-local candidate/client IDs', () => {
+  const existingWorkspace = baseWorkspace();
+  assert.match(run(withPlacement(draft({ status: 'Joined' })), existingWorkspace).error, /must start at Offer Draft/);
+  assert.match(run(withPlacement(draft({ candidateId: 'missing' })), existingWorkspace).error, /candidate record in this workspace/);
+  assert.match(run(withPlacement(draft({ clientId: 'missing' })), existingWorkspace).error, /client record in this workspace/);
+  assert.match(run(withPlacement(draft({ requirementId: 'missing' })), existingWorkspace).error, /requirement/);
 });
 
 test('rejects a requirement that belongs to a different client', () => {
