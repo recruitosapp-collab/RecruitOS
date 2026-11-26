@@ -3,6 +3,7 @@ import { InlineDocumentActions } from './Documents'
 import InvoiceAdjustments from './InvoiceAdjustments'
 import { invoiceAdjustedTotal } from './invoiceTotals'
 import { invoiceCollectedAmount } from './collectionTotals.js'
+import BankStatementReconciliation from './BankStatementReconciliation.jsx'
 import RecruiterIncentives from './RecruiterIncentives'
 import VendorInvitations from './VendorInvitations'
 import VendorSubmissions from './VendorSubmissions'
@@ -1083,6 +1084,7 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
   }, 0) })) : []
   return (
     <section className="workspace-module">
+      {activePage === 'Collections' && <BankStatementReconciliation imports={workspaceData.BankStatementImports || EMPTY_ROWS} collections={rows} onChange={(next) => setWorkspaceData((previous) => ({ ...previous, BankStatementImports: next }))} user={user} />}
       <div className="workspace-module-summary">{metricLabels.map((label, index) => <div className="workspace-module-stat panel" key={label}><span>{label}</span><strong>{index === 3 ? '₹' + metrics[index].toLocaleString('en-IN') : metrics[index]}</strong><small>{index === 2 ? 'Items to review or follow up' : index === 3 ? 'Recorded value' : 'In this workspace'}</small></div>)}</div>
       {renewalAlerts.length > 0 && <section className="panel agreement-renewal-alerts"><div className="workspace-module-heading"><div><h2>Renewals due</h2><p>Review agreements ending within 30 days or already past their end date.</p></div><strong>{renewalAlerts.length}</strong></div><div>{renewalAlerts.map(({ agreement, days }) => <article key={agreement.id}><div><strong>{agreement.agreement}</strong><small>{agreement.client} · {agreement.endDate}</small></div><span>{days < 0 ? `Overdue by ${Math.abs(days)} days` : days === 0 ? 'Ends today' : `Due in ${days} days`}</span><button className="text-button" onClick={() => openForm(agreement)}>Review</button></article>)}</div></section>}
       {activePage === 'Collections' && <section className="panel collection-ageing"><div className="workspace-module-heading"><div><h2>Overdue invoice ageing</h2><p>Outstanding balances grouped from invoice due dates and recorded receipts.</p></div></div><div className="collection-ageing-grid">{ageingBuckets.map((bucket) => <article key={bucket.label}><span>{bucket.label}</span><strong>₹{bucket.total.toLocaleString('en-IN')}</strong></article>)}</div></section>}

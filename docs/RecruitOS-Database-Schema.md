@@ -62,6 +62,8 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 
 The current local JSON prototype represents one immutable payment/receipt in `Collections` with an `allocations` array of `{ invoiceId, invoice, amount }` entries. The server validates unique invoice links, same-client and same-currency allocation, exact allocation totals, and per-invoice balance caps. Voiding a payment reverses every allocation while retaining actor-attributed history. The future relational migration should normalize these entries into `payments` and `payment_allocations` rows in one transaction.
 | `collection_followups` | invoice/client, owner, due date, note, outcome, next follow-up |
+| `bank_statement_imports` | tenant, account label, source file name, currency, import actor/time, reconciliation status and immutable import history |
+| `bank_statement_rows` | import, transaction/value date, narration, bank reference, credit/debit amount, currency, running balance, match status, matched payment, actor/time and reversal reason |
 | `recruiters` | linked user, specialties, targets, incentive rules and status |
 | `recruiter_incentives` | recruiter, joined placement, amount, due date, draft/approval/payment status, actor/time history |
 | `vendors` | generated code, company/contact, specialty, status, commercial terms |
@@ -69,6 +71,8 @@ The current local JSON prototype represents one immutable payment/receipt in `Co
 | `vendor_submissions` / `vendor_payouts` | vendor-candidate-requirement attribution, placement, commission, linked vendor invoice asset ID/reference, amount, due date and approval/payment state; prototype enforces the linked bill balance |
 
 The local JSON prototype now represents `collection_followups` as `CollectionFollowUps` workspace records linked to an invoice and client. Each contact outcome is append-only; the workspace API verifies tenant-local invoice/client links and outstanding balances, then stamps owner, contact time, snapshots and audit history server-side. Promise-to-pay dates, disputed/escalated reasons and next-action dates are validated. A dedicated tenant-scoped relational migration and transactional follow-up API remain required before moving this register out of the workspace JSON store.
+
+The local JSON prototype also stores bank statements in `BankStatementImports`. CSV imports are limited to 2,000 rows per file and one currency per statement. Exact normalized bank reference, amount, currency and a seven-day date window are required for automatic receipt matching; ambiguous rows remain unmatched. Manual matches require a reason and exact amount/currency, duplicate rows are flagged, and only the agency owner can reverse a match. Matching is evidence-only: it never creates, edits or voids a collection receipt or invoice. The normalized relational tables above, transactional uniqueness constraints and staging concurrency tests remain future migration work.
 
 ## Shared services and reporting
 

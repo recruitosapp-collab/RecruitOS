@@ -8,6 +8,7 @@ import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateF
 import { validateFinanceWorkspace } from './financeValidation.js'
 import { applyCollectionAudit } from './collectionReceiptLifecycle.js'
 import { applyCollectionFollowUpAudit, validateCollectionFollowUps } from './collectionFollowUps.js'
+import { applyBankStatementAudit, validateBankStatementImports } from './bankStatementReconciliation.js'
 import { validateRecruiterIncentives } from './recruiterIncentives.js'
 import { applyPlacementChecklistAudit, validatePlacementWorkspace } from './placementValidation.js'
 import { applyCandidateConsentAudit, isValidConsentDate, validateCandidateConsentWorkspace } from './candidateConsentValidation.js'
@@ -71,7 +72,7 @@ function clearPlatformAuthAttempts(request, scope = 'login') {
 const allowedOrigins = new Set((process.env.RECRUITOS_ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173').split(','))
 const workspaceQueues = new Map()
 const documentsQueues = new Map()
-const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'CollectionFollowUps', 'Recruiters', 'Vendors']
+const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'CollectionFollowUps', 'BankStatementImports', 'Recruiters', 'Vendors']
 const allModules = ['Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Documents', 'Collections', 'Recruiters', 'Vendors', 'Reports', 'AI Assistant', 'Settings']
 const defaultRoles = [
   { id: 'owner', name: 'Agency Owner', description: 'Agency owner with full workspace control.', modules: allModules, canEdit: true, canManageTeam: true, builtIn: true },
@@ -260,7 +261,7 @@ function publicUser(user) {
 }
 
 const workspaceModuleForField = { clients: 'Leads & CRM', requirements: 'Requirements', candidates: 'Candidates', interviews: 'Interviews' }
-const workspaceModuleForRecord = { Agreements: 'Agreements', Placements: 'Placements', Invoices: 'Invoices', Collections: 'Collections', CollectionFollowUps: 'Collections', Recruiters: 'Recruiters', Vendors: 'Vendors' }
+const workspaceModuleForRecord = { Agreements: 'Agreements', Placements: 'Placements', Invoices: 'Invoices', Collections: 'Collections', CollectionFollowUps: 'Collections', BankStatementImports: 'Collections', Recruiters: 'Recruiters', Vendors: 'Vendors' }
 const documentModule = { 'Client Agreement': 'Agreements', 'Vendor Agreement': 'Vendors', 'Job Description': 'Requirements', 'Interview Summary': 'Interviews', 'AI Extraction': 'Documents', 'Email Draft': 'Documents', 'Match Report': 'Requirements', 'Candidate CV': 'Candidates', 'Placement Offer Letter': 'Placements', Invoice: 'Invoices' }
 
 function roleCan(user, module, action = 'read') {
@@ -276,7 +277,7 @@ function planFeatureEnabled(entitlements, feature) {
 
 function workspaceDataFeature(key) {
   if (key === 'Vendors') return 'vendor_management'
-  if (['Invoices', 'Collections', 'CollectionFollowUps'].includes(key)) return 'advanced_finance'
+  if (['Invoices', 'Collections', 'CollectionFollowUps', 'BankStatementImports'].includes(key)) return 'advanced_finance'
   return null
 }
 
@@ -312,6 +313,9 @@ function mergeWorkspaceForRole(input, current, user, entitlements = null) {
     for (const [key, module] of Object.entries(workspaceModuleForRecord)) {
       if (roleCan(user, module, 'write') && Array.isArray(input.workspaceData?.[key])) merged.workspaceData[key] = input.workspaceData[key]
     }
+  }
+  if (!Array.isArray(input.workspaceData?.BankStatementImports)) {
+    merged.workspaceData.BankStatementImports = current?.workspaceData?.BankStatementImports || []
   }
   for (const key of workspaceDataFields) {
     const feature = workspaceDataFeature(key)
@@ -400,7 +404,7 @@ function validBackupPayload(payload) {
   if (!payload || payload.schemaVersion !== 'recruitos-backup-v1' || !payload.workspace || typeof payload.workspace !== 'object' || Array.isArray(payload.workspace)) return false
   if (!['clients', 'requirements', 'candidates', 'interviews'].every((key) => Array.isArray(payload.workspace[key]))) return false
   if (!payload.workspace.workspaceData || typeof payload.workspace.workspaceData !== 'object' || Array.isArray(payload.workspace.workspaceData)) return false
-  if (!workspaceDataFields.every((key) => Array.isArray(payload.workspace.workspaceData[key]))) return false
+  if (!workspaceDataFields.every((key) => Array.isArray(payload.workspace.workspaceData[key]) || (key === 'BankStatementImports' && payload.workspace.workspaceData[key] === undefined))) return false
   if (!Array.isArray(payload.documents) || payload.documents.some((document) => !document || (typeof document.id !== 'string' && typeof document.id !== 'number') || typeof document.title !== 'string' || !documentModule[document.type])) return false
   if (payload.documents.some((document) => typeof document.fileData === 'string' && document.fileData.length > 22_000_000)) return false
   if (!Array.isArray(payload.roles) || !payload.roles.some((role) => role?.id === 'owner')) return false
@@ -2301,6 +2305,7 @@ const coreRequestHandler = async (request, response) => {
         let denied = false
         let financeError = ''
         let collectionFollowUpError = ''
+        let bankStatementError = ''
         let recruiterIncentiveError = ''
         let placementError = ''
         let candidateConsentError = ''
@@ -2308,6 +2313,7 @@ const coreRequestHandler = async (request, response) => {
         let planLimitError = ''
         let auditEvents = []
         let savedCollectionFollowUps = []
+        let savedBankStatementImports = []
         let changedVendorRecords = []
         await queueWrite('workspace', async () => {
           const current = await readStore(workspaceFile)
@@ -2349,11 +2355,16 @@ const coreRequestHandler = async (request, response) => {
           if (financeError) return
           collectionFollowUpError = validateCollectionFollowUps(merged, current, actor)
           if (collectionFollowUpError) return
+          bankStatementError = validateBankStatementImports(merged, current, actor)
+          if (bankStatementError) return
           const financeAudited = applyCollectionAudit(merged, current, actor)
           const followUpAudited = applyCollectionFollowUpAudit(financeAudited, current, actor)
           const previousFollowUpIds = new Set((current?.workspaceData?.CollectionFollowUps || []).map((item) => String(item.id)))
           savedCollectionFollowUps = (followUpAudited.workspaceData?.CollectionFollowUps || []).filter((item) => !previousFollowUpIds.has(String(item.id)))
-          const consentAudited = applyCandidateConsentAudit(followUpAudited, current, actor)
+          const bankStatementAudited = applyBankStatementAudit(followUpAudited, current, actor)
+          const previousBankStatements = new Map((current?.workspaceData?.BankStatementImports || []).map((item) => [String(item.id), item]))
+          savedBankStatementImports = (bankStatementAudited.workspaceData?.BankStatementImports || []).filter((item) => !previousBankStatements.has(String(item.id)) || JSON.stringify(previousBankStatements.get(String(item.id))) !== JSON.stringify(item))
+          const consentAudited = applyCandidateConsentAudit(bankStatementAudited, current, actor)
           const interviewAudited = applyInterviewAudit(consentAudited, current, actor)
           await writeStore(workspaceFile, interviewAudited)
           auditEvents = workspaceAuditDiff(current, interviewAudited, actor)
@@ -2362,6 +2373,7 @@ const coreRequestHandler = async (request, response) => {
         if (planLimitError) return send(response, 402, { error: planLimitError })
         if (financeError) return send(response, 400, { error: financeError })
         if (collectionFollowUpError) return send(response, 400, { error: collectionFollowUpError })
+        if (bankStatementError) return send(response, 400, { error: bankStatementError })
         if (recruiterIncentiveError) return send(response, 400, { error: recruiterIncentiveError })
         if (placementError) return send(response, 400, { error: placementError })
         if (candidateConsentError) return send(response, 400, { error: candidateConsentError })
@@ -2400,7 +2412,7 @@ const coreRequestHandler = async (request, response) => {
           }
         }
         await persistAuditEvents(auditEvents)
-        return send(response, 200, { ok: true, collectionFollowUps: savedCollectionFollowUps })
+        return send(response, 200, { ok: true, collectionFollowUps: savedCollectionFollowUps, bankStatementImports: savedBankStatementImports })
       }
       if (url.pathname === '/api/documents' && request.method === 'GET') {
         let documents = null
