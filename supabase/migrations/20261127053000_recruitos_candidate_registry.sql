@@ -323,8 +323,9 @@ begin
         v_created_by := 'legacy-import';
         v_updated_by := 'legacy-import';
       end if;
-      if v_created_at > v_now then v_created_at := v_now; end if;
-      if v_updated_at < v_created_at or v_updated_at > v_now then v_updated_at := v_now; end if;
+      if v_created_at > v_now or v_updated_at < v_created_at or v_updated_at > v_now then
+        raise exception using errcode = '23514', message = 'Legacy candidate audit timestamps require reconciliation before relational projection.';
+      end if;
     exception when others then
       raise exception using errcode = '22023', message = 'Candidate consent, retention, ownership or audit dates are invalid.';
     end;
