@@ -305,7 +305,8 @@ begin
     v_existing_found := found;
     if v_existing_found then
       if v_existing.commission_rate is distinct from v_row.commission_rate
-        or v_existing.legacy_imported is distinct from v_row.legacy_imported then
+        or v_existing.legacy_imported is distinct from v_row.legacy_imported
+        or v_existing.legacy_paid is distinct from v_row.legacy_paid then
         raise exception 'Vendor payout commission snapshot conflicts' using errcode='23505';
       end if;
     else
@@ -353,7 +354,8 @@ begin
         or v_existing.version is distinct from v_row.version
         or v_existing.snapshot is distinct from v_row.snapshot
         or v_existing.updated_at is distinct from v_row.updated_at
-        or v_existing.updated_by is distinct from v_row.updated_by then
+        or v_existing.updated_by is distinct from v_row.updated_by
+        or v_existing.updated_by_name is distinct from v_row.updated_by_name then
         update public.vendor_payouts set status=v_row.status,paid_amount_minor=v_row.paid_amount_minor,
           paid_at=v_row.paid_at,version=v_row.version,snapshot=v_row.snapshot,updated_at=v_row.updated_at,
           updated_by=v_row.updated_by,updated_by_name=v_row.updated_by_name
@@ -447,6 +449,7 @@ begin
       where tenant_id=p_tenant_id and event_id=v_event.event_id;
     if found then
       if v_existing_event.payout_id is distinct from v_event.payout_id
+        or v_existing_event.vendor_record_id is distinct from v_event.vendor_record_id
         or v_existing_event.action is distinct from v_event.action
         or v_existing_event.from_status is distinct from v_event.from_status
         or v_existing_event.to_status is distinct from v_event.to_status
