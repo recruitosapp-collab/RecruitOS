@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { InlineDocumentActions } from './Documents'
 import InvoiceAdjustments from './InvoiceAdjustments'
 import { invoiceAdjustedTotal } from './invoiceTotals'
-import { collectionAllocatedAmount, invoiceCollectedAmount } from './collectionTotals.js'
+import { invoiceCollectedAmount } from './collectionTotals.js'
 import RecruiterIncentives from './RecruiterIncentives'
 import VendorInvitations from './VendorInvitations'
 import VendorSubmissions from './VendorSubmissions'
@@ -88,12 +88,13 @@ function InvoiceLineItems({ candidates, candidateIds, form, setForm }) {
 }
 function CollectionAllocationEditor({ invoices, collections, clients, clientId, clientName, allocations = [], setAllocations, disabled = false, legacyInvoice = '' }) {
   const selectedClient = clients.find((client) => String(client.id) === String(clientId) || client.company === clientName)
+  const selectedIds = new Set(selected.map((allocation) => String(allocation.invoiceId)))
   const eligible = (invoices || []).filter((invoice) => {
     const sameClient = selectedClient
       ? (invoice.clientId ? String(invoice.clientId) === String(selectedClient.id) : invoice.client === selectedClient.company)
       : invoice.client === clientName
     const balance = Math.max(0, invoiceAdjustedTotal(invoice) - invoiceCollectedAmount(invoice, collections))
-    return sameClient && ['Sent', 'Partially Paid', 'Overdue', 'Paid'].includes(invoice.status) && balance > 0.009
+    return sameClient && (selectedIds.has(String(invoice.id)) || (['Sent', 'Partially Paid', 'Overdue', 'Paid'].includes(invoice.status) && balance > 0.009))
   })
   const selected = Array.isArray(allocations) ? allocations : []
   const total = selected.reduce((sum, allocation) => sum + (Number(allocation.amount) || 0), 0)
@@ -139,7 +140,7 @@ const configs = {
   Collections: {
     title: 'Collections tracker', subtitle: 'Monitor receipts and follow up outstanding client balances.', add: 'Add collection', search: 'Search invoice or client',
     fields: [['client', 'Client', 'text', true], ['amount', 'Payment amount (₹)', 'number', true], ['receivedDate', 'Payment date', 'date', true], ['paymentReference', 'Payment reference', 'text'], ['paymentMethod', 'Payment method', 'select', true, ['Bank Transfer', 'UPI', 'Cheque', 'Cash', 'Other']], ['followUpDate', 'Next follow-up', 'date'], ['followUpOwner', 'Collection owner', 'text'], ['followUpNote', 'Follow-up note', 'text'], ['status', 'Status', 'select', true, ['Pending', 'Partial', 'Collected', 'Overdue', 'Voided']]],
-    columns: [['invoice', 'INVOICE'], ['client', 'CLIENT'], ['dueDate', 'DUE DATE'], ['amount', 'INVOICE AMOUNT'], ['received', 'RECEIVED'], ['followUpDate', 'NEXT FOLLOW-UP'], ['followUpOwner', 'OWNER'], ['status', 'STATUS']],
+    columns: [['invoice', 'INVOICE ALLOCATION'], ['client', 'CLIENT'], ['amount', 'PAYMENT AMOUNT'], ['receivedDate', 'PAYMENT DATE'], ['paymentReference', 'REFERENCE'], ['followUpDate', 'NEXT FOLLOW-UP'], ['followUpOwner', 'OWNER'], ['status', 'STATUS']],
   },
   Recruiters: {
     title: 'Recruiter directory', subtitle: 'Manage team ownership, specialties and placement activity.', add: 'Add recruiter', search: 'Search recruiter or specialty',
@@ -586,7 +587,6 @@ function ReportsPanel({ requirements, candidates, interviews, placements, invoic
   })
   const clientPerformance = clients.map((client) => {
     const clientInvoices = periodInvoices.filter((invoice) => invoice.clientId ? String(invoice.clientId) === String(client.id) : invoice.client === client.company)
-    const invoiceKeys = new Set(clientInvoices.map((invoice) => invoice.invoice))
     const received = periodCollections.filter((receipt) => receipt.clientId ? String(receipt.clientId) === String(client.id) : receipt.client === client.company).reduce((sum, receipt) => sum + (Number(receipt.received) || 0), 0)
     const joined = periodPlacements.filter((placement) => placement.clientId ? String(placement.clientId) === String(client.id) : placement.client === client.company).length
     return { client, invoiceCount: clientInvoices.length, invoiceValue: clientInvoices.reduce((sum, invoice) => sum + invoiceAdjustedTotal(invoice), 0), received, joined }
