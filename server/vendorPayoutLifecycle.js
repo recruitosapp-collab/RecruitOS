@@ -154,7 +154,7 @@ export function validateVendorPayouts(nextWorkspace, previousWorkspace = null, d
         if (!linkedVendor) return 'The selected placement is not attributed to this vendor.'
         if (vendor.status !== 'Active') return 'Only active vendors can receive new payout drafts.'
         const commissionRate = Number(vendor.commissionRate)
-        if (!Number.isFinite(commissionRate) || commissionRate <= 0 || commissionRate > 100) return 'Set a valid vendor commission rate before creating a payout.'
+        if (!validRate(vendor.commissionRate) || !Number.isFinite(commissionRate) || commissionRate <= 0 || commissionRate > 100) return 'Set a valid vendor commission rate before creating a payout.'
         if (!validRate(payout.gstRate) || !validRate(payout.tdsRate)) return 'Vendor GST and TDS rates must be between 0 and 100 with at most two decimal places.'
         const gstRate = Number(payout.gstRate || 0)
         const tdsRate = Number(payout.tdsRate || 0)
