@@ -20,9 +20,12 @@ function modelForAgreement(feeModel) {
   return 'Custom'
 }
 
-function clientMatches(invoice, agreement) {
+function clientMatches(invoice, agreement, previousInvoice = null, sameAgreement = false) {
   if (invoice.clientId && agreement.clientId) return idOf(invoice.clientId) === idOf(agreement.clientId)
-  return String(invoice.client || '').trim().toLowerCase() === String(agreement.client || '').trim().toLowerCase()
+  // Preserve a legacy invoice's captured client name only when it already
+  // references the same agreement. New links always require stable client IDs.
+  return Boolean(sameAgreement && previousInvoice
+    && String(previousInvoice.client || '').trim().toLowerCase() === String(agreement.client || '').trim().toLowerCase())
 }
 
 function adjustmentReason(invoice) {
@@ -82,7 +85,7 @@ export function validateAgreementInvoice(invoice, workspace, previousInvoice = n
 
   if (agreement) {
     if (agreement.status !== 'Active' && !sameAgreement) return 'New invoices can only use an active client agreement.'
-    if (!clientMatches(invoice, agreement)) return 'Invoice client does not match the selected agreement.'
+    if (!clientMatches(invoice, agreement, previousInvoice, sameAgreement)) return 'Invoice must reference the same tenant client ID as the selected agreement.'
     if (derivedModel !== 'Custom' && model !== derivedModel) return 'Invoice billing model does not match the selected agreement.'
     if (derivedModel === 'Custom' && !reason) return 'Custom agreements require a documented manual billing adjustment reason.'
 
