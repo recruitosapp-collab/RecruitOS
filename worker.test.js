@@ -431,3 +431,71 @@ test('retires legacy server-side AI inference endpoints', async () => {
   assert.equal((await models.json()).code, 'LOCAL_AI_ONLY');
   assert.equal((await generate.json()).code, 'LOCAL_AI_ONLY');
 });
+
+test('keeps every disabled Worker-native API route fail-closed without contacting the legacy API', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  let assetCalls = 0;
+  globalThis.fetch = async () => {
+    upstreamCalls += 1;
+    return Response.json({ legacy: true });
+  };
+  const cases = [
+    ['GET', '/api/auth/setup-status'],
+    ['POST', '/api/auth/login'],
+    ['GET', '/api/documents'],
+    ['GET', '/api/backup'],
+    ['POST', '/api/backup/restore'],
+    ['GET', '/api/ai/usage'],
+    ['GET', '/api/platform-admin/workspaces'],
+    ['GET', '/api/workspace'],
+    ['GET', '/api/roles'],
+    ['GET', '/api/users'],
+    ['GET', '/api/audit'],
+    ['GET', '/api/settings'],
+    ['POST', '/api/billing/cashfree/webhook'],
+    ['POST', '/api/billing/subscription'],
+    ['GET', '/api/billing/entitlements'],
+    ['GET', '/api/billing/subscription'],
+    ['GET', '/api/billing/ai-ledger'],
+  ];
+  const env = {
+    RECRUITOS_API_ORIGIN: 'https://recruitos-api.onrender.com',
+    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'false',
+    RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'false',
+    RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED: 'false',
+    RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED: 'false',
+    RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED: 'false',
+    RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED: 'false',
+    RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED: 'false',
+    RECRUITOS_WORKER_TEAM_ROUTES_ENABLED: 'false',
+    RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED: 'false',
+    RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'false',
+    RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'false',
+    ASSETS: {
+      fetch: () => {
+        assetCalls += 1;
+        return Response.error();
+      },
+    },
+  };
+  try {
+    for (const [method, path] of cases) {
+      const response = await worker.fetch(new Request('https://' + productionHost + path, {
+        method,
+        ...(method === 'POST' ? {
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        } : {}),
+      }), env);
+      assert.equal(response.status, 501, method + ' ' + path + ' must fail closed');
+      const body = await response.json();
+      assert.equal(body.code, 'CLOUDFLARE_ROUTE_NOT_IMPLEMENTED', method + ' ' + path);
+      assert.equal(body.error, 'This API endpoint has not been migrated to the Cloudflare Worker yet.');
+    }
+    assert.equal(upstreamCalls, 0, 'disabled native routes must never contact the legacy API origin');
+    assert.equal(assetCalls, 0, 'API failures must never fall through to the SPA assets binding');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
