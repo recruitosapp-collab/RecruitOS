@@ -15,9 +15,18 @@ test('workspace API validates and server-stamps agreement changes before durable
     'agreementRegistryPersistenceUsed',
     'AGREEMENT_REGISTRY_PERSISTENCE_UNAVAILABLE',
     'savedAgreements',
+    'savedRequirements',
+    'savedInvoices',
+    'requirements: savedRequirements',
+    'invoices: savedInvoices',
   ]) assert.ok(server.includes(token), token)
   assert.ok(cloudStore.includes("from './agreementRegistryPersistence.js'"))
   assert.ok(cloudStore.includes("persistAgreementRegistryWorkspace({"))
+  const finance = await readFile(new URL('./financeValidation.js', import.meta.url), 'utf8')
+  assert.ok(finance.includes('agreementTermsSnapshot(linkedAgreement)'))
+  assert.ok(finance.includes('agreementVersion'))
+  const invoiceValidation = await readFile(new URL('./agreementInvoiceValidation.js', import.meta.url), 'utf8')
+  assert.ok(invoiceValidation.includes('currentAgreementVersion'))
 })
 
 test('owner-managed roles expose a separate agreement approval grant with module/edit validation', async () => {
