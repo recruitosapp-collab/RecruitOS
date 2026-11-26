@@ -5,7 +5,7 @@ import { dirname, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
-import { validateFinanceWorkspace } from './financeValidation.js'
+import { applyInvoiceAudit, validateFinanceWorkspace } from './financeValidation.js'
 import { applyCollectionAudit } from './collectionReceiptLifecycle.js'
 import { applyCollectionFollowUpAudit, validateCollectionFollowUps } from './collectionFollowUps.js'
 import { applyBankStatementAudit, validateBankStatementImports } from './bankStatementReconciliation.js'
@@ -2358,7 +2358,8 @@ const coreRequestHandler = async (request, response) => {
           if (collectionFollowUpError) return
           bankStatementError = validateBankStatementImports(merged, current, actor)
           if (bankStatementError) return
-          const financeAudited = applyCollectionAudit(merged, current, actor)
+          const collectionAudited = applyCollectionAudit(merged, current, actor)
+          const financeAudited = applyInvoiceAudit(collectionAudited, current, actor, { createId: randomUUID })
           const followUpAudited = applyCollectionFollowUpAudit(financeAudited, current, actor)
           const previousFollowUpIds = new Set((current?.workspaceData?.CollectionFollowUps || []).map((item) => String(item.id)))
           savedCollectionFollowUps = (followUpAudited.workspaceData?.CollectionFollowUps || []).filter((item) => !previousFollowUpIds.has(String(item.id)))
