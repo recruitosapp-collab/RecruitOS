@@ -371,6 +371,7 @@ declare
   v_projection jsonb := '[]'::jsonb;
   v_payment_meta jsonb := '[]'::jsonb;
   v_client_key text;
+  v_bank_result jsonb;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then
     raise exception using errcode = '42501', message = 'Service role is required for collection finance persistence.';
@@ -859,9 +860,12 @@ begin
       or jsonb_array_length(coalesce(p_expected_workspace #> '{workspaceData,BankStatementImports}', '[]'::jsonb)) > 0);
 
   if v_bank_changed then
-    perform public.recruitos_record_bank_statement_reconciliation(
+    v_bank_result := public.recruitos_record_bank_statement_reconciliation(
       p_tenant_id, p_expected_workspace, p_next_workspace
     );
+    if coalesce((v_bank_result ->> 'ok')::boolean, false) is not true then
+      raise exception using errcode = '55000', message = 'Bank statement reconciliation did not confirm its atomic commit.';
+    end if;
   elsif not v_idempotent then
     if v_store_found then
       update public.workspace_stores
