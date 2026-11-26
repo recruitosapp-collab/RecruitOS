@@ -86,3 +86,14 @@ Keyboard-operable menus/dialogs, visible focus, labels and validation messages; 
 - New links to Pending, Expired or another client's agreement are rejected by the API. Once a requirement is linked, the agreement reference and client attribution cannot be silently removed or reassigned.
 - The server captures the agreement version and terms snapshot when the requirement is linked. Existing requirements retain that original snapshot when an agreement is revised and returned to Pending; new requirements cannot use the revised terms until reapproval.
 - Requirements remain in the workspace compatibility store; normalized requirement tables and relational foreign keys are still a separate release gate.
+
+
+## Requirement registry persistence contract
+
+- Requirement creation selects a stable Client ID; company-name matching is never a relationship key.
+- A requirement may link only to an Active agreement belonging to the same tenant client. The server captures an immutable agreement version and terms snapshot; existing links cannot be removed, reassigned or silently upgraded.
+- Requirement ID/code, client mapping, captured agreement terms and creator attribution are immutable. Close/cancel rather than delete.
+- Filled, Closed and Cancelled are terminal; API validation and database triggers enforce the same forward-only status allowlist.
+- Salary is persisted in integer minor units with an ISO currency code; experience bounds use decimal years.
+- Requirement edits, assignments and status changes append server-attributed events. Relational writes compose with client, agreement and linked finance changes in one transaction.
+- Requirement reads remain on the workspace compatibility snapshot until tenant-scoped relational search and pagination are separately verified.
