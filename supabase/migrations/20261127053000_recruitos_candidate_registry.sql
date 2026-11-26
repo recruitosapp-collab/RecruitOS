@@ -181,6 +181,7 @@ create or replace function public.recruitos_record_candidate_registry(
   p_tenant_id uuid,
   p_expected_workspace jsonb,
   p_next_workspace jsonb,
+  p_audit_events jsonb,
   p_actor_id text
 )
 returns jsonb
@@ -464,7 +465,7 @@ begin
        or v_event ->> 'actorId' is distinct from trim(p_actor_id)
        or coalesce(v_event ->> 'actorName','') = ''
        or coalesce(v_event ->> 'at','') = ''
-       or v_event ->> 'action' not in ('created','updated') then
+       or coalesce(v_event ->> 'action','') not in ('created','updated') then
       raise exception using errcode = '22023', message = 'Candidate audit event metadata is invalid or not server-attributed.';
     end if;
     v_event_id := (v_event ->> 'id')::uuid;
@@ -509,8 +510,8 @@ begin
 end;
 $$;
 
-revoke all on function public.recruitos_record_candidate_registry(uuid,jsonb,jsonb,text) from public, anon, authenticated;
-grant execute on function public.recruitos_record_candidate_registry(uuid,jsonb,jsonb,text) to service_role;
+revoke all on function public.recruitos_record_candidate_registry(uuid,jsonb,jsonb,jsonb,text) from public, anon, authenticated;
+grant execute on function public.recruitos_record_candidate_registry(uuid,jsonb,jsonb,jsonb,text) to service_role;
 
 comment on table public.candidates is
   'Tenant-scoped candidate ATS profile projection. Candidate PII is accessible only through server-authorized application paths; direct table grants are revoked.';
@@ -522,5 +523,5 @@ comment on table public.candidate_education is
   'Normalized candidate education entries. The original user-entered line is preserved in details.';
 comment on table public.candidate_events is
   'Append-only candidate profile/consent/ownership audit history. Event snapshots contain field names and opaque candidate references, not profile values.';
-comment on function public.recruitos_record_candidate_registry(uuid,jsonb,jsonb,text) is
+comment on function public.recruitos_record_candidate_registry(uuid,jsonb,jsonb,jsonb,text) is
   'Atomically persists client/agreement/requirement/finance compatibility state and tenant-scoped candidate profiles, skills, employment, education and audit events.';
