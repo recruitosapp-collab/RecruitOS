@@ -58,6 +58,10 @@ function terms(record) {
     status: text(record.status || 'Draft'),
   }
 }
+export function agreementTermsSnapshot(record) {
+  return terms(record)
+}
+
 function materialTerms(record) {
   const snapshot = terms(record)
   delete snapshot.status
