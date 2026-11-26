@@ -106,7 +106,7 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
 
     const candidateId = idOf(source.candidateId || previous?.candidateId);
     let candidate = candidateId ? findById(workspaceInput.candidates, candidateId) : [];
-    if (candidate.length !== 1 && !previous) return fail('A new interview must link to one candidate by record ID.');
+    if (!candidateId && !previous) return fail('A new interview must link to one candidate by record ID.');
     if (candidate.length !== 1 && previous && !candidateId) {
       const matches = (workspaceInput.candidates || []).filter((row) => normalize(row?.name) === normalize(source.candidate || previous.candidate));
       if (matches.length !== 1) return fail('The legacy interview candidate must be resolved to one workspace candidate before editing.');
@@ -176,10 +176,12 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
     if (feedback.length > 5000) return fail('Interview feedback cannot exceed 5,000 characters.');
     if (meetingLink.length > 2048) return fail('Meeting link cannot exceed 2,048 characters.');
     if (meetingLink) {
-      try {
-        const url = new URL(meetingLink);
-        if (!['https:', 'http:'].includes(url.protocol) || !url.hostname) return fail('Meeting link must be a valid HTTP or HTTPS URL.');
-      } catch { return fail('Meeting link must be a valid HTTP or HTTPS URL.'); }
+      const match = /^https?:\\/\\/([a-z0-9.-]+|\\[[0-9a-f:]+\\])(?::([0-9]{1,5}))?(?:[/?#][^\\s]*)?$/i.exec(meetingLink);
+      const host = match?.[1] || '';
+      const port = match?.[2] ? Number(match[2]) : null;
+      if (!match || !host || host.includes('..') || host.startsWith('.') || host.endsWith('.') || (port !== null && (port < 1 || port > 65535))) {
+        return fail('Meeting link must be a valid HTTP or HTTPS URL.');
+      }
     }
     if (followUpDate && !validDateOnly(followUpDate)) return fail('Interview follow-up date must be a real calendar date.');
     if (followUpDate && followUpDate < date) return fail('Interview follow-up cannot be earlier than the interview date.');
