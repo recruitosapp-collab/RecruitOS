@@ -277,6 +277,15 @@ const [selectedClient, setSelectedClient] = useState(null)
             return latestWorkspace.requirements
           })
         }
+        const latestRecruiters = latestWorkspace?.workspaceData?.Recruiters
+        if (Array.isArray(latestRecruiters)) {
+          setWorkspaceData((current) => {
+            if (JSON.stringify(current.Recruiters || []) !== JSON.stringify(submittedRecruiters)) return current
+            if (JSON.stringify(current.Recruiters || []) === JSON.stringify(latestRecruiters)) return current
+            suppressNextWorkspaceErrorClear.current = true
+            return { ...current, Recruiters: latestRecruiters }
+          })
+        }
       } catch {}
     })
   }, [workspaceReady, user.permissions?.canEdit, clients, requirements, candidates, interviews, workspaceData])
