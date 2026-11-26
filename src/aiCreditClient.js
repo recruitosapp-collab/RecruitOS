@@ -1,6 +1,6 @@
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const AI_TASKS = new Set(['match', 'jd', 'cv', 'email']);
-const AI_ACTIONS = new Set(['reserve', 'settle', 'release']);
+const AI_ACTIONS = new Set(['reserve', 'settle', 'release', 'refund']);
 
 export class AiCreditActionError extends Error {
   constructor(message, status = 0, code = 'AI_CREDIT_ACTION_FAILED') {
@@ -12,8 +12,9 @@ export class AiCreditActionError extends Error {
 }
 
 export async function requestAiCreditAction({ action, task, generationId, reason, approvalReference, fetchImpl = globalThis.fetch } = {}) {
+  const requiresApproval = action === 'release' || action === 'refund';
   if (!AI_ACTIONS.has(action) || !AI_TASKS.has(task) || !UUID_PATTERN.test(String(generationId || ''))
-    || (action === 'release' && (typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 160
+    || (requiresApproval && (typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 160
       || typeof approvalReference !== 'string' || approvalReference.trim().length < 1 || approvalReference.trim().length > 80))) {
     throw new TypeError('AI credit action details are invalid.');
   }
@@ -25,7 +26,7 @@ export async function requestAiCreditAction({ action, task, generationId, reason
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, task, generationId, ...(action === 'release' ? { reason: reason.trim(), approvalReference: approvalReference.trim() } : {}) }),
+      body: JSON.stringify({ action, task, generationId, ...(requiresApproval ? { reason: reason.trim(), approvalReference: approvalReference.trim() } : {}) }),
     });
   } catch {
     throw new AiCreditActionError('AI credit service could not be reached.', 0, 'AI_CREDIT_SERVICE_UNAVAILABLE');
