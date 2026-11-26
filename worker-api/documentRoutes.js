@@ -1,3 +1,5 @@
+import { isVendorInvoiceDocumentLocked, vendorInvoiceDocumentLockMessage, validateVendorInvoiceDocumentWrite } from '../server/vendorInvoiceDocumentGuard.js'
+
 const MAX_FILE_DATA_URL_CHARS = 22_000_000;
 const MAX_DOCUMENT_BODY_BYTES = 24_000_000;
 const candidateRetentionFields = ['retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason'];
@@ -273,32 +275,37 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       if (!Array.isArray(parsed.value.documents)) return json({ error: 'Document list is invalid.' }, 400);
       if (parsed.value.documents.some((document) => typeof document?.fileData === 'string' && document.fileData.length > MAX_FILE_DATA_URL_CHARS)) return json({ error: 'Uploaded file exceeds the 15 MB limit.' }, 413);
       if (parsed.value.documents.some((document) => !existingPrivateReferenceAllowed(document, documents))) return json({ error: 'Private document references can only be retained from an existing document.' }, 400);
+      const workspace = await stores.readStore('workspace') ?? {};
+      const lockCheck = await validateVendorInvoiceDocumentWrite({
+        previousDocuments: documents, submittedDocuments: parsed.value.documents, workspace,
+        canWrite: (document) => documentAllowed(document, actor, roles, 'write'),
+        readPrivateFile: (document) => files.read(document.privateFileKey || document.id, document.mimeType),
+      });
+      if (!lockCheck.ok) return json({ error: lockCheck.error, code: 'VENDOR_INVOICE_DOCUMENT_LOCKED' }, 409);
+      const submittedDocuments = parsed.value.documents.map((document) => {
+        if (!lockCheck.lockedIds.has(String(document?.id))) return document;
+        const safe = { ...document }; delete safe.fileData; return safe;
+      });
       const existingById = new Map(documents.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
       let candidates = [];
-      const writableCandidateDocuments = parsed.value.documents.filter((document) => document?.type === 'Candidate CV' && documentAllowed(document, actor, roles, 'write'));
+      const writableCandidateDocuments = submittedDocuments.filter((document) => document?.type === 'Candidate CV' && documentAllowed(document, actor, roles, 'write'));
       if (writableCandidateDocuments.length) {
-        const workspace = await stores.readStore('workspace') ?? {};
         if (!Array.isArray(workspace.candidates ?? [])) return json({ error: 'Workspace candidate records are unavailable.' }, 503);
         candidates = workspace.candidates || [];
         for (const document of writableCandidateDocuments) {
           const existing = existingById.get(String(document.id));
           const linkError = candidateCvLinkError(document, existing, candidates);
           if (linkError) return json({ error: linkError }, 409);
-          if (candidateRetentionMetadataChanged(document, existing)) {
-            return json({ error: 'Candidate CV retention metadata can only be changed through the retention review action.' }, 400);
-          }
+          if (candidateRetentionMetadataChanged(document, existing)) return json({ error: 'Candidate CV retention metadata can only be changed through the retention review action.' }, 400);
         }
       }
       let next;
       if (current == null) {
-        const allowed = parsed.value.documents
-          .filter((document) => documentAllowed(document, actor, roles, 'write'))
-          .map((document) => preserveCandidateRetentionFields(document, null));
+        const allowed = submittedDocuments.filter((document) => documentAllowed(document, actor, roles, 'write')).map((document) => preserveCandidateRetentionFields(document, null));
         next = await secureDocumentList(allowed, files);
       } else {
         const preserved = documents.filter((document) => !documentAllowed(document, actor, roles, 'write') || (document.type === 'Candidate CV' && !actor.isOwner));
-        const allowed = await Promise.all(parsed.value.documents
-          .filter((document) => documentAllowed(document, actor, roles, 'write'))
+        const allowed = await Promise.all(submittedDocuments.filter((document) => documentAllowed(document, actor, roles, 'write'))
           .map((document) => protectDocumentFile(preserveCandidateRetentionFields(document, existingById.get(String(document.id))), existingById.get(String(document.id)), files)));
         const allowedIds = new Set(allowed.filter((document) => document?.id != null).map((document) => String(document.id)));
         const retained = preserved.filter((document) => !documentAllowed(document, actor, roles, 'write') || !allowedIds.has(String(document.id)));
@@ -320,8 +327,9 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       if (typeof document.fileData === 'string' && document.fileData.length > MAX_FILE_DATA_URL_CHARS) return json({ error: 'Uploaded file exceeds the 15 MB limit.' }, 413);
       if (!existingPrivateReferenceAllowed(document, documents)) return json({ error: 'Private document references can only be retained from an existing document.' }, 400);
       const existing = documents.find((item) => String(item.id) === String(document.id));
+      const workspace = await stores.readStore('workspace') ?? {};
+      if (isVendorInvoiceDocumentLocked(document.id, workspace)) return json({ error: vendorInvoiceDocumentLockMessage(document.id, workspace), code: 'VENDOR_INVOICE_DOCUMENT_LOCKED' }, 409);
       if (document.type === 'Candidate CV') {
-        const workspace = await stores.readStore('workspace') ?? {};
         if (!Array.isArray(workspace.candidates ?? [])) return json({ error: 'Workspace candidate records are unavailable.' }, 503);
         const linkError = candidateCvLinkError(document, existing, workspace.candidates || []);
         if (linkError) return json({ error: linkError }, 409);
@@ -382,9 +390,10 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       const target = documents.find((item) => String(item.id) === id);
       if (!target) return json({ error: 'Document not found.' }, 404);
       if (!documentAllowed(target, actor, roles, 'write')) return json({ error: 'This role cannot manage this document type.' }, 403);
+      const workspace = await stores.readStore('workspace') ?? {};
+      if (isVendorInvoiceDocumentLocked(id, workspace)) return json({ error: vendorInvoiceDocumentLockMessage(id, workspace), code: 'VENDOR_INVOICE_DOCUMENT_LOCKED' }, 409);
       if (target.type === 'Candidate CV') {
         if (!actor.isOwner) return json({ error: 'Only the workspace owner can delete candidate CVs.' }, 403);
-        const workspace = await stores.readStore('workspace') ?? {};
         const candidate = candidateForDocument(target, workspace.candidates || []);
         if (!candidate) return json({ error: 'Link this CV to one candidate before deletion.' }, 409);
         const instant = now();

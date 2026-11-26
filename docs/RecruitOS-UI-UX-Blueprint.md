@@ -60,3 +60,8 @@ Keyboard-operable menus/dialogs, visible focus, labels and validation messages; 
 The Vendor → Payouts tab shows payable amount, paid-to-date, remaining balance, due date, status and linked invoice. A permitted Vendors editor can create a Draft and request approval. Only the agency owner can approve, cancel an unpaid Draft/Pending Approval payout, or record a payment against an Approved/Partially Paid balance.
 
 Payment capture requires amount, date, method and a transaction reference for non-cash methods. Payment history shows date, method, reference, amount and recorded actor. The UI does not expose a direct Paid status action; Partially Paid/Paid are server-derived from payment entries. This ledger records payment evidence and does not initiate an external bank transfer.
+
+
+## Vendor invoice documents linked to payouts
+
+Vendor invoice documents remain viewable/downloadable after a payout references them. The document list replaces Edit/Delete actions with a locked-by-payout status and payout reference. The API remains authoritative and returns a conflict for attempts through single-document or bulk endpoints. Creating a new vendor invoice remains available; the lock applies only to an invoice already referenced by payout history.

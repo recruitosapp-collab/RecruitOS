@@ -256,7 +256,7 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       if (!incentiveResult.ok) return { status: incentiveResult.status || 400, body: { error: incentiveResult.error } };
       const existingVendorPayoutIds = new Set((Array.isArray(current?.workspaceData?.Vendors) ? current.workspaceData.Vendors : []).flatMap((vendor) => (Array.isArray(vendor.payouts) ? vendor.payouts : []).map((payout) => String(payout.id || ''))));
       const mergedVendors = Array.isArray(merged.workspaceData?.Vendors) ? merged.workspaceData.Vendors : [];
-      const needsVendorInvoiceLookup = mergedVendors.some((vendor) => (Array.isArray(vendor.payouts) ? vendor.payouts : []).some((payout) => !existingVendorPayoutIds.has(String(payout.id || '')) && payout.vendorInvoiceId));
+      const needsVendorInvoiceLookup = mergedVendors.some((vendor) => (Array.isArray(vendor.payouts) ? vendor.payouts : []).some((payout) => payout.vendorInvoiceId && (!existingVendorPayoutIds.has(String(payout.id || '')) || !payout.vendorInvoiceDocumentSnapshot)));
       const vendorInvoiceDocuments = needsVendorInvoiceLookup ? (await stores.readStore('documents') ?? []) : [];
       const vendorPayoutResult = applyVendorPayoutLifecycle(incentiveResult.workspace, current, actor, {
         at: instant.toISOString(),

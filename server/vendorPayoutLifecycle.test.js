@@ -221,3 +221,35 @@ test('allows multiple new payouts when their combined value stays within the com
   assert.equal(result.ok, true);
   assert.equal(result.workspace.workspaceData.Vendors[0].payouts.length, 2);
 });
+
+
+test('snapshots private vendor invoice evidence and rejects forged snapshot changes', () => {
+  const invoice = { id: 'invoice-private-1', title: 'Vendor bill', type: 'Invoice', relatedRecordType: 'Vendors', relatedRecordId: 'vendor-1', vendorId: 'vendor-1', amount: 1200, currency: 'INR', privateFile: true, privateFileKey: 'private-invoice-1', mimeType: 'application/pdf' };
+  const workspace = { ...base(), workspaceData: { ...base().workspaceData, Vendors: [{ ...base().workspaceData.Vendors[0], payouts: [newPayout({ vendorInvoiceId: invoice.id })] }] } };
+  const result = apply(workspace, base(), actor, { documents: [invoice] });
+  assert.equal(result.ok, true);
+  const payout = result.workspace.workspaceData.Vendors[0].payouts[0];
+  assert.deepEqual(payout.vendorInvoiceDocumentSnapshot, invoice);
+  assert.equal(Object.hasOwn(payout.vendorInvoiceDocumentSnapshot, 'fileData'), false);
+  const forged = { ...result.workspace, workspaceData: { ...result.workspace.workspaceData, Vendors: [{ ...result.workspace.workspaceData.Vendors[0], payouts: [{ ...payout, vendorInvoiceDocumentSnapshot: { ...invoice, amount: 900 } }] }] } };
+  assert.equal(apply(forged, result.workspace, actor, { documents: [invoice] }).ok, false);
+});
+
+test('refuses a payout linked to a vendor invoice that is not in private storage', () => {
+  const invoice = { id: 'invoice-inline-1', title: 'Legacy bill', type: 'Invoice', relatedRecordType: 'Vendors', relatedRecordId: 'vendor-1', vendorId: 'vendor-1', amount: 1200, currency: 'INR' };
+  const workspace = { ...base(), workspaceData: { ...base().workspaceData, Vendors: [{ ...base().workspaceData.Vendors[0], payouts: [newPayout({ vendorInvoiceId: invoice.id })] }] } };
+  const result = apply(workspace, base(), actor, { documents: [invoice] });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /private document storage/);
+});
+
+test('backfills a missing legacy payout invoice snapshot on its next audited transition', () => {
+  const invoice = { id: 'invoice-legacy-1', title: 'Legacy bill', type: 'Invoice', relatedRecordType: 'Vendors', relatedRecordId: 'vendor-1', vendorId: 'vendor-1', amount: 1200, currency: 'INR', privateFile: true, privateFileKey: 'legacy-private-key' };
+  const original = created();
+  const oldPayout = { ...original.workspace.workspaceData.Vendors[0].payouts[0], vendorInvoiceId: invoice.id };
+  const previous = { ...original.workspace, workspaceData: { ...original.workspace.workspaceData, Vendors: [{ ...original.workspace.workspaceData.Vendors[0], payouts: [oldPayout] }] } };
+  const incoming = { ...previous, workspaceData: { ...previous.workspaceData, Vendors: [{ ...previous.workspaceData.Vendors[0], payouts: [{ ...oldPayout, status: 'Pending Approval' }] }] } };
+  const result = apply(incoming, previous, member, { documents: [invoice] });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.workspace.workspaceData.Vendors[0].payouts[0].vendorInvoiceDocumentSnapshot, invoice);
+});
