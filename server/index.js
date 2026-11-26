@@ -15,6 +15,22 @@ import { cashfreeConfig, createCashfreeOrder, fetchCashfreeOrder, fetchCashfreeP
 import { quotePaidPlan, matchVerifiedCashfreePayment } from './cashfreeSubscriptionService.js'
 import { activatePaidSubscription, createBillingInvoice } from './billingLifecycle.js'
 import { bootstrapPlatformAdmins, syncCurrentTenantMemberships, platformAdminForEmail, listPlatformWorkspaces, getPlatformWorkspaceDetails, getPlatformWorkspaceControls, updatePlatformWorkspaceControls, setPlatformWorkspacePlan, managePlatformWorkspaceTrial, adjustPlatformWorkspaceCredits, listPlatformWorkspaceAudit, writePlatformAdminAudit } from './platformAdmin.js'
+import { createPrivacyRequestRepository } from './privacyRequestStore.js'
+import { createPrivacyRequestApi } from './privacyRequestApi.js'
+
+let privacyRequestRepository = null
+if (cloudPersistenceEnabled) {
+  try {
+    privacyRequestRepository = createPrivacyRequestRepository({
+      supabaseUrl: process.env.SUPABASE_URL,
+      serviceRoleKey: process.env.SUPABASE_SECRET_KEY,
+      tenantId,
+    })
+  } catch {
+    console.error('DPDP privacy request persistence configuration is invalid; privacy routes will remain unavailable.')
+  }
+}
+const handlePrivacyRequestApi = createPrivacyRequestApi({ repository: privacyRequestRepository, tenantId })
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.RECRUITOS_API_PORT || process.env.PORT || 4174)
@@ -552,6 +568,20 @@ const server = createServer(async (request, response) => {
       const events = await readStore(auditFile) || []
       return send(response, 200, { events: events.slice(-limit).reverse() })
     }
+
+    if (url.pathname === '/api/privacy/requests' || url.pathname.startsWith('/api/privacy/requests/')) {
+      const actor = userForRequest(request)
+      const body = request.method === 'POST' ? await bodyOf(request, 32_000) : {}
+      const result = await handlePrivacyRequestApi({
+        method: request.method,
+        pathname: url.pathname,
+        searchParams: url.searchParams,
+        body,
+        actor,
+      })
+      if (result) return send(response, result.status, result.body)
+    }
+
 
     if (request.method === 'POST' && url.pathname === '/api/auth/setup') {
       if (users.length) return send(response, 409, { error: 'Workspace admin is already set up.' })
