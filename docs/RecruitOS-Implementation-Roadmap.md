@@ -107,3 +107,13 @@ Implemented on the core vendor workspace branch:
 - Vendor UI now exposes payment/balance totals, owner-only payment capture and payment history. No bank transfer is initiated by RecruitOS; this is a payment-evidence ledger only.
 
 Release blockers still open: migration has not been applied or runtime-tested; the workspace JSON remains the read model; legacy payout backfill/read-side cutover, staging PostgreSQL concurrency/rollback tests, tax invoice/TDS reconciliation, payment reversal/refunds, bank-statement reconciliation and signed-in browser E2E remain pending. GST/TDS rates are intentionally not inferred or calculated in this increment.
+
+
+### Vendor payout invoice evidence lock — implementation increment
+
+- [x] Freeze vendor invoice evidence, vendor attribution, gross amount and private-file identity once any payout references the document; lock survives cancellation.
+- [x] Enforce bulk PUT, single-document POST and DELETE protections in Node and Cloudflare Worker document APIs; unchanged locked files remain in bulk writes without being re-uploaded.
+- [x] Add an append-only tenant-scoped lock ledger and database triggers that serialize payout creation against document-store updates and reject mutation/deletion at the persistence boundary.
+- [x] Require private-file-backed invoice snapshots in new payout projections and safely backfill existing relational payout links only when evidence is unambiguous.
+- [ ] Apply and verify the migration in disposable non-production staging; test payout/document write races, rollback, restore and cross-tenant isolation.
+- [ ] Reconcile legacy payout invoices that are missing, duplicated, inline-only, wrong-vendor or below the recorded payout gross amount before migration.
