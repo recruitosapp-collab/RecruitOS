@@ -416,8 +416,10 @@ begin
       ownership_status=excluded.ownership_status,consent_status=excluded.consent_status,consent_date=excluded.consent_date,
       consent_withdrawn_at=excluded.consent_withdrawn_at,retention_until=excluded.retention_until,
       current_company=excluded.current_company,profile_snapshot=excluded.profile_snapshot,
-      source_snapshot=excluded.source_snapshot,updated_at=excluded.updated_at,updated_by=excluded.updated_by;
+      source_snapshot=excluded.source_snapshot,updated_at=excluded.updated_at,updated_by=excluded.updated_by
+    where public.candidates.source_snapshot is distinct from excluded.source_snapshot;
 
+    if v_children_changed then
     delete from public.candidate_skills where tenant_id=p_tenant_id and candidate_id=v_id;
     v_skills := coalesce(v_row -> 'skills','[]'::jsonb);
     if jsonb_typeof(v_skills) = 'string' then
@@ -502,6 +504,7 @@ begin
       v_position := v_position + 1;
     end loop;
 
+    end if;
     v_candidate_count := v_candidate_count + 1;
   end loop;
 
