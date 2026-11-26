@@ -88,6 +88,7 @@ function InvoiceLineItems({ candidates, candidateIds, form, setForm }) {
 }
 function CollectionAllocationEditor({ invoices, collections, clients, clientId, clientName, allocations = [], setAllocations, disabled = false, legacyInvoice = '' }) {
   const selectedClient = clients.find((client) => String(client.id) === String(clientId) || client.company === clientName)
+  const selected = Array.isArray(allocations) ? allocations : []
   const selectedIds = new Set(selected.map((allocation) => String(allocation.invoiceId)))
   const eligible = (invoices || []).filter((invoice) => {
     const sameClient = selectedClient
@@ -96,7 +97,6 @@ function CollectionAllocationEditor({ invoices, collections, clients, clientId, 
     const balance = Math.max(0, invoiceAdjustedTotal(invoice) - invoiceCollectedAmount(invoice, collections))
     return sameClient && (selectedIds.has(String(invoice.id)) || (['Sent', 'Partially Paid', 'Overdue', 'Paid'].includes(invoice.status) && balance > 0.009))
   })
-  const selected = Array.isArray(allocations) ? allocations : []
   const total = selected.reduce((sum, allocation) => sum + (Number(allocation.amount) || 0), 0)
   const update = (next) => setAllocations(next.map((allocation) => ({ ...allocation, amount: Number((Number(allocation.amount) || 0).toFixed(2)) })))
   return <section className="form-wide collection-allocation-editor">
