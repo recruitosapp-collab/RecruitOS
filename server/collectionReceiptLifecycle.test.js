@@ -196,6 +196,99 @@ test('voiding stamps server actor and timestamp and reconciles invoice and recei
   assert.equal(audited.workspaceData.Invoices[0].status, 'Sent')
 })
 
+const splitPayment = (overrides = {}) => receipt({
+  id: 'payment-split-1',
+  invoice: 'Multiple invoices (2)',
+  invoiceId: '',
+  amount: 500,
+  received: 500,
+  allocations: [
+    { invoiceId: 'invoice-1', invoice: 'INV-001', amount: 300 },
+    { invoiceId: 'invoice-2', invoice: 'INV-002', amount: 200 },
+  ],
+  ...overrides,
+})
+const secondInvoice = (overrides = {}) => invoice({
+  id: 'invoice-2',
+  invoice: 'INV-002',
+  amount: 700,
+  dueDate: '2026-12-20',
+  ...overrides,
+})
+const splitWorkspace = (invoices = [invoice(), secondInvoice()], collections = []) => ({
+  workspaceData: { Invoices: invoices, Collections: collections, Agreements: [], Placements: [] },
+})
+
+test('accepts one payment allocated across multiple invoices for the same client and reconciles each balance', () => {
+  const invoices = [invoice({ amount: 300 }), secondInvoice()]
+  const next = splitWorkspace(invoices, [splitPayment()])
+  assert.equal(validateFinanceWorkspace(next), '')
+  const audited = applyCollectionAudit(next, splitWorkspace(invoices, []), { id: 'finance-user' }, '2026-11-26T16:00:00.000Z')
+  assert.equal(audited.workspaceData.Invoices.find((item) => item.id === 'invoice-1').status, 'Paid')
+  assert.equal(audited.workspaceData.Invoices.find((item) => item.id === 'invoice-2').status, 'Partially Paid')
+  assert.equal(audited.workspaceData.Collections[0].status, 'Partial')
+  assert.equal(audited.workspaceData.Collections[0].createdBy, 'finance-user')
+})
+
+test('rejects allocation totals that differ from the payment amount and duplicate invoice allocations', () => {
+  assert.match(validateFinanceWorkspace(splitWorkspace(undefined, [splitPayment({ allocations: [
+    { invoiceId: 'invoice-1', invoice: 'INV-001', amount: 300 },
+    { invoiceId: 'invoice-2', invoice: 'INV-002', amount: 199 },
+  ] })])), /exactly equal the payment amount/)
+  assert.match(validateFinanceWorkspace(splitWorkspace(undefined, [splitPayment({ allocations: [
+    { invoiceId: 'invoice-1', invoice: 'INV-001', amount: 250 },
+    { invoiceId: 'invoice-1', invoice: 'INV-001', amount: 250 },
+  ] })])), /each invoice only once/)
+})
+
+test('rejects split payments across clients or currencies', () => {
+  const otherClient = secondInvoice({ client: 'Different Client', clientId: 'client-2' })
+  assert.match(validateFinanceWorkspace(splitWorkspace([invoice(), otherClient], [splitPayment()])), /same client/)
+  const otherCurrency = secondInvoice({ currency: 'USD' })
+  assert.match(validateFinanceWorkspace(splitWorkspace([invoice(), otherCurrency], [splitPayment()])), /cannot mix invoice currencies/)
+})
+
+test('prevents split allocations from overpaying an invoice after existing legacy receipts', () => {
+  const invoices = [invoice(), secondInvoice()]
+  const legacy = receipt({ received: 900 })
+  const split = splitPayment({
+    amount: 250,
+    received: 250,
+    allocations: [
+      { invoiceId: 'invoice-1', invoice: 'INV-001', amount: 180.01 },
+      { invoiceId: 'invoice-2', invoice: 'INV-002', amount: 69.99 },
+    ],
+  })
+  assert.match(validateFinanceWorkspace(splitWorkspace(invoices, [legacy, split])), /Receipts exceed the remaining gross value on invoice INV-001/)
+})
+
+test('locks allocation details after recording and prevents deleting invoices referenced by a split payment', () => {
+  const invoices = [invoice(), secondInvoice()]
+  const previous = splitWorkspace(invoices, [splitPayment()])
+  const changed = splitWorkspace(invoices, [splitPayment({
+    amount: 510,
+    received: 510,
+    allocations: [
+      { invoiceId: 'invoice-1', invoice: 'INV-001', amount: 310 },
+      { invoiceId: 'invoice-2', invoice: 'INV-002', amount: 200 },
+    ],
+  })])
+  assert.match(validateFinanceWorkspace(changed, previous), /cannot be edited/)
+  assert.match(validateFinanceWorkspace(splitWorkspace([invoice()], previous.workspaceData.Collections), previous), /cannot be removed while payment receipt history exists/)
+})
+
+test('voiding a split payment reverses every linked invoice balance with server audit attribution', () => {
+  const invoices = [invoice({ amount: 300, status: 'Paid' }), secondInvoice({ status: 'Partially Paid' })]
+  const previous = splitWorkspace(invoices, [splitPayment({ status: 'Partial' })])
+  const next = splitWorkspace(invoices, [splitPayment({ status: 'Voided', voidReason: 'Duplicate bank transfer recorded in error' })])
+  assert.equal(validateFinanceWorkspace(next, previous), '')
+  const audited = applyCollectionAudit(next, previous, { id: 'finance-user' }, '2026-11-26T17:00:00.000Z')
+  assert.equal(audited.workspaceData.Invoices.find((item) => item.id === 'invoice-1').status, 'Sent')
+  assert.equal(audited.workspaceData.Invoices.find((item) => item.id === 'invoice-2').status, 'Sent')
+  assert.equal(audited.workspaceData.Collections[0].status, 'Voided')
+  assert.equal(audited.workspaceData.Collections[0].voidedBy, 'finance-user')
+})
+
 test('workspace API applies collection audit after validation and before persistence', async () => {
   const source = await readFile(join(process.cwd(), 'server/index.js'), 'utf8')
   assert.match(source, /applyCollectionAudit/)
