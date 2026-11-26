@@ -34,6 +34,42 @@ function moneyMinor(value) {
   return minor;
 }
 
+function uniqueRecord(rows, id) {
+  if (!Array.isArray(rows) || !id) return null;
+  const matches = rows.filter((row) => idOf(row?.id) === String(id));
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function validatePlacementWorkspaceLinks(placement, workspace, candidateId, clientId) {
+  const candidate = uniqueRecord(workspace.candidates, candidateId);
+  const client = uniqueRecord(workspace.clients, clientId);
+  const normalize = (value) => String(value ?? '').trim().toLocaleLowerCase();
+  if (!candidate || normalize(candidate.name) !== normalize(placement.candidate)) {
+    throw new Error('The placement candidate ID must resolve to the matching candidate in this workspace.');
+  }
+  const clientName = client?.company || client?.name || '';
+  if (!client || normalize(clientName) !== normalize(placement.client)) {
+    throw new Error('The placement client ID must resolve to the matching client in this workspace.');
+  }
+  if (placement.requirementId) {
+    const requirement = uniqueRecord(workspace.requirements, placement.requirementId);
+    const requirementClientMatches = requirement && (
+      requirement.clientId
+        ? idOf(requirement.clientId) === clientId
+        : normalize(requirement.client) === normalize(clientName)
+    );
+    if (!requirement || !requirementClientMatches || (placement.role && normalize(requirement.role) !== normalize(placement.role))) {
+      throw new Error('The placement requirement must belong to the selected client and role in this workspace.');
+    }
+  }
+  if (placement.recruiterId && !uniqueRecord(workspace.workspaceData?.Recruiters, placement.recruiterId)) {
+    throw new Error('The placement recruiter ID must resolve to a recruiter in this workspace.');
+  }
+  if (placement.vendorId && !uniqueRecord(workspace.workspaceData?.Vendors, placement.vendorId)) {
+    throw new Error('The placement vendor ID must resolve to a vendor in this workspace.');
+  }
+}
+
 function historyRows(history, previousHistory, placementId, kind) {
   if (!Array.isArray(history)) return [];
   const previousLegacy = new Set((Array.isArray(previousHistory) ? previousHistory : []).map((event) => JSON.stringify(event)));
@@ -141,6 +177,7 @@ export function toPlacementPersistenceRows({
     const candidateId = clean(placement.candidateId, 128);
     const clientId = clean(placement.clientId, 128);
     if (!candidateId || !clientId) throw new Error('A relational placement must resolve to candidate and client record IDs before it can be changed.');
+    validatePlacementWorkspaceLinks(placement, workspace, candidateId, clientId);
     if (!OFFER_STATUSES.has(placement.status)) throw new Error('A changed placement must have a supported offer/placement status.');
     if (!validDateOnly(placement.offerDate) || !validDateOnly(placement.joiningDate) || !validDateOnly(placement.guaranteeUntil)) {
       throw new Error('Placement offer, joining and guarantee dates must be canonical calendar dates.');
