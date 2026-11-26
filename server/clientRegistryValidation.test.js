@@ -46,6 +46,8 @@ test('rejects removal of a client and mutation of an assigned client code', () =
   const previous = workspace([client()])
   assert.match(validateClientWorkspace(workspace([]), previous), /cannot be deleted/)
   assert.match(validateClientWorkspace(workspace([client({ recordCode: 'CLT-002' })]), previous), /cannot be changed/)
+  const legacy = workspace([client({ recordCode: '' })])
+  assert.match(validateClientWorkspace(workspace([client()]), legacy), /cannot be changed/)
 })
 
 test('rejects unresolved invoice and payment client references', () => {
