@@ -514,7 +514,7 @@ function ReportsPanel({ requirements, candidates, interviews, placements, invoic
   const periodInterviews = interviews.filter((item) => item.status === 'Scheduled' && inPeriod(item.date))
   const periodPlacements = placements.filter((item) => item.status === 'Joined' && inPeriod(item.joiningDate))
   const periodInvoices = invoices.filter((item) => inPeriod(item.issued))
-  const periodCollections = collections.filter((item) => !item.voidedAt && inPeriod(item.receivedDate || item.createdAt))
+  const periodCollections = collections.filter((item) => !item.voidedAt && item.status !== 'Voided' && inPeriod(item.receivedDate || item.createdAt))
   const closedRequirements = requirements.filter((item) => ['Closed', 'Filled'].includes(item.status)).length
   const requirementClosureRate = requirements.length ? Math.round(closedRequirements / requirements.length * 100) : 0
   const placedCandidateIds = new Set(placements.filter((item) => item.status === 'Joined' && inPeriod(item.joiningDate)).map((item) => String(item.candidateId || item.candidate)))
@@ -644,7 +644,7 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
 
   const statuses = config.fields.find(([key]) => key === 'status')?.[4] || []
   const pendingCount = rows.filter((item) => ['Pending', 'Draft', 'Overdue', 'Offer Extended', 'On Leave'].includes(item.status)).length
-  const totalAmount = activePage === 'Invoices' ? rows.reduce((sum, item) => sum + invoiceAdjustedTotal(item), 0) : activePage === 'Collections' ? rows.filter((item) => !item.voidedAt).reduce((sum, item) => sum + (Number(item.received) || 0), 0) : rows.reduce((sum, item) => sum + (Number(item.amount || item.fee || item.commission || item.value) || 0), 0)
+  const totalAmount = activePage === 'Invoices' ? rows.reduce((sum, item) => sum + invoiceAdjustedTotal(item), 0) : activePage === 'Collections' ? rows.filter((item) => !item.voidedAt && item.status !== 'Voided').reduce((sum, item) => sum + (Number(item.received) || 0), 0) : rows.reduce((sum, item) => sum + (Number(item.amount || item.fee || item.commission || item.value) || 0), 0)
   const openForm = (item = null) => {
     setEditing(item)
     const initial = item ? { ...item } : Object.fromEntries(config.fields.map(([key, , type, , options]) => [key, type === 'select' ? options[0] : '']))
@@ -931,12 +931,12 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
   const metrics = [rows.length, rows.filter((item) => ['Joined', 'Paid', 'Collected', 'Credited', 'Active'].includes(item.status)).length, pendingCount, totalAmount]
   const renewalAlerts = activePage === 'Agreements' ? rows.map((agreement) => ({ agreement, days: daysUntilDate(agreement.endDate, moduleToday) })).filter(({ days }) => days !== null && days <= 30).sort((a, b) => a.days - b.days) : []
   const relatedOwner = expanded?.kind === 'vendor' ? (workspaceData.Vendors || []).find((vendor) => vendor.id === expanded.id) || expanded.owner : clients.find((client) => client.id === expanded?.id) || expanded?.owner
-  const collectionFollowUps = activePage === 'Collections' ? rows.filter((item) => !item.voidedAt && item.followUpDate && item.followUpDate <= localDateString(moduleToday) && item.status !== 'Collected').sort((a, b) => a.followUpDate.localeCompare(b.followUpDate)) : []
+  const collectionFollowUps = activePage === 'Collections' ? rows.filter((item) => !item.voidedAt && item.status !== 'Voided' && item.followUpDate && item.followUpDate <= localDateString(moduleToday) && item.status !== 'Collected').sort((a, b) => a.followUpDate.localeCompare(b.followUpDate)) : []
   const ageingBuckets = activePage === 'Collections' ? [
     { label: '0–30 days', min: 0, max: 30, total: 0 }, { label: '31–60 days', min: 31, max: 60, total: 0 }, { label: '61–90 days', min: 61, max: 90, total: 0 }, { label: '90+ days', min: 91, max: Infinity, total: 0 },
   ].map((bucket) => ({ ...bucket, total: (workspaceData.Invoices || []).reduce((sum, invoice) => {
     const daysLeft = daysUntilDate(invoice.dueDate, moduleToday)
-    const balance = Math.max(0, invoiceAdjustedTotal(invoice) - rows.filter((receipt) => !receipt.voidedAt && (String(receipt.invoiceId) === String(invoice.id) || receipt.invoice === invoice.invoice)).reduce((paid, receipt) => paid + (Number(receipt.received) || 0), 0))
+    const balance = Math.max(0, invoiceAdjustedTotal(invoice) - rows.filter((receipt) => !receipt.voidedAt && receipt.status !== 'Voided' && (String(receipt.invoiceId) === String(invoice.id) || receipt.invoice === invoice.invoice)).reduce((paid, receipt) => paid + (Number(receipt.received) || 0), 0))
     const overdueDays = daysLeft === null ? -1 : -daysLeft
     return sum + (balance > 0 && overdueDays >= bucket.min && overdueDays <= bucket.max ? balance : 0)
   }, 0) })) : []
