@@ -329,7 +329,8 @@ begin
     v_imported_by := nullif(v_import ->> 'importedBy', '');
     v_imported_by_name := nullif(v_import ->> 'importedByName', '');
 
-    if v_import_id is null or v_file_name is null or coalesce(v_currency, '') !~ '^[A-Z]{3}
+    if v_import_id is null or v_file_name is null or coalesce(v_currency, '') !~ '^[A-Z]{3}$'
+       or v_imported_at is null or v_imported_by is null or v_imported_by_name is null then
       raise exception using errcode = '22023', message = 'Bank statement import metadata is incomplete.';
     end if;
 
@@ -345,12 +346,7 @@ begin
       ignored_count, duplicate_count, reversed_count, source_snapshot, updated_at
     ) values (
       p_tenant_id, v_import_id, v_file_name, v_account_label, v_currency, v_imported_at,
-      v_imported_by, v_imported_by_name, coalesce(v_import ->> 'status', 'Needs Review'),
-      coalesce((v_import ->> 'matchedCount')::integer, 0),
-      coalesce((v_import ->> 'unmatchedCount')::integer, 0),
-      coalesce((v_import ->> 'ignoredCount')::integer, 0),
-      coalesce((v_import ->> 'duplicateCount')::integer, 0),
-      coalesce((v_import ->> 'reversedCount')::integer, 0),
+      v_imported_by, v_imported_by_name, 'Needs Review', 0, 0, 0, 0, 0,
       v_import, clock_timestamp()
     )
     on conflict (tenant_id, import_id) do update set
@@ -378,7 +374,7 @@ begin
       if v_row_id is null or v_transaction_date is null or v_amount is null
          or v_amount <= 0 or v_amount * 100 <> trunc(v_amount * 100)
          or coalesce(v_row ->> 'direction', '') not in ('Credit', 'Debit')
-         or coalesce(v_row ->> 'currency', v_currency) <> v_currency
+         or coalesce(nullif(v_row ->> 'currency', ''), v_currency) <> v_currency
          or coalesce(v_row_status, '') not in ('Unmatched', 'Matched', 'Ignored', 'Duplicate', 'Not Applicable', 'Reversed') then
         raise exception using errcode = '22023', message = 'A bank statement row is invalid.';
       end if;
