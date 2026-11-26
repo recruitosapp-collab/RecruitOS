@@ -49,7 +49,6 @@ create table if not exists public.requirements (
   updated_by text not null check (char_length(trim(updated_by)) between 1 and 120),
   source_snapshot jsonb not null check (jsonb_typeof(source_snapshot) = 'object'),
   primary key (tenant_id, requirement_id),
-  unique (tenant_id, requirement_code),
   foreign key (tenant_id, client_id) references public.clients(tenant_id, client_id) on delete restrict,
   foreign key (tenant_id, agreement_id, agreement_version) references public.agreement_versions(tenant_id, agreement_id, version_no) on delete restrict,
   check ((agreement_id is null and agreement_version is null and agreement_terms_snapshot is null and agreement_linked_at is null and agreement_linked_by_id is null)
@@ -74,6 +73,7 @@ create table if not exists public.requirement_events (
   foreign key (tenant_id, requirement_id) references public.requirements(tenant_id, requirement_id) on delete restrict
 );
 
+create unique index if not exists requirements_tenant_code_ci_uq on public.requirements(tenant_id, lower(requirement_code)) where requirement_code is not null;
 create index if not exists requirements_tenant_status_due_idx on public.requirements(tenant_id,status,due_date,priority);
 create index if not exists requirements_tenant_client_status_idx on public.requirements(tenant_id,client_id,status,updated_at desc);
 create index if not exists requirements_tenant_recruiter_status_idx on public.requirements(tenant_id,recruiter_id,status,updated_at desc);
@@ -206,6 +206,8 @@ begin
     elsif jsonb_typeof(v_row -> 'skills') = 'string' then
       select coalesce(jsonb_agg(to_jsonb(trim(skill))),'[]'::jsonb) into v_skills
       from regexp_split_to_table(v_row ->> 'skills',',') skill where trim(skill) <> '';
+    elsif v_row ? 'skills' and jsonb_typeof(v_row -> 'skills') not in ('null','array') then
+      raise exception using errcode = '22023', message = 'Requirement skills must be an array or comma-separated text.';
     else v_skills := '[]'::jsonb; end if;
 
     if v_id is null or char_length(v_id) > 120 or v_id = any(v_seen) then raise exception using errcode = '23505', message = 'Requirement IDs must be present and unique.'; end if;
