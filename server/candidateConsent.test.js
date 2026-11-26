@@ -145,3 +145,22 @@ test('rejects invalid actor and unknown action', () => {
   assert.equal(applyCandidateConsentAction(workspace(), 'candidate-1', capture(), null, fixedNow).status, 401);
   assert.match(applyCandidateConsentAction(workspace(), 'candidate-1', { action: 'erase' }, actor, fixedNow).error, /capture or withdraw/);
 });
+
+
+test('prevents generic workspace updates from deleting a candidate with consent evidence', () => {
+  const existing = {
+    ...baseCandidate(),
+    consentStatus: 'Withdrawn',
+    consentDate: '2026-11-20',
+    consentWithdrawnAt: '2026-11-25T10:00:00.000Z',
+    consentHistory: [{ id: 'withdraw-1', action: 'withdrawn', actorId: actor.id }],
+  };
+  const result = enforceCandidateConsentBoundary(workspace(), workspace(existing));
+  assert.match(result.error, /cannot be deleted or re-keyed/);
+});
+
+test('rejects an invalid existing consent state instead of silently recapturing it', () => {
+  const invalid = { ...baseCandidate(), consentStatus: 'Pending Review' };
+  const result = applyCandidateConsentAction(workspace(invalid), 'candidate-1', capture(), actor, fixedNow);
+  assert.equal(result.status, 409);
+});
