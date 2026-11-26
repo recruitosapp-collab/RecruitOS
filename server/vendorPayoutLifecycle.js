@@ -149,11 +149,11 @@ export function validateVendorPayouts(nextWorkspace, previousWorkspace = null, d
           if (immutableFields.some((field) => changed(previous[field], payout[field]))) {
             return 'Vendor payout financial terms and invoice links are immutable after draft creation.'
           }
-          if (payments.length < previousPayments.length || changed(payments.slice(0, previousPayments.length), previousPayments)) {
+          const paymentCoreFields = ['id', 'reference', 'amount', 'method', 'paymentDate', 'note']
+          if (payments.length < previousPayments.length || payments.slice(0, previousPayments.length).some((payment, index) =>
+            paymentCoreFields.some((field) => changed(payment?.[field], previousPayments[index]?.[field])))) {
             return 'Vendor payout payment entries are append-only and cannot be edited or removed.'
           }
-          const previousHistory = Array.isArray(previous.history) ? previous.history : []
-          const nextHistory = Array.isArray(payout.history) ? payout.history : []
           const statusChanged = previous.status !== payout.status
 
           if (newPayments.length) {
@@ -163,33 +163,15 @@ export function validateVendorPayouts(nextWorkspace, previousWorkspace = null, d
             if (actor?.isOwner !== true) return 'Only the agency owner can record vendor payout payments.'
             const expectedStatus = paymentTotal(payments) >= payoutPayable(payout) - 0.005 ? 'Paid' : 'Partially Paid'
             if (payout.status !== expectedStatus) return 'Vendor payout status must match the recorded payment balance.'
-            if (statusChanged) {
-              if (nextHistory.length !== previousHistory.length + 1
-                || changed(nextHistory.slice(0, -1), previousHistory)
-                || nextHistory[nextHistory.length - 1]?.status !== payout.status) {
-                return 'A payment-driven payout status change must append exactly one matching history entry.'
-              }
-            } else if (changed(nextHistory, previousHistory)) {
-              return 'Vendor payout history can only change when its status changes.'
+          } else if (statusChanged) {
+            if (!payoutStatusTransitions[previous.status]?.has(payout.status)) {
+              return 'Vendor payouts must move Draft → Pending Approval → Approved, or be cancelled before approval. Paid states require payment entries.'
             }
-          } else {
-            if (statusChanged) {
-              if (!payoutStatusTransitions[previous.status]?.has(payout.status)) {
-                return 'Vendor payouts must move Draft → Pending Approval → Approved, or be cancelled before approval. Paid states require payment entries.'
-              }
-              if (nextHistory.length !== previousHistory.length + 1
-                || changed(nextHistory.slice(0, -1), previousHistory)
-                || nextHistory[nextHistory.length - 1]?.status !== payout.status) {
-                return 'A vendor payout status change must append exactly one matching history entry.'
-              }
-              if (['Approved', 'Cancelled'].includes(payout.status) && actor?.isOwner !== true) {
-                return 'Only the agency owner can approve or cancel a vendor payout.'
-              }
-              if (payout.status === 'Cancelled' && previousPayments.length) {
-                return 'A vendor payout with payment history cannot be cancelled.'
-              }
-            } else if (changed(nextHistory, previousHistory)) {
-              return 'Vendor payout history cannot be edited without a valid status transition.'
+            if (['Approved', 'Cancelled'].includes(payout.status) && actor?.isOwner !== true) {
+              return 'Only the agency owner can approve or cancel a vendor payout.'
+            }
+            if (payout.status === 'Cancelled' && previousPayments.length) {
+              return 'A vendor payout with payment history cannot be cancelled.'
             }
           }
 
@@ -258,24 +240,25 @@ export function validateVendorPayouts(nextWorkspace, previousWorkspace = null, d
         const payment = payments[index]
         const isNewPayment = Boolean(previous && index >= previousPayments.length)
         if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return 'A vendor payout payment record is invalid.'
-        const paymentId = idOf(payment.id).trim()
-        const reference = String(payment.reference || '').trim()
+        const authoritativePayment = isNewPayment ? payment : previousPayments[index]
+        const paymentId = idOf(authoritativePayment?.id).trim()
+        const reference = String(authoritativePayment?.reference || '').trim()
         if (!paymentId || paymentIds.has(paymentId)) return 'Vendor payout payment IDs must be unique across the workspace.'
         paymentIds.add(paymentId)
-        if (!validMoney(payment.amount, true) || !reference || reference.length > 100) return 'Every vendor payout payment needs a positive amount and a reference of 100 characters or fewer.'
-        if (!paymentMethods.has(payment.method)) return 'Choose a valid vendor payout payment method.'
-        if (!validDateOnly(payment.paymentDate)) return 'Vendor payout payment date must be a valid calendar date.'
-        if (typeof payment.note !== 'undefined' && (typeof payment.note !== 'string' || payment.note.length > 250)) return 'Vendor payout payment notes must be 250 characters or fewer.'
-        if (!isNewPayment && (!validDateOnly(String(payment.recordedAt || '').slice(0, 10)) && !Number.isFinite(Date.parse(payment.recordedAt || '')))) {
+        if (!validMoney(authoritativePayment.amount, true) || !reference || reference.length > 100) return 'Every vendor payout payment needs a positive amount and a reference of 100 characters or fewer.'
+        if (!paymentMethods.has(authoritativePayment.method)) return 'Choose a valid vendor payout payment method.'
+        if (!validDateOnly(authoritativePayment.paymentDate)) return 'Vendor payout payment date must be a valid calendar date.'
+        if (typeof authoritativePayment.note !== 'undefined' && (typeof authoritativePayment.note !== 'string' || authoritativePayment.note.length > 250)) return 'Vendor payout payment notes must be 250 characters or fewer.'
+        if (!isNewPayment && (!Number.isFinite(Date.parse(authoritativePayment.recordedAt || '')))) {
           return 'Existing vendor payout payments must retain their server-recorded timestamp.'
         }
-        if (!isNewPayment && (typeof payment.recordedBy !== 'string' || !payment.recordedBy.trim())) {
+        if (!isNewPayment && (typeof authoritativePayment.recordedBy !== 'string' || !authoritativePayment.recordedBy.trim())) {
           return 'Existing vendor payout payments must retain their server-recorded actor.'
         }
         const referenceKey = reference.toLowerCase()
         if (paymentReferences.has(referenceKey)) return 'Vendor payout payment references must be unique across the workspace.'
         paymentReferences.add(referenceKey)
-        paidTotal = roundMoney(paidTotal + Number(payment.amount))
+        paidTotal = roundMoney(paidTotal + Number(authoritativePayment.amount))
       }
       if (paidTotal > payoutPayable(payout) + 0.005) return 'Vendor payout payments exceed the net payable amount.'
       if (previous && newPayments.length) {
