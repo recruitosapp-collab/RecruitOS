@@ -162,6 +162,16 @@ test('requires valid vendor GSTIN and an uploaded vendor invoice when GST is cha
   assert.match(validateVendorPayouts(missingInvoice, null, [], owner), /GST-bearing vendor payouts/)
 })
 
+test('rejects a vendor PAN that does not match the PAN embedded in GSTIN', () => {
+  const mismatch = workspace({ vendors: [vendor({ pan: 'AAAAA1111A', payouts: [payout()] })] })
+  assert.match(validateVendorPayouts(mismatch, null, documents, owner), /PAN must match/)
+})
+
+test('accepts a manual vendor invoice reference when no GST invoice document is linked', () => {
+  const manual = workspace({ vendors: [vendor({ payouts: [payout({ vendorInvoiceId: null, vendorInvoice: 'MANUAL-AP-77', gstRate: 0, tdsRate: 0, tdsSection: '' })] })] })
+  assert.equal(validateVendorPayouts(manual, null, [], owner), '')
+})
+
 test('requires vendor PAN and a TDS section when TDS is withheld', () => {
   const missingPan = workspace({ vendors: [vendor({ pan: '', payouts: [payout()] })] })
   assert.match(validateVendorPayouts(missingPan, null, documents, owner), /valid vendor PAN/)
@@ -188,6 +198,8 @@ test('rejects duplicate payout IDs and payout numbers across vendors', () => {
   const secondVendor = vendor({ id: 'vendor-2', name: 'Second Vendor', payouts: [payout({ id: 'payout-2' })] })
   const next = workspace({ vendors: [firstVendor, secondVendor] })
   assert.match(validateVendorPayouts(next, null, documents, owner), /reference numbers must be unique/)
+  const duplicateIdVendor = vendor({ id: 'vendor-2', name: 'Second Vendor', payouts: [payout({ payoutNumber: 'VPO-2026-0002' })] })
+  assert.match(validateVendorPayouts(workspace({ vendors: [firstVendor, duplicateIdVendor] }), null, documents, owner), /record IDs must be unique/)
 })
 
 test('prevents deletion of vendor payout records and vendor records with payout history', () => {
