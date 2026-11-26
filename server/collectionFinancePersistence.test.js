@@ -149,6 +149,7 @@ test('legacy payment projection preflight is read-only and reports unresolved in
   assert.match(sql, /Payment allocations do not sum to the receipt amount/)
   assert.match(sql, /Matched bank row has no workspace receipt/)
   assert.match(sql, /Bank statement event has no workspace receipt/)
+  assert.match(sql, /Matched bank row references a voided payment receipt/)
   assert.doesNotMatch(sql, /\b(insert into|update public|delete from|alter table|create table|drop table)\b/i)
 })
 
