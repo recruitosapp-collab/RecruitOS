@@ -55,6 +55,13 @@ test('event replay is idempotent only when the existing event metadata matches',
   assert.match(lower, /return jsonb_build_object\('saved', true, 'duplicate', true/)
 })
 
+test('transition events must account for every mutable state field', () => {
+  assert.match(lower, /privacy event changed_fields do not match the state delta/)
+  assert.match(lower, /'verificationMethod' = any\(v_changed\)/)
+  assert.match(lower, /'fulfilmentAction' = any\(v_changed\)/)
+  assert.match(lower, /'deliveryMode' = any\(v_changed\)/)
+})
+
 test('legal holds cannot be silently removed and block erasure fulfilment', () => {
   assert.match(lower, /legal hold cannot be removed without a release event/)
   assert.match(lower, /active legal hold prevents erasure fulfilment/)
