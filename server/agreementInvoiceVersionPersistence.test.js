@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyInvoiceAudit } from './financeValidation.js'
+import { applyInvoiceAgreementSnapshots, applyInvoiceAudit } from './financeValidation.js'
 
 const agreement = {
   id: 'agreement-1', agreement: 'Recruitment Services Agreement', clientId: 'client-1', client: 'Northstar',
@@ -46,4 +46,22 @@ test('manual invoices do not retain stale agreement version metadata', () => {
   const saved = applyInvoiceAudit(next, workspace([]), actor, { at: '2026-11-27T00:00:00.000Z', createId: () => 'event-3' })
   assert.equal(saved.workspaceData.Invoices[0].agreementVersion, null)
   assert.equal(saved.workspaceData.Invoices[0].agreementTermsSnapshot, null)
+})
+
+test('final invoice snapshot uses the agreement version after the same transaction approves it', () => {
+  const approvedAgreement = { ...agreement, status: 'Active', approvedAt: '2026-11-27T00:00:00.000Z', approvedBy: 'Owner', versions: [...agreement.versions, { version: 3, savedAt: '2026-11-27T00:00:00.000Z', savedBy: 'Owner', savedById: 'owner-1', terms: { feeRate: 10, status: 'Active' } }] }
+  const next = { ...workspace([invoice({ agreementVersion: 2 })]), workspaceData: { ...workspace([invoice({ agreementVersion: 2 })]).workspaceData, Agreements: [approvedAgreement] } }
+  const saved = applyInvoiceAgreementSnapshots(next, workspace([]), { at: '2026-11-27T00:00:00.000Z' })
+  assert.equal(saved.workspaceData.Invoices[0].agreementVersion, 3)
+  assert.equal(saved.workspaceData.Invoices[0].agreementTermsSnapshot.feeRate, 10)
+  assert.equal(saved.workspaceData.Invoices[0].agreementTermsSnapshot.capturedAt, '2026-11-27T00:00:00.000Z')
+})
+
+test('final invoice snapshot never upgrades an existing invoice to a later agreement version', () => {
+  const captured = { feeModel: 'Contingency percentage', feeRate: 10, status: 'Active', capturedAt: '2026-10-01T00:00:00.000Z' }
+  const existing = invoice({ agreementVersion: 1, agreementTermsSnapshot: captured, status: 'Sent', issued: '2026-10-01' })
+  const next = workspace([{ ...existing, status: 'Paid' }])
+  const saved = applyInvoiceAgreementSnapshots(next, workspace([existing]))
+  assert.equal(saved.workspaceData.Invoices[0].agreementVersion, 1)
+  assert.deepEqual(saved.workspaceData.Invoices[0].agreementTermsSnapshot, captured)
 })
