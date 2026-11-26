@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { roleCanApproveAgreements, userCanApproveAgreements } from './agreementPermissions.js'
-import { applyAgreementAudit, validateAgreementWorkspace } from './agreementRegistryValidation.js'
+import { applyAgreementAudit, applyRequirementAgreementSnapshots, validateAgreementWorkspace } from './agreementRegistryValidation.js'
 
 const client = { id: 'client-1', company: 'Northstar', billingAddress: '12 Main Road', gstin: '27ABCDE1234F1Z5' }
 const agreement = (overrides = {}) => ({
@@ -142,4 +142,44 @@ test('untouched existing history is preserved even when the client sends forged 
   const saved = applyAgreementAudit(forged, current, actor, { at: '2026-11-27T00:00:00.000Z', createId: () => 'new-event' }).workspaceData.Agreements[0]
   assert.deepEqual(saved.approvalHistory, current.workspaceData.Agreements[0].approvalHistory)
   assert.deepEqual(saved.versions, current.workspaceData.Agreements[0].versions)
+})
+
+test('new requirements can link only to an Active agreement for the same client and receive a server snapshot', () => {
+  const active = agreement({ status: 'Active', approvedAt: '2026-11-20T00:00:00.000Z', approvedBy: 'Owner', approvedById: 'owner-1', versions: [{ version: 3, savedAt: '2026-11-20T00:00:00.000Z', savedBy: 'Owner', savedById: 'owner-1', terms: { feeRate: 10, status: 'Active' } }] })
+  const next = { ...workspace([active]), requirements: [{ id: 'req-1', clientId: 'client-1', client: 'Northstar', agreementId: 'agreement-1', role: 'Recruiter' }] }
+  assert.equal(validateAgreementWorkspace(next), '')
+  const saved = applyRequirementAgreementSnapshots(next, null, actor, { at: '2026-11-27T00:00:00.000Z' }).requirements[0]
+  assert.equal(saved.agreementVersion, 3)
+  assert.equal(saved.agreementName, 'Recruitment Services Agreement')
+  assert.equal(saved.agreementSnapshot.feeRate, 10)
+  assert.equal(saved.agreementLinkedById, 'user-1')
+  assert.equal(saved.agreementLinkedAt, '2026-11-27T00:00:00.000Z')
+})
+
+test('new requirement links reject Pending agreements and cross-client references', () => {
+  const pending = agreement({ status: 'Pending' })
+  const pendingRequirement = { id: 'req-1', clientId: 'client-1', agreementId: 'agreement-1' }
+  assert.match(validateAgreementWorkspace({ ...workspace([pending]), requirements: [pendingRequirement] }), /Active, approved/)
+  const active = agreement({ status: 'Active', approvedAt: '2026-11-20T00:00:00.000Z', approvedBy: 'Owner' })
+  const crossClient = { ...workspace([active]), requirements: [{ ...pendingRequirement, clientId: 'client-2' }] }
+  assert.match(validateAgreementWorkspace(crossClient), /same tenant client ID/)
+})
+
+test('existing requirement keeps its original agreement version when the agreement is revised', () => {
+  const active = agreement({ status: 'Active', approvedAt: '2026-11-20T00:00:00.000Z', approvedBy: 'Owner', approvedById: 'owner-1' })
+  const snapshot = { feeRate: 10, status: 'Active' }
+  const previous = { ...workspace([active]), requirements: [{ id: 'req-1', clientId: 'client-1', agreementId: 'agreement-1', agreementVersion: 1, agreementSnapshot: snapshot, agreementLinkedAt: '2026-11-20T00:00:00.000Z', agreementLinkedBy: 'Owner', agreementLinkedById: 'owner-1' }] }
+  const revised = agreement({ status: 'Pending', feeRate: 12 })
+  const next = { ...workspace([revised]), requirements: [{ ...previous.requirements[0], role: 'Senior Recruiter' }] }
+  assert.equal(validateAgreementWorkspace(next, previous), '')
+  const saved = applyRequirementAgreementSnapshots(next, previous, actor).requirements[0]
+  assert.equal(saved.agreementVersion, 1)
+  assert.deepEqual(saved.agreementSnapshot, snapshot)
+})
+
+test('a requirement cannot unlink or reassign an established agreement', () => {
+  const active = agreement({ status: 'Active', approvedAt: '2026-11-20T00:00:00.000Z', approvedBy: 'Owner' })
+  const previous = { ...workspace([active]), requirements: [{ id: 'req-1', clientId: 'client-1', agreementId: 'agreement-1' }] }
+  assert.match(validateAgreementWorkspace({ ...workspace([active]), requirements: [{ id: 'req-1', clientId: 'client-1', agreementId: '' }] }, previous), /cannot silently remove/)
+  assert.match(validateAgreementWorkspace({ ...workspace([active]), clients: [client, { id: 'client-2', company: 'Other Client' }], requirements: [{ id: 'req-1', clientId: 'client-2', agreementId: 'agreement-1' }] }, previous), /cannot be reassigned/)
 })
