@@ -71,3 +71,23 @@ test('verification query is read-only and checks RPC grants and ledger constrain
   assert.match(sql, /ai_credit_ledger_reservation_shape_check/)
   assert.doesNotMatch(sql, /^\s*(insert|update|delete|alter|create|drop|truncate)\b/im)
 })
+
+test('reserve RPC scopes included balance to the requested month and blocks zero-credit entitlements', async () => {
+  const sql = await readFile(migrationUrl, 'utf8')
+  assert.match(sql, /if p_enforcement_enabled and p_included_credits = 0 then[\\s\\S]*?'blocked', true[\\s\\S]*?'availableCredits', 0/)
+  assert.match(sql, /where tenant_id = p_tenant_id\\s+and bucket = 'included'\\s+and month = p_month\\s+and \\(expires_at is null or expires_at > now\\(\\)\\)/)
+})
+
+test('duplicate settlement validates the complete approved refund ledger entry', async () => {
+  const sql = await readFile(migrationUrl, 'utf8')
+  const settle = sql.split('create or replace function public.recruitos_ai_credit_settle')[1]
+    .split('create or replace function public.recruitos_ai_credit_release')[0]
+  assert.match(settle, /if v_has_refund then[\\s\\S]*v_refund\\.entry_type <> 'refund'/)
+  assert.match(settle, /v_refund\\.credits_delta <> -v_reservation\\.credits_delta/)
+  assert.match(settle, /v_refund\\.bucket <> v_reservation\\.bucket/)
+  assert.match(settle, /v_refund\\.month <> v_reservation\\.month/)
+  assert.match(settle, /v_refund\\.task <> v_reservation\\.task/)
+  assert.match(settle, /v_refund\\.reference_id <> p_generation_id/)
+  assert.match(settle, /v_refund\\.actor_id is null/)
+  assert.match(settle, /approval-ref:/)
+})
