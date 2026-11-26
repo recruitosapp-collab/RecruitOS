@@ -1,3 +1,4 @@
+// Server-only Supabase RPC adapter. Never import this module into browser code; the service-role key stays in this closure.
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const REF_PATTERN = /^[A-Za-z0-9][A-Za-z0-9:._/-]{0,159}$/;
 const STATUSES = new Set(['received', 'awaiting_clarification', 'in_review', 'approved', 'rejected', 'cancelled', 'fulfilled']);
