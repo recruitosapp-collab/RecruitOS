@@ -112,6 +112,7 @@ test('migration binds bank statement matches to normalized tenant payments', asy
   assert.match(sql, /recruitos_link_bank_statement_event_payment/i)
   assert.match(sql, /bank_statement_event_payment_links/i)
   assert.match(sql, /legacy_projection/i)
+  assert.match(sql, /immutable bank statement event payment link conflicts/i)
 })
 
 test('migration uses one service-role RPC for workspace, allocations and bank matching', async () => {
@@ -148,5 +149,14 @@ test('legacy payment projection preflight is read-only and reports unresolved in
   assert.match(sql, /Payment allocations do not sum to the receipt amount/)
   assert.match(sql, /Matched bank row has no workspace receipt/)
   assert.match(sql, /Bank statement event has no workspace receipt/)
+  assert.doesNotMatch(sql, /\b(insert into|update public|delete from|alter table|create table|drop table)\b/i)
+})
+
+
+test('payment ledger postflight verifies historical bank event links and is read-only', async () => {
+  const sql = await readFile(new URL('../supabase/verification/payment_allocation_ledger_postflight.sql', import.meta.url), 'utf8')
+  assert.match(sql, /bank_statement_event_payment_links_table_exists/)
+  assert.match(sql, /bank_statement_events_waiting_for_payment_link/)
+  assert.match(sql, /bank_statement_event_payment_links_mismatched/)
   assert.doesNotMatch(sql, /\b(insert into|update public|delete from|alter table|create table|drop table)\b/i)
 })
