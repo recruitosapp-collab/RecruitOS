@@ -217,6 +217,24 @@ test('normalizes legacy comma-separated checklists without inventing completion'
   assert.ok(items.every((item) => item.id && item.done === false));
 });
 
+test('backfills a standard checklist once for legacy unjoined offers and keeps the joining gate', () => {
+  const previous = withPlacement(draft({
+    status: 'Offer Accepted',
+    offerDate: '2026-11-01',
+    offerAmount: 1200000,
+    offerChecklist: undefined,
+  }));
+  const initialized = run(structuredClone(previous), previous);
+  assert.equal(initialized.ok, true);
+  const items = initialized.workspace.workspaceData.Placements[0].offerChecklist;
+  assert.equal(items.length, 7);
+  assert.ok(items.every((item) => item.id && item.required && !item.done));
+  const joining = structuredClone(initialized.workspace);
+  joining.workspaceData.Placements[0].status = 'Joined';
+  joining.workspaceData.Placements[0].joiningDate = '2026-11-26';
+  assert.match(run(joining, initialized.workspace).error, /Complete every required offer document/);
+});
+
 test('preserves legacy joined placements without a checklist during unrelated edits', () => {
   const legacy = draft({ status: 'Joined', offerChecklist: undefined, joiningDate: '2026-11-01' });
   const previous = withPlacement(legacy);
