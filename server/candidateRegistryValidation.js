@@ -1,7 +1,7 @@
 const CANDIDATE_STATUSES = new Set(['Sourced', 'Screening', 'Shortlisted', 'Interview', 'Selected', 'Offered', 'Offer', 'Placed', 'Joined', 'Rejected', 'Withdrawn']);
 const OWNERSHIP_STATUSES = new Set(['Not claimed', 'Active', 'Expired', 'Released', 'Disputed']);
 const CONSENT_STATUSES = new Set(['Not captured', 'Captured', 'Withdrawn']);
-const PROFILE_IGNORED_FIELDS = new Set(['activities', 'submissions', 'consentHistory', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'registryVersion', 'documents', 'resume', 'resumeData', 'fileData', 'content']);
+const PROFILE_IGNORED_FIELDS = new Set(['activities', 'submissions', 'consentHistory', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'documents', 'resume', 'resumeData', 'fileData', 'content']);
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = (value) => String(value ?? '').trim();
@@ -24,17 +24,6 @@ function changedFields(previous, next) {
 function normalizedTimestamp(value) {
   const parsed = new Date(value || '');
   return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : '';
-}
-
-function normalizedList(value, delimiter = ',') {
-  const rows = Array.isArray(value) ? value : typeof value === 'string' ? value.split(delimiter) : [];
-  const seen = new Set();
-  return rows.map((item) => text(item)).filter((item) => {
-    const key = normalized(item);
-    if (!key || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
 }
 
 function validDateOnly(value) {
@@ -107,7 +96,7 @@ export function validateCandidateRegistryWorkspace(nextWorkspace, previousWorksp
     if (!CONSENT_STATUSES.has(text(candidate.consentStatus || 'Not captured'))) return 'Choose a valid candidate consent status.';
 
     const skills = Array.isArray(candidate.skills) ? candidate.skills
-      : typeof candidate.skills === 'string' ? candidate.skills.split(',').map((value) => value.trim()).filter(Boolean) : [];
+      : typeof candidate.skills === 'string' ? candidate.skills.split(/[;,]/).map((value) => value.trim()).filter(Boolean) : [];
     if (skills.length > 100 || skills.some((skill) => !text(skill) || text(skill).length > 80)) {
       return 'Candidate skills must contain at most 100 non-empty values of 80 characters or fewer.';
     }
@@ -191,18 +180,15 @@ export function applyCandidateRegistryAudit(nextWorkspace, previousWorkspace, ac
     const fields = changedFields(previous, comparisonCandidate);
     const isNew = !previous;
     const changed = isNew || fields.length > 0;
-    const recordCode = text(previous?.recordCode || candidate.recordCode || ('CND-' + id)).slice(0, 120);
+    if (!changed) {
+      return { ...candidate, activities: Array.isArray(previous?.activities) ? previous.activities : [] };
+    }
+    const recordCode = text(previous?.recordCode || candidate.recordCode || (isNew ? 'CND-' + id : ''));
     const parsedCreatedAt = normalizedTimestamp(previous?.createdAt);
     const createdAt = parsedCreatedAt && Date.parse(parsedCreatedAt) <= Date.parse(occurredAt) ? parsedCreatedAt : occurredAt;
-    const hasRegistryAttribution = previous?.registryVersion === 1;
-    const createdBy = isNew ? actorId : hasRegistryAttribution ? (previous.createdBy || 'legacy-import') : 'legacy-import';
-    const parsedUpdatedAt = normalizedTimestamp(previous?.updatedAt);
-    const safeUpdatedAt = parsedUpdatedAt && Date.parse(parsedUpdatedAt) >= Date.parse(createdAt)
-      && Date.parse(parsedUpdatedAt) <= Date.parse(occurredAt) ? parsedUpdatedAt : occurredAt;
-    const updatedAt = changed ? occurredAt : safeUpdatedAt;
-    const updatedBy = changed ? actorId : hasRegistryAttribution ? (previous.updatedBy || 'legacy-import') : 'legacy-import';
+    const createdBy = isNew ? actorId : 'legacy-import';
     const priorActivities = Array.isArray(previous?.activities) ? previous.activities : [];
-    const activities = changed ? [{
+    const activities = [{
       id: 'ACT-' + text(createId()),
       action: isNew ? 'Candidate profile created'
         : fields.some((field) => ['consentStatus', 'consentDate', 'consentWithdrawnAt'].includes(field)) ? 'Candidate consent updated'
@@ -213,24 +199,20 @@ export function applyCandidateRegistryAudit(nextWorkspace, previousWorkspace, ac
       at: occurredAt,
       by: actorName,
       actorId,
-    }, ...priorActivities] : priorActivities;
+    }, ...priorActivities];
     return {
       ...candidate,
       recordCode,
-      status: text(candidate.status || 'Sourced'),
-      source: text(candidate.source || 'Other'),
-      email: text(candidate.email).toLowerCase(),
-      phone: text(candidate.phone),
-      skills: normalizedList(candidate.skills),
-      workHistory: normalizedList(candidate.workHistory, '\n'),
-      education: normalizedList(candidate.education, '\n'),
-      consentStatus: text(candidate.consentStatus || 'Not captured'),
-      ownershipStatus: text(candidate.ownershipStatus || 'Not claimed'),
+      ...(isNew ? {
+        status: text(candidate.status || 'Sourced'),
+        source: text(candidate.source || 'Other'),
+        consentStatus: text(candidate.consentStatus || 'Not captured'),
+        ownershipStatus: text(candidate.ownershipStatus || 'Not claimed'),
+      } : {}),
       createdAt,
       createdBy,
-      updatedAt,
-      updatedBy,
-      registryVersion: 1,
+      updatedAt: occurredAt,
+      updatedBy: actorId,
       activities,
     };
   });
