@@ -242,7 +242,7 @@ export function validateVendorPayouts(nextWorkspace, previousWorkspace = null, d
         const isNewPayment = Boolean(previous && index >= previousPayments.length)
         if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return 'A vendor payout payment record is invalid.'
         const authoritativePayment = isNewPayment ? payment : previousPayments[index]
-        const paymentId = idOf(authoritativePayment?.id).trim()
+        const paymentId = String(authoritativePayment?.id ?? '').trim()
         const reference = String(authoritativePayment?.reference || '').trim()
         if (!paymentId || paymentIds.has(paymentId)) return 'Vendor payout payment IDs must be unique across the workspace.'
         paymentIds.add(paymentId)
