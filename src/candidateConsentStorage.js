@@ -9,6 +9,6 @@ export async function updateCandidateConsent(candidateId, action, details = {}) 
   });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || 'Could not update candidate consent.');
-  if (!result.candidate || String(result.candidate.id) !== id) throw new Error('The server returned an invalid candidate consent record.');
-  return result.candidate;
+  if (!result.candidate || String(result.candidate.id) !== id || !Array.isArray(result.interviews)) throw new Error('The server returned an invalid candidate consent record.');
+  return { candidate: result.candidate, interviews: result.interviews };
 }
