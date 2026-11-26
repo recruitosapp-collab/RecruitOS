@@ -40,10 +40,10 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 | Table | Core fields and relationships |
 | --- | --- |
 | `requirements` | tenant-scoped requirement ID/code, composite client FK, optional composite agreement-version FK, immutable client/agreement terms snapshots, title/JD, skills, experience bounds, location, salary minor units/currency, openings, priority, TAT/due date, recruiter/account-manager references and server audit metadata; write-side projection and append-only `requirement_events` ledger are added, while workspace JSON remains the compatibility read model until relational pagination and submission FK cutover |
-| `candidates` | generated code, name, contacts, current/preferred location, experience, current/expected CTC, notice period, consent state/date, assigned recruiter, status |
-| `candidate_skills` | candidate, normalized skill, proficiency/years |
-| `candidate_employments` / `candidate_education` | candidate, employer/school, dates, role/degree, details |
-| `candidate_documents` | candidate, private document asset, type, uploaded by, consent/retention metadata |
+| `candidates` | tenant-scoped candidate ID/code, name, contacts, location/experience, source/status, recruiter/vendor and ownership snapshots, consent/retention fields, profile snapshot and server actor/timestamps; draft write-side projection, immutable identity/consent guards and field-name-only `candidate_events` ledger are added, while workspace JSON remains the compatibility read model |
+| `candidate_skills` | tenant/candidate composite FK, normalized case-insensitive skill key, display text and position; write-side projection is added |
+| `candidate_employments` / `candidate_education` | tenant/candidate composite FK, ordered employer/role/period or institution/qualification/year fields plus original details; write-side projection is added |
+| `candidate_documents` | candidate, private document asset, type, uploaded by, consent/retention metadata; normalized relation remains pending |
 | `submissions` | candidate, requirement, client, recruiter/vendor source, submitted time, status, ownership/duplicate decision |
 | `pipeline_events` | submission, from/to stage, actor, timestamp, notes |
 | `interviews` | submission, round, datetime, time zone, interviewer, meeting link, status, feedback and reschedule history |
@@ -92,8 +92,16 @@ The compatibility workspace still exposes bank statements through `BankStatement
 
 ## Current implementation gap
 
-The current RecruitOS prototype stores records in local JSON files behind a local Node API. It is a development persistence layer, not a production relational database. This blueprint is the migration target; do not claim tenant isolation, encrypted-at-rest storage or automated backup until implemented and verified.
+The compatibility workspace still stores the complete UI read model in `workspace_stores.payload`. Draft tenant-scoped relational write-side projections now exist for clients, agreements, requirements, finance ledgers and candidate profiles, but their migrations are unapplied and relational read-side cutover is incomplete. A draft migration or source-level test is not evidence of production tenant isolation, encrypted-at-rest storage or automated backup; those claims require isolated PostgreSQL and release verification.
 
+
+
+
+## Candidate ATS registry rollout contract
+
+Migration `20261127053000_recruitos_candidate_registry.sql` creates tenant-scoped `candidates`, `candidate_skills`, `candidate_employments`, `candidate_education` and append-only `candidate_events`. The service-role-only `recruitos_record_candidate_registry` RPC composes the requirement/client/agreement/finance registry transaction and projects all candidate profiles/child rows in the same transaction. The Node workspace API invokes it when candidate profile data changes and fails closed if the RPC is unavailable.
+
+The migration is unapplied. Run `supabase/ops/candidate_registry_preflight.sql` in disposable staging before applying it; the first subsequent candidate mutation projects the full compatibility candidate register (migration application does not backfill). `supabase/ops/candidate_registry_postflight.sql` checks RLS, direct grants, triggers, function grants and projection counts. Workspace JSON remains the read model. Candidate document relations, consent evidence ledger integration, submission/requirement foreign keys, recruiter/vendor foreign keys, relational search/pagination and Worker pipeline composition remain pending; see `docs/RecruitOS-Candidate-Registry-Persistence.md`.
 
 ## Invoice registry normalization rollout contract
 The current invoice register remains in workspace_stores.payload.workspaceData.Invoices. The payment-allocation ledger currently stores tenant-local invoice_id and invoice-number snapshots without a relational invoice foreign key. Client IDs remain workspace references; no normalized client registry is claimed.
