@@ -137,7 +137,7 @@ function WorkspaceApp({ user, onLogout }) {
   const [candidates, setCandidates] = useState([])
   const [selectedCandidate, setSelectedCandidate] = useState(null)
   const [interviews, setInterviews] = useState([])
-  const [workspaceData, setWorkspaceData] = useState({ Agreements: [], Placements: [], Invoices: [], Collections: [], Recruiters: [], Vendors: [] })
+  const [workspaceData, setWorkspaceData] = useState({ Agreements: [], Placements: [], Invoices: [], Collections: [], Recruiters: [], Vendors: [], VendorPayouts: [] })
   const [documents, setDocuments] = useState([])
   const [documentsReady, setDocumentsReady] = useState(false)
   const [workspaceReady, setWorkspaceReady] = useState(false)
