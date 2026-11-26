@@ -286,6 +286,8 @@ test('workspace route, role mapping, entitlement, backup compatibility and UI re
   assert.match(server, /applyBankStatementAudit\(followUpAudited, current, actor\)/)
   assert.match(server, /bankStatementImports: savedBankStatementImports/)
   assert.match(server, /key === 'BankStatementImports' && payload\.workspace\.workspaceData\[key\] === undefined/)
+  assert.ok(server.includes("if (!Array.isArray(input.workspaceData?.BankStatementImports))"))
+  assert.ok(server.includes("merged.workspaceData.BankStatementImports = current?.workspaceData?.BankStatementImports || []"))
   assert.match(app, /BankStatementImports: \[\]/)
   assert.match(app, /result\?\.bankStatementImports/)
   assert.match(ui, /BankStatementReconciliation from '\.\/BankStatementReconciliation\.jsx'/)
