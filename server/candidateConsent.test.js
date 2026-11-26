@@ -127,12 +127,18 @@ test('generic workspace writes preserve existing consent state and history', () 
     consentCapturedBy: 'owner-1',
     consentHistory: [{ id: 'event-1', action: 'captured', actorId: 'owner-1' }],
   };
-  const input = workspace({ ...existing, name: 'Asha Updated', consentStatus: 'Withdrawn', consentHistory: [] });
+  const input = workspace({ ...existing, name: 'Asha Updated' });
   const result = enforceCandidateConsentBoundary(input, workspace(existing));
   assert.equal(result.error, undefined);
   assert.equal(result.workspace.candidates[0].name, 'Asha Updated');
   assert.equal(result.workspace.candidates[0].consentStatus, 'Captured');
   assert.deepEqual(result.workspace.candidates[0].consentHistory, existing.consentHistory);
+
+  const forged = enforceCandidateConsentBoundary(
+    workspace({ ...existing, consentStatus: 'Withdrawn', consentHistory: [] }),
+    workspace(existing),
+  );
+  assert.match(forged.error, /dedicated consent workflow/);
 });
 
 test('rejects new candidates with client-forged consent evidence', () => {
