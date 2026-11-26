@@ -152,3 +152,59 @@ export async function fetchAiCreditReconciliation({ fetchImpl = globalThis.fetch
   }
   return report;
 }
+
+/**
+ * Fetch owner-only historical settled generations and refund outcomes.
+ * Only safe ledger metadata is accepted; reasons, actors and prompt data are excluded.
+ */
+export async function fetchAiCreditRefundHistory({ limit = 25, offset = 0, fetchImpl = globalThis.fetch } = {}) {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100
+    || !Number.isSafeInteger(offset) || offset < 0 || offset > 10_000) {
+    throw new TypeError('AI credit refund history pagination is invalid.');
+  }
+  if (typeof fetchImpl !== 'function') throw new AiCreditActionError('AI credit service is unavailable.');
+
+  let response;
+  try {
+    response = await fetchImpl(`/api/ai/usage?view=refund-history&limit=${limit}&offset=${offset}`, {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
+  } catch {
+    throw new AiCreditActionError('AI credit refund history could not be reached.', 0, 'AI_CREDIT_REFUND_HISTORY_UNAVAILABLE');
+  }
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new AiCreditActionError(
+      payload?.error || 'AI credit refund history could not be confirmed.',
+      response.status,
+      payload?.code || 'AI_CREDIT_REFUND_HISTORY_FAILED',
+    );
+  }
+
+  const history = payload?.history;
+  if (payload?.ok !== true || !history
+    || !Number.isSafeInteger(history.total) || history.total < 0
+    || history.offset !== offset || history.limit !== limit
+    || !Array.isArray(history.items) || history.items.length > limit
+    || typeof history.hasMore !== 'boolean'
+    || history.hasMore !== (offset + history.items.length < history.total)) {
+    throw new AiCreditActionError('AI credit refund history response is invalid.', 502, 'AI_CREDIT_REFUND_HISTORY_RESPONSE_INVALID');
+  }
+  for (const row of history.items) {
+    if (!row || typeof row !== 'object'
+      || !UUID_PATTERN.test(String(row.generationId || ''))
+      || !AI_TASKS.has(row.task)
+      || !['included', 'unmetered', 'purchased', 'admin'].includes(row.bucket)
+      || !Number.isSafeInteger(row.credits) || row.credits < 1
+      || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(row.month || ''))
+      || typeof row.createdAt !== 'string' || !Number.isFinite(Date.parse(row.createdAt))
+      || !['settled', 'refunded'].includes(row.status)
+      || (row.status === 'settled' && row.refundedAt !== null)
+      || (row.status === 'refunded' && (typeof row.refundedAt !== 'string' || !Number.isFinite(Date.parse(row.refundedAt))))) {
+      throw new AiCreditActionError('AI credit refund history row is invalid.', 502, 'AI_CREDIT_REFUND_HISTORY_ROW_INVALID');
+    }
+  }
+  return history;
+}
