@@ -331,8 +331,8 @@ begin
       raise exception using errcode = '22023', message = 'Candidate consent, retention, ownership or audit dates are invalid.';
     end;
 
-    if v_id is null or char_length(v_id) > 128 or v_id = any(v_seen_ids)
-       or v_code is null or char_length(v_code) > 120 or lower(v_code) = any(v_seen_codes) then
+    if v_id is null or v_id <> coalesce(v_row ->> 'id','') or char_length(v_id) > 128 or v_id = any(v_seen_ids)
+       or v_code is null or v_code <> coalesce(v_row ->> 'recordCode','') or char_length(v_code) > 120 or lower(v_code) = any(v_seen_codes) then
       raise exception using errcode = '23505', message = 'Candidate IDs and record codes must be present and unique.';
     end if;
     v_seen_ids := array_append(v_seen_ids,v_id);
