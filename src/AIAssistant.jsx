@@ -110,8 +110,6 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
   const generate = async (event) => {
     event.preventDefault()
     setError('')
-    setResult('')
-    setSaved(false)
     if (pendingCreditAction) {
       setError('Resolve the pending AI credit action before starting another generation.')
       return
@@ -120,6 +118,8 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
       setError('Confirm the pending owner-approved refund request before starting another generation.')
       return
     }
+    setResult('')
+    setSaved(false)
     setLastSettledGeneration(null)
     setRefundReason('')
     setRefundApprovalReference('')
