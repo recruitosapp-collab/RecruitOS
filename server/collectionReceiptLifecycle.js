@@ -109,7 +109,7 @@ export function validateCollectionReceipts({ collections = [], previousCollectio
       if (!previous && (!finiteAmount(receipt.amount) || !near(receipt.amount, invoiceGross(invoice)))) return 'Receipt invoice amount must match the current adjusted invoice total.'
       if (!previous && invoice.dueDate && receipt.dueDate && String(receipt.dueDate) !== String(invoice.dueDate)) return 'Receipt due date must match the selected invoice.'
       if (!previous && !['Sent', 'Partially Paid', 'Overdue'].includes(invoice.status)) return 'Only issued invoices can receive a new payment.'
-      if (!previous && Number(receipt.received) > invoiceGross(invoice) + 0.01) return 'Payment receipt exceeds the adjusted invoice total.'
+      if (!previous && Number(receipt.received) > invoiceGross(invoice) + 1e-7) return 'Payment receipt exceeds the adjusted invoice total.'
     }
 
     if (receipt.followUpDate && !validDate(receipt.followUpDate)) return 'Collection follow-up date must be a valid calendar date.'
@@ -139,7 +139,7 @@ export function validateCollectionReceipts({ collections = [], previousCollectio
     const received = collections
       .filter((receipt) => String(receipt.invoiceId || '') === invoiceId && !receipt.voidedAt && !willBeVoided.has(idOf(receipt)))
       .reduce((sum, receipt) => sum + (Number(receipt.received) || 0), 0)
-    if (received > invoiceGross(invoice) + 0.01) return `Receipts exceed the remaining gross value on invoice ${invoice.invoice}.`
+    if (received > invoiceGross(invoice) + 1e-7) return `Receipts exceed the remaining gross value on invoice ${invoice.invoice}.`
   }
 
   return ''
@@ -151,7 +151,7 @@ function receiptChanges(previous, next) {
 
 function invoiceCollectionStatus(invoice, received, today) {
   const gross = invoiceGross(invoice)
-  if (gross > 0 && received >= gross - 0.01) return 'Paid'
+  if (gross > 0 && received >= gross - 1e-7) return 'Paid'
   if (received > 0) return 'Partially Paid'
   if (invoice.status === 'Credited' || invoice.status === 'Cancelled' || invoice.status === 'Draft' || invoice.status === 'Approved') return invoice.status
   return invoice.dueDate && String(invoice.dueDate) < today ? 'Overdue' : 'Sent'
@@ -159,7 +159,7 @@ function invoiceCollectionStatus(invoice, received, today) {
 
 function receiptCollectionStatus(invoice, received, today) {
   const gross = invoiceGross(invoice)
-  if (gross > 0 && received >= gross - 0.01) return 'Collected'
+  if (gross > 0 && received >= gross - 1e-7) return 'Collected'
   if (received > 0) return 'Partial'
   return invoice.dueDate && String(invoice.dueDate) < today ? 'Overdue' : 'Pending'
 }
