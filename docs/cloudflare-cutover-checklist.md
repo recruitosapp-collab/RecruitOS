@@ -49,3 +49,11 @@ The current `worker.js` has no legacy API origin and no `fetch()` proxy to Rende
 This Worker revision has no Render proxy fallback. Setting `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false` does not restore one; the router does not use that variable. Turning a native route flag off makes that route return `501 CLOUDFLARE_ROUTE_NOT_IMPLEMENTED`.
 
 Before any production cutover, rehearse rollback in non-production by restoring a previously validated Cloudflare Worker version (or the previous edge routing configuration) and confirming the old route is healthy. Keep Render and its data available during the observation window. Do not treat feature-flag disablement as a legacy rollback.
+
+## Disabled-route regression matrix
+
+`worker.test.js` now exercises representative methods for all ten Worker-native route groups while every route flag is explicitly `false`. The test also supplies the deprecated Render API origin and sets `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false` to prove those legacy settings cannot restore proxy behavior.
+
+The matrix covers auth, documents, backup/restore, AI usage, Platform Admin, workspace, roles/users/audit, settings, Cashfree, and billing read routes. Every request must return `501 CLOUDFLARE_ROUTE_NOT_IMPLEMENTED`; the test asserts that neither the network fetch nor the SPA assets binding is called.
+
+This is a routing-contract regression, not a production cutover approval. Native route parity, isolated Supabase validation, a real backup/restore drill, and a rehearsed Worker-version rollback remain release gates.
