@@ -234,3 +234,14 @@ test('new requirement links select the highest immutable agreement version', () 
   assert.equal(saved.requirements[0].agreementVersion, 2)
   assert.deepEqual(saved.requirements[0].agreementSnapshot, termsV2)
 })
+
+
+test('unchanged legacy agreement links do not acquire invented version or audit metadata', () => {
+  const legacyRequirement = { id: 'req-legacy-link', clientId: 'client-1', agreementId: 'agreement-1', role: 'Analyst', status: 'Active' }
+  const previous = { clients: [client], requirements: [legacyRequirement], workspaceData: { Agreements: [agreement] } }
+  const next = { clients: [client], requirements: [{ ...legacyRequirement, agreementVersion: 99, agreementSnapshot: { forged: true }, agreementLinkedById: 'attacker' }], workspaceData: { Agreements: [agreement] } }
+  const saved = applyRequirementAgreementSnapshots(next, previous, { id: 'actor-1' })
+  assert.equal(Object.prototype.hasOwnProperty.call(saved.requirements[0], 'agreementVersion'), false)
+  assert.equal(Object.prototype.hasOwnProperty.call(saved.requirements[0], 'agreementSnapshot'), false)
+  assert.equal(Object.prototype.hasOwnProperty.call(saved.requirements[0], 'agreementLinkedById'), false)
+})
