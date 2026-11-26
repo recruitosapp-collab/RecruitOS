@@ -6,6 +6,7 @@ import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { applyInvoiceAudit, validateFinanceWorkspace } from './financeValidation.js'
+import { roleCanApproveFinance, validateFinanceApprovalTransitions } from './financePermissions.js'
 import { applyCollectionAudit } from './collectionReceiptLifecycle.js'
 import { applyCollectionFollowUpAudit, validateCollectionFollowUps } from './collectionFollowUps.js'
 import { applyBankStatementAudit, validateBankStatementImports } from './bankStatementReconciliation.js'
@@ -75,13 +76,13 @@ const documentsQueues = new Map()
 const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'CollectionFollowUps', 'BankStatementImports', 'Recruiters', 'Vendors']
 const allModules = ['Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Documents', 'Collections', 'Recruiters', 'Vendors', 'Reports', 'AI Assistant', 'Settings']
 const defaultRoles = [
-  { id: 'owner', name: 'Agency Owner', description: 'Agency owner with full workspace control.', modules: allModules, canEdit: true, canManageTeam: true, builtIn: true },
-  { id: 'super-admin', name: 'Super Admin', description: 'Workspace operations and team administration.', modules: allModules, canEdit: true, canManageTeam: true, builtIn: true },
+  { id: 'owner', name: 'Agency Owner', description: 'Agency owner with full workspace control.', modules: allModules, canEdit: true, canManageTeam: true, canApproveFinance: true, builtIn: true },
+  { id: 'super-admin', name: 'Super Admin', description: 'Workspace operations and team administration.', modules: allModules, canEdit: true, canManageTeam: true, canApproveFinance: true, builtIn: true },
   { id: 'business-development-manager', name: 'Business Development Manager', description: 'Lead pipeline and client growth.', modules: ['Dashboard', 'Leads & CRM', 'Agreements', 'Reports'], canEdit: true, canManageTeam: false, builtIn: true },
   { id: 'account-manager', name: 'Account Manager', description: 'Client relationships and active hiring accounts.', modules: ['Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Documents'], canEdit: true, canManageTeam: false, builtIn: true },
   { id: 'recruitment-manager', name: 'Recruitment Manager', description: 'Recruitment delivery and recruiter workload.', modules: ['Dashboard', 'Leads & CRM', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Documents', 'Recruiters', 'Reports'], canEdit: true, canManageTeam: true, builtIn: true },
   { id: 'recruiter', name: 'Recruiter', description: 'Assigned roles, candidates and interviews.', modules: ['Dashboard', 'Leads & CRM', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Documents'], canEdit: true, canManageTeam: false, builtIn: true },
-  { id: 'finance-manager', name: 'Finance Manager', description: 'Invoices, collections and finance reports.', modules: ['Dashboard', 'Leads & CRM', 'Agreements', 'Invoices', 'Documents', 'Collections', 'Reports'], canEdit: true, canManageTeam: false, builtIn: true },
+  { id: 'finance-manager', name: 'Finance Manager', description: 'Invoices, collections and finance reports.', modules: ['Dashboard', 'Leads & CRM', 'Agreements', 'Invoices', 'Documents', 'Collections', 'Reports'], canEdit: true, canManageTeam: false, canApproveFinance: true, builtIn: true },
   { id: 'operations-executive', name: 'Operations Executive', description: 'Workspace coordination and operations support.', modules: ['Dashboard', 'Leads & CRM', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Documents', 'Collections', 'Vendors'], canEdit: true, canManageTeam: false, builtIn: true },
   { id: 'viewer', name: 'Viewer', description: 'Read-only access to permitted workspace modules.', modules: allModules.filter((module) => module !== 'Settings'), canEdit: false, canManageTeam: false, builtIn: true },
   { id: 'vendor', name: 'Vendor Partner', description: 'Restricted vendor portal access to the vendor’s own relationship.', modules: ['Vendors'], canEdit: false, canManageTeam: false, builtIn: true },
@@ -256,7 +257,8 @@ function publicUser(user) {
   return {
     id: user.id, name: user.name, email: user.email, role: isPlatformAdmin ? 'Platform Admin' : role?.name || 'Viewer', roleId: role?.id || 'viewer',
     isOwner: Boolean(user.isOwner), isPlatformAdmin, reportsToId: user.reportsToId || null,
-    permissions: { modules: role?.modules || [], canEdit: Boolean(role?.canEdit), canManageTeam: Boolean(role?.canManageTeam) || Boolean(user.isOwner) },
+    permissions: { modules: role?.modules || [], canEdit: Boolean(role?.canEdit), canManageTeam: Boolean(role?.canManageTeam) || Boolean(user.isOwner), canApproveFinance: userCanApproveFinance(user, role) },
+
   }
 }
 
@@ -413,6 +415,7 @@ function validBackupPayload(payload) {
   const roleNames = new Set()
   for (const role of payload.roles) {
     if (!role || typeof role.id !== 'string' || typeof role.name !== 'string' || !Array.isArray(role.modules) || role.modules.some((module) => !allModules.includes(module))) return false
+    if (role.canApproveFinance !== undefined && typeof role.canApproveFinance !== 'boolean') return false
     if (roleIds.has(role.id) || roleNames.has(role.name.toLowerCase())) return false
     roleIds.add(role.id); roleNames.add(role.name.toLowerCase())
   }
@@ -1955,7 +1958,11 @@ const coreRequestHandler = async (request, response) => {
         const name = String(input.name || '').trim().slice(0, 80)
         const modules = Array.isArray(input.modules) ? [...new Set(input.modules.filter((item) => allModules.includes(item)))] : []
         if (!name || roles.some((role) => role.name.toLowerCase() === name.toLowerCase())) return send(response, 400, { error: 'Enter a unique role name.' })
-        const role = { id: randomUUID(), name, description: String(input.description || '').trim().slice(0, 240), modules, canEdit: Boolean(input.canEdit), canManageTeam: Boolean(input.canManageTeam), builtIn: false }
+        if (input.canApproveFinance !== undefined && typeof input.canApproveFinance !== 'boolean') return send(response, 400, { error: 'Finance approval permission must be a boolean.' })
+        const canEdit = Boolean(input.canEdit)
+        const canApproveFinance = input.canApproveFinance === true
+        if (canApproveFinance && (!canEdit || !modules.includes('Invoices'))) return send(response, 400, { error: 'Finance approval requires invoice access and record-edit permission.' })
+        const role = { id: randomUUID(), name, description: String(input.description || '').trim().slice(0, 240), modules, canEdit, canManageTeam: Boolean(input.canManageTeam), canApproveFinance, builtIn: false }
         roles.push(role)
         await writeStore(rolesFile, roles)
         await persistAuditEvents([auditEvent(actor, 'created', 'Role', role.id, ['name', 'description', 'modules', 'canEdit', 'canManageTeam'])])
@@ -1979,9 +1986,17 @@ const coreRequestHandler = async (request, response) => {
         }
         if (input.canEdit !== undefined) role.canEdit = Boolean(input.canEdit)
         if (input.canManageTeam !== undefined) role.canManageTeam = Boolean(input.canManageTeam)
-        if (role.id === 'owner') { role.modules = allModules; role.canEdit = true; role.canManageTeam = true }
+        if (input.canApproveFinance !== undefined) {
+          if (typeof input.canApproveFinance !== 'boolean') return send(response, 400, { error: 'Finance approval permission must be a boolean.' })
+          role.canApproveFinance = input.canApproveFinance
+        }
+        if (role.id === 'owner') { role.modules = allModules; role.canEdit = true; role.canManageTeam = true; role.canApproveFinance = true }
+        if (role.canApproveFinance === true && (!role.canEdit || !role.modules.includes('Invoices'))) {
+          Object.assign(role, previous)
+          return send(response, 400, { error: 'Finance approval requires invoice access and record-edit permission.' })
+        }
         await writeStore(rolesFile, roles)
-        const changedFields = ['name', 'description', 'modules', 'canEdit', 'canManageTeam'].filter((field) => JSON.stringify(previous[field]) !== JSON.stringify(role[field]))
+        const changedFields = ['name', 'description', 'modules', 'canEdit', 'canManageTeam', 'canApproveFinance'].filter((field) => JSON.stringify(previous[field]) !== JSON.stringify(role[field]))
         if (changedFields.length) await persistAuditEvents([auditEvent(actor, 'updated', 'Role', role.id, changedFields)])
         return send(response, 200, { role })
       }
@@ -2003,7 +2018,7 @@ const coreRequestHandler = async (request, response) => {
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!publicUser(actor).permissions.canManageTeam) return send(response, 403, { error: 'Your role cannot manage workspace users.' })
       if (request.method === 'GET' && url.pathname === '/api/users') {
-        return send(response, 200, { users: users.map((user) => ({ ...publicUser(user), reportsToId: planFeatureEnabled(request.tenantEntitlements, 'team_hierarchy') ? user.reportsToId || null : null, active: user.active })), roles: roles.map(({ id, name, modules, canEdit }) => ({ id, name, modules, canEdit })) })
+        return send(response, 200, { users: users.map((user) => ({ ...publicUser(user), reportsToId: planFeatureEnabled(request.tenantEntitlements, 'team_hierarchy') ? user.reportsToId || null : null, active: user.active })), roles: roles.map((role) => ({ id: role.id, name: role.name, modules: role.modules, canEdit: role.canEdit, canApproveFinance: roleCanApproveFinance(role) })) })
       }
       if (request.method === 'POST' && url.pathname === '/api/users') {
         const input = await bodyOf(request)
@@ -2117,7 +2132,7 @@ const coreRequestHandler = async (request, response) => {
         const storageLimit = request.tenantEntitlements?.storageLimitBytes
         if (Number.isFinite(Number(storageLimit)) && Number(storageLimit) > 0 && documentsStorageBytes(input.backup.documents) > storageLimit) return send(response, 402, { error: 'Backup restore exceeds workspace storage quota. Upgrade the plan or remove files from the backup.' })
         const previous = { workspace: await readStore(workspaceFile), documents: await readStore(documentsFile), roles, settings: await readStore(settingsFile) }
-        const restoredRoles = input.backup.roles.map((role) => role.id === 'owner' ? { ...role, modules: allModules, canEdit: true, canManageTeam: true } : role)
+        const restoredRoles = input.backup.roles.map((role) => role.id === 'owner' ? { ...role, modules: allModules, canEdit: true, canManageTeam: true, canApproveFinance: true } : role)
         try {
           await writeStore(workspaceFile, input.backup.workspace)
           const restoredDocuments = await secureDocumentList(input.backup.documents)
@@ -2304,6 +2319,7 @@ const coreRequestHandler = async (request, response) => {
         if (!input.workspace || typeof input.workspace !== 'object' || Array.isArray(input.workspace)) return send(response, 400, { error: 'Workspace data is invalid.' })
         let denied = false
         let financeError = ''
+        let financeApprovalError = ''
         let collectionFollowUpError = ''
         let bankStatementError = ''
         let collectionFinancePersistenceError = null
@@ -2352,6 +2368,8 @@ const coreRequestHandler = async (request, response) => {
             denied = true
             return
           }
+          financeApprovalError = validateFinanceApprovalTransitions(merged, current, actor, roleFor(actor))
+          if (financeApprovalError) return
           financeError = validateFinanceWorkspace(merged, current)
           if (financeError) return
           collectionFollowUpError = validateCollectionFollowUps(merged, current, actor)
@@ -2403,6 +2421,7 @@ const coreRequestHandler = async (request, response) => {
         }
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
         if (planLimitError) return send(response, 402, { error: planLimitError })
+        if (financeApprovalError) return send(response, 403, { error: financeApprovalError })
         if (financeError) return send(response, 400, { error: financeError })
         if (collectionFollowUpError) return send(response, 400, { error: collectionFollowUpError })
         if (bankStatementError) return send(response, 400, { error: bankStatementError })
