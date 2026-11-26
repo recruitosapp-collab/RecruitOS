@@ -514,7 +514,7 @@ test('candidate pipeline changes fail closed when the atomic persistence RPC is 
   input.candidates[0].submissions = [{ id: 'SUB-1', requirementId: 'job-1', stage: 'Submitted' }];
   const response = await handleWorkspaceRoute(request('PUT', input), h);
   assert.equal(response.status, 503);
-  assert.equal((await response.json()).code, 'CANDIDATE_PIPELINE_PERSISTENCE_UNAVAILABLE');
+  assert.equal((await response.json()).code, 'CANDIDATE_WORKFLOW_PERSISTENCE_UNAVAILABLE');
   assert.equal((h.data.workspace.candidates[0].submissions || []).length, 0);
   assert.equal(h.writes.length, 0);
 });
