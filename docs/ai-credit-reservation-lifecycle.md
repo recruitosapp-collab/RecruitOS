@@ -55,3 +55,13 @@ The new migration `20261126094000_recruitos_ai_credit_reservation_rpcs.sql` adds
 All RPCs are tenant-scoped, use the same tenant advisory lock and the ledger's unique `(tenant_id, idempotency_key)` constraint, and are executable only by `service_role`. New reservation event types are added through a not-yet-validated check constraint. A read-only verification script is provided under `supabase/verification/ai_credit_reservation_rpcs.sql`.
 
 Purchased and admin-adjustment balances are deliberately not consumed: the billing implementation plan still marks the commercial spend order as unresolved. Finite-plan enforcement uses included credits; explicit unlimited entitlements use the unmetered bucket. This migration does not enable cloud generation, expose a refund endpoint, apply itself to a database, or deploy anything. Staging PostgreSQL concurrency/idempotency tests and Worker integration remain required.
+
+
+## Cloud RPC integrity follow-up
+
+A review of the draft SQL found two edge cases and the migration/tests now guard them:
+
+- A zero-credit enforced plan cannot spend an older, still-unexpired included grant. Included balance is scoped to the requested ledger month so a caller cannot mix balances across billing months.
+- An idempotent settlement retry validates the full refund entry (type, amount, bucket, month, task, generation reference and approval attribution) before reporting the generation as refunded. A malformed refund row fails closed instead of being treated as a successful refund.
+
+These are static migration safeguards only; PostgreSQL execution and non-production concurrency validation remain release gates.
