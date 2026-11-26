@@ -182,7 +182,7 @@ export function toPlacementPersistenceRows({
     if (!validDateOnly(placement.offerDate) || !validDateOnly(placement.joiningDate) || !validDateOnly(placement.guaranteeUntil)) {
       throw new Error('Placement offer, joining and guarantee dates must be canonical calendar dates.');
     }
-    const currency = clean(placement.currency || placement.currencyCode || 'INR', 3).toUpperCase();
+    const currency = String(placement.currency || placement.currencyCode || 'INR').trim().toUpperCase();
     if (!/^[A-Z]{3}$/.test(currency)) throw new Error('Placement currency must be an ISO 4217 code.');
     const guaranteeDays = Number(placement.guaranteeDays || 0);
     if (!Number.isInteger(guaranteeDays) || guaranteeDays < 0 || guaranteeDays > 3650) throw new Error('Replacement guarantee days must be between 0 and 3,650.');
