@@ -208,7 +208,7 @@ function reconciliationRequest() {
 test('owner reconciliation reports stale holds without mutating the ledger or releasing credits', async () => {
   const h = harness();
   let requestedLimit = 0;
-  h.stores.readAiCreditLedger = async (limit) => {
+  h.stores.readAiCreditLedgerComplete = async (limit) => {
     requestedLimit = limit;
     return [reservationEntry({ createdAt: '2026-11-24T00:00:00.000Z' })];
   };
@@ -231,7 +231,7 @@ test('owner reconciliation reports stale holds without mutating the ledger or re
 test('non-owner cannot read AI credit reconciliation and the ledger is not queried', async () => {
   const h = harness({ actor: { ...user, isOwner: false, roleId: 'viewer' } });
   let read = false;
-  h.stores.readAiCreditLedger = async () => { read = true; return []; };
+  h.stores.readAiCreditLedgerComplete = async () => { read = true; return []; };
   const response = await handleAiUsageRoute(reconciliationRequest(), { ...h, now });
   assert.equal(response.status, 403);
   assert.equal(read, false);
@@ -241,7 +241,7 @@ test('reconciliation fails closed when the ledger adapter is missing or the boun
   const missing = harness();
   assert.equal((await handleAiUsageRoute(reconciliationRequest(), { ...missing, now })).status, 503);
   const fullPage = harness();
-  fullPage.stores.readAiCreditLedger = async () => Array.from({ length: 10_000 }, () => reservationEntry());
+  fullPage.stores.readAiCreditLedgerComplete = async () => Array.from({ length: 10_001 }, () => reservationEntry());
   const response = await handleAiUsageRoute(reconciliationRequest(), { ...fullPage, now });
   assert.equal(response.status, 503);
   assert.equal((await response.json()).code, 'AI_CREDIT_RECONCILIATION_INCOMPLETE');
@@ -249,7 +249,7 @@ test('reconciliation fails closed when the ledger adapter is missing or the boun
 
 test('reconciliation rejects corrupt ledger entries instead of returning a partial balance report', async () => {
   const h = harness();
-  h.stores.readAiCreditLedger = async () => [{ ...reservationEntry(), creditsDelta: '-1' }];
+  h.stores.readAiCreditLedgerComplete = async () => [{ ...reservationEntry(), creditsDelta: '-1' }];
   const response = await handleAiUsageRoute(reconciliationRequest(), { ...h, now });
   assert.equal(response.status, 503);
   assert.equal((await response.json()).code, 'AI_CREDIT_RECONCILIATION_INVALID');
