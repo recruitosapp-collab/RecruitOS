@@ -120,9 +120,10 @@ test('requires an actionable follow-up date while feedback is outstanding', () =
 test('requires an explicit outcome before completing an interview', () => {
   const created = run(withInterview(interview({ date: '2026-11-26' })));
   assert.equal(created.ok, true);
-  const incomplete = withInterview(interview({ date: '2026-11-26', status: 'Completed' }));
+  const incomplete = advance(created, 'Completed', { date: '2026-11-26' });
   assert.match(run(incomplete, created.workspace).error, /needs a Positive/);
-  const result = run(withInterview(interview({ date: '2026-11-26', status: 'Completed', outcome: 'Positive' })), created.workspace);
+  const completed = advance(created, 'Completed', { date: '2026-11-26', outcome: 'Positive' });
+  const result = run(completed, created.workspace);
   assert.equal(result.ok, true);
   assert.equal(result.workspace.interviews[0].history.at(-1).action, 'feedback_recorded');
   assert.match(run(withInterview(interview({ date: '2026-11-26', status: 'Completed', outcome: 'Positive' }))).error, /new interview must start in Scheduled/);
@@ -193,9 +194,12 @@ test('rejects an outcome of Reschedule without a new schedule', () => {
 
 test('does not append history for a no-op update', () => {
   const previous = withInterview(interview());
-  const result = run(withInterview(interview()), previous);
+  const created = run(previous);
+  assert.equal(created.ok, true);
+  const result = run(withInterview(created.workspace.interviews[0]), created.workspace);
   assert.equal(result.ok, true);
   assert.equal(result.workspace.interviews[0].history.length, 1);
+  assert.equal(result.workspace.interviews[0].updatedAt, created.workspace.interviews[0].updatedAt);
 });
 
 test('requires an authenticated actor and valid meeting metadata', () => {
