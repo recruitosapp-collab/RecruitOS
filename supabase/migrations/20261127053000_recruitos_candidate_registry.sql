@@ -538,7 +538,7 @@ begin
         tenant_id,candidate_id,event_id,event_type,changed_fields,actor_id,actor_name,occurred_at,event_snapshot
       ) values (
         p_tenant_id,v_event ->> 'entityId',v_event_id,v_event_type,v_changed_fields,p_actor_id,
-        v_event ->> 'actorName',(v_event ->> 'at')::timestamptz,v_event_snapshot
+        left(v_event ->> 'actorName',120),(v_event ->> 'at')::timestamptz,v_event_snapshot
       );
       v_event_count := v_event_count + 1;
     end if;
