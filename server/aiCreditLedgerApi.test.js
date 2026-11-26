@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -115,6 +115,14 @@ test('AI credit ledger API enforces owner access, validates adjustments, and is 
   malformedBackup.aiCreditLedger = [{ creditsDelta: 'bad' }]
   const rejectedBackup = await fetch(baseUrl + '/api/backup/restore', { method: 'POST', headers: { ...json({ backup: malformedBackup }).headers, Cookie: ownerCookie }, body: JSON.stringify({ backup: malformedBackup }) })
   assert.equal(rejectedBackup.status, 400)
+
+  const settingsPath = join(directory, 'settings.json')
+  await writeFile(settingsPath, JSON.stringify({ billing: { aiCreditLedger: [
+    { id: 'corrupt-ledger-row', type: 'usage', bucket: 'included', creditsDelta: 'not-an-integer',
+      month: '2026-11', task: 'cv', idempotencyKey: 'corrupt-ledger-row', createdAt: new Date().toISOString() },
+  ] } }))
+  const corruptLedgerRead = await fetch(baseUrl + '/api/billing/ai-ledger', { headers: { Cookie: ownerCookie } })
+  assert.equal(corruptLedgerRead.status, 500)
 
   if (child.exitCode !== null) assert.fail(`API process exited: ${stderr}`)
 })
