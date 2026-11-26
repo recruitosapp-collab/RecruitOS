@@ -48,6 +48,22 @@ agreement_values as (
     jsonb_typeof(value -> 'approvalHistory') as approval_history_type
   from agreement_rows
 ),
+requirement_rows as (
+  select w.tenant_id, item.value
+  from workspace_rows w
+  cross join lateral jsonb_array_elements(
+    case when jsonb_typeof(w.payload -> 'requirements') = 'array'
+      then w.payload -> 'requirements' else '[]'::jsonb end
+  ) item(value)
+),
+requirement_values as (
+  select tenant_id, nullif(trim(value ->> 'id'), '') as requirement_id,
+    nullif(trim(value ->> 'agreementId'), '') as agreement_id,
+    nullif(trim(value ->> 'clientId'), '') as client_id,
+    jsonb_typeof(value -> 'agreementSnapshot') as agreement_snapshot_type
+  from requirement_rows
+  where nullif(trim(value ->> 'agreementId'), '') is not null
+),
 duplicate_ids as (
   select tenant_id, agreement_id from agreement_values
   where agreement_id is not null
@@ -120,6 +136,20 @@ issue_rows as (
   union all
   select 'warning', 'agreement_approval_history_requires_legacy_projection'
   from agreement_values where approval_history_type is null or approval_history_type = 'null'
+  union all
+  select 'blocker', 'requirement_agreement_reference_missing'
+  from requirement_values r
+  where not exists (
+    select 1 from agreement_values a where a.tenant_id = r.tenant_id and a.agreement_id = r.agreement_id
+  )
+  union all
+  select 'blocker', 'requirement_agreement_client_mismatch'
+  from requirement_values r
+  join agreement_values a on a.tenant_id = r.tenant_id and a.agreement_id = r.agreement_id
+  where r.client_id is null or r.client_id is distinct from a.client_id
+  union all
+  select 'warning', 'requirement_agreement_snapshot_missing'
+  from requirement_values where agreement_snapshot_type is distinct from 'object'
 )
 select severity, code, count(*) as affected_records
 from issue_rows
