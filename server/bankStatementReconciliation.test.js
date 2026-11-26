@@ -98,6 +98,31 @@ test('does not auto-match when the bank reference differs or is absent', () => {
   assert.equal(audited.workspaceData.BankStatementImports[0].rows[0].status, 'Unmatched')
 })
 
+test('does not change payment receipts or invoice balances when a bank row is matched', () => {
+  const previous = base()
+  const next = withImport(previous)
+  const audited = applyBankStatementAudit(next, previous, actor, at)
+  assert.deepEqual(audited.workspaceData.Collections, previous.workspaceData.Collections)
+})
+
+test('uses the bank account label when identifying duplicate statement rows', () => {
+  const previous = base({ Collections: [] })
+  const first = applyBankStatementAudit(withImport(previous, statement([row({ reference: 'UTR-SAME' })], { accountLabel: 'Account A' })), previous, actor, at)
+  const secondStatement = statement([row({ id: 'row-2', reference: 'UTR-SAME' })], { id: 'statement-2', fileName: 'second.csv', accountLabel: 'Account B' })
+  const next = {
+    ...first,
+    workspaceData: { ...first.workspaceData, BankStatementImports: [...first.workspaceData.BankStatementImports, secondStatement] },
+  }
+  const audited = applyBankStatementAudit(next, first, actor, at)
+  assert.equal(audited.workspaceData.BankStatementImports[1].rows[0].status, 'Unmatched')
+})
+
+test('does not auto-match a reference outside the seven-day settlement window', () => {
+  const previous = base({ Collections: [receipt({ receivedDate: '2026-11-01' })] })
+  const audited = applyBankStatementAudit(withImport(previous, statement([row({ transactionDate: '2026-11-26' })])), previous, actor, at)
+  assert.equal(audited.workspaceData.BankStatementImports[0].rows[0].status, 'Unmatched')
+})
+
 test('does not auto-match an ambiguous reference shared by multiple receipts', () => {
   const previous = base({ Collections: [receipt(), receipt({ id: 'receipt-2' })] })
   const audited = applyBankStatementAudit(withImport(previous), previous, actor, at)
