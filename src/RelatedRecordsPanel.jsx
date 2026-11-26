@@ -50,7 +50,7 @@ export default function RelatedRecordsPanel({ kind, owner, workspaceData, setWor
     return (doc.vendorId && String(doc.vendorId) === String(owner.id)) || (doc.relatedRecordType === 'Vendors' && doc.relatedRecordId === owner.id) || doc.relatedTo === ownerName
   }), [documents, isClient, owner.id, ownerName, agreements, invoices, placements])
   const vendorAgreements = relatedDocuments.filter((doc) => doc.type === 'Vendor Agreement')
-  const vendorInvoices = relatedDocuments.filter((doc) => doc.type === 'Invoice' && doc.relatedRecordType === 'Vendors')
+  const vendorInvoices = relatedDocuments.filter((doc) => doc.type === 'Invoice' && doc.relatedRecordType === 'Vendors' && String(doc.vendorId || doc.relatedRecordId || '') === String(owner.id))
   const docAction = (recordType, record, type) => <InlineDocumentActions documents={documents} setDocuments={setDocuments} settings={settings} documentsReady={documentsReady} type={type} contextType={recordType} record={record} clients={clients} candidates={candidates} placements={workspaceData.Placements || []} user={user} />
   const createVendorPayout = (event) => {
     event.preventDefault()
@@ -58,7 +58,7 @@ export default function RelatedRecordsPanel({ kind, owner, workspaceData, setWor
     const placement = placements.find((item) => String(item.id) === String(payoutForm.placementId))
     if (!placement) return
     const commissionCap = (Number(placement.fee) || 0) * (Number(owner.commissionRate) || 0) / 100
-    const alreadyRecorded = vendorPayouts.filter((item) => String(item.placementId) === String(placement.id)).reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+    const alreadyRecorded = vendorPayouts.filter((item) => String(item.placementId) === String(placement.id) && item.status !== 'Cancelled').reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
     if (Number(owner.commissionRate) > 0 && Number(payoutForm.amount) + alreadyRecorded > commissionCap + 0.005) { setPayoutError(`Payouts for this placement cannot exceed the estimated commission balance of ₹${Math.max(0, commissionCap - alreadyRecorded).toLocaleString('en-IN')}.`); return }
     const vendorInvoice = vendorInvoices.find((doc) => String(doc.id) === String(payoutForm.vendorInvoiceId))
     const alreadyReconciled = vendorPayouts.filter((item) => String(item.vendorInvoiceId || '') === String(payoutForm.vendorInvoiceId || '') && item.status !== 'Cancelled').reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
