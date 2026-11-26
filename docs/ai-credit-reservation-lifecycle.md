@@ -22,7 +22,7 @@ Reservation reconciliation also checks the state transition chain. A settled res
 
 1. Add tenant-scoped Supabase reservation persistence and atomic reserve/settle/refund RPCs under the existing service-role-only boundary.
 2. Expose authenticated Worker endpoints with origin, permission, tenant and request-id validation.
-3. Integrate the browser-local Ollama client to reserve before generation, settle only after a successful response, and release/refund on failure/abort.
+3. Implement tenant-scoped Supabase reserve/settle/release RPCs and integrate the cloud-backed generation path only after database concurrency and idempotency tests pass.
 4. Add database concurrency/idempotency tests and signed-in multi-tenant staging tests.
 5. Run full repository test/build/lint and complete a safe backup/restore drill before enabling billing enforcement.
 
