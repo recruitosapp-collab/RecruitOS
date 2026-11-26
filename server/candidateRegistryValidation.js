@@ -176,7 +176,12 @@ export function applyCandidateRegistryAudit(nextWorkspace, previousWorkspace, ac
     const isNew = !previous;
     const changed = isNew || fields.length > 0;
     if (!changed) {
-      return { ...candidate, activities: Array.isArray(previous?.activities) ? previous.activities : [] };
+      const preserved = { ...candidate, activities: Array.isArray(previous?.activities) ? previous.activities : [] };
+      for (const field of ['recordCode','createdAt','createdBy','updatedAt','updatedBy','registryAttributionVersion']) {
+        if (previous && Object.prototype.hasOwnProperty.call(previous, field)) preserved[field] = previous[field];
+        else delete preserved[field];
+      }
+      return preserved;
     }
     const recordCode = text(previous?.recordCode || candidate.recordCode || (isNew ? 'CND-' + id : ''));
     const createdAt = isNew ? occurredAt : (previous?.createdAt || occurredAt);
