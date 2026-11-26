@@ -356,3 +356,23 @@ test('does not block an unrelated workspace save for pre-existing unchanged over
   const result = run(structuredClone(previous), previous);
   assert.equal(result.ok, true);
 });
+
+
+test('auto-cancels awaiting-feedback interviews when dated consent becomes unavailable, not only when explicitly withdrawn', () => {
+  const previous = withInterview(interview({
+    status: 'Awaiting Feedback',
+    followUpDate: '2026-11-28',
+    outcome: '',
+  }));
+  const next = structuredClone(previous);
+  next.candidates[0].consentStatus = 'Not captured';
+  next.candidates[0].consentDate = '';
+  const result = run(next, previous);
+  assert.equal(result.ok, true);
+  const saved = result.workspace.interviews[0];
+  assert.equal(saved.status, 'Cancelled');
+  assert.equal(saved.cancelReason, 'Valid dated candidate consent is unavailable');
+  assert.equal(saved.followUpDate, '');
+  assert.equal(saved.history.at(-1).action, 'cancelled_consent');
+  assert.equal(saved.history.at(-1).reason, 'Valid dated candidate consent is unavailable');
+});
