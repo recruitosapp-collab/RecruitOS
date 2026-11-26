@@ -84,8 +84,6 @@ export function enforceCandidateConsentBoundary(nextWorkspace, currentWorkspace)
       if (hasConsentEvidence(candidate)) {
         return { error: 'Candidate consent can only be captured or withdrawn through the consent workflow.' };
       }
-      safe.consentStatus = 'Not captured';
-      safe.consentDate = '';
     }
     candidates.push(safe);
   }
