@@ -18,7 +18,7 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 | Agreements | Agreement register → client-mapped create/upload/view/edit/version; commercial terms and approval/renewal history |
 | Requirements | Requirement list and detail; create from client; assign recruiter/account manager; track TAT and linked candidates, interviews and placements |
 | Candidates | Searchable ATS register → profile, consent, candidate-ID-linked private resume, skills, employment/education, activity, submissions and duplicate review; retention review is an explicit owner action and CV deletion is blocked until the recorded retention date and server-attributed review are satisfied |
-| Interviews | Calendar/list, round detail, interviewer/meeting info, feedback, reminders and reschedule history |
+| Interviews | Calendar/list, linked candidate/requirement/client, local date/time with IANA time zone, meeting link, interviewer, status/outcome, feedback, due follow-up queue, reschedule and server-attributed immutable activity history |
 | Placements | Offer/joining tracker with required/optional document checklist, progress counter, completion actor/time, immutable definitions after offer extension and required-document gate before joining; recruiter attribution, fee and replacement guarantee lifecycle; replacement case actions show only valid next statuses, owner-only close actions, required resolution notes and append-only case history |
 | Invoices | Register with auto-number, editable line items and multiple candidates, client/agreement mapping, GST/TDS, approval, PDF and status history |
 | Collections | Client/invoice ageing, partial payment allocation, receipts, follow-up owner/notes, reconciliation and overdue actions |
