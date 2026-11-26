@@ -14,7 +14,7 @@ create or replace function public.recruitos_upsert_tenant_session(
 ) returns void
 language plpgsql
 security definer
-set search_path = pg_catalog, public, pg_temp
+set search_path = pg_catalog, pg_temp
 as $$
 declare
   v_tenant_status text;
