@@ -32,7 +32,8 @@ client_values as (
   select tenant_id, value,
     nullif(trim(value ->> 'id'), '') as client_id,
     nullif(trim(value ->> 'recordCode'), '') as client_code,
-    nullif(trim(value ->> 'company'), '') as company_name
+    nullif(trim(value ->> 'company'), '') as company_name,
+    nullif(trim(value ->> 'status'), '') as client_status
   from client_rows
 ),
 invoice_rows as (
@@ -68,6 +69,8 @@ issue_rows as (
   select 'blocker', 'client_id_missing_or_invalid' from client_values where client_id is null or char_length(client_id) > 120
   union all
   select 'blocker', 'client_company_name_missing' from client_values where company_name is null or char_length(company_name) > 200
+  union all
+  select 'blocker', 'client_status_invalid' from client_values where client_status is null or client_status not in ('Lead', 'Active', 'Paused', 'Inactive')
   union all
   select 'blocker', 'client_id_duplicate' from duplicate_client_ids
   union all
