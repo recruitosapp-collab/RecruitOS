@@ -25,6 +25,10 @@ The calculation is deterministic and rounded to two decimal places:
 
 Receivable balances, credit-note caps and payment allocations use the net impact. The gross cap is checked against the original gross invoice value. The tax fields and basis version are immutable once the note is created.
 
+## Fail-closed invoice basis
+
+An invoice that declares a non-zero GST or TDS rate must also carry a complete subtotal/GST/TDS amount snapshot that reconciles to its net payable. New mutations and note creation are rejected when that basis is incomplete. A zero-rate legacy invoice may continue to use its amount as the gross/net base when no tax components were stored.
+
 ## Compatibility
 
 Legacy adjustment records without a tax snapshot retain the historical behavior in which `amount` is treated as the net receivable impact. No automatic rewrite/backfill of historical notes is performed.
