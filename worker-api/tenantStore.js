@@ -106,13 +106,76 @@ export function createTenantStoreRepository({
       const url = new URL('/rest/v1/ai_credit_ledger', projectUrl);
       url.searchParams.set('select', '*');
       url.searchParams.set('tenant_id', `eq.${tenantId}`);
-      url.searchParams.set('order', 'created_at.asc');
-      url.searchParams.set('limit', String(limit));
-      const response = await request(url.pathname + url.search, { method: 'GET' });
-      let rows;
-      try { rows = await response.json(); } catch { throw new Error('RecruitOS AI credit ledger returned an invalid response.'); }
-      if (!Array.isArray(rows)) throw new Error('RecruitOS AI credit ledger returned an unexpected result.');
-      return rows.map((row) => ({
+      // A unique tie-breaker keeps offset pagination stable when timestamps match.
+      url.searchParams.set('order', 'created_at.asc,id.asc');
+
+      const pageSize = Math.min(1_000, limit);
+      const allRows = [];
+      let expectedTotal = null;
+      let offset = 0;
+
+      while (true) {
+        const end = Math.min(offset + pageSize - 1, limit - 1);
+        const response = await request(url.pathname + url.search, {
+          method: 'GET',
+          headers: {
+            Prefer: 'count=exact',
+            'Range-Unit': 'items',
+            Range: `${offset}-${end}`,
+          },
+        });
+        let page;
+        try { page = await response.json(); } catch { throw new Error('RecruitOS AI credit ledger returned an invalid response.'); }
+        if (!Array.isArray(page)) throw new Error('RecruitOS AI credit ledger returned an unexpected result.');
+
+        const contentRange = String(response.headers.get('Content-Range') || '').trim();
+        const match = /^(?:\\*|(\\d+)-(\\d+))\\/(\\d+|\\*)$/.exec(contentRange);
+        if (!match || match[3] === '*') {
+          throw new Error('RecruitOS AI credit ledger exact row count is unavailable; backup export is blocked.');
+        }
+        const total = Number(match[3]);
+        if (!Number.isSafeInteger(total) || total < 0) {
+          throw new Error('RecruitOS AI credit ledger returned an invalid exact row count.');
+        }
+        if (total > limit) {
+          throw new Error(`RecruitOS AI credit ledger exceeds the ${limit}-entry backup limit.`);
+        }
+        if (expectedTotal === null) expectedTotal = total;
+        else if (total !== expectedTotal) {
+          throw new Error('RecruitOS AI credit ledger changed during backup pagination; retry the export.');
+        }
+
+        if (total === 0) {
+          if (page.length !== 0 || contentRange !== '*/0') {
+            throw new Error('RecruitOS AI credit ledger returned an inconsistent empty page.');
+          }
+          return [];
+        }
+
+        const rangeStart = match[1] === undefined ? NaN : Number(match[1]);
+        const rangeEnd = match[2] === undefined ? NaN : Number(match[2]);
+        if (!Number.isSafeInteger(rangeStart) || !Number.isSafeInteger(rangeEnd)
+          || rangeStart !== offset || rangeEnd < rangeStart
+          || rangeEnd - rangeStart + 1 !== page.length || page.length === 0
+          || rangeEnd >= total) {
+          throw new Error('RecruitOS AI credit ledger returned an incomplete or inconsistent page; backup export is blocked.');
+        }
+
+        allRows.push(...page);
+        if (allRows.length > total || allRows.length > limit) {
+          throw new Error('RecruitOS AI credit ledger returned more rows than its exact count.');
+        }
+        if (allRows.length === total) break;
+        offset = rangeEnd + 1;
+        if (offset >= limit) {
+          throw new Error('RecruitOS AI credit ledger backup exceeds the configured entry limit.');
+        }
+      }
+
+      if (expectedTotal === null || allRows.length !== expectedTotal) {
+        throw new Error('RecruitOS AI credit ledger export is incomplete; backup signing is blocked.');
+      }
+      return allRows.map((row) => ({
         id: row.id,
         type: row.entry_type,
         bucket: row.bucket,
