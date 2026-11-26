@@ -1,5 +1,5 @@
 import { createServer } from 'node:http'
-import { isValidRetentionDate } from '../src/retentionDates.js'
+import { isValidRetentionDate, validateCandidatePrivacyDates } from '../src/retentionDates.js'
 
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
@@ -1194,7 +1194,7 @@ const server = createServer(async (request, response) => {
               return
             }
           }
-          financeError = validateFinanceWorkspace(merged, current)
+          financeError = validateCandidatePrivacyDates(merged.candidates || []) || validateFinanceWorkspace(merged, current)
           if (financeError) return
           await writeStore(workspaceFile, merged)
           auditEvents = workspaceAuditDiff(current, merged, actor)
