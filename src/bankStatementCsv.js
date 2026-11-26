@@ -135,7 +135,7 @@ export function parseBankStatementCsv(text, { defaultCurrency = 'INR', maxRows =
     const valueDate = value(valueDateIndex) ? parseDate(value(valueDateIndex)) : ''
     if (value(valueDateIndex) && !valueDate) throw new Error(`Row ${index + 1}: value date is invalid.`)
     const balance = value(balanceIndex) ? parseAmount(value(balanceIndex)) : null
-    if (balance !== null && !Number.isFinite(balance)) throw new Error(`Row ${index + 1}: balance must be non-negative and limited to two decimals.`)
+    if (balance !== null && !Number.isFinite(balance)) throw new Error(`Row ${index + 1}: balance must be a valid value limited to two decimals.`)
     const reference = value(referenceIndex)
     if (reference.length > 120) throw new Error(`Row ${index + 1}: reference must be 120 characters or fewer.`)
     rows.push({
