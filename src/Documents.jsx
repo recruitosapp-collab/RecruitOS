@@ -154,7 +154,7 @@ export function InlineDocumentActions({ documents, setDocuments, settings = {}, 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const relatedDocs = documents.filter((d) => d.type === type && (d.relatedRecordId === record.id && d.relatedRecordType === contextType || d.relatedTo === record.client && contextType === 'Agreements' || d.relatedTo === record.name && contextType === 'Vendors'))
-  const vendorInvoiceLockLabel = (doc) => contextType === 'Vendors' && type === 'Invoice' ? ((record.payouts || []).find((payout) => String(payout.vendorInvoiceId || '') === String(doc.id))?.payoutNumber || '') : ''
+  const vendorInvoiceLockLabel = (doc) => { const payout = contextType === 'Vendors' && type === 'Invoice' ? (record.payouts || []).find((item) => String(item.vendorInvoiceId || '') === String(doc.id)) : null; return payout ? (payout.payoutNumber || payout.id || 'recorded payout') : '' }
   const client = clients.find((item) => String(item.id) === clientId)
   const options = [...new Map(placements.filter((p) => !client || p.client === client.company).map((placement) => [placement.candidate, placement])).values()]
   const selectedCandidateItems = () => candidateIds.map((id) => options.find((placement) => String(candidates.find((candidate) => candidate.name === placement.candidate)?.id || placement.id) === id)).filter(Boolean)
