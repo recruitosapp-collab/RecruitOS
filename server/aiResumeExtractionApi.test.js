@@ -67,3 +67,10 @@ test('AI workspace asks for field-level source evidence and never imports a cand
   const handler = ui.slice(start, end)
   assert.doesNotMatch(handler, /setDocuments|writeDocument|\/api\/ai\/generate/)
 })
+
+
+test('locks the source and draft while profile evidence validation is in flight', () => {
+  assert.match(ui, /disabled=\{profileValidating\} value=\{resumeText\}/)
+  assert.match(ui, /disabled=\{profileValidating\} value=\{result\}/)
+  assert.match(ui, /disabled=\{resumeExtracting \|\| profileValidating\}/)
+})
