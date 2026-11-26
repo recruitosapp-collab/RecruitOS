@@ -138,7 +138,7 @@ function WorkspaceApp({ user, onLogout }) {
   const [candidates, setCandidates] = useState([])
   const [selectedCandidate, setSelectedCandidate] = useState(null)
   const [interviews, setInterviews] = useState([])
-  const [workspaceData, setWorkspaceData] = useState({ Agreements: [], Placements: [], Invoices: [], Collections: [], CollectionFollowUps: [], Recruiters: [], Vendors: [] })
+  const [workspaceData, setWorkspaceData] = useState({ Agreements: [], Placements: [], Invoices: [], Collections: [], CollectionFollowUps: [], BankStatementImports: [], Recruiters: [], Vendors: [] })
   const [documents, setDocuments] = useState([])
   const [documentsReady, setDocumentsReady] = useState(false)
   const [workspaceReady, setWorkspaceReady] = useState(false)
@@ -212,6 +212,16 @@ const [selectedClient, setSelectedClient] = useState(null)
             const merged = current.map((item) => savedById.get(String(item.id)) || item)
             for (const item of result.collectionFollowUps) if (!knownIds.has(String(item.id))) merged.push(item)
             return { ...previous, CollectionFollowUps: merged }
+          })
+        }
+        if (Array.isArray(result?.bankStatementImports) && result.bankStatementImports.length) {
+          const savedById = new Map(result.bankStatementImports.map((item) => [String(item.id), item]))
+          setWorkspaceData((previous) => {
+            const current = previous.BankStatementImports || []
+            const knownIds = new Set(current.map((item) => String(item.id)))
+            const merged = current.map((item) => savedById.get(String(item.id)) || item)
+            for (const item of result.bankStatementImports) if (!knownIds.has(String(item.id))) merged.push(item)
+            return { ...previous, BankStatementImports: merged }
           })
         }
         setWorkspaceSaveState('saved')
