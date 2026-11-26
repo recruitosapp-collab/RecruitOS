@@ -1256,6 +1256,7 @@ const server = createServer(async (request, response) => {
           if (!incentiveResult.ok) { incentiveError = incentiveResult; return }
           const vendorPayoutResult = applyVendorPayoutLifecycle(incentiveResult.workspace, current, actor, {
             at: now.toISOString(),
+            today,
             idFactory: randomUUID,
             documents: await readStore(documentsFile) || [],
           })
