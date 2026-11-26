@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { applyVendorPayoutAudit, validateVendorPayouts } from './vendorPayoutLifecycle.js'
+import { applyVendorPayoutAudit, isVendorInvoiceReferencedByPayout, validateVendorPayouts } from './vendorPayoutLifecycle.js'
 
 const owner = { id: 'owner-1', name: 'Agency Owner', isOwner: true }
 const editor = { id: 'editor-1', name: 'Recruiter Editor', isOwner: false }
@@ -77,6 +77,12 @@ const recorded = (overrides = {}) => ({
   commissionCapSnapshot: 1000,
   history: [{ status: 'Draft', at: '2026-11-26T08:00:00.000Z', by: 'Agency Owner' }],
   ...overrides,
+})
+
+test('retains a vendor invoice while any payout references its document ID', () => {
+  const withPayout = workspace({ vendors: [vendor({ payouts: [payout()] })] })
+  assert.equal(isVendorInvoiceReferencedByPayout(withPayout, 'vendor-invoice-1'), true)
+  assert.equal(isVendorInvoiceReferencedByPayout(withPayout, 'other-invoice'), false)
 })
 
 test('accepts a joined-placement payout with invoice-linked GST and TDS and computes gross/net values', () => {
