@@ -2,7 +2,15 @@ import { useState } from 'react'
 
 const timestampNow = () => Date.now()
 const currentYear = () => new Date().getFullYear()
-const formatCurrency = (value, currency = 'INR') => new Intl.NumberFormat('en-IN', { style: 'currency', currency }).format(Number(value) || 0)
+const formatCurrency = (value, currency = 'INR') => {
+  const code = String(currency || 'INR').trim().toUpperCase()
+  const amount = Number(value) || 0
+  try {
+    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: /^[A-Z]{3}$/.test(code) ? code : 'INR' }).format(amount)
+  } catch {
+    return `${code || 'INR'} ${amount.toLocaleString('en-IN')}`
+  }
+}
 
 export default function RecruiterIncentives({ owner, placements, setWorkspaceData, user }) {
   const [form, setForm] = useState(null)
