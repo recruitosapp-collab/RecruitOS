@@ -32,6 +32,20 @@ Unbound `recruitos-backup-v1` files are intentionally not auto-restored by this 
 
 Do not enable this flag while requests can still authenticate through the legacy Render session store. If the flag is `false`, the Worker does not invoke the backup handler and returns `501 CLOUDFLARE_ROUTE_NOT_IMPLEMENTED` for this API path; it does **not** continue to Render. Roll back a deployed cutover by restoring a previously validated Cloudflare Worker version (or the prior edge routing configuration), not by toggling this route flag.
 
+## Manual disposable-tenant drill (required before enabling)
+
+This procedure is prepared for an isolated staging project; it was not run as part of this code change.
+
+1. Create a disposable Supabase project with two independent tenant UUIDs (A and B), separate owner users/memberships, and durable sessions. Do not use a shared or production project.
+2. Configure a random 32-byte base64 signing secret with `wrangler secret put RECRUITOS_BACKUP_SIGNING_KEY` in the staging Worker environment. Configure the document-encryption key separately. Keep the backup route flag off until the route preflight reports no missing/invalid bindings.
+3. Enable only the backup route in that disposable environment. Sign in as tenant A's owner and export a backup. Confirm `schemaVersion=recruitos-backup-v2`, normalized tenant A UUID, `integrity.algorithm=HMAC-SHA-256`, and `integrity.keyVersion=1`.
+4. Submit the untouched tenant-A backup to tenant B's restore endpoint. Expect HTTP 403 `BACKUP_TENANT_MISMATCH`; verify no workspace-store rows changed and no Storage objects were uploaded or removed.
+5. Change one value in the signed backup without re-signing it and submit it to tenant A. Expect HTTP 400 `BACKUP_INTEGRITY_INVALID`; verify no workspace-store or Storage mutations occurred.
+6. Restore the untouched backup to tenant A. Expect success, then verify workspace records, roles, settings, audit history, documents and AI ledger. Confirm current users, password credentials, memberships and sessions were not replaced.
+7. Export a fresh safety backup before the restore, restore it to rehearse rollback, and compare the restored data with the pre-drill snapshot.
+8. Submit an unbound `recruitos-backup-v1` file and a malformed signing key. Expect HTTP 400 `BACKUP_VERSION_UNSUPPORTED` and route-preflight HTTP 503 respectively.
+9. Disable the backup route again after the drill. Keep the signing key stable; planned key rotation requires fresh verified exports because old signatures are not accepted by a new key.
+
 ## Validation and safety
 
 The routes enforce same-origin requests, durable Worker sessions, active-user checks, and owner-only access. The backup signing secret is an additional integrity boundary, not a substitute for tenant authorization or Supabase RLS. The feature flag remains disabled in checked-in environments. Before enabling it, perform a signed-in restore/rollback drill on a disposable tenant and verify that a signed backup from tenant A is rejected by tenant B without file or database writes. Do not remove Render until auth/session compatibility, backup/restore parity, and production rollback have passed end-to-end validation.
