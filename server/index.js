@@ -239,7 +239,7 @@ function candidateForDocument(document, candidates = []) {
 
 async function backupSnapshot() {
   const currentDocuments = await readStore(documentsFile) || []
-  const backupWorkspace = await readStore(workspaceFile) || {}
+  const backupWorkspace = await readStore(workspaceFile) || { clients: [], requirements: [], candidates: [], interviews: [], workspaceData: Object.fromEntries(workspaceDataFields.map((key) => [key, []])) }
   const savedDocuments = await secureDocumentList(currentDocuments, backupWorkspace)
   if (currentDocuments.some((document) => typeof document.fileData === 'string')) await writeStore(documentsFile, savedDocuments)
   const settings = await readStore(settingsFile) || {}
