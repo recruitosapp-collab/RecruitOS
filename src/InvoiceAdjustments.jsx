@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { InlineDocumentActions } from './Documents'
 import { invoiceAdjustedTotal, invoiceCreditBalance } from './invoiceTotals'
+import { invoiceCollectedAmount } from './collectionTotals.js'
 
 const localDate = () => {
   const date = new Date()
@@ -43,7 +44,7 @@ export default function InvoiceAdjustments({ invoice, allInvoices, workspaceData
       const nextAdjustments = (currentInvoice.adjustments || []).map((item) => item.id === note.id ? { ...item, status, issuedAt: status === 'Issued' ? at : item.issuedAt || '', history: [...(item.history || []), { status, at, by: user?.name || '' }] } : item)
       const candidate = { ...currentInvoice, adjustments: nextAdjustments }
       const adjustedTotal = invoiceAdjustedTotal(candidate)
-      const received = (data.Collections || []).filter((receipt) => String(receipt.invoiceId) === String(invoice.id) || receipt.invoice === invoice.invoice).reduce((sum, receipt) => sum + (Number(receipt.received) || 0), 0)
+      const received = invoiceCollectedAmount(candidate, data.Collections || [])
       const creditBalance = Math.max(invoiceCreditBalance(candidate), received - adjustedTotal)
       let nextStatus = currentInvoice.status
       if (status === 'Issued') {
