@@ -378,12 +378,15 @@ test('auto-cancels awaiting-feedback interviews when dated consent becomes unava
 });
 
 
-test('requires fresh consent and an active submission when an existing interview duration or interviewer changes', () => {
+test('auto-cancels when consent is withdrawn during a duration change and rejects interviewer changes without an active submission', () => {
   const previous = withInterview(interview());
   const noConsent = structuredClone(previous);
   noConsent.candidates[0].consentStatus = 'Withdrawn';
   const durationChange = withInterview(interview({ durationMinutes: 90 }), noConsent);
-  assert.match(run(durationChange, previous).error, /valid, dated Captured candidate consent/);
+  const cancelled = run(durationChange, previous);
+  assert.equal(cancelled.ok, true);
+  assert.equal(cancelled.workspace.interviews[0].status, 'Cancelled');
+  assert.equal(cancelled.workspace.interviews[0].cancelReason, 'Candidate consent withdrawn');
 
   const noActiveSubmission = structuredClone(previous);
   noActiveSubmission.candidates[0].submissions[0].stage = 'Rejected';
