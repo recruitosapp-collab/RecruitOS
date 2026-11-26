@@ -296,3 +296,128 @@ test('rejects missing or malformed AI credit entitlement before calling Supabase
   }
   assert.equal(called, false)
 })
+
+
+const reservationGenerationId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
+const reservationRow = (overrides = {}) => ({
+  id: 'reservation-1', tenant_id: config.tenantId, entry_type: 'reservation',
+  bucket: 'included', credits_delta: -1, month: '2026-11', task: 'cv',
+  idempotency_key: 'ai-reservation:' + reservationGenerationId,
+  reference_id: reservationGenerationId, actor_id: 'owner-1',
+  created_at: '2026-11-25T00:00:00.000Z', ...overrides,
+});
+
+test('reserves credits through the tenant-bound RPC and validates the returned ledger row', async () => {
+  let captured;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return Response.json({ duplicate: false, status: 'reserved', entry: reservationRow() });
+    },
+  });
+  const result = await repository.reserveAiCredit({
+    month: '2026-11', task: 'cv', generationId: reservationGenerationId,
+    credits: 1, includedCredits: 50, priorUsageCredits: 3,
+    enforcementEnabled: true, actorId: 'owner-1',
+  });
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_ai_credit_reserve');
+  assert.equal(captured.init.method, 'POST');
+  assert.equal(captured.init.headers.Authorization, 'Bearer ' + config.serviceRoleKey);
+  assert.deepEqual(JSON.parse(captured.init.body), {
+    p_tenant_id: config.tenantId, p_month: '2026-11', p_task: 'cv',
+    p_generation_id: reservationGenerationId, p_credits: 1,
+    p_included_credits: 50, p_prior_usage_credits: 3,
+    p_enforcement_enabled: true, p_actor_id: 'owner-1',
+  });
+  assert.equal(result.status, 'reserved');
+  assert.equal(result.entry.type, 'reservation');
+  assert.equal(result.entry.creditsDelta, -1);
+});
+
+test('passes explicit unlimited entitlement to the reservation RPC', async () => {
+  let body;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (_url, init) => {
+      body = JSON.parse(init.body);
+      return Response.json({ duplicate: false, status: 'reserved', entry: reservationRow({ bucket: 'unmetered', expires_at: null }) });
+    },
+  });
+  await repository.reserveAiCredit({
+    month: '2026-11', task: 'cv', generationId: reservationGenerationId,
+    includedCredits: null, priorUsageCredits: 0, enforcementEnabled: true,
+  });
+  assert.equal(body.p_included_credits, null);
+});
+
+test('settles and releases through separate tenant-scoped RPCs with validated event types', async () => {
+  const calls = [];
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      const target = new URL(url);
+      const body = JSON.parse(init.body);
+      calls.push({ path: target.pathname, body });
+      if (target.pathname.endsWith('recruitos_ai_credit_settle')) {
+        return Response.json({
+          duplicate: false, status: 'settled',
+          entry: reservationRow({
+            id: 'usage-1', entry_type: 'usage', credits_delta: -1,
+            idempotency_key: 'ai-generation:' + reservationGenerationId,
+            created_at: '2026-11-25T00:00:01.000Z',
+          }),
+        });
+      }
+      return Response.json({
+        duplicate: false, status: 'released',
+        entry: reservationRow({
+          id: 'release-1', entry_type: 'reservation_release', credits_delta: 1,
+          idempotency_key: 'ai-reservation-release:' + reservationGenerationId,
+          reason: 'Local Ollama failed before a usable draft was returned',
+          created_at: '2026-11-25T00:00:02.000Z',
+        }),
+      });
+    },
+  });
+  const settled = await repository.settleAiCredit({ task: 'cv', generationId: reservationGenerationId, actorId: 'owner-1' });
+  const released = await repository.releaseAiCredit({
+    task: 'cv', generationId: reservationGenerationId,
+    reason: 'Local Ollama failed before a usable draft was returned', actorId: 'owner-1',
+  });
+  assert.deepEqual(calls.map((call) => call.path), [
+    '/rest/v1/rpc/recruitos_ai_credit_settle',
+    '/rest/v1/rpc/recruitos_ai_credit_release',
+  ]);
+  assert.equal(calls[0].body.p_tenant_id, config.tenantId);
+  assert.equal(calls[1].body.p_reason, 'Local Ollama failed before a usable draft was returned');
+  assert.equal(settled.entry.type, 'usage');
+  assert.equal(released.entry.type, 'reservation_release');
+});
+
+test('rejects malformed reservation arguments before contacting Supabase', async () => {
+  let called = false;
+  const repository = createTenantStoreRepository({ ...config, fetchImpl: async () => { called = true; return Response.json({}); } });
+  const valid = { task: 'cv', generationId: reservationGenerationId, includedCredits: 10 };
+  for (const month of ['2026-00', '2026-13', '0000-11', '2026-1']) {
+    await assert.rejects(repository.reserveAiCredit({ ...valid, month }), /reservation request is invalid/);
+  }
+  for (const includedCredits of [undefined, 'unlimited', -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    await assert.rejects(repository.reserveAiCredit({ ...valid, month: '2026-11', includedCredits }), /reservation request is invalid/);
+  }
+  assert.equal(called, false);
+});
+
+test('fails closed on a reservation RPC response for a different tenant or generation', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json({
+      duplicate: false, status: 'reserved',
+      entry: reservationRow({ tenant_id: '11111111-1111-4111-8111-111111111111' }),
+    }),
+  });
+  await assert.rejects(repository.reserveAiCredit({
+    month: '2026-11', task: 'cv', generationId: reservationGenerationId,
+    includedCredits: 10, priorUsageCredits: 0, enforcementEnabled: true,
+  }), /inconsistent ledger entry/);
+});
