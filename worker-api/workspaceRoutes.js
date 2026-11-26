@@ -256,7 +256,6 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
           workspace: validatedWorkspace,
           actor,
           at: instant.toISOString(),
-          idFactory: () => globalThis.crypto.randomUUID(),
         });
       } catch (error) {
         return { status: 400, body: { error: error?.message || 'Placement persistence validation failed.' } };
