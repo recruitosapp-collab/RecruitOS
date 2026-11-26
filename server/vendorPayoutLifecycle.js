@@ -166,7 +166,10 @@ export function validateVendorPayouts(nextWorkspace, previousWorkspace = null, d
           return 'The linked vendor invoice needs a positive recorded amount and an invoice reference.'
         }
         if (gstRate > 0) {
-          if (!validGstin(vendor.gstin)) return 'A valid vendor GSTIN is required when GST is charged on a payout.'
+          const gstin = String(vendor.gstin || '').trim().toUpperCase()
+          if (!validGstin(gstin)) return 'A valid vendor GSTIN is required when GST is charged on a payout.'
+          const pan = String(vendor.pan || '').trim().toUpperCase()
+          if (pan && (!validPan(pan) || gstin.slice(2, 12) !== pan)) return 'Vendor PAN must match the PAN embedded in its GSTIN.'
           if (!invoice) return 'GST-bearing vendor payouts must link to an uploaded vendor invoice with a recorded amount.'
         }
         if (tdsRate > 0) {
