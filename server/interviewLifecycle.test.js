@@ -225,3 +225,7 @@ test('preserves omitted legacy outcome, feedback and meeting fields during a no-
   assert.equal(result.workspace.interviews[0].feedback, 'Strong technical round');
   assert.equal(result.workspace.interviews[0].meetingLink, 'https://meet.example.test/room/1');
 });
+
+test('requires a position when an interview is not linked to a requirement', () => {
+  assert.match(run(withInterview(interview({ requirementId: '', clientId: '', role: '' }))).error, /position is required/);
+});
