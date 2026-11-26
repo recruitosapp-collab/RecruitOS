@@ -63,7 +63,8 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 The current local JSON prototype represents one immutable payment/receipt in `Collections` with an `allocations` array of `{ invoiceId, invoice, amount }` entries. The server validates unique invoice links, same-client and same-currency allocation, exact allocation totals, and per-invoice balance caps. Voiding a payment reverses every allocation while retaining actor-attributed history. The future relational migration should normalize these entries into `payments` and `payment_allocations` rows in one transaction.
 | `collection_followups` | invoice/client, owner, due date, note, outcome, next follow-up |
 | `bank_statement_imports` | tenant, account label, source file name, currency, import actor/time, reconciliation status and immutable import history |
-| `bank_statement_rows` | tenant/import/row key, immutable transaction/value date, narration, normalized reference, amount/balance in minor units, currency, direction, match status and server-attributed decision metadata |\n| `bank_statement_events` | tenant/import/row, deterministic event ID, import/match/ignore/reversal action, actor, UTC timestamp and immutable event snapshot |
+| `bank_statement_rows` | tenant/import/row key, immutable transaction/value date, narration, normalized reference, amount/balance in minor units, currency, direction, match status and server-attributed decision metadata |
+| `bank_statement_events` | tenant/import/row, deterministic event ID, import/match/ignore/reversal action, actor, UTC timestamp and immutable event snapshot |
 | `recruiters` | linked user, specialties, targets, incentive rules and status |
 | `recruiter_incentives` | recruiter, joined placement, amount, due date, draft/approval/payment status, actor/time history |
 | `vendors` | generated code, company/contact, specialty, status, commercial terms |
