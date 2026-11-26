@@ -9,6 +9,7 @@ test('requirement migration enforces tenant FKs, RLS, immutable history and serv
     'create table if not exists public.requirement_events',
     'foreign key (tenant_id, client_id)',
     'foreign key (tenant_id, agreement_id, agreement_version)',
+    'requirements_tenant_code_ci_uq',
     'enable row level security',
     'recruitos_guard_requirement_row',
     'recruitos_reject_requirement_event_mutation',
