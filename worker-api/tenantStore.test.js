@@ -276,7 +276,7 @@ test('passes explicit null AI credit entitlement through as unlimited', async ()
   })
   await repository.recordAiCreditUsage({
     month: '2026-11', task: 'cv', generationId: 'enterprise-generation',
-    includedCredits: null, priorUsageCredits: 0, enforcementEnabled: true,
+    includedCredits: null, priorUsageCredits: 0, enforcementEnabled: true, actorId: 'owner-1',
   })
   assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_ai_credit_record_usage')
   assert.equal(JSON.parse(captured.init.body).p_included_credits, null)
@@ -400,7 +400,7 @@ test('settles and releases through separate tenant-scoped RPCs with validated ev
 test('rejects malformed reservation arguments before contacting Supabase', async () => {
   let called = false;
   const repository = createTenantStoreRepository({ ...config, fetchImpl: async () => { called = true; return Response.json({}); } });
-  const valid = { task: 'cv', generationId: reservationGenerationId, includedCredits: 10 };
+  const valid = { task: 'cv', generationId: reservationGenerationId, includedCredits: 10, actorId: 'owner-1' };
   for (const month of ['2026-00', '2026-13', '0000-11', '2026-1']) {
     await assert.rejects(repository.reserveAiCredit({ ...valid, month }), /reservation request is invalid/);
   }
