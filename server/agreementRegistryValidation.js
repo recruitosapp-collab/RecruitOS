@@ -241,12 +241,17 @@ export function applyRequirementAgreementSnapshots(nextWorkspace, previousWorksp
     const agreement = agreementsById.get(agreementId)
     if (!agreement || agreement.status !== 'Active') return input
     const history = versions(agreement)
-    const latest = history.reduce((max, entry) => Math.max(max, Number(entry?.version) || 0), 0) || 1
+    const latestEntry = history.reduce((selected, entry) =>
+      !selected || (Number(entry?.version) || 0) > (Number(selected?.version) || 0) ? entry : selected, null)
+    const latest = Number(latestEntry?.version) || 1
+    // Approval/status can change without a commercial version. Capture the exact
+    // immutable terms stored for the selected version, not the mutable current row.
+    const snapshot = isRecord(latestEntry?.terms) ? latestEntry.terms : terms(agreement)
     return {
       ...input,
       agreementName: text(agreement.agreement),
       agreementVersion: latest,
-      agreementSnapshot: terms(agreement),
+      agreementSnapshot: snapshot,
       agreementLinkedAt: at,
       agreementLinkedBy: actorName,
       agreementLinkedById: actorId,
