@@ -12,6 +12,8 @@ import { applyCandidateSubmissionLifecycle } from './candidateSubmissionLifecycl
 import { toPlacementPersistenceRows } from './placementPersistence.js'
 import { applyRecruiterIncentiveLifecycle } from './recruiterIncentiveLifecycle.js'
 import { toRecruiterIncentivePersistenceRows } from './recruiterIncentivePersistence.js'
+import { applyVendorPayoutLifecycle } from './vendorPayoutLifecycle.js'
+import { toVendorPayoutPersistenceRows } from './vendorPayoutPersistence.js'
 import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
@@ -1196,6 +1198,10 @@ const server = createServer(async (request, response) => {
         let incentiveValidationError = ''
         let incentivePersistenceError = false
         let incentiveConflictReason = ''
+        let vendorPayoutError = null
+        let vendorPayoutValidationError = ''
+        let vendorPayoutPersistenceError = false
+        let vendorPayoutConflictReason = ''
         let recruitmentConflictReason = ''
         let auditPersistedAtomically = false
         let activeJobLimitError = null
@@ -1248,12 +1254,19 @@ const server = createServer(async (request, response) => {
             idFactory: randomUUID,
           })
           if (!incentiveResult.ok) { incentiveError = incentiveResult; return }
-          const validatedWorkspace = incentiveResult.workspace
+          const vendorPayoutResult = applyVendorPayoutLifecycle(incentiveResult.workspace, current, actor, {
+            at: now.toISOString(),
+            idFactory: randomUUID,
+            documents: await readStore(documentsFile) || [],
+          })
+          if (!vendorPayoutResult.ok) { vendorPayoutError = vendorPayoutResult; return }
+          const validatedWorkspace = vendorPayoutResult.workspace
           financeError = validateFinanceWorkspace(validatedWorkspace, current)
           if (financeError) return
           auditEvents = workspaceAuditDiff(current, validatedWorkspace, actor)
           let placementProjection = null
           let incentiveProjection = null
+          let vendorPayoutProjection = null
           if (cloudPersistenceEnabled) {
             try {
               placementProjection = toPlacementPersistenceRows({
@@ -1274,8 +1287,16 @@ const server = createServer(async (request, response) => {
                 return
               }
             }
+            if (vendorPayoutResult.hasChanges) {
+              try {
+                vendorPayoutProjection = toVendorPayoutPersistenceRows(vendorPayoutResult)
+              } catch (error) {
+                vendorPayoutValidationError = error?.message || 'Vendor payout persistence validation failed.'
+                return
+              }
+            }
           }
-          if (placementProjection?.hasChanges || incentiveProjection?.hasChanges) {
+          if (placementProjection?.hasChanges || incentiveProjection?.hasChanges || vendorPayoutProjection?.hasChanges) {
             try {
               const persisted = await recordCloudPlacementWorkflow({
                 expectedWorkspace: current,
@@ -1293,6 +1314,9 @@ const server = createServer(async (request, response) => {
                 deletedPlacementIds: placementProjection?.deletedPlacementIds || [],
                 incentiveRows: incentiveProjection?.incentiveRows || [],
                 incentiveEvents: incentiveProjection?.incentiveEventRows || [],
+                vendorPayoutRows: vendorPayoutProjection?.payoutRows || [],
+                vendorPayoutEvents: vendorPayoutProjection?.eventRows || [],
+                vendorPayoutPayments: vendorPayoutProjection?.paymentRows || [],
               })
               if (!persisted.saved) {
                 if (persisted.reason === 'incentive_invalid') {
@@ -1303,6 +1327,14 @@ const server = createServer(async (request, response) => {
                   incentiveConflictReason = persisted.reason
                   return
                 }
+                if (persisted.reason === 'vendor_payout_invalid') {
+                  vendorPayoutValidationError = 'Vendor payout ledger rejected invalid terms, payment facts or event metadata.'
+                  return
+                }
+                if (['vendor_payout_conflict', 'vendor_payout_link_conflict'].includes(persisted.reason)) {
+                  vendorPayoutConflictReason = persisted.reason
+                  return
+                }
                 placementConflictReason = persisted.reason || 'conflict'
                 return
               }
@@ -1310,6 +1342,7 @@ const server = createServer(async (request, response) => {
             } catch {
               if (placementProjection?.hasChanges) placementPersistenceError = true
               if (incentiveProjection?.hasChanges) incentivePersistenceError = true
+              if (vendorPayoutProjection?.hasChanges) vendorPayoutPersistenceError = true
               return
             }
           } else if (interviewResult.events.length && cloudPersistenceEnabled) {
@@ -1344,6 +1377,9 @@ const server = createServer(async (request, response) => {
         if (interviewError) return send(response, interviewError.status || 400, { error: interviewError.error })
         if (placementValidationError) return send(response, 400, { error: placementValidationError })
         if (incentiveError) return send(response, incentiveError.status || 400, { error: incentiveError.error })
+        if (vendorPayoutError) return send(response, vendorPayoutError.status || 400, { error: vendorPayoutError.error })
+        if (vendorPayoutValidationError) return send(response, 400, { error: vendorPayoutValidationError, code: 'VENDOR_PAYOUT_INVALID' })
+        if (vendorPayoutConflictReason) return send(response, 409, { error: 'Vendor payout or payment changed concurrently or conflicts with its joined placement. Reload and resolve the conflict.', code: 'VENDOR_PAYOUT_CONFLICT' })
         if (incentiveValidationError) return send(response, 400, { error: incentiveValidationError })
         if (incentiveConflictReason) return send(response, 409, { error: 'Recruiter incentive changed concurrently or conflicts with its joined placement. Reload and resolve the conflict.', code: 'RECRUITER_INCENTIVE_CONFLICT' })
         if (financeError) return send(response, 400, { error: financeError })
@@ -1356,6 +1392,7 @@ const server = createServer(async (request, response) => {
         if (placementConflictReason) return send(response,409,{error:'Workspace changed while offer or placement changes were being saved. Reload and retry.',code:'WORKSPACE_CONFLICT'})
         if (placementPersistenceError) return send(response,503,{error:'Offer, placement and replacement guarantee persistence is unavailable. Apply and verify the placement lifecycle migration before changing placements.',code:'PLACEMENT_PERSISTENCE_UNAVAILABLE'})
         if (incentivePersistenceError) return send(response,503,{error:'Recruiter incentive relational persistence is unavailable. Apply and verify the recruiter incentive ledger migration before changing incentives.',code:'RECRUITER_INCENTIVE_PERSISTENCE_UNAVAILABLE'})
+        if (vendorPayoutPersistenceError) return send(response,503,{error:'Vendor payout relational persistence is unavailable. Apply and verify the vendor payout ledger migration before changing vendor payouts.',code:'VENDOR_PAYOUT_PERSISTENCE_UNAVAILABLE'})
         if (interviewPersistenceError) return send(response,503,{error:'Interview relational persistence is unavailable. Apply and verify the interview lifecycle migration before changing interviews.',code:'INTERVIEW_PERSISTENCE_UNAVAILABLE'})
         if (!auditPersistedAtomically) await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true, workspace: savedWorkspace })
