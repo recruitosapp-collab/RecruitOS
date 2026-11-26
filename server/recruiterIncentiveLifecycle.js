@@ -62,8 +62,11 @@ function placementBelongsToRecruiter(placement, recruiter) {
 
 function placementIncentiveAttributionChanged(before, after) {
   if (!before || !after) return true;
-  return ['status', 'candidateId', 'clientId', 'requirementId', 'recruiterId', 'recruiter', 'currency']
+  const fieldsChanged = ['status', 'candidateId', 'clientId', 'requirementId', 'recruiterId', 'recruiter']
     .some((field) => !same(before[field] ?? '', after[field] ?? ''));
+  const previousCurrency = String(before.currency || 'INR').trim().toUpperCase();
+  const currentCurrency = String(after.currency || 'INR').trim().toUpperCase();
+  return fieldsChanged || previousCurrency !== currentCurrency;
 }
 
 function historyIsValid(history, status) {
