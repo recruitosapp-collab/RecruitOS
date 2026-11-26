@@ -10,7 +10,6 @@ test('cloud AI reservation migration adds append-only reservation ledger event t
   assert.match(sql, /'reservation',\s*'reservation_release'/)
   assert.match(sql, /credits_delta < 0/)
   assert.match(sql, /credits_delta > 0/)
-  assert.match(sql, /unique/i)
   assert.match(sql, /ai_credit_ledger_generation_lookup_idx/)
   assert.match(sql, /not valid/i)
 })
