@@ -2,7 +2,7 @@ import {
   appendAiCreditLedgerEntry,
   createIncludedGrant,
   getAiCreditLedgerBalances,
-  normalizeAiCreditLedger,
+  assertAiCreditLedgerIntegrity,
 } from './aiCreditLedger.js'
 
 const validMonth = (value) => typeof value === 'string'
@@ -28,6 +28,60 @@ function makeId(idFactory) {
   const id = idFactory()
   if (typeof id !== 'string' || !id.trim()) throw new TypeError('AI reservation ID factory returned an invalid ID.')
   return id
+}
+
+
+function assertReservationLifecycleIntegrity(ledger) {
+  const byKey = new Map(ledger.map((entry) => [entry.idempotencyKey, entry]))
+  const reservations = ledger.filter((entry) => entry.type === 'reservation')
+  const reservationIds = new Set()
+
+  for (const reservation of reservations) {
+    const generationId = reservation.referenceId
+    if (typeof generationId !== 'string' || !generationId.trim()
+      || reservation.idempotencyKey !== 'ai-reservation:' + generationId
+      || reservation.creditsDelta >= 0) {
+      throw new TypeError('AI credit ledger contains an invalid reservation record.')
+    }
+    if (reservationIds.has(generationId)) throw new TypeError('AI credit ledger contains duplicate generation reservations.')
+    reservationIds.add(generationId)
+
+    const release = byKey.get('ai-reservation-release:' + generationId)
+    const usage = byKey.get('ai-generation:' + generationId)
+    const refund = byKey.get('ai-refund:' + generationId)
+    const matching = (entry) => entry
+      && entry.referenceId === generationId
+      && entry.bucket === reservation.bucket
+      && entry.month === reservation.month
+      && entry.task === reservation.task
+
+    if (release && (!matching(release) || release.type !== 'reservation_release'
+      || release.creditsDelta !== -reservation.creditsDelta)) {
+      throw new TypeError('AI credit reservation release does not match its reservation.')
+    }
+    if (usage && (!matching(usage) || usage.type !== 'usage'
+      || usage.creditsDelta !== reservation.creditsDelta)) {
+      throw new TypeError('AI credit usage does not match its reservation.')
+    }
+    if (refund && (!matching(refund) || refund.type !== 'refund'
+      || refund.creditsDelta !== -reservation.creditsDelta)) {
+      throw new TypeError('AI credit refund does not match its reservation.')
+    }
+    if (usage && !release) throw new TypeError('AI credit settlement is missing its reservation release.')
+    if (refund && (!usage || !release)) throw new TypeError('AI credit refund is missing its settled reservation.')
+  }
+
+  for (const entry of ledger) {
+    if (entry.type === 'reservation_release' && entry.idempotencyKey.startsWith('ai-reservation-release:')) {
+      const generationId = entry.idempotencyKey.slice('ai-reservation-release:'.length)
+      if (!reservationIds.has(generationId)) throw new TypeError('AI credit ledger contains an orphan reservation release.')
+    }
+    if (entry.type === 'refund' && entry.idempotencyKey.startsWith('ai-refund:')) {
+      const generationId = entry.idempotencyKey.slice('ai-refund:'.length)
+      if (!reservationIds.has(generationId)) throw new TypeError('AI credit ledger contains an orphan reservation refund.')
+    }
+  }
+  return ledger
 }
 
 function reservationState(ledger, generationId) {
@@ -72,7 +126,7 @@ export function createAiCreditReservation({
   idFactory,
 }) {
   validateInput({ ledger, month, task, generationId, credits, includedCredits, priorUsageCredits, at, idFactory, enforcementEnabled })
-  const normalized = normalizeAiCreditLedger(ledger)
+  const normalized = assertReservationLifecycleIntegrity(assertAiCreditLedgerIntegrity(ledger))
   const reservationKey = 'ai-reservation:' + generationId
   const existing = normalized.find((entry) => entry.idempotencyKey === reservationKey)
   if (existing) {
@@ -141,7 +195,7 @@ export function createAiCreditReservation({
 
 export function getAiCreditReservationState(ledger = [], generationId) {
   if (typeof generationId !== 'string' || !generationId.trim()) throw new TypeError('AI reservation generation ID is invalid.')
-  return reservationState(normalizeAiCreditLedger(ledger), generationId)
+  return reservationState(assertReservationLifecycleIntegrity(assertAiCreditLedgerIntegrity(ledger)), generationId)
 }
 
 export function settleAiCreditReservation({ ledger = [], generationId, at = new Date(), idFactory }) {
@@ -149,7 +203,7 @@ export function settleAiCreditReservation({ ledger = [], generationId, at = new 
   if (typeof generationId !== 'string' || !generationId.trim()) throw new TypeError('AI reservation generation ID is invalid.')
   if (!(at instanceof Date) || !Number.isFinite(at.getTime())) throw new TypeError('AI settlement timestamp is invalid.')
   if (typeof idFactory !== 'function') throw new TypeError('AI settlement ID factory is required.')
-  const normalized = normalizeAiCreditLedger(ledger)
+  const normalized = assertReservationLifecycleIntegrity(assertAiCreditLedgerIntegrity(ledger))
   const state = reservationState(normalized, generationId)
   if (!state) throw new Error('AI credit reservation was not found.')
   if (state.status === 'settled') return { ledger: normalized, usageEntry: state.usage, duplicate: true }
@@ -180,7 +234,7 @@ export function refundAiCreditReservation({ ledger = [], generationId, reason = 
   if (typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 300) throw new TypeError('AI refund reason must be between 3 and 300 characters.')
   if (!(at instanceof Date) || !Number.isFinite(at.getTime())) throw new TypeError('AI refund timestamp is invalid.')
   if (typeof idFactory !== 'function') throw new TypeError('AI refund ID factory is required.')
-  const normalized = normalizeAiCreditLedger(ledger)
+  const normalized = assertReservationLifecycleIntegrity(assertAiCreditLedgerIntegrity(ledger))
   const state = reservationState(normalized, generationId)
   if (!state) throw new Error('AI credit reservation was not found.')
   if (state.status === 'refunded' || state.status === 'released') return { ledger: normalized, duplicate: true, status: state.status }
@@ -211,7 +265,7 @@ export function reconcileAiCreditReservations(ledger = [], { at = new Date(), st
   if (!Array.isArray(ledger)) throw new TypeError('AI credit ledger must be an array.')
   if (!(at instanceof Date) || !Number.isFinite(at.getTime())) throw new TypeError('AI reconciliation timestamp is invalid.')
   if (!Number.isSafeInteger(staleAfterMs) || staleAfterMs < 0) throw new TypeError('AI reservation stale threshold is invalid.')
-  const normalized = normalizeAiCreditLedger(ledger)
+  const normalized = assertReservationLifecycleIntegrity(assertAiCreditLedgerIntegrity(ledger))
   const reservations = normalized.filter((entry) => entry.type === 'reservation')
   const rows = reservations.map((reservation) => {
     const state = reservationState(normalized, reservation.referenceId || '')
