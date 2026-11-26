@@ -36,7 +36,7 @@ create or replace function public.recruitos_ai_credit_reserve(
   p_included_credits integer default null,
   p_prior_usage_credits integer default 0,
   p_enforcement_enabled boolean default false,
-  p_actor_id text
+  p_actor_id text default null
 )
 returns jsonb
 language plpgsql
