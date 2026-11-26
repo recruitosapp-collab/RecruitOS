@@ -73,6 +73,7 @@ function duplicateKey(row, statement) {
     cents(row.amount),
     row.transactionDate,
     currencyCode(row.currency || statement.currency),
+    String(statement.accountLabel || '').trim().toUpperCase(),
     row.direction,
   ].join('|')
 }
@@ -254,7 +255,7 @@ export function applyBankStatementAudit(nextWorkspace = {}, previousWorkspace = 
   const previousImports = Array.isArray(previousData.BankStatementImports) ? previousData.BankStatementImports : []
   const previousById = new Map(previousImports.map((statement) => [idOf(statement), statement]))
   const collections = Array.isArray(nextData.Collections) ? nextData.Collections : []
-  const usedReceiptIds = matchedReceiptIds(previousImports)
+  const usedReceiptIds = matchedReceiptIds(nextData.BankStatementImports)
   const seenRows = new Map()
   for (const statement of previousImports) {
     for (const row of Array.isArray(statement.rows) ? statement.rows : []) {
@@ -296,7 +297,6 @@ export function applyBankStatementAudit(nextWorkspace = {}, previousWorkspace = 
           return { ...old, status: 'Ignored', ignoreReason: String(row.ignoreReason || '').trim(), ignoredAt: at, ignoredBy: actorId }
         }
         if (nextStatus === 'Reversed') {
-          usedReceiptIds.delete(String(old.matchedCollectionId || ''))
           events.push({ at, by: actorId, action: 'match_reversed', rowId, collectionId: String(old.matchedCollectionId || ''), reason: String(row.reversalReason || '').trim() })
           return { ...old, status: 'Reversed', reversalReason: String(row.reversalReason || '').trim(), reversedAt: at, reversedBy: actorId }
         }
