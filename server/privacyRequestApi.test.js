@@ -99,6 +99,18 @@ test('request creation retries with the same opaque ID return the existing durab
   assert.equal(conflict.body.code, 'PRIVACY_REQUEST_ID_CONFLICT')
 })
 
+test('concurrent create with the same ID but different immutable scope returns a conflict', async () => {
+  const repository = memoryRepository()
+  repository.create = async (request) => {
+    const competing = { ...request, subjectRef: 'candidate:other', events: request.events.map((event) => ({ ...event })) }
+    repository.records.set(request.id, structuredClone({ ...competing, version: 1 }))
+    throw new Error('duplicate request ID')
+  }
+  const response = await fixture({ repository })()
+  assert.equal(response.status, 409)
+  assert.equal(response.body.code, 'PRIVACY_REQUEST_ID_CONFLICT')
+})
+
 test('request creation rejects tenant spoofing, personal references and unsupported fields', async () => {
   const call = fixture({ repository: memoryRepository() })
   assert.equal((await call({ body: { ...input, tenantId: otherTenant } })).status, 400)
