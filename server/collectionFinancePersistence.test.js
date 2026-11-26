@@ -157,6 +157,7 @@ test('legacy payment projection preflight is read-only and reports unresolved in
 test('payment ledger postflight verifies historical bank event links and is read-only', async () => {
   const sql = await readFile(new URL('../supabase/verification/payment_allocation_ledger_postflight.sql', import.meta.url), 'utf8')
   assert.match(sql, /bank_statement_event_payment_links_table_exists/)
+  assert.match(sql, /authenticated_cannot_read_bank_event_links/)
   assert.match(sql, /bank_statement_events_waiting_for_payment_link/)
   assert.match(sql, /bank_statement_event_payment_links_mismatched/)
   assert.doesNotMatch(sql, /\b(insert into|update public|delete from|alter table|create table|drop table)\b/i)
