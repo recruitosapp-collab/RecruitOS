@@ -1,7 +1,7 @@
 const CANDIDATE_STATUSES = new Set(['Sourced', 'Screening', 'Shortlisted', 'Interview', 'Selected', 'Offered', 'Offer', 'Placed', 'Joined', 'Rejected', 'Withdrawn']);
 const OWNERSHIP_STATUSES = new Set(['Not claimed', 'Active', 'Expired', 'Released', 'Disputed']);
 const CONSENT_STATUSES = new Set(['Not captured', 'Captured', 'Withdrawn']);
-const PROFILE_IGNORED_FIELDS = new Set(['activities', 'submissions', 'consentHistory', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy']);
+const PROFILE_IGNORED_FIELDS = new Set(['activities', 'submissions', 'consentHistory', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'registryVersion']);
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = (value) => String(value ?? '').trim();
