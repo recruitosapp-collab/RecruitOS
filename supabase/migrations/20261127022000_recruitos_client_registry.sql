@@ -527,6 +527,14 @@ begin
         raise exception using errcode = '22023', message = 'A client contact has invalid identity or fields.';
       end if;
       v_seen_contact_ids := array_append(v_seen_contact_ids, v_contact_id);
+      if exists (
+        select 1 from public.client_contacts existing
+        where existing.tenant_id = p_tenant_id and existing.client_id = v_client_id
+          and existing.contact_id = v_contact_id
+          and existing.source_snapshot is distinct from v_contact
+      ) then
+        raise exception using errcode = '55000', message = 'A retained client contact ID cannot be reused with different contact facts.';
+      end if;
       insert into public.client_contacts (
         tenant_id, client_id, contact_id, name, title, email, phone, is_primary, is_active,
         created_at, created_by, updated_at, updated_by, source_snapshot
