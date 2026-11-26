@@ -123,9 +123,10 @@ function extractPdf(bytes) {
     if (end < start || end > bytes.length) { cursor += 6; continue }
     let data = bytes.subarray(start, end)
     const flate = /\/FlateDecode\b/.test(dictionary)
-    if (/\/Filter\s*\[/.test(dictionary) || (/\/Filter\s*\//.test(dictionary) && !flate)) skippedFilters = true
+    const unsupportedFilter = /\/Filter\s*\[/.test(dictionary) || (/\/Filter\s*\//.test(dictionary) && !flate)
+    if (unsupportedFilter) skippedFilters = true
     else if (flate) { try { data = inflateSync(data, { maxOutputLength: 12 * 1024 * 1024 }) } catch { fail('A compressed PDF stream could not be decoded.') } }
-    if (!skippedFilters || flate || !/\/Filter/.test(dictionary)) {
+    if (!unsupportedFilter) {
       expanded += data.length
       if (expanded > MAX_EXPANDED_BYTES || streams.length >= 4096) fail('The PDF exceeds safe extraction limits.', 413)
       if (/\bBT\b/.test(data.toString('latin1'))) streams.push(data)
