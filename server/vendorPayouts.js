@@ -401,6 +401,7 @@ export function validateVendorInvoiceDocuments(nextDocuments = [], previousDocum
     const nextById = new Map(nextRows.map((document) => [idOf(document?.id), document]))
     const vendorIds = new Set(vendorRows.map((vendor) => idOf(vendor?.id)))
 
+    const vendorInvoiceReferences = new Map()
     for (const document of nextRows) {
       if (document?.type !== 'Invoice' || document?.relatedRecordType !== 'Vendors') continue
       const previous = previousById.get(idOf(document.id))
@@ -408,14 +409,22 @@ export function validateVendorInvoiceDocuments(nextDocuments = [], previousDocum
         'type', 'title', 'relatedRecordType', 'relatedRecordId', 'vendorId', 'reference', 'amount',
         'fileName', 'fileSize', 'mimeType', 'content',
       ].some((field) => changed(document[field], previous[field]))
-      if (!metadataChanged) continue
       const vendorId = idOf(document.vendorId ?? document.relatedRecordId)
       if (!vendorId || !vendorIds.has(vendorId) || idOf(document.relatedRecordId) !== vendorId) {
         return 'A vendor invoice must be linked to an existing vendor record.'
       }
-      if (!validMoney(document.amount)) return 'A vendor invoice needs a positive amount with no more than two decimal places.'
-      if (!String(document.reference || '').trim() || String(document.reference).trim().length > 100) {
-        return 'A vendor invoice needs a reference number of 100 characters or fewer.'
+      const hasAmount = document.amount != null && document.amount !== ''
+      const reference = String(document.reference || '').trim()
+      const hasReference = reference.length > 0
+      if (metadataChanged && (hasAmount || hasReference)) {
+        if (!validMoney(document.amount)) return 'A vendor invoice needs a positive amount with no more than two decimal places.'
+        if (!hasReference || reference.length > 100) return 'A vendor invoice needs a reference number of 100 characters or fewer.'
+      }
+      if (hasAmount && hasReference) {
+        const key = vendorId + ':' + reference.toLowerCase()
+        const existingId = vendorInvoiceReferences.get(key)
+        if (existingId && existingId !== idOf(document.id)) return 'Vendor invoice references must be unique for each vendor.'
+        vendorInvoiceReferences.set(key, idOf(document.id))
       }
     }
 
