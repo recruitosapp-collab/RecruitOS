@@ -72,7 +72,7 @@ export default function RelatedRecordsPanel({ kind, owner, workspaceData, setWor
     const commissionCap = (Number(placement.fee) || 0) * (Number(owner.commissionRate) || 0) / 100
     const alreadyRecorded = vendorPayouts.filter((item) => String(item.placementId) === String(placement.id)).reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
     if (roundMoney(baseAmount + alreadyRecorded) > roundMoney(commissionCap) + 0.005) {
-      setPayoutError(\`Payouts for this placement cannot exceed the commission balance of ₹\${Math.max(0, commissionCap - alreadyRecorded).toLocaleString('en-IN')}.\`)
+      setPayoutError(`Payouts for this placement cannot exceed the commission balance of ₹${Math.max(0, commissionCap - alreadyRecorded).toLocaleString('en-IN')}.`)
       return
     }
     const vendorInvoice = vendorInvoices.find((doc) => String(doc.id) === String(payoutForm.vendorInvoiceId))
@@ -82,14 +82,14 @@ export default function RelatedRecordsPanel({ kind, owner, workspaceData, setWor
     if (Number(payoutForm.tdsRate) > 0 && (!owner.pan || !String(payoutForm.tdsSection || '').trim())) return setPayoutError('TDS requires the vendor PAN and applicable TDS section.')
     const alreadyReconciled = vendorPayouts.filter((item) => String(item.vendorInvoiceId || '') === String(payoutForm.vendorInvoiceId || '') && item.status !== 'Cancelled').reduce((sum, item) => sum + payoutTaxTotals(item).grossAmount, 0)
     if (vendorInvoice && Number(vendorInvoice.amount) > 0 && roundMoney(alreadyReconciled + tax.grossAmount) > roundMoney(vendorInvoice.amount) + 0.005) {
-      setPayoutError(\`This payout would exceed the linked vendor invoice balance of ₹\${Math.max(0, Number(vendorInvoice.amount) - alreadyReconciled).toLocaleString('en-IN')}.\`)
+      setPayoutError(`This payout would exceed the linked vendor invoice balance of ₹${Math.max(0, Number(vendorInvoice.amount) - alreadyReconciled).toLocaleString('en-IN')}.`)
       return
     }
     const at = currentTimestamp()
     const suffix = String(Date.now())
     const payout = {
       id: 'VPO-' + suffix,
-      payoutNumber: \`VPO-\${at.slice(0, 4)}-\${suffix}\`,
+      payoutNumber: `VPO-${at.slice(0, 4)}-${suffix}`,
       placementId: placement.id,
       candidateId: placement.candidateId || null,
       candidate: placement.candidate,
