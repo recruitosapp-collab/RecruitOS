@@ -17,8 +17,9 @@ import { applyBankStatementAudit, validateBankStatementImports } from './bankSta
 import { validateRecruiterIncentives } from './recruiterIncentives.js'
 import { applyPlacementChecklistAudit, validatePlacementWorkspace } from './placementValidation.js'
 import { applyCandidateConsentAudit, isValidConsentDate, validateCandidateConsentWorkspace } from './candidateConsentValidation.js'
+import { applyCandidateRegistryAudit, validateCandidateRegistryWorkspace } from './candidateRegistryValidation.js'
 import { applyInterviewAudit, validateInterviewWorkspace } from './interviewValidation.js'
-import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, writeCloudClientRegistryWorkspace, writeCloudAgreementRegistryWorkspace, supabase, tenantId } from './cloudStore.js'
+import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, writeCloudClientRegistryWorkspace, writeCloudAgreementRegistryWorkspace, writeCloudCandidateRegistryWorkspace, supabase, tenantId } from './cloudStore.js'
 import { createTenantRequestHandler } from './tenantRequest.js'
 import { createTenantAuthStateProxy, replaceTenantAuthStateValue } from './tenantAuthState.js'
 import { currentTenantId, runWithTenant } from './tenantContext.js'
@@ -2337,9 +2338,11 @@ const coreRequestHandler = async (request, response) => {
         let workspacePersistenceError = null
         let clientRegistryPersistenceUsed = false
         let requirementRegistryPersistenceUsed = false
+        let candidateRegistryPersistenceUsed = false
         let recruiterIncentiveError = ''
         let placementError = ''
         let candidateConsentError = ''
+        let candidateRegistryError = ''
         let interviewError = ''
         let clientRegistryError = ''
         let agreementRegistryError = ''
@@ -2407,8 +2410,14 @@ const coreRequestHandler = async (request, response) => {
           const bankStatementAudited = applyBankStatementAudit(followUpAudited, current, actor)
           const previousBankStatements = new Map((current?.workspaceData?.BankStatementImports || []).map((item) => [String(item.id), item]))
           savedBankStatementImports = (bankStatementAudited.workspaceData?.BankStatementImports || []).filter((item) => !previousBankStatements.has(String(item.id)) || JSON.stringify(previousBankStatements.get(String(item.id))) !== JSON.stringify(item))
-          const consentAudited = applyCandidateConsentAudit(bankStatementAudited, current, actor)
-          const interviewAudited = applyInterviewAudit(consentAudited, current, actor)
+          const candidateAuditAt = new Date().toISOString()
+          const consentAudited = applyCandidateConsentAudit(bankStatementAudited, current, actor, candidateAuditAt)
+          candidateRegistryError = validateCandidateRegistryWorkspace(consentAudited, current)
+          if (candidateRegistryError) return
+          const candidateAudited = applyCandidateRegistryAudit(consentAudited, current, actor, { at: candidateAuditAt, createId: randomUUID })
+          candidateRegistryError = validateCandidateRegistryWorkspace(candidateAudited, current)
+          if (candidateRegistryError) return
+          const interviewAudited = applyInterviewAudit(candidateAudited, current, actor)
           const clientAudited = applyClientAudit(interviewAudited, current, actor, { createId: randomUUID })
           clientRegistryError = validateClientWorkspace(clientAudited, current)
           if (clientRegistryError) return
@@ -2439,7 +2448,17 @@ const coreRequestHandler = async (request, response) => {
           const collectionFinanceChanged = collectionsChanged || bankStatementChanged || invoicesChanged || requirementsChanged
           const clientRegistryChanged = JSON.stringify(current?.clients || []) !== JSON.stringify(requirementAuditedWorkspace?.clients || [])
           const agreementRegistryChanged = JSON.stringify(current?.workspaceData?.Agreements || []) !== JSON.stringify(requirementAuditedWorkspace?.workspaceData?.Agreements || [])
-          if (cloudPersistenceEnabled && (agreementRegistryChanged || requirementsChanged)) {
+          const candidatesChanged = JSON.stringify(current?.candidates || []) !== JSON.stringify(requirementAuditedWorkspace?.candidates || [])
+          auditEvents = workspaceAuditDiff(current, requirementAuditedWorkspace, actor)
+          if (cloudPersistenceEnabled && candidatesChanged) {
+            candidateRegistryPersistenceUsed = true
+            try {
+              await writeCloudCandidateRegistryWorkspace(current, requirementAuditedWorkspace, actor.id, auditEvents)
+            } catch (error) {
+              workspacePersistenceError = error
+              return
+            }
+          } else if (cloudPersistenceEnabled && (agreementRegistryChanged || requirementsChanged)) {
             requirementRegistryPersistenceUsed = true
             try {
               await writeCloudAgreementRegistryWorkspace(current, requirementAuditedWorkspace, actor.id)
@@ -2458,27 +2477,29 @@ const coreRequestHandler = async (request, response) => {
           } else {
             await writeStore(workspaceFile, requirementAuditedWorkspace)
           }
-          auditEvents = workspaceAuditDiff(current, requirementAuditedWorkspace, actor)
         })
         if (workspacePersistenceError) {
           const errorCode = String(workspacePersistenceError.code || '')
-          const requirementRegistryFailure = requirementRegistryPersistenceUsed || errorCode.startsWith('REQUIREMENT_REGISTRY_')
-          const clientRegistryFailure = clientRegistryPersistenceUsed || errorCode.startsWith('CLIENT_REGISTRY_')
+          const candidateRegistryFailure = candidateRegistryPersistenceUsed || errorCode.startsWith('CANDIDATE_REGISTRY_')
+          const requirementRegistryFailure = !candidateRegistryFailure && (requirementRegistryPersistenceUsed || errorCode.startsWith('REQUIREMENT_REGISTRY_'))
+          const clientRegistryFailure = !candidateRegistryFailure && !requirementRegistryFailure && (clientRegistryPersistenceUsed || errorCode.startsWith('CLIENT_REGISTRY_'))
           const conflict = ['40001', '23503', '23505', '23514', '55000'].includes(errorCode)
           const invalid = errorCode === '22023'
-            || ['COLLECTION_FINANCE_TENANT_INVALID', 'COLLECTION_FINANCE_SNAPSHOT_INVALID', 'COLLECTION_FINANCE_LIMIT_EXCEEDED', 'COLLECTION_FINANCE_PERSISTENCE_INVALID', 'CLIENT_REGISTRY_TENANT_INVALID', 'CLIENT_REGISTRY_ACTOR_INVALID', 'CLIENT_REGISTRY_SNAPSHOT_INVALID', 'CLIENT_REGISTRY_LIMIT_EXCEEDED', 'CLIENT_REGISTRY_PERSISTENCE_INVALID', 'REQUIREMENT_REGISTRY_TENANT_INVALID', 'REQUIREMENT_REGISTRY_ACTOR_INVALID', 'REQUIREMENT_REGISTRY_SNAPSHOT_INVALID', 'REQUIREMENT_REGISTRY_LIMIT_EXCEEDED', 'REQUIREMENT_REGISTRY_PERSISTENCE_INVALID'].includes(errorCode)
-          const family = requirementRegistryFailure ? 'requirement' : clientRegistryFailure ? 'client' : 'finance'
+            || ['COLLECTION_FINANCE_TENANT_INVALID', 'COLLECTION_FINANCE_SNAPSHOT_INVALID', 'COLLECTION_FINANCE_LIMIT_EXCEEDED', 'COLLECTION_FINANCE_PERSISTENCE_INVALID', 'CLIENT_REGISTRY_TENANT_INVALID', 'CLIENT_REGISTRY_ACTOR_INVALID', 'CLIENT_REGISTRY_SNAPSHOT_INVALID', 'CLIENT_REGISTRY_LIMIT_EXCEEDED', 'CLIENT_REGISTRY_PERSISTENCE_INVALID', 'REQUIREMENT_REGISTRY_TENANT_INVALID', 'REQUIREMENT_REGISTRY_ACTOR_INVALID', 'REQUIREMENT_REGISTRY_SNAPSHOT_INVALID', 'REQUIREMENT_REGISTRY_LIMIT_EXCEEDED', 'REQUIREMENT_REGISTRY_PERSISTENCE_INVALID', 'CANDIDATE_REGISTRY_TENANT_INVALID', 'CANDIDATE_REGISTRY_ACTOR_INVALID', 'CANDIDATE_REGISTRY_SNAPSHOT_INVALID', 'CANDIDATE_REGISTRY_LIMIT_EXCEEDED', 'CANDIDATE_REGISTRY_PERSISTENCE_INVALID'].includes(errorCode)
+          const family = candidateRegistryFailure ? 'candidate' : requirementRegistryFailure ? 'requirement' : clientRegistryFailure ? 'client' : 'finance'
           return send(response, invalid ? 400 : conflict ? 409 : 503, {
             error: invalid
-              ? (family === 'requirement' ? 'Client, agreement, requirement or linked finance data failed durable validation. No workspace changes were saved.' : family === 'client' ? 'Client CRM, requirements or linked finance data failed durable validation. No workspace changes were saved.' : 'Payment, allocation or bank statement data failed durable validation. No workspace changes were saved.')
+              ? (family === 'candidate' ? 'Candidate profile, ownership or consent data failed durable validation. No workspace changes were saved.' : family === 'requirement' ? 'Client, agreement, requirement or linked finance data failed durable validation. No workspace changes were saved.' : family === 'client' ? 'Client CRM, requirements or linked finance data failed durable validation. No workspace changes were saved.' : 'Payment, allocation or bank statement data failed durable validation. No workspace changes were saved.')
               : conflict
-                ? (family === 'requirement' ? 'Client, agreement or requirement data changed concurrently or conflicts with existing history. No workspace changes were saved.' : family === 'client' ? 'Client CRM, requirements or linked finance data changed concurrently or conflicts with existing records. No workspace changes were saved.' : 'Payment, allocation or bank statement data changed concurrently or conflicts with existing financial history. No workspace changes were saved.')
-                : (family === 'requirement' ? 'Requirement registry persistence is unavailable. No workspace changes were saved.' : family === 'client' ? 'Client CRM persistence is unavailable. No workspace changes were saved.' : 'Collection finance persistence is unavailable. No workspace changes were saved.'),
-            code: family === 'requirement'
-              ? (invalid ? 'REQUIREMENT_REGISTRY_PERSISTENCE_INVALID' : conflict ? 'REQUIREMENT_REGISTRY_PERSISTENCE_CONFLICT' : 'REQUIREMENT_REGISTRY_PERSISTENCE_UNAVAILABLE')
-              : family === 'client'
-                ? (invalid ? 'CLIENT_REGISTRY_PERSISTENCE_INVALID' : conflict ? 'CLIENT_REGISTRY_PERSISTENCE_CONFLICT' : 'CLIENT_REGISTRY_PERSISTENCE_UNAVAILABLE')
-                : (invalid ? 'COLLECTION_FINANCE_PERSISTENCE_INVALID' : conflict ? 'COLLECTION_FINANCE_PERSISTENCE_CONFLICT' : 'COLLECTION_FINANCE_PERSISTENCE_UNAVAILABLE'),
+                ? (family === 'candidate' ? 'Candidate profile or related recruitment data changed concurrently or conflicts with existing history. No workspace changes were saved.' : family === 'requirement' ? 'Client, agreement or requirement data changed concurrently or conflicts with existing history. No workspace changes were saved.' : family === 'client' ? 'Client CRM, requirements or linked finance data changed concurrently or conflicts with existing records. No workspace changes were saved.' : 'Payment, allocation or bank statement data changed concurrently or conflicts with existing financial history. No workspace changes were saved.')
+                : (family === 'candidate' ? 'Candidate registry persistence is unavailable. No workspace changes were saved.' : family === 'requirement' ? 'Requirement registry persistence is unavailable. No workspace changes were saved.' : family === 'client' ? 'Client CRM persistence is unavailable. No workspace changes were saved.' : 'Collection finance persistence is unavailable. No workspace changes were saved.'),
+            code: family === 'candidate'
+              ? (invalid ? 'CANDIDATE_REGISTRY_PERSISTENCE_INVALID' : conflict ? 'CANDIDATE_REGISTRY_PERSISTENCE_CONFLICT' : 'CANDIDATE_REGISTRY_PERSISTENCE_UNAVAILABLE')
+              : family === 'requirement'
+                ? (invalid ? 'REQUIREMENT_REGISTRY_PERSISTENCE_INVALID' : conflict ? 'REQUIREMENT_REGISTRY_PERSISTENCE_CONFLICT' : 'REQUIREMENT_REGISTRY_PERSISTENCE_UNAVAILABLE')
+                : family === 'client'
+                  ? (invalid ? 'CLIENT_REGISTRY_PERSISTENCE_INVALID' : conflict ? 'CLIENT_REGISTRY_PERSISTENCE_CONFLICT' : 'CLIENT_REGISTRY_PERSISTENCE_UNAVAILABLE')
+                  : (invalid ? 'COLLECTION_FINANCE_PERSISTENCE_INVALID' : conflict ? 'COLLECTION_FINANCE_PERSISTENCE_CONFLICT' : 'COLLECTION_FINANCE_PERSISTENCE_UNAVAILABLE'),
           })
         }
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
@@ -2490,6 +2511,7 @@ const coreRequestHandler = async (request, response) => {
         if (recruiterIncentiveError) return send(response, 400, { error: recruiterIncentiveError })
         if (placementError) return send(response, 400, { error: placementError })
         if (candidateConsentError) return send(response, 400, { error: candidateConsentError })
+        if (candidateRegistryError) return send(response, 400, { error: candidateRegistryError })
         if (interviewError) return send(response, 400, { error: interviewError })
         if (clientRegistryError) return send(response, 400, { error: clientRegistryError })
         if (agreementRegistryError) return send(response, 400, { error: agreementRegistryError })
