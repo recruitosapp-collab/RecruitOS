@@ -438,6 +438,8 @@ begin
         and item.value->>'documentId'=v_offer_event.document_id
         and item.value->>'action'=v_offer_event.action
         and item.value->>'actorId'=v_offer_event.actor_id
+        and item.value->>'actorName'=v_offer_event.actor_name
+        and item.value->>'label'=v_offer_event.label
         and item.value->>'at'=to_char(v_offer_event.occurred_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
     ) then raise exception 'Offer document event does not match workspace history' using errcode='22023'; end if;
     select * into v_existing_offer_event from public.placement_offer_document_events
@@ -445,7 +447,9 @@ begin
     if found and (v_existing_offer_event.placement_id is distinct from v_offer_event.placement_id
       or v_existing_offer_event.document_id is distinct from v_offer_event.document_id
       or v_existing_offer_event.action is distinct from v_offer_event.action
+      or v_existing_offer_event.label is distinct from v_offer_event.label
       or v_existing_offer_event.actor_id is distinct from v_offer_event.actor_id
+      or v_existing_offer_event.actor_name is distinct from v_offer_event.actor_name
       or v_existing_offer_event.occurred_at is distinct from v_offer_event.occurred_at) then
       return jsonb_build_object('saved',false,'reason','placement_event_conflict');
     end if;
@@ -472,7 +476,7 @@ begin
       or coalesce(v_snapshot->>'clientId','') is distinct from v_guarantee.client_record_id
       or coalesce(v_snapshot->>'replacementCaseStatus','Not applicable') is distinct from v_guarantee.case_status
       or coalesce(v_snapshot->>'replacementCaseId','') is distinct from coalesce(v_guarantee.case_id,'')
-      or coalesce(v_snapshot->>'guaranteeDays','0')::integer is distinct from v_guarantee.guarantee_days
+      or coalesce(nullif(v_snapshot->>'guaranteeDays',''),'0')::integer is distinct from v_guarantee.guarantee_days
       or nullif(v_snapshot->>'guaranteeUntil','') is distinct from
         case when v_guarantee.guarantee_end_date is null then null else to_char(v_guarantee.guarantee_end_date,'YYYY-MM-DD') end
     then raise exception 'Replacement guarantee projection does not match workspace placement' using errcode='22023'; end if;
@@ -509,6 +513,11 @@ begin
         and item.value->>'fromStatus'=v_guarantee_event.from_status
         and item.value->>'toStatus'=v_guarantee_event.to_status
         and item.value->>'actorId'=v_guarantee_event.actor_id
+        and item.value->>'actorName'=v_guarantee_event.actor_name
+        and coalesce(item.value->>'reason','')=v_guarantee_event.reason
+        and coalesce(item.value->>'requestedResolution','')=v_guarantee_event.requested_resolution
+        and coalesce(item.value->>'note','')=v_guarantee_event.note
+        and coalesce(item.value->>'resolutionNotes','')=v_guarantee_event.resolution_notes
         and item.value->>'at'=to_char(v_guarantee_event.occurred_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
     ) then raise exception 'Replacement guarantee event does not match workspace history' using errcode='22023'; end if;
     select * into v_existing_guarantee_event from public.replacement_guarantee_events
@@ -517,7 +526,12 @@ begin
       or v_existing_guarantee_event.action is distinct from v_guarantee_event.action
       or v_existing_guarantee_event.from_status is distinct from v_guarantee_event.from_status
       or v_existing_guarantee_event.to_status is distinct from v_guarantee_event.to_status
+      or v_existing_guarantee_event.reason is distinct from v_guarantee_event.reason
+      or v_existing_guarantee_event.requested_resolution is distinct from v_guarantee_event.requested_resolution
+      or v_existing_guarantee_event.note is distinct from v_guarantee_event.note
+      or v_existing_guarantee_event.resolution_notes is distinct from v_guarantee_event.resolution_notes
       or v_existing_guarantee_event.actor_id is distinct from v_guarantee_event.actor_id
+      or v_existing_guarantee_event.actor_name is distinct from v_guarantee_event.actor_name
       or v_existing_guarantee_event.occurred_at is distinct from v_guarantee_event.occurred_at) then
       return jsonb_build_object('saved',false,'reason','placement_event_conflict');
     end if;
