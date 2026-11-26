@@ -97,12 +97,12 @@ test('duplicate email profiles remain reviewable rather than silently merged', (
   assert.equal(validateCandidateRegistryWorkspace(rows), '');
 });
 
-test('normalizes future or invalid legacy timestamps before relational projection', () => {
+test('does not silently rewrite legacy candidate creation timestamps', () => {
   const previous = workspace([candidate({ createdAt: '2099-01-01T00:00:00.000Z', updatedAt: '2000-01-01T00:00:00.000Z', registryVersion: 0 })]);
   const next = structuredClone(previous);
   const result = applyCandidateRegistryAudit(next, previous, actor, fixed);
-  assert.equal(result.candidates[0].createdAt, fixed.at);
+  assert.equal(result.candidates[0].createdAt, '2099-01-01T00:00:00.000Z');
   assert.equal(result.candidates[0].updatedAt, fixed.at);
   assert.equal(result.candidates[0].createdBy, 'legacy-import');
-  assert.equal(result.candidates[0].updatedBy, 'legacy-import');
+  assert.equal(result.candidates[0].updatedBy, actor.id);
 });
