@@ -376,3 +376,29 @@ test('auto-cancels awaiting-feedback interviews when dated consent becomes unava
   assert.equal(saved.history.at(-1).action, 'cancelled_consent');
   assert.equal(saved.history.at(-1).reason, 'Valid dated candidate consent is unavailable');
 });
+
+
+test('requires fresh consent and an active submission when an existing interview duration or interviewer changes', () => {
+  const previous = withInterview(interview());
+  const noConsent = structuredClone(previous);
+  noConsent.candidates[0].consentStatus = 'Withdrawn';
+  const durationChange = withInterview(interview({ durationMinutes: 90 }), noConsent);
+  assert.match(run(durationChange, previous).error, /valid, dated Captured candidate consent/);
+
+  const noActiveSubmission = structuredClone(previous);
+  noActiveSubmission.candidates[0].submissions[0].stage = 'Rejected';
+  const interviewerChange = withInterview(interview({ interviewer: 'New Panelist' }), noActiveSubmission);
+  assert.match(run(interviewerChange, previous).error, /exactly one active submission/);
+});
+
+test('allows feedback-only edits without re-requesting consent or revalidating a historical submission stage', () => {
+  const previous = withInterview(interview());
+  const next = structuredClone(previous);
+  next.candidates[0].consentStatus = 'Withdrawn';
+  next.candidates[0].submissions[0].stage = 'Rejected';
+  next.interviews[0].feedback = 'Panel notes added';
+  const result = run(next, previous);
+  assert.equal(result.ok, true);
+  assert.equal(result.workspace.interviews[0].feedback, 'Panel notes added');
+  assert.equal(result.workspace.interviews[0].status, 'Cancelled');
+});
