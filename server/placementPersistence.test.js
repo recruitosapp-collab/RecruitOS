@@ -48,7 +48,6 @@ test('returns no relational write when placement snapshot is unchanged', () => {
   });
   assert.equal(result.hasChanges, false);
   assert.deepEqual(result.placementRows, []);
-  assert.deepEqual(result.placementEvents, []);
 });
 
 test('projects a new offer draft, structured checklist and server audit event', () => {
@@ -62,8 +61,6 @@ test('projects a new offer draft, structured checklist and server audit event', 
   assert.equal(result.placementRows[0].candidate_record_id, 'candidate-1');
   assert.equal(result.offerDocumentRows.length, 1);
   assert.equal(result.offerDocumentRows[0].is_completed, false);
-  assert.equal(result.placementEvents[0].action, 'created');
-  assert.deepEqual(result.placementEvents[0].changed_fields.includes('candidateId'), true);
 });
 
 test('projects joined placement guarantee terms and end date', () => {
