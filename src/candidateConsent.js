@@ -59,6 +59,7 @@ export function enforceCandidateConsentBoundary(nextWorkspace, currentWorkspace)
     .filter((candidate) => candidate?.id != null)
     .map((candidate) => [String(candidate.id), candidate]));
   const seen = new Set();
+  const incomingCounts = new Map();
   const candidates = [];
 
   for (const candidate of nextWorkspace.candidates) {
@@ -67,7 +68,10 @@ export function enforceCandidateConsentBoundary(nextWorkspace, currentWorkspace)
     }
     const id = candidate.id == null ? '' : String(candidate.id);
     if (id && seen.has(id)) return { error: 'Candidate IDs must be unique before consent can be updated.' };
-    if (id) seen.add(id);
+    if (id) {
+      seen.add(id);
+      incomingCounts.set(id, (incomingCounts.get(id) || 0) + 1);
+    }
 
     const previous = id ? existingById.get(id) : null;
     const safe = { ...candidate };
@@ -84,6 +88,23 @@ export function enforceCandidateConsentBoundary(nextWorkspace, currentWorkspace)
       safe.consentDate = '';
     }
     candidates.push(safe);
+  }
+
+  const currentCounts = new Map();
+  for (const previous of currentCandidates) {
+    if (previous?.id == null) continue;
+    const id = String(previous.id);
+    currentCounts.set(id, (currentCounts.get(id) || 0) + 1);
+    if (currentCounts.get(id) > 1 && hasConsentEvidence(previous)) {
+      return { error: 'Existing candidate IDs are ambiguous; resolve the duplicate records before changing consent.' };
+    }
+  }
+  for (const previous of currentCandidates) {
+    if (!hasConsentEvidence(previous)) continue;
+    const id = previous?.id == null ? '' : String(previous.id);
+    if (!id || (incomingCounts.get(id) || 0) < (currentCounts.get(id) || 0)) {
+      return { error: 'Candidate records with consent evidence cannot be deleted or re-keyed through workspace updates.' };
+    }
   }
 
   return { workspace: { ...nextWorkspace, candidates } };
@@ -124,8 +145,10 @@ export function applyCandidateConsentAction(workspace, candidateId, input, actor
   let changedFields;
 
   if (input.action === 'capture') {
-    if ((candidate.consentStatus || 'Not captured') === 'Captured') {
-      return validationError('Candidate consent is already captured.', 409);
+    const currentStatus = candidate.consentStatus || 'Not captured';
+    if (currentStatus === 'Captured') return validationError('Candidate consent is already captured.', 409);
+    if (!['Not captured', 'Withdrawn'].includes(currentStatus)) {
+      return validationError('Candidate consent state is invalid; review the record before changing consent.', 409);
     }
     const consentDate = input.consentDate;
     const method = typeof input.method === 'string' ? input.method.trim() : '';
