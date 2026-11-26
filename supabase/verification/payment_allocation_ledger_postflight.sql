@@ -34,3 +34,7 @@ select
 select count(*) as matched_bank_rows_waiting_for_payment_projection
 from public.bank_statement_rows
 where status = 'Matched' and matched_payment_id is null;
+
+select count(*) as bank_statement_events_waiting_for_payment_link
+from public.bank_statement_events
+where collection_id is not null and payment_id is null;
