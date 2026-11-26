@@ -38,6 +38,7 @@ const draft = (overrides = {}) => ({
   vendor: 'Partner One',
   offerDate: '',
   offerAmount: 0,
+  fee: 0,
   joiningDate: '',
   guaranteeDays: 90,
   guaranteeUntil: '',
@@ -82,7 +83,7 @@ test('rejects a requirement that belongs to a different client', () => {
   const workspace = baseWorkspace();
   workspace.clients.push({ id: 'client-2', company: 'Other Client' });
   workspace.requirements[0] = { id: 'requirement-1', clientId: 'client-2', client: 'Other Client', role: 'Engineer' };
-  assert.match(run(withPlacement(draft(), workspace)).error, /same client and role/);
+  assert.match(run(withPlacement(draft(), workspace)).error, /selected client and role/);
 });
 
 test('validates offer dates and positive salary before extending or accepting an offer', () => {
@@ -256,8 +257,9 @@ test('rejects invalid transitions from joined, replacement and cancelled placeme
   const joined = withPlacement(draft({ status: 'Joined', joiningDate: '2026-11-01', offerChecklist: undefined }));
   const replacement = withPlacement(draft({ status: 'Replacement', joiningDate: '2026-11-01', offerChecklist: undefined }));
   const cancelled = withPlacement(draft({ status: 'Cancelled', offerChecklist: undefined }));
-  assert.match(run(withPlacement(draft({ status: 'Offer Extended' }))).error, /must start at Offer Draft/);
-  assert.match(run(withPlacement(draft({ status: 'Cancelled' }))).error, /must start at Offer Draft/);
+  const activeWorkspace = baseWorkspace();
+  assert.match(run(withPlacement(draft({ status: 'Offer Extended' })), activeWorkspace).error, /must start at Offer Draft/);
+  assert.match(run(withPlacement(draft({ status: 'Cancelled' })), activeWorkspace).error, /must start at Offer Draft/);
   assert.match(run(withPlacement(draft({ status: 'Offer Draft' })), joined).error, /must move|legacy placement/);
   assert.match(run(withPlacement(draft({ status: 'Offer Draft' })), replacement).error, /must move|legacy placement/);
   assert.match(run(withPlacement(draft({ status: 'Offer Draft' })), cancelled).error, /must move|legacy placement/);
