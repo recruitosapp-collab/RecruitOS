@@ -22,7 +22,7 @@ const fixedCrypto = {
 }
 
 function eqValue(url, key) {
-  return String(url.searchParams.get(key) || '').replace(/^eq\./, '')
+  return String(url.searchParams.get(key) || '').replace(/^(?:eq|gt)\./, '')
 }
 
 /**
