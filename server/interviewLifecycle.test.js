@@ -26,6 +26,7 @@ const interview = (overrides = {}) => ({
   clientId: 'client-1',
   client: 'Northstar',
   role: 'Engineer',
+  round: 'Round 1',
   date: '2026-11-27',
   time: '10:30',
   timeZone: 'Asia/Kolkata',
@@ -228,4 +229,15 @@ test('preserves omitted legacy outcome, feedback and meeting fields during a no-
 
 test('requires a position when an interview is not linked to a requirement', () => {
   assert.match(run(withInterview(interview({ requirementId: '', clientId: '', role: '' }))).error, /position is required/);
+});
+
+test('requires a named interview round and records round changes in the activity history', () => {
+  assert.match(run(withInterview(interview({ round: '' }))).error, /round is required/);
+  const created = run(withInterview(interview()));
+  assert.equal(created.ok, true);
+  const next = advance(created, 'Scheduled', { round: 'Technical Round' });
+  const updated = run(next, created.workspace);
+  assert.equal(updated.ok, true);
+  assert.ok(updated.workspace.interviews[0].history.at(-1).changes.includes('round'));
+  assert.equal(updated.workspace.interviews[0].round, 'Technical Round');
 });
