@@ -180,11 +180,62 @@ export function validateAgreementWorkspace(nextWorkspace, previousWorkspace = nu
     const agreementId = idOf(invoice?.agreementId)
     if (agreementId && !ids.has(agreementId)) return 'An invoice references an agreement that is not in the tenant agreement register.'
   }
+  const agreementsById = new Map(agreements.map((item) => [idOf(item?.id), item]))
+  const previousRequirements = Array.isArray(previousWorkspace?.requirements) ? previousWorkspace.requirements : []
+  const previousRequirementsById = new Map(previousRequirements.map((item) => [idOf(item?.id), item]))
   for (const requirement of Array.isArray(nextWorkspace?.requirements) ? nextWorkspace.requirements : []) {
+    const requirementId = idOf(requirement?.id)
+    const previousRequirement = previousRequirementsById.get(requirementId) || null
     const agreementId = idOf(requirement?.agreementId)
-    if (agreementId && !ids.has(agreementId)) return 'A requirement references an agreement that is not in the tenant agreement register.'
+    const previousAgreementId = idOf(previousRequirement?.agreementId)
+    if (!agreementId) {
+      if (previousAgreementId) return 'A requirement linked to an agreement cannot silently remove that agreement reference.'
+      continue
+    }
+    const linkedAgreement = agreementsById.get(agreementId)
+    if (!linkedAgreement) return 'A requirement references an agreement that is not in the tenant agreement register.'
+    if (previousAgreementId && previousAgreementId !== agreementId) return 'A requirement agreement link is immutable after it is established; create a new requirement for a different contract.'
+    if (!idOf(requirement?.clientId) || idOf(requirement.clientId) !== idOf(linkedAgreement.clientId)) {
+      return 'A requirement and its agreement must reference the same tenant client ID.'
+    }
+    const isNewLink = !previousRequirement || !previousAgreementId
+    if (isNewLink && linkedAgreement.status !== 'Active') {
+      return 'New requirements can only link to an Active, approved client agreement.'
+    }
   }
   return ''
+}
+
+/** Stamp a versioned agreement snapshot on a newly linked requirement. */
+export function applyRequirementAgreementSnapshots(nextWorkspace, previousWorkspace, actor, { at = new Date().toISOString() } = {}) {
+  if (!isRecord(nextWorkspace) || !Array.isArray(nextWorkspace.requirements)) return nextWorkspace
+  const agreementsById = new Map((Array.isArray(nextWorkspace.workspaceData?.Agreements) ? nextWorkspace.workspaceData.Agreements : []).map((item) => [idOf(item?.id), item]))
+  const previousById = new Map((Array.isArray(previousWorkspace?.requirements) ? previousWorkspace.requirements : []).map((item) => [idOf(item?.id), item]))
+  const actorId = text(actor?.id) || 'system'
+  const actorName = text(actor?.name) || 'Workspace user'
+  const requirements = nextWorkspace.requirements.map((input) => {
+    if (!isRecord(input)) return input
+    const agreementId = idOf(input.agreementId)
+    if (!agreementId) return input
+    const previous = previousById.get(idOf(input.id)) || null
+    if (previous && idOf(previous.agreementId) === agreementId && previous.agreementSnapshot) {
+      return { ...input, agreementVersion: previous.agreementVersion, agreementSnapshot: previous.agreementSnapshot, agreementLinkedAt: previous.agreementLinkedAt, agreementLinkedBy: previous.agreementLinkedBy, agreementLinkedById: previous.agreementLinkedById }
+    }
+    const agreement = agreementsById.get(agreementId)
+    if (!agreement || agreement.status !== 'Active') return input
+    const history = versions(agreement)
+    const latest = history.reduce((max, entry) => Math.max(max, Number(entry?.version) || 0), 0) || 1
+    return {
+      ...input,
+      agreementName: text(agreement.agreement),
+      agreementVersion: latest,
+      agreementSnapshot: terms(agreement),
+      agreementLinkedAt: at,
+      agreementLinkedBy: actorName,
+      agreementLinkedById: actorId,
+    }
+  })
+  return { ...nextWorkspace, requirements }
 }
 
 /** Ignore browser-supplied history metadata and stamp agreement changes on the server. */
