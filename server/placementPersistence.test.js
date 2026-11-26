@@ -121,6 +121,24 @@ test('rejects changed legacy placements without stable candidate/client IDs', ()
   }), /candidate and client record IDs/);
 });
 
+test('rejects candidate, client, requirement and recruiter IDs outside the workspace snapshot', () => {
+  assert.throws(() => toPlacementPersistenceRows({
+    previousWorkspace: workspace([]),
+    workspace: workspace([placement({ candidateId: 'candidate-from-another-tenant' })]),
+    actor, at, idFactory,
+  }), /candidate ID must resolve/);
+  assert.throws(() => toPlacementPersistenceRows({
+    previousWorkspace: workspace([]),
+    workspace: workspace([placement({ requirementId: 'requirement-from-another-tenant' })]),
+    actor, at, idFactory,
+  }), /requirement must belong/);
+  assert.throws(() => toPlacementPersistenceRows({
+    previousWorkspace: workspace([]),
+    workspace: workspace([placement({ recruiterId: 'recruiter-from-another-tenant' })]),
+    actor, at, idFactory,
+  }), /recruiter ID must resolve/);
+});
+
 test('rejects unsafe currency and fractional minor-unit values', () => {
   assert.throws(() => toPlacementPersistenceRows({
     previousWorkspace: workspace([]), workspace: workspace([placement({ currency: 'INR!', offerAmount: '10.001' })]), actor, at, idFactory,
