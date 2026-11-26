@@ -1,6 +1,6 @@
 import { validateAgreementInvoice } from './agreementInvoiceValidation.js'
 import { validateCollectionReceipts } from './collectionReceiptLifecycle.js'
-import { buildInvoiceAdjustmentTaxSnapshot, invoiceAdjustmentNetAmount, invoiceGrossAmount, INVOICE_ADJUSTMENT_TAX_BASIS } from '../shared/invoiceAdjustmentTax.js'
+import { buildInvoiceAdjustmentTaxSnapshot, invoiceAdjustmentNetAmount, invoiceGrossAmount, INVOICE_ADJUSTMENT_TAX_BASIS, roundMoney } from '../shared/invoiceAdjustmentTax.js'
 
 const invoiceStatuses = new Set(['Draft', 'Pending Approval', 'Approved', 'Sent', 'Partially Paid', 'Overdue', 'Paid', 'Credited'])
 const adjustmentStatuses = new Set(['Draft', 'Pending Approval', 'Approved', 'Issued'])
@@ -173,6 +173,7 @@ function validateInvoice(invoice, allInvoices, workspace, previousInvoice = null
         const expectedTdsRate = invoice.tdsRate == null || invoice.tdsRate === '' ? 0 : Number(invoice.tdsRate)
         const snapshotValid = expected
           && note.taxBasis === INVOICE_ADJUSTMENT_TAX_BASIS
+          && roundMoney(note.amount) === Number(note.amount)
           && ['taxableAmount', 'gstAmount', 'tdsAmount', 'netAmount', 'taxRate', 'tdsRate'].every((field) => finiteAmount(note[field]))
           && near(note.taxableAmount, expected.taxableAmount)
           && near(note.gstAmount, expected.gstAmount)
