@@ -9,6 +9,7 @@ import { applyReplacementGuaranteeLifecycle } from './replacementGuarantees.js'
 import { applyOfferDocumentLifecycle } from './offerDocumentLifecycle.js'
 import { applyInterviewLifecycle } from './interviewLifecycle.js'
 import { applyCandidateSubmissionLifecycle } from './candidateSubmissionLifecycle.js'
+import { toPlacementPersistenceRows } from './placementPersistence.js'
 import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
@@ -1248,7 +1249,6 @@ const server = createServer(async (request, response) => {
                 workspace: validatedWorkspace,
                 actor,
                 at: now.toISOString(),
-                idFactory: randomUUID,
               })
             } catch (error) {
               placementValidationError = error?.message || 'Placement persistence validation failed.'
