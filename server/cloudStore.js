@@ -144,7 +144,7 @@ export async function recordCloudPlacementWorkflow({
     || !Array.isArray(offerDocumentRows) || !Array.isArray(offerDocumentEvents)
     || !Array.isArray(guaranteeRows) || !Array.isArray(guaranteeEvents) || !Array.isArray(deletedPlacementIds)
     || !Array.isArray(incentiveRows) || !Array.isArray(incentiveEvents)
-    || (incentiveRows.length > 0 && incentiveRows.length !== incentiveEvents.length)) {
+    || incentiveRows.length !== incentiveEvents.length) {
     throw new Error('RecruitOS placement transaction is unavailable or invalid.')
   }
   const submissionRows = submissions.map((row) => ({
