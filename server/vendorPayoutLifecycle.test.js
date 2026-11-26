@@ -56,9 +56,12 @@ test('requires owner approval after an approval request', () => {
   const first = created();
   const vendor = first.workspace.workspaceData.Vendors[0];
   const payout = vendor.payouts[0];
-  const workspace = { ...first.workspace, workspaceData: { ...first.workspace.workspaceData, Vendors: [{ ...vendor, payouts: [{ ...payout, status: 'Pending Approval' }] }] } };
-  const result = apply(workspace, first.workspace, member);
-  assert.equal(result.ok, false);
+  const request = { ...first.workspace, workspaceData: { ...first.workspace.workspaceData, Vendors: [{ ...vendor, payouts: [{ ...payout, status: 'Pending Approval' }] }] } };
+  const pending = apply(request, first.workspace, member);
+  assert.equal(pending.ok, true);
+  const pendingVendor = pending.workspace.workspaceData.Vendors[0];
+  const approve = { ...pending.workspace, workspaceData: { ...pending.workspace.workspaceData, Vendors: [{ ...pendingVendor, payouts: [{ ...pendingVendor.payouts[0], status: 'Approved' }] }] } };
+  assert.equal(apply(approve, pending.workspace, member).ok, false);
 });
 
 test('allows a vendor-module editor to request approval and stamps the actor', () => {
@@ -149,4 +152,29 @@ test('preserves legacy fully-paid payouts without inventing bank references', ()
   assert.equal(result.ok, true);
   assert.equal(result.workspace.workspaceData.Vendors[0].payouts[0].paidAt, legacy.paidAt);
   assert.deepEqual(result.payments, []);
+});
+
+test('allows owner cancellation only before any payment', () => {
+  const first = created();
+  const vendor = first.workspace.workspaceData.Vendors[0];
+  const payout = vendor.payouts[0];
+  const input = { ...first.workspace, workspaceData: { ...first.workspace.workspaceData, Vendors: [{ ...vendor, payouts: [{ ...payout, status: 'Cancelled' }] }] } };
+  const result = apply(input, first.workspace, actor);
+  assert.equal(result.ok, true);
+  assert.equal(result.workspace.workspaceData.Vendors[0].payouts[0].status, 'Cancelled');
+});
+
+test('rejects future-dated vendor payments', () => {
+  const first = created();
+  const payout = { ...first.workspace.workspaceData.Vendors[0].payouts[0], status: 'Approved' };
+  const previous = { ...first.workspace, workspaceData: { ...first.workspace.workspaceData, Vendors: [{ ...first.workspace.workspaceData.Vendors[0], payouts: [payout] }] } };
+  const input = { ...previous, workspaceData: { ...previous.workspaceData, Vendors: [{ ...previous.workspaceData.Vendors[0], payouts: [{ ...payout, payments: [{ id: 'future', amount: 100, paidDate: '2026-11-27', method: 'UPI', transactionReference: 'TXN-FUTURE' }] }] }] };
+  assert.equal(apply(input, previous, actor).ok, false);
+});
+
+test('rejects vendor invoice documents linked to another vendor', () => {
+  const workspace = base();
+  const input = { ...workspace, workspaceData: { ...workspace.workspaceData, Vendors: [{ ...workspace.workspaceData.Vendors[0], payouts: [newPayout({ vendorInvoiceId: 'invoice-1', vendorInvoice: 'INV-1' })] }] } };
+  const documents = [{ id: 'invoice-1', type: 'Invoice', relatedRecordType: 'Vendors', vendorId: 'other-vendor', amount: 1000, currency: 'INR' }];
+  assert.equal(apply(input, workspace, actor, { documents }).ok, false);
 });
