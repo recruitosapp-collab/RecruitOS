@@ -86,7 +86,7 @@ export function validateClientWorkspace(nextWorkspace, previousWorkspace = null)
 
     const previous = previousById.get(id)
     if (previous) {
-      if (text(previous.recordCode) && text(previous.recordCode) !== text(client.recordCode)) return 'A client code cannot be changed after it has been assigned.'
+      if (text(previous.recordCode) !== text(client.recordCode)) return 'A client code cannot be changed after the client has been projected.'
       const previousContacts = Array.isArray(previous.contacts) ? previous.contacts : []
       const nextContactsById = new Map(contacts.map((contact) => [text(contact.id), contact]))
       for (const contact of previousContacts) {
