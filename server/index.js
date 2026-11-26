@@ -1254,8 +1254,9 @@ const server = createServer(async (request, response) => {
             idFactory: randomUUID,
           })
           if (!incentiveResult.ok) { incentiveError = incentiveResult; return }
-          const existingVendorPayoutIds = new Set((current?.workspaceData?.Vendors || []).flatMap((vendor) => (vendor.payouts || []).map((payout) => String(payout.id || ''))))
-          const needsVendorInvoiceLookup = (merged.workspaceData?.Vendors || []).some((vendor) => (vendor.payouts || []).some((payout) => !existingVendorPayoutIds.has(String(payout.id || '')) && payout.vendorInvoiceId))
+          const existingVendorPayoutIds = new Set((Array.isArray(current?.workspaceData?.Vendors) ? current.workspaceData.Vendors : []).flatMap((vendor) => (Array.isArray(vendor.payouts) ? vendor.payouts : []).map((payout) => String(payout.id || ''))))
+          const mergedVendors = Array.isArray(merged.workspaceData?.Vendors) ? merged.workspaceData.Vendors : []
+          const needsVendorInvoiceLookup = mergedVendors.some((vendor) => (Array.isArray(vendor.payouts) ? vendor.payouts : []).some((payout) => !existingVendorPayoutIds.has(String(payout.id || '')) && payout.vendorInvoiceId))
           const vendorInvoiceDocuments = needsVendorInvoiceLookup ? (await readStore(documentsFile) || []) : []
           const vendorPayoutResult = applyVendorPayoutLifecycle(incentiveResult.workspace, current, actor, {
             at: now.toISOString(),
