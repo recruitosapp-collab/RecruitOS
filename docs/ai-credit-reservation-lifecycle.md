@@ -87,3 +87,11 @@ The draft migration also avoids double-debiting legacy monthly usage when a usag
 ## Release configuration hold
 
 The current `wrangler.jsonc` sets `RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED=true` in both preview and production variable blocks. This branch changes the route contract to the new RPCs, while the migration remains unapplied. Keep this PR and its parent stack in Draft; do not merge or deploy until the migration is reviewed/applied in an isolated non-production database, PostgreSQL tests pass, and a separately approved production rollout plan exists. If the RPCs are absent, the route returns HTTP 503 and does not fall back to the legacy post-generation debit path.
+
+
+## Validation evidence for Worker integration increment
+
+- 8 browser credit-client tests and 11 authenticated Worker route tests passed in an isolated Node.js 22 harness (19/19). The route harness used stubbed entitlement and store adapters, so this is not a full repository integration result.
+- V8 syntax parsing passed for the changed Worker route, tenant store, client module and focused test files. Static SQL contract/dollar-quote/signature checks passed; PostgreSQL execution was not available.
+- Tenant-store RPC adapter and SQL source tests are committed but have not been executed against a live PostgreSQL instance.
+- Full repository test/build/lint and browser Preview checks are intentionally deferred under the CI hold. No GitHub Actions workflow was triggered.
