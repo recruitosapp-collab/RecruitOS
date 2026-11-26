@@ -45,12 +45,12 @@ test('creates a draft linked to a joined placement with server-owned attribution
 });
 
 test('rejects incentives for an unjoined placement or a different recruiter', () => {
-  const unjoined = base();
+  const unjoined = withIncentives(draft());
   unjoined.workspaceData.Placements[0].status = 'Offer Accepted';
-  assert.match(run(withIncentives(draft()), unjoined).error, /Joined placement/);
-  const other = base();
+  assert.match(run(unjoined, base()).error, /Joined placement/);
+  const other = withIncentives(draft());
   other.workspaceData.Placements[0].recruiterId = 'recruiter-2';
-  assert.match(run(withIncentives(draft()), other).error, /owned by the selected recruiter/);
+  assert.match(run(other, base()).error, /owned by the selected recruiter/);
 });
 
 test('rejects candidate mismatch, invalid amounts, currency, date and note length', () => {
