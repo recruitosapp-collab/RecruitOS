@@ -3,7 +3,7 @@
 with workspace_candidates as (
   select ws.tenant_id, candidate.value as candidate
   from public.workspace_stores ws
-  cross join lateral jsonb_array_elements(coalesce(ws.payload->'candidates', '[]'::jsonb)) as candidate(value)
+  cross join lateral jsonb_array_elements(case when jsonb_typeof(ws.payload->'candidates') = 'array' then ws.payload->'candidates' else '[]'::jsonb end) as candidate(value)
   where ws.store_key = 'workspace'
 ), normalized as (
   select tenant_id,
@@ -23,7 +23,7 @@ with workspace_candidates as (
   from normalized where email_normalized is not null
   group by tenant_id, email_normalized having count(*) > 1
 )
-select 'candidate_count' as check_name, count(*)::bigint as affected_rows from normalized
+select 'malformed_candidate_register_stores' as check_name, count(*)::bigint as affected_rows\nfrom public.workspace_stores ws\nwhere ws.store_key = 'workspace' and jsonb_typeof(ws.payload->'candidates') is distinct from 'array'\nunion all\nselect 'candidate_count' as check_name, count(*)::bigint as affected_rows from normalized
 union all
 select 'missing_candidate_id', count(*) from normalized where candidate_record_id is null
 union all
