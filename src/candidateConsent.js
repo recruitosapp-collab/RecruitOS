@@ -1,0 +1,219 @@
+import { isValidRetentionDate } from './retentionDates.js';
+
+export const CONSENT_METHODS = Object.freeze([
+  'Candidate Portal',
+  'Email',
+  'WhatsApp',
+  'Signed Form',
+  'Recorded Call',
+  'Other',
+]);
+
+export const CONSENT_PURPOSES = Object.freeze([
+  'recruitment_and_job_matching',
+  'sharing_profile_with_prospective_employers',
+  'retaining_profile_for_future_opportunities',
+]);
+
+const CONSENT_FIELDS = [
+  'consentStatus',
+  'consentDate',
+  'consentMethod',
+  'consentPurposes',
+  'consentNoticeVersion',
+  'consentEvidenceReference',
+  'consentCapturedAt',
+  'consentCapturedBy',
+  'consentWithdrawnAt',
+  'consentWithdrawalReason',
+  'consentWithdrawnBy',
+  'consentHistory',
+];
+
+const hasOwn = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
+const clone = (value) => value === undefined ? undefined : structuredClone(value);
+const makeId = () => globalThis.crypto.randomUUID();
+
+function hasConsentEvidence(candidate) {
+  if (candidate.consentStatus && candidate.consentStatus !== 'Not captured') return true;
+  if (candidate.consentDate) return true;
+  return CONSENT_FIELDS.slice(2).some((field) => {
+    const value = candidate[field];
+    return Array.isArray(value) ? value.length > 0 : value != null && value !== '';
+  });
+}
+
+/**
+ * Consent evidence is changed only by the dedicated authenticated consent API.
+ * Generic workspace PUTs may edit candidate profiles but cannot forge, erase or
+ * rewrite the consent state or its append-only event history.
+ */
+export function enforceCandidateConsentBoundary(nextWorkspace, currentWorkspace) {
+  if (!nextWorkspace || typeof nextWorkspace !== 'object' || Array.isArray(nextWorkspace)) {
+    return { error: 'Workspace data is invalid.' };
+  }
+  if (!Array.isArray(nextWorkspace.candidates)) return { error: 'Candidate list is invalid.' };
+
+  const currentCandidates = Array.isArray(currentWorkspace?.candidates) ? currentWorkspace.candidates : [];
+  const existingById = new Map(currentCandidates
+    .filter((candidate) => candidate?.id != null)
+    .map((candidate) => [String(candidate.id), candidate]));
+  const seen = new Set();
+  const candidates = [];
+
+  for (const candidate of nextWorkspace.candidates) {
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+      return { error: 'Candidate record is invalid.' };
+    }
+    const id = candidate.id == null ? '' : String(candidate.id);
+    if (id && seen.has(id)) return { error: 'Candidate IDs must be unique before consent can be updated.' };
+    if (id) seen.add(id);
+
+    const previous = id ? existingById.get(id) : null;
+    const safe = { ...candidate };
+    if (previous) {
+      for (const field of CONSENT_FIELDS) {
+        if (hasOwn(previous, field)) safe[field] = clone(previous[field]);
+        else delete safe[field];
+      }
+    } else {
+      if (hasConsentEvidence(candidate)) {
+        return { error: 'Candidate consent can only be captured or withdrawn through the consent workflow.' };
+      }
+      safe.consentStatus = 'Not captured';
+      safe.consentDate = '';
+    }
+    candidates.push(safe);
+  }
+
+  return { workspace: { ...nextWorkspace, candidates } };
+}
+
+function validationError(message, status = 400) {
+  return { ok: false, status, error: message };
+}
+
+export function applyCandidateConsentAction(workspace, candidateId, input, actor, now = () => Date.now()) {
+  if (!workspace || typeof workspace !== 'object' || !Array.isArray(workspace.candidates)) {
+    return validationError('Candidate workspace is unavailable.', 503);
+  }
+  const id = String(candidateId ?? '').trim();
+  if (!id || !input || typeof input !== 'object' || Array.isArray(input)) {
+    return validationError('Candidate consent request is invalid.');
+  }
+  if (!actor || typeof actor.id !== 'string' || !actor.id.trim()) {
+    return validationError('Authenticated actor is required.', 401);
+  }
+
+  const matches = workspace.candidates.filter((candidate) => String(candidate?.id ?? '') === id);
+  if (!matches.length) return validationError('Candidate was not found in this workspace.', 404);
+  if (matches.length !== 1) return validationError('Candidate ID is ambiguous in this workspace.', 409);
+
+  const candidate = matches[0];
+  const history = candidate.consentHistory == null ? [] : candidate.consentHistory;
+  if (!Array.isArray(history)) return validationError('Candidate consent history is invalid; review the record before changing consent.', 409);
+
+  const timestamp = typeof now === 'function' ? now() : now;
+  const atDate = new Date(timestamp);
+  if (!Number.isFinite(atDate.getTime())) return validationError('Server time is unavailable.', 503);
+  const at = atDate.toISOString();
+  const today = at.slice(0, 10);
+
+  let updated;
+  let action;
+  let changedFields;
+
+  if (input.action === 'capture') {
+    if ((candidate.consentStatus || 'Not captured') === 'Captured') {
+      return validationError('Candidate consent is already captured.', 409);
+    }
+    const consentDate = input.consentDate;
+    const method = typeof input.method === 'string' ? input.method.trim() : '';
+    const purposes = input.purposes;
+    const noticeVersion = typeof input.noticeVersion === 'string' ? input.noticeVersion.trim() : '';
+    const evidenceReference = typeof input.evidenceReference === 'string' ? input.evidenceReference.trim() : '';
+
+    if (!isValidRetentionDate(consentDate) || consentDate > today) {
+      return validationError('Consent date must be a valid calendar date and cannot be in the future.');
+    }
+    if (!CONSENT_METHODS.includes(method)) return validationError('Choose a valid consent capture method.');
+    if (!Array.isArray(purposes) || purposes.length < 1 || purposes.length > CONSENT_PURPOSES.length
+      || new Set(purposes).size !== purposes.length
+      || purposes.some((purpose) => !CONSENT_PURPOSES.includes(purpose))) {
+      return validationError('Select one or more valid consent purposes.');
+    }
+    if (!noticeVersion || noticeVersion.length > 80) return validationError('Consent notice version is required and must be 80 characters or fewer.');
+    if (evidenceReference.length > 120) return validationError('Evidence reference must be 120 characters or fewer.');
+
+    action = 'captured';
+    changedFields = [
+      'consentStatus', 'consentDate', 'consentMethod', 'consentPurposes',
+      'consentNoticeVersion', 'consentEvidenceReference', 'consentCapturedAt',
+      'consentCapturedBy', 'consentHistory',
+    ];
+    const event = {
+      id: makeId(),
+      action,
+      at,
+      actorId: actor.id,
+      consentDate,
+      method,
+      purposes: [...purposes],
+      noticeVersion,
+      ...(evidenceReference ? { evidenceReference } : {}),
+    };
+    updated = {
+      ...candidate,
+      consentStatus: 'Captured',
+      consentDate,
+      consentMethod: method,
+      consentPurposes: [...purposes],
+      consentNoticeVersion: noticeVersion,
+      consentEvidenceReference: evidenceReference,
+      consentCapturedAt: at,
+      consentCapturedBy: actor.id,
+      consentHistory: [...history, event],
+    };
+  } else if (input.action === 'withdraw') {
+    if (candidate.consentStatus !== 'Captured') {
+      return validationError('Only currently captured consent can be withdrawn.', 409);
+    }
+    const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+    if (reason.length < 10 || reason.length > 500) {
+      return validationError('Withdrawal reason must contain 10–500 characters.');
+    }
+    action = 'withdrawn';
+    changedFields = ['consentStatus', 'consentWithdrawnAt', 'consentWithdrawalReason', 'consentWithdrawnBy', 'consentHistory'];
+    const event = { id: makeId(), action, at, actorId: actor.id, reason };
+    updated = {
+      ...candidate,
+      consentStatus: 'Withdrawn',
+      consentWithdrawnAt: at,
+      consentWithdrawalReason: reason,
+      consentWithdrawnBy: actor.id,
+      consentHistory: [...history, event],
+    };
+  } else {
+    return validationError('Consent action must be capture or withdraw.');
+  }
+
+  const nextWorkspace = {
+    ...workspace,
+    candidates: workspace.candidates.map((row) => String(row?.id ?? '') === id ? updated : row),
+  };
+  return {
+    ok: true,
+    workspace: nextWorkspace,
+    candidate: updated,
+    auditEvent: {
+      id: makeId(),
+      actorId: actor.id,
+      actorName: actor.name || 'Workspace member',
+      action: action === 'captured' ? 'consent_captured' : 'consent_withdrawn',
+      entityType: 'Candidate',
+      entityId: id,
+      changedFields,
+      at,
+    },
+  };
+}
