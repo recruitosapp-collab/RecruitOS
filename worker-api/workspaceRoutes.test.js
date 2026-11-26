@@ -22,6 +22,14 @@ function request(method = 'GET', workspace, headers = {}) {
     body: workspace ? JSON.stringify({ workspace }) : undefined,
   });
 }
+
+function consentRequest(candidateId, body, headers = {}) {
+  return new Request(`https://recruitos.test/api/candidates/${encodeURIComponent(candidateId)}/consent`, {
+    method: 'POST',
+    headers: { Cookie: `recruitos_session=${token}`, 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  });
+}
 function harness({ actor = owner, workspace = baseWorkspace(), settings = {} } = {}) {
   const data = { users: [actor], roles, workspace, settings, 'audit-events': [] };
   const writes = [];
@@ -120,4 +128,101 @@ test('accepts valid leap-day candidate consent and retention dates', async () =>
   const response = await handleWorkspaceRoute(request('PUT', input), h);
   assert.equal(response.status, 200);
   assert.equal(h.data.workspace.candidates[0].retentionUntil, '2028-02-29');
+});
+
+
+test('Worker captures candidate consent through the dedicated authenticated endpoint', async () => {
+  const h = harness();
+  const response = await handleWorkspaceRoute(consentRequest('candidate-1', {
+    action: 'capture',
+    consentDate: '2026-11-25',
+    method: 'Email',
+    purposes: ['recruitment_and_job_matching', 'sharing_profile_with_prospective_employers'],
+    noticeVersion: 'privacy-notice-v1',
+    evidenceReference: 'DOC-1001',
+  }), { ...h, now: () => Date.parse('2026-11-26T12:00:00.000Z') });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.candidate.consentStatus, 'Captured');
+  assert.equal(body.candidate.consentCapturedBy, owner.id);
+  assert.equal(body.candidate.consentCapturedAt, '2026-11-26T12:00:00.000Z');
+  assert.equal(body.candidate.consentHistory.length, 1);
+  assert.equal(h.data['audit-events'][0].action, 'consent_captured');
+  assert.ok(h.data['audit-events'][0].changedFields.includes('consentHistory'));
+});
+
+test('Worker denies candidate consent changes to read-only roles', async () => {
+  const viewer = { ...owner, id: 'viewer-1', roleId: 'viewer', isOwner: false };
+  const h = harness({ actor: viewer });
+  const response = await handleWorkspaceRoute(consentRequest('candidate-1', {
+    action: 'capture', consentDate: '2026-11-25', method: 'Email',
+    purposes: ['recruitment_and_job_matching'], noticeVersion: 'privacy-notice-v1',
+  }), h);
+  assert.equal(response.status, 403);
+  assert.equal(h.data.workspace.candidates[0].consentStatus, undefined);
+  assert.equal(h.writes.length, 0);
+});
+
+test('Worker rejects invalid consent evidence before writing workspace state', async () => {
+  const h = harness();
+  const response = await handleWorkspaceRoute(consentRequest('candidate-1', {
+    action: 'capture', consentDate: '2026-02-30', method: 'Email',
+    purposes: ['recruitment_and_job_matching'], noticeVersion: 'privacy-notice-v1',
+  }), h);
+  assert.equal(response.status, 400);
+  assert.equal(h.data.workspace.candidates[0].consentStatus, undefined);
+  assert.equal(h.writes.length, 0);
+});
+
+test('Worker records consent withdrawal with server actor and immutable history', async () => {
+  const candidate = {
+    id: 'candidate-1', name: 'Candidate One', consentStatus: 'Captured',
+    consentDate: '2026-11-25', consentMethod: 'Email',
+    consentPurposes: ['recruitment_and_job_matching'],
+    consentNoticeVersion: 'privacy-notice-v1',
+    consentCapturedBy: owner.id,
+    consentCapturedAt: '2026-11-25T10:00:00.000Z',
+    consentHistory: [{ id: 'capture-1', action: 'captured', actorId: owner.id }],
+  };
+  const h = harness({ workspace: { ...baseWorkspace(), candidates: [candidate] } });
+  const response = await handleWorkspaceRoute(consentRequest('candidate-1', {
+    action: 'withdraw', reason: 'Candidate requested withdrawal',
+  }), { ...h, now: () => Date.parse('2026-11-26T12:00:00.000Z') });
+  assert.equal(response.status, 200);
+  const saved = h.data.workspace.candidates[0];
+  assert.equal(saved.consentStatus, 'Withdrawn');
+  assert.equal(saved.consentWithdrawnBy, owner.id);
+  assert.equal(saved.consentHistory.length, 2);
+  assert.equal(saved.consentHistory[0].action, 'captured');
+  assert.equal(saved.consentHistory[1].action, 'withdrawn');
+  assert.equal(h.data['audit-events'][0].action, 'consent_withdrawn');
+});
+
+test('Worker generic workspace writes cannot forge or erase existing consent evidence', async () => {
+  const candidate = {
+    id: 'candidate-1', name: 'Candidate One', consentStatus: 'Captured',
+    consentDate: '2026-11-25', consentMethod: 'Email',
+    consentPurposes: ['recruitment_and_job_matching'],
+    consentNoticeVersion: 'privacy-notice-v1',
+    consentCapturedBy: owner.id,
+    consentHistory: [{ id: 'capture-1', action: 'captured', actorId: owner.id }],
+  };
+  const h = harness({ workspace: { ...baseWorkspace(), candidates: [candidate] } });
+  const input = baseWorkspace();
+  input.candidates = [{ ...candidate, name: 'Updated Candidate', consentStatus: 'Withdrawn', consentHistory: [] }];
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 200);
+  assert.equal(h.data.workspace.candidates[0].name, 'Updated Candidate');
+  assert.equal(h.data.workspace.candidates[0].consentStatus, 'Captured');
+  assert.deepEqual(h.data.workspace.candidates[0].consentHistory, candidate.consentHistory);
+});
+
+test('Worker rejects a new candidate with client-forged consent evidence', async () => {
+  const h = harness();
+  const input = baseWorkspace();
+  input.candidates.push({ id: 'candidate-2', name: 'Injected Candidate', consentStatus: 'Captured', consentDate: '2026-11-25' });
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /only be captured or withdrawn through the consent workflow/);
+  assert.equal(h.data.workspace.candidates.length, 1);
 });
