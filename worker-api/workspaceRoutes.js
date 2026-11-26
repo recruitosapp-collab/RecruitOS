@@ -281,6 +281,9 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       }
       if (placementProjection.hasChanges || incentiveProjection?.hasChanges || vendorPayoutProjection?.hasChanges) {
         if (typeof stores.recordPlacementWorkflow !== 'function') {
+          if (vendorPayoutProjection?.hasChanges && !placementProjection.hasChanges && !incentiveProjection?.hasChanges) {
+            return { status: 503, body: { error: 'Vendor payout relational persistence is not installed. Apply the vendor payout ledger migration before changing payouts.', code: 'VENDOR_PAYOUT_PERSISTENCE_UNAVAILABLE' } };
+          }
           if (incentiveProjection?.hasChanges && !placementProjection.hasChanges) {
             return { status: 503, body: { error: 'Recruiter incentive relational persistence is not installed. Apply the recruiter incentive ledger migration before changing incentives.', code: 'RECRUITER_INCENTIVE_PERSISTENCE_UNAVAILABLE' } };
           }
