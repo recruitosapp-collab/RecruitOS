@@ -17,7 +17,7 @@ The Node workspace handler validates and server-stamps client records. When the 
 A missing RPC/schema or concurrent workspace change fails closed. There is no fallback to a non-atomic cloud JSON write for these changes.
 
 ## Legacy behavior
-No migration-time backfill occurs. The first subsequent client, collection or bank-statement mutation projects the complete client register. Historical activities without a verifiable actor are attributed to legacy-import. Missing invoice client IDs are not guessed; they remain a preflight warning requiring manual mapping. Existing payments with unresolved client IDs block foreign-key validation.
+No migration-time backfill occurs. The first subsequent client, collection or bank-statement mutation projects the complete client register. Historical activities without a verifiable actor are attributed to legacy-import. Missing invoice client IDs are not guessed; they remain a preflight warning requiring manual mapping. Historical invoice company-name snapshot differences are warnings, not blockers, because issued invoices preserve the legal name at issue time. Existing payments with unresolved client IDs block foreign-key validation.
 
 ## Read cutover
 Client list/detail reads still come from workspace JSON. The relational tables are a write-side projection only. Server-side paginated client reads, relational contact/activity APIs, and invoice/payment foreign-key cutover remain separate release gates.
