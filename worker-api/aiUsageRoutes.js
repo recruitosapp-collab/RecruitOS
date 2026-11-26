@@ -4,7 +4,6 @@ import { resolveWorkspaceEntitlements } from '../server/entitlementService.js';
 const AI_TASKS = new Set(['match', 'jd', 'cv', 'email']);
 const AI_ACTIONS = new Set(['reserve', 'settle', 'release']);
 const GENERATION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const RELEASE_REASON = 'Local Ollama failed before a usable draft was returned';
 
 function json(body, status = 200) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -26,7 +25,7 @@ async function readJson(request) {
   } catch { return { error: 'Invalid JSON.', status: 400 }; }
 }
 
-async function persistAudit(stores, actor, action, entityType, generationId, task, now) {
+async function persistAudit(stores, actor, action, entityType, generationId, task, now, extraDetails = {}) {
   const current = await stores.readStore('audit-events') ?? [];
   if (!Array.isArray(current)) throw new Error('RecruitOS audit store is unavailable.');
   const event = {
@@ -39,7 +38,7 @@ async function persistAudit(stores, actor, action, entityType, generationId, tas
     changedFields: action === 'released'
       ? ['task', 'credit_amount', 'reason', 'idempotency_key']
       : ['task', 'credit_amount', 'idempotency_key'],
-    details: { generationId, task, provider: 'local-ollama' },
+    details: { generationId, task, provider: 'local-ollama', ...extraDetails },
     at: new Date(now()).toISOString(),
   };
   await stores.writeStore('audit-events', [...current, event]);
@@ -140,12 +139,22 @@ export async function handleAiUsageRoute(request, { sessions, stores, now = () =
       return json({ ok: true, action, status: result.status, duplicate: result.duplicate, entry: result.entry });
     }
 
+    if (actor.isOwner !== true) {
+      return json({ error: 'Only the workspace owner can approve release of reserved AI credits.', code: 'AI_CREDIT_RELEASE_OWNER_REQUIRED' }, 403);
+    }
+    const reason = typeof parsed.value.reason === 'string' ? parsed.value.reason.trim() : '';
+    const approvalReference = typeof parsed.value.approvalReference === 'string' ? parsed.value.approvalReference.trim() : '';
+    if (reason.length < 3 || reason.length > 160 || approvalReference.length < 1 || approvalReference.length > 80) {
+      return json({ error: 'A release reason and owner approval reference are required.', code: 'AI_CREDIT_RELEASE_APPROVAL_REQUIRED' }, 400);
+    }
     const result = await stores.releaseAiCredit({
-      task, generationId, reason: RELEASE_REASON, actorId: actor.id,
+      task, generationId, reason, approvalReference, actorId: actor.id,
     });
     if (!result.entry) return json({ error: 'AI credit reservation release could not be confirmed.', code: 'AI_CREDIT_RELEASE_PENDING' }, 503);
     if (!result.duplicate) {
-      await persistAudit(stores, actor, 'released', 'AI credit reservation', generationId, task, now).catch(() => {});
+      await persistAudit(stores, actor, 'released', 'AI credit reservation', generationId, task, now, {
+        reason, approvalReference,
+      }).catch(() => {});
     }
     return json({ ok: true, action, status: result.status, duplicate: result.duplicate, entry: result.entry });
   } catch {
