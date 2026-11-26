@@ -68,6 +68,8 @@ The current local JSON prototype represents one immutable payment/receipt in `Co
 | `vendor_agreements` | vendor, document/version, commission split, term and payout conditions |
 | `vendor_submissions` / `vendor_payouts` | vendor-candidate-requirement attribution, placement, commission, linked vendor invoice asset ID/reference, amount, due date and approval/payment state; prototype enforces the linked bill balance |
 
+The local JSON prototype now represents `collection_followups` as `CollectionFollowUps` workspace records linked to an invoice and client. Each contact outcome is append-only; the workspace API verifies tenant-local invoice/client links and outstanding balances, then stamps owner, contact time, snapshots and audit history server-side. Promise-to-pay dates, disputed/escalated reasons and next-action dates are validated. A dedicated tenant-scoped relational migration and transactional follow-up API remain required before moving this register out of the workspace JSON store.
+
 ## Shared services and reporting
 
 `document_assets` stores private file metadata; `notifications` stores event, recipient, channel, scheduled/delivered state; `import_jobs` and `export_jobs` track large transfers; `ai_jobs` stores task, input asset references, model/provider, review state and output provenance. AI results remain drafts until a user accepts them. Reports query indexed operational data and never treat demo seed figures as real totals.

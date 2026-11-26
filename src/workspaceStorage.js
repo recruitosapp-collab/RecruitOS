@@ -27,7 +27,9 @@ async function putWorkspace(value) {
     method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ workspace: value }),
   })
-  if (!response.ok) throw new Error(apiErrorMessage(response, await readApiResponse(response), 'Could not save workspace records.'))
+  const result = await readApiResponse(response)
+  if (!response.ok) throw new Error(apiErrorMessage(response, result, 'Could not save workspace records.'))
+  return result
 }
 
 export async function readWorkspace() {
@@ -41,7 +43,7 @@ export async function readWorkspace() {
 }
 
 export async function writeWorkspace(value) {
-  await putWorkspace(value)
+  return putWorkspace(value)
 }
 
 export async function readWorkspaceSettings() {
