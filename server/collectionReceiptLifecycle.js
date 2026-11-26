@@ -189,7 +189,7 @@ export function applyCollectionAudit(nextWorkspace, previousWorkspace, actor, at
     const linkedInvoice = invoiceByIdForReceipt.get(String(receipt.invoiceId || '')) || currentInvoices.find((item) => String(item.invoice || '') === String(receipt.invoice || ''))
     const invoiceSnapshot = linkedInvoice ? { amount: invoiceGross(linkedInvoice), dueDate: linkedInvoice.dueDate || receipt.dueDate || '' } : {}
     if (!previous) {
-      affectedInvoiceIds.add(String(receipt.invoiceId || ''))
+      affectedInvoiceIds.add(idOf(linkedInvoice) || String(receipt.invoiceId || ''))
       return {
         ...receipt,
         ...invoiceSnapshot,
