@@ -167,25 +167,36 @@ test('rejects duplicate payment references within the vendor payout ledger', () 
 })
 
 test('rejects duplicate payment IDs across the workspace', () => {
-  const approved = approvedPayout()
-  const next = clone(approved)
-  const payout = payoutFrom(next)
-  payout.payments = [payment({ amount: 100 })]
-  payout.status = 'Partially Paid'
   const secondInvoice = { ...invoice, id: 'vendor-invoice-2', vendorId: 'vendor-2', relatedRecordId: 'vendor-2', reference: 'AP-2026-002' }
   const secondPlacement = { ...placement, id: 'placement-2', vendorId: 'vendor-2', fee: 10000 }
-  const secondPayout = draftPayout({
-    id: 'payout-2',
-    payoutNumber: 'VPO-2026-0002',
-    placementId: 'placement-2',
-    vendorInvoiceId: 'vendor-invoice-2',
-    vendorInvoice: 'AP-2026-002',
-    payments: [payment({ amount: 100 })],
-  })
-  const secondVendor = { ...vendor([secondPayout]), id: 'vendor-2', name: 'Second Vendor' }
-  next.workspaceData.Vendors.push(secondVendor)
-  next.workspaceData.Placements.push(secondPlacement)
-  assert.match(validateVendorPayouts(next, approved, [...documents, secondInvoice], owner), /payment IDs must be unique/)
+  const first = {
+    ...draftPayout(),
+    status: 'Approved',
+    netPayable: 1080,
+    grossAmount: 1180,
+    payments: [],
+    history: [{ status: 'Draft', at: at(0), by: owner.name }, { status: 'Approved', at: at(1), by: owner.name }],
+  }
+  const second = {
+    ...draftPayout({ id: 'payout-2', payoutNumber: 'VPO-2026-0002', placementId: 'placement-2', vendorInvoiceId: 'vendor-invoice-2', vendorInvoice: 'AP-2026-002' }),
+    status: 'Approved',
+    netPayable: 1080,
+    grossAmount: 1180,
+    payments: [],
+    history: [{ status: 'Draft', at: at(0), by: owner.name }, { status: 'Approved', at: at(1), by: owner.name }],
+  }
+  const previous = {
+    workspaceData: {
+      Vendors: [vendor([first]), { ...vendor([second]), id: 'vendor-2', name: 'Second Vendor' }],
+      Placements: [placement, secondPlacement],
+    },
+  }
+  const next = clone(previous)
+  payoutFrom(next).payments = [payment({ id: 'same-payment-id', reference: 'UTR-0001', amount: 100 })]
+  payoutFrom(next).status = 'Partially Paid'
+  next.workspaceData.Vendors[1].payouts[0].payments = [payment({ id: 'same-payment-id', reference: 'UTR-0002', amount: 100 })]
+  next.workspaceData.Vendors[1].payouts[0].status = 'Partially Paid'
+  assert.match(validateVendorPayouts(next, previous, [...documents, secondInvoice], owner), /payment IDs must be unique/)
 })
 
 test('rejects invalid payment method, date, reference and amount precision', () => {
