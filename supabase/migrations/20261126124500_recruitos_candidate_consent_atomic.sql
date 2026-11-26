@@ -206,6 +206,13 @@ begin
     if v_existing.candidate_record_id = v_candidate_id
        and v_existing.action = v_action
        and v_existing.actor_id = v_actor_id
+       and v_existing.actor_name = v_actor_name
+       and v_existing.method is not distinct from v_method
+       and v_existing.purpose_codes = v_purpose_codes
+       and v_existing.notice_version is not distinct from v_notice_version
+       and v_existing.evidence_reference is not distinct from v_evidence_reference
+       and v_existing.consent_date is not distinct from v_consent_date
+       and v_existing.reason is not distinct from v_reason
        and v_existing.occurred_at = v_occurred_at then
       return jsonb_build_object('saved', true, 'duplicate', true, 'event_id', v_event_id);
     end if;
