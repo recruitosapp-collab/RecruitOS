@@ -28,6 +28,22 @@ function validDateOnly(value) {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
 }
 
+function normalizeSkills(value) {
+  const rows = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[;,]/) : [];
+  const seen = new Set();
+  return rows.map((item) => text(item)).filter((item) => {
+    const key = normalized(item);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function normalizeLines(value) {
+  const rows = Array.isArray(value) ? value : typeof value === 'string' ? value.split('\n') : [];
+  return rows.map((item) => text(item)).filter(Boolean);
+}
+
 function uniqueRows(rows, id) {
   return (Array.isArray(rows) ? rows : []).filter((row) => text(row?.id) === text(id));
 }
@@ -51,15 +67,18 @@ export function validateCandidateRegistryWorkspace(nextWorkspace, previousWorksp
 
   for (const candidate of nextWorkspace.candidates) {
     if (!isRecord(candidate)) return 'Candidate records must be valid objects.';
+    const rawId = String(candidate.id ?? '');
     const id = text(candidate.id);
-    if (!id || id.length > 116 || candidateIds.has(id)) return 'Candidate IDs must be present, at most 116 characters and unique.';
+    if (!id || rawId !== id || id.length > 116 || candidateIds.has(id)) return 'Candidate IDs must be present, trimmed, at most 116 characters and unique.';
     candidateIds.add(id);
     const previous = previousById.get(id) || null;
     if (previous && previous.recordCode && candidate.recordCode && text(previous.recordCode) !== text(candidate.recordCode)) {
       return 'Candidate record codes are immutable after assignment.';
     }
+    const rawCode = String(candidate.recordCode ?? '');
     const code = text(candidate.recordCode);
     if (code) {
+      if (rawCode !== code) return 'Candidate record codes must not contain surrounding whitespace.';
       const key = normalized(code);
       if (key.length > 120 || candidateCodes.has(key)) return 'Candidate record codes must be unique and at most 120 characters.';
       candidateCodes.add(key);
@@ -205,6 +224,23 @@ export function applyCandidateRegistryAudit(nextWorkspace, previousWorkspace, ac
     return {
       ...candidate,
       recordCode,
+      name: text(candidate.name),
+      role: text(candidate.role),
+      email: text(candidate.email).toLowerCase(),
+      phone: text(candidate.phone),
+      location: text(candidate.location),
+      experience: text(candidate.experience),
+      source: text(candidate.source || (isNew ? 'Other' : '')),
+      currentCompany: text(candidate.currentCompany),
+      recruiterId: text(candidate.recruiterId),
+      recruiter: text(candidate.recruiter),
+      vendorId: text(candidate.vendorId),
+      vendorName: text(candidate.vendorName),
+      ownershipVendorId: text(candidate.ownershipVendorId),
+      ownershipVendorName: text(candidate.ownershipVendorName),
+      skills: normalizeSkills(candidate.skills),
+      workHistory: normalizeLines(candidate.workHistory),
+      education: normalizeLines(candidate.education),
       ...(isNew ? {
         status: text(candidate.status || 'Sourced'),
         source: text(candidate.source || 'Other'),
