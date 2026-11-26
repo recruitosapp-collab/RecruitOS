@@ -113,6 +113,27 @@ export function createTenantStoreRepository({
       return { saved: result.saved, reason: result.reason || null };
     },
 
+    async writeDocumentsAndAudit(expectedDocuments, documents, events) {
+      if (!Array.isArray(expectedDocuments) || !Array.isArray(documents) || !Array.isArray(events)) {
+        throw new Error('RecruitOS document audit transaction is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_update_documents_with_audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenantId,
+          p_expected_documents: expectedDocuments,
+          p_documents: documents,
+          p_audit_events: events,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS document audit transaction returned an invalid response.'); }
+      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS document audit transaction returned an unexpected result.');
+      if (!result.saved) throw new Error('RecruitOS document records changed concurrently. Retry the operation.');
+      return true;
+    },
+
     async writeStore(storeKey, payload) {
       validateStoreKey(storeKey);
       const url = new URL('/rest/v1/workspace_stores', projectUrl);
