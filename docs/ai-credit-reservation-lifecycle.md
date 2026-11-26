@@ -86,7 +86,7 @@ The draft migration also avoids double-debiting legacy monthly usage when a usag
 
 ## Release configuration hold
 
-The current `wrangler.jsonc` sets `RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED=true` in both preview and production variable blocks. This branch changes the route contract to the new RPCs, while the migration remains unapplied. Keep this PR and its parent stack in Draft; do not merge or deploy until the migration is reviewed/applied in an isolated non-production database, PostgreSQL tests pass, and a separately approved production rollout plan exists. If the RPCs are absent, the route returns HTTP 503 and does not fall back to the legacy post-generation debit path.
+The current `wrangler.jsonc` keeps `RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED=true` but sets the independent `RECRUITOS_AI_CREDIT_RESERVATION_SCHEMA_READY=false` in both Preview and production variable blocks. The Worker requires both flags to be exactly `true`; a missing or false schema-readiness binding returns HTTP 503 (`AI_CREDIT_SCHEMA_NOT_READY`) before any Supabase request. This prevents an enabled route flag from activating RPC calls while the migration is still unapplied. The Preview config-health response exposes only the boolean readiness state, never secrets. Keep the schema-readiness binding false until the migration is reviewed and applied only in a disposable non-production database, the read-only RPC verifier reports all required functions/grants/constraints ready, and PostgreSQL concurrency/idempotency/cross-tenant tests pass. Only a separately approved rollout may change the production binding. Do not merge or deploy this stack while these gates remain open.
 
 
 ## Validation evidence for Worker integration increment
