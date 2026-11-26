@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import worker from './worker.js'
+import { readFile } from 'node:fs/promises'
 
 const productionHost = 'recruitos.recruitos-app.workers.dev'
 const previewHost = 'pr-123.recruitos.recruitos-app.workers.dev'
@@ -527,5 +528,34 @@ test('blocks Preview API access when either configured tenant UUID is missing or
     assert.equal(supabaseCalled, false);
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test('keeps Wrangler Preview disconnected from production Supabase until isolated staging is configured', async () => {
+  const configText = await readFile(new URL('./wrangler.jsonc', import.meta.url), 'utf8');
+  const config = JSON.parse(configText);
+  const preview = config.previews?.vars;
+  const production = config.vars;
+  assert.ok(preview && production);
+  assert.equal(preview.SUPABASE_URL, '');
+  assert.equal(preview.RECRUITOS_TENANT_ID, production.RECRUITOS_TENANT_ID);
+  assert.notEqual(
+    String(preview.RECRUITOS_PREVIEW_TENANT_ID || '').toLowerCase(),
+    String(preview.RECRUITOS_TENANT_ID || '').toLowerCase(),
+  );
+  for (const key of [
+    'RECRUITOS_WORKER_AUTH_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_TEAM_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_PROXY_AUTH_BRIDGE_ENABLED',
+  ]) {
+    assert.equal(preview[key], 'false', `Preview route flag ${key} must remain disabled`);
   }
 });

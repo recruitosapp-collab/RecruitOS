@@ -36,3 +36,9 @@ Do not use the live production tenant ID or production credentials in the collis
 ## Release boundary
 
 The code guard is committed as a draft change only. Actual Cloudflare Preview/production bindings, a disposable PostgreSQL project, and the end-to-end staging check still require an authorized release operator. No migration is needed for this guard. Do not weaken or bypass it to make Preview work; correct the Preview tenant configuration instead.
+
+## Wrangler Preview database boundary
+
+The checked-in `wrangler.jsonc` Preview defaults deliberately set `SUPABASE_URL` to an empty string and keep every tenant-backed Worker route flag disabled. `RECRUITOS_TENANT_ID` is retained in Preview only as the production reference used by the UUID-collision guard; the Worker selects `RECRUITOS_PREVIEW_TENANT_ID` as the Preview runtime tenant. This means the checked-in Preview configuration cannot connect to the production Supabase project even if a service-role secret is accidentally present in the Preview environment.
+
+Do not replace the empty Preview `SUPABASE_URL` with the production project URL. Before enabling any Preview route, provision a separate disposable Supabase project, configure its URL and service-role secret only in the Preview environment, run the tenant registry/RLS/session postflight and cross-tenant tests there, then enable only the specific route group that has passed those checks. The repository does not currently contain verified isolated staging credentials or a staging project URL.
