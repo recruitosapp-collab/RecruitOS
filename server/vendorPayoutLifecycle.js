@@ -169,13 +169,6 @@ export function validateVendorPayouts(nextWorkspace, previousWorkspace = null, d
         if (invoice && (!validMoney(invoice.amount, true) || !String(invoice.reference || invoice.title || invoice.fileName || '').trim())) {
           return 'The linked vendor invoice needs a positive recorded amount and an invoice reference.'
         }
-        if (gstRate > 0) {
-          const gstin = String(vendor.gstin || '').trim().toUpperCase()
-          if (!validGstin(gstin)) return 'A valid vendor GSTIN is required when GST is charged on a payout.'
-          const pan = String(vendor.pan || '').trim().toUpperCase()
-          if (pan && (!validPan(pan) || gstin.slice(2, 12) !== pan)) return 'Vendor PAN must match the PAN embedded in its GSTIN.'
-          if (!invoice) return 'GST-bearing vendor payouts must link to an uploaded vendor invoice with a recorded amount.'
-        }
         if (tdsRate > 0) {
           if (!validPan(vendor.pan)) return 'A valid vendor PAN is required when TDS is withheld.'
           if (typeof payout.tdsSection !== 'string' || !/^[A-Za-z0-9()./ -]{2,32}$/.test(payout.tdsSection.trim())) {
@@ -183,6 +176,13 @@ export function validateVendorPayouts(nextWorkspace, previousWorkspace = null, d
           }
         } else if (payout.tdsSection && (typeof payout.tdsSection !== 'string' || payout.tdsSection.length > 32)) {
           return 'TDS section must be 32 characters or fewer.'
+        }
+        if (gstRate > 0) {
+          const gstin = String(vendor.gstin || '').trim().toUpperCase()
+          if (!validGstin(gstin)) return 'A valid vendor GSTIN is required when GST is charged on a payout.'
+          const pan = String(vendor.pan || '').trim().toUpperCase()
+          if (pan && (!validPan(pan) || gstin.slice(2, 12) !== pan)) return 'Vendor PAN must match the PAN embedded in its GSTIN.'
+          if (!invoice) return 'GST-bearing vendor payouts must link to an uploaded vendor invoice with a recorded amount.'
         }
         const tax = payoutTax({ ...payout, gstRate, tdsRate })
         if (tax.netPayable < 0) return 'TDS cannot exceed the gross vendor invoice amount.'
