@@ -136,7 +136,7 @@ test('generic workspace writes preserve existing consent state and history', () 
 });
 
 test('rejects new candidates with client-forged consent evidence', () => {
-  const input = workspace({ ...baseCandidate(), consentStatus: 'Captured', consentDate: '2026-11-25' });
+  const input = workspace({ ...baseCandidate(), id: 'candidate-2', consentStatus: 'Captured', consentDate: '2026-11-25' });
   const result = enforceCandidateConsentBoundary(input, workspace());
   assert.match(result.error, /only be captured or withdrawn through the consent workflow/);
 });
