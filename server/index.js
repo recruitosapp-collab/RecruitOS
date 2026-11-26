@@ -5,7 +5,7 @@ import { dirname, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
-import { applyInvoiceAudit, validateFinanceWorkspace } from './financeValidation.js'
+import { applyInvoiceAudit, applyInvoiceAgreementSnapshots, validateFinanceWorkspace } from './financeValidation.js'
 import { applyClientAudit, validateClientWorkspace } from './clientRegistryValidation.js'
 import { applyAgreementAudit, applyRequirementAgreementSnapshots, validateAgreementWorkspace } from './agreementRegistryValidation.js'
 import { roleCanApproveFinance, userCanApproveFinance, validateFinanceApprovalTransitions } from './financePermissions.js'
@@ -2413,7 +2413,10 @@ const coreRequestHandler = async (request, response) => {
           const agreementAudited = applyAgreementAudit(clientAudited, current, actor, { createId: randomUUID })
           agreementRegistryError = validateAgreementWorkspace(agreementAudited, current, actor, roleFor(actor))
           if (agreementRegistryError) return
-          const agreementLinkedWorkspace = applyRequirementAgreementSnapshots(agreementAudited, current, actor)
+          const invoiceVersionedWorkspace = applyInvoiceAgreementSnapshots(agreementAudited, current)
+          const agreementLinkedWorkspace = applyRequirementAgreementSnapshots(invoiceVersionedWorkspace, current, actor)
+          financeError = validateFinanceWorkspace(agreementLinkedWorkspace, current)
+          if (financeError) return
           savedClients = agreementLinkedWorkspace.clients
           savedAgreements = agreementLinkedWorkspace.workspaceData?.Agreements || []
           savedRequirements = agreementLinkedWorkspace.requirements || []
