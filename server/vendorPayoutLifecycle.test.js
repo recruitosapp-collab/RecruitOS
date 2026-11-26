@@ -194,3 +194,10 @@ test('rejects a legacy partial payout when its payment evidence is missing', () 
   input.workspaceData.Vendors[0].payouts[0].payments = [{ id: 'new-payment', amount: 100, paidDate: '2026-11-26', method: 'UPI', transactionReference: 'TXN-NEW' }];
   assert.equal(apply(input, previous, actor).ok, false);
 });
+
+test('uses the agency-local calendar date for due-date validation', () => {
+  const workspace = { ...base(), workspaceData: { ...base().workspaceData, Vendors: [{ ...base().workspaceData.Vendors[0], payouts: [newPayout({ dueDate: '2026-11-26' })] }] } };
+  const result = apply(workspace, base(), actor, { today: '2026-11-27' });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /past/);
+});
