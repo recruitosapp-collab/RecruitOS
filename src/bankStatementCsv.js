@@ -127,9 +127,10 @@ export function parseBankStatementCsv(text, { defaultCurrency = 'INR', maxRows =
       const rawAmount = parseAmount(value(amountIndex))
       const explicitDirection = directionFrom(value(directionIndex))
       if (!Number.isFinite(rawAmount) || rawAmount === 0) throw new Error(`Row ${index + 1}: amount must be a non-zero value with at most two decimals.`)
-      direction = explicitDirection || (rawAmount < 0 ? 'Debit' : 'Credit')
+      if (!explicitDirection) throw new Error(`Row ${index + 1}: direction must be Credit or Debit.`)
+      if ((rawAmount < 0 && explicitDirection !== 'Debit') || (rawAmount > 0 && explicitDirection !== 'Credit')) throw new Error(`Row ${index + 1}: amount sign conflicts with the Direction value.`)
+      direction = explicitDirection
       amount = Math.abs(rawAmount)
-      if (!direction) throw new Error(`Row ${index + 1}: direction must be Credit or Debit.`)
     }
     const valueDate = value(valueDateIndex) ? parseDate(value(valueDateIndex)) : ''
     if (value(valueDateIndex) && !valueDate) throw new Error(`Row ${index + 1}: value date is invalid.`)
@@ -149,5 +150,7 @@ export function parseBankStatementCsv(text, { defaultCurrency = 'INR', maxRows =
     })
     if (rows.length > maxRows) throw new Error(`A bank statement CSV can contain at most ${maxRows} data rows.`)
   }
-  return { rows }
+  const statementCurrency = rows[0]?.currency || fallbackCurrency
+  if (rows.some((row) => row.currency !== statementCurrency)) throw new Error('Mixed-currency bank statements are not supported. Import one currency per statement.')
+  return { currency: statementCurrency, rows }
 }
