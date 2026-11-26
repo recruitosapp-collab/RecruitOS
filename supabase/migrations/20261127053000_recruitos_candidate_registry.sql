@@ -373,7 +373,7 @@ begin
       raise exception using errcode = '23503', message = 'Candidate ownership vendor must resolve inside the same workspace.';
     end if;
 
-    v_profile := v_row - array['activities','submissions','skills','workHistory','education','consentHistory','createdAt','createdBy','updatedAt','updatedBy','registryAttributionVersion','documents','resume','resumeData','fileData','content'];
+    v_profile := v_row - array['activities','submissions','skills','workHistory','education','consentHistory','createdAt','createdBy','updatedAt','updatedBy','registryAttributionVersion','documents','resume','resumeData','fileData','content','cv','cvText','resumeText','parsedResume','extractedText','resumeUrl','cvUrl'];
     v_source_snapshot := v_row - array['activities','submissions','skills','workHistory','education','consentHistory','registryAttributionVersion','documents','resume','resumeData','fileData','content'];
     insert into public.candidates (
       tenant_id,candidate_id,candidate_code,full_name,target_role,email,phone,location,experience_text,status,source,
@@ -500,7 +500,7 @@ begin
     v_event_id := (v_event ->> 'id')::uuid;
     select coalesce(array_agg(distinct value order by value),'{}') into v_changed_fields
     from jsonb_array_elements_text(coalesce(v_event -> 'changedFields','[]'::jsonb)) item(value)
-    where value not in ('activities','submissions','consentHistory','createdAt','createdBy','updatedAt','updatedBy','registryAttributionVersion','documents','resume','resumeData','fileData','content');
+    where value not in ('activities','submissions','consentHistory','createdAt','createdBy','updatedAt','updatedBy','registryAttributionVersion','documents','resume','resumeData','fileData','content','cv','cvText','resumeText','parsedResume','extractedText','resumeUrl','cvUrl');
     if cardinality(v_changed_fields) = 0 then
       continue;
     end if;
