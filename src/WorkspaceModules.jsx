@@ -740,7 +740,7 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
         ...(entry?.completedAt ? { completedAt: entry.completedAt } : {}),
         ...(entry?.completedBy ? { completedBy: entry.completedBy } : {}),
       }))
-      const validDateOnly = (value) => { if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false; const date = new Date(value + 'T00:00:00.000Z'); return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value }
+      const validDateOnly = (value) => { if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false; const date = new Date(value + 'T00:00:00.000Z'); return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value }
       if (!editing && record.status !== 'Offer Draft') { setFormError('Create an Offer Draft first, then extend and accept the offer before joining.'); return }
       const offerDetailsChanged = !editing || editing.status !== record.status || editing.offerDate !== record.offerDate || Number(editing.offerAmount) !== Number(record.offerAmount)
       if (['Offer Extended', 'Offer Accepted'].includes(record.status) && offerDetailsChanged && (!validDateOnly(record.offerDate) || !Number.isFinite(Number(record.offerAmount)) || Number(record.offerAmount) <= 0)) {
