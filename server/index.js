@@ -13,7 +13,7 @@ import { validateRecruiterIncentives } from './recruiterIncentives.js'
 import { applyPlacementChecklistAudit, validatePlacementWorkspace } from './placementValidation.js'
 import { applyCandidateConsentAudit, isValidConsentDate, validateCandidateConsentWorkspace } from './candidateConsentValidation.js'
 import { applyInterviewAudit, validateInterviewWorkspace } from './interviewValidation.js'
-import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, writeCloudBankStatementWorkspace, supabase, tenantId } from './cloudStore.js'
+import { cloudPersistenceEnabled, readCloudStore, writeCloudStore, writeCloudCollectionFinanceWorkspace, supabase, tenantId } from './cloudStore.js'
 import { createTenantRequestHandler } from './tenantRequest.js'
 import { createTenantAuthStateProxy, replaceTenantAuthStateValue } from './tenantAuthState.js'
 import { currentTenantId, runWithTenant } from './tenantContext.js'
@@ -2306,7 +2306,7 @@ const coreRequestHandler = async (request, response) => {
         let financeError = ''
         let collectionFollowUpError = ''
         let bankStatementError = ''
-        let bankStatementPersistenceError = null
+        let collectionFinancePersistenceError = null
         let recruiterIncentiveError = ''
         let placementError = ''
         let candidateConsentError = ''
@@ -2367,14 +2367,18 @@ const coreRequestHandler = async (request, response) => {
           savedBankStatementImports = (bankStatementAudited.workspaceData?.BankStatementImports || []).filter((item) => !previousBankStatements.has(String(item.id)) || JSON.stringify(previousBankStatements.get(String(item.id))) !== JSON.stringify(item))
           const consentAudited = applyCandidateConsentAudit(bankStatementAudited, current, actor)
           const interviewAudited = applyInterviewAudit(consentAudited, current, actor)
+          const currentCollections = current?.workspaceData?.Collections || []
+          const nextCollections = interviewAudited?.workspaceData?.Collections || []
+          const collectionsChanged = JSON.stringify(currentCollections) !== JSON.stringify(nextCollections)
           const currentBankImports = current?.workspaceData?.BankStatementImports || []
           const nextBankImports = interviewAudited?.workspaceData?.BankStatementImports || []
           const bankStatementChanged = JSON.stringify(currentBankImports) !== JSON.stringify(nextBankImports)
-          if (cloudPersistenceEnabled && bankStatementChanged) {
+          const collectionFinanceChanged = collectionsChanged || bankStatementChanged
+          if (cloudPersistenceEnabled && collectionFinanceChanged) {
             try {
-              await writeCloudBankStatementWorkspace(current, interviewAudited)
+              await writeCloudCollectionFinanceWorkspace(current, interviewAudited)
             } catch (error) {
-              bankStatementPersistenceError = error
+              collectionFinancePersistenceError = error
               return
             }
           } else {
@@ -2382,17 +2386,18 @@ const coreRequestHandler = async (request, response) => {
           }
           auditEvents = workspaceAuditDiff(current, interviewAudited, actor)
         })
-        if (bankStatementPersistenceError) {
-          const errorCode = String(bankStatementPersistenceError.code || '')
+        if (collectionFinancePersistenceError) {
+          const errorCode = String(collectionFinancePersistenceError.code || '')
           const conflict = ['40001', '23503', '23505', '23514', '55000'].includes(errorCode)
           const invalid = errorCode === '22023'
+            || ['COLLECTION_FINANCE_TENANT_INVALID', 'COLLECTION_FINANCE_SNAPSHOT_INVALID', 'COLLECTION_FINANCE_LIMIT_EXCEEDED', 'COLLECTION_FINANCE_PERSISTENCE_INVALID'].includes(errorCode)
           return send(response, invalid ? 400 : conflict ? 409 : 503, {
             error: invalid
-              ? 'Bank statement data failed its durable validation. No workspace changes were saved.'
+              ? 'Payment, allocation or bank statement data failed durable validation. No workspace changes were saved.'
               : conflict
-                ? 'Bank statement data changed concurrently or conflicts with an existing receipt match. No workspace changes were saved.'
-                : 'Bank statement reconciliation persistence is unavailable. No workspace changes were saved.',
-            code: invalid ? 'BANK_STATEMENT_PERSISTENCE_INVALID' : conflict ? 'BANK_STATEMENT_PERSISTENCE_CONFLICT' : 'BANK_STATEMENT_PERSISTENCE_UNAVAILABLE',
+                ? 'Payment, allocation or bank statement data changed concurrently or conflicts with existing financial history. No workspace changes were saved.'
+                : 'Collection finance persistence is unavailable. No workspace changes were saved.',
+            code: invalid ? 'COLLECTION_FINANCE_PERSISTENCE_INVALID' : conflict ? 'COLLECTION_FINANCE_PERSISTENCE_CONFLICT' : 'COLLECTION_FINANCE_PERSISTENCE_UNAVAILABLE',
           })
         }
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
