@@ -90,9 +90,9 @@ export function isVendorInvoiceReferencedByPayout(workspace, documentId) {
 }
 
 function fieldsChangedExcept(before, after, allowed) {
-  const keys = new Set([...Object.keys(before || {}), ...Object.keys(after || {})])
-  for (const key of keys) {
-    if (!allowed.has(key) && changed(before?.[key], after?.[key])) return true
+  for (const key of Object.keys(after || {})) {
+    if (allowed.has(key)) continue
+    if (!Object.hasOwn(before || {}, key) || changed(before?.[key], after?.[key])) return true
   }
   return false
 }
@@ -147,7 +147,7 @@ export function validateVendorPayouts(nextWorkspace, previousWorkspace = null, d
         const newPayments = previous ? payments.slice(previousPayments.length) : payments
 
         if (previous) {
-          if (immutableFields.some((field) => changed(previous[field], payout[field]))) {
+          if (immutableFields.some((field) => Object.hasOwn(payout, field) && changed(previous[field], payout[field]))) {
             return 'Vendor payout financial terms and invoice links are immutable after draft creation.'
           }
           const paymentCoreFields = ['id', 'reference', 'amount', 'method', 'paymentDate', 'note']
@@ -162,7 +162,7 @@ export function validateVendorPayouts(nextWorkspace, previousWorkspace = null, d
               return 'Payments can only be added to an approved or partially paid vendor payout.'
             }
             if (actor?.isOwner !== true) return 'Only the agency owner can record vendor payout payments.'
-            const expectedStatus = paymentTotal(payments) >= payoutPayable(payout) - 0.005 ? 'Paid' : 'Partially Paid'
+            const expectedStatus = paymentTotal(payments) >= payoutPayable(previous) - 0.005 ? 'Paid' : 'Partially Paid'
             if (payout.status !== expectedStatus) return 'Vendor payout status must match the recorded payment balance.'
           } else if (statusChanged) {
             if (!payoutStatusTransitions[previous.status]?.has(payout.status)) {
@@ -261,9 +261,9 @@ export function validateVendorPayouts(nextWorkspace, previousWorkspace = null, d
         paymentReferences.add(referenceKey)
         paidTotal = roundMoney(paidTotal + Number(authoritativePayment.amount))
       }
-      if (paidTotal > payoutPayable(payout) + 0.005) return 'Vendor payout payments exceed the net payable amount.'
+      if (paidTotal > (previous ? payoutPayable(previous) : payoutPayable(payout)) + 0.005) return 'Vendor payout payments exceed the net payable amount.'
       if (previous && newPayments.length) {
-        const expectedStatus = paidTotal >= payoutPayable(payout) - 0.005 ? 'Paid' : 'Partially Paid'
+        const expectedStatus = paidTotal >= (previous ? payoutPayable(previous) : payoutPayable(payout)) - 0.005 ? 'Paid' : 'Partially Paid'
         if (payout.status !== expectedStatus) return 'Vendor payout status must match the cumulative payment total.'
       }
       if (previous && !newPayments.length && ['Partially Paid', 'Paid'].includes(payout.status) && previous.status !== payout.status) {
@@ -274,17 +274,20 @@ export function validateVendorPayouts(nextWorkspace, previousWorkspace = null, d
 
     const invoiceSettlements = new Map()
     for (const { vendor, payout } of payoutRows(vendors)) {
-      if (!payout.vendorInvoiceId || payout.status === 'Cancelled') continue
-      const invoice = findVendorInvoice(documents, vendor, payout.vendorInvoiceId)
+      if (payout.status === 'Cancelled') continue
+      const previousVendor = previousVendorById.get(idOf(vendor))
+      const previousPayout = (Array.isArray(previousVendor?.payouts) ? previousVendor.payouts : []).find((item) => idOf(item) === idOf(payout))
+      const effectivePayout = previousPayout ? { ...previousPayout, ...payout } : payout
+      if (!effectivePayout.vendorInvoiceId) continue
+      const invoice = findVendorInvoice(documents, vendor, effectivePayout.vendorInvoiceId)
       if (!invoice) {
-        const previousVendor = previousVendorById.get(idOf(vendor))
-        const wasPreviouslyRecorded = (Array.isArray(previousVendor?.payouts) ? previousVendor.payouts : []).some((item) => idOf(item) === idOf(payout))
+        const wasPreviouslyRecorded = Boolean(previousPayout)
         if (!wasPreviouslyRecorded) return 'The linked vendor invoice does not belong to this vendor or is unavailable.'
         continue
       }
-      const settled = Number.isFinite(Number(payout.grossAmount))
-        ? Number(payout.grossAmount)
-        : payoutTax({ ...payout, gstRate: payout.gstRate || 0, tdsRate: payout.tdsRate || 0 }).grossAmount
+      const settled = Number.isFinite(Number(effectivePayout.grossAmount))
+        ? Number(effectivePayout.grossAmount)
+        : payoutTax({ ...effectivePayout, gstRate: effectivePayout.gstRate || 0, tdsRate: effectivePayout.tdsRate || 0 }).grossAmount
       invoiceSettlements.set(String(invoice.id), (invoiceSettlements.get(String(invoice.id)) || 0) + settled)
       if (invoiceSettlements.get(String(invoice.id)) > Number(invoice.amount) + 0.005) {
         return 'Vendor payout gross settlements exceed the linked vendor invoice amount.'
