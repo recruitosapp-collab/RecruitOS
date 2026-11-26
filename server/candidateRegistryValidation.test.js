@@ -98,7 +98,7 @@ test('duplicate email profiles remain reviewable rather than silently merged', (
 });
 
 test('does not silently rewrite legacy candidate creation timestamps', () => {
-  const previous = workspace([candidate({ createdAt: '2099-01-01T00:00:00.000Z', updatedAt: '2000-01-01T00:00:00.000Z', registryVersion: 0 })]);
+  const previous = workspace([candidate({ createdAt: '2099-01-01T00:00:00.000Z', updatedAt: '2000-01-01T00:00:00.000Z' })]);
   const next = structuredClone(previous);
   const result = applyCandidateRegistryAudit(next, previous, actor, fixed);
   assert.equal(result.candidates[0].createdAt, '2099-01-01T00:00:00.000Z');
