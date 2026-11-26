@@ -57,7 +57,14 @@ export function inspectInvoiceRegistry({ workspace, payments = [], allocations =
     }
   }
   if (invoices.length > MAX_RECORDS || payments.length > MAX_RECORDS || allocations.length > MAX_RECORDS * 50) {
-    addBlocker('registry_record_limit_exceeded')
+    return {
+      ready: false,
+      invoiceCount: invoices.length,
+      paymentCount: payments.length,
+      allocationCount: allocations.length,
+      blockers: [{ code: 'registry_record_limit_exceeded', count: 1 }],
+      warnings: [],
+    }
   }
 
   const invoiceById = new Map()

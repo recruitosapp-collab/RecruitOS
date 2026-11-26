@@ -116,7 +116,8 @@ test('caps preflight input before unbounded processing', () => {
   const invoices = Array.from({ length: 10_001 }, (_, index) => invoice({ id: 'invoice-' + index, invoice: 'INV-' + index }))
   const result = inspectInvoiceRegistry({ workspace: workspace(invoices) })
   assert.equal(result.ready, false)
-  assert.ok(codes(result.blockers).includes('registry_record_limit_exceeded'))
+  assert.deepEqual(codes(result.blockers), ['registry_record_limit_exceeded'])
+  assert.deepEqual(result.warnings, [])
 })
 
 test('preflight report never returns client names or invoice numbers', () => {
@@ -142,6 +143,9 @@ test('read-only SQL preflight checks invoice and allocation cutover blockers', a
     'allocation_client_mismatch',
     'allocation_currency_mismatch',
     'payment_allocation_total_mismatch',
+    'invoice_registry_record_limit_exceeded',
+    'payment_registry_record_limit_exceeded',
+    'payment_allocation_registry_record_limit_exceeded',
   ]) assert.ok(sql.includes(token), token)
   assert.match(sql, /public\.workspace_stores/i)
   assert.match(sql, /public\.payment_allocations/i)

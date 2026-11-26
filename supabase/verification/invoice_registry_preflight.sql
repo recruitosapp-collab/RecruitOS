@@ -29,10 +29,34 @@ invoice_rows as (
   from workspace_rows w
   cross join lateral jsonb_array_elements(
     case
-      when w.invoice_register_valid then w.payload #> '{workspaceData,Invoices}'
+      when w.invoice_register_valid
+       and jsonb_array_length(w.payload #> '{workspaceData,Invoices}') <= 10000
+        then w.payload #> '{workspaceData,Invoices}'
       else '[]'::jsonb
     end
   ) as item(value)
+),
+payment_counts as (
+  select tenant_id, count(*) as row_count
+  from public.payments
+  group by tenant_id
+),
+payment_rows as (
+  select p.*
+  from public.payments p
+  join payment_counts c on c.tenant_id = p.tenant_id
+  where c.row_count <= 10000
+),
+allocation_counts as (
+  select tenant_id, count(*) as row_count
+  from public.payment_allocations
+  group by tenant_id
+),
+allocation_rows as (
+  select a.*
+  from public.payment_allocations a
+  join allocation_counts c on c.tenant_id = a.tenant_id
+  where c.row_count <= 500000
 ),
 invoice_values as (
   select
@@ -73,12 +97,26 @@ conflicting_client_names as (
 ),
 allocation_totals as (
   select tenant_id, payment_id, sum(amount_minor)::numeric as allocated_minor, count(*) as allocation_count
-  from public.payment_allocations
+  from allocation_rows
   group by tenant_id, payment_id
 ),
 issue_rows as (
   select 'blocker'::text as severity, 'workspace_invoice_register_invalid'::text as code
   from workspace_rows where invoice_register_valid is not true
+
+  union all
+  select 'blocker', 'invoice_registry_record_limit_exceeded'
+  from workspace_rows
+  where invoice_register_valid
+    and jsonb_array_length(payload #> '{workspaceData,Invoices}') > 10000
+
+  union all
+  select 'blocker', 'payment_registry_record_limit_exceeded'
+  from payment_counts where row_count > 10000
+
+  union all
+  select 'blocker', 'payment_allocation_registry_record_limit_exceeded'
+  from allocation_counts where row_count > 500000
 
   union all
   select 'blocker', 'invoice_id_missing_or_invalid'
@@ -147,39 +185,39 @@ issue_rows as (
 
   union all
   select 'blocker', 'allocation_invoice_missing'
-  from public.payment_allocations a
+  from allocation_rows a
   left join invoice_values i on i.tenant_id = a.tenant_id and i.invoice_id = a.invoice_id
   where i.invoice_id is null
 
   union all
   select 'blocker', 'allocation_invoice_number_mismatch'
-  from public.payment_allocations a
+  from allocation_rows a
   join invoice_values i on i.tenant_id = a.tenant_id and i.invoice_id = a.invoice_id
   where a.invoice_number_snapshot <> i.invoice_number
 
   union all
   select 'blocker', 'allocation_client_mismatch'
-  from public.payment_allocations a
-  join public.payments p on p.tenant_id = a.tenant_id and p.payment_id = a.payment_id
+  from allocation_rows a
+  join payment_rows p on p.tenant_id = a.tenant_id and p.payment_id = a.payment_id
   join invoice_values i on i.tenant_id = a.tenant_id and i.invoice_id = a.invoice_id
   where p.client_id is not null and i.client_id is not null and p.client_id <> i.client_id
 
   union all
   select 'blocker', 'allocation_currency_mismatch'
-  from public.payment_allocations a
-  join public.payments p on p.tenant_id = a.tenant_id and p.payment_id = a.payment_id
+  from allocation_rows a
+  join payment_rows p on p.tenant_id = a.tenant_id and p.payment_id = a.payment_id
   join invoice_values i on i.tenant_id = a.tenant_id and i.invoice_id = a.invoice_id
   where upper(p.currency) <> i.currency
 
   union all
   select 'blocker', 'payment_allocation_total_mismatch'
-  from public.payments p
+  from payment_rows p
   left join allocation_totals a on a.tenant_id = p.tenant_id and a.payment_id = p.payment_id
   where coalesce(a.allocated_minor, 0) <> p.amount_minor
 
   union all
   select 'blocker', 'payment_without_allocations'
-  from public.payments p
+  from payment_rows p
   left join allocation_totals a on a.tenant_id = p.tenant_id and a.payment_id = p.payment_id
   where coalesce(a.allocation_count, 0) = 0
 )

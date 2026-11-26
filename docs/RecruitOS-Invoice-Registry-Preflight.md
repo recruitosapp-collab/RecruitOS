@@ -33,7 +33,7 @@ The SQL checks schema prerequisites and reads only. It does not create tables, a
 | Blocker | Payment and invoice client/currency mismatch | Reconcile before adding foreign keys |
 | Blocker | Allocations do not equal immutable receipt amount | Reconcile the allocation ledger |
 
-The provider-independent server/invoiceRegistryPreflight.js helper runs the same core identity and allocation checks against a supplied tenant workspace snapshot and normalized payment rows. It returns counts and issue codes only; it deliberately omits names, invoice numbers and document content.
+The preflight bounds each tenant to 10,000 invoices, 10,000 payments and 500,000 allocation rows before expanding or joining the JSON/register data. Oversized tenants are reported as blockers and are not row-expanded by the verifier. The provider-independent server/invoiceRegistryPreflight.js helper runs the same core identity and allocation checks against a supplied tenant workspace snapshot and normalized payment rows. It returns counts and issue codes only; it deliberately omits names, invoice numbers and document content.
 
 ## What remains out of scope
 
