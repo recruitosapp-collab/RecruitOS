@@ -59,7 +59,7 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
   const openForm = (item = null, reschedule = false) => {
     setEditing(item)
     setRescheduling(reschedule)
-    setForm(item ? { ...blankInterview, ...item, ...(reschedule ? { status: 'Scheduled' } : {}) } : { ...blankInterview, date: today, recordCode: nextRecordCode(interviews, 'INT') })
+    setForm(item ? { ...blankInterview, ...item, candidateId: item.candidateId || candidates.find((person) => person.name === item.candidate)?.id || '', clientId: item.clientId || '', timeZone: item.timeZone || 'Asia/Kolkata', ...(reschedule ? { status: 'Scheduled', outcome: '', followUpDate: '' } : {}) } : { ...blankInterview, date: today, recordCode: nextRecordCode(interviews, 'INT') })
     setFormOpen(true)
   }
 
@@ -176,12 +176,12 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
                 <label>Position<input required name="role" value={form.role} onChange={updateField} /></label>
                 <label>Client<input name="client" value={form.client} onChange={updateField} placeholder="Client company" /></label>
                 <label>Interviewer<input name="interviewer" value={form.interviewer} onChange={updateField} placeholder="Interviewer name" /></label>
-                <label>Date<input required type="date" min={today} name="date" value={form.date} onChange={updateField} /></label>
+                <label>Date<input required type="date" min={!editing || rescheduling ? today : undefined} name="date" value={form.date} onChange={updateField} /></label>
                 <label>Time<input required type="time" name="time" value={form.time} onChange={updateField} /></label>
                 <label>Time zone<input required name="timeZone" value={form.timeZone || 'Asia/Kolkata'} onChange={updateField} placeholder="Asia/Kolkata" /></label>
                 <label>Meeting link<input type="url" name="meetingLink" value={form.meetingLink || ''} onChange={updateField} placeholder="https://meet.example.com/..." /></label>
                 <label>Interview type<select name="type" value={form.type} onChange={updateField}><option>Video</option><option>Phone</option><option>In-person</option></select></label>
-                <label>Status<select name="status" value={form.status} onChange={updateField}><option>Scheduled</option><option>Awaiting Feedback</option><option>Completed</option><option>Cancelled</option></select></label>
+                <label>Status<select name="status" value={form.status} onChange={updateField}>{editing ? <><option>Scheduled</option><option>Awaiting Feedback</option><option>Completed</option><option>Cancelled</option></> : <option>Scheduled</option>}</select></label>
                 <label>Outcome<select required={form.status === 'Completed'} name="outcome" value={form.outcome || ''} onChange={updateField}><option value="">Not recorded</option><option>Positive</option><option>Hold</option><option>Negative</option><option>Reschedule</option></select></label>
                 <label>Follow-up date<input required={form.status === 'Awaiting Feedback'} min={form.date || today} type="date" name="followUpDate" value={form.followUpDate || ''} onChange={updateField} /></label>
                 <label className="form-wide">Feedback / notes<textarea name="feedback" rows="3" value={form.feedback} onChange={updateField} placeholder="Notes and next steps" /></label>
