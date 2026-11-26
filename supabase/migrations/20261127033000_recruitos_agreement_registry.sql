@@ -328,9 +328,9 @@ begin
     v_agreement_code := nullif(trim(v_agreement ->> 'recordCode'), '');
     v_client_id := nullif(trim(v_agreement ->> 'clientId'), '');
     v_name := nullif(trim(v_agreement ->> 'agreement'), '');
-    v_type := coalesce(nullif(trim(v_agreement ->> 'type'), ''), 'Other');
+    v_type := nullif(trim(v_agreement ->> 'type'), '');
     v_status := coalesce(nullif(trim(v_agreement ->> 'status'), ''), 'Draft');
-    v_fee_model := coalesce(nullif(trim(v_agreement ->> 'feeModel'), ''), 'Custom');
+    v_fee_model := nullif(trim(v_agreement ->> 'feeModel'), '');
     v_currency := upper(coalesce(nullif(trim(v_agreement ->> 'currency'), ''), 'INR'));
     v_payment_terms := coalesce(v_agreement ->> 'paymentTerms', '');
     v_staffing_unit := coalesce(v_agreement ->> 'staffingUnit', '');
@@ -365,9 +365,9 @@ begin
       raise exception using errcode = '23503', message = 'Every agreement must reference an existing client in the same tenant.';
     end if;
     if v_name is null or char_length(v_name) > 200
-       or v_type not in ('MSA', 'NDA', 'SOW', 'Retainer', 'Contingency', 'Contract Staffing', 'Other')
+       or v_type is null or v_type not in ('MSA', 'NDA', 'SOW', 'Retainer', 'Contingency', 'Contract Staffing', 'Other')
        or v_status not in ('Draft', 'Pending', 'Active', 'Expired')
-       or v_fee_model not in ('Contingency percentage', 'Fixed fee per placement', 'Retained search', 'Contract staffing', 'Custom')
+       or v_fee_model is null or v_fee_model not in ('Contingency percentage', 'Fixed fee per placement', 'Retained search', 'Contract staffing', 'Custom')
        or v_currency !~ '^[A-Z]{3}$'
        or v_fee_rate < 0 or v_fee_rate > 10000
        or v_replacement_days < 0 or v_replacement_days > 3650
