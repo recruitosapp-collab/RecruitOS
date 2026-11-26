@@ -23,6 +23,33 @@ test('never proxies API requests to a legacy backend', async () => {
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test('does not restore a legacy API proxy when the deprecated fallback flag is false', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => {
+    upstreamCalls += 1;
+    return Response.json({ legacy: true });
+  };
+  try {
+    for (const flag of [undefined, 'false', 'true']) {
+      const env = {
+        RECRUITOS_API_ORIGIN: 'https://recruitos-api.onrender.com',
+        ASSETS: { fetch: () => Response.error() },
+      };
+      if (flag !== undefined) env.RECRUITOS_DISABLE_LEGACY_API_FALLBACK = flag;
+      const response = await worker.fetch(
+        new Request('https://' + productionHost + '/api/legacy-only-route'),
+        env,
+      );
+      assert.equal(response.status, 501);
+      assert.equal((await response.json()).code, 'CLOUDFLARE_ROUTE_NOT_IMPLEMENTED');
+    }
+    assert.equal(upstreamCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('serves non-API assets through the Cloudflare assets binding', async () => {
   const request = new Request('https://' + productionHost + '/')
   const expected = new Response('frontend asset', { status: 200 })
@@ -39,7 +66,7 @@ test('exposes only non-secret Preview runtime readiness diagnostics', async () =
     RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED: 'true',
     RECRUITOS_WORKER_TEAM_ROUTES_ENABLED: 'true',
     RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED: 'true',
-    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'false',
   });
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
