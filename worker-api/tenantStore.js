@@ -235,7 +235,8 @@ export function createTenantStoreRepository({
         notes: row.notes || '',
         occurred_at: row.at,
       }));
-      const { interviewRows, interviewEventRows } = toInterviewPersistenceRows({ interviews, events: interviewEvents });
+      if (interviews.length && !interviewEvents.length) throw new Error('RecruitOS interview event payload is incomplete.');
+      const { interviewRows, interviewEventRows } = interviewEvents.length ? toInterviewPersistenceRows({ interviews, events: interviewEvents }) : { interviewRows: [], interviewEventRows: [] };
       const response = await request('/rest/v1/rpc/recruitos_record_placement_workflow', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
