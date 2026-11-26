@@ -31,7 +31,7 @@ test('captures consent with server actor, timestamp and append-only evidence eve
   assert.equal(result.candidate.consentHistory.length, 1);
   assert.equal(result.candidate.consentHistory[0].actorId, actor.id);
   assert.equal(result.candidate.consentHistory[0].noticeVersion, 'privacy-notice-v1');
-  assert.equal(result.auditEvent.action, 'consent_captured');
+  assert.equal(result.auditEvents[0].action, 'consent_captured');
   assert.ok(result.auditEvent.changedFields.includes('consentHistory'));
   assert.equal(JSON.stringify(result.auditEvent).includes('Asha Rao'), false);
 });
