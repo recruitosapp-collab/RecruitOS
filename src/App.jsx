@@ -208,6 +208,9 @@ const [selectedClient, setSelectedClient] = useState(null)
         if (Array.isArray(result?.agreements) && JSON.stringify(result.agreements) !== JSON.stringify(workspaceData.Agreements || [])) {
           setWorkspaceData((previous) => ({ ...previous, Agreements: result.agreements }))
         }
+        if (Array.isArray(result?.invoices) && JSON.stringify(result.invoices) !== JSON.stringify(workspaceData.Invoices || [])) {
+          setWorkspaceData((previous) => ({ ...previous, Invoices: result.invoices }))
+        }
         if (Array.isArray(result?.requirements) && JSON.stringify(result.requirements) !== JSON.stringify(requirements)) setRequirements(result.requirements)
         if (Array.isArray(result?.collectionFollowUps) && result.collectionFollowUps.length) {
           const savedById = new Map(result.collectionFollowUps.map((item) => [String(item.id), item]))
