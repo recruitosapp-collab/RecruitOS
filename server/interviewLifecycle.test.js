@@ -118,21 +118,21 @@ test('requires an actionable follow-up date while feedback is outstanding', () =
 });
 
 test('requires an explicit outcome before completing an interview', () => {
-  const created = run(withInterview(interview()));
+  const created = run(withInterview(interview({ date: '2026-11-26' })));
   assert.equal(created.ok, true);
-  const incomplete = withInterview(interview({ status: 'Completed' }));
+  const incomplete = withInterview(interview({ date: '2026-11-26', status: 'Completed' }));
   assert.match(run(incomplete, created.workspace).error, /needs a Positive/);
-  const result = run(withInterview(interview({ status: 'Completed', outcome: 'Positive' })), created.workspace);
+  const result = run(withInterview(interview({ date: '2026-11-26', status: 'Completed', outcome: 'Positive' })), created.workspace);
   assert.equal(result.ok, true);
   assert.equal(result.workspace.interviews[0].history.at(-1).action, 'feedback_recorded');
-  assert.match(run(withInterview(interview({ status: 'Completed', outcome: 'Positive' }))).error, /new interview must start in Scheduled/);
+  assert.match(run(withInterview(interview({ date: '2026-11-26', status: 'Completed', outcome: 'Positive' }))).error, /new interview must start in Scheduled/);
 });
 
 test('prevents skipped and unsupported status transitions', () => {
   const previous = withInterview(interview({ status: 'Awaiting Feedback', followUpDate: '2026-11-28' }));
   assert.match(run(withInterview(interview({ status: 'Cancelled' })), withInterview(interview({ status: 'Draft' }))).error, /allowed scheduling lifecycle/);
   const invalid = withInterview(interview({ status: 'Draft' }));
-  assert.match(run(invalid, previous).error, /status must follow/);
+  assert.match(run(invalid, previous).error, /status is not supported/);
 });
 
 test('rescheduling an awaiting-feedback interview requires a new date and returns it to Scheduled', () => {
@@ -163,8 +163,8 @@ test('preserves legacy history when the browser omits it during an edit', () => 
 });
 
 test('locks completed and cancelled interviews and prevents deletion', () => {
-  const completed = withInterview(interview({ status: 'Completed', outcome: 'Positive' }));
-  assert.match(run(withInterview(interview({ status: 'Completed', outcome: 'Positive', feedback: 'Changed' })), completed).error, /immutable/);
+  const completed = withInterview(interview({ date: '2026-11-26', status: 'Completed', outcome: 'Positive' }));
+  assert.match(run(withInterview(interview({ date: '2026-11-26', status: 'Completed', outcome: 'Positive', feedback: 'Changed' })), completed).error, /immutable/);
   const cancelled = withInterview(interview({ status: 'Cancelled' }));
   assert.match(run(withInterview(interview({ status: 'Scheduled' })), cancelled).error, /allowed scheduling lifecycle|immutable/);
   assert.match(run({ ...workspace(), interviews: [] }, withInterview(interview())).error, /cannot be deleted/);
