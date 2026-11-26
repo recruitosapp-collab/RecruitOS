@@ -111,3 +111,6 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 
 
 **Human-approval boundary:** Because local Ollama runs in the browser and the Worker cannot independently verify a browser-reported failure, pre-success reservation release is no longer automatic. Only the workspace owner can release an outstanding hold, with a reason and approval reference recorded in both the ledger and audit history. Settlement is restricted to the actor who created the reservation. Post-settlement refunds remain a separate approved operation.
+
+
+**Release hold:** `wrangler.jsonc` currently enables `RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED` in preview and production variable blocks. This branch changes that route to the new reservation RPC contract; because the migration is unapplied, keep the PR stack Draft and do not merge/deploy. Missing RPCs fail closed with HTTP 503. Non-production migration/concurrency verification and a separately approved rollout plan are required first.
