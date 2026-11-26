@@ -10,6 +10,8 @@ create table if not exists public.vendor_payouts (
   placement_id text not null,
   candidate_record_id text not null check (char_length(trim(candidate_record_id)) between 1 and 128),
   amount_minor bigint not null check (amount_minor > 0),
+  commission_rate numeric(7,4) not null check (commission_rate > 0 and commission_rate <= 100),
+  legacy_imported boolean not null default false,
   currency text not null check (currency ~ '^[A-Z]{3}$'),
   due_date date not null,
   vendor_invoice_document_id text,
@@ -117,6 +119,8 @@ begin
     or new.placement_id is distinct from old.placement_id
     or new.candidate_record_id is distinct from old.candidate_record_id
     or new.amount_minor is distinct from old.amount_minor
+    or new.commission_rate is distinct from old.commission_rate
+    or new.legacy_imported is distinct from old.legacy_imported
     or new.currency is distinct from old.currency
     or new.due_date is distinct from old.due_date
     or new.vendor_invoice_document_id is distinct from old.vendor_invoice_document_id
@@ -263,7 +267,7 @@ begin
   for v_row in
     select * from jsonb_to_recordset(p_vendor_payouts) as r(
       payout_id text,payout_number text,vendor_record_id text,placement_id text,candidate_record_id text,
-      amount_minor bigint,currency text,due_date date,vendor_invoice_document_id text,
+      amount_minor bigint,commission_rate numeric,legacy_imported boolean,currency text,due_date date,vendor_invoice_document_id text,
       vendor_invoice_reference text,note text,status text,paid_amount_minor bigint,paid_at timestamptz,
       created_at timestamptz,created_by text,created_by_name text,updated_at timestamptz,
       updated_by text,updated_by_name text,version integer,legacy_paid boolean,snapshot jsonb
@@ -288,13 +292,33 @@ begin
     select item.value into v_vendor
       from jsonb_array_elements(coalesce(p_workspace->'workspaceData'->'Vendors','[]'::jsonb)) as item(value)
       where item.value->>'id'=v_row.vendor_record_id limit 1;
-    if v_vendor is null or lower(coalesce(v_vendor->>'status',''))<>'active' then
-      raise exception 'Vendor payout vendor is missing or inactive' using errcode='23503';
+    if v_vendor is null then
+      raise exception 'Vendor payout vendor is missing' using errcode='23503';
     end if;
-    begin v_rate := (v_vendor->>'commissionRate')::numeric;
-    exception when others then raise exception 'Vendor commission rate is invalid' using errcode='23514'; end;
-    if v_rate<=0 or v_rate>100 or v_placement.fee_amount_minor is null then
+    v_rate := v_row.commission_rate;
+    if v_rate is null or v_rate<=0 or v_rate>100 or v_placement.fee_amount_minor is null then
       raise exception 'Vendor commission cap is unavailable' using errcode='23514';
+    end if;
+    select * into v_existing from public.vendor_payouts
+      where tenant_id=p_tenant_id and payout_id=v_row.payout_id for update;
+    if found then
+      if v_existing.commission_rate is distinct from v_row.commission_rate
+        or v_existing.legacy_imported is distinct from v_row.legacy_imported then
+        raise exception 'Vendor payout commission snapshot conflicts' using errcode='23505';
+      end if;
+    else
+      if not v_row.legacy_imported and lower(coalesce(v_vendor->>'status',''))<>'active' then
+        raise exception 'New vendor payout requires an active vendor' using errcode='23503';
+      end if;
+      if not v_row.legacy_imported then
+        begin
+          if (v_vendor->>'commissionRate')::numeric is distinct from v_rate then
+            raise exception 'Vendor commission rate changed before payout creation' using errcode='23505';
+          end if;
+        exception when invalid_text_representation then
+          raise exception 'Vendor commission rate is invalid' using errcode='23514';
+        end;
+      end if;
     end if;
     v_cap := floor(v_placement.fee_amount_minor * v_rate / 100)::bigint;
     select coalesce(sum(amount_minor),0) into v_committed from public.vendor_payouts
@@ -305,8 +329,6 @@ begin
       raise exception 'Vendor payout exceeds the placement commission cap' using errcode='23514';
     end if;
 
-    select * into v_existing from public.vendor_payouts
-      where tenant_id=p_tenant_id and payout_id=v_row.payout_id for update;
     if found then
       if v_existing.payout_number is distinct from v_row.payout_number
         or v_existing.vendor_record_id is distinct from v_row.vendor_record_id
@@ -336,16 +358,16 @@ begin
         where tenant_id=p_tenant_id and payout_id=v_row.payout_id;
       end if;
     else
-      if v_row.status<>'Draft' or v_row.paid_amount_minor<>0 or v_row.paid_at is not null or v_row.legacy_paid then
+      if (v_row.status<>'Draft' and not v_row.legacy_imported) or v_row.paid_amount_minor<>0 or v_row.paid_at is not null or v_row.legacy_paid then
         raise exception 'New vendor payout must start as an unpaid draft' using errcode='23514';
       end if;
       insert into public.vendor_payouts(
-        tenant_id,payout_id,payout_number,vendor_record_id,placement_id,candidate_record_id,amount_minor,currency,
+        tenant_id,payout_id,payout_number,vendor_record_id,placement_id,candidate_record_id,amount_minor,commission_rate,legacy_imported,currency,
         due_date,vendor_invoice_document_id,vendor_invoice_reference,note,status,paid_amount_minor,paid_at,legacy_paid,
         created_at,created_by,created_by_name,updated_at,updated_by,updated_by_name,version,snapshot
       ) values (
         p_tenant_id,v_row.payout_id,v_row.payout_number,v_row.vendor_record_id,v_row.placement_id,v_row.candidate_record_id,
-        v_row.amount_minor,v_row.currency,v_row.due_date,v_row.vendor_invoice_document_id,v_row.vendor_invoice_reference,
+        v_row.amount_minor,v_row.commission_rate,v_row.legacy_imported,v_row.currency,v_row.due_date,v_row.vendor_invoice_document_id,v_row.vendor_invoice_reference,
         v_row.note,v_row.status,v_row.paid_amount_minor,v_row.paid_at,false,v_row.created_at,v_row.created_by,
         v_row.created_by_name,v_row.updated_at,v_row.updated_by,v_row.updated_by_name,v_row.version,v_row.snapshot
       );
