@@ -197,14 +197,17 @@ export function createTenantStoreRepository({
         try { rows = await response.json(); } catch { throw new Error('RecruitOS AI credit ledger returned an invalid response.'); }
         if (!Array.isArray(rows) || rows.length > pageSize) throw new Error('RecruitOS AI credit ledger page is invalid.');
         const contentRange = response.headers.get('content-range') || '';
-        const countMatch = contentRange.match(/^(?:\*|\d+-\d+)\/(\d+)$/);
+        const countMatch = contentRange.match(/^(\*|(\d+)-(\d+))\/(\d+)$/);
         if (!countMatch) throw new Error('RecruitOS AI credit ledger exact count could not be verified.');
-        const pageTotal = Number(countMatch[1]);
+        const pageTotal = Number(countMatch[4]);
         if (!Number.isSafeInteger(pageTotal) || pageTotal < 0 || pageTotal > limit) {
           throw new Error('RecruitOS AI credit ledger exceeds the complete-read limit.');
         }
         if (expectedTotal !== null && pageTotal !== expectedTotal) {
           throw new Error('RecruitOS AI credit ledger changed while pages were being read.');
+        }
+        if (rows.length === 0 ? countMatch[1] !== '*' : Number(countMatch[2]) !== offset || Number(countMatch[3]) !== offset + rows.length - 1) {
+          throw new Error('RecruitOS AI credit ledger page range is inconsistent.');
         }
         expectedTotal = pageTotal;
         if (allRows.length + rows.length > expectedTotal) {
