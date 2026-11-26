@@ -99,6 +99,19 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
     const placements = Array.isArray(data.Placements) ? data.Placements : [];
     const allOldPayouts = oldVendors.flatMap((vendor) => (Array.isArray(vendor.payouts) ? vendor.payouts : []).map((payout) => ({ vendorId: idOf(vendor.id), payout })));
     const allNewPayouts = vendors.flatMap((vendor) => (Array.isArray(vendor.payouts) ? vendor.payouts : []).map((payout) => ({ vendorId: idOf(vendor.id), payout })));
+    const committedByPlacement = new Map();
+    const committedByInvoice = new Map();
+    for (const { vendorId, payout } of allOldPayouts) {
+      if (idOf(payout.status) === 'Cancelled') continue;
+      const amount = minor(payout.amount, 'Existing vendor payout amount');
+      const placementKey = `${vendorId}:${idOf(payout.placementId)}`;
+      committedByPlacement.set(placementKey, (committedByPlacement.get(placementKey) || 0) + amount);
+      const invoiceId = idOf(payout.vendorInvoiceId);
+      if (invoiceId) {
+        const invoiceKey = `${vendorId}:${invoiceId}`;
+        committedByInvoice.set(invoiceKey, (committedByInvoice.get(invoiceKey) || 0) + amount);
+      }
+    }
     const oldIds = new Set();
     const referenceNumbers = new Set(allOldPayouts.map(({ payout }) => idOf(payout.payoutNumber).toLowerCase()).filter(Boolean));
     const transactionReferences = new Set();
@@ -172,6 +185,15 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
               || (['Draft', 'Pending Approval'].includes(oldStatus) && requestedStatus === 'Cancelled' && actor.isOwner && oldPayments.length === 0);
             if (!allowed) throw new Error('Vendor payout status transition is not permitted. Approval, payment and cancellation require the agency owner.');
             status = requestedStatus;
+            if (requestedStatus === 'Cancelled') {
+              const placementKey = `${vendorId}:${idOf(previous.placementId)}`;
+              committedByPlacement.set(placementKey, Math.max(0, (committedByPlacement.get(placementKey) || 0) - facts.amountMinor));
+              const invoiceId = idOf(previous.vendorInvoiceId);
+              if (invoiceId) {
+                const invoiceKey = `${vendorId}:${invoiceId}`;
+                committedByInvoice.set(invoiceKey, Math.max(0, (committedByInvoice.get(invoiceKey) || 0) - facts.amountMinor));
+              }
+            }
             const action = requestedStatus === 'Cancelled' ? 'cancelled' : 'status_changed';
             newEvents.push(eventFactory(idFactory, actor, at, incomingId, vendorId, action, oldStatus, status, requestedStatus === 'Cancelled' ? 'Payout cancelled before payment.' : ''));
           }
@@ -275,9 +297,8 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
         const feeMinor = minor(placement.fee, 'Placement fee');
         const amountMinor = minor(incoming.amount, 'Vendor payout amount');
         const commissionCap = Math.floor((feeMinor * commissionRate) / 100);
-        const alreadyCommitted = allOldPayouts
-          .filter((item) => item.vendorId === vendorId && idOf(item.payout.placementId) === placementId && idOf(item.payout.status) !== 'Cancelled')
-          .reduce((sum, item) => sum + minor(item.payout.amount, 'Existing vendor payout amount'), 0);
+        const placementKey = `${vendorId}:${placementId}`;
+        const alreadyCommitted = committedByPlacement.get(placementKey) || 0;
         if (alreadyCommitted + amountMinor > commissionCap) throw new Error('Vendor payout exceeds the remaining commission allowed by the vendor agreement.');
         const dueDate = dateOnly(incoming.dueDate, 'Vendor payout due date');
         if (dueDate < agencyToday) throw new Error('A new vendor payout due date cannot be in the past.');
@@ -296,10 +317,10 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
           if (Number(invoice.amount) <= 0) throw new Error('A linked vendor invoice must have a positive gross amount.');
           {
             const invoiceMinor = minor(invoice.amount, 'Vendor invoice amount');
-            const reconciled = allOldPayouts
-              .filter((item) => item.vendorId === vendorId && idOf(item.payout.vendorInvoiceId) === vendorInvoiceId && idOf(item.payout.status) !== 'Cancelled')
-              .reduce((sum, item) => sum + minor(item.payout.amount, 'Existing vendor payout amount'), 0);
+            const invoiceKey = `${vendorId}:${vendorInvoiceId}`;
+            const reconciled = committedByInvoice.get(invoiceKey) || 0;
             if (reconciled + amountMinor > invoiceMinor) throw new Error('Vendor payouts cannot exceed the linked vendor invoice amount.');
+            committedByInvoice.set(invoiceKey, reconciled + amountMinor);
           }
         } else if (manualInvoice.length < 2) {
           throw new Error('Link a vendor invoice or enter a valid manual invoice reference.');
@@ -311,6 +332,7 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
         const payoutNumber = `VPO-${agencyToday.slice(0, 4)}-${payoutId.replace(/[^a-z0-9]/gi, '').slice(0, 10).toUpperCase()}`;
         if (referenceNumbers.has(payoutNumber.toLowerCase())) throw new Error('A duplicate vendor payout number was generated.');
         referenceNumbers.add(payoutNumber.toLowerCase());
+        committedByPlacement.set(placementKey, alreadyCommitted + amountMinor);
         const event = eventFactory(idFactory, actor, at, payoutId, vendorId, 'created', null, 'Draft', note);
         const payout = {
           id: payoutId, payoutNumber, vendorId, vendorName: clean(vendor.name, 200, 'Vendor name'),
