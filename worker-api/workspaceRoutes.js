@@ -162,7 +162,8 @@ async function authenticate(request, sessions, stores, now) {
 /** Tenant-scoped Worker implementation of the RecruitOS workspace read/write API. */
 export async function handleWorkspaceRoute(request, { sessions, stores, now = () => Date.now() }) {
   const url = new URL(request.url);
-  if (url.pathname !== '/api/workspace') return null;
+  const isConsentRoute = /^\/api\/candidates\/[^/]+\/consent$/.test(url.pathname);
+  if (url.pathname !== '/api/workspace' && !isConsentRoute) return null;
   const origin = request.headers.get('origin');
   if (origin) {
     try { if (new URL(origin).origin !== url.origin) return json({ error: 'Origin is not allowed.' }, 403); }
@@ -187,11 +188,18 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
     const operation = writeQueue.then(async () => {
       const current = await stores.readStore('workspace');
       const settings = await stores.readStore('settings') ?? {};
+      const { entitlements } = resolveWorkspaceEntitlements(settings, new Date(now()));
+      const enforcementEnabled = settings.billing?.enforcementEnabled === true;
+      if (enforcementEnabled && !isModuleEnabled(entitlements, 'Candidates')) {
+        return { status: 403, body: { error: 'Candidate consent management is not included in this workspace plan.' } };
+      }
       const result = applyCandidateConsentAction(current, candidateId, parsed.value, actor, now, settings.timezone || 'Asia/Kolkata');
       if (!result.ok) return { status: result.status, body: { error: result.error } };
       await stores.writeStore('workspace', result.workspace);
       await persistAudit(stores, result.auditEvents);
-      return { status: 200, body: { candidate: result.candidate, interviews: roleCan(actor, roles, 'Interviews') ? result.interviews : null } };
+      const canReadInterviews = roleCan(actor, roles, 'Interviews')
+        && (!enforcementEnabled || isModuleEnabled(entitlements, 'Interviews'));
+      return { status: 200, body: { candidate: result.candidate, interviews: canReadInterviews ? result.interviews : null } };
     });
     writeQueue = operation.catch(() => {});
     try {
