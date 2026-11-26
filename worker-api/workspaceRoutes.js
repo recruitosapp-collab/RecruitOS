@@ -164,6 +164,7 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
   const url = new URL(request.url);
   const isConsentRoute = /^\/api\/candidates\/[^/]+\/consent$/.test(url.pathname);
   if (url.pathname !== '/api/workspace' && !isConsentRoute) return null;
+  if (isConsentRoute && request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   const origin = request.headers.get('origin');
   if (origin) {
     try { if (new URL(origin).origin !== url.origin) return json({ error: 'Origin is not allowed.' }, 403); }
