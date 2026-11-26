@@ -39,10 +39,11 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 | Table | Core fields and relationships |
 | --- | --- |
 | `requirements` | client, agreement, generated code, title, JD, skills, experience bounds, location, salary bounds, openings, priority, TAT, assigned account manager/recruiter, status |
-| `candidates` | generated code, name, contacts, current/preferred location, experience, current/expected CTC, notice period, consent state/date, assigned recruiter, status |
+| `candidates` | generated code, name, contacts, current/preferred location, experience, current/expected CTC, notice period, current consent state/date/method/purposes/notice version/evidence reference, captured/withdrawn actor and timestamps, assigned recruiter, status |
 | `candidate_skills` | candidate, normalized skill, proficiency/years |
 | `candidate_employments` / `candidate_education` | candidate, employer/school, dates, role/degree, details |
 | `candidate_documents` | candidate, private document asset, type, uploaded by, consent/retention metadata |
+| `candidate_consent_events` | candidate, action (`captured`/`withdrawn`), method, purpose codes, privacy notice version, optional evidence reference, consent date, actor, timestamp; append-only and tenant-scoped |
 | `submissions` | candidate, requirement, client, recruiter/vendor source, submitted time, status, ownership/duplicate decision |
 | `pipeline_events` | submission, from/to stage, actor, timestamp, notes |
 | `interviews` | submission, round, datetime, time zone, interviewer, meeting link, status, feedback and reschedule history |
