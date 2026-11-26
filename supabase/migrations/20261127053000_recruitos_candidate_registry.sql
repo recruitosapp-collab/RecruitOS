@@ -402,7 +402,7 @@ begin
     v_skills := coalesce(v_row -> 'skills','[]'::jsonb);
     if jsonb_typeof(v_skills) = 'string' then
       select coalesce(jsonb_agg(to_jsonb(trim(skill))),'[]'::jsonb) into v_skills
-      from regexp_split_to_table(v_skills #>> '{}',',') skill where trim(skill) <> '';
+      from regexp_split_to_table(v_skills #>> '{}','[,;]') skill where trim(skill) <> '';
     end if;
     if jsonb_typeof(v_skills) is distinct from 'array' then
       raise exception using errcode = '22023', message = 'Candidate skills must be an array.';
