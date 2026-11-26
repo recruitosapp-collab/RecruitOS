@@ -262,8 +262,8 @@ begin
     raise exception using errcode = '22023', message = 'The bank statement import limit has been exceeded.';
   end if;
   if exists (
-    select 1 from jsonb_array_elements(v_imports) item
-    where jsonb_typeof(item) is distinct from 'object' or jsonb_typeof(item -> 'rows') is distinct from 'array'
+    select 1 from jsonb_array_elements(v_imports) as import_rows(value)
+    where jsonb_typeof(value) is distinct from 'object' or jsonb_typeof(value -> 'rows') is distinct from 'array'
   ) then
     raise exception using errcode = '22023', message = 'Every bank statement import must contain a row array.';
   end if;
@@ -410,7 +410,7 @@ begin
         limit 1;
         v_receipt_status := coalesce(v_receipt ->> 'status', '');
         v_receipt_amount := coalesce(nullif(v_receipt ->> 'received', ''), nullif(v_receipt ->> 'amount', ''))::numeric;
-        v_receipt_currency := coalesce(nullif(v_receipt ->> 'currency', ''), v_currency);
+        v_receipt_currency := upper(trim(coalesce(nullif(v_receipt ->> 'currency', ''), v_currency)));
         v_receipt_date := nullif(v_receipt ->> 'receivedDate', '')::date;
         if coalesce(v_receipt ->> 'voidedAt', '') <> ''
            or v_receipt_status in ('Voided', 'Pending', 'Overdue', 'Draft', 'Cancelled')
