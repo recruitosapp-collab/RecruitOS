@@ -21,6 +21,8 @@ Status: proposed implementation target derived from PRD v1.0 and the approved ow
 | `role_permissions` | `role_id`, module key, action (`read`, `create`, `update`, `delete`, `approve`, `export`, `manage`), scope (`agency`, `team`, `owned`) |
 | `sessions` | hashed session token, user, expiry, revocation time, device metadata |
 | `audit_events` | tenant, actor, action, entity type/id, changed fields, timestamp, request metadata; append only |
+| `privacy_requests` | tenant, opaque request ID, opaque subject/requester references, request type/channel, requested categories, identity-verification state, workflow status, due/received/updated timestamps, legal-hold metadata, PII-minimised JSON payload and optimistic version; tenant-scoped unique key and indexed status/date/subject | 
+| `privacy_request_events` | tenant/request, event UUID, event type, actor/role, UTC timestamp, changed field names, bounded reason/evidence/completion references; composite tenant/request FK, unique tenant/event key, append-only trigger and direct table access revoked |
 
 Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and protected against cycles. The owner is an agency-owner capability, not merely a role name; only an owner can manage role definitions and owner succession. Built-in roles are editable by the owner, but the last owner cannot be removed or demoted.
 
@@ -69,6 +71,14 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 ## Shared services and reporting
 
 `document_assets` stores private file metadata; `notifications` stores event, recipient, channel, scheduled/delivered state; `import_jobs` and `export_jobs` track large transfers; `ai_jobs` stores task, input asset references, model/provider, review state and output provenance. AI results remain drafts until a user accepts them. Reports query indexed operational data and never treat demo seed figures as real totals.
+
+## Privacy request persistence
+
+- Privacy request IDs and subject/requester values are opaque references; never place names, email addresses, phone numbers, CV text or other personal payloads in request metadata.
+- Request state is changed only through service-role-only, fixed-search-path RPCs. Create writes the request and initial event together; transition uses a tenant lock, row lock and expected-version compare-and-swap before appending one event.
+- `privacy_request_events` has RLS enabled, direct access revoked from browser and service roles, and a trigger that rejects UPDATE/DELETE. Reads are exposed through bounded service RPCs; list summaries omit subject/requester references.
+- Legal-hold state and its actor/evidence references are persisted. Erasure fulfilment deliberately remains blocked until the erasure-plan records and separately approved executor are implemented.
+- The migration is proposed only; it has not been applied to any database. PostgreSQL concurrency, rollback and cross-tenant tests in disposable staging remain release gates.
 
 ## Critical constraints and indexes
 
