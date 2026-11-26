@@ -196,6 +196,9 @@ declare
   v_row jsonb;
   v_event jsonb;
   v_existing_event public.candidate_events%rowtype;
+  v_existing_candidate public.candidates%rowtype;
+  v_has_existing boolean;
+  v_children_changed boolean;
   v_id text;
   v_code text;
   v_name text;
@@ -382,8 +385,16 @@ begin
       raise exception using errcode = '23503', message = 'Candidate ownership vendor must resolve inside the same workspace.';
     end if;
 
+    select * into v_existing_candidate from public.candidates
+    where tenant_id=p_tenant_id and candidate_id=v_id for update;
+    v_has_existing := found;
+    v_children_changed := not v_has_existing
+      or coalesce(v_existing_candidate.source_snapshot -> 'skills','[]'::jsonb) is distinct from coalesce(v_row -> 'skills','[]'::jsonb)
+      or coalesce(v_existing_candidate.source_snapshot -> 'workHistory','[]'::jsonb) is distinct from coalesce(v_row -> 'workHistory','[]'::jsonb)
+      or coalesce(v_existing_candidate.source_snapshot -> 'education','[]'::jsonb) is distinct from coalesce(v_row -> 'education','[]'::jsonb);
+
     v_profile := v_row - array['activities','submissions','skills','workHistory','education','consentHistory','createdAt','createdBy','updatedAt','updatedBy','registryAttributionVersion','documents','resume','resumeData','fileData','content','cv','cvText','resumeText','parsedResume','extractedText','resumeUrl','cvUrl'];
-    v_source_snapshot := v_row - array['activities','submissions','skills','workHistory','education','consentHistory','registryAttributionVersion','documents','resume','resumeData','fileData','content'];
+    v_source_snapshot := v_row - array['activities','submissions','consentHistory','registryAttributionVersion','documents','resume','resumeData','fileData','content','cv','cvText','resumeText','parsedResume','extractedText','resumeUrl','cvUrl'];
     insert into public.candidates (
       tenant_id,candidate_id,candidate_code,full_name,target_role,email,phone,location,experience_text,status,source,
       recruiter_id,recruiter_name_snapshot,vendor_id,vendor_name_snapshot,ownership_vendor_id,ownership_vendor_name_snapshot,
