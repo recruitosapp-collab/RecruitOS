@@ -375,12 +375,12 @@ async function reserveAiCredit(month, task, generationId) {
   return next
 }
 
-async function releaseAiCreditReservation(generationId, reason) {
+async function releaseAiCreditReservation(generationId, reason, actorId) {
   if (cloudPersistenceEnabled) throw new Error('Cloud AI reservation release requires an atomic tenant RPC.')
   const next = aiUsageQueue.then(async () => {
     const settings = await readStore(settingsFile) || {}
     const released = releaseLocalAiGeneration({
-      settings, generationId, reason, at: new Date(), idFactory: randomUUID,
+      settings, generationId, reason, actorId, at: new Date(), idFactory: randomUUID,
     })
     if (released.changed) await writeStore(settingsFile, released.settings)
     return released
@@ -1189,7 +1189,7 @@ const server = createServer(async (request, response) => {
           return send(response, error.name === 'TimeoutError' ? 504 : 503, { error: error.name === 'TimeoutError' ? 'The local model took too long. Try a smaller model or shorter prompt.' : 'Local Ollama is unavailable. No remote AI service was contacted.' })
         } finally {
           if (!creditCommitted && !generationCompleted) {
-            await releaseAiCreditReservation(generationId, 'Local Ollama failed before returning a successful generation response').catch(() => {})
+            await releaseAiCreditReservation(generationId, 'Local Ollama failed before returning a successful generation response', actor.id).catch(() => {})
           }
         }
       }
