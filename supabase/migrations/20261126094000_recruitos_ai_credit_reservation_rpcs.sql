@@ -36,13 +36,13 @@ create or replace function public.recruitos_ai_credit_reserve(
   p_included_credits integer default null,
   p_prior_usage_credits integer default 0,
   p_enforcement_enabled boolean default false,
-  p_actor_id text default null
+  p_actor_id text
 )
 returns jsonb
 language plpgsql
 security invoker
 set search_path = public
-as $$
+as $
 declare
   v_reservation public.ai_credit_ledger%rowtype;
   v_grant public.ai_credit_ledger%rowtype;
@@ -83,7 +83,7 @@ begin
      or p_prior_usage_credits is null
      or p_prior_usage_credits < 0
      or p_enforcement_enabled is null
-     or (p_actor_id is not null and length(p_actor_id) > 128) then
+     or p_actor_id is null or length(trim(p_actor_id)) < 1 or length(p_actor_id) > 128 then
     raise exception 'Invalid AI credit reservation arguments';
   end if;
 
@@ -105,7 +105,8 @@ begin
        or v_reservation.credits_delta <> -p_credits
        or v_reservation.month <> p_month
        or v_reservation.task <> p_task
-       or v_reservation.reference_id <> p_generation_id then
+       or v_reservation.reference_id <> p_generation_id
+       or v_reservation.actor_id is distinct from p_actor_id then
       raise exception 'AI reservation idempotency key was reused with different details';
     end if;
 
@@ -299,13 +300,13 @@ $$;
 create or replace function public.recruitos_ai_credit_settle(
   p_tenant_id uuid,
   p_generation_id text,
-  p_actor_id text default null
+  p_actor_id text
 )
 returns jsonb
 language plpgsql
 security invoker
 set search_path = public
-as $$
+as $
 declare
   v_reservation public.ai_credit_ledger%rowtype;
   v_usage public.ai_credit_ledger%rowtype;
@@ -322,7 +323,7 @@ begin
      or p_generation_id <> trim(p_generation_id)
      or length(p_generation_id) < 1 or length(p_generation_id) > 128
      or p_generation_id ~ '[^A-Za-z0-9._:-]'
-     or (p_actor_id is not null and length(p_actor_id) > 128) then
+     or p_actor_id is null or length(trim(p_actor_id)) < 1 or length(p_actor_id) > 128 then
     raise exception 'Invalid AI credit settlement arguments';
   end if;
 
@@ -335,8 +336,9 @@ begin
   select * into v_reservation from public.ai_credit_ledger
     where tenant_id = p_tenant_id and idempotency_key = 'ai-reservation:' || p_generation_id
     for update;
-  if not found or v_reservation.entry_type <> 'reservation' or v_reservation.credits_delta >= 0 then
-    raise exception 'Active AI credit reservation was not found';
+  if not found or v_reservation.entry_type <> 'reservation' or v_reservation.credits_delta >= 0
+     or v_reservation.actor_id is distinct from p_actor_id then
+    raise exception 'Active AI credit reservation was not found for this actor';
   end if;
 
   select * into v_usage from public.ai_credit_ledger where tenant_id = p_tenant_id and idempotency_key = v_usage_key;
