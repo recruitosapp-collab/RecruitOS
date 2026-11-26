@@ -201,3 +201,23 @@ test('uses the agency-local calendar date for due-date validation', () => {
   assert.equal(result.ok, false);
   assert.match(result.error, /past/);
 });
+
+test('enforces the combined commission cap across multiple new payouts in one save', () => {
+  const workspace = { ...base(), workspaceData: { ...base().workspaceData, Vendors: [{
+    ...base().workspaceData.Vendors[0],
+    payouts: [newPayout({ id: 'browser-one', amount: 3000 }), newPayout({ id: 'browser-two', amount: 2000.01 })],
+  }] } };
+  const result = apply(workspace, base(), actor);
+  assert.equal(result.ok, false);
+  assert.match(result.error, /remaining commission/);
+});
+
+test('allows multiple new payouts when their combined value stays within the commission cap', () => {
+  const workspace = { ...base(), workspaceData: { ...base().workspaceData, Vendors: [{
+    ...base().workspaceData.Vendors[0],
+    payouts: [newPayout({ id: 'browser-one', amount: 3000 }), newPayout({ id: 'browser-two', amount: 2000 })],
+  }] } };
+  const result = apply(workspace, base(), actor);
+  assert.equal(result.ok, true);
+  assert.equal(result.workspace.workspaceData.Vendors[0].payouts.length, 2);
+});
