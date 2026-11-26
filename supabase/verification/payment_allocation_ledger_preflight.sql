@@ -135,6 +135,16 @@ issues as (
       cross join lateral jsonb_array_elements(w.collections) r(value)
       where w.tenant_id = b.tenant_id and r.value ->> 'id' = b.matched_collection_id
     )
+
+  union all
+  select e.tenant_id, e.collection_id, 'Bank statement event has no workspace receipt'
+  from public.bank_statement_events e
+  where e.collection_id is not null
+    and not exists (
+      select 1 from workspaces w
+      cross join lateral jsonb_array_elements(w.collections) r(value)
+      where w.tenant_id = e.tenant_id and r.value ->> 'id' = e.collection_id
+    )
 )
 select tenant_id, payment_id, issue
 from issues
