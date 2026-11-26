@@ -35,7 +35,8 @@ export async function persistCandidateRegistryWorkspace({
   }
   if (!isRecord(nextWorkspace) || !Array.isArray(nextWorkspace.candidates)
     || !Array.isArray(nextWorkspace.clients) || !Array.isArray(nextWorkspace.requirements)
-    || !isRecord(nextWorkspace.workspaceData) || !Array.isArray(nextWorkspace.workspaceData.Agreements)) {
+    || !isRecord(nextWorkspace.workspaceData) || !Array.isArray(nextWorkspace.workspaceData.Agreements)
+    || !Array.isArray(auditEvents)) {
     throw persistenceError('CANDIDATE_REGISTRY_SNAPSHOT_INVALID', 'A workspace with candidate, client, agreement and requirement registers is required.');
   }
   if (nextWorkspace.candidates.length > 10000) {
@@ -48,6 +49,7 @@ export async function persistCandidateRegistryWorkspace({
       p_tenant_id: normalizedTenantId,
       p_expected_workspace: expectedWorkspace,
       p_next_workspace: nextWorkspace,
+      p_audit_events: auditEvents,
       p_actor_id: normalizedActorId,
     });
   } catch (cause) {
