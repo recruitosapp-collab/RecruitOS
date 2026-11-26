@@ -22,7 +22,9 @@ function same(a, b) {
 }
 
 function text(value, max = 200) {
-  return String(value ?? '').trim().slice(0, max);
+  const result = String(value ?? '').trim();
+  if (result.length > max) throw new Error('Recruiter incentive field exceeds its allowed length.');
+  return result;
 }
 
 function validDateOnly(value) {
@@ -160,8 +162,8 @@ export function applyRecruiterIncentiveLifecycle(workspace, previousWorkspace, a
           if (dueDate && !validDateOnly(dueDate)) return fail('Incentive due date must be a valid calendar date.');
           const note = typeof source.note === 'string' ? source.note.trim() : '';
           if (note.length > 500) return fail('Incentive notes must be 500 characters or fewer.');
-          const currency = text(source.currency || placement.currency || 'INR', 3).toUpperCase();
-          if (!/^[A-Z]{3}$/.test(currency)) return fail('Incentive currency must be a three-letter ISO code.');
+          const currency = String(source.currency || placement.currency || 'INR').trim().toUpperCase();
+          if (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency)) return fail('Incentive currency must be a three-letter ISO code.');
 
           const eventId = String(idFactory()).toLowerCase();
           if (!UUID_PATTERN.test(eventId)) return fail('The incentive event ID generator returned an invalid UUID.', 503);
