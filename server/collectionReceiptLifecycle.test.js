@@ -96,6 +96,18 @@ test('prevents receipt deletion and requires a meaningful reason to void', () =>
   assert.equal(validateFinanceWorkspace(validVoid, previous), '')
 })
 
+test('includes legacy invoice-number-only receipts in overpayment and status reconciliation', () => {
+  const legacyReceipt = receipt({ invoiceId: undefined, received: 950 })
+  const previous = workspace([invoice()], [legacyReceipt])
+  const reduced = invoice({ adjustments: [{ id: 'credit-legacy', number: 'CN-LEGACY', kind: 'Credit', status: 'Issued', amount: 180, reason: 'Approved billing correction' }] })
+  assert.match(validateFinanceWorkspace(workspace([reduced], [legacyReceipt]), previous), /Receipts exceed the remaining gross value/)
+
+  const nextInvoice = invoice({ dueDate: '2026-12-20' })
+  const audited = applyCollectionAudit(workspace([nextInvoice], [legacyReceipt]), workspace([invoice()], [legacyReceipt]), { id: 'finance-user' }, '2026-11-26T15:30:00.000Z')
+  assert.equal(audited.workspaceData.Invoices[0].status, 'Partially Paid')
+  assert.equal(audited.workspaceData.Collections[0].status, 'Partial')
+})
+
 test('refreshes active receipt invoice snapshots when the invoice due date or gross changes', () => {
   const previous = workspace([invoice()], [receipt()])
   const revised = invoice({ dueDate: '2026-12-20', adjustments: [{ id: 'debit-1', number: 'DN-1', kind: 'Debit', status: 'Issued', amount: 120, reason: 'Approved additional charge' }] })
