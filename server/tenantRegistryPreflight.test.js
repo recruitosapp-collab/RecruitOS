@@ -93,3 +93,59 @@ test('legacy tenant data preflight safely identifies duplicate and lossy members
   assert.match(dataPreflightSql, /non_active_membership_statuses/)
   assert.match(dataPreflightSql, /REVIEW_REQUIRED/)
 })
+
+const securityPostflightSql = await readFile(
+  new URL('../supabase/verification/tenant_registry_security_postflight.sql', import.meta.url),
+  'utf8',
+)
+
+test('tenant registry security postflight is a single read-only query', () => {
+  assertReadOnlySingleQuery(securityPostflightSql, 'tenant registry security postflight')
+})
+
+test('tenant registry security postflight checks RLS and rejects browser-targeted policies', () => {
+  for (const table of [
+    'agencies',
+    'workspace_stores',
+    'workspace_memberships',
+    'platform_tenants',
+    'platform_tenant_memberships',
+    'platform_plans',
+    'platform_subscriptions',
+    'platform_credit_ledger',
+    'platform_audit_events',
+    'platform_tenant_sessions',
+    'platform_tenant_invitations',
+  ]) {
+    assert.ok(securityPostflightSql.includes("('" + table + "')"), 'missing RLS/policy check: ' + table)
+  }
+
+  assert.match(securityPostflightSql, /pg_policies/)
+  assert.match(securityPostflightSql, /relrowsecurity/)
+  assert.match(securityPostflightSql, /client_policy_count/)
+  assert.match(securityPostflightSql, /'public', 'anon', 'authenticated'/i)
+})
+
+test('tenant registry security postflight checks critical RPC ACL and execution context', () => {
+  for (const functionName of [
+    'recruitos_begin_tenant_owner_provisioning',
+    'recruitos_provision_tenant_owner',
+    'recruitos_cancel_tenant_owner_provisioning',
+    'recruitos_upsert_tenant_session',
+    'recruitos_revoke_tenant_session',
+    'recruitos_revoke_tenant_user_sessions',
+    'recruitos_sync_tenant_membership',
+    'recruitos_create_tenant_invitation',
+    'recruitos_accept_tenant_invitation',
+    'recruitos_update_tenant_admin',
+  ]) {
+    assert.ok(securityPostflightSql.includes("'" + functionName + "'"), 'missing RPC check: ' + functionName)
+  }
+
+  assert.match(securityPostflightSql, /aclexplode\(/)
+  assert.match(securityPostflightSql, /acldefault\(/)
+  assert.match(securityPostflightSql, /prosecdef/)
+  assert.match(securityPostflightSql, /proconfig/)
+  assert.match(securityPostflightSql, /client_execute_count/)
+  assert.match(securityPostflightSql, /service_execute_count/)
+})
