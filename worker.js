@@ -113,6 +113,14 @@ export default {
       || (incomingUrl.pathname === '/api/auth/setup-status' && request.method === 'GET')
       || (incomingUrl.pathname === '/api/auth/session' && request.method === 'GET')
       || (incomingUrl.pathname === '/api/auth/logout' && request.method === 'POST');
+    if (isNativeSessionRoute && env.RECRUITOS_WORKER_AUTH_ROUTES_ENABLED === 'true'
+      && (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY || !runtimeTenantId)) {
+      return Response.json({
+        error: 'RecruitOS authentication service is not configured for this environment.',
+        code: 'WORKER_AUTH_CONFIGURATION_INCOMPLETE',
+      }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
+
     if (isNativeSessionRoute && env.RECRUITOS_WORKER_AUTH_ROUTES_ENABLED === 'true' && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && runtimeTenantId) {
       try {
         const repositoryConfig = {
