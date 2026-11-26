@@ -29,11 +29,19 @@ const blankCandidate = {
   vendorName: '',
 }
 
-function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requirements = [], setRequirements, interviews = [], setInterviews, vendors = [], recruiters = [], documents = [], setDocuments, user }) {
+function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requirements = [], setRequirements, interviews = [], setInterviews, vendors = [], recruiters = [], documents = [], setDocuments, user, timeZone = 'Asia/Kolkata' }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [page, setPage] = useState(1)
-  const [retentionToday] = useState(() => new Date().toISOString().slice(0, 10))
+  const retentionToday = useMemo(() => {
+    try {
+      const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())
+      const part = (type) => parts.find((entry) => entry.type === type)?.value || ''
+      return `${part('year')}-${part('month')}-${part('day')}`
+    } catch {
+      return new Date().toISOString().slice(0, 10)
+    }
+  }, [timeZone])
 
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState(blankCandidate)
@@ -99,7 +107,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const openConsentDialog = (action) => {
     setConsentError('')
     setConsentForm(action === 'capture'
-      ? { action, consentDate: new Date().toISOString().slice(0, 10), method: 'Candidate Portal', purposes: ['recruitment_and_job_matching'], noticeVersion: '', evidenceReference: '', reason: '' }
+      ? { action, consentDate: retentionToday, method: 'Candidate Portal', purposes: ['recruitment_and_job_matching'], noticeVersion: '', evidenceReference: '', reason: '' }
       : { action, reason: 'Candidate requested withdrawal' })
     setConsentDialogOpen(true)
   }
