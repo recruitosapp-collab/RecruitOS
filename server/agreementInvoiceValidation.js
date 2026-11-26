@@ -60,6 +60,14 @@ export function validateAgreementInvoice(invoice, workspace, previousInvoice = n
 
   const sameAgreement = Boolean(previousInvoice && idOf(previousInvoice.agreementId) && idOf(previousInvoice.agreementId) === idOf(invoice.agreementId))
   const previousSnapshot = sameAgreement ? previousInvoice.agreementTermsSnapshot : null
+  const versionHistory = Array.isArray(agreement?.versions) ? agreement.versions : []
+  const currentAgreementVersion = versionHistory.reduce((max, item) => Math.max(max, Number(item?.version) || 0), 0) || 1
+  if (sameAgreement && (invoice.agreementVersion ?? null) !== (previousInvoice.agreementVersion ?? null)) {
+    return 'Invoice agreement version cannot be changed after the invoice is linked to an agreement.'
+  }
+  if (!sameAgreement && invoice.agreementVersion != null && Number(invoice.agreementVersion) !== currentAgreementVersion) {
+    return 'New invoice agreement version does not match the current approved agreement version.'
+  }
   const snapshot = previousSnapshot || invoice.agreementTermsSnapshot
   const terms = snapshot || agreement || {}
   const derivedModel = modelForAgreement(terms.feeModel || agreement?.feeModel)
