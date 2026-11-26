@@ -588,6 +588,7 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
   const totalAmount = activePage === 'Invoices' ? rows.reduce((sum, item) => sum + invoiceAdjustedTotal(item), 0) : activePage === 'Collections' ? rows.reduce((sum, item) => sum + (Number(item.received) || 0), 0) : rows.reduce((sum, item) => sum + (Number(item.amount || item.fee || item.commission || item.value) || 0), 0)
   const openForm = (item = null) => {
     setEditing(item)
+    setFormError('')
     const initial = item ? { ...item } : Object.fromEntries(config.fields.map(([key, , type, , options]) => [key, type === 'select' ? options[0] : '']))
     if (activePage === 'Placements') {
       const source = item?.offerChecklist
@@ -739,6 +740,20 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
         ...(entry?.completedAt ? { completedAt: entry.completedAt } : {}),
         ...(entry?.completedBy ? { completedBy: entry.completedBy } : {}),
       }))
+      const validDateOnly = (value) => typeof value === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && new Date(value + 'T00:00:00.000Z').toISOString().slice(0, 10) === value
+      if (!editing && record.status !== 'Offer Draft') { setFormError('Create an Offer Draft first, then extend and accept the offer before joining.'); return }
+      const offerDetailsChanged = !editing || editing.status !== record.status || editing.offerDate !== record.offerDate || Number(editing.offerAmount) !== Number(record.offerAmount)
+      if (['Offer Extended', 'Offer Accepted'].includes(record.status) && offerDetailsChanged && (!validDateOnly(record.offerDate) || !Number.isFinite(Number(record.offerAmount)) || Number(record.offerAmount) <= 0)) {
+        setFormError('Enter a valid offer date and positive offered salary before extending or accepting the offer.'); return
+      }
+      const joiningTransition = record.status === 'Joined' && editing?.status !== 'Joined'
+      if (joiningTransition) {
+        if (editing?.status !== 'Offer Accepted') { setFormError('Only an accepted offer can be confirmed as Joined.'); return }
+        if (!validDateOnly(record.joiningDate)) { setFormError('Confirm a valid joining date before marking the placement as Joined.'); return }
+        if (!validDateOnly(record.offerDate) || !Number.isFinite(Number(record.offerAmount)) || Number(record.offerAmount) <= 0) { setFormError('The accepted offer needs a valid offer date and positive offered salary.'); return }
+        const requiredDocuments = record.offerChecklist.filter((entry) => entry.required)
+        if (!requiredDocuments.length || requiredDocuments.some((entry) => !entry.done)) { setFormError('Complete every required offer document before confirming the placement as Joined.'); return }
+      }
       record.replacementCaseStatus = record.replacementCaseStatus || 'Not applicable'
       if (record.replacementCaseStatus !== 'Not applicable') {
         if (!record.replacementReason?.trim()) { setFormError('Add the claim reason before saving this replacement case.'); return }
@@ -860,7 +875,7 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
   <div className="offer-checklist-heading"><div><strong>Offer document checklist</strong><small>{offerCompletedRequired} of {offerRequiredItems.length} required documents complete · {offerChecklistItems.length} total</small></div>{!offerDefinitionsLocked && <button type="button" className="text-button" disabled={offerChecklistItems.length >= 30} onClick={addOfferDocument}>＋ Add document</button>}</div>
   {!editing && <p className="offer-checklist-hint">Save this offer draft first. The server will assign document IDs; completion can then be recorded with an authenticated actor and timestamp.</p>}
   {offerChecklistItems.map((entry, index) => <div className="offer-checklist-row" key={entry.id || entry.label + '-' + index}>
-    <label className="offer-checklist-label"><input type="checkbox" checked={Boolean(entry.done)} disabled={offerCompletionLocked || !entry.id || Boolean(entry.done)} onChange={(event) => updateOfferDocument(index, { done: event.target.checked })} /><input aria-label={'Offer document name ' + (index + 1)} value={entry.label || ''} maxLength={120} disabled={offerDefinitionsLocked || Boolean(entry.done)} onChange={(event) => updateOfferDocument(index, { label: event.target.value })} placeholder="Document name" /></label>
+    <label className="offer-checklist-label"><input type="checkbox" checked={Boolean(entry.done)} disabled={offerCompletionLocked || !entry.id || Boolean(entry.done)} onChange={(event) => updateOfferDocument(index, { done: event.target.checked })} /><input aria-label={'Offer document name ' + (index + 1)} value={entry.label || ''} maxLength={120} required disabled={offerDefinitionsLocked || Boolean(entry.done)} onChange={(event) => updateOfferDocument(index, { label: event.target.value })} placeholder="Document name" /></label>
     <label className="offer-checklist-required"><input type="checkbox" checked={entry.required !== false} disabled={offerDefinitionsLocked || Boolean(entry.done)} onChange={(event) => updateOfferDocument(index, { required: event.target.checked })} /> Required</label>
     {entry.done ? <small className="offer-checklist-attribution">Completed {entry.completedAt ? new Date(entry.completedAt).toLocaleString('en-IN') : 'in legacy record'} · {entry.completedBy || 'Legacy record'}</small> : <small className="offer-checklist-attribution">Pending</small>}
     {!offerDefinitionsLocked && !entry.done && <button type="button" className="text-button" onClick={() => removeOfferDocument(index)}>Remove</button>}
