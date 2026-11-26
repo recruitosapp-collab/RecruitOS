@@ -17,8 +17,8 @@ function request(path, method = 'GET', body, headers = {}) {
   });
 }
 
-function harness({ actor = owner, users = [owner], docs = [], workspace = { candidates: [] }, now = () => Date.now() } = {}) {
-  const data = { users, roles, documents: docs, workspace, 'audit-events': [] };
+function harness({ actor = owner, users = [owner], docs = [], workspace = { candidates: [] }, auditEvents = [], now = () => Date.now() } = {}) {
+  const data = { users, roles, documents: docs, workspace, 'audit-events': auditEvents };
   const writes = [];
   const fileCalls = { write: [], read: [], remove: [] };
   const stores = {
@@ -93,8 +93,10 @@ test('rejects a client-supplied private storage reference for a new document', a
 });
 
 test('DELETE enforces candidate CV retention review before removing private file', async () => {
-  const doc = linkedCv({ privateFile: true, privateFileKey: 'private-key', retentionStatus: 'Reviewed', retentionReviewBy: owner.id, retentionReviewAt: new Date().toISOString() });
-  const h = harness({ docs: [doc], workspace: { candidates: [candidateRecord()] } });
+  const reviewAt = new Date().toISOString();
+  const doc = linkedCv({ privateFile: true, privateFileKey: 'private-key', retentionStatus: 'Reviewed', retentionReviewBy: owner.id, retentionReviewAt: reviewAt });
+  const auditEvent = { id: 'review-event', actorId: owner.id, action: 'candidate_cv_retention_reviewed', entityType: 'Document', entityId: 'cv-1', at: reviewAt };
+  const h = harness({ docs: [doc], workspace: { candidates: [candidateRecord()] }, auditEvents: [auditEvent] });
   const response = await handleDocumentRoute(request('/api/documents/cv-1', 'DELETE'), h);
   assert.equal(response.status, 200);
   assert.equal(h.data.documents.length, 0);
@@ -224,6 +226,8 @@ test('PATCH stamps an owner review with server time and actor attribution', asyn
   assert.equal(body.document.retentionReviewAt, new Date(instant).toISOString());
   assert.equal(body.document.retentionReviewBy, owner.id);
   assert.equal(h.data['audit-events'].at(-1).actorId, owner.id);
+  assert.equal(h.data['audit-events'].at(-1).action, 'candidate_cv_retention_reviewed');
+  assert.equal(h.data['audit-events'].at(-1).at, new Date(instant).toISOString());
   assert.equal(h.data['audit-events'].at(-1).changedFields.includes('retentionReviewAt'), true);
 });
 
@@ -246,6 +250,22 @@ test('DELETE rejects malformed candidate retention dates', async () => {
     retentionReviewAt: new Date().toISOString(),
   });
   const h = harness({ docs: [doc], workspace: { candidates: [candidateRecord({ retentionUntil: '2026-02-30' })] } });
+  const response = await handleDocumentRoute(request('/api/documents/cv-1', 'DELETE'), h);
+  assert.equal(response.status, 409);
+  assert.equal(h.data.documents.length, 1);
+  assert.equal(h.fileCalls.remove.length, 0);
+});
+
+test('DELETE rejects forged-looking review metadata without a matching append-only review event', async () => {
+  const reviewAt = new Date().toISOString();
+  const doc = linkedCv({
+    privateFile: true,
+    privateFileKey: 'private-key',
+    retentionStatus: 'Reviewed',
+    retentionReviewBy: owner.id,
+    retentionReviewAt: reviewAt,
+  });
+  const h = harness({ docs: [doc], workspace: { candidates: [candidateRecord()] } });
   const response = await handleDocumentRoute(request('/api/documents/cv-1', 'DELETE'), h);
   assert.equal(response.status, 409);
   assert.equal(h.data.documents.length, 1);
