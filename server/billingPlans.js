@@ -156,7 +156,8 @@ export function isWithinLimit(entitlements, limitKey, currentUsage) {
   if (!limits || typeof limits !== 'object' || Array.isArray(limits)
     || typeof limitKey !== 'string' || !Object.prototype.hasOwnProperty.call(limits, limitKey)) return false
   const limit = limits[limitKey]
+  if (!nonNegativeCount(currentUsage)) return false
   if (limit === null) return true
-  if (!nonNegativeCount(limit) || !nonNegativeCount(currentUsage)) return false
+  if (!nonNegativeCount(limit)) return false
   return Number(currentUsage) < Number(limit)
 }
