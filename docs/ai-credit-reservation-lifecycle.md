@@ -1,6 +1,6 @@
 # RecruitOS AI credit reservation lifecycle
 
-Status: isolated ledger-helper foundation; not yet wired into the browser-local Ollama generation flow or Worker/Supabase RPCs.
+Status: local Node API generation flow now reserves before Ollama, settles only after a successful response, and releases pre-success failures in the local JSON ledger. Cloud persistence remains fail-closed until tenant-scoped atomic reservation/settlement/refund RPCs are available.
 
 ## Event model
 
@@ -22,8 +22,23 @@ Reservation reconciliation also checks the state transition chain. A settled res
 
 1. Add tenant-scoped Supabase reservation persistence and atomic reserve/settle/refund RPCs under the existing service-role-only boundary.
 2. Expose authenticated Worker endpoints with origin, permission, tenant and request-id validation.
-3. Integrate the browser-local Ollama client to reserve before generation, settle only after a successful response, and release/refund on failure/abort.
+3. Implement tenant-scoped Supabase reserve/settle/release RPCs and integrate the cloud-backed generation path only after database concurrency and idempotency tests pass.
 4. Add database concurrency/idempotency tests and signed-in multi-tenant staging tests.
 5. Run full repository test/build/lint and complete a safe backup/restore drill before enabling billing enforcement.
 
 No database migration is applied by this change. No payment credentials, production settings, production data or deployment are changed.
+
+## Local generation integration
+
+The local `POST /api/ai/generate` route now uses the durable JSON-backed ledger lifecycle instead of a process-memory reservation counter:
+
+1. Validate the caller's generation idempotency key and reserve one credit in the workspace settings ledger before contacting Ollama.
+2. Reject duplicate/in-progress generation keys with HTTP 409 and enforce exhausted finite limits before model execution.
+3. Settle the reservation into one usage debit and update the legacy monthly usage summary only after Ollama returns a successful response.
+4. Release the outstanding reservation when model discovery or generation fails before a successful response.
+5. If Ollama succeeds but settlement persistence fails, keep the reservation held for reconciliation rather than silently releasing a possibly consumed generation.
+
+Cloud persistence deliberately returns `AI_CREDIT_RESERVATION_UNAVAILABLE` (HTTP 503) for this Node generation route. The existing process-local reservation map is not safe across instances. Re-enable cloud generation only after tenant-scoped atomic Supabase reserve/settle/release RPCs and their concurrency tests are implemented. No production migration or deployment is part of this change.
+
+
+The local generation route also records actor-attributed reservation, successful-generation and pre-success release audit events. Audit entries contain task/model/generation metadata only; prompt and CV contents are not stored in audit history.
