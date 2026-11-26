@@ -434,6 +434,34 @@ begin
     raise exception 'RecruitOS privacy event changed_fields do not match the state delta' using errcode = '22023';
   end if;
 
+  if v_event_type <> 'identity_verified' and (
+       p_request->'identityVerifiedAt' is distinct from v_current.payload->'identityVerifiedAt'
+       or p_request->'identityVerifiedBy' is distinct from v_current.payload->'identityVerifiedBy'
+       or p_request->'verificationMethod' is distinct from v_current.payload->'verificationMethod'
+     ) then
+    raise exception 'RecruitOS identity evidence can only change in an identity verification event' using errcode = '55000';
+  end if;
+  if v_event_type not in ('legal_hold_placed', 'legal_hold_released')
+     and p_request->'legalHold' is distinct from v_current.payload->'legalHold' then
+    raise exception 'RecruitOS legal hold can only change in a legal hold event' using errcode = '55000';
+  end if;
+  if v_event_type <> 'request_fulfilled' and (
+       p_request->'fulfilledAt' is distinct from v_current.payload->'fulfilledAt'
+       or p_request->'fulfilledBy' is distinct from v_current.payload->'fulfilledBy'
+       or p_request->'completionRef' is distinct from v_current.payload->'completionRef'
+       or p_request->'fulfilmentAction' is distinct from v_current.payload->'fulfilmentAction'
+       or p_request->'deliveryMode' is distinct from v_current.payload->'deliveryMode'
+     ) then
+    raise exception 'RecruitOS fulfilment evidence can only change in a fulfilment event' using errcode = '55000';
+  end if;
+  if v_event_type <> 'legal_hold_placed' and (
+       p_request->'erasurePlanRef' is distinct from v_current.payload->'erasurePlanRef'
+       or p_request->'erasurePlanApprovedAt' is distinct from v_current.payload->'erasurePlanApprovedAt'
+       or p_request->'erasurePlanApprovedBy' is distinct from v_current.payload->'erasurePlanApprovedBy'
+     ) then
+    raise exception 'RecruitOS erasure plan references can only be invalidated by a legal hold' using errcode = '55000';
+  end if;
+
   v_old_status := v_current.status;
   v_new_status := p_request->>'status';
   v_old_verification := v_current.verification_status;
@@ -501,6 +529,7 @@ begin
        or p_request->'legalHold'->>'placedBy' is distinct from v_actor_id
        or p_request->'legalHold'->>'placedAt' is distinct from p_event->>'at'
        or coalesce(jsonb_typeof(p_request->'legalHold'), '') <> 'object'
+       or jsonb_typeof(p_request->'legalHold'->'active') is distinct from 'boolean'
        or exists (select 1 from jsonb_object_keys(p_request->'legalHold') as k(key) where key not in ('active', 'reasonCode', 'evidenceRef', 'placedAt', 'placedBy'))
        or p_request->'legalHold'->>'reasonCode' is distinct from p_event->>'reasonCode'
        or not public.recruitos_privacy_ref_valid(p_request->'legalHold'->>'evidenceRef', 160)
@@ -513,6 +542,7 @@ begin
        or p_request->'legalHold'->>'releasedBy' is distinct from v_actor_id
        or p_request->'legalHold'->>'releasedAt' is distinct from p_event->>'at'
        or coalesce(jsonb_typeof(p_request->'legalHold'), '') <> 'object'
+       or jsonb_typeof(p_request->'legalHold'->'active') is distinct from 'boolean'
        or exists (select 1 from jsonb_object_keys(p_request->'legalHold') as k(key) where key not in ('active', 'reasonCode', 'evidenceRef', 'placedAt', 'placedBy', 'releasedAt', 'releasedBy', 'releaseReasonCode', 'releaseEvidenceRef'))
        or p_request->'legalHold'->>'releaseReasonCode' is distinct from p_event->>'reasonCode'
        or not public.recruitos_privacy_ref_valid(p_request->'legalHold'->>'releaseEvidenceRef', 160)
