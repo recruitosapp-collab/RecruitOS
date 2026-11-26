@@ -142,3 +142,14 @@ test('a missing legacy requirement array normalizes to empty, while prior rows c
   const next = applyRequirementAudit({ clients: [client], workspaceData: { Agreements: [], Recruiters: [] } }, current, { id: 'actor-1' })
   assert.match(validateRequirementWorkspace(next, current), /cannot be deleted/)
 })
+
+
+test('editing a legacy requirement without creator metadata does not invent its creation timestamp', () => {
+  const legacy = requirement({ createdAt: undefined, createdBy: undefined, updatedAt: undefined, updatedBy: undefined })
+  const current = workspace([legacy])
+  const edited = applyRequirementAudit(workspace([{ ...legacy, description: 'Updated description' }]), current, { id: 'actor-2' }, { at: '2026-11-27T00:02:00.000Z' })
+  assert.equal(edited.requirements[0].createdAt, undefined)
+  assert.equal(edited.requirements[0].createdBy, undefined)
+  assert.equal(edited.requirements[0].updatedAt, '2026-11-27T00:02:00.000Z')
+  assert.equal(edited.requirements[0].updatedBy, 'actor-2')
+})
