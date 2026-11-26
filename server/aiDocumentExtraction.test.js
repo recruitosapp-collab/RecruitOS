@@ -145,7 +145,7 @@ test('rejects encrypted DOCX document entries', async () => {
 test('rejects a corrupted DOCX document checksum', async () => {
   const archive = storedZip([{ name: 'word/document.xml', content: documentXml }])
   const corrupted = Buffer.from(archive)
-  corrupted[35] ^= 0x01
+  corrupted[30 + Buffer.byteLength('word/document.xml')] ^= 0x01
   await assert.rejects(extractCvFileText(fileFromBuffer('resume.docx', corrupted), parserOptions), /checksum validation failed/)
 })
 
