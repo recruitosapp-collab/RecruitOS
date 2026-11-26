@@ -44,7 +44,8 @@ agreement_values as (
     nullif(trim(value ->> 'endDate'), '') as expiry_date,
     nullif(trim(value ->> 'approvedAt'), '') as approved_at,
     nullif(trim(value ->> 'approvedBy'), '') as approved_by,
-    jsonb_typeof(value -> 'versions') as versions_type
+    jsonb_typeof(value -> 'versions') as versions_type,
+    jsonb_typeof(value -> 'approvalHistory') as approval_history_type
   from agreement_rows
 ),
 duplicate_ids as (
@@ -108,8 +109,17 @@ issue_rows as (
   select 'warning', 'active_agreement_approval_metadata_missing'
   from agreement_values where agreement_status = 'Active' and (approved_at is null or approved_by is null)
   union all
+  select 'blocker', 'agreement_version_history_invalid'
+  from agreement_values where versions_type is not null and versions_type not in ('array', 'null')
+  union all
+  select 'blocker', 'agreement_approval_history_invalid'
+  from agreement_values where approval_history_type is not null and approval_history_type not in ('array', 'null')
+  union all
   select 'warning', 'agreement_version_history_requires_legacy_projection'
-  from agreement_values where versions_type is null
+  from agreement_values where versions_type is null or versions_type = 'null'
+  union all
+  select 'warning', 'agreement_approval_history_requires_legacy_projection'
+  from agreement_values where approval_history_type is null or approval_history_type = 'null'
 )
 select severity, code, count(*) as affected_records
 from issue_rows
