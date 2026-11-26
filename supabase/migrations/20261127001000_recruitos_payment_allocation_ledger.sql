@@ -357,11 +357,6 @@ begin
     raise exception using errcode = '40001', message = 'The workspace was removed before collection finance could be committed.';
   end if;
 
-  v_bank_changed := coalesce(p_expected_workspace #> '{workspaceData,BankStatementImports}', '[]'::jsonb)
-    is distinct from v_imports
-    and (jsonb_array_length(v_imports) > 0
-      or jsonb_array_length(coalesce(p_expected_workspace #> '{workspaceData,BankStatementImports}', '[]'::jsonb)) > 0);
-
   if exists (
     select 1 from public.payments existing
     where existing.tenant_id = p_tenant_id
@@ -528,7 +523,7 @@ begin
     if v_currency is null then
       v_currency := v_first_currency;
     end if;
-    if coalesce(v_currency, '') !~ '^[A-Z]{3}
+    if coalesce(v_currency, '') !~ '^[A-Z]{3}' or char_length(v_currency) <> 3 or v_currency is distinct from v_first_currency then
       raise exception using errcode = '23514', message = 'The payment currency does not match its allocated invoices.';
     end if;
     if v_allocation_count = 1 then
@@ -581,7 +576,7 @@ begin
       end if;
       insert into public.payments (
         tenant_id, payment_id, client_id, client_name_snapshot, payment_reference,
-        received_on, amount_minor, currency, payment_method, status, created_at,
+        received_on, amount_minor, currency, payment_method, receipt_document_id, status, created_at,
         created_by, updated_at, updated_by, source_snapshot
       ) values (
         p_tenant_id, v_payment_id, v_client_id, v_client_name, v_reference,
