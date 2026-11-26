@@ -114,6 +114,8 @@ test('protects linked invoice and client records from deletion', () => {
   assert.match(validateCollectionFollowUps(noInvoice, previous, actor, at), /Invoices linked/)
   const noClient = { ...previous, clients: [] }
   assert.match(validateCollectionFollowUps(noClient, previous, actor, at), /Clients linked/)
+  const relinked = { ...previous, workspaceData: { ...previous.workspaceData, Invoices: [{ ...previous.workspaceData.Invoices[0], clientId: 'client-2' }] }, clients: [...previous.clients, { id: 'client-2', company: 'Other Ltd' }] }
+  assert.match(validateCollectionFollowUps(relinked, previous, actor, at), /Invoice client linkage cannot change/)
 })
 
 test('rejects client-supplied owner, timestamp and audit fields on new events', () => {

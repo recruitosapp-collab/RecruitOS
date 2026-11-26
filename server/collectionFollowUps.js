@@ -145,6 +145,7 @@ export function validateCollectionFollowUps(nextWorkspace = {}, previousWorkspac
       const client = clients.find((row) => idOf(row) === String(item.clientId || ''))
       if (!invoice) return 'Invoices linked to collection follow-up history cannot be removed.'
       if (!client) return 'Clients linked to collection follow-up history cannot be removed.'
+      if (invoiceClientId(invoice, clients) !== String(item.clientId || '')) return 'Invoice client linkage cannot change while collection follow-up history exists.'
     }
 
     return ''
