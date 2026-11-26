@@ -72,6 +72,13 @@ test('preserves unchanged audit metadata and stamps only changed client snapshot
   assert.equal(changed.clients[0].updatedAt, '2026-11-27T00:00:00.000Z')
 })
 
+test('labels pre-existing client records without actor history as legacy imports', () => {
+  const previous = workspace([client()])
+  const audited = applyClientAudit(workspace([client()]), previous, { id: 'finance-user' }, { at: '2026-11-27T00:00:00.000Z' })
+  assert.equal(audited.clients[0].createdBy, 'legacy-import')
+  assert.equal(audited.clients[0].updatedBy, 'legacy-import')
+})
+
 test('does not trust browser-supplied client audit metadata', () => {
   const audited = applyClientAudit(workspace([client({
     createdAt: '1900-01-01T00:00:00.000Z', createdBy: 'attacker',
