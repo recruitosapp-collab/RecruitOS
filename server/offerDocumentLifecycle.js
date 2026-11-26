@@ -294,11 +294,11 @@ export function applyOfferDocumentLifecycle(nextWorkspace, previousWorkspace = n
     if (joiningTransition && !validDateOnly(placement.joiningDate)) return fail('Confirm a valid joining date before marking the placement as Joined.');
     if (placement.offerDate && placement.joiningDate && placement.offerDate > placement.joiningDate) return fail('The offer date cannot be later than the joining date.');
 
-    if (isNew && !bootstrapImport) {
-      const linkError = validatePlacementLinks(placement, nextWorkspace, true);
-      if (linkError) return fail(linkError);
-    } else if (previous) {
-      const linkError = validatePlacementLinks(placement, nextWorkspace, false);
+    const placementLinksChanged = !previous || [
+      'candidateId', 'candidate', 'clientId', 'client', 'requirementId', 'recruiterId', 'vendorId',
+    ].some((field) => changed(previous[field], placement[field]));
+    if (!bootstrapImport && (isNew || placementLinksChanged || (hasValue(placement.candidateId) && hasValue(placement.clientId)))) {
+      const linkError = validatePlacementLinks(placement, nextWorkspace, isNew);
       if (linkError) return fail(linkError);
     }
 
