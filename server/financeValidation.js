@@ -1,4 +1,5 @@
 import { validateAgreementInvoice } from './agreementInvoiceValidation.js'
+import { agreementTermsSnapshot } from './agreementRegistryValidation.js'
 import { validateCollectionReceipts } from './collectionReceiptLifecycle.js'
 import { buildInvoiceAdjustmentTaxSnapshot, invoiceAdjustmentNetAmount, invoiceGrossAmount, INVOICE_ADJUSTMENT_TAX_BASIS, roundMoney } from '../shared/invoiceAdjustmentTax.js'
 
@@ -14,7 +15,7 @@ const changed = (before, after) => JSON.stringify(before ?? null) !== JSON.strin
 const issuedInvoiceStatuses = new Set(['Sent', 'Partially Paid', 'Overdue', 'Paid', 'Credited'])
 const invoiceImmutableFields = [
   'id', 'invoice', 'clientId', 'client', 'clientAddress', 'clientGstin',
-  'agreementId', 'agreement', 'agreementTermsSnapshot', 'billingModel',
+  'agreementId', 'agreement', 'agreementTermsSnapshot', 'agreementVersion', 'billingModel',
   'candidateIds', 'candidateNames', 'candidate', 'candidateId', 'candidateLabel',
   'lineItems', 'subtotal', 'taxRate', 'gstAmount', 'tdsRate', 'tdsAmount', 'amount',
   'currency', 'issued', 'dueDate', 'paymentTerms', 'milestone', 'milestoneDate',
@@ -297,6 +298,24 @@ export function applyInvoiceAudit(nextWorkspace, previousWorkspace, actor, { at 
       }
     })
 
+    const sameAgreement = Boolean(previous && idOf(previous.agreementId) && idOf(previous.agreementId) === idOf(invoice.agreementId))
+    const linkedAgreement = invoice.agreementId
+      ? (Array.isArray(nextData.Agreements) ? nextData.Agreements.find((item) => idOf(item.id) === idOf(invoice.agreementId)) : null)
+      : null
+    const agreementVersionHistory = Array.isArray(linkedAgreement?.versions) ? linkedAgreement.versions : []
+    const currentAgreementVersion = agreementVersionHistory.reduce((max, item) => Math.max(max, Number(item?.version) || 0), 0) || 1
+    const agreementVersion = !invoice.agreementId
+      ? null
+      : sameAgreement
+        ? previous.agreementVersion ?? null
+        : currentAgreementVersion
+    const serverAgreementSnapshot = !invoice.agreementId
+      ? null
+      : sameAgreement
+        ? previous.agreementTermsSnapshot ?? null
+        : linkedAgreement
+          ? { ...agreementTermsSnapshot(linkedAgreement), capturedAt: at }
+          : invoice.agreementTermsSnapshot ?? null
     const businessChanged = !previous || Object.keys(invoice).some((key) => (
       !['createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'approvalHistory', 'adjustments'].includes(key)
       && changed(previous[key], invoice[key])
@@ -304,6 +323,8 @@ export function applyInvoiceAudit(nextWorkspace, previousWorkspace, actor, { at 
       || changed(previous?.approvalHistory || [], invoice.approvalHistory || [])
     return {
       ...invoice,
+      agreementVersion,
+      agreementTermsSnapshot: serverAgreementSnapshot,
       adjustments,
       approvalHistory,
       createdAt: previous?.createdAt || at,
