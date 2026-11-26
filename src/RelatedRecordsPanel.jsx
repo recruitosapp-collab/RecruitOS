@@ -160,6 +160,8 @@ export default function RelatedRecordsPanel({ kind, owner, workspaceData, setWor
       method: paymentForm.method,
       paymentDate: paymentForm.paymentDate,
       note: String(paymentForm.note || '').trim(),
+      recordedAt: at,
+      recordedBy: user?.name || '',
     }
     setWorkspaceData((data) => ({ ...data, Vendors: (data.Vendors || []).map((vendor) => String(vendor.id) === String(owner.id) ? {
       ...vendor,
@@ -232,7 +234,7 @@ export default function RelatedRecordsPanel({ kind, owner, workspaceData, setWor
               {user?.isOwner && user?.permissions?.canEdit !== false && payout.status === 'Pending Approval' && <button className="text-button" onClick={() => transitionVendorPayout(payout, 'Approved')}>Approve</button>}
               {user?.isOwner && user?.permissions?.canEdit !== false && ['Approved', 'Partially Paid'].includes(payout.status) && <button className="text-button" onClick={() => { setPaymentError(''); setPaymentForm({ payoutId: payout.id, amount: balance.toFixed(2), method: 'Bank Transfer', paymentDate: new Date().toISOString().slice(0, 10), reference: '', note: '' }) }}>Record payment</button>}
               {user?.isOwner && user?.permissions?.canEdit !== false && ['Draft', 'Pending Approval'].includes(payout.status) && <button className="text-button" onClick={() => transitionVendorPayout(payout, 'Cancelled')}>Cancel payout</button>}
-              <details><summary>Payments ({(payout.payments || []).length})</summary>{(payout.payments || []).length ? <ul>{payout.payments.map((payment, index) => <li key={payment.id || index}>₹{Number(payment.amount).toLocaleString('en-IN')} · {payment.method} · {payment.reference} · {payment.paymentDate} · {payment.recordedBy || 'Awaiting server audit'}</li>)}</ul> : <small>No payment entries recorded.</small>}</details>
+              <details><summary>Payments ({(payout.payments || []).length})</summary>{(payout.payments || []).length ? <ul>{payout.payments.map((payment, index) => <li key={payment.id || index}>₹{Number(payment.amount).toLocaleString('en-IN')} · {payment.method} · {payment.reference} · {payment.paymentDate} · {payment.recordedBy || 'Awaiting server audit'}{payment.recordedAt ? ' · ' + new Date(payment.recordedAt).toLocaleString('en-IN') : ''}</li>)}</ul> : <small>No payment entries recorded.</small>}</details>
               <details><summary>History ({(payout.history || []).length})</summary><ul>{(payout.history || []).map((entry, index) => <li key={index}>{entry.status} · {entry.by || 'User'} · {entry.at ? new Date(entry.at).toLocaleString('en-IN') : 'Timestamp pending'}</li>)}</ul></details>
             </div></td>
           </tr>
