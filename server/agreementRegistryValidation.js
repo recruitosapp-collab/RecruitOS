@@ -195,11 +195,16 @@ export function validateAgreementWorkspace(nextWorkspace, previousWorkspace = nu
     const linkedAgreement = agreementsById.get(agreementId)
     if (!linkedAgreement) return 'A requirement references an agreement that is not in the tenant agreement register.'
     if (previousAgreementId && previousAgreementId !== agreementId) return 'A requirement agreement link is immutable after it is established; create a new requirement for a different contract.'
+    if (previousRequirement && previousAgreementId === agreementId) {
+      if (idOf(previousRequirement.clientId) && idOf(previousRequirement.clientId) !== idOf(requirement?.clientId)) {
+        return 'A requirement linked to an agreement cannot be reassigned to another client.'
+      }
+      continue
+    }
     if (!idOf(requirement?.clientId) || idOf(requirement.clientId) !== idOf(linkedAgreement.clientId)) {
       return 'A requirement and its agreement must reference the same tenant client ID.'
     }
-    const isNewLink = !previousRequirement || !previousAgreementId
-    if (isNewLink && linkedAgreement.status !== 'Active') {
+    if (linkedAgreement.status !== 'Active') {
       return 'New requirements can only link to an Active, approved client agreement.'
     }
   }
