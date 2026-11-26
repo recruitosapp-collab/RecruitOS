@@ -456,7 +456,7 @@ begin
         'shortlistAmount', v_shortlist::numeric / 100, 'completionAmount', v_completion::numeric / 100,
         'staffingRate', v_staffing_rate::numeric / 100, 'staffingUnit', v_staffing_unit,
         'paymentTerms', v_payment_terms, 'replacementDays', v_replacement_days,
-        'noticePeriod', v_notice_period, 'startDate', v_effective_date, 'endDate', v_expiry_date,
+        'noticePeriod', v_notice_period, 'startDate', coalesce(v_effective_date::text, ''), 'endDate', coalesce(v_expiry_date::text, ''),
         'value', v_value::numeric / 100, 'currency', v_currency, 'status', v_status
       );
       insert into public.agreement_versions (
