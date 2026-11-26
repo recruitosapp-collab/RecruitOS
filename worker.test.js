@@ -577,3 +577,53 @@ test('keeps Wrangler Preview disconnected from production Supabase until isolate
     assert.equal(preview[key], 'false', `Preview route flag ${key} must remain disabled`);
   }
 });
+
+
+test('fails closed with HTTP 503 when any enabled Worker route group lacks runtime bindings', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  let assetCalls = 0;
+  globalThis.fetch = async () => {
+    upstreamCalls += 1;
+    throw new Error('An enabled route with incomplete configuration must not call upstream services.');
+  };
+  const cases = [
+    { group: 'auth', path: '/api/auth/login', method: 'POST', flag: 'RECRUITOS_WORKER_AUTH_ROUTES_ENABLED' },
+    { group: 'documents', path: '/api/documents', method: 'GET', flag: 'RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED' },
+    { group: 'backup', path: '/api/backup', method: 'GET', flag: 'RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED' },
+    { group: 'ai-usage', path: '/api/ai/usage', method: 'POST', flag: 'RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED' },
+    { group: 'platform-admin', path: '/api/platform-admin/workspaces', method: 'GET', flag: 'RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED' },
+    { group: 'workspace', path: '/api/workspace', method: 'GET', flag: 'RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED' },
+    { group: 'team', path: '/api/roles', method: 'GET', flag: 'RECRUITOS_WORKER_TEAM_ROUTES_ENABLED' },
+    { group: 'settings', path: '/api/settings', method: 'GET', flag: 'RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED' },
+    { group: 'cashfree', path: '/api/billing/cashfree/webhook', method: 'POST', flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED' },
+    { group: 'billing-read', path: '/api/billing/entitlements', method: 'GET', flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED' },
+  ];
+  try {
+    for (const entry of cases) {
+      const response = await worker.fetch(
+        new Request('https://' + productionHost + entry.path, { method: entry.method }),
+        {
+          [entry.flag]: 'true',
+          RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+          ASSETS: { fetch: async () => { assetCalls += 1; return new Response('unexpected asset fallback'); } },
+        },
+      );
+      assert.equal(response.status, 503, entry.group);
+      const body = await response.json();
+      if (entry.group === 'auth') {
+        assert.equal(body.code, 'WORKER_AUTH_CONFIGURATION_INCOMPLETE');
+      } else {
+        assert.equal(body.code, 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE');
+        assert.equal(body.routeGroup, entry.group);
+        assert.ok(body.missingBindings.includes('SUPABASE_URL'));
+        assert.ok(body.missingBindings.includes('SUPABASE_SECRET_KEY'));
+        assert.deepEqual(body.invalidBindings, []);
+      }
+    }
+    assert.equal(upstreamCalls, 0);
+    assert.equal(assetCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
