@@ -101,7 +101,7 @@ The current `wrangler.jsonc` sets `RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED=true
 
 The Worker exposes a read-only owner report through GET /api/ai/usage?view=reconciliation. It runs the strict reservation lifecycle validator against the tenant-scoped ledger and returns counts plus stale outstanding holds after a fixed 15-minute threshold. The report contains only generation ID, task, bucket, amount, month and timestamps; it never includes prompts, CV text or generated output.
 
-The repository currently reads at most 10,000 ledger rows without a count-verified pagination contract. The endpoint therefore returns HTTP 503 when the result reaches the 10,000-row bound, when the adapter is unavailable, or when any ledger row/lifecycle is invalid. It never presents a partial report as complete. Non-owners receive HTTP 403 before the ledger is read.
+The Worker tenant repository now provides a separate count-verified, stable-order reader using 500-row pages and PostgREST exact counts. The reconciliation endpoint supports up to 10,000 rows and returns HTTP 503 if an exact count is missing, the count changes between pages, the limit is exceeded, the adapter is unavailable, or any ledger row/lifecycle is invalid. It never presents a partial report as complete. Non-owners receive HTTP 403 before the ledger is read.
 
 Staleness is a review signal only, not proof that the generation failed. The UI does not auto-release or auto-refund any hold. A workspace owner must verify the local model/job is no longer running, inspect whether a usable draft exists, enter a reason and approval reference, and explicitly approve a pre-success release. Settled generations remain ineligible for this release path; post-settlement refunds remain a separate approved operation.
 
@@ -111,3 +111,6 @@ Staleness is a review signal only, not proof that the generation failed. The UI 
 - Added client response-shape validation and an AI Assistant stale-hold review panel.
 - Added focused route/client regression cases for owner authorization, stale detection, invalid ledger rows, and potentially truncated ledger reads.
 - GitHub Actions/workflow runs are intentionally deferred under the active CI hold. Full repository tests/build/lint, PostgreSQL execution, and signed-in Preview verification remain outstanding.
+
+
+The reconciliation read uses 500-row pages ordered by creation time and row ID, requests PostgREST exact counts on every page, and verifies the total remains unchanged until the full ledger is assembled. The legacy bounded reader remains unchanged for its existing callers; the reconciliation endpoint exclusively uses the complete reader.
