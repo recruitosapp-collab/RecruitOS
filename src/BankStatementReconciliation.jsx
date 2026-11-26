@@ -11,6 +11,10 @@ function activeReceipt(receipt) {
   return receipt && !receipt.voidedAt && receipt.status !== 'Voided'
 }
 
+function currencyCode(value) {
+  return String(value || '').trim().toUpperCase().slice(0, 3)
+}
+
 function rowKey(importId, rowId) {
   return String(importId) + ':' + String(rowId)
 }
@@ -92,15 +96,15 @@ export default function BankStatementReconciliation({ imports = EMPTY, collectio
     const decision = decisions[key] || {}
     if (action === 'match') {
       if (!decision.receiptId) { setError('Choose a saved receipt before matching this bank credit.'); return }
-      if (String(decision.reason || '').trim().length < 8) { setError('A manual match needs an explanation of at least 8 characters.'); return }
-      updateImport(statement.id, row.id, { status: 'Matched', matchedCollectionId: decision.receiptId, manualMatchReason: decision.reason.trim() })
+      if (String(decision.matchReason || '').trim().length < 8) { setError('A manual match needs an explanation of at least 8 characters.'); return }
+      updateImport(statement.id, row.id, { status: 'Matched', matchedCollectionId: decision.receiptId, manualMatchReason: decision.matchReason.trim() })
     } else if (action === 'ignore') {
-      if (String(decision.reason || '').trim().length < 8) { setError('Ignoring a bank row needs a reason of at least 8 characters.'); return }
-      updateImport(statement.id, row.id, { status: 'Ignored', ignoreReason: decision.reason.trim() })
+      if (String(decision.ignoreReason || '').trim().length < 8) { setError('Ignoring a bank row needs a reason of at least 8 characters.'); return }
+      updateImport(statement.id, row.id, { status: 'Ignored', ignoreReason: decision.ignoreReason.trim() })
     } else if (action === 'reverse') {
       if (!canReverse) return
-      if (String(decision.reason || '').trim().length < 8) { setError('Reversing a match needs a reason of at least 8 characters.'); return }
-      updateImport(statement.id, row.id, { status: 'Reversed', reversalReason: decision.reason.trim() })
+      if (String(decision.reversalReason || '').trim().length < 8) { setError('Reversing a match needs a reason of at least 8 characters.'); return }
+      updateImport(statement.id, row.id, { status: 'Reversed', reversalReason: decision.reversalReason.trim() })
     }
     setDecisions((previous) => { const next = { ...previous }; delete next[key]; return next })
     setError('')
@@ -168,6 +172,7 @@ export default function BankStatementReconciliation({ imports = EMPTY, collectio
                 const canMatch = canEdit && ['Unmatched', 'Reversed'].includes(row.status)
                 const canIgnore = canEdit && ['Unmatched', 'Duplicate'].includes(row.status)
                 const receipt = receipts.find((item) => String(item.id) === String(row.matchedCollectionId))
+                const compatibleReceipts = receipts.filter((item) => Math.round(Number(item.received ?? item.amount) * 100) === Math.round(Number(row.amount) * 100) && currencyCode(item.currency || statement.currency) === currencyCode(statement.currency))
                 return <tr key={row.id}>
                   <td>{row.transactionDate}</td>
                   <td>{row.description}</td>
@@ -188,19 +193,20 @@ export default function BankStatementReconciliation({ imports = EMPTY, collectio
                     {canMatch && row.direction === 'Credit' && <>
                       <select aria-label="Select collection receipt" value={decision.receiptId || ''} onChange={(event) => setDecision(statement, row, 'receiptId', event.target.value)}>
                         <option value="">Select receipt</option>
-                        {receipts.map((item) => <option key={item.id} value={item.id} disabled={statementRows.some((other) => other.rows?.some((otherRow) => otherRow.status === 'Matched' && String(otherRow.matchedCollectionId) === String(item.id) && !(other.id === statement.id && otherRow.id === row.id)))}>
+                        {compatibleReceipts.map((item) => <option key={item.id} value={item.id} disabled={statementRows.some((other) => other.rows?.some((otherRow) => otherRow.status === 'Matched' && String(otherRow.matchedCollectionId) === String(item.id) && !(other.id === statement.id && otherRow.id === row.id)))}>
                           {item.paymentReference || item.invoice || item.id} · {money(item.received ?? item.amount, item.currency || statement.currency)} · {item.receivedDate || 'date not recorded'}
                         </option>)}
                       </select>
-                      <input aria-label="Manual match reason" maxLength={500} placeholder="Reason (8–500 chars)" value={decision.reason || ''} onChange={(event) => setDecision(statement, row, 'reason', event.target.value)} />
+                      {!compatibleReceipts.length && <small>No active receipt has the same amount and currency.</small>}
+                      <input aria-label="Manual match reason" maxLength={500} placeholder="Match reason (8–500 chars)" value={decision.matchReason || ''} onChange={(event) => setDecision(statement, row, 'matchReason', event.target.value)} />
                       <button type="button" className="secondary-button" onClick={() => decide(statement, row, 'match')}>Match receipt</button>
                     </>}
                     {canIgnore && <div className="bank-statement-action">
-                      <input aria-label="Ignore reason" maxLength={500} placeholder="Ignore reason (8–500 chars)" value={decision.reason || ''} onChange={(event) => setDecision(statement, row, 'reason', event.target.value)} />
+                      <input aria-label="Ignore reason" maxLength={500} placeholder="Ignore reason (8–500 chars)" value={decision.ignoreReason || ''} onChange={(event) => setDecision(statement, row, 'ignoreReason', event.target.value)} />
                       <button type="button" className="secondary-button" onClick={() => decide(statement, row, 'ignore')}>Ignore row</button>
                     </div>}
                     {canReverse && row.status === 'Matched' && <>
-                      <input aria-label="Reverse match reason" maxLength={500} placeholder="Reverse reason (8–500 chars)" value={decision.reason || ''} onChange={(event) => setDecision(statement, row, 'reason', event.target.value)} />
+                      <input aria-label="Reverse match reason" maxLength={500} placeholder="Reverse reason (8–500 chars)" value={decision.reversalReason || ''} onChange={(event) => setDecision(statement, row, 'reversalReason', event.target.value)} />
                       <button type="button" className="secondary-button" onClick={() => decide(statement, row, 'reverse')}>Reverse match</button>
                     </>}
                     {row.status === 'Matched' && !canReverse && <small>Only the agency owner can reverse a match.</small>}
