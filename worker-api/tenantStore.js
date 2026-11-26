@@ -103,94 +103,61 @@ export function createTenantStoreRepository({
 
     async readAiCreditLedger(limit = 10_000) {
       if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) throw new Error('RecruitOS AI credit ledger limit is invalid.');
-      const url = new URL('/rest/v1/ai_credit_ledger', projectUrl);
-      url.searchParams.set('select', '*');
-      url.searchParams.set('tenant_id', `eq.${tenantId}`);
-      // A unique tie-breaker keeps offset pagination stable when timestamps match.
-      url.searchParams.set('order', 'created_at.asc,id.asc');
-
-      const pageSize = Math.min(1_000, limit);
-      const allRows = [];
-      let expectedTotal = null;
-      let offset = 0;
-
-      while (true) {
-        const end = Math.min(offset + pageSize - 1, limit - 1);
-        const response = await request(url.pathname + url.search, {
-          method: 'GET',
-          headers: {
-            Prefer: 'count=exact',
-            'Range-Unit': 'items',
-            Range: `${offset}-${end}`,
-          },
-        });
-        let page;
-        try { page = await response.json(); } catch { throw new Error('RecruitOS AI credit ledger returned an invalid response.'); }
-        if (!Array.isArray(page)) throw new Error('RecruitOS AI credit ledger returned an unexpected result.');
-
-        const contentRange = String(response.headers.get('Content-Range') || '').trim();
-        const match = /^(?:\*|(\d+)-(\d+))\/(\d+|\*)$/.exec(contentRange);
-        if (!match || match[3] === '*') {
-          throw new Error('RecruitOS AI credit ledger exact row count is unavailable; backup export is blocked.');
-        }
-        const total = Number(match[3]);
-        if (!Number.isSafeInteger(total) || total < 0) {
-          throw new Error('RecruitOS AI credit ledger returned an invalid exact row count.');
-        }
-        if (total > limit) {
-          throw new Error(`RecruitOS AI credit ledger exceeds the ${limit}-entry backup limit.`);
-        }
-        if (expectedTotal === null) expectedTotal = total;
-        else if (total !== expectedTotal) {
-          throw new Error('RecruitOS AI credit ledger changed during backup pagination; retry the export.');
-        }
-
-        if (total === 0) {
-          if (page.length !== 0 || contentRange !== '*/0') {
-            throw new Error('RecruitOS AI credit ledger returned an inconsistent empty page.');
-          }
-          return [];
-        }
-
-        const rangeStart = match[1] === undefined ? NaN : Number(match[1]);
-        const rangeEnd = match[2] === undefined ? NaN : Number(match[2]);
-        if (!Number.isSafeInteger(rangeStart) || !Number.isSafeInteger(rangeEnd)
-          || rangeStart !== offset || rangeEnd < rangeStart
-          || rangeEnd - rangeStart + 1 !== page.length || page.length === 0
-          || rangeEnd >= total) {
-          throw new Error('RecruitOS AI credit ledger returned an incomplete or inconsistent page; backup export is blocked.');
-        }
-
-        allRows.push(...page);
-        if (allRows.length > total || allRows.length > limit) {
-          throw new Error('RecruitOS AI credit ledger returned more rows than its exact count.');
-        }
-        if (allRows.length === total) break;
-        offset = rangeEnd + 1;
-        if (offset >= limit) {
-          throw new Error('RecruitOS AI credit ledger backup exceeds the configured entry limit.');
-        }
+      const response = await request('/rest/v1/rpc/recruitos_export_ai_credit_ledger', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_tenant_id: tenantId, p_limit: limit }),
+      });
+      let snapshot;
+      try { snapshot = await response.json(); } catch { throw new Error('RecruitOS AI credit ledger snapshot is invalid.'); }
+      if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)
+        || !Number.isSafeInteger(snapshot.total) || snapshot.total < 0 || snapshot.total > limit
+        || !Array.isArray(snapshot.entries) || snapshot.entries.length !== snapshot.total) {
+        throw new Error('RecruitOS AI credit ledger snapshot is incomplete or exceeds the configured limit.');
       }
 
-      if (expectedTotal === null || allRows.length !== expectedTotal) {
-        throw new Error('RecruitOS AI credit ledger export is incomplete; backup signing is blocked.');
-      }
-      return allRows.map((row) => ({
-        id: row.id,
-        type: row.entry_type,
-        bucket: row.bucket,
-        creditsDelta: row.credits_delta,
-        month: row.month,
-        ...(row.task ? { task: row.task } : {}),
-        idempotencyKey: row.idempotency_key,
-        ...(row.reference_id ? { referenceId: row.reference_id } : {}),
-        ...(row.reason ? { reason: row.reason } : {}),
-        ...(row.actor_id ? { actorId: row.actor_id } : {}),
-        createdAt: row.created_at,
-        ...(row.expires_at ? { expiresAt: row.expires_at } : {}),
-      }));
+      const expectedTenantId = String(tenantId).trim().toLowerCase();
+      const seenIds = new Set();
+      const seenKeys = new Set();
+      return snapshot.entries.map((row) => {
+        if (!row || typeof row !== 'object' || Array.isArray(row)
+          || !UUID_PATTERN.test(String(row.id || ''))
+          || !UUID_PATTERN.test(String(row.tenant_id || ''))
+          || String(row.tenant_id).toLowerCase() !== expectedTenantId
+          || !['included_grant', 'usage', 'refund', 'purchase', 'admin_adjustment', 'expiration'].includes(row.entry_type)
+          || !['included', 'purchased', 'admin', 'unmetered'].includes(row.bucket)
+          || !Number.isSafeInteger(row.credits_delta) || row.credits_delta === 0
+          || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(row.month || ''))
+          || typeof row.idempotency_key !== 'string' || !row.idempotency_key.trim()
+          || row.idempotency_key.length > 128
+          || !Number.isFinite(Date.parse(row.created_at))
+          || (row.expires_at !== null && row.expires_at !== undefined && !Number.isFinite(Date.parse(row.expires_at)))
+          || (row.task !== null && row.task !== undefined && typeof row.task !== 'string')
+          || (row.reference_id !== null && row.reference_id !== undefined && typeof row.reference_id !== 'string')
+          || (row.reason !== null && row.reason !== undefined && (typeof row.reason !== 'string' || row.reason.length > 300))
+          || (row.actor_id !== null && row.actor_id !== undefined && typeof row.actor_id !== 'string')
+          || seenIds.has(row.id)
+          || seenKeys.has(row.idempotency_key)) {
+          throw new Error('RecruitOS AI credit ledger snapshot contains an invalid or cross-tenant entry.');
+        }
+        seenIds.add(row.id);
+        seenKeys.add(row.idempotency_key);
+        return {
+          id: row.id,
+          type: row.entry_type,
+          bucket: row.bucket,
+          creditsDelta: row.credits_delta,
+          month: row.month,
+          ...(row.task ? { task: row.task } : {}),
+          idempotencyKey: row.idempotency_key,
+          ...(row.reference_id ? { referenceId: row.reference_id } : {}),
+          ...(row.reason ? { reason: row.reason } : {}),
+          ...(row.actor_id ? { actorId: row.actor_id } : {}),
+          createdAt: row.created_at,
+          ...(row.expires_at ? { expiresAt: row.expires_at } : {}),
+        };
+      });
     },
-
     async addCashfreePendingPayment(pendingPayment) {
       if (!pendingPayment || typeof pendingPayment !== 'object' || Array.isArray(pendingPayment)
         || typeof pendingPayment.orderId !== 'string' || !pendingPayment.orderId
@@ -238,7 +205,7 @@ export function createTenantStoreRepository({
     },
 
     async recordAiCreditUsage({ month, task, generationId, includedCredits, priorUsageCredits = 0, enforcementEnabled = false }) {
-      if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(String(month || ''))
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month || ''))
         || !['match', 'jd', 'cv', 'email'].includes(task)
         || typeof generationId !== 'string' || !generationId || generationId.length > 128
         || !Number.isInteger(includedCredits) || includedCredits < 0
@@ -288,7 +255,7 @@ export function createTenantStoreRepository({
           || !['included_grant', 'usage', 'refund', 'purchase', 'admin_adjustment', 'expiration'].includes(entry.type)
           || !['included', 'purchased', 'admin', 'unmetered'].includes(entry.bucket)
           || !Number.isInteger(entry.creditsDelta) || entry.creditsDelta === 0
-          || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(String(entry.month || ''))
+          || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(entry.month || ''))
           || typeof entry.idempotencyKey !== 'string' || !entry.idempotencyKey.trim()
           || entry.idempotencyKey.length > 128
           || seenKeys.has(entry.idempotencyKey)

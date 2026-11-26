@@ -145,128 +145,164 @@ test('returns optimistic conflict without overwriting newer user data', async ()
   assert.deepEqual(await repository.replaceUsers([], []), { saved: false, reason: 'conflict' });
 });
 
-test('reads the complete tenant AI credit ledger with exact count and stable pagination', async () => {
-  let captured;
-  const row = {
-    id: 'ledger-1', entry_type: 'usage', bucket: 'included', credits_delta: -1,
-    month: '2026-11', task: 'candidate_summary', idempotency_key: 'usage-1',
-    reference_id: 'generation-1', reason: 'Successful generation',
-    actor_id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566',
-    created_at: '2026-11-24T12:00:00.000Z', expires_at: '2026-12-01T00:00:00.654321Z',
+function validSnapshotLedgerRow(overrides = {}) {
+  return {
+    id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445577',
+    tenant_id: config.tenantId,
+    entry_type: 'usage',
+    bucket: 'included',
+    credits_delta: -1,
+    month: '2026-11',
+    task: 'cv',
+    idempotency_key: 'usage-1',
+    reference_id: 'generation-1',
+    reason: 'Successful generation',
+    actor_id: 'user-1',
+    created_at: '2026-11-24T12:00:00.123456Z',
+    expires_at: null,
+    ...overrides,
   };
+}
+
+test('reads the complete tenant ledger through one transactionally consistent snapshot RPC', async () => {
+  let captured;
+  let calls = 0;
   const repository = createTenantStoreRepository({
     ...config,
     fetchImpl: async (url, init) => {
+      calls += 1;
       captured = { url: new URL(url), init };
-      return Response.json([row], { headers: { 'Content-Range': '0-0/1' } });
+      return Response.json({ total: 1, entries: [validSnapshotLedgerRow()] });
     },
   });
   const ledger = await repository.readAiCreditLedger();
-  assert.equal(captured.url.pathname, '/rest/v1/ai_credit_ledger');
-  assert.equal(captured.url.searchParams.get('tenant_id'), `eq.${config.tenantId}`);
-  assert.equal(captured.url.searchParams.get('order'), 'created_at.asc,id.asc');
-  assert.equal(captured.url.searchParams.has('limit'), false);
-  assert.equal(captured.init.headers.Prefer, 'count=exact');
-  assert.equal(captured.init.headers['Range-Unit'], 'items');
-  assert.equal(captured.init.headers.Range, '0-999');
-  assert.deepEqual(ledger[0], {
-    id: 'ledger-1', type: 'usage', bucket: 'included', creditsDelta: -1,
-    month: '2026-11', task: 'candidate_summary', idempotencyKey: 'usage-1',
-    referenceId: 'generation-1', reason: 'Successful generation',
-    actorId: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566',
-    createdAt: '2026-11-24T12:00:00.000Z', expiresAt: '2026-12-01T00:00:00.654321Z',
-  });
+  assert.equal(calls, 1);
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_export_ai_credit_ledger');
+  assert.equal(captured.init.method, 'POST');
+  assert.equal(captured.init.headers.Authorization, `Bearer ${config.serviceRoleKey}`);
+  assert.deepEqual(JSON.parse(captured.init.body), { p_tenant_id: config.tenantId, p_limit: 10_000 });
+  assert.deepEqual(ledger, [{
+    id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445577',
+    type: 'usage',
+    bucket: 'included',
+    creditsDelta: -1,
+    month: '2026-11',
+    task: 'cv',
+    idempotencyKey: 'usage-1',
+    referenceId: 'generation-1',
+    reason: 'Successful generation',
+    actorId: 'user-1',
+    createdAt: '2026-11-24T12:00:00.123456Z',
+  }]);
 });
 
-test('paginates ledgers larger than the PostgREST row cap without truncation', async () => {
-  const allRows = Array.from({ length: 1_001 }, (_, index) => ({
-    id: `ledger-${index}`, entry_type: 'usage', bucket: 'included', credits_delta: -1,
-    month: '2026-11', idempotency_key: `usage-${index}`,
+test('returns a ledger larger than the PostgREST page cap from one bounded snapshot call', async () => {
+  const entries = Array.from({ length: 1_001 }, (_, index) => validSnapshotLedgerRow({
+    id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+    idempotency_key: `usage-${index}`,
+    reference_id: `generation-${index}`,
     created_at: new Date(Date.UTC(2026, 10, 1, 0, 0, index)).toISOString(),
-  }));
-  const calls = [];
-  const repository = createTenantStoreRepository({
-    ...config,
-    fetchImpl: async (url, init) => {
-      const range = init.headers.Range.split('-').map(Number);
-      const [start, end] = range;
-      calls.push({ start, end, prefer: init.headers.Prefer });
-      const page = allRows.slice(start, end + 1);
-      return Response.json(page, {
-        headers: { 'Content-Range': page.length ? `${start}-${start + page.length - 1}/${allRows.length}` : `*/${allRows.length}` },
-      });
-    },
-  });
-  const ledger = await repository.readAiCreditLedger();
-  assert.equal(ledger.length, 1_001);
-  assert.deepEqual(calls.map(({ start, end }) => [start, end]), [[0, 999], [1_000, 1_999]]);
-  assert.ok(calls.every((call) => call.prefer === 'count=exact'));
-});
-
-test('rejects a ledger whose exact count exceeds the backup entry cap', async () => {
-  const rows = Array.from({ length: 10 }, (_, index) => ({
-    id: `ledger-${index}`, entry_type: 'usage', bucket: 'included', credits_delta: -1,
-    month: '2026-11', idempotency_key: `usage-${index}`, created_at: '2026-11-01T00:00:00.000Z',
   }));
   let calls = 0;
   const repository = createTenantStoreRepository({
     ...config,
     fetchImpl: async () => {
       calls += 1;
-      return Response.json(rows, { headers: { 'Content-Range': '0-9/11' } });
+      return Response.json({ total: entries.length, entries });
     },
   });
-  await assert.rejects(repository.readAiCreditLedger(10), /exceeds the 10-entry backup limit/i);
+  const ledger = await repository.readAiCreditLedger();
+  assert.equal(calls, 1);
+  assert.equal(ledger.length, 1_001);
+  assert.equal(ledger[0].idempotencyKey, 'usage-0');
+  assert.equal(ledger.at(-1).idempotencyKey, 'usage-1000');
+});
+
+test('rejects a snapshot above the requested backup limit', async () => {
+  let calls = 0;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => {
+      calls += 1;
+      return Response.json({ total: 11, entries: [] });
+    },
+  });
+  await assert.rejects(repository.readAiCreditLedger(10), /snapshot is incomplete or exceeds/i);
   assert.equal(calls, 1);
 });
 
-test('accepts an empty ledger only with an explicit exact zero count', async () => {
+test('accepts an empty ledger only when the snapshot reports an exact empty array', async () => {
   const repository = createTenantStoreRepository({
     ...config,
-    fetchImpl: async (url, init) => {
-      assert.equal(init.headers.Prefer, 'count=exact');
-      return Response.json([], { headers: { 'Content-Range': '*/0' } });
-    },
+    fetchImpl: async () => Response.json({ total: 0, entries: [] }),
   });
   assert.deepEqual(await repository.readAiCreditLedger(), []);
 });
 
-test('rejects a page whose Content-Range does not match its returned rows', async () => {
+test('rejects a snapshot when its exact total differs from the returned entry count', async () => {
   const repository = createTenantStoreRepository({
     ...config,
-    fetchImpl: async () => Response.json([{ id: 'ledger-1' }], {
-      headers: { 'Content-Range': '0-1/2' },
+    fetchImpl: async () => Response.json({ total: 2, entries: [validSnapshotLedgerRow()] }),
+  });
+  await assert.rejects(repository.readAiCreditLedger(), /snapshot is incomplete or exceeds/i);
+});
+
+test('rejects cross-tenant rows and duplicate IDs or idempotency keys', async () => {
+  const foreignTenant = validSnapshotLedgerRow({
+    tenant_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  });
+  const foreignRepository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json({ total: 1, entries: [foreignTenant] }),
+  });
+  await assert.rejects(foreignRepository.readAiCreditLedger(), /cross-tenant entry/i);
+
+  const duplicateKeyRepository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json({
+      total: 2,
+      entries: [
+        validSnapshotLedgerRow(),
+        validSnapshotLedgerRow({
+          id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445578',
+        }),
+      ],
     }),
   });
-  await assert.rejects(repository.readAiCreditLedger(10), /incomplete or inconsistent page/i);
+  await assert.rejects(duplicateKeyRepository.readAiCreditLedger(), /cross-tenant entry/i);
+
+  const duplicateIdRepository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json({
+      total: 2,
+      entries: [
+        validSnapshotLedgerRow(),
+        validSnapshotLedgerRow({ idempotency_key: 'usage-2' }),
+      ],
+    }),
+  });
+  await assert.rejects(duplicateIdRepository.readAiCreditLedger(), /cross-tenant entry/i);
 });
 
-test('rejects missing exact counts instead of signing a potentially truncated backup', async () => {
+test('rejects malformed ledger entries before backup signing can proceed', async () => {
   const repository = createTenantStoreRepository({
     ...config,
-    fetchImpl: async () => Response.json([]),
+    fetchImpl: async () => Response.json({
+      total: 1,
+      entries: [validSnapshotLedgerRow({ credits_delta: 0 })],
+    }),
   });
-  await assert.rejects(repository.readAiCreditLedger(), /exact row count is unavailable/i);
+  await assert.rejects(repository.readAiCreditLedger(), /cross-tenant entry/i);
 });
 
-test('rejects count drift between pages during an AI credit backup read', async () => {
+test('rejects invalid AI credit ledger limits before contacting Supabase', async () => {
   let calls = 0;
   const repository = createTenantStoreRepository({
     ...config,
-    fetchImpl: async (url, init) => {
-      calls += 1;
-      const start = Number(init.headers.Range.split('-')[0]);
-      if (calls === 1) return Response.json([{ id: 'ledger-1' }], { headers: { 'Content-Range': '0-0/2' } });
-      return Response.json([{ id: 'ledger-2' }], { headers: { 'Content-Range': `${start}-${start}/3` } });
-    },
+    fetchImpl: async () => { calls += 1; return Response.json({ total: 0, entries: [] }); },
   });
-  await assert.rejects(repository.readAiCreditLedger(10), /changed during backup pagination/i);
-  assert.equal(calls, 2);
-});
-
-test('rejects invalid AI credit ledger limits', async () => {
-  const repository = createTenantStoreRepository({ ...config, fetchImpl: async () => Response.json([]) });
   await assert.rejects(repository.readAiCreditLedger(0), /limit is invalid/i);
+  assert.equal(calls, 0);
 });
 
 test('records AI credit usage through the tenant-scoped atomic RPC', async () => {
