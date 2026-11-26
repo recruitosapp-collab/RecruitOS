@@ -85,11 +85,6 @@ function historyRows(history, previousHistory, placementId, actor, kind) {
   return result;
 }
 
-function changedFields(previous, next) {
-  const keys = [...new Set([...Object.keys(previous || {}), ...Object.keys(next || {})])].sort();
-  return keys.filter((key) => !same(previous?.[key], next?.[key]));
-}
-
 /**
  * Convert server-validated workspace placements into tenant-scoped relational
  * projections. Only changed placements are sent; all their current checklist
@@ -101,11 +96,10 @@ export function toPlacementPersistenceRows({
   workspace,
   actor,
   at,
-  idFactory,
 }) {
   if (!workspace || typeof workspace !== 'object' || Array.isArray(workspace)) throw new Error('Placement workspace is invalid.');
   if (!actor?.id || !actor?.name) throw new Error('An authenticated placement actor is required.');
-  if (!validTimestamp(at) || typeof idFactory !== 'function') throw new Error('Placement persistence requires a server timestamp and UUID generator.');
+  if (!validTimestamp(at)) throw new Error('Placement persistence requires a server timestamp.');
   const nextRows = workspace.workspaceData?.Placements;
   const previousRows = Array.isArray(previousWorkspace?.workspaceData?.Placements)
     ? previousWorkspace.workspaceData.Placements : [];
