@@ -37,6 +37,15 @@ export function resolveRequestTenant({
       };
     }
 
+    if (pathname === '/api/auth/setup' && request.method === 'POST') {
+      return {
+        ok: false,
+        status: 400,
+        code: 'TENANT_SELECTOR_NOT_ALLOWED',
+        error: 'Owner setup uses the configured tenant and one-time setup credential.',
+      };
+    }
+
     if (pathname === '/api/platform-admin' || pathname.startsWith('/api/platform-admin/')) {
       return {
         ok: false,
