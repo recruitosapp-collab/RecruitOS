@@ -112,6 +112,11 @@ test('get uses the bound tenant and opaque request ID', async () => {
   assert.deepEqual(body, { p_tenant_id: tenantId, p_request_id: 'privacy:1' })
 })
 
+test('get returns null for a request that does not exist', async () => {
+  const { store } = repository(async () => response(null))
+  assert.equal(await store.get('privacy:missing'), null)
+})
+
 test('list validates status and bounded pagination before RPC', async () => {
   const { store, calls } = repository(async () => response({ items: [], total: 0, limit: 25, offset: 0 }))
   assert.deepEqual(await store.list(), { items: [], total: 0, limit: 25, offset: 0 })
