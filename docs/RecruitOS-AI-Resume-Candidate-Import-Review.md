@@ -15,12 +15,12 @@ This increment adds a provider-independent, read-only planner after PDF/DOCX/TXT
 ## Ownership and consent
 
 - Existing recruiter assignment is classified as assigned, inactive, unassigned or unresolved from the current candidate/recruiter references.
-- An assigned, inactive or unresolved owner requires owner review. The planner never changes an existing recruiter assignment and never reassigns a duplicate to the current actor.
+- An assigned, inactive or unresolved owner requires owner review. Conflicting recruiter ID/name references and unknown recruiter status are unresolved. The planner never changes an existing recruiter assignment and never reassigns a duplicate to the current actor.
 - New drafts do not infer recruiter/vendor attribution, consent, consent date or retention date. Consent remains `Not captured`.
 
 ## Candidate draft mapping
 
-The planner maps the fields supported by the current Candidates form: name, current role, email, phone, location, experience, skills, work history and education. Notice period and current/expected CTC are preserved in `unmappedFields` because the current form does not provide corresponding fields. They are not silently discarded or written elsewhere.
+The planner maps the fields supported by the current Candidates form: name, current role, valid email/phone, location, experience, skills, work history (including extracted highlights) and education. Malformed contact values are withheld and require manual correction. Notice period and current/expected CTC are preserved in `unmappedFields` because the current form does not provide corresponding fields. They are not silently discarded or written elsewhere.
 
 ## Hard safety boundary
 
