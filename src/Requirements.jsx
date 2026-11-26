@@ -70,7 +70,7 @@ function Requirements({ requirements, setRequirements, candidates = [], recruite
   const tatAttention = requirements.map((item) => ({ item, deadline: requirementDeadline(item) })).filter(({ item, deadline }) => openStages.includes(item.status) && deadline && deadline <= tatCutoff).sort((a, b) => a.deadline.localeCompare(b.deadline))
 
   const exportRequirementsCsv = () => {
-    const columns = ['recordCode','role','client','clientId','agreementId','agreementName','location','openings','status','priority','recruiter','accountManager','skills','minExperience','maxExperience','salaryMin','salaryMax','billingTerms','tatDays','dueDate','description','createdAt','updatedAt']
+    const columns = ['recordCode','role','client','clientId','agreementId','agreementName','agreementVersion','location','openings','status','priority','recruiter','accountManager','skills','minExperience','maxExperience','salaryMin','salaryMax','billingTerms','tatDays','dueDate','description','createdAt','updatedAt']
     const quote = value => '"' + String(Array.isArray(value) ? value.join('; ') : value ?? '').replace(/"/g, '""') + '"'
     const rows = [columns, ...filtered.map(item => columns.map(column => item[column]))]
     const csv = rows.map(row => row.map(quote).join(',')).join('\n')
