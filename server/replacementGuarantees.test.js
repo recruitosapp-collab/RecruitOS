@@ -46,6 +46,14 @@ test('derives the guarantee end date for a newly joined placement', () => {
   assert.equal(result.workspace.workspaceData.Placements[0].guaranteeUntil, '2026-04-01')
 })
 
+test('backfills a missing guarantee end date when a legacy joined placement is updated', () => {
+  const previousPlacement = placement({ guaranteeUntil: '' })
+  const nextPlacement = { ...previousPlacement, fee: 25000 }
+  const result = run(workspace([nextPlacement]), workspace([previousPlacement]))
+  assert.equal(result.ok, true)
+  assert.equal(result.workspace.workspaceData.Placements[0].guaranteeUntil, '2026-04-01')
+})
+
 test('opens a claim within the guarantee window and stamps server audit fields', () => {
   const next = workspace([placement({
     replacementCaseStatus: 'Reported',
