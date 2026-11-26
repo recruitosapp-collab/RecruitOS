@@ -53,7 +53,7 @@ test('uses one service-role-only transaction for workspace and relational projec
 test('makes event replay idempotent but rejects event ID reuse with different metadata', () => {
   for (const phrase of [
     'on conflict(tenant_id,event_id) do nothing',
-    'placement_event_conflict',
+    'placement_conflict',
     'v_existing_offer_event.actor_name is distinct from v_offer_event.actor_name',
     'v_existing_guarantee_event.resolution_notes is distinct from v_guarantee_event.resolution_notes',
   ]) assert.ok(migration.includes(phrase));
