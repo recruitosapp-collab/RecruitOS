@@ -1,0 +1,145 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { roleCanApproveAgreements, userCanApproveAgreements } from './agreementPermissions.js'
+import { applyAgreementAudit, validateAgreementWorkspace } from './agreementRegistryValidation.js'
+
+const client = { id: 'client-1', company: 'Northstar', billingAddress: '12 Main Road', gstin: '27ABCDE1234F1Z5' }
+const agreement = (overrides = {}) => ({
+  id: 'agreement-1',
+  recordCode: 'AGR-001',
+  agreement: 'Recruitment Services Agreement',
+  client: 'Northstar',
+  clientId: 'client-1',
+  type: 'Contingency',
+  feeModel: 'Contingency percentage',
+  feeRate: 10,
+  fixedFee: 0,
+  retainerAmount: 0,
+  shortlistAmount: 0,
+  completionAmount: 0,
+  staffingRate: 0,
+  staffingUnit: '',
+  paymentTerms: 'Net 30 days',
+  replacementDays: 90,
+  noticePeriod: '30 days',
+  startDate: '2026-01-01',
+  endDate: '2026-12-31',
+  value: 100000,
+  currency: 'INR',
+  status: 'Draft',
+  approvalHistory: [],
+  versions: [],
+  ...overrides,
+})
+const workspace = (rows, extra = {}) => ({
+  clients: [client],
+  requirements: [],
+  workspaceData: { Agreements: rows, Invoices: [], ...extra },
+})
+const actor = { id: 'user-1', name: 'Agency Owner', isOwner: true, roleId: 'owner' }
+const ownerRole = { id: 'owner', builtIn: true }
+
+test('default agreement approval is restricted to owner and super admin roles', () => {
+  assert.equal(roleCanApproveAgreements({ id: 'owner', builtIn: true }), true)
+  assert.equal(roleCanApproveAgreements({ id: 'super-admin', builtIn: true }), true)
+  assert.equal(roleCanApproveAgreements({ id: 'account-manager', builtIn: true }), false)
+  assert.equal(roleCanApproveAgreements({ id: 'custom', builtIn: false }), false)
+  assert.equal(roleCanApproveAgreements({ id: 'account-manager', builtIn: true, canApproveAgreements: true }), true)
+  assert.equal(roleCanApproveAgreements({ id: 'super-admin', builtIn: true, canApproveAgreements: false }), false)
+  assert.equal(userCanApproveAgreements({ isOwner: true }, null), true)
+})
+
+test('accepts a valid Draft agreement linked to a tenant client', () => {
+  assert.equal(validateAgreementWorkspace(workspace([agreement()])), '')
+})
+
+test('requires explicit client ID mapping and never accepts a free-text client only', () => {
+  assert.match(validateAgreementWorkspace(workspace([agreement({ clientId: '' })])), /existing client by client ID/)
+  assert.match(validateAgreementWorkspace(workspace([agreement({ clientId: 'client-other' })])), /existing client by client ID/)
+})
+
+test('allows an untouched legacy agreement to remain pending manual client mapping', () => {
+  const legacy = agreement({ clientId: '', feeModel: '', type: '', paymentTerms: '', startDate: '', endDate: '', versions: undefined, approvalHistory: undefined })
+  const current = workspace([legacy])
+  assert.equal(validateAgreementWorkspace(current, current), '')
+  assert.match(validateAgreementWorkspace(workspace([{ ...legacy, paymentTerms: 'Net 30' }]), current), /existing client by client ID/)
+})
+
+test('rejects invalid fee models, precision, rates, dates and replacement periods', () => {
+  assert.match(validateAgreementWorkspace(workspace([agreement({ feeModel: 'Unknown' })])), /fee model is invalid/)
+  assert.match(validateAgreementWorkspace(workspace([agreement({ feeRate: 10.125 })])), /at most two decimal places/)
+  assert.match(validateAgreementWorkspace(workspace([agreement({ startDate: '2026-02-30' })])), /valid calendar date/)
+  assert.match(validateAgreementWorkspace(workspace([agreement({ startDate: '2026-12-31', endDate: '2026-01-01' })])), /cannot be before/)
+  assert.match(validateAgreementWorkspace(workspace([agreement({ replacementDays: 90.5 })])), /whole number/)
+})
+
+test('requires new agreements to begin in Draft', () => {
+  assert.match(validateAgreementWorkspace(workspace([agreement({ status: 'Active' })])), /must start in Draft/)
+  assert.match(validateAgreementWorkspace(workspace([agreement({ status: 'Pending' })])), /must start in Draft/)
+})
+
+test('requires approval permission for Pending to Active', () => {
+  const previous = workspace([agreement({ status: 'Pending' })])
+  const next = workspace([agreement({ status: 'Active', approvedAt: '2026-11-27T00:00:00.000Z', approvedBy: 'Editor' })])
+  assert.match(validateAgreementWorkspace(next, previous, { id: 'editor-1' }, { id: 'account-manager', builtIn: true }), /cannot approve agreements/)
+  assert.equal(validateAgreementWorkspace(next, previous, actor, ownerRole), '')
+})
+
+test('server stamps approval and version metadata instead of trusting browser values', () => {
+  const previous = workspace([agreement({ status: 'Pending', versions: [{ version: 1, savedAt: '2026-11-20T00:00:00.000Z', savedBy: 'Old', savedById: 'old-user', terms: { status: 'Pending' } }] })])
+  const incoming = workspace([agreement({ status: 'Active', approvedAt: 'forged', approvedBy: 'Forged', approvalHistory: [{ status: 'Approved', at: 'forged', by: 'Forged' }], versions: [{ version: 999, savedBy: 'Forged', terms: {} }] })])
+  const result = applyAgreementAudit(incoming, previous, actor, { at: '2026-11-27T00:00:00.000Z', createId: (() => { let n = 0; return () => 'event-' + (++n) })() })
+  const saved = result.workspaceData.Agreements[0]
+  assert.equal(saved.approvedAt, '2026-11-27T00:00:00.000Z')
+  assert.equal(saved.approvedBy, 'Agency Owner')
+  assert.equal(saved.approvedById, 'user-1')
+  assert.equal(saved.approvalHistory.at(-1).status, 'Approved')
+  assert.equal(saved.approvalHistory.at(-1).by, 'Agency Owner')
+  assert.equal(saved.versions.at(-1).version, 2)
+  assert.equal(saved.versions.at(-1).savedById, 'user-1')
+})
+
+test('material edits to Active agreements create a new Pending version and clear old approval', () => {
+  const current = workspace([agreement({
+    status: 'Active', approvedAt: '2026-11-01T00:00:00.000Z', approvedBy: 'Owner', approvedById: 'owner-1',
+    versions: [{ version: 1, savedAt: '2026-11-01T00:00:00.000Z', savedBy: 'Owner', savedById: 'owner-1', terms: { feeRate: 10, status: 'Active' } }],
+  })])
+  const next = workspace([agreement({
+    status: 'Active', feeRate: 12, approvedAt: 'forged', approvedBy: 'Forged',
+    versions: [{ version: 999, savedBy: 'Forged', terms: {} }],
+  })])
+  assert.equal(validateAgreementWorkspace(next, current, actor, ownerRole), '')
+  const saved = applyAgreementAudit(next, current, actor, { at: '2026-11-27T00:00:00.000Z', createId: () => 'event-2' }).workspaceData.Agreements[0]
+  assert.equal(saved.status, 'Pending')
+  assert.equal(saved.approvedAt, '')
+  assert.equal(saved.approvedBy, '')
+  assert.equal(saved.versions.at(-1).version, 2)
+  assert.equal(saved.approvalHistory.at(-1).status, 'Revision submitted')
+})
+
+test('agreement client mapping cannot be reassigned after it is established', () => {
+  const current = workspace([agreement()])
+  const next = workspace([agreement({ clientId: 'client-2' })])
+  assert.match(validateAgreementWorkspace(next, current), /cannot be reassigned/)
+})
+
+test('agreements cannot be deleted and expired terms cannot be edited', () => {
+  const current = workspace([agreement()])
+  assert.match(validateAgreementWorkspace(workspace([]), current), /cannot be deleted/)
+  const expired = workspace([agreement({ status: 'Expired' })])
+  assert.match(validateAgreementWorkspace(workspace([agreement({ status: 'Expired', feeRate: 12 })]), expired), /Expired agreement terms are immutable/)
+})
+
+test('untouched existing history is preserved even when the client sends forged history arrays', () => {
+  const current = workspace([agreement({
+    approvalHistory: [{ id: 'event-1', status: 'Submitted', at: '2026-11-20T00:00:00.000Z', by: 'Owner', actorId: 'owner-1' }],
+    versions: [{ version: 1, savedAt: '2026-11-20T00:00:00.000Z', savedBy: 'Owner', savedById: 'owner-1', terms: { feeRate: 10 } }],
+  })])
+  const forged = workspace([agreement({
+    approvalHistory: [{ id: 'event-1', status: 'Approved', at: 'forged', by: 'Attacker' }],
+    versions: [{ version: 1, savedBy: 'Attacker', terms: { feeRate: 99 } }],
+  })])
+  const saved = applyAgreementAudit(forged, current, actor, { at: '2026-11-27T00:00:00.000Z', createId: () => 'new-event' }).workspaceData.Agreements[0]
+  assert.deepEqual(saved.approvalHistory, current.workspaceData.Agreements[0].approvalHistory)
+  assert.deepEqual(saved.versions, current.workspaceData.Agreements[0].versions)
+})
