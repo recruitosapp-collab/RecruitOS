@@ -60,3 +60,11 @@ Keyboard-operable menus/dialogs, visible focus, labels and validation messages; 
 - The owner-managed role editor exposes a separate `Can approve and issue invoices and credit/debit notes` capability. It can be enabled only when the role also has invoice access and record-edit permission.
 - Invoice editors may create drafts and request approval. Only finance approvers can approve invoices or mark them sent; only finance approvers can approve or issue credit/debit notes. The API enforces the same boundary even if a client forges a status transition.
 - Legacy built-in Owner, Super Admin and Finance Manager roles retain their approval capability unless the owner explicitly disables it. Custom roles default to no finance approval.
+
+
+## Client CRM persistence and history contract
+- Clients and Leads & CRM continue to use the workspace compatibility snapshot until the relational read API is separately reviewed and cut over.
+- Client ID and assigned client code are stable. A relationship is retained and moved to Inactive rather than deleted.
+- Additional contacts are retained as append-only records; removal is represented by deactivation, not deletion. Primary contact details remain editable on the client profile.
+- Client activity is append-only. The server stamps actor and time for new activities and returns the normalized client snapshot so the browser synchronizes generated IDs and audit metadata.
+- Client writes and simultaneous collection/bank-statement changes share one tenant-scoped database transaction. If durable persistence is unavailable or the workspace snapshot changed concurrently, the API fails closed and reports the conflict.
