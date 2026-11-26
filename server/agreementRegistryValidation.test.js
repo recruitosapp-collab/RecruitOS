@@ -198,3 +198,39 @@ test('legacy requirement links without a snapshot cannot accept browser-forged v
   assert.equal(saved.agreementLinkedBy, '')
   assert.equal(saved.agreementLinkedById, '')
 })
+
+
+test('new requirement links use the immutable version terms rather than mutable current agreement status', () => {
+  const agreementRecord = agreement({
+    status: 'Active',
+    versions: [{ version: 1, terms: { clientId: 'client-1', currency: 'INR', paymentTerms: 'Net 30', status: 'Pending' } }],
+  })
+  const input = {
+    clients: [client],
+    requirements: [{ id: 'req-version-1', clientId: 'client-1', agreementId: 'agreement-1' }],
+    workspaceData: { Agreements: [agreementRecord] },
+  }
+  const saved = applyRequirementAgreementSnapshots(input, null, { id: 'actor-1' }, { at: '2026-11-27T00:00:00.000Z' })
+  assert.equal(saved.requirements[0].agreementVersion, 1)
+  assert.deepEqual(saved.requirements[0].agreementSnapshot, agreementRecord.versions[0].terms)
+  assert.equal(saved.requirements[0].agreementSnapshot.status, 'Pending')
+})
+
+test('new requirement links select the highest immutable agreement version', () => {
+  const termsV1 = { clientId: 'client-1', currency: 'INR', paymentTerms: 'Net 30', feeRate: 8.33 }
+  const termsV2 = { clientId: 'client-1', currency: 'INR', paymentTerms: 'Net 45', feeRate: 9.5 }
+  const agreementRecord = agreement({
+    status: 'Active',
+    paymentTerms: 'Net 45',
+    feeRate: 9.5,
+    versions: [{ version: 1, terms: termsV1 }, { version: 2, terms: termsV2 }],
+  })
+  const input = {
+    clients: [client],
+    requirements: [{ id: 'req-version-2', clientId: 'client-1', agreementId: 'agreement-1' }],
+    workspaceData: { Agreements: [agreementRecord] },
+  }
+  const saved = applyRequirementAgreementSnapshots(input, null, { id: 'actor-1' })
+  assert.equal(saved.requirements[0].agreementVersion, 2)
+  assert.deepEqual(saved.requirements[0].agreementSnapshot, termsV2)
+})
