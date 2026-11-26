@@ -21,6 +21,8 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
   const [generatedAt, setGeneratedAt] = useState('')
   const [saved, setSaved] = useState(false)
   const [pendingCreditAction, setPendingCreditAction] = useState(null)
+  const [releaseReason, setReleaseReason] = useState('')
+  const [releaseApprovalReference, setReleaseApprovalReference] = useState('')
   const [requirementId, setRequirementId] = useState('')
   const [jobTitle, setJobTitle] = useState('')
   const [skills, setSkills] = useState('')
@@ -104,8 +106,8 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
       if (!outcome.ok) {
         if (outcome.pendingAction) setPendingCreditAction({ action: outcome.pendingAction, task, generationId })
         const message = outcome.error?.message || 'Local AI generation could not be completed.'
-        setError(outcome.pendingAction
-          ? `${message} The credit reservation remains held; retry its release before generating again.`
+        setError(outcome.pendingAction === 'release'
+          ? `${message} The credit reservation remains held until the workspace owner reviews and approves its release.`
           : message)
         return
       }
@@ -126,10 +128,19 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
 
   const retryPendingCreditAction = async () => {
     if (!pendingCreditAction) return
+    if (pendingCreditAction.action === 'release' && !user?.isOwner) {
+      setError('Only the workspace owner can approve release of reserved AI credits.')
+      return
+    }
     setBusy(true)
     try {
-      await requestAiCreditAction(pendingCreditAction)
+      await requestAiCreditAction({
+        ...pendingCreditAction,
+        ...(pendingCreditAction.action === 'release' ? { reason: releaseReason, approvalReference: releaseApprovalReference } : {}),
+      })
       setPendingCreditAction(null)
+      setReleaseReason('')
+      setReleaseApprovalReference('')
       setError('')
     } catch (retryError) {
       setError(retryError.message)
@@ -166,9 +177,17 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
           {task === 'email' && <><label>Recipient or context<input value={emailRecipient} onChange={(event) => setEmailRecipient(event.target.value)} placeholder="Client, candidate, or vendor; no email is sent" /></label><label className="form-wide">Email purpose<textarea rows="4" value={emailPurpose} onChange={(event) => setEmailPurpose(event.target.value)} placeholder="What should the draft communicate?" /></label></>}
         </div>
         {error && <div className="document-error" role="alert">{error}</div>}
-        {pendingCreditAction && <div className="document-error" role="status">
-          <span>{pendingCreditAction.action === 'settle' ? 'A generated draft has an unsettled credit reservation.' : 'A failed generation has a reservation awaiting release.'}</span>
-          <button type="button" className="secondary-button" disabled={busy} onClick={retryPendingCreditAction}>Retry credit {pendingCreditAction.action}</button>
+        {pendingCreditAction?.action === 'settle' && <div className="document-error" role="status">
+          <span>A generated draft has an unsettled credit reservation. Retry the idempotent settlement before starting another generation.</span>
+          <button type="button" className="secondary-button" disabled={busy} onClick={retryPendingCreditAction}>Retry credit settlement</button>
+        </div>}
+        {pendingCreditAction?.action === 'release' && <div className="document-error" role="status">
+          <span>The reservation remains held because the Worker cannot independently verify a browser-reported local model failure.</span>
+          {user?.isOwner ? <>
+            <label>Reason for approving release<input value={releaseReason} onChange={(event) => setReleaseReason(event.target.value)} maxLength={160} placeholder="Explain why no usable draft was produced" /></label>
+            <label>Owner approval reference<input value={releaseApprovalReference} onChange={(event) => setReleaseApprovalReference(event.target.value)} maxLength={80} placeholder="Internal ticket or approval reference" /></label>
+            <button type="button" className="secondary-button" disabled={busy || releaseReason.trim().length < 3 || !releaseApprovalReference.trim()} onClick={retryPendingCreditAction}>Approve and release reserved credit</button>
+          </> : <span>Ask the workspace owner to review the failed generation and approve release if appropriate.</span>}
         </div>}
         <div className="crm-form-actions"><span>{task === 'match' ? `Up to ${Math.min(candidates.length, 50)} profiles, with contact details removed.` : 'Review and edit the result before using it.'}</span><button className="primary-button" disabled={busy || !models.length || Boolean(pendingCreditAction)}>{busy ? 'Working locally…' : 'Generate draft'}</button></div>
       </form>
