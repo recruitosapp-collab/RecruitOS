@@ -136,6 +136,8 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
           const requestedStatus = idOf(incoming.status || oldStatus);
           if (!PAYOUT_STATUSES.has(requestedStatus)) throw new Error('Vendor payout status is invalid.');
           const oldPayments = Array.isArray(previous.payments) ? previous.payments : [];
+          if (oldStatus === 'Partially Paid' && oldPayments.length === 0) throw new Error('This legacy partial payout has no payment evidence; reconcile its historic balance before recording another payment.');
+          if (oldPayments.length && !['Partially Paid', 'Paid'].includes(oldStatus)) throw new Error('Vendor payment evidence conflicts with the payout status.');
           const submittedPayments = Array.isArray(incoming.payments) ? incoming.payments : oldPayments;
           const oldPaymentsById = new Map(oldPayments.map((item) => [idOf(item.id), item]));
           const submittedOldIds = new Set();
@@ -223,6 +225,11 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
           const history = [...(Array.isArray(previous.history) ? previous.history : [])];
           for (const event of newEvents) history.push({ id: event.id, action: event.action, status, at, by: actor.name, actorId: actor.id, note: event.note || '' });
           const paidAt = status === 'Paid' ? (oldStatus === 'Paid' ? previous.paidAt || at : at) : '';
+          for (const payment of oldPayments) {
+            if (!paymentRows.some((row) => row.payoutId === incomingId && row.payment?.id === payment.id)) {
+              paymentRows.push({ vendorId, payoutId: incomingId, payment });
+            }
+          }
           const next = {
             ...previous,
             createdAt: previous.createdAt || at,
