@@ -92,6 +92,15 @@ test('prevents receipt deletion and requires a meaningful reason to void', () =>
   assert.equal(validateFinanceWorkspace(validVoid, previous), '')
 })
 
+test('refreshes active receipt invoice snapshots when the invoice due date or gross changes', () => {
+  const previous = workspace([invoice()], [receipt()])
+  const revised = invoice({ dueDate: '2026-12-20', adjustments: [{ id: 'debit-1', number: 'DN-1', kind: 'Debit', status: 'Issued', amount: 120, reason: 'Approved additional charge' }] })
+  const next = workspace([revised], [receipt()])
+  const audited = applyCollectionAudit(next, previous, { id: 'finance-user' }, '2026-11-26T15:00:00.000Z')
+  assert.equal(audited.workspaceData.Collections[0].amount, 1200)
+  assert.equal(audited.workspaceData.Collections[0].dueDate, '2026-12-20')
+})
+
 test('rejects an invoice adjustment that would leave existing active receipts overpaid', () => {
   const previous = workspace([invoice()], [receipt({ received: 700 }), receipt({ id: 'receipt-2', received: 300, paymentReference: 'UPI-002' })])
   const reduced = invoice({ adjustments: [{ id: 'credit-1', number: 'CN-1', kind: 'Credit', status: 'Issued', amount: 180, reason: 'Agreed billing correction' }] })
