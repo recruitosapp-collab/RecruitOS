@@ -354,10 +354,10 @@ export function applyVendorPayoutAudit(nextWorkspace, previousWorkspace = null, 
       const paidAmount = paymentTotal(payments)
       const netPayable = payoutPayable(previous)
       const legacyPaid = previous.status === 'Paid' && previousPayments.length === 0 && additions.length === 0
-      const balanceAmount = previous.status === 'Cancelled' || legacyPaid ? 0 : roundMoney(Math.max(0, netPayable - paidAmount))
       const status = additions.length
-        ? (balanceAmount <= 0.005 ? 'Paid' : 'Partially Paid')
+        ? (paidAmount >= netPayable - 0.005 ? 'Paid' : 'Partially Paid')
         : payout.status ?? previous.status
+      const balanceAmount = status === 'Cancelled' || legacyPaid ? 0 : roundMoney(Math.max(0, netPayable - paidAmount))
       const history = Array.isArray(previous.history) ? [...previous.history] : []
       if (status !== previous.status) history.push({ status, at, by: actorLabel })
       const changedState = status !== previous.status || additions.length > 0
