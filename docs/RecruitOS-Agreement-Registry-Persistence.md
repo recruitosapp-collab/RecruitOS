@@ -48,3 +48,8 @@ Agreement list/detail reads still come from workspace JSON. Relational search/pa
 - Full repository tests, Vite build, oxlint, PostgreSQL migration/rollback/concurrency tests and signed-in browser E2E remain pending.
 - CI was intentionally deferred under the runner-quota hold. No workflow was dispatched, rerun or retried.
 - No production/shared database, deployment, secrets or customer data were accessed.
+
+
+## Requirement linkage
+
+New requirements can link to an Active agreement only when their stable client ID matches the agreement client ID. The server records the current agreement version, immutable terms snapshot, linking actor and timestamp. Existing requirement links cannot be removed, reassigned or silently changed. When an Active agreement is revised, existing requirements keep the earlier terms snapshot; new requirements must wait for the revised agreement to be approved. Requirement records remain in workspace JSON pending a normalized requirements read/write migration.
