@@ -2383,12 +2383,16 @@ const coreRequestHandler = async (request, response) => {
           auditEvents = workspaceAuditDiff(current, interviewAudited, actor)
         })
         if (bankStatementPersistenceError) {
-          const conflict = ['40001', '23505'].includes(String(bankStatementPersistenceError.code || ''))
-          return send(response, conflict ? 409 : 503, {
-            error: conflict
-              ? 'Bank statement data changed concurrently or conflicts with an existing match. No workspace changes were saved.'
-              : 'Bank statement reconciliation persistence is unavailable. No workspace changes were saved.',
-            code: conflict ? 'BANK_STATEMENT_PERSISTENCE_CONFLICT' : 'BANK_STATEMENT_PERSISTENCE_UNAVAILABLE',
+          const errorCode = String(bankStatementPersistenceError.code || '')
+          const conflict = ['40001', '23503', '23505', '23514', '55000'].includes(errorCode)
+          const invalid = errorCode === '22023'
+          return send(response, invalid ? 400 : conflict ? 409 : 503, {
+            error: invalid
+              ? 'Bank statement data failed its durable validation. No workspace changes were saved.'
+              : conflict
+                ? 'Bank statement data changed concurrently or conflicts with an existing receipt match. No workspace changes were saved.'
+                : 'Bank statement reconciliation persistence is unavailable. No workspace changes were saved.',
+            code: invalid ? 'BANK_STATEMENT_PERSISTENCE_INVALID' : conflict ? 'BANK_STATEMENT_PERSISTENCE_CONFLICT' : 'BANK_STATEMENT_PERSISTENCE_UNAVAILABLE',
           })
         }
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
