@@ -754,7 +754,7 @@ begin
   select * into v_existing from public.subscription_events
     where tenant_id = p_tenant_id and idempotency_key = p_idempotency_key;
   if found then
-    if v_existing.event_type <> 'trial_started'
+    if v_existing.event_type <> 'trial_started' or v_existing.actor_id is distinct from p_actor_id
       or v_existing.metadata->>'planVersionId' is distinct from p_plan_version_id::text then
       raise exception 'Trial idempotency conflict' using errcode = '23514';
     end if;
@@ -821,7 +821,7 @@ begin
   perform pg_advisory_xact_lock(hashtext('billing:' || p_tenant_id::text));
   select * into v_existing from public.subscription_events where tenant_id = p_tenant_id and idempotency_key = p_idempotency_key;
   if found then
-    if v_existing.event_type <> 'subscription_cancelled'
+    if v_existing.event_type <> 'subscription_cancelled' or v_existing.actor_id is distinct from p_actor_id
       or coalesce((v_existing.metadata->>'atPeriodEnd')::boolean, false) is distinct from p_at_period_end then
       raise exception 'Cancellation idempotency conflict' using errcode = '23514';
     end if;
@@ -882,7 +882,9 @@ begin
   perform pg_advisory_xact_lock(hashtext('billing:' || p_tenant_id::text));
   select * into v_existing from public.subscription_events where tenant_id = p_tenant_id and idempotency_key = p_idempotency_key;
   if found then
-    if v_existing.event_type <> 'downgrade_to_free_requested' then raise exception 'Downgrade idempotency conflict' using errcode = '23514'; end if;
+    if v_existing.event_type <> 'downgrade_to_free_requested' or v_existing.actor_id is distinct from p_actor_id then
+      raise exception 'Downgrade idempotency conflict' using errcode = '23514';
+    end if;
     select * into v_subscription from public.subscriptions where tenant_id = p_tenant_id;
     return jsonb_build_object('duplicate', true, 'subscription', to_jsonb(v_subscription));
   end if;
@@ -948,7 +950,8 @@ begin
   perform pg_advisory_xact_lock(hashtext('billing:' || p_tenant_id::text));
   select * into v_existing from public.billing_orders where tenant_id = p_tenant_id and idempotency_key = p_idempotency_key for update;
   if found then
-    if v_existing.plan_version_id <> p_plan_version_id or v_existing.billing_interval <> p_billing_interval then
+    if v_existing.plan_version_id <> p_plan_version_id or v_existing.billing_interval <> p_billing_interval
+      or v_existing.created_by is distinct from p_actor_id then
       raise exception 'Cashfree order idempotency conflict' using errcode = '23514';
     end if;
     if v_existing.status in ('prepared', 'created') and v_existing.expires_at <= v_now then
