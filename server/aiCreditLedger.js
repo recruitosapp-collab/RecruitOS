@@ -1,6 +1,6 @@
 const ledgerEntryTypes = new Set(['included_grant', 'usage', 'refund', 'purchase', 'admin_adjustment', 'expiration'])
 const ledgerBuckets = new Set(['included', 'purchased', 'admin', 'unmetered'])
-const monthPattern = /^\\d{4}-(0[1-9]|1[0-2])$/
+const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/
 const maxCreditDelta = 1_000_000
 
 function validLedgerSemantics(type, bucket, creditsDelta) {
