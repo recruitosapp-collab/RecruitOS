@@ -25,20 +25,18 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - name: Verify API before deployment (including allowed production origin)
+      - name: Verify Cloudflare Worker before deployment
         run: |
-          curl --retry 5 --retry-delay 3 --retry-all-errors -fsS -H 'Origin: https://recruitos.recruitos-app.workers.dev' https://recruitos-api.onrender.com/api/health -o /tmp/api-health.json
-          node -e "JSON.parse(require('fs').readFileSync('/tmp/api-health.json','utf8'))"
-          curl -fsS -H 'Origin: https://recruitos.recruitos-app.workers.dev' https://recruitos-api.onrender.com/api/auth/setup-status -o /tmp/api-setup-status.json
-          node -e "JSON.parse(require('fs').readFileSync('/tmp/api-setup-status.json','utf8'))"
+          curl --retry 5 --retry-delay 3 --retry-all-errors -fsS https://recruitos.recruitos-app.workers.dev/api/edge-health -o /tmp/worker-health.json
+          node -e "const health=JSON.parse(require('fs').readFileSync('/tmp/worker-health.json','utf8')); if (health.runtime !== 'cloudflare-workers' || health.status !== 'ok') process.exit(1)"
       - name: Deploy Worker and static assets
         run: npx --yes wrangler@4 deploy --config wrangler.jsonc
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      - name: Verify deployed API proxy
+      - name: Verify deployed Worker and Supabase readiness
         run: |
-          curl --retry 5 --retry-delay 3 --retry-all-errors -fsS https://recruitos.recruitos-app.workers.dev/api/health -o /tmp/worker-health.json
-          node -e "JSON.parse(require('fs').readFileSync('/tmp/worker-health.json','utf8'))"
-          curl -fsS https://recruitos.recruitos-app.workers.dev/api/auth/setup-status -o /tmp/setup-status.json
-          node -e "JSON.parse(require('fs').readFileSync('/tmp/setup-status.json','utf8'))"
+          curl --retry 5 --retry-delay 3 --retry-all-errors -fsS https://recruitos.recruitos-app.workers.dev/api/edge-health -o /tmp/worker-health.json
+          node -e "const health=JSON.parse(require('fs').readFileSync('/tmp/worker-health.json','utf8')); if (health.runtime !== 'cloudflare-workers' || health.status !== 'ok') process.exit(1)"
+          curl --retry 5 --retry-delay 3 --retry-all-errors -fsS https://recruitos.recruitos-app.workers.dev/api/platform-readiness -o /tmp/platform-readiness.json
+          node -e "const readiness=JSON.parse(require('fs').readFileSync('/tmp/platform-readiness.json','utf8')); if (readiness.runtime !== 'cloudflare-workers' || readiness.status !== 'ready' || !Object.values(readiness.checks || {}).every(Boolean)) process.exit(1)"
