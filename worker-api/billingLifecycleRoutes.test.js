@@ -245,3 +245,24 @@ test('verified webhook remains compatible when Cashfree omits cf_order_id from w
   assert.equal(response.status, 200);
   assert.equal(applied, 1);
 });
+
+test('billing and webhook bodies are bounded before JSON/HMAC processing', async () => {
+  let verified = 0;
+  const hugeWebhook = new Request('https://api.example.test/api/billing/cashfree/webhook', {
+    method: 'POST', headers: { 'x-webhook-signature': 'valid', 'x-webhook-timestamp': '1700000000' },
+    body: 'x'.repeat(131073),
+  });
+  const webhookResponse = await handleBillingLifecycleRoute(hugeWebhook, {
+    billing: baseBilling(),
+    provider: { webhookReady: true, orderReady: true, verifyWebhook: async () => { verified += 1; return true; }, verifyPayment: async () => ({ ok: true, paid: true }) },
+  });
+  assert.equal(webhookResponse.status, 413);
+  assert.equal(verified, 0);
+
+  const hugeSubscription = new Request('https://api.example.test/api/billing/subscription', {
+    method: 'POST', headers: { cookie: 'recruitos_session=valid', 'Content-Type': 'application/json' },
+    body: 'x'.repeat(16385),
+  });
+  const subscriptionResponse = await handleBillingLifecycleRoute(hugeSubscription, { sessions, stores, billing: baseBilling() });
+  assert.equal(subscriptionResponse.status, 413);
+});
