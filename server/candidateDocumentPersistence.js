@@ -25,7 +25,7 @@ function validTimestamp(value) {
 
 function candidateIds(document) {
   return [
-    document?.relatedRecordType === 'Candidates' ? document.relatedRecordId : null,
+    document?.relatedRecordId,
     document?.candidateId,
     ...(Array.isArray(document?.candidateIds) ? document.candidateIds : []),
   ].filter((value) => value != null).map(idOf).filter(Boolean);
