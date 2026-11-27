@@ -363,3 +363,10 @@ No database migration was applied and no production deployment was performed in 
 - [x] Execute source-contract assertions against exact GitHub blobs: route inventory/dynamic matcher/health coverage 8/8; document-retention authorization, input validation, pre-write validation, single store write and audit coverage 9/9.
 - [ ] Execute `node --test server/workerApiParity.test.js`, `node --test worker-api/documentRoutes.test.js` and `node --test worker-api/platformAdminRuntimeSmokePreview.test.js` in the repository checkout; these full tests have not yet run.
 - [ ] Obtain a direct Cloudflare HTTP invocation or Observability event for the deployed 14-case preview harness. Deployment metadata alone is not runtime execution evidence.
+
+
+## 2026-11-28 — Fail-closed resume extraction guard
+
+- [x] Add an explicit regression test proving unregistered `POST /api/ai/extract-resume` returns HTTP 501 with `WORKER_LEGACY_FALLBACK_DISABLED` and no-store when the cutover guard is enabled.
+- [x] Run the exact committed `legacyFallback.js` and `legacyFallback.test.js` blobs with `node --test` in Node 22.16: 6/6 passed. The route remains unimplemented and AI Billing-owned; the test proves it cannot call Render after the fallback-disable switch is enabled.
+- [ ] AI Billing to implement or explicitly retire the local Ollama resume-extraction contract before final fallback removal.
