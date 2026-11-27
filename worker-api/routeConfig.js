@@ -55,18 +55,30 @@ const ROUTES = [
     matches: (path) => path === '/api/settings',
   },
   {
+    group: 'ai-generation',
+    flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED',
+    requiresGemini: true,
+    matches: (path, method) => path === '/api/ai/generate' && method === 'POST',
+  },
+  {
     group: 'cashfree',
     flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED',
-    requiresCashfree: true,
+    requiresCashfreeSandbox: true,
     matches: (path, method) => (
-      path === '/api/billing/cashfree/webhook'
+      (path === '/api/billing/cashfree/webhook' && method === 'POST')
       || (path === '/api/billing/subscription' && method === 'POST')
     ),
   },
   {
+    group: 'ai-credit-write',
+    flag: 'RECRUITOS_WORKER_AI_CREDIT_WRITE_ROUTES_ENABLED',
+    matches: (path, method) => method === 'POST'
+      && (path === '/api/billing/ai-credit/refund' || path === '/api/billing/ai-credit/adjust'),
+  },
+  {
     group: 'billing-read',
     flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED',
-    matches: (path, method) => (
+    matches: (path, method) => method === 'GET' && (
       path === '/api/billing/entitlements'
       || path === '/api/billing/subscription'
       || path === '/api/billing/ai-ledger'
@@ -141,10 +153,21 @@ export function resolveEnabledRouteConfig({
     else if (!validBackupSigningKey(env.RECRUITOS_BACKUP_SIGNING_KEY)) invalidBindings.push('RECRUITOS_BACKUP_SIGNING_KEY');
   }
 
-  if (route.requiresCashfree) {
+  if (route.requiresCashfreeSandbox) {
+    if (String(env.CASHFREE_ENV || '').trim().toLowerCase() !== 'sandbox') invalidBindings.push('CASHFREE_ENV');
     if (!hasText(env.CASHFREE_CLIENT_ID)) missingBindings.push('CASHFREE_CLIENT_ID');
     if (!hasText(env.CASHFREE_CLIENT_SECRET)) missingBindings.push('CASHFREE_CLIENT_SECRET');
+    if (!hasText(env.CASHFREE_WEBHOOK_SECRET)) missingBindings.push('CASHFREE_WEBHOOK_SECRET');
+    if (!hasText(env.CASHFREE_RETURN_URL)) missingBindings.push('CASHFREE_RETURN_URL');
+    else {
+      try {
+        const returnUrl = new URL(String(env.CASHFREE_RETURN_URL).trim());
+        if (returnUrl.protocol !== 'https:' || returnUrl.username || returnUrl.password || returnUrl.hash) invalidBindings.push('CASHFREE_RETURN_URL');
+      } catch { invalidBindings.push('CASHFREE_RETURN_URL'); }
+    }
   }
+
+  if (route.requiresGemini && !hasText(env.GEMINI_API_KEY)) missingBindings.push('GEMINI_API_KEY');
 
   return Object.freeze({
     group: route.group,
