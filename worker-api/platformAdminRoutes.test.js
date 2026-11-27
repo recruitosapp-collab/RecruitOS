@@ -65,7 +65,21 @@ test('allows a signed-in non-admin to read only their own platform-admin status'
   const h = routeHarness({ admin: false });
   const response = await handlePlatformAdminRoute(request(), { ...h, currentTenantId: tenantA });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { enabled: true, isPlatformAdmin: false, email: actor.email });
+  const body = await response.json();
+  assert.deepEqual(body, {
+    enabled: true,
+    isPlatformAdmin: false,
+    email: actor.email,
+    capabilities: {
+      workspaceRegistry: true,
+      workspaceDetails: false,
+      workspaceControls: false,
+      workspaceAudit: false,
+      planManagement: false,
+      trialManagement: false,
+      creditAdjustments: false,
+    },
+  });
 });
 
 test('rejects a non-admin before any global workspace listing or audit write', async () => {
