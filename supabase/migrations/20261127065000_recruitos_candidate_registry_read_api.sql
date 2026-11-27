@@ -45,7 +45,9 @@ begin
      or p_offset is null or p_offset < 0 or p_offset > 500000 then
     raise exception 'RecruitOS candidate registry read filters are invalid' using errcode = '22023';
   end if;
-  if not exists (select 1 from public.agencies where id = p_tenant_id) then
+  -- Serialize the bounded read with candidate workflow writers, which lock the same agency row FOR UPDATE.
+  perform 1 from public.agencies where id = p_tenant_id for share;
+  if not found then
     raise exception 'RecruitOS workspace not found' using errcode = 'P0002';
   end if;
 
