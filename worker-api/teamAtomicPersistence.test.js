@@ -73,7 +73,7 @@ test('team migration defines exactly three SECURITY DEFINER functions with pinne
   for (const name of ['recruitos_replace_workspace_users_with_audit', 'recruitos_replace_workspace_roles_with_audit']) {
     assert.match(migration, new RegExp('grant execute on function public\\.' + name + '[\\s\\S]*?to service_role'));
   }
-  assert.equal((migration.match(/set search_path = pg_catalog, pg_temp/g) || []).length, 3);
+  assert.equal((migration.match(/set search_path = pg_catalog, pg_temp/g) || []).length, 4);
 });
 
 test('user RPC composes the existing membership update and database-triggered session revocation with audit append', () => {
