@@ -63,7 +63,7 @@ test('role denial occurs before requirement registry storage is queried', async 
 });
 
 test('plan entitlement denial occurs before requirement registry storage is queried', async () => {
-  const h = harness({ settings: { billing: { enforcementEnabled: true, planId: 'free' } } });
+  const h = harness({ settings: { billing: { enforcementEnabled: true, planId: 'free', entitlementOverrides: { features: { requirements: false } } } } });
   const response = await handleWorkspaceRoute(request('?view=requirements'), h);
   assert.equal(response.status, 403);
   assert.equal(h.calls.length, 0);
