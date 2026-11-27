@@ -98,10 +98,6 @@ export async function handleAiGenerationRoute(request, {
     || typeof credits.settle !== 'function' || typeof provider?.generate !== 'function') {
     return json({ error: 'Worker AI generation is not configured.', code: 'AI_WORKER_NOT_CONFIGURED' }, 503);
   }
-  if (provider.ready === false) {
-    return json({ error: 'Gemini is not configured as a Cloudflare Worker secret.', code: 'GEMINI_SECRET_MISSING' }, 503);
-  }
-
   let auth;
   try { auth = await authenticate(request, sessions, stores, now); }
   catch { return json({ error: 'AI access could not be verified. Try again.' }, 503); }
@@ -125,6 +121,10 @@ export async function handleAiGenerationRoute(request, {
   if (!TASKS.has(task) || !prompt || prompt.length > MAX_PROMPT_CHARS
     || !UUID_PATTERN.test(generationId)) {
     return json({ error: 'Choose a supported AI task, provide a prompt within the size limit, and send a UUID idempotency key.' }, 400);
+  }
+
+  if (provider.ready === false) {
+    return json({ error: 'Gemini is not configured as a Cloudflare Worker secret.', code: 'GEMINI_SECRET_MISSING' }, 503);
   }
 
   let timestamp;
