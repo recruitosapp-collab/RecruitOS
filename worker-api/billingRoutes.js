@@ -62,7 +62,7 @@ function amountToPaise(value) {
 
 async function handleCashfreeWebhook(request, { billing, cashfree }) {
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
-  if (!cashfree?.ready || typeof cashfree.verifyWebhook !== 'function'
+  if (!cashfree?.webhookReady || typeof cashfree.verifyWebhook !== 'function'
     || typeof cashfree.hashWebhook !== 'function') {
     return json({ error: 'Cashfree sandbox webhook verification is not configured.', code: 'CASHFREE_SANDBOX_NOT_READY' }, 503);
   }
