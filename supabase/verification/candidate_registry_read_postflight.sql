@@ -17,7 +17,7 @@ select
   coalesce(has_function_privilege('service_role', 'public.recruitos_list_candidate_registry(uuid,text,text,text,text,integer,integer)', 'EXECUTE'), false) as service_role_execute,
   coalesce(has_function_privilege('anon', 'public.recruitos_list_candidate_registry(uuid,text,text,text,text,integer,integer)', 'EXECUTE'), false) as anon_execute,
   coalesce(has_function_privilege('authenticated', 'public.recruitos_list_candidate_registry(uuid,text,text,text,text,integer,integer)', 'EXECUTE'), false) as authenticated_execute,
-  coalesce(has_function_privilege('public', 'public.recruitos_list_candidate_registry(uuid,text,text,text,text,integer,integer)', 'EXECUTE'), false) as public_execute;
+  coalesce((select bool_or(grantee = 0 and privilege_type = 'EXECUTE') from target t cross join lateral aclexplode(t.proacl)), false) as public_execute;
 
 select indexname, indexdef
 from pg_indexes
