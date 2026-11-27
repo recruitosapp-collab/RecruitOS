@@ -50,8 +50,13 @@ export async function handleAiCreditAdjustmentRoute(request, {
   const url = new URL(request.url);
   const legacyLedgerAdjustment = url.pathname === '/api/billing/ai-ledger';
   if (!legacyLedgerAdjustment && url.pathname !== '/api/billing/ai-credits/admin-adjustment') return null;
-  // Preserve GET /api/billing/ai-ledger for the billing-read handler.
+  // Preserve GET /api/billing/ai-ledger for the billing-read handler. The
+  // legacy POST accepts arbitrary deltas and has no grant-lot/expiry contract;
+  // keep it explicitly closed until the UI moves to the new owner-approved API.
   if (legacyLedgerAdjustment && request.method === 'GET') return null;
+  if (legacyLedgerAdjustment && request.method === 'POST') {
+    return json({ error: 'The legacy AI-ledger adjustment contract is disabled. Use the owner-approved grant/revoke workflow.', code: 'AI_CREDIT_ADJUSTMENT_CONTRACT_MIGRATION_REQUIRED' }, 409);
+  }
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   if (!sessions || !stores || !credits
     || typeof credits.grantAdmin !== 'function' || typeof credits.revokeAdmin !== 'function') {
