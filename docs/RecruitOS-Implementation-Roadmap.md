@@ -264,3 +264,11 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add 5 route-contract smoke cases for AI models and Cashfree/subscription gaps; total synthetic preview cases now 16.
 - [ ] AI Billing owner to complete Worker-native GET /api/ai/models, Cashfree webhook and subscription lifecycle parity; Platform Foundation will integrate the reviewed child without duplicating business logic.
 - [ ] Full application Worker route-family E2E and live HTTPS smoke remain pending; do not remove the Render fallback.
+
+## Platform Admin Worker read-only detail and authorization — 2026-11-27
+
+- [x] Add metadata-only `GET /api/platform-admin/workspaces/:tenantId/details` using agency, workspace-store metadata and tenant-filtered membership rows; do not select workspace payloads or AI-credit ledger rows.
+- [x] Require an active `platform_admins` record before cross-tenant controls, audit or detail reads, after the current tenant's durable session and membership checks.
+- [x] Add regression coverage for non-admin 403 responses before any target-tenant read, plus tenant-filter and metadata-only repository contracts.
+- [x] Keep Platform Admin details and controls read-only in the UI; plan, trial, credit and control mutations remain disabled until their durable RPC contracts are ready.
+- [ ] Execute two-tenant platform-admin authorization and detail/audit reads against disposable Supabase staging; live runtime verification remains pending.
