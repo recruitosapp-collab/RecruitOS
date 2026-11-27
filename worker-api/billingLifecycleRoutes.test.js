@@ -285,3 +285,64 @@ test('webhook retries while durable provider order attachment is incomplete', as
   assert.equal(response.status, 503);
   assert.equal(verified, 0);
 });
+
+
+const billingReadSnapshot = (overrides = {}) => ({
+  available: true,
+  subscriptionAvailable: true,
+  subscription: { status: 'trialing', planVersionId: '123e4567-e89b-42d3-a456-426614174000', revision: 3 },
+  plan: { id: '123e4567-e89b-42d3-a456-426614174000', name: 'Growth', status: 'active', version: 2, entitlements: { aiAssistant: true } },
+  aiCredits: {
+    month: '2026-11', includedCredits: 100, usedCredits: 12, remainingIncludedCredits: 88,
+    byTask: { jd: 8, email: 4 }, updatedAt: '2026-11-28T00:00:00Z',
+    bucketBalances: { included: 88, purchased: 0, admin: 0, unmetered: 0 }, enforcementEnabled: true,
+  },
+  entries: [{ id: 'entry-1', entryType: 'usage', bucket: 'included', creditsDelta: -12 }],
+  totalEntries: 1,
+  ...overrides,
+});
+
+test('entitlements GET returns only the durable plan-versioned subscription and AI usage projection', async () => {
+  let readInput;
+  const billing = baseBilling();
+  billing.readBillingSnapshot = async (input) => { readInput = input; return billingReadSnapshot(); };
+  const response = await handleBillingLifecycleRoute(request('/api/billing/entitlements'), { sessions, stores, billing });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.plan.version, 2);
+  assert.equal(result.entitlements.aiAssistant, true);
+  assert.equal(result.aiCredits.limit, 100);
+  assert.equal(result.aiCredits.used, 12);
+  assert.equal(result.aiCredits.remaining, 88);
+  assert.equal(result.usage.aiCredits, 12);
+  assert.deepEqual(readInput, { actorId: owner.id, limit: 1 });
+});
+
+test('entitlements GET fails closed when no published plan-versioned subscription exists', async () => {
+  const billing = baseBilling();
+  billing.readBillingSnapshot = async () => billingReadSnapshot({ subscriptionAvailable: false, subscription: null, plan: null });
+  const response = await handleBillingLifecycleRoute(request('/api/billing/entitlements'), { sessions, stores, billing });
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'SUBSCRIPTION_NOT_PROVISIONED');
+});
+
+test('AI ledger GET returns tenant-scoped entries and a bounded summary even before subscription provisioning', async () => {
+  let readInput;
+  const billing = baseBilling();
+  billing.readBillingSnapshot = async (input) => {
+    readInput = input;
+    return billingReadSnapshot({ subscriptionAvailable: false, subscription: null, plan: null });
+  };
+  const response = await handleBillingLifecycleRoute(request('/api/billing/ai-ledger?limit=20'), { sessions, stores, billing });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.entries.length, 1);
+  assert.equal(result.summary.usedCredits, 12);
+  assert.equal(result.totalEntries, 1);
+  assert.deepEqual(readInput, { actorId: owner.id, limit: 20 });
+});
+
+test('AI ledger writes remain unsupported and return 405 from the read handler', async () => {
+  const response = await handleBillingLifecycleRoute(request('/api/billing/ai-ledger', 'POST', {}), { sessions, stores, billing: baseBilling() });
+  assert.equal(response.status, 405);
+});
