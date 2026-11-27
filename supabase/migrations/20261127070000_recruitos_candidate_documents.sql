@@ -76,6 +76,7 @@ begin
      or new.candidate_record_id is distinct from old.candidate_record_id
      or new.uploaded_by is distinct from old.uploaded_by
      or new.uploaded_at is distinct from old.uploaded_at
+     or new.upload_attribution_verified is distinct from old.upload_attribution_verified
      or new.created_at is distinct from old.created_at then
     raise exception 'Candidate document identity and uploader attribution are immutable' using errcode = '42501';
   end if;
