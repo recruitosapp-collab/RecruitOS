@@ -147,7 +147,8 @@ create or replace function public.recruitos_record_candidate_workflow(
   p_candidate_education jsonb,
   p_candidate_events jsonb,
   p_submissions jsonb,
-  p_pipeline_events jsonb
+  p_pipeline_events jsonb,
+  p_projection_only boolean default false
 )
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -179,8 +180,18 @@ begin
      or jsonb_typeof(p_pipeline_events) is distinct from 'array' then
     raise exception 'RecruitOS candidate workflow transaction payload is invalid' using errcode = '22023';
   end if;
-  if jsonb_array_length(p_candidate_events) = 0 and jsonb_array_length(p_pipeline_events) = 0 then
+  if not coalesce(p_projection_only, false)
+     and jsonb_array_length(p_candidate_events) = 0 and jsonb_array_length(p_pipeline_events) = 0 then
     raise exception 'RecruitOS candidate workflow requires a profile or pipeline event' using errcode = '22023';
+  end if;
+  if coalesce(p_projection_only, false) and (
+    p_expected_workspace is null or p_expected_workspace = 'null'::jsonb
+    or p_workspace is distinct from p_expected_workspace
+    or jsonb_array_length(p_candidate_events) > 0
+    or jsonb_array_length(p_pipeline_events) > 0
+    or jsonb_array_length(p_audit_events) > 0
+  ) then
+    raise exception 'Projection-only candidate persistence requires an unchanged workspace snapshot without events' using errcode = '22023';
   end if;
 
   v_expected_workspace := nullif(p_expected_workspace, 'null'::jsonb);
@@ -395,9 +406,9 @@ begin
 end;
 $$;
 
-revoke all on function public.recruitos_record_candidate_workflow(uuid, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb) from public, anon, authenticated;
-grant execute on function public.recruitos_record_candidate_workflow(uuid, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb) to service_role;
+revoke all on function public.recruitos_record_candidate_workflow(uuid, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, boolean) from public, anon, authenticated;
+grant execute on function public.recruitos_record_candidate_workflow(uuid, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, boolean) to service_role;
 
 comment on table public.candidates is 'Tenant-scoped normalized candidate profile projection; workspace JSON remains the compatibility read model until relational reads and legacy reconciliation are complete.';
 comment on table public.candidate_events is 'Append-only candidate profile activity with field-name-only changes and server-owned actor/time.';
-comment on function public.recruitos_record_candidate_workflow(uuid, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb) is 'Atomically compare-and-swap candidate profile and pipeline state, project normalized profile/skills/history and append candidate events. Service-role only.';
+comment on function public.recruitos_record_candidate_workflow(uuid, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, boolean) is 'Atomically compare-and-swap candidate profile and pipeline state, project normalized profile/skills/history and append candidate events. Service-role only.';
