@@ -103,3 +103,21 @@ test('Cashfree order input is bounded before making a network request', async ()
   }));
   assert.equal(calls, 0);
 });
+
+
+test('webhook verification can be enabled with only sandbox webhook secret; checkout stays disabled', async () => {
+  const webhookOnly = createCashfreeSandboxProvider({
+    env: { CASHFREE_ENV: 'sandbox', CASHFREE_WEBHOOK_SECRET: env.CASHFREE_WEBHOOK_SECRET },
+    cryptoImpl: webcrypto,
+    fetchImpl: async () => { throw new Error('checkout must remain disabled'); },
+  });
+  const rawBody = '{"type":"PAYMENT_SUCCESS_WEBHOOK"}';
+  const timestamp = '1795800000';
+  assert.equal(webhookOnly.ready, false);
+  assert.equal(webhookOnly.webhookReady, true);
+  assert.equal(await webhookOnly.verifyWebhook({ signature: await signature(timestamp, rawBody), timestamp, rawBody }), true);
+  await assert.rejects(webhookOnly.createOrder({
+    orderId: 'rc_0123456789abcdef0123456789abcdef', amountInr: 100,
+    customerId: 'owner', customerPhone: '9876543210', idempotencyKey: 'key',
+  }));
+});
