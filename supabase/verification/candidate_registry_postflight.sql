@@ -33,3 +33,19 @@ select
   (select count(*) from public.candidates where needs_review) as candidates_needing_review;
 
 -- Foreign keys remain NOT VALID until legacy submissions and pipeline rows have been reconciled.
+
+
+select
+  p.prosecdef as projection_helper_security_definer,
+  coalesce(array_to_string(p.proconfig, ','), '') as projection_helper_config
+from pg_proc p
+where p.oid = to_regprocedure('public.recruitos_sync_candidate_registry_payload(uuid,jsonb)');
+
+select tgname, tgenabled, tgrelid::regclass as table_name
+from pg_trigger
+where not tgisinternal and tgname = 'workspace_candidate_registry_projection';
+
+select conname, convalidated
+from pg_constraint
+where conname in ('submissions_candidate_registry_fk', 'pipeline_events_candidate_registry_fk')
+order by conname;
