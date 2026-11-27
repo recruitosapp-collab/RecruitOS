@@ -11,7 +11,7 @@ function input(overrides = {}) {
   return {
     month: '2026-11', task: 'cv', generationId: '123e4567-e89b-42d3-a456-426614174000',
     includedCredits: 50, priorUsageCredits: 2, enforcementEnabled: true,
-    actorId: 'owner-1', ...overrides,
+    actorId: 'owner-1', entitlementSnapshotId: '323e4567-e89b-42d3-a456-426614174002', planId: 'free', planVersion: '1', ...overrides,
   };
 }
 
@@ -30,7 +30,7 @@ test('reserve calls the tenant-bound durable RPC with normalized fields', async 
   });
   const result = await repository.reserve(input({ tenantId: tenantB, includedCredits: 999 }));
   assert.equal(result.allowed, true);
-  assert.equal(call.url, 'https://example.supabase.co/rest/v1/rpc/recruitos_ai_credit_reserve');
+  assert.equal(call.url, 'https://example.supabase.co/rest/v1/rpc/recruitos_ai_credit_reserve_with_snapshot');
   assert.equal(call.init.headers.apikey, secret);
   assert.equal(call.init.headers.Authorization, 'Bearer ' + secret);
   const body = JSON.parse(call.init.body);
@@ -38,6 +38,9 @@ test('reserve calls the tenant-bound durable RPC with normalized fields', async 
   assert.equal(body.p_included_credits, 999);
   assert.equal(body.p_generation_id, '123e4567-e89b-42d3-a456-426614174000');
   assert.equal(body.p_ttl_seconds, 900);
+  assert.equal(body.p_entitlement_snapshot_id, '323e4567-e89b-42d3-a456-426614174002');
+  assert.equal(body.p_plan_code, 'free');
+  assert.equal(body.p_plan_version, 1);
   assert.equal(JSON.stringify(body).includes(secret), false);
 });
 
@@ -48,6 +51,18 @@ test('reserve rejects invalid credit inputs before making a request', async () =
     fetchImpl: async () => { calls++; return Response.json({}); },
   });
   await assert.rejects(repository.reserve(input({ includedCredits: 1.5 })));
+  assert.equal(calls, 0);
+});
+
+
+test('reserve rejects missing or malformed entitlement snapshot before network access', async () => {
+  let calls = 0;
+  const repository = createAiCreditReservationRepository({
+    supabaseUrl: 'https://example.supabase.co', serviceRoleKey: secret, tenantId: tenantA,
+    fetchImpl: async () => { calls++; return Response.json({}); },
+  });
+  await assert.rejects(repository.reserve(input({ entitlementSnapshotId: '' })));
+  await assert.rejects(repository.reserve(input({ planVersion: 'draft-v1' })));
   assert.equal(calls, 0);
 });
 
