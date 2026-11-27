@@ -26,7 +26,7 @@ The migration adds composite candidate foreign keys to \`submissions\` and \`pip
 
 ## Paginated read contract
 
-The authenticated API exposes `GET /api/workspace?view=candidates&q=...&status=...&recruiterId=...&vendorId=...&page=1&pageSize=25`. The Node and Worker implementations require Candidates read permission and enforce the Candidates plan entitlement before calling the service-role-only `recruitos_list_candidate_registry` RPC. The tenant ID comes from server configuration/resolved Worker context, never from query parameters.
+The authenticated API exposes `GET /api/workspace?view=candidates&q=...&status=...&recruiterId=...&vendorId=...&page=1&pageSize=25`. The Node and Worker implementations require Candidates read permission and enforce the Candidates plan entitlement before calling the service-role-only `recruitos_list_candidate_registry` RPC. The tenant ID comes from server configuration/resolved Worker context, never from query parameters. The RPC takes a shared lock on the tenant agency row, matching the candidate workflow writer's update lock, so projection readiness and the returned page cannot straddle a concurrent candidate commit.
 
 - Search text is trimmed and limited to 120 characters.
 - Status is restricted to the candidate registry status set.
