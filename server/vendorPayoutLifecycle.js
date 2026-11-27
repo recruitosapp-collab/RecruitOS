@@ -266,7 +266,7 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
           } else if (newPayments.length) {
             status = paidMinor === payoutMinor ? 'Paid' : 'Partially Paid';
           }
-          if (requestedStatus === 'Paid' || requestedStatus === 'Partially Paid') {
+          if ((requestedStatus === 'Paid' || requestedStatus === 'Partially Paid') && requestedStatus !== oldStatus) {
             if (!newPayments.length) throw new Error('Vendor payout settlement status is derived from recorded payments; record a payment instead.');
           }
           if (requestedStatus === 'Cancelled' && oldPayments.length) throw new Error('A vendor payout with payments cannot be cancelled.');
