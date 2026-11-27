@@ -108,7 +108,7 @@ test('invalid webhook signature is rejected before database order resolution', a
   const response = await handleBillingLifecycleRoute(request('/api/billing/cashfree/webhook', 'POST', {
     type: 'PAYMENT_SUCCESS', data: {},
   }, { 'x-webhook-signature': 'bad', 'x-webhook-timestamp': '1700000000' }), {
-    billing, provider: { webhookReady: true, verifyWebhook: async () => false },
+    billing, provider: { webhookReady: true, orderReady: true, verifyWebhook: async () => false, verifyPayment: async () => ({ ok: true, paid: true }) },
   });
   assert.equal(response.status, 401);
   assert.equal(calls, 0);
@@ -128,7 +128,7 @@ test('verified Cashfree success resolves tenant from durable order and applies i
   const response = await handleBillingLifecycleRoute(request('/api/billing/cashfree/webhook', 'POST', event, {
     'x-webhook-signature': 'valid', 'x-webhook-timestamp': '1700000000',
   }), {
-    billing, provider: { webhookReady: true, verifyWebhook: async () => true }, cryptoImpl: webcrypto,
+    billing, provider: { webhookReady: true, orderReady: true, verifyWebhook: async () => true, verifyPayment: async () => ({ ok: true, paid: true }) }, cryptoImpl: webcrypto,
   });
   assert.equal(response.status, 200);
   assert.equal(applied.tenantId, '123e4567-e89b-42d3-a456-426614174000');
@@ -149,7 +149,7 @@ test('webhook amount or provider-order mismatch never reaches payment mutation',
   } };
   const response = await handleBillingLifecycleRoute(request('/api/billing/cashfree/webhook', 'POST', event, {
     'x-webhook-signature': 'valid', 'x-webhook-timestamp': '1700000000',
-  }), { billing, provider: { webhookReady: true, verifyWebhook: async () => true }, cryptoImpl: webcrypto });
+  }), { billing, provider: { webhookReady: true, orderReady: true, verifyWebhook: async () => true, verifyPayment: async () => ({ ok: true, paid: true }) }, cryptoImpl: webcrypto });
   assert.equal(response.status, 409);
   assert.equal(calls, 0);
 });
@@ -160,7 +160,7 @@ test('unsupported signed webhook events are acknowledged without database mutati
   billing.resolveWebhookOrder = async () => { calls += 1; return { found: false }; };
   const response = await handleBillingLifecycleRoute(request('/api/billing/cashfree/webhook', 'POST', { type: 'REFUND_STATUS', data: {} }, {
     'x-webhook-signature': 'valid', 'x-webhook-timestamp': '1700000000',
-  }), { billing, provider: { webhookReady: true, verifyWebhook: async () => true } });
+  }), { billing, provider: { webhookReady: true, orderReady: true, verifyWebhook: async () => true, verifyPayment: async () => ({ ok: true, paid: true }) } });
   assert.equal(response.status, 202);
   assert.equal(calls, 0);
 });
@@ -184,7 +184,7 @@ test('Cashfree webhook rejects fractional-paise amounts and missing provider ord
   } };
   const response = await handleBillingLifecycleRoute(request('/api/billing/cashfree/webhook', 'POST', event, {
     'x-webhook-signature': 'valid', 'x-webhook-timestamp': '1700000000',
-  }), { billing, provider: { webhookReady: true, verifyWebhook: async () => true }, cryptoImpl: webcrypto });
+  }), { billing, provider: { webhookReady: true, orderReady: true, verifyWebhook: async () => true, verifyPayment: async () => ({ ok: true, paid: true }) }, cryptoImpl: webcrypto });
   assert.equal(response.status, 400);
   assert.equal(calls, 0);
 });
