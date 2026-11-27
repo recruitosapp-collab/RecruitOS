@@ -389,6 +389,8 @@ begin
     or v_grant.credits_delta is distinct from v_snapshot.included_credits
     or v_grant.month is distinct from p_month
     or v_grant.expires_at is distinct from v_grant_expires
+    or v_grant.reason is distinct from 'Monthly plan included credits'
+    or v_grant.actor_id is not null
   ) then
     raise exception 'Monthly included grant metadata conflicts with the current plan-version snapshot' using errcode = '23514';
   end if;
@@ -411,6 +413,8 @@ begin
     or v_legacy_included.month is distinct from p_month
     or v_legacy_included.task is distinct from 'legacy'
     or v_legacy_included.expires_at is distinct from v_grant_expires
+    or v_legacy_included.reason is distinct from 'Migrated prior monthly usage'
+    or v_legacy_included.actor_id is not null
   ) then
     raise exception 'Legacy included usage conflicts with the current plan-version snapshot' using errcode = '23514';
   end if;
@@ -425,6 +429,8 @@ begin
     or v_legacy_overage.month is distinct from p_month
     or v_legacy_overage.task is distinct from 'legacy'
     or v_legacy_overage.expires_at is not null
+    or v_legacy_overage.reason is distinct from 'Migrated prior usage beyond included credits'
+    or v_legacy_overage.actor_id is not null
   ) then
     raise exception 'Legacy overage conflicts with the current plan-version snapshot' using errcode = '23514';
   end if;
