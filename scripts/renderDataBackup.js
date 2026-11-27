@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, randomUUID } from 'node:crypto'
-import { lstat, open, readFile, readdir, realpath, stat, link, unlink } from 'node:fs/promises'
+import { lstat, open, readFile, readdir, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
@@ -41,7 +41,7 @@ function recordCount(payload) {
   return null
 }
 
-function encryptArchive(tenantId, entries, key, metadata = {}) {
+export function encryptArchive(tenantId, entries, key, metadata = {}) {
   if (!validTenant(tenantId)) throw new Error('An explicit valid tenant UUID is required.')
   if (!Array.isArray(entries) || entries.length > 10000) throw new Error('Backup entry count is invalid.')
   const seen = new Set()
@@ -90,7 +90,7 @@ function encryptArchive(tenantId, entries, key, metadata = {}) {
   return { backup, manifest }
 }
 
-function publicManifest(manifest, backupName, backup, key) {
+export function createPublicBackupManifest(manifest, backupName, backup, key) {
   const safe = {
     format: FORMAT, createdAt: manifest.createdAt,
     tenantFingerprint: manifest.tenantFingerprint, backupFile: backupName,
@@ -160,7 +160,12 @@ export function verifyEncryptedBackup({ backup, key, expectedTenantId, manifest:
   if (publicFile) {
     const { hmacSha256, ...safe } = publicFile
     const expected = createHmac('sha256', derive(key, 'public-manifest-hmac')).update(canonical(safe)).digest('hex')
-    if (hmacSha256 !== expected || safe.backupSha256 !== sha(backup) || safe.tenantFingerprint !== internal.tenantFingerprint || safe.sourceBytes !== internal.sourceBytes || safe.entryCount !== internal.entries.length) throw new Error('Public backup manifest authentication failed.')
+    if (hmacSha256 !== expected || safe.backupSha256 !== sha(backup) || safe.tenantFingerprint !== internal.tenantFingerprint || safe.sourceBytes !== internal.sourceBytes || safe.entryCount !== internal.entries.length || !Array.isArray(safe.entries) || safe.entries.length !== internal.entries.length) throw new Error('Public backup manifest authentication failed.')
+    for (let index = 0; index < internal.entries.length; index += 1) {
+      const source = internal.entries[index]
+      const exposed = safe.entries[index]
+      if (exposed.pathFingerprint !== sha(source.path) || exposed.sha256 !== source.sha256 || exposed.bytes !== source.bytes) throw new Error('Public backup entry checksum mismatch.')
+    }
   }
   return { manifest: internal, entries }
 }
@@ -305,7 +310,7 @@ export async function createRenderTenantBackup(env = process.env, now = new Date
   const verified = verifyEncryptedBackup({ backup, key, expectedTenantId: tenantId })
   if (verified.entries.length !== entries.length || verified.manifest.tenantFingerprint !== fingerprint) throw new Error('Encrypted backup self-verification failed.')
   await writeNewFile(backupPath, backup)
-  const publicFile = publicManifest(manifest, backupName, backup, key)
+  const publicFile = createPublicBackupManifest(manifest, backupName, backup, key)
   verifyEncryptedBackup({ backup, key, expectedTenantId: tenantId, manifest: publicFile })
   const manifestPath = backupPath + '.manifest.json'
   await writeNewFile(manifestPath, Buffer.from(JSON.stringify(publicFile, null, 2) + '\n'))
