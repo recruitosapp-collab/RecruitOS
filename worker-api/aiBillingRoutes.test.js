@@ -21,7 +21,7 @@ function harness(overrides = {}) {
   const stores = { readStore: async (key) => key === 'users' ? [overrides.actor || owner] : key === 'roles' ? (overrides.roles || roles) : null };
   const billing = {
     getAiCreditSnapshot: async () => overrides.snapshot === undefined ? snapshot : overrides.snapshot,
-    listLedger: async () => overrides.ledger || { entries: [], totalEntries: 0, summary: { usageByMonth: { '2026-11': { creditsUsed: 2, byTask: { cv: 2 }, updatedAt: null } } } },
+    listLedger: async () => overrides.ledger || { entries: [], totalEntries: 0, summary: { balanceByBucket: { included: 48 }, usageByMonth: { '2026-11': { creditsUsed: 2, byTask: { cv: 2 }, updatedAt: null } } } },
     refundGeneration: async (input) => { calls.push(input); return { allowed: true, duplicate: false, entry: { id: 'refund-1' } }; },
   };
   return { calls, sessions, stores, billing };
