@@ -139,7 +139,7 @@ function projection(document, candidate, actorId, at, deleted = false) {
     retention_review_at: retentionReviewAt,
     retention_review_by: retentionReviewBy,
     retention_reason: retentionReason,
-    needs_review: !fileKey || !rawHash || (Boolean(fileKey) && (!mimeType || fileSize === null)) || invalidRetentionSnapshot,
+    needs_review: !fileKey || !rawHash || !retentionUntil || (Boolean(fileKey) && (!mimeType || fileSize === null)) || invalidRetentionSnapshot,
     uploaded_by: actorId,
     uploaded_at: at,
     updated_at: at,
