@@ -246,3 +246,6 @@ The current #163-branch `server/index.js` adds `POST /api/ai/extract-resume` (lo
 - PR #84 base `66fcdfaddb07e4e03b657e6ea54ca29ebd90d225` is 14 commits ahead of PR #81 head and 0 behind; PR #84 adds 11 further commits. Its snapshot-export work is therefore a descendant of the atomic backup/ledger chain, not a divergent sibling.
 - PR #47 is based on older backup-restore commit `d5dc489c423470431946308530ed4d544936d5ab`, which is 34 commits behind PR #78 head. Keep #47 separate and do not integrate its unconditional no-fallback change until the newer chain and release gates are reconciled.
 - All six related PRs remain Open/Draft/Mergeable. No merge, rebase or force-push was performed.
+
+
+The PR #163 branch also adds a full Worker integration regression in `worker.test.js` for `POST /api/ai/extract-resume`: with `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`, the Worker returns HTTP 501 `WORKER_LEGACY_FALLBACK_DISABLED` and the mocked upstream fetch count stays zero. The global guard is source-verified to run before the legacy proxy call (5/5 source assertions). This prevents a Render call after the cutover guard is enabled, but the AI resume-extraction handler itself remains unimplemented and must be resolved before the final fallback is removed.
