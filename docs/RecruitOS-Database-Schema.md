@@ -140,3 +140,13 @@ The migration order is bank statement reconciliation → payment allocation → 
 Workspace JSON remains the compatibility read model for these registries. The requirement relational read/search/pagination API is a separate P0-2 task; candidate profile relational registry/read and submission foreign-key reconciliation are P0-3. Preflight, postflight, legacy mapping, migration replay/rollback, concurrency and two-tenant tests are required before any non-disposable rollout. No migration has been applied to a database by this overlay.
 
 The P0-2 read-side source migration `20261127070000_recruitos_requirement_registry_read_api.sql` adds tenant-prefixed B-tree filter/order indexes, a GIN full-text search index and `recruitos_list_requirement_registry`. The SECURITY DEFINER RPC is service-role-only with `search_path = pg_catalog, pg_temp`, locks the tenant row FOR SHARE, validates bounded filters/page size and returns tenant-scoped submission/interview counts. The API authenticates and checks Requirements role/plan access before calling it; tenant IDs come only from the server-side tenant context. It compares the full workspace requirement ID set with the relational table and explicitly falls back to the complete compatibility register when projection is incomplete. Ordering is deterministic (`updated_at DESC, requirement_id ASC`). The migration is source-only; PostgreSQL runtime, query-plan, concurrency and two-tenant validation remain pending. See `docs/RecruitOS-Requirement-Registry-Read-API.md`.
+
+
+## Candidate Registry and Pipeline Relational Linkage (2026-11-27)
+
+- `candidates` is the tenant-scoped normalized profile projection keyed by `(tenant_id, candidate_record_id)`.
+- `candidate_skills`, `candidate_employments`, `candidate_education` and append-only `candidate_events` use composite tenant/candidate keys.
+- `submissions` and `pipeline_events` gain composite candidate foreign keys as NOT VALID; historical orphans remain a reconciliation gate, while new writes are checked immediately.
+- Candidate list reads use `recruitos_list_candidate_registry`, tenant/status indexes, bounded filters and deterministic `created_at desc, candidate_record_id asc` pagination. Workspace JSON remains the fallback until the relational projection exactly reconciles.
+- Candidate write RPCs are service-role-only; profile and child tables have RLS enabled and direct table grants revoked. Node/Worker APIs enforce actor role and plan entitlement before calling tenant-bound RPCs.
+- Candidate profile + pipeline, interview and placement writes are composed by `recruitos_record_candidate_workflow`, `recruitos_record_candidate_recruitment_workflow` and `recruitos_record_candidate_placement_workflow`.
