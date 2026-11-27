@@ -74,6 +74,8 @@ test('tenant session RPC postflight is read-only and verifies catalog security c
   assert.match(source, /from pg_roles/)
   assert.match(source, /has_function_privilege/)
   assert.match(source, /search_path=pg_catalog, pg_temp/)
+  assert.match(source, /aclexplode\(coalesce\(p\.proacl/)
+  assert.match(source, /public_execute_denied/)
   assert.match(source, /expected_scope_guard_present/)
   assert.match(source, /recruitos_upsert_tenant_session/)
   assert.match(source, /recruitos_revoke_tenant_session/)
