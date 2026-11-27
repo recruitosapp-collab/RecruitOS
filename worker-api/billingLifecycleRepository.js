@@ -51,6 +51,9 @@ export function createBillingLifecycleRepository({ supabaseUrl, serviceRoleKey, 
       if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('RecruitOS billing snapshot is invalid.');
       if (data.ready !== true) return { ready: false, reason: typeof data.reason === 'string' ? data.reason : 'BILLING_SNAPSHOT_UNAVAILABLE' };
       if (!data.subscription || !data.plan || !data.snapshot
+        || !UUID.test(String(data.snapshot.id || ''))
+        || typeof data.subscription.planCode !== 'string'
+        || !Number.isSafeInteger(Number(data.subscription.planVersion)) || Number(data.subscription.planVersion) < 1
         || data.snapshot.planCode !== data.subscription.planCode
         || Number(data.snapshot.planVersion) !== Number(data.subscription.planVersion)) {
         throw new Error('RecruitOS billing snapshot plan identity is inconsistent.');
