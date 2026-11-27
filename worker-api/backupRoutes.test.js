@@ -31,6 +31,8 @@ function harness({
   failWrite = null,
   failRollbackWrite = null,
   failFileWriteAt = null,
+  slowFileWriteAt = null,
+  fileWriteDelayMs = 0,
   failRemove = null,
   tenantId = TENANT_A,
 } = {}) {
@@ -38,6 +40,7 @@ function harness({
   const imported = [];
   const removed = [];
   const writtenFiles = [];
+  const fileWriteAttempts = { value: 0 };
   const readCalls = [];
   const writes = [];
   const writeAttempts = new Map();
@@ -63,7 +66,10 @@ function harness({
   const files = {
     async read(id) { return 'data:application/pdf;base64,QQ=='; },
     async write(dataUrl) {
-      const index = writtenFiles.length;
+      const index = fileWriteAttempts.value++;
+      if (slowFileWriteAt === index) {
+        await new Promise((resolve) => setTimeout(resolve, fileWriteDelayMs));
+      }
       if (failFileWriteAt === index) throw new Error('file staging failed');
       const privateFileKey = 'new-file-' + index;
       writtenFiles.push(privateFileKey);
@@ -74,7 +80,7 @@ function harness({
       removed.push(id);
     },
   };
-  return { data, stores, sessions, files, imported, removed, writtenFiles, readCalls, writes, tenantId, backupIntegrity };
+  return { data, stores, sessions, files, imported, removed, writtenFiles, fileWriteAttempts, readCalls, writes, tenantId, backupIntegrity };
 }
 
 function validBackup(overrides = {}) {
@@ -218,8 +224,8 @@ test('restore rolls back persisted stores and removes staged files after a write
   assert.deepEqual(h.removed, ['new-file-0']);
 });
 
-test('waits for every private-file staging attempt before compensating known staged objects', async () => {
-  const h = harness({ failFileWriteAt: 1 });
+test('waits for a slow sibling file stage to settle before compensating after another stage fails', async () => {
+  const h = harness({ failFileWriteAt: 0, slowFileWriteAt: 1, fileWriteDelayMs: 20 });
   const backup = await signedBackup({
     documents: [
       { id: 'doc-1', title: 'First CV', type: 'Candidate CV', fileData: 'data:application/pdf;base64,QQ==' },
@@ -232,8 +238,9 @@ test('waits for every private-file staging attempt before compensating known sta
   assert.equal(result.code, 'BACKUP_RESTORE_ROLLBACK_INCOMPLETE');
   assert.equal(result.recoveryRequired, true);
   assert.equal(result.failedCompensations, 1);
-  assert.deepEqual(h.writtenFiles, ['new-file-0']);
-  assert.deepEqual(h.removed, ['new-file-0']);
+  assert.equal(h.fileWriteAttempts.value, 2);
+  assert.deepEqual(h.writtenFiles, ['new-file-1']);
+  assert.deepEqual(h.removed, ['new-file-1']);
   assert.deepEqual(h.writes, []);
 });
 
