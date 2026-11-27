@@ -322,6 +322,20 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
         && (interviewResult.events.length || placementProjection.hasChanges || incentiveProjection?.hasChanges)) {
         return { status: 409, body: { error: 'Save candidate profile and pipeline changes separately from interview, placement or incentive changes so each relational transaction remains atomic.', code: 'CANDIDATE_WORKFLOW_COMBINATION_UNSUPPORTED' } };
       }
+      if (!candidateResult.candidateEvents.length
+        && (interviewResult.events.length || placementProjection.hasChanges || incentiveProjection?.hasChanges)) {
+        if (typeof stores.listCandidateRegistry !== 'function') {
+          return { status: 503, body: { error: 'Candidate registry readiness cannot be verified. Apply the candidate registry read migration before recording interview or placement changes.', code: 'CANDIDATE_REGISTRY_READ_UNAVAILABLE' } };
+        }
+        try {
+          const candidatePage = await stores.listCandidateRegistry({ query: '', status: null, recruiterId: null, vendorId: null, page: 1, pageSize: 1, offset: 0 });
+          if (!candidatePage.projectionReady) {
+            return { status: 503, body: { error: 'Candidate registry reconciliation is incomplete. Backfill and verify candidate profile IDs before recording interview, placement or incentive changes.', code: 'CANDIDATE_REGISTRY_RECONCILIATION_REQUIRED' } };
+          }
+        } catch {
+          return { status: 503, body: { error: 'Candidate registry readiness could not be verified. Apply and verify the candidate registry read migration before recording interview or placement changes.', code: 'CANDIDATE_REGISTRY_READ_UNAVAILABLE' } };
+        }
+      }
       if (placementProjection.hasChanges || incentiveProjection?.hasChanges) {
         if (typeof stores.recordPlacementWorkflow !== 'function') {
           if (incentiveProjection?.hasChanges && !placementProjection.hasChanges) {
