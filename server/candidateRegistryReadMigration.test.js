@@ -32,7 +32,7 @@ test('candidate list RPC detects incomplete legacy projections instead of hiding
   assert.match(migration, /candidate_record_id = trim\(item\.candidate->>'id'\)/);
 });
 
-test('candidate list search includes normalized skills and uses deterministic keyset ordering', () => {
+test('candidate list search includes normalized skills and uses deterministic pagination ordering', () => {
   assert.match(migration, /public\.candidate_skills/);
   assert.match(migration, /strpos\(lower\(s\.skill_label\), v_query\)/);
   assert.match(migration, /order by c\.created_at desc nulls last, c\.candidate_record_id asc/);
