@@ -21,6 +21,8 @@ test('reservation, snapshot creation and refunds share the existing AI ledger ad
   const lock = "pg_advisory_xact_lock(hashtext('ai-credit-ledger:' || p_tenant_id::text))";
   assert.ok(migration.split(lock).length - 1 >= 3);
   assert.ok(migration.includes('superseded before reservation'));
+  assert.ok(migration.includes('Monthly included grant metadata conflicts with the current plan-version snapshot'));
+  assert.ok(migration.includes('Legacy included usage conflicts with the current plan-version snapshot'));
 });
 
 test('consent grant and authorization serialize on the same subject-specific lock', () => {
