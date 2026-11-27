@@ -217,7 +217,6 @@ test('PUT cannot forge or rewrite owner-only retention review metadata', async (
   const response = await handleDocumentRoute(request('/api/documents', 'PUT', {
     documents: [{
       ...existing,
-      fileData: 'data:text/plain;base64,aGVsbG8=',
       retentionStatus: 'Reviewed',
       retentionReviewAt: '2099-01-01T00:00:00.000Z',
       retentionReviewBy: owner.id,
