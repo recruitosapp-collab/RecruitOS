@@ -22,6 +22,14 @@ select
     else not has_function_privilege(authenticated_role.oid, p.oid, 'EXECUTE')
   end as authenticated_execute_denied,
   case
+    when p.oid is null then false
+    else not exists (
+      select 1
+      from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) as acl
+      where acl.grantee = 0 and acl.privilege_type = 'EXECUTE'
+    )
+  end as public_execute_denied,
+  case
     when p.oid is null or service_role.oid is null then false
     else has_function_privilege(service_role.oid, p.oid, 'EXECUTE')
   end as service_role_execute_granted,
