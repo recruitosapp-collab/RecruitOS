@@ -58,3 +58,7 @@ Keyboard-operable menus/dialogs, visible focus, labels and validation messages; 
 
 - Consent status/date are displayed read-only in the profile editor. No client-side consent capture or withdrawal button is exposed until the server-mediated evidence-ledger workflow (#65/#67) is integrated. Candidate submission still requires an existing dated consent snapshot; this compatibility snapshot is not itself evidence. Do not treat it as a completed consent workflow.
 - Retention review dates remain validated separately; no client-side action may mark a candidate's consent withdrawn or alter consent-linked CV review status.
+
+## Interviews directory read contract — 2026-11-27
+
+The Interviews directory can request `GET /api/workspace?view=interviews` with search, status, outcome, interview type, candidate, requirement, interviewer and inclusive date filters. Use server pagination (default 25, maximum 50), preserve stable page ordering, reset to page 1 when filters change, and display loading/error/retry/empty states. Do not infer that a relational page is complete unless `projectionReady=true`; the API may return the complete workspace compatibility page while legacy interview IDs are being reconciled. Only users with Interviews module access and current plan entitlement may read it. The current UI cutover remains pending until signed-in Worker staging tests pass.
