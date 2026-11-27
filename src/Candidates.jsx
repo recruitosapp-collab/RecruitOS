@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { nextRecordCode } from './recordIds'
+import { updateDocumentsRetentionReviewRequired } from './documentStorage'
+import { linkedCandidateForDocument } from './candidateCvRetention'
 import { validateCandidatePrivacyDates } from './retentionDates'
 
 const timestampNow = () => Date.now()
@@ -25,7 +27,7 @@ const blankCandidate = {
   vendorName: '',
 }
 
-function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requirements = [], vendors = [], recruiters = [] }) {
+function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requirements = [], vendors = [], recruiters = [], documents = [], setDocuments }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [recruiterFilter, setRecruiterFilter] = useState('')
@@ -145,6 +147,31 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
         submission.id === submissionId ? { ...submission, stage } : submission) }
       : person))
   }
+  const recordConsentWithdrawal = (person) => {
+    // The API server stamps the withdrawal time, writes the candidate event,
+    // blocks new submissions and cancels scheduled interviews.
+    setCandidates((items) => items.map((candidate) => candidate.id === person.id
+      ? { ...candidate, consentStatus: 'Withdrawn' }
+      : candidate))
+    reviewWithdrawnCandidateDocuments(person)
+  }
+
+  const reviewWithdrawnCandidateDocuments = async (person) => {
+    const linked = documents.filter((document) => document.type === 'Candidate CV'
+      && String(linkedCandidateForDocument(document, candidates)?.id || '') === String(person.id))
+    const pending = linked.filter((document) => document.retentionStatus !== 'Review Required'
+      || document.retentionReason !== 'Candidate consent withdrawn'
+      || document.retentionReviewBy != null)
+    if (!pending.length || !setDocuments) return
+    try {
+      const reviewed = await updateDocumentsRetentionReviewRequired(pending.map((document) => document.id))
+      setDocuments((items) => items.map((document) => reviewed.find((next) => String(next.id) === String(document.id)) || document))
+      setRetentionError('')
+    } catch {
+      setRetentionError('Consent withdrawal was recorded, but the linked CV retention review update failed. Retry the retention review.')
+    }
+  }
+
   const openForm = (person = null) => {
     setEditing(person)
     setForm(person ? { ...blankCandidate, ...person, recruiterId: person.recruiterId || recruiters.find((item) => item.name === person.recruiter)?.id || '', workHistoryText: (person.workHistory || []).join('\n'), educationText: (person.education || []).join('\n') } : { ...blankCandidate, recordCode: nextRecordCode(candidates, 'CND') })
@@ -245,7 +272,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
             <>
               <div className="candidate-profile-top">
                 <div className="candidate-avatar">{selected.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</div>
-                <small>Consent changes require verified privacy evidence.</small>
+                {selected.consentStatus !== 'Withdrawn' && <button className="text-button" onClick={() => recordConsentWithdrawal(selected)}>Record consent withdrawal</button>}
                 <button className="text-button" onClick={() => openForm(selected)}>Edit profile</button>
               </div>
               <h2>{selected.name}</h2><p className="candidate-role">{selected.role}</p>
