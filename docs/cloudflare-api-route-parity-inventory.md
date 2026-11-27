@@ -236,3 +236,13 @@ The current #163-branch `server/index.js` adds `POST /api/ai/extract-resume` (lo
 ### Fail-closed coverage for the remaining AI resume-extraction gap
 
 `worker-api/legacyFallback.test.js` now includes an explicit `POST /api/ai/extract-resume` regression: with `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`, it returns a no-store HTTP 501 `WORKER_LEGACY_FALLBACK_DISABLED` response. The focused Node suite passed 6/6 against the exact committed module/test blobs in Node 22.16. This is safe fallback behavior, not native route parity; AI Billing still owns the Worker-compatible extraction contract.
+
+
+## Security child-chain ancestry recheck — 2026-11-28
+
+- PR #63 head `048feddc32e77632254570f74295b294339e8644` is the exact base of PR #72.
+- PR #72 head `a25fa3664544fb97de946fb7d5383dbb71a5a60a` is the exact base of PR #78.
+- PR #78 head `b92ee0869b3750d9ef367ff958d1231a1ba9d04d` is the exact base of PR #81.
+- PR #84 base `66fcdfaddb07e4e03b657e6ea54ca29ebd90d225` is 14 commits ahead of PR #81 head and 0 behind; PR #84 adds 11 further commits. Its snapshot-export work is therefore a descendant of the atomic backup/ledger chain, not a divergent sibling.
+- PR #47 is based on older backup-restore commit `d5dc489c423470431946308530ed4d544936d5ab`, which is 34 commits behind PR #78 head. Keep #47 separate and do not integrate its unconditional no-fallback change until the newer chain and release gates are reconciled.
+- All six related PRs remain Open/Draft/Mergeable. No merge, rebase or force-push was performed.
