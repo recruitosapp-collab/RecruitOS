@@ -1,5 +1,6 @@
 import { normalizeInterviewRegistryPage } from './interviewRegistryQuery.js';
 import { normalizePlacementRegistryPage } from './placementRegistryQuery.js';
+import { normalizeFinanceRegistryPage } from './financeRegistryQuery.js';
 import { createClient } from '@supabase/supabase-js'
 import { toInterviewPersistenceRows } from './interviewPersistence.js'
 import { normalizeRequirementRegistryPage } from './requirementRegistryQuery.js'
@@ -307,6 +308,39 @@ export async function readCloudPlacementRegistry(query) {
   })
   if (error) throw new Error('Could not load the RecruitOS placement registry.')
   return normalizePlacementRegistryPage(data, query)
+}
+
+export async function readCloudFinanceRegistry(query) {
+  if (!cloudPersistenceEnabled) throw new Error('RecruitOS finance registry read is unavailable without cloud persistence.');
+  const configuredTenantId = process.env.RECRUITOS_TENANT_ID?.trim();
+  if (!configuredTenantId || configuredTenantId !== tenantId) throw new Error('RecruitOS finance registry read requires an explicit tenant binding.');
+  if (!query || typeof query !== 'object'
+    || !['invoices', 'collections'].includes(query.view)
+    || !Number.isInteger(query.page) || query.page < 1
+    || !Number.isInteger(query.pageSize) || query.pageSize < 1 || query.pageSize > 50
+    || !Number.isInteger(query.offset) || query.offset < 0 || query.offset > 500000
+    || String(query.query || '').length > 120) {
+    throw new Error('RecruitOS finance registry query is invalid.');
+  }
+  const { data, error } = await supabase.rpc('recruitos_list_finance_workspace_registry', {
+    p_tenant_id: tenantId,
+    p_view: query.view,
+    p_query: String(query.query || ''),
+    p_status: query.status || null,
+    p_client_id: query.clientId || null,
+    p_invoice_id: query.invoiceId || null,
+    p_agreement_id: query.agreementId || null,
+    p_candidate_id: query.candidateId || null,
+    p_owner_id: query.ownerId || null,
+    p_date_from: query.dateFrom || null,
+    p_date_to: query.dateTo || null,
+    p_follow_up_from: query.followUpFrom || null,
+    p_follow_up_to: query.followUpTo || null,
+    p_limit: query.pageSize,
+    p_offset: query.offset,
+  });
+  if (error) throw new Error('Could not load the RecruitOS finance registry.');
+  return normalizeFinanceRegistryPage(data, query);
 }
 
 export async function writeCloudStore(filePath, payload) {
