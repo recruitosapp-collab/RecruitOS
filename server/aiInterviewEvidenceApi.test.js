@@ -22,3 +22,12 @@ test('interview note content is not added to audit fields or persistence calls',
 test('the local AI generation allowlist includes the interview task', () => {
   assert.match(source, /\['match', 'jd', 'cv', 'email', 'interview'\]/);
 });
+
+const uiSource = readFileSync(new URL('../src/AIAssistant.jsx', import.meta.url), 'utf8');
+
+test('interview summary task is disabled in the UI without Interviews permission', () => {
+  assert.match(uiSource, /disabled=\{key === 'interview' && !user\?\.permissions\?\.modules\?\.includes\('Interviews'\)\}/);
+});
+test('interview feedback input is bounded in the UI', () => {
+  assert.match(uiSource, /maxLength=\{24000\} value=\{interviewNotes\}/);
+});
