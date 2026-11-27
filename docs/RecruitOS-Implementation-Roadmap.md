@@ -340,7 +340,7 @@ No database migration was applied and no production deployment was performed in 
 - [x] Pin the SECURITY DEFINER controls RPC to `search_path = pg_catalog, pg_temp`; every application relation is explicitly schema-qualified. The read-only Supabase ACL check also confirmed application roles cannot CREATE in `public`.
 - [x] Strengthen the search-path regression test to use actual whitespace/dot regex escapes; the focused migration suite now passes 8/8 in Node 22.16.
 - [x] Add a reusable 14-case synthetic Platform Admin preview Worker and Node test under `worker-api/platformAdminRuntimeSmokePreview.js` and `worker-api/platformAdminRuntimeSmokePreview.test.js`.
-- [x] Deploy isolated script `recruitos-platform-admin-runtime-smoke-20261128` (deployment `43012a8f-3e75-4d4f-8262-6609dd76429a`, version `8d3b89ee-7bee-4053-a688-ce7405cd60f7`) with zero bindings/secrets; enable observability; add then remove a temporary Cron trigger and verify no schedules remain.
+- [x] Deploy isolated script `recruitos-platform-admin-runtime-smoke-20261128` (deployment `43012a8f-3e75-4d4f-8262-6609dd76429a`, version `8d3b89ee-7bee-4053-a688-ce7405cd60f7`) with zero bindings/secrets; enable observability and its isolated workers.dev subdomain (`recruitos-app`); add then remove a temporary Cron trigger and verify no schedules remain.
 - [ ] Run the committed 14-case preview Node test and full repository tests/build/lint.
 - [ ] Obtain a real HTTP/Worker invocation: available execution clients were blocked before reaching the script and Observability returned zero events, so no live runtime smoke pass is claimed.
 - [ ] Compile and exercise the controls migration in disposable PostgreSQL staging; do not apply it to the shared project.
