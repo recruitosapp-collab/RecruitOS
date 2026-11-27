@@ -4,6 +4,8 @@ import { buildCandidateCoreWorkflowPayload } from './candidateCoreWorkflowPersis
 
 const base = {
   tenantId: 'tenant-a',
+  actorId: 'owner-1',
+  projectRequirements: false,
   expectedWorkspace: { candidates: [], requirements: [] },
   workspace: { candidates: [], requirements: [] },
   auditEvents: [],
@@ -19,6 +21,8 @@ const base = {
 test('candidate core payload composes empty downstream modules without changing candidate RPC fields', () => {
   const payload = buildCandidateCoreWorkflowPayload(base)
   assert.equal(payload.p_tenant_id, 'tenant-a')
+  assert.equal(payload.p_actor_id, 'owner-1')
+  assert.equal(payload.p_project_requirements, false)
   assert.deepEqual(payload.p_candidate_events, [{
     event_id: 'event-1',
     candidate_record_id: 'candidate-1',
