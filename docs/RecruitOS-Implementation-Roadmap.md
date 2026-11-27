@@ -161,7 +161,7 @@ No database migration was applied and no production deployment was performed in 
 ### Purchased/admin AI credit FIFO and owner adjustments — 28 Nov 2026
 
 - [x] Add tenant-scoped append-only reservation-to-grant allocations for purchased/admin credits.
-- [x] Extend the atomic reservation RPC to consume included credits first, then purchased lots, then admin lots; use earliest-expiry-first with stable FIFO tie-breaks.
+- [x] Extend the atomic reservation RPC to consume included credits first, then purchased lots, then admin lots; require explicit lot expiry and use earliest-expiry-first with stable FIFO tie-breaks.
 - [x] Expire reservations when either the processing TTL or the underlying credit lot expires.
 - [x] Add owner-approved, idempotent admin grant/revoke RPCs. Revocation is limited to the unspent balance of one grant lot and requires a reason and explicit expiry for new grants.
 - [x] Add Worker-compatible `POST /api/billing/ai-credits/admin-adjustment` handler and tenant-bound repository adapter; route registration remains with Platform Foundation. Legacy arbitrary-delta `POST /api/billing/ai-ledger` remains 409 until UI migration.
