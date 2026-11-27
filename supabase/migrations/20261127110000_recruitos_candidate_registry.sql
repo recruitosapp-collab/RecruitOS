@@ -239,6 +239,12 @@ begin
     raise exception 'RecruitOS candidate registry workspace projection is invalid' using errcode = '22023';
   end if;
 
+  -- Match the agency-row lock used by registry reads and the existing recruitment workflow RPCs.
+  perform 1 from public.agencies where id = p_tenant_id for update;
+  if not found then
+    raise exception 'RecruitOS workspace not found' using errcode = 'P0002';
+  end if;
+
   for v_candidate in
     select value from jsonb_array_elements(p_workspace->'candidates') as candidate(value)
   loop
