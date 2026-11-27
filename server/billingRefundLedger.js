@@ -294,6 +294,7 @@ export function recordBillingRefundOutcome({ ledger = [], invoice, refundId, out
   const id = identifier(refundId, 'Refund ID', 128)
   const actorId = identifier(recordedBy, 'Refund outcome actor ID', 128)
   const providerId = identifier(providerRefundId, 'Provider refund ID')
+  const creditNote = creditNoteReference == null ? null : identifier(creditNoteReference, 'Credit note reference', 100)
   if (!['succeeded', 'failed'].includes(outcome)) throw new TypeError('Refund outcome must be succeeded or failed.')
   const groups = groupRefundEvents(ledger)
   const events = groups.get(id)
@@ -307,7 +308,7 @@ export function recordBillingRefundOutcome({ ledger = [], invoice, refundId, out
   const eventType = outcome === 'succeeded' ? 'refund_succeeded' : 'refund_failed'
   const existing = state.byType.get(eventType)
   if (existing) {
-    if (existing.providerRefundId !== providerId || (existing.creditNoteReference ?? null) !== (creditNoteReference ?? null)) {
+    if (existing.providerRefundId !== providerId || (existing.creditNoteReference ?? null) !== creditNote) {
       throw new Error('Refund outcome cannot be changed after it is recorded.')
     }
     return { ledger, event: existing, duplicate: true, status: state.status }
@@ -315,8 +316,8 @@ export function recordBillingRefundOutcome({ ledger = [], invoice, refundId, out
   const oppositeOutcome = state.byType.get(outcome === 'succeeded' ? 'refund_failed' : 'refund_succeeded')
   if (oppositeOutcome) throw new Error('A conflicting provider outcome is already recorded for this refund.')
   if (state.status !== 'submitted') throw new Error('Only a submitted refund can receive a provider outcome.')
-  if (outcome === 'failed' && creditNoteReference != null) throw new TypeError('A failed refund cannot carry a credit note reference.')
-  const event = makeEvent({ type: eventType, invoice: invoiceData, refundId: id, amountPaise: state.request.amountPaise, actorId, at, idFactory, providerRefundId: providerId, ...(creditNoteReference ? { creditNoteReference: identifier(creditNoteReference, 'Credit note reference', 100) } : {}) })
+  if (outcome === 'failed' && creditNote !== null) throw new TypeError('A failed refund cannot carry a credit note reference.')
+  const event = makeEvent({ type: eventType, invoice: invoiceData, refundId: id, amountPaise: state.request.amountPaise, actorId, at, idFactory, providerRefundId: providerId, ...(creditNote ? { creditNoteReference: creditNote } : {}) })
   const appended = appendEvent(ledger, event)
   return { ...appended, status: outcome }
 }
