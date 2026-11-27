@@ -11,7 +11,8 @@ Required migration order:
 2. PR #125 Client CRM, Agreement, Requirement and registry security migrations.
 3. PR #128 Requirement Registry read migration.
 4. `20261127110000_recruitos_candidate_registry.sql`.
-5. `20261127111000_recruitos_candidate_registry_read_api.sql`.
+5. `20261127111500_recruitos_candidate_registry_guardrails.sql`.
+6. `20261127111000_recruitos_candidate_registry_read_api.sql`.
 
 ## Write model
 
@@ -19,7 +20,7 @@ Candidate profile validation runs in both Node and Worker workspace PUT handlers
 
 The trigger upserts candidate identity/profile fields while preserving original candidate code and creation attribution; reconciles skills, work history and education; and inserts server-stamped profile activity as append-only, field-name-only events. It never deletes candidate records or candidate events.
 
-Candidate lifecycle validation preserves existing protections: captured consent evidence cannot be self-asserted or edited in the profile form; an authorized one-way withdrawal is server-stamped with actor/time and cannot be re-enabled without new verified evidence, recruiter/vendor links must resolve uniquely to active workspace records, vendor-sourced candidates require an active vendor, candidate record codes are immutable, duplicate candidate email/code conflicts return 409, and vendor/source attribution cannot change after a requirement submission.
+Candidate lifecycle validation and database triggers preserve existing protections: captured consent evidence cannot be self-asserted or edited in the profile form; an authorized one-way withdrawal is server-stamped with actor/time and cannot be re-enabled without new verified evidence, recruiter/vendor links must resolve uniquely to active workspace records, vendor-sourced candidates require an active vendor, candidate record codes are immutable, duplicate candidate email/code conflicts return 409, and vendor/source attribution cannot change after a requirement submission. A database trigger independently blocks consent reactivation/evidence-date edits and freezes source/vendor changes once a submission exists.
 
 ## Read model
 
