@@ -10,6 +10,13 @@ const base = { tenantId: tenant, env: {
   SUPABASE_SECRET_KEY: 'test-only-service-key-not-real',
 } };
 
+test('AI usage route is always claimed by durable billing and never by the legacy proxy', () => {
+  const result = resolveEnabledRouteConfig({ ...base, pathname: '/api/ai/usage', method: 'GET' });
+  assert.equal(result.group, 'billing-lifecycle');
+  assert.equal(result.ready, false);
+  assert.ok(result.missingBindings.includes('RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED'));
+});
+
 test('billing lifecycle endpoints are claimed while disabled and never use legacy billing JSON', () => {
   const result = resolveEnabledRouteConfig({ ...base, pathname: '/api/billing/subscription', method: 'POST' });
   assert.equal(result.group, 'billing-lifecycle');
