@@ -12,6 +12,7 @@ with expected_tables(table_name) as (
     ('recruitos_guard_vendor_payout_mutation', 0),
     ('recruitos_reject_vendor_payout_ledger_mutation', 0),
     ('recruitos_guard_placement_vendor_payout_link', 0),
+    ('recruitos_record_placement_workflow', 16),
     ('recruitos_record_placement_workflow', 19)
 ), function_state as (
   select e.function_name, e.argument_count, p.oid is not null as exists,
