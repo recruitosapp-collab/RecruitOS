@@ -13,7 +13,7 @@ test('full application Worker preview route matrix fails closed without producti
     const summary = await runAppPreviewSmoke(APP_PREVIEW_ENV);
     assert.equal(summary.status, 'passed');
     assert.equal(summary.passed, summary.total);
-    assert.equal(summary.total, 18);
+    assert.equal(summary.total, 19);
     assert.deepEqual(summary.safety, {
       distinctSyntheticTenants: true,
       legacyFallbackDisabled: true,
@@ -44,6 +44,6 @@ test('HTTP smoke endpoint is POST-only and returns the full Worker contract resu
   const body = await post.json();
   assert.equal(body.service, 'recruitos-platform-app-preview');
   assert.equal(body.status, 'passed');
-  assert.equal(body.passed, 18);
-  assert.equal(body.total, 18);
+  assert.equal(body.passed, 19);
+  assert.equal(body.total, 19);
 });
