@@ -75,3 +75,26 @@ test('rejects oversized restore batches and invalid optional metadata', () => {
   const entry = { id: ID, type: 'usage', bucket: 'included', creditsDelta: -1, month: '2026-11', idempotencyKey: 'ok', referenceId: 3 }
   assert.throws(() => normalizeAiCreditLedgerRestoreEntries([entry]), /invalid metadata/)
 })
+
+test('rejects impossible ledger event signs and bucket combinations', () => {
+  for (const patch of [
+    { entry_type: 'included_grant', bucket: 'included', credits_delta: -1 },
+    { entry_type: 'included_grant', bucket: 'purchased', credits_delta: 1 },
+    { entry_type: 'purchase', bucket: 'purchased', credits_delta: -1 },
+    { entry_type: 'purchase', bucket: 'included', credits_delta: 1 },
+    { entry_type: 'usage', credits_delta: 1 },
+    { entry_type: 'expiration', credits_delta: 1 },
+    { entry_type: 'expiration', bucket: 'unmetered', credits_delta: -1 },
+    { entry_type: 'admin_adjustment', bucket: 'purchased', credits_delta: 1 },
+  ]) {
+    assert.throws(
+      () => validateAiCreditLedgerBackupSnapshot({ total: 1, entries: [validRow(patch)] }, TENANT),
+      /invalid event sign or bucket/,
+    )
+  }
+  const refunds = normalizeAiCreditLedgerRestoreEntries([
+    { id: ID, type: 'refund', bucket: 'purchased', creditsDelta: 2, month: '2026-11', idempotencyKey: 'refund-credit' },
+    { id: 'a7f4c8d1-2e3b-4a5c-8d9e-0123456789ab', type: 'refund', bucket: 'purchased', creditsDelta: -2, month: '2026-11', idempotencyKey: 'reverse-purchase-refund' },
+  ])
+  assert.equal(refunds.length, 2)
+})
