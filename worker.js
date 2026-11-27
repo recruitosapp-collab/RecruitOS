@@ -404,6 +404,17 @@ async function platformReadiness(env, tenantId) {
       }
     }
 
+    if (routeConfig) {
+      return Response.json({
+        error: 'This API route is enabled for the Worker but has no matching native handler.',
+        code: 'WORKER_ROUTE_NOT_IMPLEMENTED',
+        routeGroup: routeConfig.group,
+      }, {
+        status: 501,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    }
+
     if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && configuredApiOrigin && !validApiOrigin(configuredApiOrigin)) {
       return Response.json({ error: 'RecruitOS API origin is misconfigured.' }, {
         status: 503,
