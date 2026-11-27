@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handleDocumentRoute } from './documentRoutes.js';
+import { buildCandidateDocumentWorkflowPayload } from '../server/candidateDocumentPersistence.js';
 
 const owner = { id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566', name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true };
 const roles = [
@@ -25,10 +26,15 @@ function harness({ actor = owner, users = [owner], docs = [], workspace = { cand
     async readStore(key) { return data[key] ?? null; },
     async writeStore(key, value) { data[key] = value; writes.push({ key, value }); },
     async recordCandidateDocuments(payload) {
-      writes.push({ key: 'candidate-documents', value: payload });
+      const rpcPayload = buildCandidateDocumentWorkflowPayload({
+        tenantId: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+        ...payload,
+        idFactory: () => 'b1c5e3d0-5b2a-4d4e-8f10-112233445566',
+      });
+      writes.push({ key: 'candidate-documents', value: rpcPayload });
       if (candidateDocumentResult?.saved) {
-        data.documents = payload.p_documents;
-        data['audit-events'] = [...(data['audit-events'] || []), ...(payload.p_audit_events || [])];
+        data.documents = rpcPayload.p_documents;
+        data['audit-events'] = [...(data['audit-events'] || []), ...(rpcPayload.p_audit_events || [])];
       }
       return candidateDocumentResult;
     },
