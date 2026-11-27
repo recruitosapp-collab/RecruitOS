@@ -162,7 +162,7 @@ test('POST cannot forge owner CV retention-review metadata on a new document', a
 test('POST preserves server-owned retention metadata when an inline editor omits those fields', async () => {
   const existing = linkedCv({
     privateFile: true,
-    privateFileKey: 'old-9d2aa51c-c29c-4602-8d2c-60a19c482218',
+    privateFileKey: '8d2aa51c-c29c-4602-8d2c-60a19c482218',
     retentionStatus: 'Review Required',
     retentionReviewAt: '2026-11-25T10:00:00.000Z',
     retentionReviewBy: null,
