@@ -77,3 +77,17 @@ The connected Supabase project documented by the current launch checklist is the
 The cloud Node restore path now runs `normalizeAiCreditLedgerRestoreEntries` from the backup validator inside `validBackupPayload`. Malformed IDs, duplicate ledger IDs/idempotency keys, unsupported buckets/event types, invalid amounts/months, oversized batches and invalid optional metadata are rejected before the reservation-aware empty-array preflight and before workspace/document writes. Local JSON restore retains its existing compatibility validation. The server-supplied tenant remains authoritative; restore rows do not accept a client tenant ID.
 
 This is a source-level ordering safeguard. It does not replace the atomic database import RPC or a disposable PostgreSQL rollback drill.
+
+## Append-only ledger event semantics
+
+A review of the backup import path found that the existing ledger normalizer and SQL import RPC accepted event types with economically impossible signs (for example, a positive `usage` or negative `included_grant`). This could distort a restored balance even when IDs and idempotency keys were unique.
+
+The follow-up now:
+- Requires `included_grant` to be a positive entry in the `included` bucket.
+- Requires `purchase` to be positive in `purchased`.
+- Requires `usage` to be negative.
+- Requires `expiration` to be negative and excludes the `unmetered` bucket.
+- Requires `admin_adjustment` to use the `admin` bucket; its signed direction remains explicit.
+- Preserves signed `refund` entries because a refund may restore credits or reverse an unused purchase.
+
+The server normalizer, strict backup validator and a new database check constraint enforce the same rules for new writes/imports. The constraint is deliberately `NOT VALID`: existing append-only history is not rewritten or silently discarded. Run `supabase/verification/ai_credit_ledger_semantics_postflight.sql` in disposable staging, reconcile any reported legacy rows with compensating entries and an explicit accounting decision, and validate the constraint only after the existing-row count is zero. No migration has been applied.
