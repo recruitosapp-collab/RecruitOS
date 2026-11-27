@@ -48,6 +48,11 @@ test('provider refund debits are attributed to the exact grant lot', () => {
 test('historical usage must reconcile to a committed reservation and exact ledger entry', () => {
   assert.match(sql, /r\.bucket = u\.bucket and r\.status = 'committed' and r\.ledger_entry_id = u\.id/);
 });
+test('purchased/admin lots require an explicit future expiry to be spendable', () => {
+  assert.match(sql, /l\.expires_at is not null and l\.expires_at > statement_timestamp/);
+  assert.match(sql, /l\.expires_at is not null and l\.expires_at > v_now/);
+  assert.match(sql, /p_expires_at is null/);
+});
 test('admin grants require owner approval, positive credits, expiry and idempotency', () => {
   assert.match(sql, /recruitos_ai_credit_grant_admin[\s\S]*p_credits < 1[\s\S]*p_expires_at is null[\s\S]*recruitos_assert_subscription_owner/);
   assert.match(sql, /Admin AI credit grant idempotency conflict/);
