@@ -15,8 +15,8 @@ test('Node and Worker candidate routes use the tenant-scoped read API and relati
   for (const source of [node, worker]) {
     assert.match(source, /parseCandidateListQuery/)
     assert.match(source, /listCandidatesFromWorkspace/)
-    assert.match(source, /view[^\\n]*candidates/)
-    assert.match(source, /roleCan\\([^\\n]*Candidates/)
+    assert.match(source, /view[^\n]*candidates/)
+    assert.match(source, /roleCan\([^\n]*Candidates/)
   }
   assert.match(node, /readCloudCandidateRegistry/)
   assert.match(cloud, /recruitos_list_candidate_registry/)
@@ -47,6 +47,6 @@ test('recruiter/vendor candidate access fails closed until identity mapping exis
   assert.match(scope, /recruiter.*vendor/i)
   for (const source of [node, worker]) {
     assert.match(source, /candidateOwnerScopeStatus/)
-    assert.match(source, /candidateOwnerScopeStatus\\(\\{ \\.\\.\\.actor, role: roleFor/)
+    assert.match(source, /candidateOwnerScopeStatus\(\{ \.\.\.actor, role: roleFor/)
   }
 })
