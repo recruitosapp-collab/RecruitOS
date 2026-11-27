@@ -152,3 +152,6 @@ The P0-2 read-side source migration `20261127070000_recruitos_requirement_regist
 - The candidate list RPC is service-role-only. Node and Worker routes authenticate the actor, enforce Candidates permission and plan entitlement, and pass the server-resolved tenant ID. Until the relational projection exactly matches the workspace candidate ID set, reads use a bounded compatibility page from the same tenant's workspace snapshot.
 
 A submission-to-requirement FK is deliberately deferred until the PR #98 requirement write-side projection is integrated into the PR #115 consolidation. Adding it earlier would reject valid requirement IDs that still exist only in the workspace compatibility snapshot.
+
+
+The additive candidate guardrails migration `20261127111500_recruitos_candidate_registry_guardrails.sql` adds database-level enforcement: consent evidence dates cannot be edited, captured consent cannot be self-asserted, withdrawal is one-way and requires a server timestamp, and candidate source/vendor attribution cannot change after a submission exists.
