@@ -421,7 +421,7 @@ async function platformReadiness(env, tenantId) {
       }
     }
 
-    if (routeConfig?.group === 'billing-lifecycle' || routeConfig?.group === 'cashfree-webhook') {
+    if (routeConfig?.group === 'billing-lifecycle' || routeConfig?.group === 'cashfree-webhook' || routeConfig?.group === 'billing-read') {
       try {
         // Cashfree webhooks are tenantless until their signature is verified and
         // the durable order-intent RPC resolves the authoritative tenant.
@@ -477,15 +477,6 @@ async function platformReadiness(env, tenantId) {
       return Response.json({ error: 'Worker-native AI/billing route is not enabled.', code: 'WORKER_AI_BILLING_ROUTE_DISABLED' }, {
         status: 503, headers: { 'Cache-Control': 'no-store' },
       });
-    }
-
-    if ((incomingUrl.pathname === '/api/billing/entitlements'
-      || incomingUrl.pathname === '/api/billing/ai-ledger')
-      && env.RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED === 'true') {
-      return Response.json({
-        error: 'Worker billing reads remain disabled until the durable plan-versioned billing repository is registered.',
-        code: 'BILLING_DURABLE_RPC_NOT_READY',
-      }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
 
     if ((incomingUrl.pathname === '/api/backup' || incomingUrl.pathname === '/api/backup/restore')
