@@ -22,7 +22,7 @@ export function createAiCreditReservationRepository({
   const origin = projectOrigin(supabaseUrl);
   const secret = String(serviceRoleKey || '').trim();
   const tenant = String(tenantId || '').trim().toLowerCase();
-  if (!secret || secret.length > 4096 || /[\\r\\n]/.test(secret)) throw new Error('RecruitOS Supabase service key is invalid.');
+  if (!secret || secret.length > 4096 || /[\r\n]/.test(secret)) throw new Error('RecruitOS Supabase service key is invalid.');
   if (!UUID_PATTERN.test(tenant)) throw new Error('RecruitOS tenant ID must be a valid UUID.');
   if (typeof fetchImpl !== 'function') throw new Error('RecruitOS AI-credit fetch implementation is unavailable.');
 
