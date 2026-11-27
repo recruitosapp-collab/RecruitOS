@@ -44,13 +44,68 @@ test('Cashfree order amount is accepted only from durable order-intent RPC', asy
   assert.equal(result.orderId, orderId);
 });
 
+test('AI credit top-up intent is tenant-bound and accepts only the durable package price/credits snapshot', async () => {
+  let captured;
+  const repo = createCashfreeBillingRepository({
+    supabaseUrl: base.supabaseUrl, serviceRoleKey: base.serviceRoleKey, tenantId,
+    fetchImpl: async (url, init) => {
+      captured = { url: String(url), body: JSON.parse(init.body) };
+      return new Response(JSON.stringify({
+        ok: true, orderId, amountPaise: 12345, currency: 'INR',
+        credits: 250, validityDays: 90, duplicate: false, status: 'intent',
+      }), { status: 200 });
+    },
+  });
+  const result = await repo.createAiCreditTopupIntent({
+    actorId: 'owner', packageVersionId: planVersionId, idempotencyKey: 'topup-0001',
+  });
+  assert.equal(captured.url.endsWith('/recruitos_cashfree_create_ai_credit_topup_intent'), true);
+  assert.equal(captured.body.p_tenant_id, tenantId);
+  assert.equal(captured.body.p_package_version_id, planVersionId);
+  assert.equal(result.amountPaise, 12345);
+  assert.equal(result.credits, 250);
+  assert.equal(result.validityDays, 90);
+});
+
+test('AI credit top-up repository rejects malformed durable package snapshots', async () => {
+  const repo = createCashfreeBillingRepository({
+    supabaseUrl: base.supabaseUrl, serviceRoleKey: base.serviceRoleKey, tenantId,
+    fetchImpl: async () => new Response(JSON.stringify({
+      ok: true, orderId, amountPaise: 12345, currency: 'INR', credits: 0, validityDays: 90,
+    }), { status: 200 }),
+  });
+  await assert.rejects(repo.createAiCreditTopupIntent({
+    actorId: 'owner', packageVersionId: planVersionId, idempotencyKey: 'topup-0002',
+  }), /invalid/);
+});
+
+test('AI credit top-up provider attachment and verified webhook use dedicated durable RPCs', async () => {
+  const calls = [];
+  const repo = createCashfreeBillingRepository({
+    supabaseUrl: base.supabaseUrl, serviceRoleKey: base.serviceRoleKey, tenantId,
+    fetchImpl: async (url, init) => {
+      calls.push({ url: String(url), body: JSON.parse(init.body) });
+      return new Response(JSON.stringify({ ok: true, duplicate: false, outcome: 'ai_credits_granted' }), { status: 200 });
+    },
+  });
+  await repo.attachAiCreditTopupProviderOrder({ actorId: 'owner', orderId, providerOrderId: '778899' });
+  await repo.applyAiCreditTopupPaymentEvent({
+    tenantId, orderId, providerEventKey: 'payment-1:PAYMENT_SUCCESS', eventType: 'PAYMENT_SUCCESS',
+    paymentId: 'payment-1', amountPaise: 12345, currency: 'INR', payloadSha256: 'b'.repeat(64),
+  });
+  assert.equal(calls[0].url.endsWith('/recruitos_cashfree_attach_ai_credit_topup_provider_order'), true);
+  assert.equal(calls[0].body.p_tenant_id, tenantId);
+  assert.equal(calls[1].url.endsWith('/recruitos_cashfree_apply_ai_credit_topup_payment_event'), true);
+  assert.equal(calls[1].body.p_tenant_id, tenantId);
+});
+
 test('webhook resolver uses order ID only and returns tenant routing metadata', async () => {
   let captured;
   const repo = createCashfreeBillingRepository({
     supabaseUrl: base.supabaseUrl, serviceRoleKey: base.serviceRoleKey,
     fetchImpl: async (url, init) => {
       captured = { url: String(url), body: JSON.parse(init.body) };
-      return new Response(JSON.stringify({ found: true, tenantId, orderId, amountPaise: 176900, currency: 'INR', providerOrderId: '778899', status: 'provider_created' }), { status: 200 });
+      return new Response(JSON.stringify({ found: true, orderKind: 'subscription', tenantId, orderId, amountPaise: 176900, currency: 'INR', providerOrderId: '778899', status: 'provider_created' }), { status: 200 });
     },
   });
   const result = await repo.resolveWebhookOrder({ orderId });
