@@ -49,6 +49,22 @@ test('trial, free-plan and cancellation mutations use the closure tenant and ide
   assert.deepEqual(calls.map((call) => call.body.p_idempotency_key), ['trial-1', 'free-1', 'cancel-1']);
 });
 
+test('AI usage snapshot is read from the durable tenant-bound entitlement RPC', async () => {
+  let captured;
+  const repo = createBillingLifecycleRepository({
+    supabaseUrl: 'https://example.supabase.co', serviceRoleKey: secret, tenantId: tenant,
+    fetchImpl: async (url, init) => {
+      captured = { url: String(url), body: JSON.parse(init.body) };
+      return Response.json({ ready: true, source: 'durable', snapshotId: '323e4567-e89b-42d3-a456-426614174002', planId: 'free', planVersion: 1, includedCredits: 50, priorUsageCredits: 7, enforcementEnabled: true });
+    },
+  });
+  const snapshot = await repo.getAiCreditSnapshot('2026-11');
+  assert.equal(snapshot.usedCredits, 7);
+  assert.equal(snapshot.remainingCredits, undefined);
+  assert.match(captured.url, /recruitos_billing_get_ai_credit_snapshot$/);
+  assert.deepEqual(captured.body, { p_tenant_id: tenant, p_month: '2026-11' });
+});
+
 test('ledger read is explicitly tenant filtered and bounded', async () => {
   let captured;
   const repo = createBillingLifecycleRepository({
