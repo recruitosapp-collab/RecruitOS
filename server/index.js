@@ -1178,7 +1178,11 @@ const server = createServer(async (request, response) => {
           await persistAuditEvents([auditEvent(actor, 'generated', 'AI draft', task, ['task', 'model', 'provider', 'ai_credit'])]).catch(() => {})
           return send(response, 200, { content, model, provider, task, generatedAt, aiCredit: { charged: usageCommit.duplicate ? 0 : 1, duplicate: usageCommit.duplicate, month: usageMonth } })
         } catch (error) {
-          return send(response, error.name === 'TimeoutError' ? 504 : 503, { error: error.name === 'TimeoutError' ? 'The local model took too long. Try a smaller model or shorter prompt.' : 'Local Ollama is unavailable. No remote AI service was contacted.' })
+          const status = error.status === 429 ? 429 : error.name === 'TimeoutError' ? 504 : 503
+          const message = provider === 'gemini'
+            ? (error.name === 'TimeoutError' ? 'Google Gemini took too long to respond. Please retry.' : (error.message || 'Google Gemini is temporarily unavailable.'))
+            : (error.name === 'TimeoutError' ? 'The local model took too long. Try a smaller model or shorter prompt.' : 'Local Ollama is unavailable. No remote AI service was contacted.')
+          return send(response, status, { error: message })
         } finally {
           if (!creditCommitted) await releaseAiCreditReservation(usageMonth)
         }
