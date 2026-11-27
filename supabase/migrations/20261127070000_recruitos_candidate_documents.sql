@@ -286,7 +286,7 @@ begin
     p_tenant_id, row.document_id, row.candidate_record_id, row.title, row.file_name, row.private_file_key,
     row.content_sha256, row.mime_type, row.file_size, row.retention_until, row.retention_status,
     row.retention_review_at, row.retention_review_by, row.retention_reason, coalesce(row.needs_review, false),
-    row.uploaded_by, row.uploaded_at, row.updated_at, row.deleted_at, row.deleted_by
+    coalesce(row.upload_attribution_verified, false), row.uploaded_by, row.uploaded_at, row.updated_at, row.deleted_at, row.deleted_by
   from jsonb_to_recordset(p_candidate_documents) as row(
     document_id text, candidate_record_id text, title text, file_name text, private_file_key uuid,
     content_sha256 text, mime_type text, file_size bigint, retention_until date, retention_status text,
