@@ -37,4 +37,4 @@ The composition migration preflights all required parent functions and fails clo
 
 ## Validation still required
 
-Run the Node test files, parse/replay migrations in a disposable PostgreSQL instance, inspect EXPLAIN plans, exercise two-tenant read/write isolation and concurrency, and run signed-in browser tests. Do not apply to shared/production Supabase. Candidate directory UI pagination/cutover and the consent-evidence UI route remain follow-up work; the legacy workspace JSON read model remains the compatibility fallback until reconciliation is complete.
+Run the Node test files, parse/replay migrations in a disposable PostgreSQL instance, inspect EXPLAIN plans, exercise two-tenant read/write isolation and concurrency, and run signed-in browser tests. Do not apply to shared/production Supabase. Candidate directory UI pagination/cutover and the consent-capture evidence workflow and its UI remain follow-up work; the legacy workspace JSON read model remains the compatibility fallback until reconciliation is complete.
