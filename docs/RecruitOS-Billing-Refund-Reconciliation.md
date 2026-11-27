@@ -1,6 +1,6 @@
 # RecruitOS Billing Refund Reconciliation
 
-Status: provider-independent domain foundation; not connected to a payment endpoint, persistent database, or Cashfree refund API.
+Status: provider-independent in-memory domain helper plus a prepared PostgreSQL persistence contract; not connected to an API or Cashfree refund API.
 
 ## Refund lifecycle
 
@@ -37,3 +37,7 @@ All INR values are parsed into integer paise. Event keys are deterministic per r
 - \`server/billingRefundLedger.test.js\`: 23 focused Node.js 22 tests.
 - No Cashfree sandbox request, real payment credential, production database, migration, deployment, or GitHub Actions workflow was used.
 - Full repository test/build/lint remains deferred under the CI hold.
+
+## Persistent ledger follow-up
+
+A separate follow-up now prepares billing_refund_accounts and append-only billing_refund_events, two service-role-only atomic RPCs, a tenant-closed Supabase repository adapter, and a read-only catalog postflight. The adapter is not wired to an API, and the migration is not applied. The immutable payment snapshot remains a bridge until normalized SaaS billing_invoices and billing_payments source tables exist. See docs/RecruitOS-Billing-Refund-Persistence.md for the exact boundary and rollout gates.

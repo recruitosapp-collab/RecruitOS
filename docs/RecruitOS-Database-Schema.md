@@ -98,6 +98,8 @@ These structures are a design target only; the current local JSON prototype does
 | `ai_credit_ledger` | tenant, user, job/idempotency key, event type (grant/purchase/deduction/refund/adjustment/expiry), credits (+/-), balance snapshot, source plan/top-up, reason, timestamp; append-only |
 | `ai_credit_purchases` | tenant, package, credits, amount, currency, gateway payment reference, status, purchased/remaining credits, expiry policy, invoice reference |
 | `billing_invoices` / `billing_payments` | subscription invoice/receipt, gateway refs, amount/tax/status/due/paid dates, payment attempts and refund linkage |
+| `billing_refund_accounts` | immutable server-attested tenant/invoice/payment snapshot with INR paid and GST paise; references agencies, with billing invoice/payment FKs deferred until those source tables exist |
+| `billing_refund_events` | append-only tenant/invoice/payment/refund transition sequence, actor, idempotency key, provider refs and tax-review disposition; written only through atomic service-role RPCs |
 | `plan_change_events` | tenant, from/to plan, requested/effective date, proration snapshot, confirmation, actor and audit trail |
 
 ### Billing constraints
@@ -108,4 +110,5 @@ These structures are a design target only; the current local JSON prototype does
 - Limit overages never delete data. Existing data remains viewable/exportable where authorized; only new restricted operations are blocked.
 - Subscription, invoice, payment, credit, override and plan-change events are auditable.
 - Gateway webhooks require signature verification, idempotency and safe retry handling.
+- Refund approval reserves paid balance transactionally per tenant/invoice/payment; provider failure releases the reservation, success consumes it, and GST refunds require an explicit finance tax disposition. Refund UUID identity and invoice/payment balance use separate advisory locks acquired in a fixed order. Prepared refund account/event tables are not usable until source billing invoices/payments, authenticated authorization and provider verification are integrated.
 - Plan deletion should be soft/deactivation only when subscriptions or historical invoices reference it.
