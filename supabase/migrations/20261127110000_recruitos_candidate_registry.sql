@@ -389,7 +389,7 @@ begin
       select value
       from jsonb_array_elements(case when jsonb_typeof(v_candidate->'activities') = 'array' then v_candidate->'activities' else '[]'::jsonb end) as activity(value)
     loop
-      if v_activity->>'action' in ('Candidate profile created', 'Candidate profile updated')
+      if v_activity->>'action' in ('Candidate profile created', 'Candidate profile updated', 'Candidate withdrew consent')
          and coalesce(v_activity->>'id', '') ~* '^ACT-[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
          and nullif(btrim(v_activity->>'actorId'), '') is not null
          and nullif(btrim(v_activity->>'actorName'), '') is not null
