@@ -41,6 +41,7 @@ The current `billingReadRoutes.js` still contains isolate-local subscription ser
 - No `GEMINI_API_KEY` Worker secret was available/configured. Gemini tests use injected fake fetch and fake keys only; no Google API request was sent.
 - The handler is not yet registered in `worker.js` or `routeConfig.js`; this is deliberately coordinated with Platform Foundation.
 - The current candidate-consent PRs #65/#67 record consent capture/withdrawal but do not yet expose a provider-specific `external_ai_processing` verification + audit RPC or legal-approved purpose code. The consent verifier is therefore an integration blocker, not implemented by this slice.
+- No durable plan-versioned AI entitlement snapshot reader exists yet. The current reservation RPC persists the monthly included-credit amount but not the plan version/snapshot ID; P0-3 must add versioned snapshot persistence and reservation/audit linkage before the AI route can be enabled.
 - PDF/DOCX binary extraction, candidate document ingestion, task-specific credit rates, provider cost metering, prompt/output persistence, AI audit UI, subscription lifecycle and purchased/admin credit buckets remain separate work.
 - Full repository `npm test`, `npm run build`, oxlint and Cloudflare runtime tests remain pending.
 
@@ -53,10 +54,10 @@ The current `billingReadRoutes.js` still contains isolate-local subscription ser
 
 ## Focused verification — 2026-11-27
 
-- **31/31** provider-independent cases executed against the exact committed GitHub blobs in an isolated V8 harness with Fetch API polyfills:
+- **39/39** provider-independent cases executed against the exact committed GitHub blobs in an isolated V8 harness with Fetch API polyfills:
   - Supabase AI-credit repository: 6 cases.
   - Gemini provider: 6 cases.
-  - AI generation route: 19 cases.
-- Coverage includes tenant-bound RPC payloads, malformed inputs, secret-header isolation, prompt safety instructions, role/session checks, idempotency, credit exhaustion, reserve-before-provider ordering, success settlement before response, provider timeout/failure release, expired leases, release failure, and suppression of uncommitted output.
+  - AI generation route: 27 cases.
+- Coverage includes tenant-bound RPC payloads, malformed inputs, secret-header isolation, prompt safety instructions, role/session checks, idempotency, credit exhaustion, reserve-before-provider ordering, success settlement before response, provider timeout/failure release, expired leases, release failure, durable entitlement snapshot fail-closed behavior, audited consent gating, and suppression of uncommitted output.
 - The harness is not the Node `node --test` runner and does not execute PostgreSQL. The full Node suite, Worker runtime, migration execution and database concurrency remain unverified.
 - Static source checks confirmed the new production modules contain no Node built-in imports, no Render origin, no API-key logging and no route-registration change.
