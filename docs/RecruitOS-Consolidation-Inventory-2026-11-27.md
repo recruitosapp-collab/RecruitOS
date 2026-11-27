@@ -120,6 +120,24 @@ These are source-level changes. The combined test suite and Vite build have not 
 
 At the latest repository audit, the main-based consolidation PR is **86 commits ahead, 0 behind `main`**, with **88 changed files** (11,009 additions, 256 deletions). Twenty source PR workstreams have been selectively ported or manually reconciled into the branch; source PRs remain open and Draft. The roadmap currently has 25 checked and 29 unchecked checklist entries. These checklist counts are not a feature-completion percentage and do not replace runtime verification.
 
+## Signed backup and AI credit ledger recovery integration
+
+The backup/restore chain has now been selectively integrated through PR #86:
+
+- Owner-only Worker backup export/restore routes are feature-flagged and remain disabled by default.
+- Backup v2 binds the normalized tenant ID and full canonical payload with HMAC-SHA-256; restore verifies tenant/signature before reading existing workspace stores or staging files.
+- Private documents are re-encrypted into the current tenant storage namespace during restore.
+- AI credit restore preflights the import RPC before staging, then imports the bounded ledger array through one tenant-scoped atomic RPC with duplicate idempotency-key and immutable-history conflict checks.
+- AI credit export now uses a single transactionally consistent snapshot RPC, bounded to 10,000 rows; the insert trigger, usage/adjustment writers, import RPC and export RPC share the same per-tenant advisory lock.
+- The AI ledger is made append-only for runtime roles: UPDATE/DELETE rejected by a fixed-path trigger, RLS enabled, and service_role restricted to SELECT/INSERT. Read-only postflight checks grants and the shared lock contract.
+- Worker tests and migration/postflight source tests were added.
+
+Release limitations:
+- Backup feature flag remains off; no environment variables or deployment changed.
+- Import, append-only and snapshot-export migrations are unapplied.
+- Full restore is not a single global transaction: ledger import is atomic, while workspace stores use compensating rollback and private files are staged/cleaned separately.
+- A signed-in disposable-tenant export/restore/rollback drill and PostgreSQL concurrency/postflight execution remain mandatory.
+
 ## Roadmap-derived remaining release gates
 
 The current roadmap has 24 unchecked checklist entries. Its narrative explicitly says several underlying UI/workflow elements already exist, while production persistence, tenancy, runtime validation, compliance and operational readiness remain. Consolidation must preserve this distinction.
