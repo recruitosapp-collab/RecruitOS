@@ -1425,7 +1425,7 @@ const server = createServer(async (request, response) => {
           try {
             const saved = await persistDocumentSnapshot({
               expectedStore: currentStore, previous: current, next: nextDocuments,
-              candidates, actor, at: new Date().toISOString(), auditEvents,
+              candidates, actor, at: new Date().toISOString(), auditEvents, expectedWorkspace: workspace, workspace,
             })
             cleanupPending = saved.cleanupPending === true
           } catch (error) {
@@ -1477,7 +1477,7 @@ const server = createServer(async (request, response) => {
           try {
             const saved = await persistDocumentSnapshot({
               expectedStore: currentStore, previous: current, next, candidates,
-              actor, at: new Date().toISOString(), auditEvents,
+              actor, at: new Date().toISOString(), auditEvents, expectedWorkspace: workspace, workspace,
             })
             cleanupPending = saved.cleanupPending === true
           } catch (error) {
@@ -1516,7 +1516,7 @@ const server = createServer(async (request, response) => {
           auditEvents.push(auditEvent(actor, input.status === 'Reviewed' ? 'candidate_cv_retention_reviewed' : target.retentionStatus === 'Reviewed' ? 'candidate_cv_retention_review_reopened' : 'candidate_cv_retention_review_requested', 'Document', id, ['retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason'], at))
           try {
             const saved = await persistDocumentSnapshot({
-              expectedStore: currentStore, previous: current, next, candidates, actor, at, auditEvents,
+              expectedStore: currentStore, previous: current, next, candidates, actor, at, auditEvents, expectedWorkspace: workspace, workspace,
             })
             updated = saved.documents.find((item) => String(item.id) === id) || nextDocument
             cleanupPending = saved.cleanupPending === true
