@@ -103,3 +103,31 @@ from storage.buckets b
 left join storage.objects o on o.bucket_id = b.id
 group by b.id, b.public
 order by b.id;
+-- Workspace document pointers only; no document payload or file bytes are returned.
+select
+  encode(extensions.digest(convert_to(tenant_id::text, 'UTF8'), 'sha256'), 'hex')
+    as tenant_sha256_fingerprint,
+  store_key,
+  jsonb_typeof(payload) as payload_type,
+  case
+    when jsonb_typeof(payload) = 'object'
+      then coalesce(jsonb_typeof(payload->'documents') = 'array', false)
+    else false
+  end as has_documents_array,
+  case
+    when jsonb_typeof(payload->'documents') = 'array'
+      then jsonb_array_length(payload->'documents')
+    else 0
+  end as embedded_document_count,
+  case
+    when jsonb_typeof(payload->'documents') = 'array'
+      then (
+        select count(*)::int
+        from jsonb_array_elements(payload->'documents') as document_row
+        where document_row ? 'fileData'
+      )
+    else 0
+  end as embedded_filedata_count
+from public.workspace_stores
+where store_key in ('workspace', 'documents')
+order by tenant_sha256_fingerprint, store_key;
