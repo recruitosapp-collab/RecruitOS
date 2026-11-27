@@ -5,9 +5,11 @@ import { readFile } from 'node:fs/promises';
 const migrationUrl = new URL('../supabase/migrations/20261127210000_recruitos_worker_subscription_cashfree_lifecycle.sql', import.meta.url);
 const aiEntitlementUrl = new URL('../supabase/migrations/20261127200000_recruitos_worker_ai_entitlement_consent.sql', import.meta.url);
 const reservationUrl = new URL('../supabase/migrations/20261127110000_recruitos_ai_credit_reservations.sql', import.meta.url);
+const billingReadUrl = new URL('../supabase/migrations/20261128010000_recruitos_worker_billing_read_projection.sql', import.meta.url);
 let migration;
 let aiEntitlement;
 let reservationMigration;
+let billingReadMigration;
 test('load Worker billing lifecycle SQL source', async () => {
   migration = await readFile(migrationUrl, 'utf8');
   aiEntitlement = await readFile(aiEntitlementUrl, 'utf8');
@@ -95,4 +97,24 @@ test('base reservation derives included usage from ledger when snapshot legacy u
   const snapshotEnd = migration.indexOf('create or replace function public.recruitos_subscription_read', snapshotStart);
   const snapshot = migration.slice(snapshotStart, snapshotEnd);
   assert.match(snapshot, /v_prior_usage := 0/);
+});
+
+
+test('billing read projection is owner-only, tenant-locked and read-only', async () => {
+  billingReadMigration ||= await readFile(billingReadUrl, 'utf8');
+  const start = billingReadMigration.indexOf('create or replace function public.recruitos_billing_read');
+  const end = billingReadMigration.indexOf('$$;', start);
+  assert.ok(start >= 0 && end > start);
+  const fn = billingReadMigration.slice(start, end + 3);
+  assert.match(fn, /security definer[\\s\\S]{0,80}set search_path = pg_catalog, pg_temp/);
+  assert.match(fn, /pg_advisory_xact_lock_shared\\(hashtext\\('ai-credit-ledger:'/);
+  assert.match(fn, /public\\.recruitos_assert_subscription_owner\\(p_tenant_id, p_actor_id\\)/);
+  assert.match(fn, /p_limit < 1 or p_limit > 100/);
+  assert.match(fn, /where l\\.tenant_id = p_tenant_id/);
+  assert.match(fn, /subscriptionAvailable/);
+  assert.match(fn, /bucketBalances/);
+  assert.match(fn, /totalEntries/);
+  assert.doesNotMatch(fn, /\\b(insert|update|delete)\\b/i);
+  assert.match(billingReadMigration, /revoke all on function public\\.recruitos_billing_read\\(uuid, text, integer\\) from public, anon, authenticated/);
+  assert.match(billingReadMigration, /grant execute on function public\\.recruitos_billing_read\\(uuid, text, integer\\) to service_role/);
 });
