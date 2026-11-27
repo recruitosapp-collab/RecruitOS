@@ -81,3 +81,17 @@ Paid services or subscriptions, external account changes, WhatsApp/email/calenda
 ## Working rule
 
 Continue through the roadmap without asking for another “next” prompt. Stop only for a decision that cannot safely be inferred, a needed credential/permission, an external/paid action, or a genuine blocker. Consolidate related edits and run existing build/lint checks at useful milestones to conserve usage.
+
+
+## 2026-11-27 integration increment — core workflow and SQL execution boundary
+
+- [x] Integrate audited replacement-guarantee lifecycle, offer-document completion gates, candidate consent/interview double-booking guards and candidate submission/pipeline lifecycle into the consolidation branch.
+- [x] Add tenant-scoped atomic candidate pipeline, interview, placement, offer-document and replacement-guarantee persistence migrations and service-role-only workflow RPCs.
+- [x] Add recruiter incentive lifecycle, approval/payment event ledger and a placement+incentive atomic RPC overload.
+- [x] Pin placement and recruiter-incentive trigger/RPC search paths to `pg_catalog, pg_temp`; qualify application relations and `auth.role()`; revoke direct EXECUTE on trigger helpers.
+- [x] Add read-only placement/incentive function privilege postflight and source-contract regression tests.
+- [ ] Apply the candidate, interview, placement and incentive migrations in a disposable non-production PostgreSQL/Supabase environment and run the postflight.
+- [ ] Verify transaction rollback, schedule overlap concurrency, duplicate event replay, cross-tenant denial, legacy snapshot backfill and multi-role signed-in browser journeys.
+- [ ] Reconcile relational candidate/client/requirement/recruiter/vendor parent tables and replace text record-ID references with tenant-aware foreign keys.
+
+No database migration was applied and no production deployment was performed in this increment.
