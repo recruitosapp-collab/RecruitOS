@@ -290,6 +290,7 @@ test('webhook retries while durable provider order attachment is incomplete', as
 const billingReadSnapshot = (overrides = {}) => ({
   available: true,
   subscriptionAvailable: true,
+  entitlementActive: true,
   subscription: { status: 'trialing', planVersionId: '123e4567-e89b-42d3-a456-426614174000', revision: 3 },
   plan: { id: '123e4567-e89b-42d3-a456-426614174000', name: 'Growth', status: 'active', version: 2, entitlements: { aiAssistant: true } },
   aiCredits: {
@@ -345,4 +346,22 @@ test('AI ledger GET returns tenant-scoped entries and a bounded summary even bef
 test('AI ledger writes remain unsupported and return 405 from the read handler', async () => {
   const response = await handleBillingLifecycleRoute(request('/api/billing/ai-ledger', 'POST', {}), { sessions, stores, billing: baseBilling() });
   assert.equal(response.status, 405);
+});
+
+
+test('entitlements GET reconciles expiry before reading and rejects inactive subscription access', async () => {
+  const order = [];
+  const billing = baseBilling();
+  billing.reconcileExpiry = async () => { order.push('reconcile'); };
+  billing.readBillingSnapshot = async () => {
+    order.push('read');
+    return billingReadSnapshot({
+      entitlementActive: false,
+      subscription: { status: 'expired', revision: 4 },
+    });
+  };
+  const response = await handleBillingLifecycleRoute(request('/api/billing/entitlements'), { sessions, stores, billing });
+  assert.equal(response.status, 402);
+  assert.equal((await response.json()).code, 'SUBSCRIPTION_NOT_ACTIVE');
+  assert.deepEqual(order, ['reconcile', 'read']);
 });
