@@ -33,7 +33,7 @@ function_state as (
     coalesce(has_table_privilege('anon', to_regclass('public.ai_credit_reservations'), 'SELECT'), false) as anon_can_read_reservations,
     coalesce(has_table_privilege('authenticated', to_regclass('public.ai_credit_reservations'), 'INSERT'), false) as authenticated_can_insert_reservations,
     coalesce((
-      select bool_and(array_to_string(p.proconfig, ',') like '%search_path=pg_catalog, public, pg_temp%')
+      select bool_and(array_to_string(p.proconfig, ',') like '%search_path=pg_catalog, pg_temp%')
       from pg_proc p
       where p.oid in (
         to_regprocedure('public.recruitos_ai_credit_reserve(uuid,text,text,text,integer,integer,boolean,text,integer)'),
