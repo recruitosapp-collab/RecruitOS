@@ -161,6 +161,8 @@ export function resolveEnabledRouteConfig({
 
   if (route.requiresCashfreeWebhook || route.requiresCashfreeSandbox) {
     if (String(env.CASHFREE_ENV || '').trim().toLowerCase() !== 'sandbox') invalidBindings.push('CASHFREE_ENV');
+    if (!hasText(env.CASHFREE_CLIENT_ID)) missingBindings.push('CASHFREE_CLIENT_ID');
+    if (!hasText(env.CASHFREE_CLIENT_SECRET)) missingBindings.push('CASHFREE_CLIENT_SECRET');
     if (!hasText(env.CASHFREE_WEBHOOK_SECRET)) missingBindings.push('CASHFREE_WEBHOOK_SECRET');
   }
 
