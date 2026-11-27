@@ -241,7 +241,7 @@ export function createTenantStoreRepository({
       candidateEducation = [], candidateEvents = [],
     }) {
       const payload = buildCandidateWorkflowPayload({
-        tenant, expectedWorkspace, workspace, auditEvents, submissions, pipelineEvents,
+        tenantId: tenant, expectedWorkspace, workspace, auditEvents, submissions, pipelineEvents,
         candidateRows, candidateSkills, candidateEmployments, candidateEducation, candidateEvents,
       });
       const response = await request('/rest/v1/rpc/recruitos_record_candidate_workflow', {
