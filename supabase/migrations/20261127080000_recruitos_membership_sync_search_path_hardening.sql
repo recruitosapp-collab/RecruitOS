@@ -30,7 +30,7 @@ begin
     or p_app_user_id is null
     or p_email is null
     or p_email <> pg_catalog.lower(pg_catalog.btrim(p_email))
-    or p_email !~ '^\\S+@\\S+\\.\\S+$'
+    or p_email !~ '^\S+@\S+\.\S+$'
     or p_role_code is null
     or p_role_code not in ('owner', 'admin', 'recruiter', 'viewer')
     or p_status is null
