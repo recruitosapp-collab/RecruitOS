@@ -143,7 +143,7 @@ async function stageRestoredDocuments(documents, files, stagedFiles, stageState)
   return results.map((result) => result.value);
 }
 
-async function compensateRestore({ stores, previousValues, touchedStores, stagedFiles, files, unresolvedFileStages }) {
+async function compensateRestore({ stores, previousValues, touchedStores, stagedFiles, files, unresolvedFileStages, unresolvedLedgerImport }) {
   const storeKeys = [...touchedStores];
   const storeResults = await Promise.allSettled(
     storeKeys.map((key) => restoreStore(stores, key, previousValues[key])),
@@ -151,8 +151,13 @@ async function compensateRestore({ stores, previousValues, touchedStores, staged
   const fileResults = await Promise.allSettled(stagedFiles.map((id) => files.remove(id)));
   const failedCompensations = storeResults.filter((result) => result.status === 'rejected').length
     + fileResults.filter((result) => result.status === 'rejected').length
-    + unresolvedFileStages;
-  return { complete: failedCompensations === 0, failedCompensations };
+    + unresolvedFileStages
+    + (unresolvedLedgerImport ? 1 : 0);
+  return {
+    complete: failedCompensations === 0,
+    failedCompensations,
+    ledgerImportOutcomeUncertain: unresolvedLedgerImport,
+  };
 }
 
 /** Owner-only backup export and validated restore, preserving user credentials and tenant isolation. */
@@ -261,6 +266,7 @@ export async function handleBackupRoute(request, { sessions, stores, files, tena
     const touchedStores = new Set();
     const stagedFiles = [];
     const stageState = { unresolvedFileStages: 0 };
+    let ledgerImportAttempted = false;
     try {
       const [workspace, documents, roles, settings, auditEvents] = await Promise.all([
         stores.readStore('workspace'), stores.readStore('documents'), stores.readStore('roles'),
@@ -295,6 +301,9 @@ export async function handleBackupRoute(request, { sessions, stores, files, tena
       await persistRestoreStore('audit-events', [...previousValues['audit-events'], auditEvent(actor, 'restored', 'Workspace', 'main', ['workspace', 'documents', 'role_definitions', 'ai_credit_ledger'], now)]);
       if (Array.isArray(backupData.aiCreditLedger)) {
         if (typeof stores.importAiCreditLedger !== 'function') throw new Error('AI credit ledger restore is not available.');
+        // The RPC is atomic and append-only, but a lost HTTP response can make
+        // its commit outcome unknowable. Never report a full rollback then.
+        ledgerImportAttempted = true;
         await stores.importAiCreditLedger(backupData.aiCreditLedger);
       }
 
@@ -312,6 +321,7 @@ export async function handleBackupRoute(request, { sessions, stores, files, tena
         stagedFiles,
         files,
         unresolvedFileStages: stageState.unresolvedFileStages,
+        unresolvedLedgerImport: ledgerImportAttempted,
       });
       return json({
         error: compensation.complete
@@ -320,6 +330,7 @@ export async function handleBackupRoute(request, { sessions, stores, files, tena
         code: compensation.complete ? 'BACKUP_RESTORE_ROLLED_BACK' : 'BACKUP_RESTORE_ROLLBACK_INCOMPLETE',
         recoveryRequired: !compensation.complete,
         failedCompensations: compensation.failedCompensations,
+        ledgerImportOutcomeUncertain: compensation.ledgerImportOutcomeUncertain,
       }, 503);
     }
   }
