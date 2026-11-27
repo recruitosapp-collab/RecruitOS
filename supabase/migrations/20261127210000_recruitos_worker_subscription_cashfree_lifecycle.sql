@@ -182,7 +182,7 @@ declare v_subscription public.subscriptions%rowtype; v_event public.subscription
   v_new_status text; v_cancel_at_end boolean; v_key text; v_old_status text;
 begin
   if p_tenant_id is null or p_cancel_at_period_end is null or p_idempotency_key is null
-    or p_idempotency_key !~ '^[A-Za-z0-9._:-]{8,122}$' then
+    or p_idempotency_key !~ '^[A-Za-z0-9._:-]{8,121}$' then
     raise exception 'Invalid subscription cancellation request' using errcode = '22023';
   end if;
   perform pg_advisory_xact_lock(hashtext('ai-credit-ledger:' || p_tenant_id::text));
@@ -323,6 +323,7 @@ begin
   select * into v_order from public.cashfree_order_intents o
     where o.tenant_id = p_tenant_id and o.order_id = p_order_id for update;
   if not found then raise exception 'Cashfree order not found for tenant' using errcode = 'P0002'; end if;
+  if v_order.provider_order_id is null then raise exception 'Cashfree provider order is not attached' using errcode = '23514'; end if;
   select * into v_existing from public.cashfree_webhook_events e
     where e.tenant_id = p_tenant_id and e.provider_event_key = p_provider_event_key;
   if found then
