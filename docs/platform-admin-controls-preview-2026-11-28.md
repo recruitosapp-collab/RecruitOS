@@ -49,3 +49,11 @@ A temporary one-minute Cron schedule was configured for a runtime attempt, then 
 - Observability and invocation logs were enabled. A temporary `* * * * *` Cron schedule was set and then cleared; the schedules API confirmed an empty list.
 - The available Cloudflare execution client returned a sandbox-level 403 before an HTTP request could reach the Worker; the Workers Observability query returned zero events for this script. Therefore the new 14-case Worker harness is deployed but **has not been proven to execute at the edge**. Do not count it as a live runtime smoke pass.
 - The 14-case harness and its Node test are committed for repeatable local execution. The focused migration regression test was executed separately: 8/8 passed in Node 22.16 against exact GitHub blobs.
+
+
+## Follow-up test status — 2026-11-28
+
+- Exact committed migration/test blobs were copied into a temporary Node 22.16 test workspace; `node --test` passed 8/8.
+- Exact committed route-parity and preview-test source files pass `node --check`.
+- Source-contract assertions against GitHub blobs passed 8/8 for route parity and 9/9 for the existing document-retention handler.
+- The 14-case preview Worker test itself has not yet been executed by Node or observed at the Cloudflare edge. The deployment's Observability query returned zero events; direct HTTP clients were blocked before reaching the Worker.
