@@ -182,3 +182,15 @@ The older sibling branches are not safe to merge wholesale:
 - DPDP PRs #66/#68/#71/#74 remain separate, with 3/29/45/48 unique commits respectively. AI external-processing consent remains fail-closed until its grant/withdrawal/audit lifecycle is integrated.
 
 Coordination comments were posted on #118, #132, #136, #110, #113, #71 and Platform Foundation PR #164. Do not blind-merge these diverged branches; compare changed paths and port only reviewed compatible work.
+
+
+## Cloudflare Worker integration update — 2026-11-28
+
+- [x] Register the PR #169 owner-approved AI credit grant/revoke handler behind the separate default-off `RECRUITOS_WORKER_AI_CREDIT_ADJUSTMENT_ROUTES_ENABLED` flag; keep tenant identity bound to the request-scoped Worker repository.
+- [x] Keep the legacy arbitrary-delta `POST /api/billing/ai-ledger` explicitly closed; preserve `GET /api/billing/ai-ledger` on the billing-read handler.
+- [x] Port exact-method-first and known-path fallback resolution into the AI/Billing Worker chain so unsupported methods do not reach the legacy API while a route family is enabled.
+- [x] Add the global `RECRUITOS_DISABLE_LEGACY_API_FALLBACK` guard to this chain after native dispatch and before upstream proxying.
+- [ ] Execute the new Worker-to-mocked-Supabase integration tests with the repository Node test runner, then run the full test/build/lint suite.
+- [ ] Compile and execute the PR #169 FIFO/admin-adjustment migration only in disposable PostgreSQL staging; verify grant/revoke idempotency, FIFO expiry and rollback.
+- [ ] Deploy the full application Worker to an isolated RecruitOS Cloudflare preview with synthetic bindings only and obtain real runtime smoke evidence before production cutover.
+- [ ] Keep production flags off and preserve the Render rollback origin until every required API route and staging gate passes.
