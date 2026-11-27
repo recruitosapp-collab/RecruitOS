@@ -84,8 +84,10 @@ begin
    where ws.tenant_id = p_tenant_id and ws.store_key = 'workspace'
    for share;
 
-  if not found or jsonb_typeof(v_legacy) is distinct from 'array'
-     or jsonb_array_length(v_legacy) > 10000 then
+  if not found or jsonb_typeof(v_legacy) is distinct from 'array' then
+    return jsonb_build_object('rows', '[]'::jsonb, 'total', 0, 'projection_ready', false);
+  end if;
+  if jsonb_array_length(v_legacy) > 10000 then
     return jsonb_build_object('rows', '[]'::jsonb, 'total', 0, 'projection_ready', false);
   end if;
 
@@ -177,7 +179,7 @@ begin
     order by updated_at desc, agreement_id asc
     limit p_limit offset p_offset
   )
-  select counted.total,
+  select
     coalesce(
       (select jsonb_agg(jsonb_build_object(
         'id', p.agreement_id,
@@ -201,7 +203,7 @@ begin
         'startDate', coalesce(p.effective_date::text, ''),
         'endDate', coalesce(p.expiry_date::text, ''),
         'value', p.annual_value_minor::numeric / 100,
-        'currency', p.currency,
+        'currency', trim(p.currency),
         'currentVersion', p.current_version,
         'approvedAt', p.approved_at,
         'approvedById', p.approved_by,
