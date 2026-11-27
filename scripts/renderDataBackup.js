@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url'
 const FORMAT = 'recruitos-tenant-backup-v1'
 const MAGIC = Buffer.from('RCRBK1\r\n', 'ascii')
 const BUCKET = 'recruitos-private-documents'
+const EXPECTED_SUPABASE_REF = 'smabksaqfsnycavanyyv'
 const MAX_SOURCE_BYTES = 128 * 1024 * 1024
 const MAX_BACKUP_BYTES = 160 * 1024 * 1024
 const PAGE = 500
@@ -36,12 +37,28 @@ function decodeKey(value, name) {
   return key
 }
 
-export function assertBackupSourceAttestation(env) {
+export function assertBackupSourceAttestation(env, tenantId) {
   if (env.RECRUITOS_BACKUP_SOURCE_QUIESCED !== 'true') {
     throw new Error('Source writes must be paused and RECRUITOS_BACKUP_SOURCE_QUIESCED=true must be explicitly confirmed before export.')
   }
   if (env.RECRUITOS_BACKUP_LOCAL_SCOPE_CONFIRMED !== 'true') {
     throw new Error('The Render data directory must be inspected and confirmed tenant-exclusive; set RECRUITOS_BACKUP_LOCAL_SCOPE_CONFIRMED=true only after that review.')
+  }
+  if (env.RECRUITOS_BACKUP_PRODUCTION_TENANT_CONFIRMED !== 'true') {
+    throw new Error('The Render tenant must be independently confirmed as the production tenant, not Preview, before export.')
+  }
+  const expectedFingerprint = String(env.RECRUITOS_BACKUP_EXPECTED_TENANT_SHA256 || '').trim().toLowerCase()
+  if (!/^[a-f0-9]{64}$/.test(expectedFingerprint) || expectedFingerprint !== sha(String(tenantId).toLowerCase())) {
+    throw new Error('RECRUITOS_BACKUP_EXPECTED_TENANT_SHA256 must match the independently verified production tenant fingerprint.')
+  }
+  let supabaseUrl
+  try { supabaseUrl = new URL(String(env.SUPABASE_URL || '').trim()) } catch {
+    throw new Error('The configured Supabase project URL is invalid.')
+  }
+  if (supabaseUrl.protocol !== 'https:' || supabaseUrl.hostname !== EXPECTED_SUPABASE_REF + '.supabase.co'
+    || supabaseUrl.username || supabaseUrl.password || supabaseUrl.pathname !== '/'
+    || supabaseUrl.search || supabaseUrl.hash) {
+    throw new Error('The export must use the verified RecruitOS Supabase project.')
   }
 }
 
@@ -332,8 +349,8 @@ async function writeNewFile(path, data) {
 export async function createRenderTenantBackup(env = process.env, now = new Date()) {
   const tenantId = env.RECRUITOS_TENANT_ID && env.RECRUITOS_TENANT_ID.trim()
   if (!validTenant(tenantId)) throw new Error('RECRUITOS_TENANT_ID must be explicitly set; no default tenant is used.')
-  assertBackupSourceAttestation(env)
   if (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY) throw new Error('Supabase cloud credentials are required in the service environment.')
+  assertBackupSourceAttestation(env, tenantId)
   if (env.RECRUITOS_BACKUP_DURABLE_TARGET_CONFIRMED !== 'true') throw new Error('Durable backup destination has not been operator-confirmed.')
   const key = decodeKey(env.RECRUITOS_BACKUP_ENCRYPTION_KEY, 'RECRUITOS_BACKUP_ENCRYPTION_KEY')
   const outputDir = env.RECRUITOS_BACKUP_OUTPUT_DIR
