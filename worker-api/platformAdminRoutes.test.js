@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { webcrypto } from 'node:crypto';
 import assert from 'node:assert/strict';
 import {
   createPlatformAdminRepository,
@@ -30,6 +31,19 @@ function routeHarness({ users = [actor], session = { userId, expiresAt: Date.now
     async getWorkspaceDetails(id) { calls.push(['details', id]); return { workspace: { id, name: 'Workspace' }, members: { active: 1, suspended: 0, other: 0, roleCounts: { owner: 1 } }, usage: { stores: ['roles'], storeCount: 1, lastUpdatedAt: null }, capabilities: { billingDetails: false } }; },
     async getWorkspaceControls(id) { calls.push(['controls', id]); return { tenant_id: id, status: 'active', feature_overrides: {} }; },
     async listWorkspaceAudit(id, limit) { calls.push(['audit', id, limit]); return []; },
+    async updateWorkspaceControls(id, email, update, key) {
+      calls.push(['updateControls', id, email, update, key]);
+      return {
+        ok: true,
+        controls: {
+          tenant_id: id,
+          status: update.status || 'active',
+          feature_overrides: update.featureOverrides || {},
+          reason: update.reason,
+        },
+        replayed: false,
+      };
+    },
     async writeAudit(event) { audits.push(event); },
   };
   const stores = { async readStore(key) { calls.push(['store', key]); return key === 'users' ? users : null; } };
@@ -308,4 +322,136 @@ test('rejects workspace metadata whose tenant is absent from the agency registry
     },
   });
   await assert.rejects(() => repository.listWorkspaces(tenantA), /outside the agency registry/);
+});
+
+const controlPath = '/api/platform-admin/workspaces/' + tenantB + '/controls';
+function patchControls(body, { idempotencyKey = 'platform-admin-test-key-001', path = controlPath } = {}) {
+  return new Request('https://recruitos.test' + path, {
+    method: 'PATCH',
+    headers: {
+      Cookie: 'recruitos_session=' + token,
+      'Content-Type': 'application/json',
+      ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+test('denies non-admin workspace-control mutations before invoking the RPC', async () => {
+  const h = routeHarness({ admin: false });
+  const response = await handlePlatformAdminRoute(patchControls({ status: 'suspended', reason: 'Owner requested suspension' }), {
+    ...h,
+    currentTenantId: tenantA,
+  });
+  assert.equal(response.status, 403);
+  assert.equal(h.calls.some(([name]) => name === 'updateControls'), false);
+  assert.equal(h.audits.length, 0);
+});
+
+test('requires an idempotency key before workspace-control mutation', async () => {
+  const h = routeHarness();
+  const response = await handlePlatformAdminRoute(patchControls({ status: 'suspended', reason: 'Owner requested suspension' }, { idempotencyKey: '' }), {
+    ...h,
+    currentTenantId: tenantA,
+  });
+  assert.equal(response.status, 400);
+  assert.equal(h.calls.some(([name]) => name === 'updateControls'), false);
+});
+
+test('rejects unknown feature overrides before workspace-control mutation', async () => {
+  const h = routeHarness();
+  const response = await handlePlatformAdminRoute(patchControls({ featureOverrides: { unknownFeature: true }, reason: 'Owner requested change' }), {
+    ...h,
+    currentTenantId: tenantA,
+  });
+  assert.equal(response.status, 400);
+  assert.equal(h.calls.some(([name]) => name === 'updateControls'), false);
+});
+
+test('valid workspace-control mutation delegates to the atomic RPC and does not write a second audit event', async () => {
+  const h = routeHarness();
+  const response = await handlePlatformAdminRoute(patchControls({
+    status: 'suspended',
+    featureOverrides: { ats: false, reports: 'limited' },
+    reason: 'Owner requested suspension',
+  }), {
+    ...h,
+    currentTenantId: tenantA,
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.controls.tenant_id, tenantB);
+  assert.equal(body.controls.status, 'suspended');
+  assert.equal(body.replayed, false);
+  const call = h.calls.find(([name]) => name === 'updateControls');
+  assert.equal(call[1], tenantB);
+  assert.equal(call[2], actor.email);
+  assert.equal(call[3].featureOverrides.ats, false);
+  assert.equal(call[4], 'platform-admin-test-key-001');
+  assert.equal(h.audits.length, 0, 'the database RPC owns the atomic audit insert');
+});
+
+test('maps an idempotency-key payload conflict to HTTP 409', async () => {
+  const h = routeHarness();
+  h.platformAdmin.updateWorkspaceControls = async () => ({ ok: false, code: 'IDEMPOTENCY_KEY_REUSED' });
+  const response = await handlePlatformAdminRoute(patchControls({ status: 'suspended', reason: 'Owner requested suspension' }), {
+    ...h,
+    currentTenantId: tenantA,
+  });
+  assert.equal(response.status, 409);
+});
+
+test('platform control repository calls only the tenant-scoped atomic RPC and accepts a replay result', async () => {
+  const calls = [];
+  const repository = createPlatformAdminRepository({
+    supabaseUrl: 'https://recruitos-staging.supabase.co',
+    serviceRoleKey: 'server-only-test-secret',
+    tenantId: tenantA,
+    cryptoImpl: webcrypto,
+    fetchImpl: async (url, init) => {
+      const target = new URL(url);
+      calls.push({ target, init });
+      assert.equal(target.pathname, '/rest/v1/rpc/recruitos_update_platform_workspace_controls');
+      return Response.json({
+        ok: true,
+        controls: { tenant_id: tenantB, status: 'suspended', feature_overrides: { ats: false } },
+        replayed: true,
+      });
+    },
+  });
+  const result = await repository.updateWorkspaceControls(
+    tenantB,
+    actor.email,
+    { status: 'suspended', featureOverrides: { ats: false }, reason: 'Owner requested suspension' },
+    'platform-admin-test-key-001',
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.replayed, true);
+  assert.equal(result.controls.tenant_id, tenantB);
+  const payload = JSON.parse(calls[0].init.body);
+  assert.equal(payload.p_tenant_id, tenantB);
+  assert.equal(payload.p_actor_email, actor.email);
+  assert.equal(payload.p_idempotency_key, 'platform-admin-test-key-001');
+  assert.match(payload.p_request_hash, /^[a-f0-9]{64}$/);
+});
+
+test('platform control repository rejects a cross-tenant RPC response', async () => {
+  const repository = createPlatformAdminRepository({
+    supabaseUrl: 'https://recruitos-staging.supabase.co',
+    serviceRoleKey: 'server-only-test-secret',
+    tenantId: tenantA,
+    cryptoImpl: webcrypto,
+    fetchImpl: async () => Response.json({
+      ok: true,
+      controls: { tenant_id: tenantA, status: 'active', feature_overrides: {} },
+      replayed: false,
+    }),
+  });
+  await assert.rejects(
+    () => repository.updateWorkspaceControls(
+      tenantB, actor.email, { status: 'active', reason: 'Restore workspace access' }, 'platform-admin-test-key-002',
+    ),
+    /unexpected tenant or row/,
+  );
 });
