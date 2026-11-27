@@ -165,7 +165,8 @@ export async function handleBillingLifecycleRoute(request, {
     try {
       const order = await billing.resolveWebhookOrder({ orderId: payment.orderId });
       if (!order?.found) return json({ ok: true, ignored: true, reason: 'UNKNOWN_ORDER' }, 202);
-      if (!order.providerOrderId || (payment.providerOrderId && order.providerOrderId !== payment.providerOrderId)) {
+      if (!order.providerOrderId) return json({ error: 'Cashfree provider order attachment is pending; retry webhook.' }, 503);
+      if (payment.providerOrderId && order.providerOrderId !== payment.providerOrderId) {
         return json({ error: 'Cashfree provider order reference does not match.' }, 409);
       }
       if (order.amountPaise !== payment.amountPaise || order.currency !== payment.currency) {
@@ -177,7 +178,7 @@ export async function handleBillingLifecycleRoute(request, {
         eventType: event.type,
       });
       if (!verified?.ok) return json({ error: 'Cashfree provider payment verification failed.', code: verified?.code || 'CASHFREE_PAYMENT_UNVERIFIED' }, 409);
-      if (verified.pending === true) return json({ ok: true, pending: true, paymentStatus: verified.paymentStatus }, 202);
+      if (verified.pending === true) return json({ error: 'Cashfree order is not yet marked PAID; retry webhook delivery.' }, 503);
       if (event.type === 'PAYMENT_SUCCESS' && verified.paid !== true) {
         return json({ error: 'Cashfree order is not PAID with exactly one verified successful payment.' }, 409);
       }
