@@ -214,3 +214,23 @@ This is a release blocker, not permission to add broad policies or alter the sha
 The encrypted exporter and regression cases are now carried on the platform dependency branch. The utility reads the explicit tenant environment, validates the agency row, exports tenant-filtered relational rows and workspace stores, inventories tenant-prefixed private objects, verifies their RFS1 AES-GCM payloads, and includes local files under the configured data directory. It records missing store keys without creating them. The global `platform_admins` table and arbitrary disk mount points outside the data directory are intentionally outside this tenant export and require separate review.
 
 No backup has been created in this run: the Render tenant environment, document/backup key presence, and a durable off-service output destination are not verifiable through available read-only integrations. The exporter has not been run against the connected shared Supabase project. No source data was mutated.
+
+
+## Additional export safety gates (2026-11-27)
+
+The tenant export utility now requires two explicit operator attestations before it reads source rows or writes an archive:
+
+- `RECRUITOS_BACKUP_SOURCE_QUIESCED=true`: the exact Render service and every other writer for this tenant are in a verified read-only/maintenance window. The exporter uses multiple paginated PostgREST reads and Storage downloads; it does not claim a database-wide repeatable-read snapshot. Do not set this flag while any API, Worker or operator process can mutate the tenant.
+- `RECRUITOS_BACKUP_LOCAL_SCOPE_CONFIRMED=true`: the entire directory containing `RECRUITOS_DATA_FILE` has been inspected and confirmed to belong exclusively to the explicit `RECRUITOS_TENANT_ID`. `localFiles()` recursively exports files under that directory, including legacy JSON stores and `private-documents`; never attest this if the directory can contain another tenant's or another application's data.
+
+Both are operator confirmations, not runtime proofs. The exporter still verifies the explicit agency row, tenant predicates, object prefix, encryption envelopes, archive checksums and tenant-bound restore identity. If the maintenance window or tenant-exclusive local directory cannot be established, do not run the export. Keep the Render service and source data intact.
+
+Backup verification now also requires an explicit expected restore tenant UUID; callers cannot omit the tenant check. Public-manifest HMAC comparison uses a fixed-length timing-safe comparison.
+
+
+The exporter local-file allowlist is restricted to the configured users file, the six sibling JSON stores used by server/index.js, and the private-documents directory. Unexpected top-level files (including dotenv files, source code, node_modules or unrelated app data) stop the export instead of being packaged. Local file reads use no-follow opens and compare file identity/size/timestamps before and after reading; symlinks, concurrent file changes and oversized local inventories fail closed.
+
+
+The exporter also pins the Supabase API host to the connected RecruitOS project ref `smabksaqfsnycavanyyv` and requires an explicit SHA-256 fingerprint copied from the independent tenant-binding check plus `RECRUITOS_BACKUP_PRODUCTION_TENANT_CONFIRMED=true`. This is an additional operator attestation that the matched Render tenant is the production tenant, not Preview. The fingerprint must equal the normalized `RECRUITOS_TENANT_ID` hash; the script refuses a different tenant or Supabase project before reading rows.
+
+The required production identity attestation is supplied as `RECRUITOS_BACKUP_PRODUCTION_TENANT_CONFIRMED=true` together with `RECRUITOS_BACKUP_EXPECTED_TENANT_SHA256` copied from the independent binding check. The exporter compares that fingerprint with the explicit Render tenant UUID and refuses any other value. It also refuses a Supabase URL whose host is not the verified RecruitOS project ref `smabksaqfsnycavanyyv`.

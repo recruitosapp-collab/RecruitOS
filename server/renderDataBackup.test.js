@@ -1,11 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createCipheriv, createHash, randomBytes } from 'node:crypto'
+import { createCipheriv, createHash, randomBytes, randomUUID } from 'node:crypto'
+import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   encryptArchive,
   createPublicBackupManifest,
   verifyEncryptedBackup,
   verifyPrivateDocument,
+  assertBackupSourceAttestation,
+  localFiles,
 } from '../scripts/renderDataBackup.js'
 
 const tenantA = '11111111-1111-4111-8111-111111111111'
@@ -89,4 +94,86 @@ test('missing stores are recorded and never synthesized', () => {
 
 test('backup refuses malformed tenant identifiers', () => {
   assert.throws(() => encryptArchive('not-a-tenant', [], key), /explicit valid tenant UUID/)
+})
+
+test('backup verification requires an explicit expected tenant', () => {
+  const source = fixture()
+  assert.throws(() => verifyEncryptedBackup({ backup: source.backup, key }), /explicit valid expected restore tenant/)
+  assert.throws(() => verifyEncryptedBackup({ backup: source.backup, key, expectedTenantId: 'invalid' }), /explicit valid expected restore tenant/)
+})
+
+test('backup source, production tenant fingerprint and Supabase project must be independently attested', () => {
+  const valid = {
+    RECRUITOS_BACKUP_SOURCE_QUIESCED: 'true',
+    RECRUITOS_BACKUP_LOCAL_SCOPE_CONFIRMED: 'true',
+    RECRUITOS_BACKUP_PRODUCTION_TENANT_CONFIRMED: 'true',
+    RECRUITOS_BACKUP_EXPECTED_TENANT_SHA256: sha(tenantA),
+    SUPABASE_URL: 'https://smabksaqfsnycavanyyv.supabase.co',
+  }
+  assert.throws(() => assertBackupSourceAttestation({}, tenantA), /SOURCE_QUIESCED/)
+  assert.throws(() => assertBackupSourceAttestation({
+    RECRUITOS_BACKUP_SOURCE_QUIESCED: 'true',
+  }, tenantA), /tenant-exclusive/)
+  assert.throws(() => assertBackupSourceAttestation({
+    ...valid, RECRUITOS_BACKUP_PRODUCTION_TENANT_CONFIRMED: 'false',
+  }, tenantA), /production tenant/)
+  assert.throws(() => assertBackupSourceAttestation({
+    ...valid, RECRUITOS_BACKUP_EXPECTED_TENANT_SHA256: sha(tenantB),
+  }, tenantA), /fingerprint/)
+  assert.throws(() => assertBackupSourceAttestation({
+    ...valid, SUPABASE_URL: 'https://preview-project.supabase.co',
+  }, tenantA), /verified RecruitOS Supabase project/)
+  assert.doesNotThrow(() => assertBackupSourceAttestation(valid, tenantA))
+})
+
+test('malformed public manifest HMAC is rejected without a length exception', () => {
+  const source = fixture()
+  const publicFile = createPublicBackupManifest(source.manifest, 'tenant-backup.rbackup', source.backup, key)
+  assert.throws(() => verifyEncryptedBackup({
+    backup: source.backup, key, expectedTenantId: tenantA,
+    manifest: { ...publicFile, hmacSha256: '00' },
+  }), /manifest authentication failed/)
+})
+
+test('local export includes only the configured stores and private-document directory', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'recruitos-backup-'))
+  try {
+    await writeFile(join(root, 'users.json'), '[]')
+    await writeFile(join(root, 'workspace.json'), '{}')
+    await mkdir(join(root, 'private-documents'))
+    await writeFile(join(root, 'private-documents', '.document-key'), randomBytes(32))
+    const files = await localFiles(join(root, 'users.json'))
+    assert.deepEqual(files.map((entry) => entry.path).sort(), [
+      'render-local/private-documents/.document-key',
+      'render-local/users.json',
+      'render-local/workspace.json',
+    ])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('local export refuses unrelated top-level files instead of packaging them', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'recruitos-backup-'))
+  try {
+    await writeFile(join(root, 'users.json'), '[]')
+    await writeFile(join(root, '.env'), 'UNRELATED=must-not-export')
+    await assert.rejects(() => localFiles(join(root, 'users.json')), /Unexpected entry/)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('local export rejects symlinked store files', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'recruitos-backup-'))
+  const outsideDir = await mkdtemp(join(tmpdir(), 'recruitos-outside-'))
+  const outside = join(outsideDir, randomUUID() + '.json')
+  try {
+    await writeFile(outside, '[]')
+    await symlink(outside, join(root, 'users.json'))
+    await assert.rejects(() => localFiles(join(root, 'users.json')), /symbolic|file type/i)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+    await rm(outsideDir, { recursive: true, force: true })
+  }
 })

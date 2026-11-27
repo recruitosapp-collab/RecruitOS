@@ -65,3 +65,14 @@ This procedure is prepared for an isolated staging project; it was not run as pa
 ## Validation and safety
 
 The routes enforce same-origin requests, durable Worker sessions, active-user checks, and owner-only access. The backup signing secret is an additional integrity boundary, not a substitute for tenant authorization or Supabase RLS. The private-storage adapter regression also exercises the same file UUID through two independently tenant-bound repositories and asserts that write, read, and delete operations remain under each repository's own `<tenant_id>/<sha256(file_id)>.enc` prefix. This is an adapter contract test, not a substitute for the disposable Supabase Storage two-tenant drill. The feature flag remains disabled in checked-in environments. Before enabling it, perform a signed-in restore/rollback drill on a disposable tenant and verify that a signed backup from tenant A is rejected by tenant B without file or database writes. Do not remove Render until auth/session compatibility, backup/restore parity, and production rollback have passed end-to-end validation.
+
+
+## Render source-export preconditions
+
+Before running `node scripts/renderDataBackup.js`, place the exact service and all tenant writers in a verified maintenance/read-only window and set `RECRUITOS_BACKUP_SOURCE_QUIESCED=true` only after that is confirmed. Inspect the full `RECRUITOS_DATA_FILE` parent directory and confirm it is tenant-exclusive before setting `RECRUITOS_BACKUP_LOCAL_SCOPE_CONFIRMED=true`. The exporter reads multiple PostgREST pages and Storage objects; it is not a database-wide repeatable-read transaction. These two flags are operator attestations, not automatic proofs. If either condition cannot be established, stop without creating a backup.
+
+
+The local filesystem exporter is allowlisted: only the configured users JSON file, workspace/documents/roles/sessions/audit-events/settings JSON files and the private-documents directory may be included. Any unexpected top-level data-directory entry stops the export; do not broaden the allowlist without reviewing its tenant ownership. File reads reject symlinks and detect file mutation during reads.
+
+
+The Render exporter additionally requires `RECRUITOS_BACKUP_PRODUCTION_TENANT_CONFIRMED=true` and `RECRUITOS_BACKUP_EXPECTED_TENANT_SHA256` equal to the fingerprint returned by the independent psql binding check. It pins `SUPABASE_URL` to the verified RecruitOS project ref `smabksaqfsnycavanyyv`. If the Render tenant resolves to Preview, the fingerprint differs, or the Supabase URL points elsewhere, export stops before reading tenant data. These are safeguards, not permission to promote Preview data.

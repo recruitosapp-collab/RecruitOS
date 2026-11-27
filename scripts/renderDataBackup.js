@@ -1,4 +1,5 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, randomUUID } from 'node:crypto'
+import { constants as fsConstants } from 'node:fs'
+import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { lstat, open, readFile, readdir, realpath, stat, link, unlink, rm } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { gzipSync, gunzipSync } from 'node:zlib'
@@ -7,6 +8,7 @@ import { pathToFileURL } from 'node:url'
 const FORMAT = 'recruitos-tenant-backup-v1'
 const MAGIC = Buffer.from('RCRBK1\r\n', 'ascii')
 const BUCKET = 'recruitos-private-documents'
+const EXPECTED_SUPABASE_REF = 'smabksaqfsnycavanyyv'
 const MAX_SOURCE_BYTES = 128 * 1024 * 1024
 const MAX_BACKUP_BYTES = 160 * 1024 * 1024
 const PAGE = 500
@@ -33,6 +35,31 @@ function decodeKey(value, name) {
   const key = Buffer.from(value.trim(), 'base64')
   if (key.length !== 32 || key.toString('base64').replace(/=+$/, '') !== value.trim().replace(/=+$/, '')) throw new Error(name + ' must be canonical base64 for exactly 32 random bytes.')
   return key
+}
+
+export function assertBackupSourceAttestation(env, tenantId) {
+  if (env.RECRUITOS_BACKUP_SOURCE_QUIESCED !== 'true') {
+    throw new Error('Source writes must be paused and RECRUITOS_BACKUP_SOURCE_QUIESCED=true must be explicitly confirmed before export.')
+  }
+  if (env.RECRUITOS_BACKUP_LOCAL_SCOPE_CONFIRMED !== 'true') {
+    throw new Error('The Render data directory must be inspected and confirmed tenant-exclusive; set RECRUITOS_BACKUP_LOCAL_SCOPE_CONFIRMED=true only after that review.')
+  }
+  if (env.RECRUITOS_BACKUP_PRODUCTION_TENANT_CONFIRMED !== 'true') {
+    throw new Error('The Render tenant must be independently confirmed as the production tenant, not Preview, before export.')
+  }
+  const expectedFingerprint = String(env.RECRUITOS_BACKUP_EXPECTED_TENANT_SHA256 || '').trim().toLowerCase()
+  if (!/^[a-f0-9]{64}$/.test(expectedFingerprint) || expectedFingerprint !== sha(String(tenantId).toLowerCase())) {
+    throw new Error('RECRUITOS_BACKUP_EXPECTED_TENANT_SHA256 must match the independently verified production tenant fingerprint.')
+  }
+  let supabaseUrl
+  try { supabaseUrl = new URL(String(env.SUPABASE_URL || '').trim()) } catch {
+    throw new Error('The configured Supabase project URL is invalid.')
+  }
+  if (supabaseUrl.protocol !== 'https:' || supabaseUrl.hostname !== EXPECTED_SUPABASE_REF + '.supabase.co'
+    || supabaseUrl.username || supabaseUrl.password || supabaseUrl.pathname !== '/'
+    || supabaseUrl.search || supabaseUrl.hash) {
+    throw new Error('The export must use the verified RecruitOS Supabase project.')
+  }
 }
 
 function recordCount(payload) {
@@ -121,6 +148,7 @@ export function verifyPrivateDocument(payload, key) {
 }
 
 export function verifyEncryptedBackup({ backup, key, expectedTenantId, manifest: publicFile = null }) {
+  if (!validTenant(expectedTenantId)) throw new Error('An explicit valid expected restore tenant UUID is required.')
   if (!Buffer.isBuffer(backup) || backup.length < 36 || backup.length > MAX_BACKUP_BYTES || !backup.subarray(0, 8).equals(MAGIC)) throw new Error('Backup envelope is invalid.')
   const iv = backup.subarray(8, 20)
   const tag = backup.subarray(20, 36)
@@ -137,7 +165,7 @@ export function verifyEncryptedBackup({ backup, key, expectedTenantId, manifest:
   try { internal = JSON.parse(archive.subarray(offset, offset + manifestLength).toString('utf8')) } catch { throw new Error('Backup manifest JSON is invalid.') }
   offset += manifestLength
   if (internal.format !== FORMAT || !validTenant(internal.tenantId) || internal.tenantFingerprint !== sha(internal.tenantId)) throw new Error('Backup tenant manifest is invalid.')
-  if (expectedTenantId && internal.tenantId !== expectedTenantId) throw new Error('Backup tenant does not match the requested restore tenant.')
+  if (internal.tenantId.toLowerCase() !== expectedTenantId.toLowerCase()) throw new Error('Backup tenant does not match the requested restore tenant.')
   if (!Array.isArray(internal.entries)) throw new Error('Backup entry manifest is invalid.')
   const seen = new Set()
   const entries = []
@@ -159,8 +187,10 @@ export function verifyEncryptedBackup({ backup, key, expectedTenantId, manifest:
   if (offset !== archive.length || total !== internal.sourceBytes) throw new Error('Backup has trailing or missing data.')
   if (publicFile) {
     const { hmacSha256, ...safe } = publicFile
-    const expected = createHmac('sha256', derive(key, 'public-manifest-hmac')).update(canonical(safe)).digest('hex')
-    if (hmacSha256 !== expected || safe.backupSha256 !== sha(backup) || safe.tenantFingerprint !== internal.tenantFingerprint || safe.sourceBytes !== internal.sourceBytes || safe.entryCount !== internal.entries.length || !Array.isArray(safe.entries) || safe.entries.length !== internal.entries.length) throw new Error('Public backup manifest authentication failed.')
+    const expected = Buffer.from(createHmac('sha256', derive(key, 'public-manifest-hmac')).update(canonical(safe)).digest('hex'), 'hex')
+    const supplied = typeof hmacSha256 === 'string' && /^[a-f0-9]{64}$/i.test(hmacSha256) ? Buffer.from(hmacSha256, 'hex') : Buffer.alloc(0)
+    const hmacMatches = supplied.length === expected.length && timingSafeEqual(supplied, expected)
+    if (!hmacMatches || safe.backupSha256 !== sha(backup) || safe.tenantFingerprint !== internal.tenantFingerprint || safe.sourceBytes !== internal.sourceBytes || safe.entryCount !== internal.entries.length || !Array.isArray(safe.entries) || safe.entries.length !== internal.entries.length) throw new Error('Public backup manifest authentication failed.')
     for (let index = 0; index < internal.entries.length; index += 1) {
       const source = internal.entries[index]
       const exposed = safe.entries[index]
@@ -211,24 +241,86 @@ async function storageFiles(storage, bucket, tenantId, documentKey) {
   return { files, paths, metadata }
 }
 
-async function localFiles(dataRoot) {
+export async function localFiles(dataFile) {
+  const resolvedDataFile = resolve(dataFile)
+  const dataRoot = dirname(resolvedDataFile)
   let root
   try { root = await realpath(dataRoot) } catch (error) { if (error.code === 'ENOENT') return []; throw error }
+  if (!Number.isInteger(fsConstants.O_NOFOLLOW)) throw new Error('The runtime does not support no-follow local file reads.')
   const files = []
+  let totalBytes = 0
+  const storeNames = [...new Set([basename(resolvedDataFile), 'workspace.json', 'documents.json', 'roles.json', 'sessions.json', 'audit-events.json', 'settings.json'])]
+  const allowedTopLevel = new Set([...storeNames, 'private-documents'])
+  const rootEntries = await readdir(root, { withFileTypes: true })
+  for (const item of rootEntries) {
+    if (!allowedTopLevel.has(item.name)) throw new Error('Unexpected entry in RecruitOS data directory; review it before export.')
+  }
+
+  async function readStable(full, info) {
+    if (!info.isFile() || info.isSymbolicLink()) throw new Error('Unsupported or symbolic local data file.')
+    if (!Number.isSafeInteger(info.size) || info.size < 0 || totalBytes + info.size > MAX_SOURCE_BYTES) {
+      throw new Error('Local data files exceed the 128 MiB safety limit.')
+    }
+    const handle = await open(full, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW)
+    try {
+      const before = await handle.stat()
+      if (!before.isFile() || before.dev !== info.dev || before.ino !== info.ino
+        || before.size !== info.size || before.mtimeMs !== info.mtimeMs || before.ctimeMs !== info.ctimeMs) {
+        throw new Error('Local data file changed during backup inventory.')
+      }
+      const data = await handle.readFile()
+      const after = await handle.stat()
+      if (after.dev !== before.dev || after.ino !== before.ino || after.size !== before.size
+        || after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs || data.length !== after.size) {
+        throw new Error('Local data file changed while being read.')
+      }
+      totalBytes += data.length
+      return data
+    } finally {
+      await handle.close()
+    }
+  }
+
+  for (const name of storeNames) {
+    const full = resolve(root, name)
+    let info
+    try { info = await lstat(full) } catch (error) { if (error.code === 'ENOENT') continue; throw error }
+    if (info.isSymbolicLink() || !info.isFile()) throw new Error('Unexpected local store file type.')
+    const data = await readStable(full, info)
+    files.push({ path: 'render-local/' + name, kind: 'local-runtime-store', data })
+  }
+
   const privateDir = resolve(root, 'private-documents')
+  let privateInfo
+  try { privateInfo = await lstat(privateDir) } catch (error) { if (error.code === 'ENOENT') return files; throw error }
+  if (privateInfo.isSymbolicLink() || !privateInfo.isDirectory()) throw new Error('Private document directory is not a real directory.')
+  const realPrivateDir = await realpath(privateDir)
+  if (realPrivateDir !== root && !realPrivateDir.startsWith(root + sep)) throw new Error('Private document directory escapes the data root.')
   let localKey = null
-  try { localKey = await readFile(resolve(privateDir, '.document-key')) } catch (error) { if (error.code !== 'ENOENT') throw error }
+  try {
+    const keyPath = resolve(privateDir, '.document-key')
+    const keyInfo = await lstat(keyPath)
+    if (keyInfo.isSymbolicLink() || !keyInfo.isFile()) throw new Error('Local private document key has an unsafe file type.')
+    localKey = await readStable(keyPath, keyInfo)
+    if (localKey.length !== 32) throw new Error('Local private document key is missing or invalid.')
+  } catch (error) { if (error.code !== 'ENOENT') throw error }
+
   async function walk(dir) {
+    const realDir = await realpath(dir)
+    if (realDir !== realPrivateDir && !realDir.startsWith(realPrivateDir + sep)) throw new Error('Private document directory traversal escaped its root.')
     for (const item of await readdir(dir, { withFileTypes: true })) {
       const full = resolve(dir, item.name)
       const info = await lstat(full)
-      if (info.isSymbolicLink()) throw new Error('Symlink found in Render data directory.')
-      if (info.isDirectory()) await walk(full)
-      else if (info.isFile()) {
+      if (info.isSymbolicLink()) throw new Error('Symlink found in Render private-document directory.')
+      if (info.isDirectory()) {
+        await walk(full)
+      } else if (info.isFile()) {
         if (item.name.endsWith('.tmp') || item.name.includes('.partial')) throw new Error('Incomplete temporary file found in Render data directory.')
         const path = relative(root, full).split(sep).join('/')
         if (!safePath(path)) throw new Error('Unsafe local data path.')
-        const data = await readFile(full)
+        const data = path === 'private-documents/.document-key' && localKey
+          ? localKey
+          : await readStable(full, info)
         if (path.startsWith('private-documents/') && path.endsWith('.enc')) {
           if (!localKey || localKey.length !== 32) throw new Error('Local private document key is missing or invalid.')
           const verified = verifyPrivateDocument(data, localKey)
@@ -238,7 +330,7 @@ async function localFiles(dataRoot) {
       if (files.length > 10000) throw new Error('Too many local files.')
     }
   }
-  await walk(root)
+  await walk(privateDir)
   return files
 }
 
@@ -261,6 +353,7 @@ export async function createRenderTenantBackup(env = process.env, now = new Date
   const tenantId = env.RECRUITOS_TENANT_ID && env.RECRUITOS_TENANT_ID.trim()
   if (!validTenant(tenantId)) throw new Error('RECRUITOS_TENANT_ID must be explicitly set; no default tenant is used.')
   if (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY) throw new Error('Supabase cloud credentials are required in the service environment.')
+  assertBackupSourceAttestation(env, tenantId)
   if (env.RECRUITOS_BACKUP_DURABLE_TARGET_CONFIRMED !== 'true') throw new Error('Durable backup destination has not been operator-confirmed.')
   const key = decodeKey(env.RECRUITOS_BACKUP_ENCRYPTION_KEY, 'RECRUITOS_BACKUP_ENCRYPTION_KEY')
   const outputDir = env.RECRUITOS_BACKUP_OUTPUT_DIR
@@ -287,7 +380,7 @@ export async function createRenderTenantBackup(env = process.env, now = new Date
   const documentKey = decodeKey(env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY, 'RECRUITOS_DOCUMENT_ENCRYPTION_KEY')
   const bucket = env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET || BUCKET
   const storage = await storageFiles(client.storage, bucket, tenantId, documentKey)
-  const local = await localFiles(dataRoot)
+  const local = await localFiles(env.RECRUITOS_DATA_FILE || 'data/users.json')
   const documentStore = stores.find((row) => row.store_key === 'documents')
   const documents = Array.isArray(documentStore && documentStore.payload) ? documentStore.payload : []
   for (const document of documents.filter((row) => row && row.privateFile)) {
