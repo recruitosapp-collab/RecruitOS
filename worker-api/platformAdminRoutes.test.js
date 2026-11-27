@@ -125,7 +125,7 @@ test('lists global workspace metadata and audits only after active platform-admi
 
 test('fails closed for unsupported platform-admin routes instead of returning null to the proxy', async () => {
   const h = routeHarness();
-  const response = await handlePlatformAdminRoute(request('/api/platform-admin/workspaces/' + tenantB + '/controls', 'PATCH'), {
+  const response = await handlePlatformAdminRoute(request('/api/platform-admin/workspaces/' + tenantB + '/plan', 'PATCH'), {
     ...h,
     currentTenantId: tenantA,
   });
