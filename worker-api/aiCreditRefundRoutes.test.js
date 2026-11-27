@@ -62,3 +62,28 @@ test('refund route rejects cross-origin requests', async () => {
   });
   assert.equal(response.status, 403);
 });
+
+
+test('refund rejects a declared oversized body before invoking the repository', async () => {
+  let calls = 0;
+  const oversized = new Request(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', cookie: 'recruitos_session=session', 'Content-Length': '9000' },
+    body: '{}',
+  });
+  const response = await handleAiCreditRefundRoute(oversized, {
+    sessions, stores, credits: { refund: async () => { calls += 1; return { allowed: true }; } },
+  });
+  assert.equal(response.status, 413);
+  assert.equal(calls, 0);
+});
+
+test('refund enforces the streaming byte limit when content length is absent or understated', async () => {
+  let calls = 0;
+  const oversized = request({ ...body, reason: 'x'.repeat(9000) });
+  const response = await handleAiCreditRefundRoute(oversized, {
+    sessions, stores, credits: { refund: async () => { calls += 1; return { allowed: true }; } },
+  });
+  assert.equal(response.status, 413);
+  assert.equal(calls, 0);
+});

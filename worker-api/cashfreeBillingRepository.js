@@ -72,6 +72,29 @@ export function createCashfreeBillingRepository({ supabaseUrl, serviceRoleKey, t
   }
 
   return Object.freeze({
+    async readBillingSnapshot({ actorId, limit = 50 }) {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new TypeError('Billing read limit is invalid.');
+      const data = await rpc('recruitos_billing_read', {
+        p_tenant_id: scoped(), p_actor_id: requiredText(actorId, 'Actor ID'), p_limit: limit,
+      });
+      const credits = data.aiCredits;
+      const nullableInteger = (value) => value === null || Number.isSafeInteger(value) && value >= 0;
+      if (data.available !== true || typeof data.subscriptionAvailable !== 'boolean' || typeof data.entitlementActive !== 'boolean'
+        || !credits || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(credits.month || ''))
+        || !Number.isSafeInteger(credits.usedCredits) || credits.usedCredits < 0
+        || !nullableInteger(credits.includedCredits) || !nullableInteger(credits.remainingIncludedCredits)
+        || typeof credits.enforcementEnabled !== 'boolean'
+        || !credits.byTask || typeof credits.byTask !== 'object' || Array.isArray(credits.byTask)
+        || !credits.bucketBalances || typeof credits.bucketBalances !== 'object' || Array.isArray(credits.bucketBalances)
+        || !Array.isArray(data.entries) || data.entries.length > limit
+        || !Number.isSafeInteger(data.totalEntries) || data.totalEntries < data.entries.length
+        || (data.subscriptionAvailable && (!data.subscription || typeof data.subscription !== 'object' || Array.isArray(data.subscription)
+          || !data.plan || typeof data.plan !== 'object' || Array.isArray(data.plan)
+          || !data.plan.entitlements || typeof data.plan.entitlements !== 'object' || Array.isArray(data.plan.entitlements)))) {
+        throw new Error('Durable billing read projection is unavailable or invalid.');
+      }
+      return data;
+    },
     async readSubscription({ actorId }) {
       const data = await rpc('recruitos_subscription_read', {
         p_tenant_id: scoped(), p_actor_id: requiredText(actorId, 'Actor ID'),

@@ -61,20 +61,27 @@ const ROUTES = [
     matches: (path) => path === '/api/settings',
   },
   {
-    group: 'cashfree',
+    group: 'billing-lifecycle',
+    flag: 'RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED',
+    matches: (path, method) => path === '/api/billing/subscription' && ['GET', 'POST'].includes(method),
+  },
+  {
+    group: 'cashfree-webhook',
     flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED',
-    requiresCashfree: true,
-    matches: (path, method) => (
-      path === '/api/billing/cashfree/webhook'
-      || (path === '/api/billing/subscription' && method === 'POST')
-    ),
+    requiresCashfreeSandbox: true,
+    requiresTenant: false,
+    matches: (path, method) => path === '/api/billing/cashfree/webhook' && method === 'POST',
+  },
+  {
+    group: 'ai-credit-refund',
+    flag: 'RECRUITOS_WORKER_AI_REFUND_ROUTES_ENABLED',
+    matches: (path, method) => path === '/api/billing/ai-credits/refund' && method === 'POST',
   },
   {
     group: 'billing-read',
     flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED',
-    matches: (path, method) => (
+    matches: (path, method) => method === 'GET' && (
       path === '/api/billing/entitlements'
-      || path === '/api/billing/subscription'
       || path === '/api/billing/ai-ledger'
     ),
   },
@@ -135,8 +142,10 @@ export function resolveEnabledRouteConfig({
 
   if (!hasText(env.SUPABASE_SECRET_KEY)) missingBindings.push('SUPABASE_SECRET_KEY');
 
-  if (!hasText(tenantId)) missingBindings.push(tenantBinding);
-  else if (!TENANT_UUID_PATTERN.test(String(tenantId).trim())) invalidBindings.push(tenantBinding);
+  if (route.requiresTenant !== false) {
+    if (!hasText(tenantId)) missingBindings.push(tenantBinding);
+    else if (!TENANT_UUID_PATTERN.test(String(tenantId).trim())) invalidBindings.push(tenantBinding);
+  }
 
   if (route.requiresEncryptionKey && !hasText(env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY)) {
     missingBindings.push('RECRUITOS_DOCUMENT_ENCRYPTION_KEY');
@@ -149,7 +158,9 @@ export function resolveEnabledRouteConfig({
 
   if (route.requiresGemini && !hasText(env.GEMINI_API_KEY)) missingBindings.push('GEMINI_API_KEY');
 
-  if (route.requiresCashfree) {
+  if (route.requiresCashfreeSandbox) {
+    if (!hasText(env.CASHFREE_ENV)) missingBindings.push('CASHFREE_ENV');
+    else if (env.CASHFREE_ENV !== 'sandbox') invalidBindings.push('CASHFREE_ENV');
     if (!hasText(env.CASHFREE_CLIENT_ID)) missingBindings.push('CASHFREE_CLIENT_ID');
     if (!hasText(env.CASHFREE_CLIENT_SECRET)) missingBindings.push('CASHFREE_CLIENT_SECRET');
   }

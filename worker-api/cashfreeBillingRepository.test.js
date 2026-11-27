@@ -89,3 +89,46 @@ test('invalid tenant identity and failed RPCs do not expose provider/database pa
     return true;
   });
 });
+
+
+test('billing read projection is tenant-bound and validates bounded ledger output', async () => {
+  let captured;
+  const snapshot = {
+    available: true,
+    subscriptionAvailable: true,
+    entitlementActive: true,
+    subscription: { status: 'trialing', revision: 2 },
+    plan: { id: 'growth', name: 'Growth', status: 'active', version: 1, entitlements: { aiAssistant: true } },
+    aiCredits: {
+      month: '2026-11', includedCredits: 100, usedCredits: 4, remainingIncludedCredits: 96,
+      byTask: { jd: 4 }, updatedAt: '2026-11-28T00:00:00Z',
+      bucketBalances: { included: 96, purchased: null, admin: null, unmetered: null }, enforcementEnabled: true,
+    },
+    entries: [{ id: 'entry-1', entryType: 'usage', bucket: 'included', creditsDelta: -4 }],
+    totalEntries: 1,
+  };
+  const repo = createCashfreeBillingRepository({
+    ...base,
+    fetchImpl: async (url, init) => {
+      captured = { url: String(url), body: JSON.parse(init.body) };
+      return new Response(JSON.stringify(snapshot), { status: 200 });
+    },
+  });
+  const result = await repo.readBillingSnapshot({ actorId: 'owner', limit: 20 });
+  assert.equal(captured.url.endsWith('/recruitos_billing_read'), true);
+  assert.deepEqual(captured.body, { p_tenant_id: tenantId, p_actor_id: 'owner', p_limit: 20 });
+  assert.equal(result.aiCredits.remainingIncludedCredits, 96);
+  assert.equal(result.entries.length, 1);
+});
+
+test('billing read projection rejects invalid limits and malformed tenant snapshots', async () => {
+  let calls = 0;
+  const repo = createCashfreeBillingRepository({
+    ...base,
+    fetchImpl: async () => { calls += 1; return new Response(JSON.stringify({ available: true }), { status: 200 }); },
+  });
+  await assert.rejects(repo.readBillingSnapshot({ actorId: 'owner', limit: 0 }), /limit/);
+  await assert.rejects(repo.readBillingSnapshot({ actorId: 'owner', limit: 101 }), /limit/);
+  await assert.rejects(repo.readBillingSnapshot({ actorId: 'owner' }), /invalid/);
+  assert.equal(calls, 1);
+});
