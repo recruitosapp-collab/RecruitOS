@@ -87,4 +87,5 @@ test('Agreements UI uses the gated server page and server-side CSV export action
   assert.match(source, /agreementExportError/);
   assert.match(source, /agreementHistoryVersions/);
   assert.match(source, /item\.versionCount/);
+  assert.match(source, /permissions\?\.modules\?\.includes\('Agreements'\)/);
 });
