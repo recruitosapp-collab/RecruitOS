@@ -13,7 +13,7 @@ function text(value) {
 function validDate(value, label) {
   const candidate = text(value)
   if (!candidate) return ''
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(candidate)) throw new Error(label + ' must use YYYY-MM-DD.')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(candidate)) throw new Error(label + ' must use YYYY-MM-DD.')
   const date = new Date(candidate + 'T00:00:00.000Z')
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== candidate) throw new Error(label + ' is invalid.')
   return candidate
