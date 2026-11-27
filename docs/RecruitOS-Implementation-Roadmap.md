@@ -213,3 +213,12 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Implement durable plan catalogue/version publication, trial/free-plan/subscription lifecycle, renewal/grace/cancellation/downgrade, Cashfree sandbox order/webhook verification and idempotent billing events.
 - [ ] Verify Cloudflare GEMINI_API_KEY presence without exposing its value; the last recorded live configuration inventory says it was absent. Do not enable the AI flag until the secret and DPDP consent prerequisites are verified.
 - [ ] Run isolated Cloudflare Worker + disposable Supabase E2E and frontend compatibility tests. No production route flags, deployments or Render fallback changes are authorized by this source increment.
+
+
+## Owner build-phase confirmation — 2026-11-27
+
+- [x] Owner confirmed there is no client/customer production data; defer heavyweight customer-data export/restore engineering and prioritize Worker route parity.
+- [x] Run a read-only inventory of agencies, workspace stores, memberships, sessions, users, platform-admin metadata, AI ledger and private Storage objects.
+- [x] Preserve a small non-secret configuration/checksum snapshot in docs/RecruitOS-Build-Phase-Config-Snapshot-2026-11-27.md; no raw UUIDs, emails, setting values or customer records copied.
+- [ ] Provision disposable isolated staging with test users and tenant data before signed-in Worker E2E; current database has zero memberships, zero sessions and zero users in the users store.
+- [ ] Reconcile Render RECRUITOS_TENANT_ID only when production cutover is approached; no tenant is assumed to be production or Preview and no data is migrated.
