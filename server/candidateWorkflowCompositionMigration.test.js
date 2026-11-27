@@ -53,5 +53,5 @@ test('postflight verifies every candidate/pipeline/interview/composition functio
   assert.match(postflight, /recruitos_record_candidate_placement_workflow/);
   assert.match(postflight, /fixed_search_path/);
   assert.match(postflight, /execute_grants_safe/);
-  assert.doesNotMatch(postflight, /\\b(insert|update|delete|alter|drop)\\s+(into|table|from|column|constraint)?\\b/i);
+  assert.doesNotMatch(postflight, /\b(insert|update|delete|alter|drop)\s+(into|table|from|column|constraint)?\b/i);
 });
