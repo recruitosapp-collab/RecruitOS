@@ -6,11 +6,11 @@ const MODULES = ['Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Cand
 const DOCUMENT_TYPES = new Set(['Client Agreement', 'Vendor Agreement', 'Job Description', 'Candidate CV', 'Placement Offer Letter', 'Invoice']);
 const MAX_BACKUP_BYTES = 50_000_000;
 const MAX_FILE_DATA_URL_CHARS = 22_000_000;
-const TENANT_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function normalizeTenantId(value) {
   const tenantId = String(value || '').trim();
-  return TENANT_UUID_PATTERN.test(tenantId) ? tenantId.toLowerCase() : '';
+  return UUID_PATTERN.test(tenantId) ? tenantId.toLowerCase() : '';
 }
 
 function json(body, status = 200) {
