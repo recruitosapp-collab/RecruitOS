@@ -138,3 +138,8 @@ recruitos_record_placement_workflow is a service-role-only SECURITY DEFINER RPC.
 RLS is enabled on all five tables and direct access is revoked from public, anon, authenticated and service_role; writes are exposed only through the RPC. Database triggers protect completed offer documents, joined placement terms, replacement claim terms/status transitions and append-only lifecycle events.
 
 Candidate/client/requirement/recruiter/vendor references are currently workspace record IDs stored as text because their normalized parent tables are not yet implemented. Foreign keys to those parent entities and bounded legacy backfill remain pending. The migration must first be applied and verified in isolated non-production staging; do not infer successful deployment from source-level checks.
+
+
+### Placement and recruiter-incentive function execution boundary
+
+The placement and recruiter-incentive migrations pin all lifecycle trigger functions and both overloaded `recruitos_record_placement_workflow` RPCs to `search_path = pg_catalog, pg_temp`. Application relations and `auth.role()` are schema-qualified. Trigger helpers remain invoker functions with direct EXECUTE revoked; the two SECURITY DEFINER workflow RPC overloads are executable only by `service_role`. The recruiter-incentive migration's placement-link trigger body uses a balanced PostgreSQL dollar-quote delimiter. The source and read-only postflight are committed, but neither migration has been applied or runtime-tested in a database.

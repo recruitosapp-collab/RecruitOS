@@ -59,7 +59,7 @@ revoke all on table public.recruiter_incentives, public.recruiter_incentive_even
   from public, anon, authenticated, service_role;
 
 create or replace function public.recruitos_guard_recruiter_incentive_mutation()
-returns trigger language plpgsql set search_path=public,pg_temp as $$
+returns trigger language plpgsql set search_path=pg_catalog,pg_temp as $$
 begin
   if tg_op = 'DELETE' then
     raise exception 'Recruiter incentive records cannot be deleted' using errcode='55000';
@@ -104,7 +104,7 @@ create trigger recruiter_incentives_guard_mutation before update or delete on pu
 for each row execute function public.recruitos_guard_recruiter_incentive_mutation();
 
 create or replace function public.recruitos_reject_recruiter_incentive_event_mutation()
-returns trigger language plpgsql set search_path=public,pg_temp as $$
+returns trigger language plpgsql set search_path=pg_catalog,pg_temp as $$
 begin
   raise exception 'Recruiter incentive events are append-only' using errcode='55000';
 end;
@@ -114,7 +114,7 @@ create trigger recruiter_incentive_events_append_only before update or delete on
 for each row execute function public.recruitos_reject_recruiter_incentive_event_mutation();
 
 create or replace function public.recruitos_guard_placement_recruiter_incentive_link()
-returns trigger language plpgsql set search_path=public,pg_temp as $
+returns trigger language plpgsql set search_path=pg_catalog,pg_temp as $$
 begin
   if exists (
     select 1 from public.recruiter_incentives i
@@ -136,10 +136,14 @@ begin
   if tg_op='DELETE' then return old; end if;
   return new;
 end;
-$;
+$$;
 drop trigger if exists placements_guard_recruiter_incentive_link on public.placements;
 create trigger placements_guard_recruiter_incentive_link before update or delete on public.placements
 for each row execute function public.recruitos_guard_placement_recruiter_incentive_link();
+
+revoke all on function public.recruitos_guard_recruiter_incentive_mutation() from public, anon, authenticated, service_role;
+revoke all on function public.recruitos_reject_recruiter_incentive_event_mutation() from public, anon, authenticated, service_role;
+revoke all on function public.recruitos_guard_placement_recruiter_incentive_link() from public, anon, authenticated, service_role;
 
 -- This overload composes the existing placement/pipeline/interview transaction and the
 -- incentive ledger in one PostgreSQL transaction. Any incentive failure rolls back the
@@ -161,7 +165,7 @@ create or replace function public.recruitos_record_placement_workflow(
   p_deleted_placement_ids jsonb,
   p_recruiter_incentives jsonb,
   p_recruiter_incentive_events jsonb
-) returns jsonb language plpgsql security definer set search_path=public,pg_temp as $$
+) returns jsonb language plpgsql security definer set search_path=pg_catalog,pg_temp as $$
 declare
   v_result jsonb;
   v_row record;

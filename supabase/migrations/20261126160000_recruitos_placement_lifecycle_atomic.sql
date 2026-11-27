@@ -139,7 +139,7 @@ revoke all on table public.placements,public.placement_offer_documents,public.pl
   public.replacement_guarantees,public.replacement_guarantee_events from public,anon,authenticated,service_role;
 
 create or replace function public.recruitos_guard_placement_mutation()
-returns trigger language plpgsql set search_path=public,pg_temp as $$
+returns trigger language plpgsql set search_path=pg_catalog,pg_temp as $$
 begin
   if tg_op = 'DELETE' then
     if old.status in ('Joined','Replacement')
@@ -192,7 +192,7 @@ create trigger placements_guard_mutation before update or delete on public.place
 for each row execute function public.recruitos_guard_placement_mutation();
 
 create or replace function public.recruitos_guard_offer_document_mutation()
-returns trigger language plpgsql set search_path=public,pg_temp as $$
+returns trigger language plpgsql set search_path=pg_catalog,pg_temp as $$
 declare v_status text;
 begin
   select status into v_status from public.placements where tenant_id=old.tenant_id and placement_id=old.placement_id;
@@ -222,7 +222,7 @@ create trigger placement_offer_documents_guard before update or delete on public
 for each row execute function public.recruitos_guard_offer_document_mutation();
 
 create or replace function public.recruitos_guard_replacement_guarantee_mutation()
-returns trigger language plpgsql set search_path=public,pg_temp as $$
+returns trigger language plpgsql set search_path=pg_catalog,pg_temp as $$
 begin
   if tg_op='DELETE' then raise exception 'Replacement guarantee history cannot be deleted' using errcode='55000'; end if;
   if new.tenant_id is distinct from old.tenant_id or new.placement_id is distinct from old.placement_id then
@@ -263,7 +263,7 @@ create trigger replacement_guarantees_guard before update or delete on public.re
 for each row execute function public.recruitos_guard_replacement_guarantee_mutation();
 
 create or replace function public.recruitos_reject_placement_event_mutation()
-returns trigger language plpgsql set search_path=public,pg_temp as $$
+returns trigger language plpgsql set search_path=pg_catalog,pg_temp as $$
 begin raise exception 'Placement lifecycle events are append-only' using errcode='55000'; end;$$;
 drop trigger if exists placement_offer_document_events_append_only on public.placement_offer_document_events;
 create trigger placement_offer_document_events_append_only before update or delete on public.placement_offer_document_events
@@ -287,7 +287,7 @@ create or replace function public.recruitos_record_placement_workflow(
   p_guarantees jsonb,
   p_guarantee_events jsonb,
   p_deleted_placement_ids jsonb
-) returns jsonb language plpgsql security definer set search_path=public,pg_temp as $$
+) returns jsonb language plpgsql security definer set search_path=pg_catalog,pg_temp as $$
 declare
   v_current_workspace jsonb;
   v_current_audit jsonb;
