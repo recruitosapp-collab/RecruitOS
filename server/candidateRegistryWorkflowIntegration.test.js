@@ -39,10 +39,12 @@ test('candidate profile, submission and interview/placement writes share normali
 });
 
 test('consent, attribution, ownership and conflict protections remain server-owned', () => {
-  assert.match(validation, /Candidate consent must be captured or withdrawn through the server-mediated consent evidence workflow/);
+  assert.match(validation, /withdrawal must pass through the server-stamped consent workflow/);
+  assert.match(validation, /options.allowConsentWithdrawal === true/);
   assert.match(validation, /New candidate profiles cannot self-assert captured consent/);
   assert.match(validation, /Candidate source and vendor attribution cannot change after a requirement submission/);
   assert.match(validation, /must resolve uniquely inside this workspace/);
   assert.match(pipeline, /consent/i);
+  assert.match(read('./interviewLifecycle.js'), /consentWithdrawnAt: at/);
   assert.match(pipeline, /conflict/i);
 });
