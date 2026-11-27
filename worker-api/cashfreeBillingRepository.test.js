@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createCashfreeBillingRepository } from './cashfreeBillingRepository.js';
+
+const tenantId = '123e4567-e89b-42d3-a456-426614174000';
+const planVersionId = '123e4567-e89b-42d3-a456-426614174001';
+const orderId = 'rco_123e4567-e89b-42d3-a456-426614174002';
+const base = { supabaseUrl: 'https://project.supabase.co', serviceRoleKey: 'fake-service-key', tenantId };
+
+test('subscription RPCs are tenant-bound and use durable mutation functions', async () => {
+  const calls = [];
+  const repo = createCashfreeBillingRepository({
+    ...base,
+    fetchImpl: async (url, init) => {
+      calls.push({ url: String(url), body: JSON.parse(init.body) });
+      return new Response(JSON.stringify({ ok: true, status: 'trialing' }), { status: 200 });
+    },
+  });
+  await repo.startTrial({ actorId: 'owner', planVersionId, idempotencyKey: 'trial-0001' });
+  await repo.switchFree({ actorId: 'owner', planVersionId, idempotencyKey: 'free-00001' });
+  await repo.cancel({ actorId: 'owner', cancelAtPeriodEnd: true, idempotencyKey: 'cancel-0001' });
+  assert.deepEqual(calls.map((call) => call.url.split('/').pop()), [
+    'recruitos_subscription_start_trial',
+    'recruitos_subscription_switch_free',
+    'recruitos_subscription_cancel',
+  ]);
+  assert.equal(calls.every((call) => call.body.p_tenant_id === tenantId), true);
+});
+
+test('Cashfree order amount is accepted only from durable order-intent RPC', async () => {
+  let captured;
+  const repo = createCashfreeBillingRepository({
+    ...base,
+    fetchImpl: async (url, init) => {
+      captured = { url: String(url), body: JSON.parse(init.body) };
+      return new Response(JSON.stringify({ ok: true, orderId, amountPaise: 176900, currency: 'INR', status: 'intent' }), { status: 200 });
+    },
+  });
+  const result = await repo.createOrderIntent({ actorId: 'owner', planVersionId, billingInterval: 'monthly', idempotencyKey: 'checkout-0001' });
+  assert.equal(captured.url.endsWith('/recruitos_cashfree_create_order_intent'), true);
+  assert.equal(captured.body.p_tenant_id, tenantId);
+  assert.equal(captured.body.p_billing_interval, 'monthly');
+  assert.equal(result.amountPaise, 176900);
+  assert.equal(result.orderId, orderId);
+});
+
+test('webhook resolver uses order ID only and returns tenant routing metadata', async () => {
+  let captured;
+  const repo = createCashfreeBillingRepository({
+    supabaseUrl: base.supabaseUrl, serviceRoleKey: base.serviceRoleKey,
+    fetchImpl: async (url, init) => {
+      captured = { url: String(url), body: JSON.parse(init.body) };
+      return new Response(JSON.stringify({ found: true, tenantId, orderId, amountPaise: 176900, currency: 'INR', providerOrderId: '778899', status: 'provider_created' }), { status: 200 });
+    },
+  });
+  const result = await repo.resolveWebhookOrder({ orderId });
+  assert.equal(captured.url.endsWith('/recruitos_cashfree_resolve_webhook_order'), true);
+  assert.deepEqual(captured.body, { p_order_id: orderId });
+  assert.equal(result.tenantId, tenantId);
+  assert.equal(result.providerOrderId, '778899');
+});
+
+test('webhook application is explicitly tenant-scoped after signed order resolution', async () => {
+  let captured;
+  const repo = createCashfreeBillingRepository({
+    supabaseUrl: base.supabaseUrl, serviceRoleKey: base.serviceRoleKey,
+    fetchImpl: async (url, init) => {
+      captured = { url: String(url), body: JSON.parse(init.body) };
+      return new Response(JSON.stringify({ ok: true, duplicate: false, outcome: 'applied' }), { status: 200 });
+    },
+  });
+  await repo.applyPaymentEvent({
+    tenantId, orderId, providerEventKey: 'payment-1:PAYMENT_SUCCESS', eventType: 'PAYMENT_SUCCESS',
+    paymentId: 'payment-1', amountPaise: 176900, currency: 'INR', payloadSha256: 'a'.repeat(64),
+  });
+  assert.equal(captured.body.p_tenant_id, tenantId);
+  assert.equal(captured.body.p_amount_paise, 176900);
+});
+
+test('invalid tenant identity and failed RPCs do not expose provider/database payloads', async () => {
+  assert.throws(() => createCashfreeBillingRepository({ ...base, tenantId: 'not-a-uuid' }), /UUID/);
+  const repo = createCashfreeBillingRepository({
+    ...base,
+    fetchImpl: async () => new Response(JSON.stringify({ secret: 'do-not-return', message: 'internal detail' }), { status: 500 }),
+  });
+  await assert.rejects(repo.readSubscription({ actorId: 'owner' }), (error) => {
+    assert.equal(error.code, 'BILLING_DATABASE_RPC_FAILED');
+    assert.equal(error.message.includes('internal detail'), false);
+    return true;
+  });
+});
