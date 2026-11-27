@@ -142,7 +142,7 @@ test('serves auth setup status from tenant-scoped Supabase storage when Worker s
   globalThis.fetch = async (url, init) => {
     const target = new URL(url)
     calls.push({ target, init })
-    if (target.pathname === '/rest/v1/workspace_stores') return Response.json([{ payload: [] }])
+    if (target.pathname === '/rest/v1/workspace_stores') return Response.json([{ tenant_id: tenantId, store_key: 'users', payload: [] }])
     throw new Error('unexpected Supabase route')
   }
   try {
@@ -175,8 +175,8 @@ test('serves the authenticated session from Worker-native Supabase session and u
     }
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key')
-      if (key === 'eq.users') return Response.json([{ payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }] }])
-      if (key === 'eq.roles') return Response.json([{ payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Dashboard'], canEdit: true, canManageTeam: true }] }])
+      if (key === 'eq.users') return Response.json([{ tenant_id: tenantId, store_key: 'users', payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }] }])
+      if (key === 'eq.roles') return Response.json([{ tenant_id: tenantId, store_key: 'roles', payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Dashboard'], canEdit: true, canManageTeam: true }] }])
     }
     throw new Error('unexpected Supabase route')
   }
@@ -233,9 +233,9 @@ test('routes first-owner setup through the gated atomic Supabase RPC and creates
     calls.push({ target, init });
     if (target.pathname === '/rest/v1/workspace_stores' && init.method === 'GET') {
       const key = target.searchParams.get('store_key');
-      if (key === 'eq.users') return Response.json([{ payload: [] }]);
-      if (key === 'eq.roles') return Response.json([{ payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Dashboard'], canEdit: true, canManageTeam: true }] }]);
-      if (key === 'eq.audit-events') return Response.json([{ payload: [] }]);
+      if (key === 'eq.users') return Response.json([{ tenant_id: tenantId, store_key: 'users', payload: [] }]);
+      if (key === 'eq.roles') return Response.json([{ tenant_id: tenantId, store_key: 'roles', payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Dashboard'], canEdit: true, canManageTeam: true }] }]);
+      if (key === 'eq.audit-events') return Response.json([{ tenant_id: tenantId, store_key: 'users', payload: [] }]);
     }
     if (target.pathname === '/rest/v1/rpc/recruitos_bootstrap_workspace_owner') {
       const body = JSON.parse(init.body);
@@ -278,9 +278,9 @@ test('serves Worker-native documents only behind the document feature flag and a
     if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ tenant_id: tenantId, user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key');
-      if (key === 'eq.users') return Response.json([{ payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }] }]);
-      if (key === 'eq.roles') return Response.json([{ payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Candidates'], canEdit: true, canManageTeam: true }] }]);
-      if (key === 'eq.documents') return Response.json([{ payload: [{ id: 'cv-1', title: 'CV', type: 'Candidate CV' }] }]);
+      if (key === 'eq.users') return Response.json([{ tenant_id: tenantId, store_key: 'users', payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }] }]);
+      if (key === 'eq.roles') return Response.json([{ tenant_id: tenantId, store_key: 'roles', payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Candidates'], canEdit: true, canManageTeam: true }] }]);
+      if (key === 'eq.documents') return Response.json([{ tenant_id: tenantId, store_key: 'documents', payload: [{ id: 'cv-1', title: 'CV', type: 'Candidate CV' }] }]);
     }
     throw new Error('unexpected Supabase route');
   };
@@ -312,9 +312,9 @@ test('serves Worker-native workspace API only behind its explicit feature flag',
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key');
       if (key === 'eq.users') return Response.json([{ payload: [{ id: userId, name: 'Owner', roleId: 'owner', isOwner: true, active: true }] }]);
-      if (key === 'eq.roles') return Response.json([{ payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Candidates'], canEdit: true, canManageTeam: true }] }]);
-      if (key === 'eq.workspace') return Response.json([{ payload: { clients: [{ id: 'client-1' }], candidates: [{ id: 'candidate-1' }] } }]);
-      if (key === 'eq.settings') return Response.json([{ payload: {} }]);
+      if (key === 'eq.roles') return Response.json([{ tenant_id: tenantId, store_key: 'roles', payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Candidates'], canEdit: true, canManageTeam: true }] }]);
+      if (key === 'eq.workspace') return Response.json([{ tenant_id: tenantId, store_key: 'workspace', payload: { clients: [{ id: 'client-1' }], candidates: [{ id: 'candidate-1' }] } }]);
+      if (key === 'eq.settings') return Response.json([{ tenant_id: tenantId, store_key: 'settings', payload: {} }]);
     }
     throw new Error('unexpected Supabase route');
   };
