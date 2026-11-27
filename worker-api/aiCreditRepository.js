@@ -83,7 +83,9 @@ export function createAiCreditReservationRepository({ supabaseUrl, serviceRoleKe
         p_reason: why, p_idempotency_key: key, p_expires_at: expiry,
       });
       if (!data || data.allowed !== true || typeof data.duplicate !== 'boolean'
-        || !UUID.test(String(data.grantEntryId || '')) || data.status !== 'granted') {
+        || !UUID.test(String(data.grantEntryId || '')) || data.status !== 'granted'
+        || data.credits !== credits || !Number.isFinite(Date.parse(String(data.expiresAt || '')))
+        || Date.parse(String(data.expiresAt)) !== Date.parse(expiry)) {
         throw new Error('Admin AI credit grant RPC returned an invalid result.');
       }
       return { allowed: true, duplicate: data.duplicate, status: 'granted',
@@ -103,7 +105,7 @@ export function createAiCreditReservationRepository({ supabaseUrl, serviceRoleKe
         p_credits: credits, p_reason: why, p_idempotency_key: key,
       });
       if (!data || data.allowed !== true || typeof data.duplicate !== 'boolean'
-        || String(data.grantEntryId || '') !== grant || data.status !== 'revoked') {
+        || String(data.grantEntryId || '') !== grant || data.status !== 'revoked' || data.credits !== credits) {
         throw new Error('Admin AI credit revocation RPC returned an invalid result.');
       }
       return { allowed: true, duplicate: data.duplicate, status: 'revoked', grantEntryId: grant, credits };
