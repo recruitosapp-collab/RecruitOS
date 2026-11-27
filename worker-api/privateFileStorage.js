@@ -133,6 +133,8 @@ export function createPrivateDocumentRepository({
     async write(dataUrl) {
       const { mimeType, data } = parseDataUrl(dataUrl);
       const key = await keyPromise;
+      const digest = new Uint8Array(await cryptoImpl.subtle.digest('SHA-256', data));
+      const contentSha256 = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
       const payload = await encryptFile(data, key, cryptoImpl);
       const id = randomUUID();
       const path = await objectPath(id);
@@ -141,7 +143,7 @@ export function createPrivateDocumentRepository({
         headers: { 'Content-Type': 'application/octet-stream', 'x-upsert': 'false' },
         body: payload,
       });
-      return { privateFile: true, privateFileKey: id, fileSize: data.byteLength, mimeType };
+      return { privateFile: true, privateFileKey: id, fileSize: data.byteLength, mimeType, contentSha256 };
     },
 
     async read(id, mimeType = 'application/octet-stream') {
