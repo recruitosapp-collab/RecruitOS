@@ -372,6 +372,31 @@ test('rejects an oversized declared body before parsing or invoking the RPC', as
   assert.equal(h.calls.some(([name]) => name === 'updateControls'), false);
 });
 
+test('cancels an oversized streamed control body before invoking the RPC', async () => {
+  const h = routeHarness();
+  let cancelled = false;
+  const request = {
+    url: 'https://recruitos.test' + controlPath,
+    method: 'PATCH',
+    headers: new Headers({
+      Cookie: 'recruitos_session=' + token,
+      'Idempotency-Key': 'platform-admin-stream-key-001',
+    }),
+    body: {
+      getReader() {
+        return {
+          async read() { return { done: false, value: new Uint8Array(16_385) }; },
+          async cancel() { cancelled = true; },
+        };
+      },
+    },
+  };
+  const response = await handlePlatformAdminRoute(request, { ...h, currentTenantId: tenantA });
+  assert.equal(response.status, 413);
+  assert.equal(cancelled, true);
+  assert.equal(h.calls.some(([name]) => name === 'updateControls'), false);
+});
+
 test('rejects unknown feature overrides before workspace-control mutation', async () => {
   const h = routeHarness();
   const response = await handlePlatformAdminRoute(patchControls({ featureOverrides: { unknownFeature: true }, reason: 'Owner requested change' }), {
