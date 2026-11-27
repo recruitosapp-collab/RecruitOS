@@ -229,10 +229,6 @@ create table if not exists public.cashfree_order_intents (
   expires_at timestamptz not null default (statement_timestamp() + interval '30 minutes'),
   unique (tenant_id, idempotency_key)
 );
-alter table public.subscriptions add constraint subscriptions_active_period_check
-  check (status <> 'active' or (current_period_start is not null and current_period_end is not null and current_period_end > current_period_start)) not valid;
-alter table public.subscriptions add constraint subscriptions_grace_period_check
-  check (status not in ('past_due','grace_period') or grace_ends_at is not null) not valid;
 
 create index if not exists cashfree_order_intents_tenant_status_idx
   on public.cashfree_order_intents (tenant_id, status, created_at desc);
@@ -578,7 +574,14 @@ begin
   if p_amount_paise <> v_order.amount_paise or p_currency <> v_order.currency then
     raise exception 'Cashfree payment amount/currency mismatch' using errcode = '23514';
   end if;
-  if v_order.status = 'paid' then
+  if v_order.status = 'expired' then
+    insert into public.cashfree_webhook_events (tenant_id, order_id, provider_event_key, event_type,
+      payment_id, amount_paise, currency, payload_sha256, outcome)
+    values (p_tenant_id, p_order_id, p_provider_event_key, p_event_type,
+      p_payment_id, p_amount_paise, p_currency, p_payload_sha256, 'ignored');
+    return jsonb_build_object('ok', true, 'duplicate', false, 'outcome', 'ignored',
+      'reason', 'ORDER_EXPIRED_REQUIRES_MANUAL_RECONCILIATION', 'orderStatus', 'expired');
+  elsif v_order.status = 'paid' then
     if v_order.payment_id is distinct from p_payment_id then
       raise exception 'Paid Cashfree order has a different payment reference' using errcode = '23505';
     end if;
