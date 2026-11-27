@@ -37,7 +37,7 @@ const ROUTES = [
     requiresGemini: true,
     requiresAiConsent: true,
     requiresBillingRpcVersion: true,
-    matches: (path, method) => path === '/api/ai/generate' && method === 'POST',
+    matches: (path) => path === '/api/ai/generate',
   },
   {
     group: 'platform-admin',
