@@ -251,11 +251,11 @@ async function persistDocumentSnapshot({
         await cleanupNewPrivateFiles(previousDocuments, persistedDocuments, files);
         return { error: 'Candidate documents changed in another request. Reload and retry.', status: 409 };
       }
-    } catch {
+    } catch (error) {
       await cleanupNewPrivateFiles(previousDocuments, persistedDocuments, files);
       return {
-        error: 'Candidate document relational persistence is unavailable. Apply the candidate document migration before changing candidate CVs.',
-        status: 503,
+        error: error.status ? error.message : 'Candidate document relational persistence is unavailable. Apply the candidate document migration before changing candidate CVs.',
+        status: error.status || 503,
       };
     }
   } else {
