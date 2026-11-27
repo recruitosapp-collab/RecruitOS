@@ -137,7 +137,7 @@ export default function PlatformAdmin() {
             <section className="platform-admin-control">
               <h4>Workspace access</h4>
               <p>Current status: <strong>{controls.status}</strong></p>
-              <p>Access changes remain read-only until the atomic tenant-control and audit RPC is available.</p>
+              <p>Access changes remain read-only until the atomic tenant-control and audit RPC is deployed and staging-verified.</p>
             </section>
             <section className="platform-admin-control">
               <h4>Feature overrides</h4>
@@ -153,7 +153,7 @@ export default function PlatformAdmin() {
           </section>
         </div>
       )}
-      <p className="platform-admin-footnote">Workspace details, controls and audit history are read-only on the Worker. Plan, trial, credit and control mutations remain disabled until their durable atomic contracts are available.</p>
+      <p className="platform-admin-footnote">Workspace details, controls and audit history are read-only on the Worker. Plan, trial and credit mutations remain disabled pending AI Billing contracts; workspace-control mutations remain disabled until the atomic RPC is staging-verified.</p>
     </section>
   )
 }

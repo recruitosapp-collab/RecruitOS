@@ -3,6 +3,92 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PAGE_SIZE = 1000;
 const MAX_ROWS = 10000;
 
+const PLATFORM_FEATURE_KEYS = new Set([
+  'dashboard', 'crm', 'agreements', 'requirements', 'ats', 'interviews', 'placements',
+  'replacementTracking', 'invoices', 'collections', 'recruiterManagement', 'vendorManagement',
+  'hierarchy', 'rolePermissions', 'reports', 'exports', 'bulkOperations', 'automation',
+]);
+const PLATFORM_FEATURE_VALUES = new Set(['basic', 'limited', 'standard', 'full', 'configurable', 'advanced']);
+const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{16,128}$/;
+
+function normalizeControlUpdate(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)
+    || Object.keys(input).some((key) => !['status', 'featureOverrides', 'reason'].includes(key))) {
+    return { ok: false, error: 'Workspace controls are invalid.' };
+  }
+  const hasStatus = Object.hasOwn(input, 'status');
+  const hasFeatures = Object.hasOwn(input, 'featureOverrides');
+  if (!hasStatus && !hasFeatures) return { ok: false, error: 'Provide a workspace status or feature override change.' };
+  if (hasStatus && !['active', 'suspended'].includes(input.status)) {
+    return { ok: false, error: 'Choose active or suspended status.' };
+  }
+  let featureOverrides = null;
+  if (hasFeatures) {
+    const value = input.featureOverrides;
+    if (!value || typeof value !== 'object' || Array.isArray(value)
+      || Object.keys(value).length > PLATFORM_FEATURE_KEYS.size
+      || Object.keys(value).some((key) => !PLATFORM_FEATURE_KEYS.has(key))
+      || Object.values(value).some((entry) => typeof entry !== 'boolean' && !(typeof entry === 'string' && PLATFORM_FEATURE_VALUES.has(entry)))) {
+      return { ok: false, error: 'Feature overrides contain an invalid key or value.' };
+    }
+    featureOverrides = Object.fromEntries(Object.entries(value).sort(([left], [right]) => left.localeCompare(right)));
+  }
+  const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+  if (reason.length < 3 || reason.length > 300) {
+    return { ok: false, error: 'A reason of 3 to 300 characters is required for workspace control changes.' };
+  }
+  return { ok: true, value: { status: hasStatus ? input.status : null, featureOverrides, reason } };
+}
+
+async function readJsonBody(request, maxBytes) {
+  const declaredLength = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    return { ok: false, status: 413, error: 'Request is too large.' };
+  }
+  let raw;
+  if (request.body && typeof request.body.getReader === 'function') {
+    const reader = request.body.getReader();
+    const chunks = [];
+    let total = 0;
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      total += part.value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return { ok: false, status: 413, error: 'Request is too large.' };
+      }
+      chunks.push(part.value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    try { raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch {
+      return { ok: false, status: 400, error: 'Request body is not valid UTF-8.' };
+    }
+  } else {
+    raw = await request.text();
+    if (new TextEncoder().encode(raw).byteLength > maxBytes) {
+      return { ok: false, status: 413, error: 'Request is too large.' };
+    }
+  }
+  if (!raw) return { ok: true, value: {} };
+  try { return { ok: true, value: JSON.parse(raw) }; } catch {
+    return { ok: false, status: 400, error: 'Invalid JSON.' };
+  }
+}
+
+async function sha256Hex(value, cryptoImpl) {
+  if (!cryptoImpl?.subtle || typeof cryptoImpl.subtle.digest !== 'function') {
+    throw new Error('RecruitOS platform-admin idempotency hashing is unavailable.');
+  }
+  const digest = await cryptoImpl.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 function validUuid(value) {
   return UUID_PATTERN.test(String(value || '').trim());
 }
@@ -39,6 +125,7 @@ export function createPlatformAdminRepository({
   tenantId,
   adminEmails = '',
   fetchImpl = globalThis.fetch,
+  cryptoImpl = globalThis.crypto,
 }) {
   const origin = projectOrigin(supabaseUrl);
   const secret = String(serviceRoleKey || '').trim();
@@ -249,6 +336,48 @@ export function createPlatformAdminRepository({
         updated_at: null,
         updated_by_email: null,
       };
+    },
+
+    async updateWorkspaceControls(targetTenantId, actorEmail, update, idempotencyKey) {
+      const target = String(targetTenantId || '').trim().toLowerCase();
+      const actor = normalizeEmail(actorEmail);
+      if (!validUuid(target) || !actor || !update || typeof update !== 'object'
+        || !IDEMPOTENCY_KEY_PATTERN.test(String(idempotencyKey || ''))) {
+        throw new Error('RecruitOS workspace control update is invalid.');
+      }
+      const canonical = JSON.stringify({
+        tenantId: target,
+        actorEmail: actor,
+        status: update.status ?? null,
+        featureOverrides: update.featureOverrides ?? null,
+        reason: update.reason,
+      });
+      const requestHash = await sha256Hex(canonical, cryptoImpl);
+      const result = await request('rpc/recruitos_update_platform_workspace_controls', {
+        method: 'POST',
+        body: {
+          p_tenant_id: target,
+          p_actor_email: actor,
+          p_status: update.status ?? null,
+          p_feature_overrides: update.featureOverrides ?? null,
+          p_reason: update.reason,
+          p_idempotency_key: String(idempotencyKey),
+          p_request_hash: requestHash,
+        },
+      });
+      if (!result || typeof result !== 'object' || Array.isArray(result) || typeof result.ok !== 'boolean') {
+        throw new Error('RecruitOS workspace control RPC returned an invalid response.');
+      }
+      if (!result.ok) return { ok: false, code: String(result.code || 'WORKSPACE_CONTROL_UPDATE_REJECTED') };
+      const controls = result.controls;
+      if (!controls || typeof controls !== 'object' || Array.isArray(controls)
+        || String(controls.tenant_id || '').toLowerCase() !== target
+        || !['active', 'suspended'].includes(controls.status)
+        || !controls.feature_overrides || typeof controls.feature_overrides !== 'object'
+        || Array.isArray(controls.feature_overrides)) {
+        throw new Error('RecruitOS workspace control RPC returned an unexpected tenant or row.');
+      }
+      return { ok: true, controls, replayed: result.replayed === true };
     },
 
     async getWorkspaceDetails(targetTenantId) {
@@ -502,6 +631,9 @@ export async function handlePlatformAdminRoute(request, {
   }
 
   const controlsMatch = url.pathname.match(/^\/api\/platform-admin\/workspaces\/([0-9a-f-]+)\/controls$/i);
+  if (controlsMatch && !['GET', 'PATCH'].includes(request.method)) {
+    return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET, PATCH' });
+  }
   if (request.method === 'GET' && controlsMatch) {
     if (!validUuid(controlsMatch[1])) return json({ error: 'Invalid workspace ID.' }, 400);
     try {
@@ -514,6 +646,38 @@ export async function handlePlatformAdminRoute(request, {
       return json({ controls });
     } catch (error) {
       return json({ error: 'Workspace controls could not be loaded.' }, error?.status || 503);
+    }
+  }
+
+  if (request.method === 'PATCH' && controlsMatch) {
+    if (!validUuid(controlsMatch[1])) return json({ error: 'Invalid workspace ID.' }, 400);
+    try {
+      if (!actorEmail || !await platformAdmin.isActiveAdmin(actorEmail)) {
+        return json({ error: 'Platform administrator access is required.' }, 403);
+      }
+      const idempotencyKey = String(request.headers.get('idempotency-key') || '').trim();
+      if (!IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
+        return json({ error: 'A valid Idempotency-Key header is required.' }, 400);
+      }
+      const parsed = await readJsonBody(request, 16_384);
+      if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+      const normalized = normalizeControlUpdate(parsed.value);
+      if (!normalized.ok) return json({ error: normalized.error }, 400);
+      const result = await platformAdmin.updateWorkspaceControls(
+        controlsMatch[1],
+        actorEmail,
+        normalized.value,
+        idempotencyKey,
+      );
+      if (!result.ok) {
+        const status = result.code === 'PLATFORM_ADMIN_REVOKED' ? 403
+          : result.code === 'WORKSPACE_NOT_FOUND' ? 404
+            : result.code === 'IDEMPOTENCY_KEY_REUSED' ? 409 : 503;
+        return json({ error: 'Workspace controls could not be updated.', code: result.code }, status);
+      }
+      return json({ ok: true, controls: result.controls, replayed: result.replayed });
+    } catch {
+      return json({ error: 'Workspace controls could not be updated.' }, 503);
     }
   }
 
