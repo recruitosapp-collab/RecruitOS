@@ -173,3 +173,9 @@ The Worker and Node compatibility workspace writers now apply the same vendor pa
 - Uploaded vendor invoice document IDs are rejected until the separate immutable document-lock migration is integrated; manual invoice references remain available.
 
 Migration: 20261127074000_recruitos_vendor_payout_ledger.sql. It is present in the draft branch only and has not been applied to Supabase. Run supabase/verification/vendor_payout_ledger_postflight.sql only after disposable-staging migration replay.
+
+## Finance workspace registry read-side — draft Worker increment
+
+The additive migration 20261127200000_recruitos_finance_workspace_registry_read.sql adds a tenant-prefixed GIN search index over the existing workspace_stores.payload invoice and collections arrays plus the service-role-only recruitos_list_finance_workspace_registry RPC. The RPC locks the agency and workspace row, verifies stable record IDs (and unique invoice numbers), applies bounded filters, and returns a deterministic page.
+
+This is intentionally a read-side compatibility layer. It does not create normalized invoice, invoice-item, payment, allocation or follow-up tables, does not backfill records, and does not change write persistence. The normalized finance dependency chain (bank reconciliation/payment allocations, issued-invoice integrity, tax reconciliation, finance approvals, client/agreement/requirement links) must be reconciled before a relational invoice/payment read cutover. The migration is draft-only and has not been applied to any database.
