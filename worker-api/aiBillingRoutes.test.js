@@ -87,3 +87,10 @@ test('refund rejects mismatched idempotency key', async () => {
   assert.equal(response.status, 400);
   assert.equal(h.calls.length, 0);
 });
+
+test('unsupported AI usage methods fail closed with 405', async () => {
+  const h = harness();
+  const response = await handleAiBillingRoute(request('/api/ai/usage', 'POST', { credits: 99 }), h);
+  assert.equal(response.status, 405);
+  assert.equal(h.calls.length, 0);
+});
