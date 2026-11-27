@@ -1,7 +1,6 @@
 import { createDefaultRoles } from './defaultRoles.js';
-import { getAiUsageMonth, normalizeAiMonthlyUsage } from '../server/aiCreditUsage.js';
+import { getAiUsageMonth } from '../server/aiCreditUsage.js';
 import { normalizeAiCreditReservationInput } from '../server/aiCreditReservation.js';
-import { resolveWorkspaceEntitlements } from '../server/entitlementService.js';
 
 const TASKS = new Set(['match', 'jd', 'cv', 'email']);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -107,6 +106,7 @@ export async function handleAiGenerationRoute(request, {
   stores,
   credits,
   consent,
+  entitlements,
   provider,
   now = () => Date.now(),
 } = {}) {
@@ -116,7 +116,7 @@ export async function handleAiGenerationRoute(request, {
   if (!originAllowed(request, url)) return json({ error: 'Origin is not allowed.' }, 403);
   if (!sessions || !stores || !credits || typeof credits.reserve !== 'function'
     || typeof credits.settle !== 'function' || typeof consent?.authorizeAndAudit !== 'function'
-    || typeof provider?.generate !== 'function') {
+    || typeof entitlements?.getAiCreditSnapshot !== 'function' || typeof provider?.generate !== 'function') {
     return json({ error: 'Worker AI generation is not configured.', code: 'AI_WORKER_NOT_CONFIGURED' }, 503);
   }
   let auth;
@@ -161,18 +161,24 @@ export async function handleAiGenerationRoute(request, {
   }
   const month = getAiUsageMonth(timestamp);
 
-  let settings;
-  let entitlements;
-  let priorUsageCredits;
+  let snapshot;
   try {
-    settings = await stores.readStore('settings') ?? {};
-    if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new Error('invalid settings');
-    const resolved = resolveWorkspaceEntitlements(settings, timestamp);
-    entitlements = resolved.entitlements;
-    priorUsageCredits = normalizeAiMonthlyUsage(settings.billing || {}, month).creditsUsed;
-    if (!Number.isSafeInteger(priorUsageCredits) || priorUsageCredits < 0) throw new Error('invalid usage meter');
+    snapshot = await entitlements.getAiCreditSnapshot({
+      actorId: auth.actor.id,
+      generationId,
+      month,
+    });
+    if (!snapshot || snapshot.source !== 'durable'
+      || typeof snapshot.snapshotId !== 'string' || !snapshot.snapshotId.trim() || snapshot.snapshotId.length > 128
+      || typeof snapshot.planId !== 'string' || !snapshot.planId.trim() || snapshot.planId.length > 64
+      || typeof snapshot.planVersion !== 'string' || !snapshot.planVersion.trim() || snapshot.planVersion.length > 128
+      || (snapshot.includedCredits !== null && (!Number.isSafeInteger(snapshot.includedCredits) || snapshot.includedCredits < 0))
+      || !Number.isSafeInteger(snapshot.priorUsageCredits) || snapshot.priorUsageCredits < 0
+      || typeof snapshot.enforcementEnabled !== 'boolean') {
+      throw new Error('Durable plan-versioned AI entitlement snapshot is invalid.');
+    }
   } catch {
-    return json({ error: 'Workspace AI entitlements could not be verified.' }, 503);
+    return json({ error: 'A durable plan-versioned AI entitlement snapshot is unavailable.', code: 'AI_ENTITLEMENT_SNAPSHOT_UNAVAILABLE' }, 503);
   }
 
   let reservationInput;
@@ -181,9 +187,9 @@ export async function handleAiGenerationRoute(request, {
       month,
       task,
       generationId,
-      includedCredits: entitlements.includedAiCredits,
-      priorUsageCredits,
-      enforcementEnabled: settings.billing?.enforcementEnabled === true,
+      includedCredits: snapshot.includedCredits,
+      priorUsageCredits: snapshot.priorUsageCredits,
+      enforcementEnabled: snapshot.enforcementEnabled,
       actorId: auth.actor.id,
     });
   } catch {
