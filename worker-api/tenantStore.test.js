@@ -377,3 +377,39 @@ test('rejects incomplete interview event payloads before placement RPC writes', 
   }), /interview event payload is incomplete/)
   assert.equal(called, false)
 })
+
+
+test('includes recruiter incentive rows and append-only events in the placement transaction', async () => {
+  let captured
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => { captured = { url: new URL(url), init }; return Response.json({ saved: true }) },
+  })
+  await repository.recordPlacementWorkflow({
+    expectedWorkspace: {}, workspace: { Placements: [] }, auditEvents: [],
+    submissions: [], pipelineEvents: [], interviews: [], interviewEvents: [],
+    placementRows: [], offerDocumentRows: [], offerDocumentEvents: [],
+    guaranteeRows: [], guaranteeEvents: [], deletedPlacementIds: [],
+    incentiveRows: [{ incentive_id: 'inc-1', placement_id: 'placement-1', amount_minor: 50000 }],
+    incentiveEvents: [{ event_id: 'event-1', incentive_id: 'inc-1', action: 'created' }],
+  })
+  const body = JSON.parse(captured.init.body)
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_record_placement_workflow')
+  assert.equal(body.p_recruiter_incentives[0].incentive_id, 'inc-1')
+  assert.equal(body.p_recruiter_incentive_events[0].event_id, 'event-1')
+})
+
+test('rejects mismatched recruiter incentive and event snapshots before RPC writes', async () => {
+  let called = false
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => { called = true; return Response.json({ saved: true }) },
+  })
+  await assert.rejects(repository.recordPlacementWorkflow({
+    expectedWorkspace: {}, workspace: {}, auditEvents: [], submissions: [], pipelineEvents: [],
+    interviews: [], interviewEvents: [], placementRows: [], offerDocumentRows: [],
+    offerDocumentEvents: [], guaranteeRows: [], guaranteeEvents: [], deletedPlacementIds: [],
+    incentiveRows: [{ incentive_id: 'inc-1' }], incentiveEvents: [],
+  }), /incentive event payload is incomplete/)
+  assert.equal(called, false)
+})
