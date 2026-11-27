@@ -62,6 +62,11 @@ test('admin revocations cannot exceed the unspent grant balance', () => {
   assert.match(sql, /p_credits > v_available/);
   assert.match(sql, /v_grant\.id::text/);
 });
+test('billing read reuses the same per-lot availability helper as reservation spending', () => {
+  assert.match(sql, /sum\(public\.recruitos_ai_credit_grant_available\(p_tenant_id, l\.id\)\)/);
+  assert.match(sql, /l\.entry_type = 'purchase' and l\.credits_delta > 0 and l\.expires_at > v_now/);
+  assert.match(sql, /l\.entry_type = 'admin_adjustment' and l\.credits_delta > 0 and l\.expires_at > v_now/);
+});
 test('billing read projection reports net purchased/admin balances after live reservations', () => {
   assert.match(sql, /'purchased', v_purchased_balance/);
   assert.match(sql, /'admin', v_admin_balance/);
