@@ -26,9 +26,13 @@ const ROUTES = [
     matches: (path) => path === '/api/backup' || path === '/api/backup/restore',
   },
   {
-    group: 'ai-usage',
-    flag: 'RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED',
-    matches: (path) => path === '/api/ai/usage',
+    group: 'ai-generation',
+    flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED',
+    alwaysClaim: true,
+    requiresGemini: true,
+    requiresAiConsent: true,
+    requiresBillingRpcVersion: true,
+    matches: (path) => path === '/api/ai/generate',
   },
   {
     group: 'platform-admin',
@@ -55,21 +59,36 @@ const ROUTES = [
     matches: (path) => path === '/api/settings',
   },
   {
-    group: 'cashfree',
-    flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED',
-    requiresCashfree: true,
-    matches: (path, method) => (
-      path === '/api/billing/cashfree/webhook'
-      || (path === '/api/billing/subscription' && method === 'POST')
+    group: 'billing-lifecycle',
+    flag: 'RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED',
+    alwaysClaim: true,
+    requiresBillingRpcVersion: true,
+    matches: (path) => (
+      path === '/api/ai/usage'
+      || path === '/api/billing/entitlements'
+      || path === '/api/billing/subscription'
+      || path === '/api/billing/ai-ledger'
     ),
   },
   {
-    group: 'billing-read',
-    flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED',
-    matches: (path, method) => (
+    group: 'billing-lifecycle',
+    flag: 'RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED',
+    alwaysClaim: true,
+    requiresBillingRpcVersion: true,
+    matches: (path) => (
       path === '/api/billing/entitlements'
       || path === '/api/billing/subscription'
       || path === '/api/billing/ai-ledger'
+    ),
+  },
+  {
+    group: 'cashfree',
+    flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED',
+    alwaysClaim: true,
+    requiresCashfreeSandbox: true,
+    matches: (path) => (
+      path === '/api/billing/cashfree/order'
+      || path === '/api/billing/cashfree/webhook'
     ),
   },
 ];
@@ -116,13 +135,15 @@ export function resolveEnabledRouteConfig({
   isPreview = false,
 } = {}) {
   const route = ROUTES.find((candidate) => (
-    env[candidate.flag] === 'true' && candidate.matches(pathname, method)
+    (candidate.alwaysClaim === true || env[candidate.flag] === 'true') && candidate.matches(pathname, method)
   ));
   if (!route) return null;
 
   const missingBindings = [];
   const invalidBindings = [];
   const tenantBinding = isPreview ? 'RECRUITOS_PREVIEW_TENANT_ID' : 'RECRUITOS_TENANT_ID';
+
+  if (route.alwaysClaim === true && env[route.flag] !== 'true') missingBindings.push(route.flag);
 
   if (!hasText(env.SUPABASE_URL)) missingBindings.push('SUPABASE_URL');
   else if (!validSupabaseOrigin(env.SUPABASE_URL)) invalidBindings.push('SUPABASE_URL');
@@ -144,6 +165,29 @@ export function resolveEnabledRouteConfig({
   if (route.requiresCashfree) {
     if (!hasText(env.CASHFREE_CLIENT_ID)) missingBindings.push('CASHFREE_CLIENT_ID');
     if (!hasText(env.CASHFREE_CLIENT_SECRET)) missingBindings.push('CASHFREE_CLIENT_SECRET');
+  }
+  if (route.requiresCashfreeSandbox) {
+    if (String(env.CASHFREE_ENV || '').trim().toLowerCase() !== 'sandbox') invalidBindings.push('CASHFREE_ENV');
+    if (!hasText(env.CASHFREE_CLIENT_ID)) missingBindings.push('CASHFREE_CLIENT_ID');
+    if (!hasText(env.CASHFREE_CLIENT_SECRET)) missingBindings.push('CASHFREE_CLIENT_SECRET');
+    if (!hasText(env.CASHFREE_WEBHOOK_SECRET)) missingBindings.push('CASHFREE_WEBHOOK_SECRET');
+    if (!hasText(env.CASHFREE_API_VERSION)) missingBindings.push('CASHFREE_API_VERSION');
+    if (!hasText(env.CASHFREE_RETURN_URL)) missingBindings.push('CASHFREE_RETURN_URL');
+    if (!hasText(env.CASHFREE_RETURN_ORIGIN)) missingBindings.push('CASHFREE_RETURN_ORIGIN');
+    if (env.RECRUITOS_BILLING_SANDBOX_CHECKOUT_ENABLED !== 'true') missingBindings.push('RECRUITOS_BILLING_SANDBOX_CHECKOUT_ENABLED');
+    if (env.RECRUITOS_BILLING_COMMERCIALS_APPROVED !== 'true') missingBindings.push('RECRUITOS_BILLING_COMMERCIALS_APPROVED');
+  }
+
+  if (route.requiresBillingRpcVersion && env.RECRUITOS_WORKER_AI_BILLING_RPC_VERSION !== '20261127170000') {
+    missingBindings.push('RECRUITOS_WORKER_AI_BILLING_RPC_VERSION');
+  }
+
+  if (route.requiresGemini && !hasText(env.GEMINI_API_KEY)) missingBindings.push('GEMINI_API_KEY');
+  if (route.requiresAiConsent && env.RECRUITOS_WORKER_AI_CONSENT_ENABLED !== 'true') {
+    missingBindings.push('RECRUITOS_WORKER_AI_CONSENT_ENABLED');
+  }
+  if (route.requiresBillingRpcVersion && env.RECRUITOS_WORKER_AI_BILLING_RPC_VERSION !== '20261127170000') {
+    missingBindings.push('RECRUITOS_WORKER_AI_BILLING_RPC_VERSION');
   }
 
   return Object.freeze({

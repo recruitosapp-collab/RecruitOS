@@ -100,7 +100,7 @@ The current RecruitOS prototype stores records in local JSON files behind a loca
 
 ## SaaS billing, entitlements and AI credits (proposed target)
 
-These structures are a design target only; the current local JSON prototype does not implement subscriptions or plan enforcement.
+These structures remain a design target for production rollout. Draft migration 20261127170000 adds the initial Worker-native relational plan/subscription/entitlement/consent/usage foundation, but it has not been applied and no plan versions are seeded. Worker routes fail closed until the exact migration/RPC version and approved plan/consent records are present.
 
 | Table | Core fields and relationships |
 | --- | --- |
@@ -124,3 +124,27 @@ These structures are a design target only; the current local JSON prototype does
 - Subscription, invoice, payment, credit, override and plan-change events are auditable.
 - Gateway webhooks require signature verification, idempotency and safe retry handling.
 - Plan deletion should be soft/deactivation only when subscriptions or historical invoices reference it.
+
+### Worker-native billing foundation (draft migration 20261127170000)
+
+| Table | Purpose and key invariants |
+|---|---|
+| recruitos_plan_versions | Immutable commercial plan versions; draft/active/retired status, INR monthly/annual price in paise, tax basis points, trial days, included AI credits, limits/features JSON, checkout and enforcement gates. New terms require a new version; no plans/prices are seeded by this migration. |
+| recruitos_tenant_subscriptions | One current subscription per tenant; plan/version FK, trial-used latch, trial/period dates, cancellation-at-period-end, grace state, gateway references and optimistic version counter. |
+| recruitos_entitlement_snapshots | Immutable tenant-bound entitlement snapshot linked to exact plan version and subscription version; includes AI credits, enforcement flag, limits and features. |
+| recruitos_subscription_events | Append-only, tenant-scoped idempotent lifecycle history for trial, free transition, cancellation and expiry/grace transitions. |
+| recruitos_subject_consents | Tenant-scoped workspace/candidate external-AI processing consent records with version, evidence reference, grant/expiry/withdrawal timestamps. No consent records are seeded. |
+| recruitos_ai_processing_audit_events | Append-only metadata-only AI processing audit; unique tenant/generation ID, actor, task, provider, purpose, opaque subject refs and consent refs. Prompt/document/output content is not stored. |
+| recruitos_usage_events / recruitos_usage_meters | Append-only idempotent meter events and per-tenant period aggregates for seats, active jobs, storage bytes and AI credits. |
+| ai_credit_reservations additions | entitlement_snapshot_id, plan_code and plan_version bind each reservation to the exact immutable entitlement snapshot used for authorization. |
+
+### Worker RPC contracts (draft; not applied)
+
+- recruitos_billing_get_snapshot and recruitos_billing_get_ai_credit_snapshot read durable plan-versioned state; AI snapshot reads first reconcile trial/cancellation/grace expiry and reject inactive subscriptions.
+- recruitos_billing_start_trial, recruitos_billing_switch_to_free, recruitos_billing_cancel_at_period_end and recruitos_billing_reconcile_lifecycle use a tenant row lock plus a tenant-scoped advisory transaction lock and idempotency keys. Downgrade transitions preserve workspace data.
+- recruitos_billing_record_usage appends an idempotent event and updates a tenant/period meter atomically.
+- recruitos_ai_credit_reserve_with_snapshot validates tenant, plan code/version, snapshot ID, included-credit limit and enforcement flag before invoking the existing durable reservation RPC.
+- recruitos_authorize_external_ai_processing requires current, non-withdrawn workspace/candidate consent and appends an immutable metadata-only audit event before the Gemini provider can be called.
+- All new tables enable and FORCE RLS, revoke public/anon/authenticated access, and grant service-role access only. SECURITY DEFINER RPCs pin search_path to pg_catalog, pg_temp and explicitly grant EXECUTE to service_role.
+- A read-only postflight is available at supabase/verification/worker_billing_entitlements_postflight.sql. It must be run only after the migration chain is applied in disposable non-production staging.
+- Cashfree order/payment/webhook tables and RPCs, purchased/admin FIFO credit lots and refund reconciliation are not yet included in this draft migration.

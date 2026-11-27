@@ -63,13 +63,13 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 
 - [ ] Validate proposed Free/Starter/Growth/Professional/Enterprise pricing, included seats/jobs/storage/AI credits and feature packaging with customer interviews and cost modelling.
 - [ ] Build editable plan catalogue and versioning; Super Admin can create, edit, deactivate, publish/private and configure signup eligibility.
-- [ ] Implement tenant subscriptions, trial lifecycle (proposed 14 days; no card; no automatic charge), renewal/cancellation, payment-failure grace period and downgrade-to-Free behaviour. Feature-flagged Worker GET/read routes and draft trial/switch-to-Free handlers exist; the write path is not production-safe until converted to durable cross-isolate atomic RPCs and concurrency-tested.
-- [ ] Implement entitlement service with plan-version defaults plus tenant overrides; avoid hard-coded limits in individual modules. Central plan/entitlement helpers and the gated Worker entitlements response exist; rollout and enforcement verification remain.
-- [ ] Meter seats, active requirements/jobs, private storage and AI credits; show usage, limits, reset dates and upgrade paths.
-- [ ] Implement append-only AI credit ledger, monthly grants, purchased top-ups, deductions, refunds, idempotency, bulk usage estimate/confirmation and audit history. The tenant-scoped ledger and atomic usage/adjustment RPCs exist, and the Worker can read tenant-validated ledger balances/history; purchase/refund integration, bulk reservation workflows and full audit/reconciliation remain.
+- [ ] Implement tenant subscriptions, trial lifecycle (proposed 14 days; no card; no automatic charge), renewal/cancellation, payment-failure grace period and downgrade-to-Free behaviour. Draft durable tenant-locked start-trial, switch-to-Free, cancel-at-period-end and expiry/grace reconciliation RPCs now exist; disposable PostgreSQL concurrency/idempotency tests and Cashfree renewal/failure webhook integration remain pending.
+- [ ] Implement entitlement service with plan-version defaults plus tenant overrides; avoid hard-coded limits in individual modules. Draft recruitos_plan_versions and immutable recruitos_entitlement_snapshots tables now bind AI reservations to plan code/version/snapshot ID; plan publishing/override administration, seeded approved plans and runtime enforcement remain pending.
+- [ ] Meter seats, active requirements/jobs, private storage and AI credits; show usage, limits, reset dates and upgrade paths. Draft idempotent usage-event/meter tables and RPC are present; route-family write hooks, UI and reconciliation remain pending.
+- [ ] Implement append-only AI credit ledger, monthly grants, purchased top-ups, deductions, refunds, idempotency, bulk usage estimate/confirmation and audit history. Worker AI generation now reserves/settles against durable tenant-scoped RPCs and plan-version snapshots; purchased/admin FIFO lot allocation, expiry/refund RPCs, Cashfree purchase/webhook settlement and bulk reservation workflows remain.
 - [ ] Add Super Admin plan/tenant override controls and subscription/usage/credit history views.
-- [ ] Integrate a payment gateway only after provider, fees, recurring billing, GST/tax invoice and refund policy are explicitly approved.
-- [ ] Test trial expiry, upgrade/downgrade, limit overage, payment failures, refunds, cancellation, data preservation and webhook replay.
+- [ ] Integrate Cashfree only in sandbox after provider fees, recurring billing, GST/tax invoice and refund policy are explicitly approved. Worker route declarations fail closed unless sandbox mode, secrets, sandbox flag and commercial approval are all present; native order/webhook implementation remains pending.
+- [ ] Test trial expiry, upgrade/downgrade, limit overage, payment failures, refunds, cancellation, data preservation and webhook replay in disposable PostgreSQL/Cloudflare staging. No staging database is currently configured; no migration/runtime test was executed.
 - Acceptance: plan limits are centrally managed; no downgrade/overage deletes customer data; credits cannot double-charge; all billing actions are auditable.
 
 **Commercial source of truth:** `docs/RecruitOS-SaaS-Pricing-and-Billing-Specification.md`. Proposed prices and credit consumption are not final or implemented.
@@ -142,3 +142,22 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add a server/Worker route parity inventory. Platform-admin controls/details/audit remain incomplete; plan/trial/credit, Cashfree and AI-credit mutations remain with the AI Billing task; ATS/CRM routes remain with Core Modules.
 - [x] Fail closed across enabled Worker route groups: missing request-tenant user stores return 503 in team/settings/workspace/documents/billing-read handlers; any enabled routeConfig without a native handler returns 501 before the Render proxy. Worker subscription writes are explicitly blocked with 501 until AI Billing provides a durable tenant-scoped contract. Billing/Cashfree/AI usage behavior remains with AI Billing and is not enabled as complete parity.
 - [ ] Keep the Render fallback as a temporary rollback path until all route families, isolated staging E2E, signed backup/restore, tenant isolation and rollback are proven; then remove the hard-coded Render origin and verify zero Render traffic.
+
+## 2026-11-27 Worker-native AI/Billing integration
+
+- [x] Selectively port PR #132 reservation/ledger hardening and PR #136 Gemini modules onto the Platform Foundation route registry without merging divergent sibling branches.
+- [x] Register POST /api/ai/generate as a Worker-owned, always-claimed route; missing feature flag, Gemini secret, consent flag or exact billing RPC version returns 503 before the Render proxy.
+- [x] Add tenant-closure-bound durable AI entitlement/consent repository adapters and bind reservation records to immutable entitlement snapshot ID, plan code and plan version.
+- [x] Add Worker-native durable AI usage reads, billing/entitlement/subscription reads, trial start, switch-to-Free and cancel-at-period-end handlers; remove Worker dispatch to the legacy JSON-settings billing handler and isolate-local queue.
+- [x] Add draft plan-versioned subscription, entitlement snapshot, subject-consent, AI processing audit and usage-meter tables/RPCs with RLS FORCE, service-role-only access, pinned search paths and append-only audit/history.
+- [x] Add route-registration, repository and handler regression tests; add a read-only migration postflight query.
+- [ ] Complete Cashfree sandbox order/webhook route handler and atomic order/payment/renewal/grace RPCs. A fixed-origin sandbox-only provider adapter with fake-fetch order, HMAC signature and payment reconciliation tests is present; route handler/order RPCs remain pending. No Cashfree secret presence or sandbox credentials could be verified in this run; no provider request was sent.
+- [ ] Implement purchased/admin credit FIFO/expiry, reservation allocation, refund/release reconciliation and append-only audit RPCs.
+- [ ] Apply migrations only to disposable non-production PostgreSQL; execute real two-session reservation/subscription concurrency, rollback and webhook replay tests. The connected Supabase project is shared and no disposable branch exists, so migrations remain unapplied.
+- [ ] Execute full npm test, npm run build, npm run lint, Cloudflare Worker runtime tests and frontend compatibility E2E. No production deployment or Render change is authorized by this increment.
+## 2026-11-27 owner confirmation — build-phase data scope
+
+- [x] Owner confirmed RecruitOS has no client/customer production data. A quick read-only inventory found 2 agency rows, 7 workspace stores, 0 user entries, 0 memberships, 0 durable sessions, 0 AI credit ledger entries and 0 private Storage objects.
+- [x] Preserve only non-secret configuration key names and aggregate counts in docs/RecruitOS-Build-Phase-Config-Snapshot.md; no tenant UUIDs or settings values are copied.
+- [x] Deprioritize heavyweight customer-data export/restore polishing while there is no customer production dataset. Do not copy Preview data into production or initialize empty stores over existing data.
+- [ ] Continue Worker-native API parity, AI/billing routes and disposable staging verification as the highest-priority migration work. Render filesystem inspection remains a later cutover check, not a reason to delay current Worker code/test work.
