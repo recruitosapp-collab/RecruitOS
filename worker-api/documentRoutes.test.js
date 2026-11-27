@@ -370,3 +370,15 @@ test('candidate CV deletion writes a tombstone event before private object clean
   assert.equal(payload.p_document_events[0].action, 'deleted');
   assert.deepEqual(h.fileCalls.remove, ['9d2aa51c-c29c-4602-8d2c-60a19c482218']);
 });
+
+
+test('document type cannot be changed under an existing candidate CV ID', async () => {
+  const existing = linkedCv({ privateFile: true, privateFileKey: '9d2aa51c-c29c-4602-8d2c-60a19c482218' });
+  const h = harness({ docs: [existing], workspace: { candidates: [candidateRecord()] } });
+  const response = await handleDocumentRoute(request('/api/documents', 'POST', {
+    document: { ...existing, type: 'Invoice' },
+  }), h);
+  assert.equal(response.status, 409);
+  assert.equal(h.fileCalls.write.length, 0);
+  assert.equal(h.data.documents[0].type, 'Candidate CV');
+});
