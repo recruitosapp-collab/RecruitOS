@@ -149,3 +149,30 @@ test('ignores forged activity and audit changes when the profile itself is uncha
   assert.deepEqual(result.workspace.candidates[0].activities, []);
   assert.equal(result.workspace.candidates[0].createdBy, undefined);
 });
+
+
+test('restricts candidate retention date changes to workspace owners', () => {
+  const previous = baseWorkspace();
+  previous.candidates[0].retentionUntil = '2027-01-31';
+  const nonOwner = { ...actor, isOwner: false };
+  const changed = structuredClone(previous);
+  changed.candidates[0].retentionUntil = '2027-02-28';
+  const denied = applyCandidateRegistryLifecycle(changed, previous, nonOwner, fixed);
+  assert.equal(denied.ok, false);
+  assert.equal(denied.status, 403);
+  assert.match(denied.error, /Only the workspace owner/i);
+
+  const unrelated = structuredClone(previous);
+  unrelated.candidates[0].location = 'Gurugram';
+  const allowed = applyCandidateRegistryLifecycle(unrelated, previous, nonOwner, fixed);
+  assert.equal(allowed.ok, true);
+  assert.equal(allowed.workspace.candidates[0].retentionUntil, '2027-01-31');
+
+  const ownerUpdate = applyCandidateRegistryLifecycle(changed, previous, { ...actor, isOwner: true }, fixed);
+  assert.equal(ownerUpdate.ok, true);
+  assert.deepEqual(ownerUpdate.candidateEvents[0].changedFields, ['retentionUntil']);
+
+  const newProfile = addCandidate(structuredClone(baseWorkspace()), { retentionUntil: '2027-02-28' });
+  const deniedCreate = applyCandidateRegistryLifecycle(newProfile, baseWorkspace(), nonOwner, fixed);
+  assert.equal(deniedCreate.status, 403);
+});
