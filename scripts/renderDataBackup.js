@@ -79,6 +79,28 @@ async function readBoundedFile(path, budget, label) {
   }
 }
 
+export async function readLocalDocumentKey(path) {
+  const pathInfo = await lstat(path)
+  if (pathInfo.isSymbolicLink() || !pathInfo.isFile() || pathInfo.size !== 32) throw new Error('Local private document key must be a regular 32-byte file.')
+  const handle = await open(path, 'r')
+  try {
+    const opened = await handle.stat()
+    if (opened.dev !== pathInfo.dev || opened.ino !== pathInfo.ino || opened.size !== 32) throw new Error('Local private document key changed before it could be read.')
+    const key = Buffer.allocUnsafe(32)
+    let offset = 0
+    while (offset < 32) {
+      const { bytesRead } = await handle.read(key, offset, 32 - offset, null)
+      if (!bytesRead) throw new Error('Local private document key was truncated while being read.')
+      offset += bytesRead
+    }
+    const after = await handle.stat()
+    if (after.size !== 32 || after.mtimeMs !== opened.mtimeMs) throw new Error('Local private document key changed while being read.')
+    return key
+  } finally {
+    await handle.close()
+  }
+}
+
 export function encryptArchive(tenantId, entries, key, metadata = {}) {
   if (!validTenant(tenantId)) throw new Error('An explicit valid tenant UUID is required.')
   if (!Array.isArray(entries) || entries.length > 10000) throw new Error('Backup entry count is invalid.')
@@ -267,7 +289,7 @@ async function localFiles(dataRoot, budget) {
   const files = []
   const privateDir = resolve(root, 'private-documents')
   let localKey = null
-  try { localKey = await readFile(resolve(privateDir, '.document-key')) } catch (error) { if (error.code !== 'ENOENT') throw error }
+  try { localKey = await readLocalDocumentKey(resolve(privateDir, '.document-key')) } catch (error) { if (error.code !== 'ENOENT') throw error }
   async function walk(dir) {
     for (const item of await readdir(dir, { withFileTypes: true })) {
       const full = resolve(dir, item.name)
