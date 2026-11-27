@@ -222,7 +222,16 @@ const [selectedClient, setSelectedClient] = useState(null)
 
   useEffect(() => {
     if (!workspaceReady || user.permissions?.canEdit === false) return
-    writeWorkspace({ clients, requirements, candidates, interviews, workspaceData }).catch((error) => {
+    const submittedPlacements = workspaceData.Placements || []
+    writeWorkspace({ clients, requirements, candidates, interviews, workspaceData }).then((savedWorkspace) => {
+      const savedPlacements = savedWorkspace?.workspaceData?.Placements
+      if (!Array.isArray(savedPlacements)) return
+      setWorkspaceData((current) => {
+        if (JSON.stringify(current.Placements || []) !== JSON.stringify(submittedPlacements)) return current
+        if (JSON.stringify(current.Placements || []) === JSON.stringify(savedPlacements)) return current
+        return { ...current, Placements: savedPlacements }
+      })
+    }).catch((error) => {
       console.error('Could not save the RecruitOS workspace.', error)
     })
   }, [workspaceReady, user.permissions?.canEdit, clients, requirements, candidates, interviews, workspaceData])
