@@ -9,7 +9,7 @@ const config = {
 };
 const query = {
   view: 'invoices', query: 'Northstar', status: 'Sent', clientId: 'client-1',
-  invoiceId: null, agreementId: null, candidateId: null, ownerId: null,
+  invoiceId: null, agreementId: null, candidateId: null, ownerId: null, owner: null,
   dateFrom: '2026-11-01', dateTo: '2026-11-30', followUpFrom: null, followUpTo: null,
   page: 1, pageSize: 25, offset: 0,
 };
@@ -34,7 +34,7 @@ test('calls the tenant-bound finance registry RPC with validated filters', async
   assert.deepEqual(JSON.parse(captured.init.body), {
     p_tenant_id: config.tenantId, p_view: 'invoices', p_query: 'Northstar', p_status: 'Sent',
     p_client_id: 'client-1', p_invoice_id: null, p_agreement_id: null, p_candidate_id: null,
-    p_owner_id: null, p_date_from: '2026-11-01', p_date_to: '2026-11-30',
+    p_owner_id: null, p_owner: null, p_date_from: '2026-11-01', p_date_to: '2026-11-30',
     p_follow_up_from: null, p_follow_up_to: null, p_limit: 25, p_offset: 0,
   });
   assert.equal(page.projectionReady, true);
