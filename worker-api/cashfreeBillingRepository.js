@@ -80,7 +80,7 @@ export function createCashfreeBillingRepository({ supabaseUrl, serviceRoleKey, t
       const credits = data.aiCredits;
       const nullableInteger = (value) => value === null || Number.isSafeInteger(value) && value >= 0;
       if (data.available !== true || typeof data.subscriptionAvailable !== 'boolean'
-        || !credits || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(String(credits.month || ''))
+        || !credits || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(credits.month || ''))
         || !Number.isSafeInteger(credits.usedCredits) || credits.usedCredits < 0
         || !nullableInteger(credits.includedCredits) || !nullableInteger(credits.remainingIncludedCredits)
         || typeof credits.enforcementEnabled !== 'boolean'
@@ -88,8 +88,9 @@ export function createCashfreeBillingRepository({ supabaseUrl, serviceRoleKey, t
         || !credits.bucketBalances || typeof credits.bucketBalances !== 'object' || Array.isArray(credits.bucketBalances)
         || !Array.isArray(data.entries) || data.entries.length > limit
         || !Number.isSafeInteger(data.totalEntries) || data.totalEntries < data.entries.length
-        || (data.subscriptionAvailable && (!data.subscription || typeof data.subscription !== 'object'
-          || !data.plan || typeof data.plan !== 'object' || !data.plan.entitlements || typeof data.plan.entitlements !== 'object'))) {
+        || (data.subscriptionAvailable && (!data.subscription || typeof data.subscription !== 'object' || Array.isArray(data.subscription)
+          || !data.plan || typeof data.plan !== 'object' || Array.isArray(data.plan)
+          || !data.plan.entitlements || typeof data.plan.entitlements !== 'object' || Array.isArray(data.plan.entitlements)))) {
         throw new Error('Durable billing read projection is unavailable or invalid.');
       }
       return data;
