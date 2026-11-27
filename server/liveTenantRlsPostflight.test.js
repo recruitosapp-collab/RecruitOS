@@ -16,6 +16,7 @@ const expectedTables = [
   'platform_admins',
   'platform_admin_audit_events',
   'platform_workspace_controls',
+  'recruitos_sessions',
 ];
 
 const tablePrivileges = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
@@ -41,7 +42,7 @@ test('live tenant RLS postflight is one read-only catalog query', () => {
   assert.doesNotMatch(executableSql, /\b(?:FROM|JOIN)\s+public\./i);
 });
 
-test('postflight covers exactly the seven tables recorded in the live checklist', () => {
+test('postflight covers all eight tables in the live inventory', () => {
   const tableBlock = executableSql.match(
     /expected_tables\s*\(\s*table_name\s*\)\s+as\s*\(\s*values([\s\S]*?)\s*\),\s*role_state/i,
   )?.[1];
