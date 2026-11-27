@@ -64,7 +64,7 @@ Read-only fingerprints were computed on 2026-11-27 at approximately 12:32 UTC us
 | RecruitOS Preview | roles | 2,906 | 9 | `edd682c12e2777f771f4c332a2cff1c6f588bae9a0ece7f3c5d8e1528bf03f27` |
 | RecruitOS Preview | settings | 419 | 0 | `bee7260e2fb236518b7f21bfd969d21a6bdc682fe88146fa9c0b2e4715c619cd` |
 | RecruitOS Preview | users | 411 | 1 | `9f57ff1b022245b416e1f3d72c02fd0990be61d20ca58669e522e235a83167de` |
-| RecruitOS Preview | workspace | 9,305 | 5 array entries | `b0c39f4a897e9e575fba9fa516bcc9ba5c8031c5f420aec29489bc4696005` |
+| RecruitOS Preview | workspace | 9,305 | 5 array entries | `b0c39f4a897e9e575fba9fa516bcc9ba5c8031c5f420aec29459289bc4696005` |
 
 The Preview workspace object also contains six `workspaceData` object keys; the array-record column does not count those object keys. These fingerprints are a point-in-time comparison aid only. Production identity remains unresolved until the Render tenant variable is matched.
 
