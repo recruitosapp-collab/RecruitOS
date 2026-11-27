@@ -15,7 +15,7 @@ The inventory below describes source-level parity, not proof that production fla
 | GET /api/health | PR #141 adds a Worker-native alias to the no-upstream edge-health response with GET-only/no-upstream tests | Implemented in source branch only; live deployed Worker script inspected on 2026-11-27 still lacks this alias, so production parity remains unverified |
 | GET /api/auth/setup-status, POST /api/auth/setup, POST /api/auth/login, GET /api/auth/session, POST /api/auth/logout | worker-api/authSessionRoutes.js | Implemented behind RECRUITOS_WORKER_AUTH_ROUTES_ENABLED; staging and membership/session lifecycle verification pending |
 | GET /api/audit | worker-api/teamReadRoutes.js | Implemented behind team flag |
-| GET /api/platform-admin/status, GET /api/platform-admin/workspaces | worker-api/platformAdminRoutes.js (added in this child) | Implemented behind RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED; membership is checked in the configured request tenant, admin identity is checked in platform_admins, registry reads are metadata-only and globally scoped only after admin authorization. The Worker status response advertises read-only capabilities and PlatformAdmin.jsx disables Manage until detail/control routes exist |
+| GET /api/platform-admin/status, GET /api/platform-admin/workspaces | worker-api/platformAdminRoutes.js | Implemented behind RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED; membership is checked in the immutable request tenant, active platform-admin identity is required before global registry reads, and registry reads are metadata-only. PlatformAdmin.jsx remains read-only until the controls migration is compiled and verified in disposable staging |
 | GET /api/platform-admin/workspaces/:tenantId/details | worker-api/platformAdminRoutes.js; metadata-only agency, store-key and membership summary, no workspace payload or AI ledger read | Implemented behind platform-admin flag; active platform-admin authorization and audit required |
 | GET /api/platform-admin/workspaces/:tenantId/controls, GET .../audit | worker-api/platformAdminRoutes.js | Implemented read-only; active platform-admin authorization required before target-tenant reads |
 | PATCH /api/platform-admin/workspaces/:tenantId/controls | `worker-api/platformAdminRoutes.js` calls `recruitos_update_platform_workspace_controls` | Worker-native atomic controls + settings projection + append-only audit RPC; requires `Idempotency-Key`, rechecks active platform admin in the transaction, and rejects key reuse with a different request hash. Migration is source-only/unapplied; disposable staging verification pending; UI remains read-only. |
@@ -42,7 +42,7 @@ The inventory below describes source-level parity, not proof that production fla
 
 1. Keep each RECRUITOS_WORKER_*_ROUTES_ENABLED flag off until its own contract and isolated staging E2E pass.
 2. Platform Admin's global workspace registry is permitted only after active platform-admin authorization. Its membership lookup remains filtered by the immutable request tenant; global metadata reads select no workspace payloads.
-3. A divergent earlier Worker Platform Admin implementation in PR #21 was reviewed but not copied: its missing-user-store path returned null and could fall through to the legacy proxy. This child instead returns 503 and keeps the enabled route inside the Worker. The platform-admin handler never returns null for an enabled /api/platform-admin/* path. PlatformAdmin.jsx waits for the Worker capability response and renders the registry read-only until detail/control parity exists.
+3. A divergent earlier Worker Platform Admin implementation in PR #21 was reviewed but not copied: its missing-user-store path returned null and could fall through to the legacy proxy. The current handler returns 503 and keeps enabled /api/platform-admin/* requests inside the Worker. Cross-tenant detail/control/audit reads require active platform-admin authorization. PlatformAdmin.jsx remains read-only until the controls migration is compiled and verified in disposable staging.
 4. Team, settings, workspace, document and AI billing handlers return 503 when the request tenant's users store is missing; backup and platform-admin handlers retain their dedicated 503 codes. No auth-store failure returns null.
 5. After native dispatch, any request matched by an enabled routeConfig but not handled by a Worker module returns 501 WORKER_ROUTE_NOT_IMPLEMENTED before the Render proxy. Cashfree and subscription lifecycle remain unwired; AI usage now dispatches through the durable AI billing handler.
 6. Keep the backup flag off until signed-in disposable-tenant export/restore, HMAC tamper rejection, cross-tenant rejection, AI-ledger snapshot consistency, private-file rollback and compensation all pass.
@@ -71,12 +71,11 @@ This matrix records every literal API path and every dynamic path matcher found 
 | `/api/platform-admin/status` | GET | `worker-api/platformAdminRoutes.js`, read-only | Platform; staging authorization pending |
 | `/api/platform-admin/workspaces` | GET | `worker-api/platformAdminRoutes.js`, metadata-only read | Platform; two-tenant admin authorization pending |
 | `/api/platform-admin/workspaces/:tenantId/details` | GET | `worker-api/platformAdminRoutes.js`; metadata-only; no workspace payload or AI ledger | Platform; staging authorization pending |
-| `/api/platform-admin/workspaces/:tenantId/controls` | GET, PATCH | GET is Worker-native and platform-admin-only; PATCH remains 501 | Platform; atomic control + audit RPC required |
+| `/api/platform-admin/workspaces/:tenantId/controls` | GET, PATCH | GET is Worker-native and platform-admin-only; PATCH calls the atomic controls RPC with idempotency and in-transaction admin recheck. Migration is source-only; staging compile/concurrency/rollback tests pending | Platform; keep UI mutation disabled until staging passes |
 | `/api/platform-admin/workspaces/:tenantId/plan` | PATCH | Not implemented; no Worker mutation | AI Billing; durable subscription contract required |
 | `/api/platform-admin/workspaces/:tenantId/trial` | PATCH | Not implemented; no Worker mutation | AI Billing; durable subscription contract required |
 | `/api/platform-admin/workspaces/:tenantId/credits` | POST | Not implemented; no Worker mutation | AI Billing; durable ledger RPC required |
 | `/api/platform-admin/workspaces/:tenantId/audit` | GET | Worker-native target-tenant query; platform-admin authorization required | Platform; staging authorization pending |
-| `/api/platform-admin/workspaces/:tenantId/details` | GET | Not implemented; enabled group returns 501 | Platform; metadata-safe detail contract required |
 | `/api/roles` | GET, POST | `worker-api/teamReadRoutes.js`, team flag | Platform; mutation concurrency E2E pending |
 | `/api/roles/:id` | PATCH, DELETE | `worker-api/teamReadRoutes.js`, team flag | Platform; owner/last-owner invariants need staging tests |
 | `/api/users` | GET, POST | `worker-api/teamReadRoutes.js`, team flag | Platform; seat and membership E2E pending |
@@ -170,5 +169,12 @@ The source inventory is now 16 synthetic checks. Full application route parity, 
 
 - `GET /api/platform-admin/workspaces/:tenantId/details` returns only agency metadata, store keys/timestamps and membership counts/role counts. It does not select workspace-store payloads, subscription details or AI-ledger rows.
 - `GET .../controls` and `GET .../audit` require an active `platform_admins` record after the request-tenant session and membership checks. Non-admin members receive 403 before any target-tenant read or audit write.
-- The Platform Admin UI exposes these capabilities as read-only. Plan, trial, credit and control mutations remain disabled pending the AI Billing and atomic controls RPC contracts.
+- The Platform Admin UI exposes details and controls as read-only. The control mutation handler and atomic RPC source are present in PR #161; keep the UI mutation disabled until the corrected migration compiles and passes disposable-staging concurrency/rollback tests. Plan, trial and credit mutations remain AI Billing-owned and disabled pending that task's durable contracts.
 - This is source/test coverage only; live two-tenant authorization against a disposable Supabase database remains pending.
+
+
+### Platform Admin controls migration integrity correction — PR #163
+
+Source review of PR #161 found that the draft migration had an unterminated idempotency-key regex literal, omitted the request-hash regex from the function's initial validation block, and contained duplicated trailing PL/pgSQL function fragments after the function comment. The migration must not be applied from PR #161 as-is.
+
+PR #163 replaces it with one complete function body, validates both the 16–128 character idempotency key and 64-character lowercase SHA-256 request hash, and adds regression checks for quote closure, one function definition and one dollar-quote pair. The corrected migration remains source-only until PostgreSQL compilation and runtime tests pass in disposable staging.
