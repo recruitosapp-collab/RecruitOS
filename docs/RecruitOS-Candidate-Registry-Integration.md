@@ -19,7 +19,7 @@ Candidate profile validation runs in both Node and Worker workspace PUT handlers
 
 The trigger upserts candidate identity/profile fields while preserving original candidate code and creation attribution; reconciles skills, work history and education; and inserts server-stamped profile activity as append-only, field-name-only events. It never deletes candidate records or candidate events.
 
-Candidate lifecycle validation preserves existing protections: consent cannot be self-asserted or changed through the profile editor, recruiter/vendor links must resolve uniquely to active workspace records, vendor-sourced candidates require an active vendor, candidate record codes are immutable, duplicate candidate email/code conflicts return 409, and vendor/source attribution cannot change after a requirement submission.
+Candidate lifecycle validation preserves existing protections: captured consent evidence cannot be self-asserted or edited in the profile form; an authorized one-way withdrawal is server-stamped with actor/time and cannot be re-enabled without new verified evidence, recruiter/vendor links must resolve uniquely to active workspace records, vendor-sourced candidates require an active vendor, candidate record codes are immutable, duplicate candidate email/code conflicts return 409, and vendor/source attribution cannot change after a requirement submission.
 
 ## Read model
 
