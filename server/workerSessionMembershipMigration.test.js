@@ -8,6 +8,7 @@ test('Worker session creation locks the configured tenant and requires active me
   assert.match(migration, /alter function public\.recruitos_bootstrap_workspace_owner\(uuid, jsonb\)[\s\S]*?set search_path = pg_catalog, public, pg_temp/)
   assert.match(migration, /alter function public\.recruitos_replace_workspace_users\(uuid, jsonb, jsonb\)[\s\S]*?set search_path = pg_catalog, public, pg_temp/)
   assert.match(migration, /insert into public\.workspace_memberships[\s\S]*?from public\.workspace_stores as stores[\s\S]*?jsonb_array_elements[\s\S]*?on conflict \(tenant_id, user_id\) do nothing/)
+  assert.match(migration, /delete from public\.recruitos_sessions as sessions[\s\S]*?sessions\.tenant_id = memberships\.tenant_id[\s\S]*?sessions\.user_id::text = memberships\.user_id[\s\S]*?memberships\.status <> 'active'/)
   const start = migration.indexOf('create or replace function public.recruitos_create_worker_session')
   const end = migration.indexOf('$function$;', start)
   assert.ok(start >= 0 && end > start)
