@@ -199,3 +199,10 @@ No database migration was applied and no production deployment was performed in 
 - Added tenant-bound atomic persistence for payout, event and payment rows through the 19-argument placement workflow RPC overload.
 - Added migration preflight/postflight and regression tests. Uploaded vendor invoice document links intentionally fail closed until document-lock persistence is integrated.
 - Remaining: vendor payout UI/editor, document-lock migration, full Node test runner, PostgreSQL runtime/replay, staging two-tenant E2E and production release gates.
+
+### Cloudflare finance register read parity — draft
+
+- [x] Add Worker-native and Node-compatibility GET /api/workspace?view=invoices and view=collections reads with module permission, plan entitlement, bounded search/filters, stable pagination and safe errors.
+- [x] Add tenant-bound Supabase RPC access and a GIN-backed search path over the current workspace JSONB compatibility source; reject missing/duplicate record IDs and duplicate invoice numbers before paging.
+- [ ] Reconcile and integrate the normalized finance dependency chain (#82 → #85 → #87 → #88 → #90 → #91 → #92 → #96 → #98) before normalized invoice/payment reads or writes are enabled.
+- [ ] Switch invoice and collections UI registers to server-side pagination after disposable PostgreSQL and two-tenant staging validation. This read-side increment does not implement invoice/payment writes or change the current workspace write contract.
