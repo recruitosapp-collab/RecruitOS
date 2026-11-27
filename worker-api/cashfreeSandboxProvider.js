@@ -2,13 +2,16 @@ const CASHFREE_SANDBOX_ORIGIN = 'https://sandbox.cashfree.com/pg';
 const DEFAULT_API_VERSION = '2025-01-01';
 const encoder = new TextEncoder();
 
-function httpsUrl(value, name) {
+function httpsUrl(value, name, requireOrderId = false) {
+  const raw = typeof value === 'string' ? value.trim() : '';
   let url;
-  try { url = new URL(String(value || '').trim()); } catch { throw new TypeError(name + ' must be an HTTPS URL.'); }
-  if (url.protocol !== 'https:' || !url.hostname || url.username || url.password || url.hash) {
-    throw new TypeError(name + ' must be an HTTPS URL.');
+  try { url = new URL(raw); } catch { throw new TypeError(name + ' must be an HTTPS URL.'); }
+  if (url.protocol !== 'https:' || !url.hostname || url.username || url.password || url.hash
+    || (requireOrderId && !raw.includes('{order_id}'))) {
+    throw new TypeError(name + (requireOrderId ? ' must be HTTPS and contain the {order_id} placeholder.' : ' must be an HTTPS URL.'));
   }
-  return url.toString();
+  // Preserve Cashfree's literal placeholder; URL#toString would percent-encode braces.
+  return raw;
 }
 
 function base64(bytes) {
@@ -88,7 +91,7 @@ export function createCashfreeSandboxProvider({ env = {}, fetchImpl = globalThis
         || (customerName && (typeof customerName !== 'string' || customerName.length > 100))) {
         throw Object.assign(new Error('Cashfree order details are invalid.'), { code: 'CASHFREE_ORDER_INPUT_INVALID', status: 400 });
       }
-      const safeReturnUrl = httpsUrl(returnUrl, 'Billing return URL');
+      const safeReturnUrl = httpsUrl(returnUrl, 'Billing return URL', true);
       const safeNotifyUrl = notifyUrl ? httpsUrl(notifyUrl, 'Cashfree webhook URL') : undefined;
       const body = {
         order_id: orderId,
