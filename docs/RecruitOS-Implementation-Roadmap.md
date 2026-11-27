@@ -279,3 +279,12 @@ No database migration was applied and no production deployment was performed in 
 - [x] Re-check the Worker Cron Schedules API; the schedule list is empty, so no recurring trigger remains configured.
 - [ ] Direct HTTPS invocation and full application Worker HTTP smoke remain pending. The deployed script is the synthetic contract harness with no bindings, not the full application Worker and not a Supabase staging environment.
 - [ ] Run the full Worker application against a disposable tenant/database after provisioning isolated staging; do not enable production route flags or remove the Render rollback path before that pass.
+
+## Owner-confirmed build-phase inventory — 2026-11-27
+
+- [x] Read-only reconciliation confirms the live Cloudflare tenant binding matches exactly one RecruitOS `agencies` row and its Supabase URL points to the expected project.
+- [x] Lightweight source inventory only: two stores (`roles` with 9 default roles; `sessions` empty), zero memberships, zero durable sessions and zero tenant-prefixed private files.
+- [x] No `users`, `workspace`, `documents`, `audit-events` or `settings` store rows exist for the configured tenant. Owner confirms there is no client/customer production data.
+- [x] Secret binding names verified without reading values; no route feature flags are enabled on the live Worker.
+- [ ] Enable and validate Worker-native route flags only in isolated Cloudflare/Supabase staging; live production fallback is still enabled and must remain until all route parity and E2E gates pass.
+- [x] Heavyweight customer-data export/restore work is deprioritized; no Preview data was copied and no production data or schema was mutated.
