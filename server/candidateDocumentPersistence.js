@@ -184,6 +184,7 @@ function documentEventChanges(before, after, candidates, actorId, actorName, at,
         fail('Candidate CV checksum is immutable after registration.');
       }
       const changed = AUDIT_FIELDS.filter((field) => JSON.stringify(previous[field] ?? null) !== JSON.stringify(document[field] ?? null));
+      if ((typeof previous.fileData === 'string') !== (typeof document.fileData === 'string')) changed.push('inline_file_data');
       if (!changed.length && idOf(previous.privateFileKey) === idOf(document.privateFileKey)) continue;
       const retentionChanged = changed.some((field) => field.startsWith('retention'));
       const action = retentionChanged
