@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const migration = readFileSync(new URL('../supabase/migrations/20261127110000_recruitos_candidate_registry.sql', import.meta.url), 'utf8');
 const preflight = readFileSync(new URL('../supabase/verification/candidate_registry_preflight.sql', import.meta.url), 'utf8');
 const postflight = readFileSync(new URL('../supabase/verification/candidate_registry_postflight.sql', import.meta.url), 'utf8');
+const guardrails = readFileSync(new URL('../supabase/migrations/20261127111500_recruitos_candidate_registry_guardrails.sql', import.meta.url), 'utf8');
 
 test('candidate registry creates tenant-keyed profile and child tables with RLS and no direct grants', () => {
   for (const table of ['candidates', 'candidate_skills', 'candidate_employments', 'candidate_education', 'candidate_events']) {
@@ -41,6 +42,17 @@ test('workspace-store projection trigger keeps candidate profile and child rows 
 test('migration pins the existing PR #115 candidate pipeline RPC without rewriting its migration', () => {
   assert.match(migration, /alter function public\.recruitos_record_candidate_pipeline\(uuid, jsonb, jsonb, jsonb, jsonb, jsonb\)[\s\S]*?set search_path = pg_catalog, pg_temp/i);
   assert.match(migration, /apply the PR #115 tenant workspace and candidate pipeline migrations before/i);
+});
+
+test('database guardrails enforce one-way consent and freeze vendor/source after submission', () => {
+  assert.match(guardrails, /consent_date is distinct from old\.consent_date/i);
+  assert.match(guardrails, /Withdrawn candidate consent cannot be re-enabled/i);
+  assert.match(guardrails, /consent cannot be self-asserted as captured/i);
+  assert.match(guardrails, /consent_withdrawn_at is null/i);
+  assert.match(guardrails, /from public\.submissions/i);
+  assert.match(guardrails, /source is distinct from old\.source/i);
+  assert.match(guardrails, /candidates_consent_ownership_guard/i);
+  assert.match(guardrails, /set search_path = pg_catalog, pg_temp/i);
 });
 
 test('preflight and postflight scripts are read-only and expose candidate FK reconciliation state', () => {
