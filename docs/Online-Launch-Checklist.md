@@ -5,10 +5,12 @@ Last verified: 2026-11-27. Scope: RecruitOS only. This checklist reflects the co
 ## Verified live state
 
 - [x] GitHub repository: `recruitosapp-collab/RecruitOS`.
-- [x] Supabase project `RecruitOS` is ACTIVE_HEALTHY in `ap-south-1` (Mumbai).
-- [x] Supabase currently has four applied migrations: workspace store, AI credit ledger, AI credit RPC validation, and tenant admin foundation.
-- [x] Supabase currently exposes seven public tables: agencies, workspace_stores, ai_credit_ledger, workspace_memberships, platform_admins, platform_admin_audit_events, and platform_workspace_controls.
-- [x] RLS is enabled on those seven tables.
+- [x] The connected Supabase account exposes one RecruitOS project, ACTIVE_HEALTHY in `ap-south-1` (Mumbai); project discovery was read-only.
+- [x] Read-only migration inventory on 2026-11-27 returned ten applied migrations: `20261118131529 recruitos_workspace_store`, `20261120093942 recruitos_ai_credit_ledger_atomic`, `20261120094115 recruitos_ai_credit_rpc_validation`, `20261120095807 recruitos_tenant_admin_foundation`, `20261124092324 platform_workspace_controls`, `20261124094010 recruitos_worker_sessions`, `20261124115813 recruitos_atomic_owner_setup`, `20261124121244 recruitos_atomic_user_updates`, `20261125063529 recruitos_cashfree_worker_payments`, and `20261125063811 recruitos_cashfree_worker_payment_fix`.
+- [x] Read-only public-table inventory on 2026-11-27 returned eight tables: `agencies`, `workspace_stores`, `ai_credit_ledger`, `workspace_memberships`, `platform_admins`, `platform_admin_audit_events`, `platform_workspace_controls`, and `recruitos_sessions`.
+- [x] RLS is enabled on all eight observed public tables.
+- [ ] Supabase Security Advisor returned eight `rls_enabled_no_policy` findings at 2026-11-27 08:30:57 UTC, one for each observed public table. RLS enabled without policies is not proof of tenant isolation; verify grants, intended service-role-only access and application authorization.
+- [ ] No Supabase development branches were returned by read-only branch inventory, and project discovery returned no separate disposable RecruitOS staging project. The connected RecruitOS project is therefore not a safe target for draft migration or restore drills; do not apply them there.
 - [x] Cloudflare Worker `recruitos` exists, has an ASSETS binding, and serves the frontend/SPA.
 - [x] Cloudflare Worker has seven recorded deployments; the latest inspected deployment is 2026-11-22 and serves 100% of traffic.
 - [x] Cloudflare API proxy fix PR #4 is merged.

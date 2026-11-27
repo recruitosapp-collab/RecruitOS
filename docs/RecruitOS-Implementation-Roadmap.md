@@ -116,3 +116,12 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Apply import, append-only and snapshot-export migrations in disposable non-production PostgreSQL/Supabase; run postflight and verify lock-order behavior under concurrent usage/import/export.
 - [ ] Run signed backup export/restore/rollback drill with private documents, AI ledger, malformed/tampered/cross-tenant backups and forced mid-restore failures.
 
+
+
+## 2026-11-27 platform foundation follow-up — mixed private-file restore compensation
+
+- [x] Add a two-file restore regression where one Storage upload returns an untrusted non-UUID key while a sibling upload returns a valid UUID. The all-settled staging barrier must finish both attempts, clean the known valid object, never delete by the untrusted key, perform no workspace writes, and return incomplete recovery.
+- [x] Extend the disposable-tenant runbook with the mixed known/unknown object outcome and transport-failure reconciliation procedure.
+- [x] Refresh the launch checklist from read-only Supabase inventory: ten migrations are applied, eight public tables have RLS enabled, the Security Advisor reports eight rls_enabled_no_policy findings, and the connected account has no Supabase development branches or separate disposable RecruitOS project.
+- [ ] Keep the backup route disabled until the full signed-in two-tenant restore/rollback drill passes in an isolated project. The only connected RecruitOS Supabase project is not a disposable target.
+- [ ] Execute the complete Node test suite, PostgreSQL migration/RLS tests, real Storage compensation drill, and Cloudflare runtime tests; none were run in this increment.
