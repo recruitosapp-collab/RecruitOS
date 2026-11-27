@@ -205,6 +205,8 @@ create table if not exists public.billing_audit_events (
 );
 
 -- Version/snapshot linkage is nullable for legacy reservations and mandatory for the new Worker RPC.
+alter table public.ai_credit_reservations enable row level security;
+alter table public.ai_credit_reservations force row level security;
 alter table public.ai_credit_reservations
   add column if not exists plan_version_id uuid,
   add column if not exists entitlement_snapshot_id uuid;
@@ -264,12 +266,17 @@ begin
   end if;
   if old.status = 'reserved' and new.status = 'reserved' then
     if old.plan_version_id is null and old.entitlement_snapshot_id is null
-      and new.plan_version_id is not null and new.entitlement_snapshot_id is not null then
+      and new.plan_version_id is not null and new.entitlement_snapshot_id is not null
+      and new.ledger_entry_id is not distinct from old.ledger_entry_id
+      and new.settled_at is not distinct from old.settled_at then
       return new;
     end if;
     raise exception 'AI credit reservation may only receive one immutable snapshot binding' using errcode = '23514';
   end if;
-  if old.status <> 'reserved' or new.status not in ('committed', 'released', 'expired') then
+  if old.status <> 'reserved' or new.status not in ('committed', 'released', 'expired')
+    or old.settled_at is not null or new.settled_at is null
+    or (new.status = 'committed' and (old.ledger_entry_id is not null or new.ledger_entry_id is null))
+    or (new.status in ('released', 'expired') and new.ledger_entry_id is distinct from old.ledger_entry_id) then
     raise exception 'AI credit reservation transition is invalid' using errcode = '23514';
   end if;
   return new;
@@ -670,8 +677,13 @@ declare
   v_result jsonb;
   v_reservation public.ai_credit_reservations%rowtype;
 begin
-  if p_tenant_id is null or p_plan_version_id is null or p_entitlement_snapshot_id is null then
-    raise exception 'Versioned AI reservation requires a plan snapshot' using errcode = '22023';
+  if p_tenant_id is null or p_plan_version_id is null or p_entitlement_snapshot_id is null
+    or p_actor_id is null or length(btrim(p_actor_id)) = 0 then
+    raise exception 'Versioned AI reservation requires a plan snapshot and actor' using errcode = '22023';
+  end if;
+  if not exists (select 1 from public.workspace_memberships m
+    where m.tenant_id = p_tenant_id and m.user_id = p_actor_id and m.status = 'active') then
+    raise exception 'Active workspace membership is required' using errcode = '42501';
   end if;
   perform pg_advisory_xact_lock(hashtext('ai-credit-ledger:' || p_tenant_id::text));
   select * into v_snapshot from public.ai_credit_entitlement_snapshots
