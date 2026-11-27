@@ -10,6 +10,7 @@ test('candidate list RPC is tenant-scoped, service-role-only and fixed-search-pa
   assert.match(migration, /auth\.role\(\)[\s\S]*service_role/);
   assert.match(migration, /security definer[\s\S]*set search_path = public, pg_temp/i);
   assert.match(migration, /where c\.tenant_id = p_tenant_id/);
+  assert.match(migration, /for share/);
   assert.match(migration, /grant execute on function public\.recruitos_list_candidate_registry[\s\S]*to service_role/i);
   assert.match(migration, /revoke all on function public\.recruitos_list_candidate_registry[\s\S]*from public, anon, authenticated, service_role/i);
 });
