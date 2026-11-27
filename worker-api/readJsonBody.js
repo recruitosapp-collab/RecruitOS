@@ -9,7 +9,7 @@ export async function readJsonObject(request, maxBytes = 16_384) {
 
   const declaredLength = request.headers.get('content-length');
   if (declaredLength !== null) {
-    if (!/^\\d+$/.test(declaredLength)) {
+    if (!/^\d+$/.test(declaredLength)) {
       try { await request.body?.cancel(); } catch { /* body may already be locked */ }
       return { error: 'Invalid Content-Length.', status: 400 };
     }
