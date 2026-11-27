@@ -12,6 +12,8 @@ const workspace = () => ({
     id: 'candidate-1',
     name: 'Asha Rao',
     recordCode: 'CAN-0001',
+    consentStatus: 'Captured',
+    consentDate: '2026-11-20',
     submissions: [{ requirementId: 'requirement-1', stage: 'Interview' }],
   }],
   requirements: [{ id: 'requirement-1', clientId: 'client-1', client: 'Northstar', role: 'Engineer' }],
@@ -30,6 +32,7 @@ const interview = (overrides = {}) => ({
   date: '2026-11-27',
   time: '10:30',
   timeZone: 'Asia/Kolkata',
+  durationMinutes: 60,
   type: 'Video',
   interviewer: 'Hiring Manager',
   meetingLink: 'https://meet.example.test/room/1',
@@ -240,4 +243,165 @@ test('requires a named interview round and records round changes in the activity
   assert.equal(updated.ok, true);
   assert.ok(updated.workspace.interviews[0].history.at(-1).changes.includes('round'));
   assert.equal(updated.workspace.interviews[0].round, 'Technical Round');
+});
+
+
+test('requires dated Captured consent before creating or rescheduling an interview', () => {
+  const base = workspace();
+  base.candidates[0].consentStatus = 'Not captured';
+  base.candidates[0].consentDate = '';
+  assert.match(run(withInterview(interview(), base)).error, /valid, dated Captured candidate consent/);
+  const invalidDate = workspace();
+  invalidDate.candidates[0].consentDate = '2026-02-30';
+  assert.match(run(withInterview(interview(), invalidDate)).error, /valid, dated Captured candidate consent/);
+});
+
+test('automatically cancels active interviews when candidate consent is withdrawn and audits the reason', () => {
+  const previous = withInterview(interview());
+  const next = structuredClone(previous);
+  next.candidates[0].consentStatus = 'Withdrawn';
+  const result = run(next, previous);
+  assert.equal(result.ok, true);
+  const saved = result.workspace.interviews[0];
+  assert.equal(saved.status, 'Cancelled');
+  assert.equal(saved.outcome, '');
+  assert.equal(saved.followUpDate, '');
+  assert.equal(saved.cancelReason, 'Candidate consent withdrawn');
+  assert.equal(saved.history.at(-1).action, 'cancelled_consent');
+  assert.equal(saved.history.at(-1).reason, 'Candidate consent withdrawn');
+  assert.equal(saved.history.at(-1).actorId, actor.id);
+});
+
+test('requires one active submission and an open requirement before a new interview', () => {
+  const rejected = workspace();
+  rejected.candidates[0].submissions[0].stage = 'Rejected';
+  assert.match(run(withInterview(interview(), rejected)).error, /exactly one active submission/);
+  const closed = workspace();
+  closed.requirements[0].status = 'Closed';
+  assert.match(run(withInterview(interview(), closed)).error, /closed or inactive requirement/);
+});
+
+function secondCandidate(base) {
+  base.candidates.push({ id: 'candidate-2', name: 'Ravi Shah', consentStatus: 'Captured', consentDate: '2026-11-20', submissions: [] });
+  return base;
+}
+function secondInterview(overrides = {}) {
+  return interview({
+    id: 'interview-2',
+    recordCode: 'INT-0002',
+    candidateId: 'candidate-2',
+    candidate: 'Ravi Shah',
+    requirementId: '',
+    clientId: '',
+    client: '',
+    role: 'Designer',
+    time: '11:00',
+    interviewer: 'Hiring Manager',
+    history: [],
+    ...overrides,
+  });
+}
+
+test('rejects overlapping interviews for the same normalized interviewer across different candidates', () => {
+  const base = secondCandidate(workspace());
+  const result = run({ ...base, interviews: [interview(), secondInterview({ interviewer: ' hiring MANAGER ' })] });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /Interviewer.*overlapping scheduled interview/);
+});
+
+test('rejects overlapping interviews for the same candidate even when the interviewer differs', () => {
+  const second = secondInterview({
+    candidateId: 'candidate-1',
+    candidate: 'Asha Rao',
+    interviewer: 'Different Panelist',
+  });
+  const result = run({ ...workspace(), interviews: [interview(), second] });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /Candidate already has an overlapping scheduled interview/);
+});
+
+test('allows adjacent interviewer appointments because schedule intervals are half-open', () => {
+  const base = secondCandidate(workspace());
+  const result = run({ ...base, interviews: [interview(), secondInterview({ time: '11:30', durationMinutes: 30 })] });
+  assert.equal(result.ok, true);
+});
+
+test('detects interviewer overlaps across different IANA time zones using UTC instants', () => {
+  const base = secondCandidate(workspace());
+  const result = run({ ...base, interviews: [interview(), secondInterview({ time: '05:15', timeZone: 'Europe/London' })] });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /Interviewer.*overlapping scheduled interview/);
+});
+
+test('rejects nonexistent and ambiguous daylight-saving local times', () => {
+  const spring = run(withInterview(interview({ date: '2026-03-08', time: '02:30', timeZone: 'America/New_York' })), null, actor, { today: '2026-03-01' });
+  assert.match(spring.error, /ambiguous or does not exist/);
+  const autumn = run(withInterview(interview({ date: '2026-11-01', time: '01:30', timeZone: 'America/New_York' })), null, actor, { today: '2026-10-01' });
+  assert.match(autumn.error, /ambiguous or does not exist/);
+});
+
+test('validates interview duration and defaults legacy interviews to 60 minutes', () => {
+  assert.match(run(withInterview(interview({ durationMinutes: 0 }))).error, /duration must be/);
+  assert.match(run(withInterview(interview({ durationMinutes: 17 }))).error, /duration must be/);
+  const legacy = interview();
+  delete legacy.durationMinutes;
+  const result = run(withInterview(legacy));
+  assert.equal(result.ok, true);
+  assert.equal(result.workspace.interviews[0].durationMinutes, 60);
+});
+
+test('does not block an unrelated workspace save for pre-existing unchanged overlapping legacy appointments', () => {
+  const base = secondCandidate(workspace());
+  const previous = { ...base, interviews: [interview(), secondInterview()] };
+  const result = run(structuredClone(previous), previous);
+  assert.equal(result.ok, true);
+});
+
+
+test('auto-cancels awaiting-feedback interviews when dated consent becomes unavailable, not only when explicitly withdrawn', () => {
+  const previous = withInterview(interview({
+    status: 'Awaiting Feedback',
+    followUpDate: '2026-11-28',
+    outcome: '',
+  }));
+  const next = structuredClone(previous);
+  next.candidates[0].consentStatus = 'Not captured';
+  next.candidates[0].consentDate = '';
+  const result = run(next, previous);
+  assert.equal(result.ok, true);
+  const saved = result.workspace.interviews[0];
+  assert.equal(saved.status, 'Cancelled');
+  assert.equal(saved.cancelReason, 'Valid dated candidate consent is unavailable');
+  assert.equal(saved.followUpDate, '');
+  assert.equal(saved.history.at(-1).action, 'cancelled_consent');
+  assert.equal(saved.history.at(-1).reason, 'Valid dated candidate consent is unavailable');
+});
+
+
+test('auto-cancels when consent is withdrawn during a duration change and rejects interviewer changes without an active submission', () => {
+  const previous = withInterview(interview());
+  const noConsent = structuredClone(previous);
+  noConsent.candidates[0].consentStatus = 'Withdrawn';
+  const durationChange = withInterview(interview({ durationMinutes: 90 }), noConsent);
+  const cancelled = run(durationChange, previous);
+  assert.equal(cancelled.ok, true);
+  assert.equal(cancelled.workspace.interviews[0].status, 'Cancelled');
+  assert.equal(cancelled.workspace.interviews[0].cancelReason, 'Candidate consent withdrawn');
+
+  const noActiveSubmission = structuredClone(previous);
+  noActiveSubmission.candidates[0].submissions[0].stage = 'Rejected';
+  const interviewerChange = withInterview(interview({ interviewer: 'New Panelist' }), noActiveSubmission);
+  assert.match(run(interviewerChange, previous).error, /exactly one active submission/);
+});
+
+test('allows feedback-only edits without re-requesting consent or revalidating a historical submission stage', () => {
+  const previous = withInterview(interview());
+  const next = structuredClone(previous);
+  next.candidates[0].consentStatus = 'Withdrawn';
+  next.candidates[0].submissions[0].stage = 'Rejected';
+  next.interviews[0].feedback = 'Panel notes added';
+  const result = run(next, previous);
+  assert.equal(result.ok, true);
+  assert.equal(result.workspace.interviews[0].feedback, 'Panel notes added');
+  assert.equal(result.workspace.interviews[0].status, 'Cancelled');
 });

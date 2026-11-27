@@ -1,6 +1,8 @@
 const STATUSES = new Set(['Scheduled', 'Awaiting Feedback', 'Completed', 'Cancelled']);
 const OUTCOMES = new Set(['', 'Positive', 'Hold', 'Negative', 'Reschedule']);
 const TYPES = new Set(['Video', 'Phone', 'In-person']);
+const ACTIVE_SUBMISSION_STAGES = new Set(['Submitted', 'Screening', 'Shortlisted', 'Interview', 'Offer']);
+const CLOSED_REQUIREMENT_STATUSES = new Set(['closed', 'filled', 'cancelled', 'on hold', 'hold', 'inactive', 'archived', 'completed']);
 const TRANSITIONS = {
   Scheduled: new Set(['Scheduled', 'Awaiting Feedback', 'Completed', 'Cancelled']),
   'Awaiting Feedback': new Set(['Awaiting Feedback', 'Scheduled', 'Completed', 'Cancelled']),
@@ -9,8 +11,8 @@ const TRANSITIONS = {
 };
 const TRACKED_FIELDS = [
   'candidateId', 'requirementId', 'clientId', 'candidate', 'role', 'client',
-  'round', 'date', 'time', 'timeZone', 'type', 'interviewer', 'meetingLink',
-  'status', 'outcome', 'feedback', 'followUpDate',
+  'round', 'date', 'time', 'timeZone', 'durationMinutes', 'type', 'interviewer', 'meetingLink',
+  'status', 'outcome', 'feedback', 'followUpDate', 'cancelReason',
 ];
 
 const fail = (error, status = 400) => ({ ok: false, error, status });
@@ -35,6 +37,46 @@ function validTimestamp(value) {
   return Number.isFinite(date.getTime()) && date.toISOString() === value;
 }
 
+function zonedParts(epoch, timeZone) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(epoch));
+  return Object.fromEntries(parts.filter((part) => part.type !== 'literal').map((part) => [part.type, part.value]));
+}
+
+function zonedOffsetAt(epoch, timeZone) {
+  const parts = zonedParts(epoch, timeZone);
+  const localAsUtc = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute));
+  return localAsUtc - epoch;
+}
+
+function localDateTimeEpoch(date, time, timeZone) {
+  try {
+    const [year, month, day] = date.split('-').map(Number);
+    const [hour, minute] = time.split(':').map(Number);
+    const wallClock = Date.UTC(year, month - 1, day, hour, minute);
+    const offsets = new Set([-36, 0, 36].map((hours) => zonedOffsetAt(wallClock + hours * 60 * 60 * 1000, timeZone)));
+    const matches = [];
+    for (const offset of offsets) {
+      const epoch = wallClock - offset;
+      const parts = zonedParts(epoch, timeZone);
+      if (Number(parts.year) === year && Number(parts.month) === month && Number(parts.day) === day
+        && Number(parts.hour) === hour && Number(parts.minute) === minute) matches.push(epoch);
+    }
+    const unique = [...new Set(matches)];
+    return unique.length === 1 ? unique[0] : null;
+  } catch {
+    return null;
+  }
+}
+
+function scheduledInterval(record) {
+  const start = localDateTimeEpoch(record.date, record.time, record.timeZone);
+  if (start == null) return null;
+  return { start, end: start + Number(record.durationMinutes || 60) * 60 * 1000 };
+}
+
 function findById(rows, id) {
   if (!Array.isArray(rows) || !idOf(id)) return [];
   return rows.filter((row) => idOf(row?.id) === idOf(id));
@@ -57,7 +99,10 @@ function candidateHasRequirement(candidate, requirement) {
 }
 
 function safeSnapshot(record) {
-  return Object.fromEntries(TRACKED_FIELDS.map((field) => [field, record?.[field] ?? '']));
+  return Object.fromEntries(TRACKED_FIELDS.map((field) => [
+    field,
+    field === 'durationMinutes' ? Number(record?.durationMinutes || 60) : record?.[field] ?? '',
+  ]));
 }
 
 function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, options = {}) {
@@ -78,6 +123,7 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
   const previousById = new Map(previousRows.filter((row) => row?.id != null).map((row) => [idOf(row.id), row]));
   const seenIds = new Set();
   const seenCodes = new Set();
+  const changedIds = new Set();
   const outputRows = [];
 
   for (const source of workspaceInput.interviews) {
@@ -122,11 +168,12 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
     let requirement = null;
     let clientId = idOf(source.clientId || previous?.clientId);
     let client = null;
+    let submissionMatches = [];
     if (requirementId) {
       const matches = findById(workspaceInput.requirements, requirementId);
       if (matches.length !== 1) return fail('The interview requirement could not be found uniquely in this workspace.');
       requirement = matches[0];
-      const submissionMatches = candidateHasRequirement(candidate, requirement);
+      submissionMatches = candidateHasRequirement(candidate, requirement);
       const requirementChanged = !previous || idOf(previous.requirementId) !== requirementId;
       if (submissionMatches.length > 1) return fail('The candidate has duplicate submissions to this requirement; resolve them before scheduling.');
       if (requirementChanged && submissionMatches.length !== 1) {
@@ -170,18 +217,29 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
     const date = String(source.date || previous?.date || '');
     const time = String(source.time || previous?.time || '');
     const timeZone = String(source.timeZone || previous?.timeZone || defaultTimeZone).trim();
+    const durationRaw = source.durationMinutes ?? previous?.durationMinutes ?? 60;
+    const durationMinutes = Number(durationRaw);
     const type = String(source.type || previous?.type || 'Video');
-    const status = String(source.status || previous?.status || 'Scheduled');
-    const outcome = String(source.outcome ?? previous?.outcome ?? '');
-    const interviewer = String(source.interviewer ?? previous?.interviewer ?? '');
+    const requestedStatus = String(source.status || previous?.status || 'Scheduled');
+    const consentValid = candidate.consentStatus === 'Captured' && validDateOnly(candidate.consentDate);
+    const autoCancelForConsent = Boolean(previous && ['Scheduled', 'Awaiting Feedback'].includes(String(previous.status || 'Scheduled')) && !consentValid);
+    const status = autoCancelForConsent ? 'Cancelled' : requestedStatus;
+    const outcome = autoCancelForConsent ? '' : String(source.outcome ?? previous?.outcome ?? '');
+    const interviewer = String(source.interviewer ?? previous?.interviewer ?? '').trim();
     const feedback = String(source.feedback ?? previous?.feedback ?? '');
-    const followUpDate = String(source.followUpDate ?? previous?.followUpDate ?? '');
+    const followUpDate = autoCancelForConsent ? '' : String(source.followUpDate ?? previous?.followUpDate ?? '');
     const meetingLink = String(source.meetingLink ?? previous?.meetingLink ?? '');
+    const cancelReason = autoCancelForConsent
+      ? (candidate.consentStatus === 'Withdrawn' ? 'Candidate consent withdrawn' : 'Valid dated candidate consent is unavailable')
+      : String(previous?.cancelReason || '');
 
     if (!validDateOnly(date)) return fail('Interview date must be a real calendar date.');
     if (!validTime(time)) return fail('Interview time must use 24-hour HH:mm format.');
     try { new Intl.DateTimeFormat('en-US', { timeZone }).format(new Date(at)); }
     catch { return fail('Interview time zone must be a valid IANA time zone.'); }
+    if (!Number.isInteger(durationMinutes) || durationMinutes < 15 || durationMinutes > 480 || durationMinutes % 5 !== 0) {
+      return fail('Interview duration must be a 5-minute increment between 15 and 480 minutes.');
+    }
     if (!TYPES.has(type)) return fail('Interview type must be Video, Phone or In-person.');
     if (!STATUSES.has(status)) return fail('Interview status is not supported.');
     if (!OUTCOMES.has(outcome)) return fail('Interview outcome is not supported.');
@@ -206,13 +264,33 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
     if (status === 'Cancelled' && outcome) return fail('A cancelled interview cannot carry an interview outcome.');
 
     const previousStatus = previous ? String(previous.status || 'Scheduled') : '';
-    const scheduleChanged = Boolean(previous && ['date', 'time', 'timeZone'].some((field) => changed(previous[field] || '', field === 'date' ? date : field === 'time' ? time : timeZone)));
+    const scheduleChanged = Boolean(previous && (
+      changed(previous.date || '', date)
+      || changed(previous.time || '', time)
+      || changed(previous.timeZone || '', timeZone)
+      || Number(previous.durationMinutes || 60) !== durationMinutes
+      || normalize(previous.interviewer) !== normalize(interviewer)
+    ));
+    const needsConsent = !previous || scheduleChanged || (previousStatus !== 'Scheduled' && status === 'Scheduled');
+    if (needsConsent && !consentValid && !autoCancelForConsent) {
+      return fail('A valid, dated Captured candidate consent is required before scheduling or changing an interview.');
+    }
+    const needsActiveSubmission = Boolean(requirement && (!previous || scheduleChanged || (previousStatus !== 'Scheduled' && status === 'Scheduled')));
+    if (needsActiveSubmission) {
+      const activeSubmissions = submissionMatches.filter((submission) => ACTIVE_SUBMISSION_STAGES.has(normalize(submission?.stage).replace(/^./, (letter) => letter.toUpperCase())));
+      if (activeSubmissions.length !== 1) {
+        return fail('The candidate must have exactly one active submission for the linked requirement before an interview is scheduled.');
+      }
+      if (requirement.status && CLOSED_REQUIREMENT_STATUSES.has(normalize(requirement.status))) {
+        return fail('Interviews cannot be scheduled against a closed or inactive requirement.');
+      }
+    }
     if (!previous && status !== 'Scheduled') return fail('A new interview must start in Scheduled status.');
     if (!previous && date < today) return fail('A new interview cannot be scheduled in the past.');
     if (previous && !TRANSITIONS[previousStatus]?.has(status)) return fail('Interview status must follow the allowed scheduling lifecycle.');
     if (previous && ['Completed', 'Cancelled'].includes(previousStatus)) {
       const oldSnapshot = safeSnapshot(previous);
-      const newSnapshot = { ...safeSnapshot(source), candidateId, requirementId, clientId, candidate: String(candidate.name || ''), role, client: String(client?.company || client?.name || source.client || previous?.client || '').trim(), round, date, time, timeZone, type, interviewer, meetingLink, status, outcome, feedback, followUpDate };
+      const newSnapshot = { ...safeSnapshot(source), candidateId, requirementId, clientId, candidate: String(candidate.name || ''), role, client: String(client?.company || client?.name || source.client || previous?.client || '').trim(), round, date, time, timeZone, durationMinutes, type, interviewer, meetingLink, status, outcome, feedback, followUpDate, cancelReason };
       if (changed(oldSnapshot, newSnapshot)) return fail('Completed or cancelled interviews are immutable; create a new interview for another round.');
     }
     if (previous && previousStatus !== 'Scheduled' && ['candidateId', 'requirementId', 'clientId'].some((field) => changed(previous[field] || '', field === 'candidateId' ? candidateId : field === 'requirementId' ? requirementId : clientId))) {
@@ -244,13 +322,15 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
       date,
       time,
       timeZone,
+      durationMinutes,
       type,
-      interviewer: interviewer.trim(),
+      interviewer,
       meetingLink,
       status,
       outcome,
       feedback,
       followUpDate,
+      cancelReason,
       createdAt: previous?.createdAt || at,
       createdBy: previous?.createdBy || actorId,
       updatedAt: at,
@@ -261,6 +341,7 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
     const changes = previous
       ? TRACKED_FIELDS.filter((field) => changed(oldSnapshot[field], newSnapshot[field]))
       : ['created'];
+    if (!previous || changes.length) changedIds.add(id);
     let history = Array.isArray(previous?.history) ? previous.history : [];
     if (!previous || changes.length) {
       let eventId = '';
@@ -274,13 +355,14 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
                 : 'updated';
       history = [...history, {
         id: eventId,
-        action,
+        action: autoCancelForConsent ? 'cancelled_consent' : action,
         changes,
         from: previous ? oldSnapshot : {},
         to: newSnapshot,
         actorId,
         actorName,
         at,
+        ...(autoCancelForConsent ? { reason: cancelReason } : {}),
       }];
     }
     if (previous && changes.length === 0) {
@@ -293,6 +375,35 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
 
   for (const previous of previousRows) {
     if (!seenIds.has(idOf(previous?.id))) return fail('Interview records cannot be deleted; cancel the interview to preserve its audit history.');
+  }
+
+  const scheduled = outputRows.filter((record) => record.status === 'Scheduled');
+  const intervals = new Map();
+  for (const record of scheduled) {
+    const interval = scheduledInterval(record);
+    if (!interval && changedIds.has(idOf(record.id))) {
+      return fail('Interview local time is ambiguous or does not exist in the selected time zone.');
+    }
+    intervals.set(idOf(record.id), interval);
+  }
+  for (let index = 0; index < scheduled.length; index += 1) {
+    const current = scheduled[index];
+    const currentInterval = intervals.get(idOf(current.id));
+    if (!currentInterval) continue;
+    for (let otherIndex = index + 1; otherIndex < scheduled.length; otherIndex += 1) {
+      const other = scheduled[otherIndex];
+      if (!changedIds.has(idOf(current.id)) && !changedIds.has(idOf(other.id))) continue;
+      const otherInterval = intervals.get(idOf(other.id));
+      if (!otherInterval || currentInterval.start >= otherInterval.end || otherInterval.start >= currentInterval.end) continue;
+      if (idOf(current.candidateId) && idOf(current.candidateId) === idOf(other.candidateId)) {
+        return fail(`Candidate already has an overlapping scheduled interview (${other.recordCode}).`);
+      }
+      const currentInterviewer = normalize(current.interviewer);
+      const otherInterviewer = normalize(other.interviewer);
+      if (currentInterviewer && currentInterviewer === otherInterviewer) {
+        return fail(`Interviewer "${current.interviewer}" already has an overlapping scheduled interview (${other.recordCode}).`);
+      }
+    }
   }
 
   return { ok: true, workspace: { ...workspaceInput, interviews: outputRows } };
