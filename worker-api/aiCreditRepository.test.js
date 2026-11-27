@@ -5,13 +5,15 @@ import { createAiCreditReservationRepository } from './aiCreditRepository.js';
 const tenantA = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
 const tenantB = 'a1c5e3d0-5b2a-4d4e-8f10-112233445566';
 const reservationId = 'a7f4c8d1-2e3b-4a5c-8d9e-0123456789ab';
+const planVersionId = 'b7f4c8d1-2e3b-4a5c-8d9e-0123456789ab';
+const snapshotId = 'c7f4c8d1-2e3b-4a5c-8d9e-0123456789ab';
 const secret = 'fake-service-role-secret-not-real';
 
 function input(overrides = {}) {
   return {
     month: '2026-11', task: 'cv', generationId: '123e4567-e89b-42d3-a456-426614174000',
     includedCredits: 50, priorUsageCredits: 2, enforcementEnabled: true,
-    actorId: 'owner-1', ...overrides,
+    actorId: 'owner-1', planVersionId, entitlementSnapshotId: snapshotId, ...overrides,
   };
 }
 
@@ -30,7 +32,7 @@ test('reserve calls the tenant-bound durable RPC with normalized fields', async 
   });
   const result = await repository.reserve(input({ tenantId: tenantB, includedCredits: 999 }));
   assert.equal(result.allowed, true);
-  assert.equal(call.url, 'https://example.supabase.co/rest/v1/rpc/recruitos_ai_credit_reserve');
+  assert.equal(call.url, 'https://example.supabase.co/rest/v1/rpc/recruitos_ai_credit_reserve_versioned_v1');
   assert.equal(call.init.headers.apikey, secret);
   assert.equal(call.init.headers.Authorization, 'Bearer ' + secret);
   const body = JSON.parse(call.init.body);
@@ -38,6 +40,8 @@ test('reserve calls the tenant-bound durable RPC with normalized fields', async 
   assert.equal(body.p_included_credits, 999);
   assert.equal(body.p_generation_id, '123e4567-e89b-42d3-a456-426614174000');
   assert.equal(body.p_ttl_seconds, 900);
+  assert.equal(body.p_plan_version_id, planVersionId);
+  assert.equal(body.p_entitlement_snapshot_id, snapshotId);
   assert.equal(JSON.stringify(body).includes(secret), false);
 });
 
