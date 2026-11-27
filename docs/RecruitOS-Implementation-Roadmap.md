@@ -124,3 +124,17 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Validate the combined migration chain in a disposable non-production PostgreSQL project (parser, ordered apply, replay, rollback, concurrency and two-tenant isolation). No shared/production database is permitted.
 - [ ] P0-2: add tenant-scoped Requirements Registry relational reads with indexed search, filters, stable pagination, permission checks and safe errors.
 - [ ] P0-3: reconcile candidate profile registry/read migrations with the existing submission/pipeline tables, preserving consent evidence, ownership and duplicate/conflict guards.
+
+
+## 2026-11-27 — Candidate Registry / Pipeline reconciliation (PR #130)
+
+- [x] Port candidate profile registry and read API migrations after the consolidated requirement registry and candidate pipeline prerequisites.
+- [x] Add tenant-composite foreign keys from submissions and pipeline events to candidate profiles as `NOT VALID`; keep validation blocked until legacy orphan reconciliation is complete.
+- [x] Wire Node and Worker candidate list reads through Candidates permission/plan checks and a server-resolved tenant-scoped RPC; retain complete workspace fallback until exact ID-set projection is ready.
+- [x] Wire candidate profile and pipeline writes through the atomic candidate workflow RPC with server-owned actor/time and append-only candidate events.
+- [x] Preserve consent evidence restrictions and vendor/source attribution immutability after submissions; candidate profile edits cannot self-assert captured/withdrawn consent.
+- [x] Add GIN full-text indexes for candidate profile and skill search; retain deterministic created-at/ID ordering.
+- [x] Preserve PR #115 interview consent, overlap/conflict, placement and incentive workflows. Mixed candidate-profile plus interview/placement/incentive changes fail with HTTP 409 until a single combined RPC exists; save those changes separately.
+- [ ] Integrate the separate candidate consent evidence ledger and document-retention workflow (PRs #65/#67); profile consent snapshots are not proof of consent.
+- [ ] Reconcile/backfill legacy candidates, duplicate contacts and orphan submissions; only then validate the two candidate foreign keys.
+- [ ] Run disposable PostgreSQL migration replay, rollback/idempotency, concurrency and two-tenant authorization tests before merge.
