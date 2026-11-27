@@ -51,3 +51,10 @@ Run \`supabase/verification/candidate_registry_preflight.sql\` in a disposable n
 - Full repository Node tests, Vite build, oxlint and signed-in multi-role E2E remain release gates.
 
 No production database, customer data, deployment or CI workflow is touched by this implementation.
+# Candidate Profile Registry Persistence
+
+Status: backend integration staged on `codex/candidate-registry-integration-20261127`, based on the Requirements Registry read branch. No production rollout.
+
+The normalized profile write/read APIs are now connected to the PR #115 candidate submission, interview, placement and recruiter-incentive workflow branches. Candidate profile, submission and downstream interview/placement projections are sent through service-role-only RPCs. Composite wrapper RPCs keep the candidate projection and downstream writes in one PostgreSQL transaction, so a later conflict rolls back the candidate change.
+
+The Candidate directory UI still uses the compatibility workspace model and needs a separate paginated read cutover. Direct consent edits are rejected by server validation; a user-facing consent-evidence route remains a follow-up. Historical FK validation, PostgreSQL replay, concurrency and multi-tenant E2E remain unverified.
