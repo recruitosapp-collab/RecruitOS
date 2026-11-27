@@ -263,3 +263,32 @@ Regression coverage in `worker-api/routeMethodFailClosed.test.js` covers the fou
 ## 2026-11-28 — Route-method smoke preview evidence
 
 See `docs/worker-route-method-smoke-2026-11-28.md` for the isolated Cloudflare script deployment and validation limits. The new preview contains only `routeConfig.js` and `legacyFallback.js`, uses synthetic values and no bindings, and is not the full application Worker. Node 22.16 focused tests passed 10/10 in an isolated workspace. Direct HTTPS invocation was blocked before reaching Cloudflare and Observability returned zero events; no live edge smoke pass is claimed.
+
+
+## 2026-11-28 — Source-to-Worker integration audit
+
+The current branch source scan found 27 distinct literal /api path strings and 10 dynamic path matchers in server/index.js. The Worker route registry contains 12 groups. Core ATS/CRM registry reads for candidates, requirements and interviews are served through /api/workspace query views (view=candidates, view=requirements, view=interviews) by worker-api/workspaceRoutes.js; that handler is imported and dispatched by worker.js, so these are not separate top-level API paths.
+
+### Current PR #163 / #170 platform branch
+
+- Auth/session, workspace, team/users/roles/audit, settings, documents/private storage, backup/restore, platform-admin read/controls, AI generation and AI billing reads have Worker handlers or explicit fail-closed guards.
+- The global fallback guard remains available for cutover, but production flags are not enabled.
+- /api/ai/models and /api/ai/extract-resume are not yet registered in this platform branch; AI Billing owns their implementation.
+- /api/billing/cashfree/webhook and /api/billing/subscription have route definitions in the separate AI Billing branch but the #163 platform branch does not yet import/dispatch handleBillingLifecycleRoute.
+- Platform Admin plan/trial/credit mutations remain unimplemented/fail-closed; AI Billing owns plan/trial/credit lifecycle semantics.
+- PR #170 adds exact-method-first, path-family fallback matching for method-specific route groups. This guard is not yet present in the separate AI Billing routeConfig branch and must be preserved during integration.
+
+### AI Billing sibling chain — integration findings
+
+- PR #164/#167 add Worker-native billingLifecycleRoutes, Cashfree sandbox provider/repository and Worker dispatch for billing-lifecycle, cashfree-webhook and billing-read groups.
+- The #167 routeConfig currently has method-specific matchers without the #170 path-family fallback. Port the #170 behavior when the chains are consolidated, preserving GET subscription -> billing-read and POST subscription -> Cashfree precedence.
+- PR #169 adds worker-api/aiCreditAdjustmentRoutes.js and tests, but its changed-file list does not include worker.js or routeConfig.js; the new handler is not yet registered in the #167 Worker entrypoint. A follow-up must add the feature flag, route matcher, dispatch and zero-upstream tests.
+- Do not merge or cherry-pick these overlapping Worker/routeConfig branches blindly. Keep the billing owner responsible for its business logic and reconcile exact file diffs before consolidation.
+
+### Remaining route parity gates
+
+1. Integrate the #164/#167 Cashfree lifecycle dispatch with the platform #163/#170 security base.
+2. Register and test the #169 AI credit adjustment route after owner review.
+3. Implement or explicitly fail-closed /api/ai/models and /api/ai/extract-resume on Worker; AI Billing owns these.
+4. Run the full repository test/build/lint suite and disposable Supabase + Cloudflare staging.
+5. Only after all route families pass staging and production smoke, remove the Render fallback.
