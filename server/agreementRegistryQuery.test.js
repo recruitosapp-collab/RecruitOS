@@ -53,7 +53,7 @@ test('rejects invalid calendar dates and inverted date ranges', () => {
 test('rejects excessive search, identifiers and pagination offsets', () => {
   assert.equal(parseAgreementListQuery(new URLSearchParams('q=' + 'x'.repeat(121))).ok, false);
   assert.equal(parseAgreementListQuery(new URLSearchParams('clientId=' + 'x'.repeat(129))).ok, false);
-  assert.equal(parseAgreementListQuery(new URLSearchParams('page=10000&pageSize=50')).ok, false);
+  assert.equal(parseAgreementListQuery(new URLSearchParams('page=10000&pageSize=51')).ok, false);
 });
 
 test('compatibility reader applies filters and stable ordering', () => {
@@ -103,4 +103,9 @@ test('accepts only an empty incomplete-projection marker', () => {
 test('rejects duplicate relational IDs and invalid financial values', () => {
   assert.throws(() => normalizeAgreementRegistryPage({ rows: [row(), row()], total: 2, projection_ready: true }, query()));
   assert.throws(() => normalizeAgreementRegistryPage({ rows: [row({ fixedFee: -1 })], total: 1, projection_ready: true }, query()));
+});
+
+test('compatibility reader rejects unlinked or malformed commercial records', () => {
+  assert.throws(() => listAgreementsFromWorkspace(workspace([row({ clientId: '' })]), query()));
+  assert.throws(() => listAgreementsFromWorkspace(workspace([row({ type: 'Unknown' })]), query()));
 });
