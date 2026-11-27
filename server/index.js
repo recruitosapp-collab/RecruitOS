@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import { extractResumeText, MAX_RESUME_BYTES } from './resumeTextExtraction.js'
+import { isValidRetentionDate, validateCandidatePrivacyDates } from '../src/retentionDates.js'
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -456,7 +457,10 @@ function documentAuditDiff(before = [], after = [], actor) {
       if (changed.length || previous.content !== document.content || previous.fileData !== document.fileData || previous.privateFile !== document.privateFile || previous.fileSize !== document.fileSize) events.push(auditEvent(actor, 'updated', 'Document', id, [...changed, ...(previous.content !== document.content ? ['content'] : []), (previous.fileData !== document.fileData || previous.privateFile !== document.privateFile || previous.fileSize !== document.fileSize) ? ['file'] : []].flat()))
     }
   }
-  for (const [id] of oldById) if (!newById.has(id)) events.push(auditEvent(actor, 'deleted', 'Document', id, ['type', 'relatedRecordType', 'relatedRecordId']))
+  for (const [id] of oldById) {
+    if (newById.has(id)) continue
+    events.push(auditEvent(actor, 'deleted', 'Document', id, ['type', 'relatedRecordType', 'relatedRecordId', 'candidateId', 'candidateIds', 'retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason']))
+  }
   return events
 }
 
@@ -1258,7 +1262,7 @@ const server = createServer(async (request, response) => {
           })
           if (!incentiveResult.ok) { incentiveError = incentiveResult; return }
           const validatedWorkspace = incentiveResult.workspace
-          financeError = validateFinanceWorkspace(validatedWorkspace, current)
+          financeError = validateCandidatePrivacyDates(validatedWorkspace.candidates || []) || validateFinanceWorkspace(validatedWorkspace, current)
           if (financeError) return
           auditEvents = workspaceAuditDiff(current, validatedWorkspace, actor)
           let placementProjection = null
@@ -1449,6 +1453,34 @@ const server = createServer(async (request, response) => {
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true })
       }
+      if (url.pathname === '/api/documents/retention/review-required' && request.method === 'POST') {
+        if (!roleCan(actor, 'Candidates', 'write')) return send(response, 403, { error: 'This role cannot manage candidate CV retention.' })
+        const input = await bodyOf(request)
+        const ids = input.documentIds
+        if (!Array.isArray(ids) || ids.length < 1 || ids.length > 100
+          || ids.some((id) => (typeof id !== 'string' && typeof id !== 'number') || !String(id).trim())
+          || new Set(ids.map(String)).size !== ids.length) {
+          return send(response, 400, { error: 'Provide 1–100 unique candidate CV document IDs.' })
+        }
+        let updatedDocuments = null
+        let auditEvents = []
+        await queueWrite('documents', async () => {
+          const current = await readStore(documentsFile) || []
+          const selected = ids.map((id) => current.find((document) => String(document.id) === String(id)))
+          if (selected.some((document) => !document || document.type !== 'Candidate CV' || !documentAllowed(document, actor, 'write'))) return
+          const at = new Date().toISOString()
+          const selectedIds = new Set(ids.map(String))
+          const next = current.map((document) => selectedIds.has(String(document.id))
+            ? { ...document, retentionStatus: 'Review Required', retentionReviewAt: at, retentionReviewBy: null, retentionReason: 'Candidate consent withdrawn' }
+            : document)
+          await writeStore(documentsFile, next)
+          updatedDocuments = next.filter((document) => selectedIds.has(String(document.id)))
+          auditEvents = documentAuditDiff(current, next, actor)
+        })
+        if (!updatedDocuments) return send(response, 404, { error: 'One or more candidate CV documents were not found or cannot be updated.' })
+        await persistAuditEvents(auditEvents)
+        return send(response, 200, { documents: updatedDocuments })
+      }
       const retentionRoute = url.pathname.match(/^\/api\/documents\/([^/]+)\/retention$/)
       if (retentionRoute && request.method === 'PATCH') {
         const input = await bodyOf(request)
@@ -1492,7 +1524,7 @@ const server = createServer(async (request, response) => {
             const candidate = candidateForDocument(target, workspace.candidates || [])
             if (!candidate) { deniedStatus = 409; denialMessage = 'Link this CV to one candidate before deletion.'; return }
             const today = new Date().toISOString().slice(0, 10)
-            if (!candidate.retentionUntil) { deniedStatus = 409; denialMessage = 'Set the candidate retention review date before deleting this CV.'; return }
+            if (!isValidRetentionDate(candidate.retentionUntil)) { deniedStatus = 409; denialMessage = 'Set a valid candidate retention review date before deleting this CV.'; return }
             if (candidate.retentionUntil > today) { deniedStatus = 409; denialMessage = 'The candidate retention review date has not been reached.'; return }
             const reviewer = users.find((user) => user.id === target.retentionReviewBy && user.isOwner && user.active)
             if (target.retentionStatus !== 'Reviewed' || !reviewer) { deniedStatus = 409; denialMessage = 'An active workspace owner must review this CV before deletion.'; return }
