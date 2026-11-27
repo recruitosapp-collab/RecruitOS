@@ -1046,7 +1046,7 @@ declare
   v_end timestamptz;
 begin
   if p_event_key is null or length(btrim(p_event_key)) not between 1 and 128
-    or p_event_type not in ('PAYMENT_SUCCESS', 'PAYMENT_FAILED', 'REFUND')
+    or p_event_type not in ('PAYMENT_SUCCESS', 'PAYMENT_FAILED')
     or p_order_id is null or length(btrim(p_order_id)) not between 3 and 45
     or p_payment_status not in ('SUCCESS', 'FAILED', 'REFUNDED')
     or p_amount_paise is null or p_amount_paise <= 0 or p_currency <> 'INR'
@@ -1128,16 +1128,6 @@ begin
     values (v_tenant, 'cashfree:' || p_event_key, 'payment_failed', 'cashfree',
       jsonb_build_object('orderId', v_order.order_id, 'paymentReference', p_payment_reference));
     return jsonb_build_object('applied', true, 'duplicate', false, 'outcome', 'payment_failed');
-  else
-    if p_payment_status <> 'REFUNDED' then raise exception 'Refund event status is invalid' using errcode = '22023'; end if;
-    if v_order.status <> 'paid' then raise exception 'Only a paid order can be refunded' using errcode = '23514'; end if;
-    update public.billing_orders set status = 'refunded' where id = v_order.id;
-    update public.subscriptions set status = 'cancelled', cancelled_at = v_now,
-      cancel_at_period_end = false, updated_at = v_now where tenant_id = v_tenant;
-    insert into public.subscription_events (tenant_id, idempotency_key, event_type, source, metadata)
-    values (v_tenant, 'cashfree:' || p_event_key, 'payment_refunded', 'cashfree',
-      jsonb_build_object('orderId', v_order.order_id, 'paymentReference', p_payment_reference));
-    return jsonb_build_object('applied', true, 'duplicate', false, 'outcome', 'payment_refunded');
   end if;
 end;
 $$;
