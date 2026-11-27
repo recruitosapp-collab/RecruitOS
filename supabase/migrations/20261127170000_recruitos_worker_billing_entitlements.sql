@@ -548,7 +548,7 @@ begin
   select * into v_event from public.recruitos_subscription_events
   where tenant_id = p_tenant_id and idempotency_key = p_idempotency_key;
   if found then
-    if v_event.event_type <> 'trial_started' or v_event.to_plan_code <> p_plan_code
+    if v_event.event_type <> 'trial_started' or v_event.actor_id <> p_actor_id or v_event.to_plan_code <> p_plan_code
       or v_event.to_plan_version <> p_plan_version then
       raise exception 'Trial idempotency key conflicts with original plan transition' using errcode = '23514';
     end if;
@@ -625,7 +625,7 @@ begin
   select * into v_event from public.recruitos_subscription_events
   where tenant_id = p_tenant_id and idempotency_key = p_idempotency_key;
   if found then
-    if v_event.event_type <> 'switched_to_free' or v_event.to_plan_code <> 'free' then
+    if v_event.event_type <> 'switched_to_free' or v_event.actor_id <> p_actor_id or v_event.to_plan_code <> 'free' then
       raise exception 'Free-plan idempotency key conflicts with original transition' using errcode = '23514';
     end if;
     return jsonb_build_object('ok', true, 'duplicate', true, 'eventId', v_event.id);
@@ -689,7 +689,7 @@ begin
   select * into v_event from public.recruitos_subscription_events
   where tenant_id = p_tenant_id and idempotency_key = p_idempotency_key;
   if found then
-    if v_event.event_type <> 'cancel_scheduled' then
+    if v_event.event_type <> 'cancel_scheduled' or v_event.actor_id <> p_actor_id then
       raise exception 'Cancellation idempotency key conflicts with original transition' using errcode = '23514';
     end if;
     return jsonb_build_object('ok', true, 'duplicate', true, 'eventId', v_event.id);
@@ -803,7 +803,8 @@ begin
     where tenant_id = p_tenant_id and idempotency_key = p_idempotency_key;
     if v_event.meter_key is distinct from p_meter_key or v_event.period_start is distinct from p_period_start
       or v_event.period_end is distinct from p_period_end or v_event.delta is distinct from p_delta
-      or v_event.limit_snapshot is distinct from p_limit_snapshot then
+      or v_event.limit_snapshot is distinct from p_limit_snapshot
+      or v_event.actor_id is distinct from p_actor_id then
       raise exception 'Usage idempotency key conflicts with original event' using errcode = '23514';
     end if;
     select * into v_meter from public.recruitos_usage_meters
