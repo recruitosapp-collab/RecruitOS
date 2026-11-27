@@ -222,6 +222,25 @@ async function platformReadiness(env, tenantId) {
       }
     }
 
+    if (routeConfig?.group === 'cashfree-webhook') {
+      try {
+        const billing = createBillingRepository({
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+        });
+        const cashfree = createCashfreeSandboxProvider({ env });
+        const nativeResponse = await handleBillingRoute(request, { billing, cashfree });
+        if (nativeResponse) return nativeResponse;
+        return Response.json({ error: 'Cashfree webhook did not produce a Worker response.' }, {
+          status: 503, headers: { 'Cache-Control': 'no-store' },
+        });
+      } catch {
+        return Response.json({ error: 'RecruitOS Cashfree webhook is not configured correctly.' }, {
+          status: 503, headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
+
     if (['cashfree', 'billing-read', 'ai-credit-write'].includes(routeConfig?.group)) {
       try {
         const stores = createTenantStoreRepository(repositoryConfig);
