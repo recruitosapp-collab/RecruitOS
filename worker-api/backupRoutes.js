@@ -192,9 +192,12 @@ export async function handleBackupRoute(request, { sessions, stores, files, tena
 
   if (request.method === 'GET' && url.pathname === '/api/backup') {
     try {
+      if (typeof stores.readAiCreditLedgerForBackup !== 'function') {
+        throw new Error('Reservation-safe AI credit backup export is unavailable.');
+      }
       const [workspaceValue, documentsValue, rolesValue, settings, auditEvents, aiCreditLedger] = await Promise.all([
         stores.readStore('workspace'), stores.readStore('documents'), stores.readStore('roles'),
-        stores.readStore('settings'), stores.readStore('audit-events'), stores.readAiCreditLedger(),
+        stores.readStore('settings'), stores.readStore('audit-events'), stores.readAiCreditLedgerForBackup(),
       ]);
       const workspace = workspaceValue || { clients: [], requirements: [], candidates: [], interviews: [], workspaceData: Object.fromEntries(WORKSPACE_DATA.map((key) => [key, []])) };
       const documents = documentsValue || [];
