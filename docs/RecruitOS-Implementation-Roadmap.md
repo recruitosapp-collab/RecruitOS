@@ -405,3 +405,14 @@ No database migration was applied and no production deployment was performed in 
 - [x] Run ten focused Node 22.16 tests in an isolated workspace against exact committed routeConfig, fallback, smoke-harness and smoke-test contents: 10/10 passed.
 - [ ] Obtain a direct HTTP invocation or Cloudflare Observability event for the deployed smoke script. Current execution egress returns HTTP 403 before reaching workers.dev; telemetry query returned zero events.
 - [ ] Deploy the full application Worker with isolated Supabase staging bindings and run real route-family E2E; the smoke harness is not full application parity.
+
+
+## 2026-11-28 — Route ownership and sibling integration gates
+
+- [x] Confirm Core ATS/CRM candidate, requirement and interview registry reads are routed through Worker-native /api/workspace query views (candidates, requirements, interviews), with tenant-scoped persistence and role/plan checks in workspaceRoutes.js.
+- [x] Identify AI Billing split: #164/#167 contains Cashfree lifecycle Worker dispatch; #169 contains AI credit adjustment modules but does not yet register them in worker.js/routeConfig.js.
+- [x] Identify that #167 routeConfig does not yet include the #170 exact-method-first/path-family fail-closed matcher; preserve it when consolidating branches.
+- [ ] Reconcile #164/#167 Worker/routeConfig diffs with #163/#170 platform security base without blind merge/cherry-pick.
+- [ ] Register #169 AI credit adjustment route, feature flag and Worker dispatch with zero-upstream tests after AI Billing owner review.
+- [ ] Add Worker-native or explicit fail-closed route handling for /api/ai/models and /api/ai/extract-resume with AI Billing owner.
+- [ ] Run full repository tests, build/lint and disposable Cloudflare/Supabase staging before production fallback removal.
