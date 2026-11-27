@@ -5,6 +5,10 @@ import worker from './worker.js'
 const productionHost = 'recruitos.recruitos-app.workers.dev'
 const previewHost = 'pr-123.recruitos.recruitos-app.workers.dev'
 
+function tenantQueryValue(target, key) {
+  return String(target.searchParams.get(key) || '').replace(/^eq\\./, '')
+}
+
 test('proxies API requests to configured preview API and preserves method, headers, body, and JSON response', async () => {
   const originalFetch = globalThis.fetch
   let captured
@@ -541,4 +545,91 @@ test('fails closed on preview tenant collision and forbids preview tenant header
   });
   assert.equal(override.status, 403);
   assert.equal((await override.json()).code, 'PREVIEW_TENANT_SELECTOR_FORBIDDEN');
+});
+
+test('isolates concurrent Worker auth requests across two selected tenants', async () => {
+  const originalFetch = globalThis.fetch;
+  const tenantA = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const tenantB = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
+  const defaultTenantId = '4c3a2b1d-8e7f-4a6b-9c0d-123456789abc';
+  const userA = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
+  const userB = 'a2c5e3d0-5b2a-4d4e-8f10-112233445566';
+  const calls = [];
+
+  globalThis.fetch = async (url) => {
+    const target = new URL(url);
+    const tenantId = tenantQueryValue(target, 'tenant_id');
+    calls.push({ target, tenantId });
+    await Promise.resolve();
+
+    if (target.pathname === '/rest/v1/recruitos_sessions') {
+      const userId = tenantId === tenantA ? userA : tenantId === tenantB ? userB : null;
+      return Response.json(userId ? [{
+        tenant_id: tenantId,
+        user_id: userId,
+        expires_at: '2099-01-01T00:00:00.000Z',
+      }] : []);
+    }
+
+    if (target.pathname === '/rest/v1/workspace_stores') {
+      const storeKey = tenantQueryValue(target, 'store_key');
+      if (storeKey === 'users') {
+        const userId = tenantId === tenantA ? userA : tenantId === tenantB ? userB : null;
+        if (!userId) return Response.json([]);
+        return Response.json([{
+          tenant_id: tenantId,
+          store_key: storeKey,
+          payload: [{
+            id: userId,
+            name: tenantId === tenantA ? 'Tenant A Owner' : 'Tenant B Owner',
+            email: tenantId === tenantA ? 'owner-a@example.test' : 'owner-b@example.test',
+            roleId: 'owner',
+            isOwner: true,
+            active: true,
+          }],
+        }]);
+      }
+      if (storeKey === 'roles') {
+        return Response.json([{
+          tenant_id: tenantId,
+          store_key: storeKey,
+          payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Dashboard'], canEdit: true, canManageTeam: true }],
+        }]);
+      }
+    }
+    throw new Error('unexpected Supabase request: ' + target.pathname);
+  };
+
+  const env = {
+    RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED: 'true',
+    RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+    SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+    SUPABASE_SECRET_KEY: 'server-only-test-key',
+    RECRUITOS_TENANT_ID: defaultTenantId,
+    ASSETS: { fetch: () => Response.error() },
+  };
+
+  try {
+    const [responseA, responseB] = await Promise.all([
+      worker.fetch(new Request('https://' + productionHost + '/api/auth/session', {
+        headers: { Cookie: 'recruitos_session=' + 'a'.repeat(43), 'X-RecruitOS-Tenant-ID': tenantA.toUpperCase() },
+      }), env),
+      worker.fetch(new Request('https://' + productionHost + '/api/auth/session', {
+        headers: { Cookie: 'recruitos_session=' + 'b'.repeat(43), 'X-RecruitOS-Tenant-ID': tenantB.toUpperCase() },
+      }), env),
+    ]);
+
+    assert.equal(responseA.status, 200);
+    assert.equal(responseB.status, 200);
+    assert.equal((await responseA.json()).user.id, userA);
+    assert.equal((await responseB.json()).user.id, userB);
+    assert.equal(calls.length, 6);
+    assert.equal(calls.filter((call) => call.tenantId === tenantA).length, 3);
+    assert.equal(calls.filter((call) => call.tenantId === tenantB).length, 3);
+    assert.equal(calls.some((call) => call.tenantId === defaultTenantId), false);
+    assert.ok(calls.every((call) => call.tenantId === tenantA || call.tenantId === tenantB));
+    assert.ok(calls.every((call) => call.target.searchParams.get('tenant_id') === 'eq.' + call.tenantId));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
