@@ -424,6 +424,9 @@ test('serves owner-only Worker backup export only behind its explicit feature fl
   globalThis.fetch = async (url, init = {}) => {
     const target = new URL(url);
     calls.push({ target, init });
+    if (target.hostname === 'legacy-api.example.test' || target.hostname === 'recruitos-api.onrender.com') {
+      return Response.json({ legacy: true });
+    }
     if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ tenant_id: tenantId, user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
     if (target.pathname === '/rest/v1/workspace_stores' && init.method === 'GET') {
       const key = target.searchParams.get('store_key')?.replace('eq.', '');
@@ -629,6 +632,49 @@ test('isolates concurrent Worker auth requests across two selected tenants', asy
     assert.equal(calls.some((call) => call.tenantId === defaultTenantId), false);
     assert.ok(calls.every((call) => call.tenantId === tenantA || call.tenantId === tenantB));
     assert.ok(calls.every((call) => call.target.searchParams.get('tenant_id') === 'eq.' + call.tenantId));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('fails closed instead of proxying an enabled Worker backup route when the tenant user store is missing', async () => {
+  const originalFetch = globalThis.fetch;
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const calls = [];
+  let legacyCalls = 0;
+  globalThis.fetch = async (input, init = {}) => {
+    const target = new URL(input);
+    calls.push({ target, init });
+    if (target.hostname === 'legacy-api.example.test') {
+      legacyCalls += 1;
+      return Response.json({ legacy: true });
+    }
+    if (target.pathname === '/rest/v1/workspace_stores' && init.method === 'GET') {
+      return Response.json([]);
+    }
+    throw new Error('unexpected backup fail-closed fetch: ' + target.pathname);
+  };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/backup', {
+      headers: { Cookie: 'recruitos_session=' + 'a'.repeat(43) },
+    }), {
+      RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'test-only-service-role-placeholder',
+      RECRUITOS_TENANT_ID: tenantId,
+      RECRUITOS_DOCUMENT_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+      RECRUITOS_BACKUP_SIGNING_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+      ASSETS: { fetch: () => Response.error() },
+    });
+
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'BACKUP_AUTH_STORE_UNAVAILABLE');
+    assert.equal(legacyCalls, 0, 'enabled Worker backup routes must never fall through to the legacy API');
+    assert.equal(calls.length, 1, 'authentication must stop after the missing tenant users store');
+    assert.equal(calls[0].target.pathname, '/rest/v1/workspace_stores');
+    assert.equal(calls[0].target.searchParams.get('tenant_id'), 'eq.' + tenantId);
+    assert.equal(calls[0].target.searchParams.get('store_key'), 'eq.users');
   } finally {
     globalThis.fetch = originalFetch;
   }
