@@ -350,8 +350,8 @@ begin
   from public.ai_credit_ledger
   where tenant_id = p_tenant_id and idempotency_key = v_grant_key;
 
-  if found and p_included_credits is not null then
-    if p_included_credits = 0
+  if found then
+    if p_included_credits is null or p_included_credits = 0
       or v_existing_grant.entry_type is distinct from 'included_grant'
       or v_existing_grant.bucket is distinct from 'included'
       or v_existing_grant.credits_delta is distinct from p_included_credits
@@ -404,6 +404,10 @@ begin
     and expires_at > v_now;
 
   v_available := v_included_balance - v_reserved;
+  -- A null/zero current plan allowance cannot consume a stale included grant.
+  if p_included_credits is null or p_included_credits = 0 then
+    v_available := 0;
+  end if;
 
   if v_available >= 1 then
     v_bucket := 'included';
