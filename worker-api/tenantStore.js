@@ -488,7 +488,7 @@ export function createTenantStoreRepository({
     },
 
     async recordCandidateCoreWorkflow(input) {
-      const payload = buildCandidateCoreWorkflowPayload({ tenantId: tenant, ...input });
+      const payload = buildCandidateCoreWorkflowPayload({ ...input, tenantId: tenant });
       const response = await fetchImpl(new URL('/rest/v1/rpc/recruitos_record_candidate_core_workflow', projectUrl), {
         method: 'POST',
         headers: {
