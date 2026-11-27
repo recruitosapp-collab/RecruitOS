@@ -171,7 +171,7 @@ test('serves the authenticated session from Worker-native Supabase session and u
     const target = new URL(url)
     calls.push({ target, init })
     if (target.pathname === '/rest/v1/recruitos_sessions') {
-      return Response.json([{ user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }])
+      return Response.json([{ tenant_id: tenantId, user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }])
     }
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key')
@@ -242,7 +242,7 @@ test('routes first-owner setup through the gated atomic Supabase RPC and creates
       return Response.json({ created: true, users: [body.p_user] });
     }
     if (target.pathname === '/rest/v1/workspace_stores' && init.method === 'POST') return new Response(null, { status: 204 });
-    if (target.pathname === '/rest/v1/recruitos_sessions' && init.method === 'POST') return new Response(null, { status: 201 });
+    if (target.pathname === '/rest/v1/rpc/recruitos_create_worker_session' && init.method === 'POST') return new Response(null, { status: 204 });
     throw new Error('unexpected Supabase route');
   };
   try {
@@ -261,7 +261,7 @@ test('routes first-owner setup through the gated atomic Supabase RPC and creates
     assert.equal(response.status, 201);
     assert.equal((await response.json()).user.email, 'owner@example.test');
     assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/rpc/recruitos_bootstrap_workspace_owner'));
-    assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/recruitos_sessions' && call.init.method === 'POST'));
+    assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/rpc/recruitos_create_worker_session' && call.init.method === 'POST'));
     const rpc = calls.find((call) => call.target.pathname === '/rest/v1/rpc/recruitos_bootstrap_workspace_owner');
     assert.equal(JSON.parse(rpc.init.body).p_tenant_id, tenantId);
   } finally { globalThis.fetch = originalFetch; }
@@ -275,7 +275,7 @@ test('serves Worker-native documents only behind the document feature flag and a
   globalThis.fetch = async (url, init) => {
     const target = new URL(url);
     calls.push({ target, init });
-    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ tenant_id: tenantId, user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key');
       if (key === 'eq.users') return Response.json([{ payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }] }]);
@@ -308,7 +308,7 @@ test('serves Worker-native workspace API only behind its explicit feature flag',
   const userId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
   globalThis.fetch = async (url) => {
     const target = new URL(url);
-    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ tenant_id: tenantId, user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key');
       if (key === 'eq.users') return Response.json([{ payload: [{ id: userId, name: 'Owner', roleId: 'owner', isOwner: true, active: true }] }]);
@@ -332,5 +332,64 @@ test('serves Worker-native workspace API only behind its explicit feature flag',
     const body = await response.json();
     assert.deepEqual(body.workspace.clients, []);
     assert.deepEqual(body.workspace.candidates, [{ id: 'candidate-1' }]);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test('serves Worker-native billing routes only behind the explicit billing feature flag', async () => {
+  const originalFetch = globalThis.fetch;
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const userId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const target = new URL(url);
+    calls.push({ target, init });
+    if (target.pathname === '/rest/v1/recruitos_sessions') {
+      return Response.json([{ tenant_id: tenantId, user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    }
+    if (target.pathname === '/rest/v1/workspace_stores') {
+      const key = target.searchParams.get('store_key');
+      if (key === 'eq.users') return Response.json([{ tenant_id: tenantId, store_key: 'users', payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }] }]);
+      if (key === 'eq.settings') return Response.json([{ tenant_id: tenantId, store_key: 'settings', payload: { billing: { planId: 'growth' } } }]);
+    }
+    throw new Error('unexpected Supabase route');
+  };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/billing/subscription', {
+      headers: { Cookie: 'recruitos_session=' + 'a'.repeat(43) },
+    }), {
+      RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: tenantId,
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.checkoutAvailable, false);
+    assert.equal(body.plan.id, 'growth');
+    assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/recruitos_sessions'));
+    assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/workspace_stores' && call.target.searchParams.get('store_key') === 'eq.settings'));
+    assert.ok(calls.every((call) => call.init.headers?.Authorization === 'Bearer server-only-test-key'));
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('keeps Worker billing routes on the legacy API until the billing feature flag is enabled', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamTarget;
+  globalThis.fetch = async (request) => {
+    upstreamTarget = new URL(request.url).origin;
+    return Response.json({ checkoutAvailable: 'legacy' });
+  };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/billing/subscription'), {
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(upstreamTarget, 'https://recruitos-api.onrender.com');
+    assert.deepEqual(await response.json(), { checkoutAvailable: 'legacy' });
   } finally { globalThis.fetch = originalFetch; }
 });
