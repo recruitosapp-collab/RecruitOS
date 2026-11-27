@@ -21,8 +21,9 @@ import { toRecruiterIncentivePersistenceRows } from './recruiterIncentivePersist
 import { applyVendorPayoutLifecycle } from './vendorPayoutLifecycle.js'
 import { toVendorPayoutPersistenceRows } from './vendorPayoutPersistence.js'
 import { listFinanceRegistryFromWorkspace, parseFinanceRegistryQuery } from './financeRegistryQuery.js'
-import { listAgreementsFromWorkspace, parseAgreementListQuery } from './agreementRegistryQuery.js'
-import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudCandidateRegistry, readCloudRequirementRegistry, readCloudInterviewRegistry, readCloudPlacementRegistry, readCloudAgreementRegistry, readCloudFinanceRegistry, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
+import { exportAgreementsFromWorkspace, listAgreementsFromWorkspace, parseAgreementExportQuery, parseAgreementListQuery } from './agreementRegistryQuery.js'
+import { agreementRegistryCsvFilename, buildAgreementRegistryCsv } from './agreementRegistryExport.js'
+import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudCandidateRegistry, readCloudRequirementRegistry, readCloudInterviewRegistry, readCloudPlacementRegistry, readCloudAgreementRegistry, readCloudAgreementRegistryExport, readCloudFinanceRegistry, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
@@ -106,6 +107,11 @@ if (!Array.isArray(persistedSessions) || sessions.size !== persistedSessions.len
 function send(response, status, body, headers = {}) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers })
   response.end(JSON.stringify(body))
+}
+
+function sendText(response, status, body, headers = {}) {
+  response.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers })
+  response.end(body)
 }
 
 async function bodyOf(request, maxBytes = 512_000) {
@@ -1199,8 +1205,31 @@ const server = createServer(async (request, response) => {
         const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements }
         if (url.searchParams.get('view') === 'agreements') {
           if (!roleCan(actor, 'Agreements')) return send(response, 403, { error: 'Your role cannot read agreement records.' })
-          if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Agreements')) {
-            return send(response, 403, { error: 'Agreement records are not available on the current plan.' })
+          if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Agreements')) return send(response, 403, { error: 'Agreement records are not available on the current plan.' })
+          if (url.searchParams.has('export')) {
+            if (url.searchParams.get('export') !== 'csv') return send(response, 400, { error: 'Agreement export format is invalid.' })
+            if (!roleCan(actor, 'Agreements', 'export')) return send(response, 403, { error: 'Your role cannot export agreement records.' })
+            const parsedExport = parseAgreementExportQuery(url.searchParams)
+            if (!parsedExport.ok) return send(response, 400, { error: parsedExport.error })
+            try {
+              let exportResult = null
+              if (cloudPersistenceEnabled) exportResult = await readCloudAgreementRegistryExport(parsedExport.value)
+              if (exportResult?.tooMany) return send(response, 413, { error: 'Agreement export exceeds the 5000-record limit. Narrow the filters and retry.', code: 'AGREEMENT_EXPORT_LIMIT_EXCEEDED', maxRows: 5000 })
+              let exportRows
+              if (exportResult?.projectionReady) exportRows = exportResult.rows
+              else {
+                const compatibility = exportAgreementsFromWorkspace(await readStore(workspaceFile), parsedExport.value)
+                if (compatibility.tooMany) return send(response, 413, { error: 'Agreement export exceeds the 5000-record limit. Narrow the filters and retry.', code: 'AGREEMENT_EXPORT_LIMIT_EXCEEDED', maxRows: 5000 })
+                exportRows = compatibility.rows
+              }
+              await persistAuditEvents([auditEvent(actor, 'exported', 'Agreement Registry', 'agreements', ['csv', 'records:' + exportRows.length])])
+              return sendText(response, 200, buildAgreementRegistryCsv(exportRows), {
+                'Content-Type': 'text/csv; charset=utf-8',
+                'Content-Disposition': 'attachment; filename="' + agreementRegistryCsvFilename() + '"',
+              })
+            } catch {
+              return send(response, 503, { error: 'Agreement CSV export could not be generated. Verify the export migration and audit store, then retry.', code: 'AGREEMENT_EXPORT_UNAVAILABLE' })
+            }
           }
           const parsed = parseAgreementListQuery(url.searchParams)
           if (!parsed.ok) return send(response, 400, { error: parsed.error })
