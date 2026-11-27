@@ -102,6 +102,14 @@ test('rejects a relational page whose rows extend beyond the reported total', ()
   }, query), /invalid page size/i);
 });
 
+test('accepts an empty relational page when the requested offset is beyond the filtered total', () => {
+  const query = parseCandidateListQuery(new URLSearchParams('page=4&pageSize=10')).value;
+  const normalized = normalizeCandidateRegistryPage({ projection_ready: true, total: 2, rows: [] }, query);
+  assert.equal(normalized.total, 2);
+  assert.deepEqual(normalized.rows, []);
+  assert.equal(normalized.page, 4);
+});
+
 test('recognizes an incomplete relational projection without returning a partial register', () => {
   const query = parseCandidateListQuery(new URLSearchParams()).value;
   const normalized = normalizeCandidateRegistryPage({ projection_ready: false, total: 0, rows: [] }, query);
