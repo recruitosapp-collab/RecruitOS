@@ -486,7 +486,7 @@ test('uses a request tenant selector only when enabled and scopes session lookup
     calls.push({ target, init });
     if (target.pathname === '/rest/v1/recruitos_sessions') {
       assert.equal(target.searchParams.get('tenant_id'), `eq.${tenantB}`);
-      return Response.json([{ tenant_id: tenantB, user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+      return Response.json([{ tenant_id: tenantB, user_id: userId, token_hash: '66d34fba71f8f450f7e45598853e53bfc23bbd129027cbb131a2f4ffd7878cd0', expires_at: '2099-01-01T00:00:00.000Z' }]);
     }
     if (target.pathname === '/rest/v1/workspace_stores') {
       assert.equal(target.searchParams.get('tenant_id'), `eq.${tenantB}`);
