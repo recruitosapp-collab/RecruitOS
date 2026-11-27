@@ -108,7 +108,7 @@ export default function PlatformAdmin() {
                 ? <button className="secondary-button" disabled>Checking…</button>
                 : capabilities?.workspaceDetails === false
                   ? <button className="secondary-button" disabled title="Cloudflare workspace management is not yet enabled">Read-only</button>
-                  : <button className="secondary-button" onClick={() => loadDetails(workspace)} >View</button>}</td>
+                  : <button className="secondary-button" onClick={() => loadDetails(workspace)}>View</button>}</td>
             </tr>)}
             {!loading && !error && !workspaces.length && <tr><td colSpan="7" className="platform-admin-empty">No workspaces found in the platform registry.</td></tr>}
           </tbody>
