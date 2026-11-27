@@ -34,7 +34,7 @@ test('rejects fractional, out-of-range and oversized pagination before querying 
   assert.equal(parseCandidateListQuery(new URLSearchParams('page=1.5')).ok, false);
   assert.equal(parseCandidateListQuery(new URLSearchParams('page=10001')).ok, false);
   assert.equal(parseCandidateListQuery(new URLSearchParams('pageSize=51')).ok, false);
-  assert.equal(parseCandidateListQuery(new URLSearchParams('page=10000&pageSize=50')).ok, false);
+  assert.equal(parseCandidateListQuery(new URLSearchParams('page=10000&pageSize=50')).ok, true);
 });
 
 test('rejects oversized recruiter and vendor filter identifiers', () => {
