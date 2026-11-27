@@ -8,8 +8,8 @@ Candidate CV documents are registered separately from the general document compa
 
 ## Tables
 
-- `candidate_documents`: tenant + immutable document ID, candidate record ID, title/file name, opaque private storage key, plaintext SHA-256 checksum, MIME type, byte size, retention date/review metadata, uploader, review flag and deletion tombstone.
-- `candidate_document_events`: append-only upload, metadata update, retention review/reopen and deletion history with field names only, actor and UTC time.
+- `candidate_documents`: tenant + immutable document ID, candidate record ID, title/file name, opaque private storage key, plaintext SHA-256 checksum, MIME type, byte size, retention date/review metadata, uploader/time, explicit upload-attribution verification, review flag and deletion tombstone.
+- `candidate_document_events`: append-only legacy registration, upload, metadata update, retention review/reopen and deletion history with field names only, actor and UTC time.
 
 The candidate foreign key is composite `(tenant_id, candidate_record_id)` to `candidates`. Private file keys are opaque UUIDs; object paths and storage credentials are never exposed to the browser or stored in this table.
 
