@@ -45,7 +45,7 @@ begin
   end if;
 
   if p_tenant_id is null
-    or p_view not in ('invoices', 'collections')
+    or p_view is null or p_view not in ('invoices', 'collections')
     or coalesce(char_length(btrim(p_query)), 0) > 120
     or coalesce(char_length(p_client_id), 0) > 128
     or coalesce(char_length(p_invoice_id), 0) > 128
@@ -175,7 +175,9 @@ begin
           value->>'id', value->>'invoice', value->>'invoiceId', value->>'client', value->>'clientId',
           value->>'candidate', value->>'candidateId', value->>'agreementId', value->>'status',
           value->>'paymentReference', value->>'paymentMethod', value->>'followUpOwner',
-          value->>'followUpOwnerId', value->>'followUpNote'
+          value->>'followUpOwnerId', value->>'followUpNote', value->>'issued', value->>'dueDate',
+          value->>'followUpDate', value->>'role', coalesce(value->'candidateIds', '[]'::jsonb)::text,
+          coalesce(value->'lineItems', '[]'::jsonb)::text
         )) @@ plainto_tsquery('simple'::regconfig, btrim(p_query))
       )
   ),
