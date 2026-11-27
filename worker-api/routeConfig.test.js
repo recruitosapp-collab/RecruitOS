@@ -8,8 +8,12 @@ const baseEnv = {
   SUPABASE_SECRET_KEY: 'server-only-test-secret',
   RECRUITOS_DOCUMENT_ENCRYPTION_KEY: 'test-encryption-key',
   RECRUITOS_BACKUP_SIGNING_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+  CASHFREE_ENV: 'sandbox',
   CASHFREE_CLIENT_ID: 'test-cashfree-client',
   CASHFREE_CLIENT_SECRET: 'test-cashfree-secret',
+  CASHFREE_WEBHOOK_SECRET: 'test-cashfree-webhook-secret',
+  CASHFREE_RETURN_URL: 'https://recruitos.test/billing/return',
+  GEMINI_API_KEY: 'test-gemini-key',
 };
 
 const routeCases = [
@@ -21,7 +25,9 @@ const routeCases = [
   { group: 'workspace', flag: 'RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED', path: '/api/workspace', method: 'GET' },
   { group: 'team', flag: 'RECRUITOS_WORKER_TEAM_ROUTES_ENABLED', path: '/api/roles', method: 'GET' },
   { group: 'settings', flag: 'RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED', path: '/api/settings', method: 'GET' },
+  { group: 'ai-generation', flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED', path: '/api/ai/generate', method: 'POST' },
   { group: 'cashfree', flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED', path: '/api/billing/cashfree/webhook', method: 'POST' },
+  { group: 'ai-credit-write', flag: 'RECRUITOS_WORKER_AI_CREDIT_WRITE_ROUTES_ENABLED', path: '/api/billing/ai-credit/refund', method: 'POST' },
   { group: 'billing-read', flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED', path: '/api/billing/entitlements', method: 'GET' },
 ];
 
@@ -81,6 +87,7 @@ test('requires encryption and Cashfree credentials only for the route groups tha
   });
   assert.equal(cashfree.group, 'cashfree');
   assert.ok(cashfree.missingBindings.includes('CASHFREE_CLIENT_SECRET'));
+  assert.ok(cashfree.missingBindings.includes('CASHFREE_WEBHOOK_SECRET'));
 });
 
 test('rejects malformed Supabase origins and tenant identifiers without exposing values', () => {
@@ -130,7 +137,7 @@ test('does not validate disabled routes or similarly prefixed unrelated paths', 
       RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true',
     },
     tenantId,
-  }).group, 'billing-read');
+  }), null);
 });
 
 
@@ -157,4 +164,34 @@ test('requires a canonical 32-byte backup signing secret only for backup routes'
     tenantId,
   });
   assert.equal(valid.ready, true);
+});
+
+
+test('Cashfree Worker routes reject production mode and require the webhook secret and HTTPS return URL', () => {
+  const production = resolveEnabledRouteConfig({
+    pathname: '/api/billing/cashfree/webhook',
+    method: 'POST',
+    env: { ...baseEnv, RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'true', CASHFREE_ENV: 'production' },
+    tenantId,
+  });
+  assert.ok(production.invalidBindings.includes('CASHFREE_ENV'));
+
+  const badReturn = resolveEnabledRouteConfig({
+    pathname: '/api/billing/subscription',
+    method: 'POST',
+    env: { ...baseEnv, RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'true', CASHFREE_RETURN_URL: 'http://localhost/return' },
+    tenantId,
+  });
+  assert.ok(badReturn.invalidBindings.includes('CASHFREE_RETURN_URL'));
+});
+
+test('Gemini generation route requires the Cloudflare Worker secret binding by name only', () => {
+  const result = resolveEnabledRouteConfig({
+    pathname: '/api/ai/generate',
+    method: 'POST',
+    env: { ...baseEnv, RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED: 'true', GEMINI_API_KEY: '' },
+    tenantId,
+  });
+  assert.ok(result.missingBindings.includes('GEMINI_API_KEY'));
+  assert.equal(JSON.stringify(result).includes('test-gemini-key'), false);
 });
