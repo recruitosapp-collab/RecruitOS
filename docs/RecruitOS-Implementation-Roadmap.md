@@ -433,3 +433,12 @@ No database migration was applied and no production deployment was performed in 
 
 
 - [x] Deploy a no-binding RecruitOS Cloudflare Worker smoke harness for the shared streaming JSON parser; deployment accepted as `recruitos-request-body-smoke-20261128-r11` (deployment `f12df118-08aa-423e-814c-7d209f095617`, version `b17d6a80-81f4-42e7-8c8b-2e2dc3192b42`). The harness source is `worker-api/readJsonBodyPreviewSmoke.js`. Direct HTTP and telemetry invocation could not be verified; temporary Cron trigger was removed. Do not mark edge-runtime smoke as passed.
+
+
+## 2026-11-28 — Worker team and audit transaction boundary
+
+- [ ] Replace Worker team/user and role mutations that previously wrote a workspace store and appended `audit-events` in separate PostgREST requests.
+- Draft Worker RPCs now combine user-store replacement, membership reconciliation/session revocation, role-store replacement, and the corresponding audit append in one PostgreSQL transaction.
+- User updates retain optimistic expected-state comparison through the existing `recruitos_replace_workspace_users` function; role updates add their own tenant-serialized expected-state comparison.
+- The RPCs verify the actor remains an active tenant member; role-definition changes additionally require the active workspace owner.
+- No production/shared migration has been applied. Compile and exercise the new migration in a disposable PostgreSQL database, including audit failure rollback, concurrent same-tenant updates, membership revocation, and cross-tenant denial before enabling the Worker team flag.

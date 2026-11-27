@@ -197,3 +197,14 @@ Migration `20261128100000_recruitos_platform_workspace_controls_atomic.sql` adds
 The RPC rechecks the active platform-admin allowlist entry inside the transaction, serializes retries with a tenant/actor/idempotency advisory lock, locks the target agency and controls row, and atomically updates `platform_workspace_controls`, the `settings.billing.platformEntitlementOverrides.features` projection (when supplied), and the append-only platform audit event. A repeated key with the same request hash returns the stored result; reuse with a different hash returns `IDEMPOTENCY_KEY_REUSED`.
 
 The migration is source-only and has not been applied to the shared RecruitOS Supabase project. Source review found the PR #161 draft contained malformed regex quoting and duplicated trailing function fragments; PR #163 corrects the migration and adds lexical/structure regression tests. Only the corrected version may proceed to disposable staging. PostgreSQL compilation, transaction rollback, concurrent idempotency and cross-tenant tests must pass before any shared-project application.
+
+
+## Worker team and audit atomicity (draft migration)
+
+Migration `20261128120000_recruitos_atomic_team_store_audit.sql` adds service-role-only RPCs:
+
+- `recruitos_replace_workspace_users_with_audit`: wraps the existing optimistic user replacement and membership reconciliation, then appends the matching user audit event in the same transaction. The existing membership-status trigger revokes durable sessions atomically when a member is deactivated or removed.
+- `recruitos_replace_workspace_roles_with_audit`: verifies an active workspace owner, compares the expected role snapshot under tenant serialization, replaces role definitions, and appends the role audit event in the same transaction.
+- `recruitos_append_workspace_audit_events`: validates event shape and active tenant membership, locks the tenant's audit store, and appends the event.
+
+The Worker no longer performs a separate `writeStore('roles')` followed by `writeStore('audit-events')` for role changes, or a user replacement followed by a separate audit write. Any audit failure rolls back the associated store mutation. The migration is source-only and unapplied; verify in disposable PostgreSQL before any route flag is enabled.
