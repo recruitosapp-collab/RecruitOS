@@ -141,9 +141,9 @@ export function createAiUsageLedgerEntries({ ledger = [], month, task, generatio
   if (Number.isSafeInteger(includedCredits) && includedCredits > 0) {
     const expectedExpiry = monthExpiry(month)
     if (grant) {
-      if (grant.type !== 'included_grant' || grant.bucket !== 'included'
-        || grant.month !== month || grant.expiresAt !== expectedExpiry) {
-        throw new TypeError('Monthly AI credit grant conflicts with immutable history.')
+      if (includedCredits === 0 || grant.type !== 'included_grant' || grant.bucket !== 'included'
+        || grant.creditsDelta !== includedCredits || grant.month !== month || grant.expiresAt !== expectedExpiry) {
+        throw new TypeError('Monthly AI credit grant conflicts with the current entitlement snapshot.')
       }
     } else {
       grant = createIncludedGrant({ month, credits: includedCredits, id: idFactory(), idempotencyKey: grantKey, at })
