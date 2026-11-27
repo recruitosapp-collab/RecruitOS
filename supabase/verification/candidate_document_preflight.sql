@@ -32,7 +32,7 @@ resolved as (
     d.document->>'privateFileKey' as private_file_key,
     d.document->>'contentSha256' as content_sha256,
     d.document->>'mimeType' as mime_type,
-    case when coalesce(d.document->>'fileSize', '') ~ '^[0-9]+
+    case when coalesce(d.document->>'fileSize', '') ~ '^[0-9]{1,8}$' then (d.document->>'fileSize')::bigint else null end as file_size,
     d.document,
     (
       select count(*)
