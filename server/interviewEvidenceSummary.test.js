@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { prepareInterviewEvidenceInput, validateInterviewEvidenceSummary } from './interviewEvidenceSummary.js';
 
-const notes = prepareInterviewEvidenceInput('Explained REST API design and pagination with a production example.\\nCould not describe a rollback strategy for a failed deployment.');
+const notes = prepareInterviewEvidenceInput('Explained REST API design and pagination with a production example.\nCould not describe a rollback strategy for a failed deployment.');
 const valid = {
   evidence: [
     { id: 'EV-001', sourceId: 'NOTE-001', quote: 'Explained REST API design and pagination with a production example.' },
@@ -22,10 +22,10 @@ const clone = () => JSON.parse(JSON.stringify(valid));
 test('assigns deterministic source IDs to non-empty feedback lines', () => {
   assert.deepEqual(notes.notes.map((item) => item.id), ['NOTE-001', 'NOTE-002']);
 });
-test('rejects empty feedback', () => assert.throws(() => prepareInterviewEvidenceInput(' \\n '), /at least one/i));
-test('rejects more than 40 source notes', () => assert.throws(() => prepareInterviewEvidenceInput(Array(41).fill('A sufficiently detailed note.').join('\\n')), /no more than 40/i));
+test('rejects empty feedback', () => assert.throws(() => prepareInterviewEvidenceInput(' \n '), /at least one/i));
+test('rejects more than 40 source notes', () => assert.throws(() => prepareInterviewEvidenceInput(Array(41).fill('A sufficiently detailed note.').join('\n')), /no more than 40/i));
 test('rejects a source line over 2,400 characters', () => assert.throws(() => prepareInterviewEvidenceInput('x'.repeat(2401)), /each feedback note/i));
-test('rejects combined feedback over 24,000 characters', () => assert.throws(() => prepareInterviewEvidenceInput(Array(11).fill('x'.repeat(2200)).join('\\n')), /combined/i));
+test('rejects combined feedback over 24,000 characters', () => assert.throws(() => prepareInterviewEvidenceInput(Array(11).fill('x'.repeat(2200)).join('\n')), /combined/i));
 test('creates an instruction-safe local prompt with source notes', () => {
   assert.match(notes.prompt, /untrusted source data/i);
   assert.match(notes.prompt, /Do not score, rank/i);
@@ -38,7 +38,8 @@ test('accepts an evidence-linked review-only summary', () => {
   assert.equal(result.evidence.length, 2);
 });
 test('accepts a JSON markdown fence but not surrounding commentary', () => {
-  assert.equal(validateInterviewEvidenceSummary('```json\\n' + JSON.stringify(valid) + '\\n```', notes.notes).summary.length, 1);
+  const fence = String.fromCharCode(96).repeat(3);
+  assert.equal(validateInterviewEvidenceSummary(fence + 'json\n' + JSON.stringify(valid) + '\n' + fence, notes.notes).summary.length, 1);
   assert.throws(() => validateInterviewEvidenceSummary('Here is the summary: ' + JSON.stringify(valid), notes.notes), /valid JSON/i);
 });
 test('rejects evidence linked to an unknown source note', () => {

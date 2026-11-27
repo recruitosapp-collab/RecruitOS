@@ -16,7 +16,7 @@ test('interview output is evidence-validated before it is returned', () => {
   assert.match(source, /AI_INTERVIEW_EVIDENCE_INVALID/);
 });
 test('interview note content is not added to audit fields or persistence calls', () => {
-  assert.match(source, /auditFields = \['task', 'model', 'local_only', 'ai_credit', \.*task === 'interview'/);
+  assert.match(source, /auditFields = \['task', 'model', 'local_only', 'ai_credit', \.\.\.\(task === 'interview'/);
   assert.doesNotMatch(source, /auditEvent\([^\n]*interviewNotes/);
 });
 test('the local AI generation allowlist includes the interview task', () => {

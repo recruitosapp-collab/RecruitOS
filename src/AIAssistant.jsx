@@ -119,7 +119,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
   return <div className="ai-assistant-module">
     <section className="panel ai-assistant-panel">
       <div className="workspace-module-heading"><div><h2>AI Assistant</h2><p>Local, review-first tools for recruitment work. Generated content stays a draft until you choose what to do with it.</p></div><button type="button" className="secondary-button" onClick={loadModels}>Refresh models</button></div>
-      <div className="ai-local-notice"><strong>Private by design</strong><span>RecruitOS sends prompts only to Ollama on this computer. It does not call a paid or cloud AI service. CV text and candidate details are processed locally; candidate matching omits names and contact details.</span></div>
+      <div className="ai-local-notice"><strong>Private by design</strong><span>RecruitOS sends prompts only to Ollama on this computer. It does not call a paid or cloud AI service. CV text and interview feedback are processed locally; interview notes are not stored by the summary endpoint, and candidate matching omits names and contact details.</span></div>
       <div className="ai-model-row"><span>{modelStatus}</span><label>Local model<select value={model} onChange={(event) => setModel(event.target.value)} disabled={!models.length}><option value="">Select an installed model</option>{models.map((name) => <option key={name}>{name}</option>)}</select></label></div>
       {!models.length && <p className="ai-setup-hint">To use these tools, install Ollama and download a local model on the computer running RecruitOS. This does not require a paid API key. The app will list installed models here.</p>}
       <form onSubmit={generate}>
