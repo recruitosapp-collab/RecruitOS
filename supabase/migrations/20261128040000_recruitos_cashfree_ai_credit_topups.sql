@@ -111,14 +111,16 @@ revoke all on public.ai_credit_purchase_events from public, anon, authenticated,
 create or replace function public.recruitos_guard_ai_credit_topup_package_version()
 returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $$
 begin
-  if tg_op = 'UPDATE' and old.status = 'published'
-    and row(new.package_code, new.version, new.credits, new.amount_paise, new.currency, new.validity_days, new.effective_at)
-      is distinct from
-        row(old.package_code, old.version, old.credits, old.amount_paise, old.currency, old.validity_days, old.effective_at) then
-    raise exception 'Published AI credit package versions are immutable' using errcode = '55000';
-  end if;
-  if tg_op = 'UPDATE' and old.status = 'published' and new.status not in ('published','retired') then
-    raise exception 'Published AI credit package version cannot be reopened' using errcode = '55000';
+  if tg_op = 'UPDATE' then
+    if old.status = 'published'
+      and row(new.package_code, new.version, new.credits, new.amount_paise, new.currency, new.validity_days, new.effective_at)
+        is distinct from
+          row(old.package_code, old.version, old.credits, old.amount_paise, old.currency, old.validity_days, old.effective_at) then
+      raise exception 'Published AI credit package versions are immutable' using errcode = '55000';
+    end if;
+    if old.status = 'published' and new.status not in ('published','retired') then
+      raise exception 'Published AI credit package version cannot be reopened' using errcode = '55000';
+    end if;
   end if;
   if new.status = 'published' then
     if new.effective_at is null or new.credits < 1 or new.amount_paise < 1 or new.validity_days < 1 then
@@ -187,6 +189,25 @@ begin
   perform pg_advisory_xact_lock(hashtext('ai-credit-ledger:' || p_tenant_id::text));
   perform public.recruitos_assert_subscription_owner(p_tenant_id, p_actor_id);
 
+  select * into v_existing from public.cashfree_ai_credit_topup_order_intents o
+    where o.tenant_id = p_tenant_id and o.idempotency_key = p_idempotency_key for update;
+  if found then
+    if v_existing.actor_id <> p_actor_id or v_existing.package_version_id <> p_package_version_id then
+      raise exception 'AI credit top-up idempotency conflict' using errcode = '23505';
+    end if;
+    if v_existing.status in ('paid','failed','expired') then
+      raise exception 'AI credit top-up order is terminal; use a new idempotency key' using errcode = '23514';
+    end if;
+    select * into v_purchase from public.ai_credit_purchases p
+      where p.tenant_id = p_tenant_id and p.order_id = v_existing.order_id;
+    if not found then raise exception 'AI credit purchase intent is inconsistent' using errcode = '23514'; end if;
+    return jsonb_build_object(
+      'ok', true, 'duplicate', true, 'orderId', v_existing.order_id,
+      'amountPaise', v_existing.amount_paise, 'currency', v_existing.currency,
+      'credits', v_existing.credits, 'validityDays', v_existing.validity_days, 'status', v_existing.status
+    );
+  end if;
+
   select * into v_subscription from public.subscriptions s
     where s.tenant_id = p_tenant_id for share;
   if not found or not (
@@ -201,22 +222,6 @@ begin
       and v_subscription.grace_ends_at > statement_timestamp())
   ) then
     raise exception 'An active subscription entitlement is required for AI credit top-up' using errcode = '23514';
-  end if;
-
-  select * into v_existing from public.cashfree_ai_credit_topup_order_intents o
-    where o.tenant_id = p_tenant_id and o.idempotency_key = p_idempotency_key for update;
-  if found then
-    if v_existing.actor_id <> p_actor_id or v_existing.package_version_id <> p_package_version_id then
-      raise exception 'AI credit top-up idempotency conflict' using errcode = '23505';
-    end if;
-    select * into v_purchase from public.ai_credit_purchases p
-      where p.tenant_id = p_tenant_id and p.order_id = v_existing.order_id;
-    if not found then raise exception 'AI credit purchase intent is inconsistent' using errcode = '23514'; end if;
-    return jsonb_build_object(
-      'ok', true, 'duplicate', true, 'orderId', v_existing.order_id,
-      'amountPaise', v_existing.amount_paise, 'currency', v_existing.currency,
-      'credits', v_existing.credits, 'validityDays', v_existing.validity_days, 'status', v_existing.status
-    );
   end if;
 
   select * into v_package from public.ai_credit_topup_package_versions p
