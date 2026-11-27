@@ -26,11 +26,6 @@ const ROUTES = [
     matches: (path) => path === '/api/backup' || path === '/api/backup/restore',
   },
   {
-    group: 'ai-usage',
-    flag: 'RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED',
-    matches: (path) => path === '/api/ai/usage',
-  },
-  {
     group: 'ai-generation',
     flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED',
     alwaysClaim: true,
@@ -69,7 +64,8 @@ const ROUTES = [
     alwaysClaim: true,
     requiresBillingRpcVersion: true,
     matches: (path) => (
-      path === '/api/billing/entitlements'
+      path === '/api/ai/usage'
+      || path === '/api/billing/entitlements'
       || path === '/api/billing/subscription'
       || path === '/api/billing/ai-ledger'
     ),
