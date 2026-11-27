@@ -20,7 +20,7 @@ function integerParam(value, fallback, minimum, maximum, label) {
 function dateParam(value, label) {
   const raw = text(value);
   if (!raw) return { value: null };
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(raw)) return { error: label + ' must use YYYY-MM-DD.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return { error: label + ' must use YYYY-MM-DD.' };
   const date = new Date(raw + 'T00:00:00.000Z');
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== raw) return { error: label + ' is not a valid calendar date.' };
   return { value: raw };
@@ -154,7 +154,7 @@ export function listAgreementsFromWorkspace(workspace, query) {
     if (code) codes.add(code);
   }
 
-  const terms = normalized(query?.query).split(/\\s+/).filter(Boolean);
+  const terms = normalized(query?.query).split(/\s+/).filter(Boolean);
   const filtered = source.filter((record) => {
     if (query?.status && normalized(record.status || 'Draft') !== normalized(query.status)) return false;
     if (query?.type && normalized(record.type) !== normalized(query.type)) return false;
