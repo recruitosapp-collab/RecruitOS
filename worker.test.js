@@ -35,15 +35,21 @@ test('does not silently serve HTML for a successful upstream API response', asyn
   } finally { globalThis.fetch = originalFetch }
 })
 
-test('preserves upstream rate-limit status and Retry-After', async () => {
+test('preserves upstream rate-limit status and Retry-After and logs safe diagnostics', async () => {
   const originalFetch = globalThis.fetch
-  globalThis.fetch = async () => Response.json({ error: 'slow down' }, { status: 429, headers: { 'Retry-After': '45' } })
+  const originalWarn = console.warn
+  let warning
+  console.warn = (...args) => { warning = args }
+  globalThis.fetch = async () => Response.json({ error: 'slow down' }, { status: 429, headers: { 'Retry-After': '45', 'X-Request-Id': 'upstream-req-123' } })
   try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/setup-status'), { ASSETS: { fetch: () => Response.error() } })
+    const request = new Request('https://' + productionHost + '/api/auth/setup-status?secret=should-not-log', { headers: { 'CF-Ray': 'ray-test-123' } })
+    const response = await worker.fetch(request, { ASSETS: { fetch: () => Response.error() } })
     assert.equal(response.status, 429)
     assert.equal(response.headers.get('retry-after'), '45')
     assert.deepEqual(await response.json(), { error: 'slow down' })
-  } finally { globalThis.fetch = originalFetch }
+    assert.equal(warning[0], '[RecruitOS API upstream response]')
+    assert.deepEqual(warning[1], { status: 429, path: '/api/auth/setup-status', retryAfter: '45', cfRay: 'ray-test-123', upstreamRequestId: 'upstream-req-123' })
+  } finally { globalThis.fetch = originalFetch; console.warn = originalWarn }
 })
 
 test('returns a no-store JSON gateway error when the API connection fails', async () => {
