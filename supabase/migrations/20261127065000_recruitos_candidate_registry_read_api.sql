@@ -56,6 +56,9 @@ begin
   where tenant_id = p_tenant_id and store_key = 'workspace';
 
   if v_workspace is null then
+    if exists (select 1 from public.candidates c where c.tenant_id = p_tenant_id) then
+      raise exception 'RecruitOS candidate workspace snapshot is missing' using errcode = '22023';
+    end if;
     v_workspace := '{"candidates":[]}'::jsonb;
   end if;
   if jsonb_typeof(v_workspace) is distinct from 'object'
