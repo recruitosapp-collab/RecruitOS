@@ -179,3 +179,9 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - [ ] Backfill and manually reconcile legacy client IDs; validate payments_client_fk after all client references resolve.
 - [ ] Add relational client list/detail reads, indexed server-side search/pagination, and client-contact/activity API cutover.
 - [ ] Normalize invoices, invoice_items and invoice_adjustments; add the payment-allocation invoice foreign key and bounded relational invoice read model.
+
+
+## Requirement Registry migration syntax follow-up (2026-11-27)
+- [x] Restore valid PostgreSQL AS $$ opening delimiters on recruitos_guard_requirement_row and recruitos_record_requirement_registry after the pinned-search-path follow-up introduced invalid single-dollar delimiters.
+- [x] Add regression coverage for all three PL/pgSQL function headers, reject single-dollar AS $ tokens, and assert paired dollar-quote delimiters.
+- [ ] Run PostgreSQL parser, disposable-database migration/rollback, concurrency and tenant-isolation checks; CI remains intentionally deferred.
