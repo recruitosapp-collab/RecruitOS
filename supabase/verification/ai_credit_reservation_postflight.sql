@@ -29,6 +29,9 @@ function_state as (
     coalesce(has_function_privilege('service_role', to_regprocedure('public.recruitos_ai_credit_settle_reservation(uuid,text,text)'), 'EXECUTE'), false) as service_can_settle,
     coalesce(has_function_privilege('anon', to_regprocedure('public.recruitos_ai_credit_reserve(uuid,text,text,text,integer,integer,boolean,text,integer)'), 'EXECUTE'), false) as anon_can_reserve,
     coalesce(has_function_privilege('authenticated', to_regprocedure('public.recruitos_ai_credit_settle_reservation(uuid,text,text)'), 'EXECUTE'), false) as authenticated_can_settle,
+    coalesce(has_function_privilege('service_role', to_regprocedure('public.recruitos_ai_credit_record_usage(uuid,text,text,text,integer,integer,boolean)'), 'EXECUTE'), false) as legacy_usage_rpc_enabled,
+    coalesce(has_table_privilege('anon', to_regclass('public.ai_credit_reservations'), 'SELECT'), false) as anon_can_read_reservations,
+    coalesce(has_table_privilege('authenticated', to_regclass('public.ai_credit_reservations'), 'INSERT'), false) as authenticated_can_insert_reservations,
     coalesce((
       select bool_and(array_to_string(p.proconfig, ',') like '%search_path=pg_catalog, public, pg_temp%')
       from pg_proc p
@@ -49,10 +52,15 @@ select jsonb_build_object(
   'service_can_settle', f.service_can_settle,
   'anon_can_reserve', f.anon_can_reserve,
   'authenticated_can_settle', f.authenticated_can_settle,
+  'legacy_usage_rpc_enabled', f.legacy_usage_rpc_enabled,
+  'anon_can_read_reservations', f.anon_can_read_reservations,
+  'authenticated_can_insert_reservations', f.authenticated_can_insert_reservations,
   'pinned_search_paths', f.pinned_search_paths,
   'pass', t.ledger_exists and t.reservations_exist and t.reservations_forced_rls
     and t.immutable_transition_guard and f.reserve_rpc_exists and f.settle_rpc_exists
     and f.service_can_reserve and f.service_can_settle
-    and not f.anon_can_reserve and not f.authenticated_can_settle and f.pinned_search_paths
+    and not f.anon_can_reserve and not f.authenticated_can_settle
+    and not f.legacy_usage_rpc_enabled and not f.anon_can_read_reservations
+    and not f.authenticated_can_insert_reservations and f.pinned_search_paths
 ) as ai_credit_reservation_postflight
 from table_state t cross join function_state f;
