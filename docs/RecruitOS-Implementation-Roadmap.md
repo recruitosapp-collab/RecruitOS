@@ -251,3 +251,5 @@ No database migration was applied and no production deployment was performed in 
 - [x] Separate Preview agency has its own audit-events, roles, settings, users and workspace store rows. No Preview data copied to production.
 - [x] Snapshot recorded in docs/build-phase-config-snapshot.md; no secrets, emails, raw tenant UUIDs or store payloads included.
 - [ ] Add reviewed, tenant-scoped bootstrap for missing production stores only after route handlers and tests are ready; preserve existing roles and sessions payloads.
+
+- [x] Add wrangler.preview.jsonc and docs/worker-preview-smoke.md so the isolated contract preview can be redeployed reproducibly without production bindings or secrets.
