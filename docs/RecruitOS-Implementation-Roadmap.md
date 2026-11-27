@@ -396,3 +396,12 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add regression coverage for auth login, audit, AI generation and Cashfree subscription method mismatches, unknown auth paths, and Worker zero-upstream behavior.
 - [ ] Run `node --test worker-api/routeMethodFailClosed.test.js` and the full repository test/build/lint suite in the repository checkout.
 - [ ] Continue Cashfree, AI models/resume extraction and Core ATS route integration with their owning sibling tasks; do not remove Render fallback until all route families and staging E2E pass.
+
+
+## 2026-11-28 — Route-method smoke preview and validation
+
+- [x] Deploy an isolated RecruitOS-account Worker using the exact branch routeConfig and legacy-fallback modules; zero bindings/secrets and synthetic tenant only.
+- [x] Verify Cloudflare accepted the script and deployment metadata; temporary Cron schedule was removed and the schedules API confirmed empty.
+- [x] Run ten focused Node 22.16 tests in an isolated workspace against exact committed routeConfig, fallback, smoke-harness and smoke-test contents: 10/10 passed.
+- [ ] Obtain a direct HTTP invocation or Cloudflare Observability event for the deployed smoke script. Current execution egress returns HTTP 403 before reaching workers.dev; telemetry query returned zero events.
+- [ ] Deploy the full application Worker with isolated Supabase staging bindings and run real route-family E2E; the smoke harness is not full application parity.
