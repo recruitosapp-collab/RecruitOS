@@ -132,3 +132,9 @@ GET /api/workspace?view=placements is implemented in the Node compatibility API 
 PUT /api/workspace remains the registered Worker route. Vendor payout drafts, approvals, cancellations and partial payments are validated by applyVendorPayoutLifecycle in both Worker and Node compatibility code, then persisted atomically with the workspace/placement/incentive transaction using the 19-argument recruitos_record_placement_workflow overload. The Worker tenant-store adapter sends payout, event and payment arrays to the RPC; missing relational persistence returns 503 VENDOR_PAYOUT_PERSISTENCE_UNAVAILABLE.
 
 No new route registration or Render upstream dependency was introduced. Uploaded vendor invoice document IDs are disabled until document-lock persistence is integrated.
+
+## Core finance workspace read parity — 2026-11-27
+
+The existing GET /api/workspace route now supports view=invoices and view=collections in the Core child branch. Both Node compatibility and Worker handlers enforce the corresponding module permission and plan entitlement, parse bounded filters, call the tenant-bound recruitos_list_finance_workspace_registry RPC, and use only the complete same-tenant workspace register when the RPC explicitly reports an incomplete register. The RPC uses a GIN-backed JSONB text-search index, locks the agency/workspace row, verifies unique record IDs (and invoice numbers), and returns stable bounded pages.
+
+This is Worker source parity, not normalized finance persistence or UI cutover. Invoice/payment writes still use the existing workspace compatibility contract; the normalized payment/allocation and invoice-integrity dependency chain remains open. No route-config change is required because both views use the already registered /api/workspace route. The new migration is not applied and the Worker workspace flag remains governed by the existing staging gate.
