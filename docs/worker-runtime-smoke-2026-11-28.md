@@ -48,7 +48,7 @@ The wrapper logs one structured `RECRUITOS_APP_RUNTIME_SMOKE` event with per-cas
 - workers.dev enabled; Preview URLs disabled; no production route or custom domain.
 - Cloudflare Observability dataset `cloudflare-workers` recorded a real `GET /` fetch event with HTTP 200 and the structured smoke log.
 
-**Latest actual Worker-runtime result: 16/16 route cases passed.**
+**Latest actual Worker-runtime result: 16/16 route cases passed.** A separate authenticated synthetic owner-grant integration also passed through the real Worker handler and mocked Supabase transport.
 
 - Edge health and method guard.
 - Auth and team method-family fail-closed routing.
@@ -71,3 +71,14 @@ The temporary Cron schedules were removed and both schedule lists verified empty
 ## Compatibility note
 
 The smoke matrix verifies that legacy arbitrary-delta `POST /api/billing/ai-ledger` returns HTTP 409 and never performs a write. The current Node API and `src/WorkspaceModules.jsx` still use the old `creditsDelta` payload. Keep the new adjustment flag off until the workspace UI is migrated to explicit FIFO grant/revoke actions and its contract tests pass. This smoke result does not establish frontend compatibility.
+
+
+## Authenticated synthetic grant integration
+
+The smoke wrapper also runs one owner-grant request through the real Cloudflare Worker entrypoint with a deterministic mock of the Supabase REST/RPC transport:
+
+- Session lookup is filtered by the synthetic preview tenant ID and SHA-256 token digest.
+- Workspace user lookup is filtered by the same tenant ID and the `users` store.
+- The RPC is `recruitos_ai_credit_grant_admin`; its payload is asserted for tenant, actor, amount, idempotency key and expiry.
+- Expected transport: exactly 3 synthetic requests (session SELECT, users SELECT, one RPC), zero Render calls, zero non-synthetic origins.
+- This is a real Worker-runtime integration against a mocked Supabase transport, **not** a real PostgreSQL/Supabase staging write.
