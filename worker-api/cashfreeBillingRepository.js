@@ -79,7 +79,7 @@ export function createCashfreeBillingRepository({ supabaseUrl, serviceRoleKey, t
       });
       const credits = data.aiCredits;
       const nullableInteger = (value) => value === null || Number.isSafeInteger(value) && value >= 0;
-      if (data.available !== true || typeof data.subscriptionAvailable !== 'boolean'
+      if (data.available !== true || typeof data.subscriptionAvailable !== 'boolean' || typeof data.entitlementActive !== 'boolean'
         || !credits || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(credits.month || ''))
         || !Number.isSafeInteger(credits.usedCredits) || credits.usedCredits < 0
         || !nullableInteger(credits.includedCredits) || !nullableInteger(credits.remainingIncludedCredits)
