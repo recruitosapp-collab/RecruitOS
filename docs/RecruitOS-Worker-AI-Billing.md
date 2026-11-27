@@ -37,7 +37,7 @@ Source migration order:
 2. 20261127133000_recruitos_ai_credit_ledger_semantics.sql — append-only ledger event semantics.
 3. 20261127160000_recruitos_worker_ai_billing.sql — immutable monthly plan-version snapshots, reservation/ledger provenance, explicit external-AI consent events, metadata-only processing audit and compensating refunds.
 
-The versioned reservation wrapper rechecks that the supplied snapshot is still the latest effective snapshot under the same tenant advisory lock used by reservation/settlement/refund. Successful usage ledger entries inherit snapshot ID and plan version from their reservation. Refunds append a positive entry in the original bucket with the original expiry; they never update or delete ledger history.
+The versioned reservation wrapper rechecks that the supplied snapshot is still the latest effective snapshot under the same tenant advisory lock used by reservation/settlement/refund. Finite-credit snapshots must enable enforcement; only a null-credit explicitly unmetered plan can disable it. Existing monthly grant and legacy-usage idempotency rows are compared against the snapshot and a mid-month mismatch is rejected rather than silently reusing stale credit terms. Successful usage ledger entries inherit snapshot ID and plan version from their reservation. Refunds append a positive entry in the original bucket with the original expiry; they never update or delete ledger history.
 
 Consent authorization locks sorted subject references against concurrent grant/withdraw events. It returns an audited denial when a candidate has no latest explicit grant. The consent event write RPC is service-role-only and is not exposed to the browser; Core Modules must call it only after capturing candidate consent evidence. Prompts and document content are not stored in processing audit rows.
 
@@ -58,7 +58,7 @@ Consent authorization locks sorted subject references against concurrent grant/w
 - Cashfree sandbox order creation, webhook signature verification and idempotent payment lifecycle.
 - Candidate external-AI consent capture UI and workflow integration from PRs #65/#67.
 - Worker-native resume extraction and model-discovery routes.
-- PostgreSQL migration replay, two-session concurrency, transaction rollback, consent-withdrawal race and refund runtime tests.
+- PostgreSQL migration replay, two-session concurrency, transaction rollback, consent-withdrawal race and refund runtime tests. 69 source/contract tests have been executed in an isolated V8 harness (64 Worker/repository/provider tests + 5 SQL static contracts); the Node test runner remains unexecuted.
 - Full Node test runner, Worker build, Cloudflare runtime and signed-in staging E2E.
 
 The PRD pricing values are proposed, not commercially approved. No plan versions are seeded by this migration. No production migration, deployment, secret change, real payment or Render removal is performed by this source increment.
