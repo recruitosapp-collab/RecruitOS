@@ -127,7 +127,7 @@ export async function handleBillingLifecycleRoute(request, {
     try {
       const order = await billing.resolveWebhookOrder({ orderId: payment.orderId });
       if (!order?.found) return json({ ok: true, ignored: true, reason: 'UNKNOWN_ORDER' }, 202);
-      if (order.providerOrderId && payment.providerOrderId && order.providerOrderId !== payment.providerOrderId) {
+      if (!order.providerOrderId || !payment.providerOrderId || order.providerOrderId !== payment.providerOrderId) {
         return json({ error: 'Cashfree provider order reference does not match.' }, 409);
       }
       if (order.amountPaise !== payment.amountPaise || order.currency !== payment.currency) {
