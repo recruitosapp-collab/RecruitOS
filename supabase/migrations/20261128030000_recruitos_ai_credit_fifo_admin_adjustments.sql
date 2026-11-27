@@ -102,7 +102,7 @@ returns integer language sql security invoker set search_path = pg_catalog, pg_t
         select sum(-d.credits_delta)::integer
         from public.ai_credit_ledger d
         where d.tenant_id = l.tenant_id and d.bucket = l.bucket
-          and d.entry_type in ('admin_adjustment','expiration','refund')
+          and d.entry_type in ('admin_adjustment','expiration','refund','purchase')
           and d.credits_delta < 0 and d.reference_id = l.id::text
       ), 0)
     )::integer
@@ -117,7 +117,7 @@ returns integer language sql security invoker set search_path = pg_catalog, pg_t
         select 1 from public.ai_credit_ledger d
         where d.tenant_id = l.tenant_id and d.bucket = l.bucket
           and d.credits_delta < 0 and d.reference_id is null
-          and d.entry_type in ('admin_adjustment','expiration','refund')
+          and d.entry_type in ('admin_adjustment','expiration','refund','purchase')
       )
       and not exists (
         select 1 from public.ai_credit_ledger u
