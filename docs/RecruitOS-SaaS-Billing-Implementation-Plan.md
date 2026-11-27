@@ -104,6 +104,15 @@
 - Owner-only ledger API: read latest 50 records and append manual positive/negative adjustments with a required reason and audit event. Supabase cloud adjustments use an atomic RPC; local mode retains the JSON ledger.
 - UI displays bucket balances and recent ledger entries. Purchase, refunds, top-up checkout and automatic purchased-credit consumption are not active.
 
+## Durable AI generation reservations (draft migration)
+- A new draft PostgreSQL migration adds tenant-scoped `ai_credit_reservations` with one-credit reservation identity, a bounded 15-minute lease, actor/task provenance, included/unmetered bucket snapshot and terminal state.
+- The reserve RPC uses the same tenant advisory lock as the existing AI ledger RPC, expires abandoned reservations, subtracts active included-credit reservations before authorizing another generation, and rejects duplicate generation keys before Ollama is called.
+- The settle RPC commits exactly one append-only usage entry on success or releases the reservation on failure. The database guard makes reservation identity immutable and allows only `reserved → committed/released/expired`.
+- Cloud generation now reserves before contacting local Ollama and settles afterward; empty model output is not charged. Local JSON mode keeps its existing in-process reservation behaviour.
+- The previous post-generation-only cloud usage RPC is revoked from service_role so the cloud path cannot bypass reservation. Purchased top-ups and admin-adjusted credits remain outside the spend policy; only included credits are reserved, with unmetered recording preserved when enforcement is disabled.
+- The migration is **draft only**. It has not been applied; disposable PostgreSQL parser/runtime, rollback, two-session concurrency, timeout/retry and signed-in API tests remain release gates.
+- Workspace backup/export intentionally carries committed AI ledger history, not in-flight reservations. A restore must not resurrect an active generation lease; abandoned leases expire in the source database and a restored workspace starts from settled ledger history. Database PITR remains a separate database-operator process.
+
 ## Remaining AI ledger hardening
 - [x] Added a spawned-server API integration test covering unauthenticated denial, non-owner denial, owner read, invalid adjustment, idempotent adjustment retry and audit event. Verified locally: 43/43 tests, lint clean, build successful.
 - [x] Supabase cloud ledger concurrency hardening: dedicated table, tenant-scoped advisory lock, unique idempotency constraint, atomic usage/grant/adjustment RPCs, server-role-only access. Deployed and verified concurrent calls with 1 included credit: exactly one usage succeeded and the other was blocked. Test rows were cleaned up.
@@ -187,3 +196,9 @@ A focused safety slice hardens the existing draft-plan entitlement helpers and t
 - These guards do not publish or approve draft commercial prices, enable checkout, turn on billing enforcement, or change any workspace plan. Enforcement remains controlled by the existing server-side setting and requires commercial approval plus integration/release validation.
 
 Focused regression coverage is in `server/entitlementSafety.test.js`. GitHub Actions were intentionally deferred under the runner-quota hold; no workflow was dispatched, rerun or retried.
+
+## AI credit reservation backup safety follow-up (2026-11-27)
+
+PR #119 adds backup-only, service-role-only `SECURITY INVOKER` wrappers for AI credit ledger export and restore. Each wrapper acquires the same tenant advisory transaction lock used by reserve/settle, checks for a `reserved` row whose expiry is still in the future, and only then delegates to the existing snapshot export or atomic import RPC. Ordinary billing reads continue to use the regular snapshot RPC and are not blocked by in-flight generation work.
+
+Provider-independent reference-model and SQL source-contract tests cover concurrent reservation caps, duplicate keys, expiry, failure release, successful settlement, tenant isolation, rollback, and backup/restore boundaries. This does not replace disposable-PostgreSQL runtime/concurrency testing. The migration is unapplied and Worker backup/restore remains gated pending staging verification.
