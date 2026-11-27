@@ -243,3 +243,21 @@ The encrypted Render exporter now refuses a missing configured local data direct
 The exporter also parses an existing local `documents.json` store and verifies every `privateFile` reference against either its hash-named local `.enc` file or the same tenant's verified Supabase Storage object. Missing references, invalid JSON and missing storage objects stop the backup before archive creation. The verified local private-reference count is included in the encrypted manifest and authenticated public manifest.
 
 New regression cases cover the missing-directory gate, local and remote private-object resolution, and manifest reference-count tampering. These are code/test artifacts only: no Render export, encrypted backup, restore, database mutation or production cutover was performed.
+
+
+## 2026-11-27 20:55 IST — fresh read-only source recheck
+
+The connected RecruitOS Supabase project was queried again without mutations. The project remains `ACTIVE_HEALTHY` in `ap-south-1`; the migration history contains 10 applied versions and the project has zero development branches. No migration was applied in this run.
+
+The per-agency query returned only labels and aggregate counts:
+
+| Agency label | Existing store rows | Store keys | Membership rows | Active memberships | Durable sessions | AI ledger rows |
+|---|---:|---|---:|---:|---:|---:|
+| RecruitOS | 2 | `roles,sessions` | 0 | 0 | 0 | 0 |
+| RecruitOS Preview | 5 | `audit-events,roles,settings,users,workspace` | 1 | 1 | 7 | 0 |
+
+These are current database observations, not a production/Preview identity decision. The exact Render service metadata still does not expose `RECRUITOS_TENANT_ID`, environment secrets or filesystem/disk contents. The Render tenant therefore remains unconfirmed; Preview rows must not be copied into the RecruitOS-labeled agency.
+
+The Supabase Security Advisor again reports 8 `rls_enabled_no_policy` findings across the 8 public tables. This remains a release blocker. No broad policies, grants, tenant-store initialization or production DDL/DML were applied.
+
+No encrypted Render backup, local filesystem inventory, private-document export, restore or checksum manifest was created. The source-quiescence, tenant-identity, local-scope, key-management and durable-destination gates remain unmet.
