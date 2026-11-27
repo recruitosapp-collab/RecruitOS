@@ -694,3 +694,78 @@ test('Worker interview registry read validates filters before calling the databa
   assert.equal(response.status, 400);
   assert.equal(called, false);
 });
+
+
+function placementReadRequest(search = '') {
+  const url = new URL('https://recruitos.test/api/workspace');
+  if (search) url.search = search;
+  return new Request(url, { headers: { Cookie: 'recruitos_session=' + token } });
+}
+const placementReadRow = {
+  id: 'placement-read-1', recordCode: 'PLC-READ-1',
+  candidateId: 'candidate-1', candidate: 'Candidate One',
+  clientId: 'client-1', client: 'Client One',
+  requirementId: 'job-1', role: 'Engineer',
+  recruiterId: 'recruiter-1', recruiter: 'Recruiter One',
+  vendorId: 'vendor-1', vendor: 'Vendor One',
+  status: 'Joined', offerDate: '2026-11-01', joiningDate: '2026-11-10',
+  currency: 'INR', guaranteeDays: 90, guaranteeUntil: '2027-02-08',
+  replacementCaseStatus: 'Not applicable', offerChecklist: [],
+  offerChecklistHistory: [], replacementCaseHistory: [],
+};
+
+test('Worker placement registry read returns the tenant adapter page after Placements authorization', async () => {
+  const h = harness();
+  h.stores.listPlacementRegistry = async (query) => {
+    assert.equal(query.status, 'Joined');
+    return { rows: [placementReadRow], total: 1, page: 1, pageSize: 25, projectionReady: true, source: 'relational' };
+  };
+  const response = await handleWorkspaceRoute(placementReadRequest('view=placements&status=Joined'), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.rows[0].id, 'placement-read-1');
+  assert.equal(body.source, 'relational');
+});
+
+test('Worker placement registry denies roles without Placements permission before persistence', async () => {
+  const recruiter = { ...owner, roleId: 'recruiter', isOwner: false };
+  const h = harness({ actor: recruiter });
+  let called = false;
+  h.stores.listPlacementRegistry = async () => { called = true; return { rows: [], total: 0, page: 1, pageSize: 25, projectionReady: true }; };
+  const response = await handleWorkspaceRoute(placementReadRequest('view=placements'), h);
+  assert.equal(response.status, 403);
+  assert.equal(called, false);
+});
+
+test('Worker placement registry uses the complete workspace compatibility register until projection reconciliation', async () => {
+  const h = harness();
+  h.data.workspace.workspaceData.Placements = [placementReadRow];
+  h.stores.listPlacementRegistry = async () => ({ rows: [], total: 0, page: 1, pageSize: 25, projectionReady: false, source: 'workspace_compatibility' });
+  const response = await handleWorkspaceRoute(placementReadRequest('view=placements'), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.rows[0].id, 'placement-read-1');
+  assert.equal(body.source, 'workspace_compatibility');
+});
+
+test('Worker placement registry rejects invalid filters and fails closed when persistence is missing', async () => {
+  const invalid = harness();
+  let called = false;
+  invalid.stores.listPlacementRegistry = async () => { called = true; };
+  const invalidResponse = await handleWorkspaceRoute(placementReadRequest('view=placements&status=Unknown'), invalid);
+  assert.equal(invalidResponse.status, 400);
+  assert.equal(called, false);
+
+  const missing = harness();
+  const missingResponse = await handleWorkspaceRoute(placementReadRequest('view=placements'), missing);
+  assert.equal(missingResponse.status, 503);
+  assert.equal((await missingResponse.json()).code, 'PLACEMENT_REGISTRY_READ_UNAVAILABLE');
+});
+
+test('Worker placement registry converts persistence failures to a safe 503', async () => {
+  const h = harness();
+  h.stores.listPlacementRegistry = async () => { throw new Error('sensitive database detail'); };
+  const response = await handleWorkspaceRoute(placementReadRequest('view=placements'), h);
+  assert.equal(response.status, 503);
+  assert.doesNotMatch(await response.text(), /sensitive database detail/);
+});

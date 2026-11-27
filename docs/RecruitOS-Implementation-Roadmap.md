@@ -179,3 +179,14 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Execute focused Node tests, full repository tests/build/lint, PostgreSQL parser/runtime and migration replay/rollback in disposable staging.
 - [ ] Switch the Interviews UI to the paginated endpoint after signed-in multi-role and two-tenant staging acceptance.
 - [ ] Do not enable Worker route flags or cut over production until the tenant/data-source, encrypted backup, restore and rollback gates pass.
+
+
+## 2026-11-27 Core ATS/CRM increment — Placement read-side
+
+- [x] Add a tenant-scoped GET /api/workspace?view=placements read contract to Node compatibility and Cloudflare Worker workspace handlers.
+- [x] Add bounded full-text search, status/replacement-case filters, candidate/client/requirement/recruiter/vendor filters, date range and deterministic pagination.
+- [x] Add a service-role-only placement registry RPC with pinned search path, tenant row locks, exact workspace snapshot reconciliation and exact child checklist/history reconciliation.
+- [x] Reconstruct offer checklist, offer checklist events, replacement guarantee state and replacement case events from tenant-matched relational tables.
+- [x] Add Worker authorization, plan entitlement, fail-closed persistence handling, compatibility fallback and focused regression tests.
+- [ ] Apply the placement read migration only in a disposable staging database; run PostgreSQL parser/runtime, query-plan, rollback, concurrency and two-tenant isolation tests.
+- [ ] Switch the Placements UI to the paginated read endpoint after staging confirms exact projection reconciliation.

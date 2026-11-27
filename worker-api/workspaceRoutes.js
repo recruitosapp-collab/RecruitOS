@@ -8,6 +8,7 @@ import { listRequirementsFromWorkspace, parseRequirementListQuery } from '../ser
 import { applyCandidateRegistryLifecycle } from '../server/candidateRegistryValidation.js';
 import { listCandidatesFromWorkspace, parseCandidateListQuery } from '../server/candidateRegistryQuery.js';
 import { listInterviewsFromWorkspace, parseInterviewListQuery } from '../server/interviewRegistryQuery.js';
+import { listPlacementsFromWorkspace, parsePlacementListQuery } from '../server/placementRegistryQuery.js';
 import { toPlacementPersistenceRows } from '../server/placementPersistence.js';
 import { applyRecruiterIncentiveLifecycle } from '../server/recruiterIncentiveLifecycle.js';
 import { toRecruiterIncentivePersistenceRows } from '../server/recruiterIncentivePersistence.js';
@@ -245,6 +246,25 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
           return json(listInterviewsFromWorkspace(compatibilityWorkspace, parsed.value));
         } catch {
           return json({ error: 'Interview registry could not be loaded. Apply the interview registry read migration and retry.', code: 'INTERVIEW_REGISTRY_READ_UNAVAILABLE' }, 503);
+        }
+      }
+      if (url.searchParams.get('view') === 'placements') {
+        if (!roleCan(actor, roles, 'Placements')) return json({ error: 'Your role cannot read placement records.' }, 403);
+        if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Placements')) {
+          return json({ error: 'Placement records are not available on the current plan.' }, 403);
+        }
+        const parsed = parsePlacementListQuery(url.searchParams);
+        if (!parsed.ok) return json({ error: parsed.error }, 400);
+        if (typeof stores.listPlacementRegistry !== 'function') {
+          return json({ error: 'Placement registry read persistence is not installed. Apply the placement registry read migration.', code: 'PLACEMENT_REGISTRY_READ_UNAVAILABLE' }, 503);
+        }
+        try {
+          const registryPage = await stores.listPlacementRegistry(parsed.value);
+          if (registryPage.projectionReady) return json(registryPage);
+          const compatibilityWorkspace = await stores.readStore('workspace');
+          return json(listPlacementsFromWorkspace(compatibilityWorkspace, parsed.value));
+        } catch {
+          return json({ error: 'Placement registry could not be loaded. Apply the placement registry read migration and retry.', code: 'PLACEMENT_REGISTRY_READ_UNAVAILABLE' }, 503);
         }
       }
       const workspace = await stores.readStore('workspace');
