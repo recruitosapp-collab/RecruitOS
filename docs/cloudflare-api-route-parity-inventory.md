@@ -29,7 +29,7 @@ The inventory below describes source-level parity, not proof that production fla
 | POST /api/ai/extract-resume, GET /api/ai/models, POST /api/ai/generate | No Worker handler in this branch | AI provider/runtime ownership; do not add Gemini or credit logic in this platform child |
 | GET /api/workspace, PUT /api/workspace | worker-api/workspaceRoutes.js | Implemented behind workspace flag; full data parity and concurrency staging remain |
 | GET /api/documents, PUT /api/documents, POST /api/documents, retention and document-id subroutes | worker-api/documentRoutes.js + worker-api/privateFileStorage.js | Implemented behind document flag; private-file staging/key recovery E2E remains |
-| GET /api/ai/usage (Worker route-config entry) | No dispatch handler in this branch | AI Billing task owns usage/credit contract; route-config declaration alone is not parity |
+| GET /api/ai/usage (Worker route-config entry) | No dispatch handler in this branch; enabled route group returns 501 before legacy proxy fallback | AI Billing task owns usage/credit contract; route-config declaration alone is not parity |
 
 ## Worker-only readiness endpoints
 
@@ -40,14 +40,13 @@ The inventory below describes source-level parity, not proof that production fla
 
 1. Keep each RECRUITOS_WORKER_*_ROUTES_ENABLED flag off until its own contract and isolated staging E2E pass.
 2. Platform Admin's global workspace registry is permitted only after active platform-admin authorization. Its membership lookup remains filtered by the immutable request tenant; global metadata reads select no workspace payloads.
-3. A divergent earlier Worker Platform Admin implementation in PR #21 was reviewed but not copied: its missing-user-store path returned null and could fall through to the legacy proxy. This child instead returns 503 and keeps the enabled route inside the Worker. The platform-admin handler never returns null for an enabled /api/platform-admin/* path. Missing user store returns 503; unsupported subroutes return 501. PlatformAdmin.jsx waits for the Worker capability response and renders the registry read-only until detail/control parity exists.
-4. Team, settings, workspace, document and billing-read handlers now return 503 when the request tenant's users store is missing; backup and platform-admin handlers retain their dedicated 503 codes. They no longer return null for an auth-store failure.
+3. A divergent earlier Worker Platform Admin implementation in PR #21 was reviewed but not copied: its missing-user-store path returned null and could fall through to the legacy proxy. This child instead returns 503 and keeps the enabled route inside the Worker. The platform-admin handler never returns null for an enabled /api/platform-admin/* path. PlatformAdmin.jsx waits for the Worker capability response and renders the registry read-only until detail/control parity exists.
+4. Team, settings, workspace, document and billing-read handlers return 503 when the request tenant's users store is missing; backup and platform-admin handlers retain their dedicated 503 codes. No auth-store failure returns null.
 5. After native dispatch, any request matched by an enabled routeConfig but not handled by a Worker module returns 501 WORKER_ROUTE_NOT_IMPLEMENTED before the Render proxy. This covers enabled but unwired Cashfree/AI-usage paths and unsupported methods/actions.
-6. This prevents enabled routes from silently falling through to Render.
-4. The backup flag remains off until signed-in disposable-tenant export/restore, HMAC tamper rejection, cross-tenant rejection, AI-ledger snapshot consistency, private-file rollback and compensation all pass.
-5. Billing/Cashfree/AI-credit mutations remain with the AI Billing task; ATS/CRM and other core records remain with Core Modules.
-7. The release workflow preflight now checks Cloudflare Worker edge health, and post-deploy verification checks Worker health plus Supabase readiness. It no longer calls the Render API.
-8. The hard-coded Render origin in worker.js is deliberately retained as a temporary rollback path. Do not remove it until every route above is Worker-native, staging E2E and restore/rollback pass, and zero Render traffic is evidenced.
+6. Keep the backup flag off until signed-in disposable-tenant export/restore, HMAC tamper rejection, cross-tenant rejection, AI-ledger snapshot consistency, private-file rollback and compensation all pass.
+7. Billing/Cashfree/AI-credit mutations remain with the AI Billing task; ATS/CRM and other core records remain with Core Modules.
+8. The release workflow preflight checks Cloudflare Worker edge health, and post-deploy verification checks Worker health plus Supabase readiness. It no longer calls the Render API.
+9. The hard-coded Render origin in worker.js is deliberately retained as a temporary rollback path. Do not remove it until every route above is Worker-native, staging E2E and restore/rollback pass, and zero Render traffic is evidenced.
 
 ## Verification limits
 
