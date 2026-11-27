@@ -137,20 +137,26 @@ The Worker AI integration adds the following durable target structures in migrat
 | subscription_events | Append-only lifecycle audit with tenant-scoped idempotency |
 | tenant_entitlement_overrides | Effective-dated, reasoned, actor-attributed overrides |
 | usage_meters | Tenant/meter/period counters with immutable limit snapshots |
-| ai_credit_entitlement_snapshots | Immutable tenant/actor/month snapshot of plan version, included credits, legacy usage and enforcement state |
+| ai_credit_entitlement_snapshots | Immutable tenant/actor/month snapshot of plan version, included credits and enforcement state; `prior_usage_credits` remains zero because current usage is calculated from the append-only ledger, with no legacy JSON import |
 | ai_credit_reservation_entitlement_links | Immutable binding from a durable generation reservation to the exact entitlement snapshot |
 | ai_credit_reservation_audit_events | Append-only reserved/committed/released/expired/refunded lifecycle audit |
 | tenant_ai_processing_consents | Tenant-level approval for external AI processing, including non-candidate drafts |
 | ai_processing_consents | Per-subject consent state for external AI processing of opaque candidate references |
 | ai_processing_audit_events | Metadata-only consent decisions; prompt and document content are excluded |
+| cashfree_order_intents | Tenant-scoped immutable plan-version/INR amount checkout intent, idempotency key, provider order/payment reference and lifecycle status |
+| cashfree_webhook_events | Append-only verified Cashfree webhook event key, payment reference, payload SHA-256, outcome and tenant/order linkage; raw payload is not retained |
 
 Worker-only RPCs:
-- recruitos_get_ai_credit_snapshot
-- recruitos_authorize_ai_processing
-- recruitos_ai_credit_reserve_versioned
-- recruitos_ai_credit_settle_versioned
-- recruitos_ai_credit_refund
+- `recruitos_get_ai_credit_snapshot`
+- `recruitos_authorize_ai_processing`
+- `recruitos_ai_credit_reserve_versioned`
+- `recruitos_ai_credit_settle_versioned`
+- `recruitos_ai_credit_refund`
+- `recruitos_subscription_read`, `recruitos_subscription_start_trial`, `recruitos_subscription_cancel`, `recruitos_subscription_switch_free`, `recruitos_subscription_reconcile_expiry`
+- `recruitos_cashfree_create_order_intent`, `recruitos_cashfree_attach_provider_order`, `recruitos_cashfree_resolve_webhook_order`, `recruitos_cashfree_apply_payment_event`
 
-All new tables use RLS and FORCE RLS with no browser-role grants. Worker service-role RPCs verify active tenant membership and take the same tenant AI-ledger advisory lock as reservation/settlement. Snapshot, linkage and audit records reject UPDATE/DELETE. The migration depends on PR #118 reservation and PR #132 ledger-semantics migrations and has not been applied to shared Supabase.
+The draft Worker billing migration `20261127210000_recruitos_worker_subscription_cashfree_lifecycle.sql` adds the Cashfree tables and tenant-locked lifecycle RPCs. Subscription, order-intent and webhook mutations use the same `ai-credit-ledger:<tenant>` advisory transaction lock. New Cashfree tables use RLS + FORCE RLS with direct grants revoked from browser roles and `service_role`; access is through pinned-search-path, service-role-only RPCs. Subscription and webhook event histories reject UPDATE/DELETE. Active-period and grace-period constraints are `NOT VALID` so historical rows are not silently rewritten; a postflight must reconcile and validate them before release.
 
-Subscription mutation, Cashfree order/webhook and purchased-credit FIFO RPCs remain separate implementation work; the presence of the proposed tables does not mean those lifecycle handlers are complete.
+PR #160 also replaces the AI snapshot RPC to remove the legacy JSON usage fallback and keep `prior_usage_credits=0`, avoiding double-counting because the base reservation RPC computes current included usage from the append-only ledger. These migrations are draft and unapplied to shared Supabase. Worker handlers in PR #160 are not yet registered in `worker.js`; Platform Foundation PR #139 owns dispatch. Cashfree requires explicit sandbox mode, client credentials and a dedicated webhook secret; provider verification must confirm the sandbox order and payment list before settlement. No Cashfree credentials or payment requests have been used.
+
+Still separate: normalized `billing_invoices`/`billing_payments` registration from PR #113, SaaS payment refunds from PR #110, purchased/admin credit FIFO/expiry, Cashfree provider refund submission, and full recurring subscription auto-charge. The owner-approved AI-generation credit refund route is drafted in PR #160 but not registered or enabled.
