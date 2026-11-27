@@ -382,3 +382,23 @@ test('document type cannot be changed under an existing candidate CV ID', async 
   assert.equal(h.fileCalls.write.length, 0);
   assert.equal(h.data.documents[0].type, 'Candidate CV');
 });
+
+
+test('candidate CV checksum, size and MIME type cannot be forged through metadata updates', async () => {
+  const checksum = 'a'.repeat(64);
+  const existing = linkedCv({
+    privateFile: true,
+    privateFileKey: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+    contentSha256: checksum,
+    fileSize: 1024,
+    mimeType: 'application/pdf',
+  });
+  const h = harness({ docs: [existing], workspace: { candidates: [candidateRecord()] } });
+  const response = await handleDocumentRoute(request('/api/documents', 'POST', {
+    document: { ...existing, contentSha256: 'b'.repeat(64), fileSize: 1, mimeType: 'text/plain' },
+  }), h);
+  assert.equal(response.status, 200);
+  assert.equal(h.data.documents[0].contentSha256, checksum);
+  assert.equal(h.data.documents[0].fileSize, 1024);
+  assert.equal(h.data.documents[0].mimeType, 'application/pdf');
+});
