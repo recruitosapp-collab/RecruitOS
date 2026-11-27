@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, randomUUID } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { lstat, open, readFile, readdir, realpath, stat, link, unlink, rm } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { gzipSync, gunzipSync } from 'node:zlib'
@@ -33,6 +33,15 @@ function decodeKey(value, name) {
   const key = Buffer.from(value.trim(), 'base64')
   if (key.length !== 32 || key.toString('base64').replace(/=+$/, '') !== value.trim().replace(/=+$/, '')) throw new Error(name + ' must be canonical base64 for exactly 32 random bytes.')
   return key
+}
+
+export function assertBackupSourceAttestation(env) {
+  if (env.RECRUITOS_BACKUP_SOURCE_QUIESCED !== 'true') {
+    throw new Error('Source writes must be paused and RECRUITOS_BACKUP_SOURCE_QUIESCED=true must be explicitly confirmed before export.')
+  }
+  if (env.RECRUITOS_BACKUP_LOCAL_SCOPE_CONFIRMED !== 'true') {
+    throw new Error('The Render data directory must be inspected and confirmed tenant-exclusive; set RECRUITOS_BACKUP_LOCAL_SCOPE_CONFIRMED=true only after that review.')
+  }
 }
 
 function recordCount(payload) {
@@ -121,6 +130,7 @@ export function verifyPrivateDocument(payload, key) {
 }
 
 export function verifyEncryptedBackup({ backup, key, expectedTenantId, manifest: publicFile = null }) {
+  if (!validTenant(expectedTenantId)) throw new Error('An explicit valid expected restore tenant UUID is required.')
   if (!Buffer.isBuffer(backup) || backup.length < 36 || backup.length > MAX_BACKUP_BYTES || !backup.subarray(0, 8).equals(MAGIC)) throw new Error('Backup envelope is invalid.')
   const iv = backup.subarray(8, 20)
   const tag = backup.subarray(20, 36)
@@ -137,7 +147,7 @@ export function verifyEncryptedBackup({ backup, key, expectedTenantId, manifest:
   try { internal = JSON.parse(archive.subarray(offset, offset + manifestLength).toString('utf8')) } catch { throw new Error('Backup manifest JSON is invalid.') }
   offset += manifestLength
   if (internal.format !== FORMAT || !validTenant(internal.tenantId) || internal.tenantFingerprint !== sha(internal.tenantId)) throw new Error('Backup tenant manifest is invalid.')
-  if (expectedTenantId && internal.tenantId !== expectedTenantId) throw new Error('Backup tenant does not match the requested restore tenant.')
+  if (internal.tenantId.toLowerCase() !== expectedTenantId.toLowerCase()) throw new Error('Backup tenant does not match the requested restore tenant.')
   if (!Array.isArray(internal.entries)) throw new Error('Backup entry manifest is invalid.')
   const seen = new Set()
   const entries = []
@@ -159,8 +169,10 @@ export function verifyEncryptedBackup({ backup, key, expectedTenantId, manifest:
   if (offset !== archive.length || total !== internal.sourceBytes) throw new Error('Backup has trailing or missing data.')
   if (publicFile) {
     const { hmacSha256, ...safe } = publicFile
-    const expected = createHmac('sha256', derive(key, 'public-manifest-hmac')).update(canonical(safe)).digest('hex')
-    if (hmacSha256 !== expected || safe.backupSha256 !== sha(backup) || safe.tenantFingerprint !== internal.tenantFingerprint || safe.sourceBytes !== internal.sourceBytes || safe.entryCount !== internal.entries.length || !Array.isArray(safe.entries) || safe.entries.length !== internal.entries.length) throw new Error('Public backup manifest authentication failed.')
+    const expected = Buffer.from(createHmac('sha256', derive(key, 'public-manifest-hmac')).update(canonical(safe)).digest('hex'), 'hex')
+    const supplied = typeof hmacSha256 === 'string' && /^[a-f0-9]{64}$/i.test(hmacSha256) ? Buffer.from(hmacSha256, 'hex') : Buffer.alloc(0)
+    const hmacMatches = supplied.length === expected.length && timingSafeEqual(supplied, expected)
+    if (!hmacMatches || safe.backupSha256 !== sha(backup) || safe.tenantFingerprint !== internal.tenantFingerprint || safe.sourceBytes !== internal.sourceBytes || safe.entryCount !== internal.entries.length || !Array.isArray(safe.entries) || safe.entries.length !== internal.entries.length) throw new Error('Public backup manifest authentication failed.')
     for (let index = 0; index < internal.entries.length; index += 1) {
       const source = internal.entries[index]
       const exposed = safe.entries[index]
@@ -260,6 +272,7 @@ async function writeNewFile(path, data) {
 export async function createRenderTenantBackup(env = process.env, now = new Date()) {
   const tenantId = env.RECRUITOS_TENANT_ID && env.RECRUITOS_TENANT_ID.trim()
   if (!validTenant(tenantId)) throw new Error('RECRUITOS_TENANT_ID must be explicitly set; no default tenant is used.')
+  assertBackupSourceAttestation(env)
   if (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY) throw new Error('Supabase cloud credentials are required in the service environment.')
   if (env.RECRUITOS_BACKUP_DURABLE_TARGET_CONFIRMED !== 'true') throw new Error('Durable backup destination has not been operator-confirmed.')
   const key = decodeKey(env.RECRUITOS_BACKUP_ENCRYPTION_KEY, 'RECRUITOS_BACKUP_ENCRYPTION_KEY')
