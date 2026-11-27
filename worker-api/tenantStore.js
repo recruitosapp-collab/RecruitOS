@@ -493,7 +493,7 @@ export function createTenantStoreRepository({
         method: 'POST',
         headers: {
           apikey: secret,
-          Authorization: \`Bearer \${secret}\`,
+          Authorization: `Bearer ${secret}`,
           Accept: 'application/json',
           'Content-Type': 'application/json',
         },
