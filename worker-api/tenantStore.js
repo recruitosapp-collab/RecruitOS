@@ -167,6 +167,64 @@ export function createTenantStoreRepository({
       });
     },
 
+    async readAiCreditLedgerForBackup(limit = 10_000) {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) throw new Error('RecruitOS AI credit ledger limit is invalid.');
+      const response = await request('/rest/v1/rpc/recruitos_export_ai_credit_ledger_for_backup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_tenant_id: tenant, p_limit: limit }),
+      });
+      let snapshot;
+      try { snapshot = await response.json(); } catch { throw new Error('RecruitOS AI credit ledger snapshot is invalid.'); }
+      if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)
+        || !Number.isSafeInteger(snapshot.total) || snapshot.total < 0 || snapshot.total > limit
+        || !Array.isArray(snapshot.entries) || snapshot.entries.length !== snapshot.total) {
+        throw new Error('RecruitOS AI credit ledger snapshot is incomplete or exceeds the configured limit.');
+      }
+
+      const expectedTenantId = tenant;
+      const seenIds = new Set();
+      const seenKeys = new Set();
+      return snapshot.entries.map((row) => {
+        if (!row || typeof row !== 'object' || Array.isArray(row)
+          || !UUID_PATTERN.test(String(row.id || ''))
+          || !UUID_PATTERN.test(String(row.tenant_id || ''))
+          || String(row.tenant_id).toLowerCase() !== expectedTenantId
+          || !['included_grant', 'usage', 'refund', 'purchase', 'admin_adjustment', 'expiration'].includes(row.entry_type)
+          || !['included', 'purchased', 'admin', 'unmetered'].includes(row.bucket)
+          || !Number.isSafeInteger(row.credits_delta) || row.credits_delta === 0
+          || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(row.month || ''))
+          || typeof row.idempotency_key !== 'string' || !row.idempotency_key.trim()
+          || row.idempotency_key.length > 128
+          || !Number.isFinite(Date.parse(row.created_at))
+          || (row.expires_at !== null && row.expires_at !== undefined && !Number.isFinite(Date.parse(row.expires_at)))
+          || (row.task !== null && row.task !== undefined && typeof row.task !== 'string')
+          || (row.reference_id !== null && row.reference_id !== undefined && typeof row.reference_id !== 'string')
+          || (row.reason !== null && row.reason !== undefined && (typeof row.reason !== 'string' || row.reason.length > 300))
+          || (row.actor_id !== null && row.actor_id !== undefined && typeof row.actor_id !== 'string')
+          || seenIds.has(row.id)
+          || seenKeys.has(row.idempotency_key)) {
+          throw new Error('RecruitOS AI credit ledger snapshot contains an invalid or cross-tenant entry.');
+        }
+        seenIds.add(row.id);
+        seenKeys.add(row.idempotency_key);
+        return {
+          id: row.id,
+          type: row.entry_type,
+          bucket: row.bucket,
+          creditsDelta: row.credits_delta,
+          month: row.month,
+          ...(row.task ? { task: row.task } : {}),
+          idempotencyKey: row.idempotency_key,
+          ...(row.reference_id ? { referenceId: row.reference_id } : {}),
+          ...(row.reason ? { reason: row.reason } : {}),
+          ...(row.actor_id ? { actorId: row.actor_id } : {}),
+          createdAt: row.created_at,
+          ...(row.expires_at ? { expiresAt: row.expires_at } : {}),
+        };
+      });
+    },
+
     async importAiCreditLedger(entries) {
       if (!Array.isArray(entries) || entries.length > 10_000) throw new Error('RecruitOS AI credit ledger backup is invalid.');
       const seenKeys = new Set();
@@ -203,7 +261,7 @@ export function createTenantStoreRepository({
           expires_at: entry.expiresAt || null,
         };
       });
-      const response = await request('/rest/v1/rpc/recruitos_import_ai_credit_ledger', {
+      const response = await request('/rest/v1/rpc/recruitos_import_ai_credit_ledger_for_restore', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ p_tenant_id: tenant, p_entries: rows }),
