@@ -118,7 +118,7 @@ test('AI generation requires an editable AI Assistant role', async () => {
 test('Super Admin with editable AI Assistant permission can generate', async () => {
   const admin = { ...owner, isOwner: false, roleId: 'super-admin' };
   const h = harness({ actor: admin, roles: [{ id: 'super-admin', modules: ['AI Assistant'], canEdit: true }] });
-  const response = await handleAiGenerationRoute(request({ task: 'jd', prompt: 'Role brief.' }), h, { now: () => fixedNow });
+  const response = await handleAiGenerationRoute(request({ task: 'jd', prompt: 'Role brief.' }), { ...h, now: () => fixedNow });
   assert.equal(response.status, 200);
 });
 
@@ -127,7 +127,7 @@ test('successful generation reserves before Gemini and commits before returning 
   const response = await handleAiGenerationRoute(request({
     task: 'cv', prompt: 'Resume text.', tenantId: 'attacker-tenant',
     includedCredits: 999999, enforcementEnabled: false, model: 'attacker-model',
-  }), h, { now: () => fixedNow });
+  }), { ...h, now: () => fixedNow });
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.content, 'Reviewable AI draft.');
@@ -147,7 +147,7 @@ test('successful generation reserves before Gemini and commits before returning 
 
 test('duplicate generation is rejected before the provider is invoked', async () => {
   const h = harness({ reservation: { allowed: false, duplicate: true, status: 'committed', reason: 'already used' } });
-  const response = await handleAiGenerationRoute(request({ task: 'jd', prompt: 'Brief.' }), h, { now: () => fixedNow });
+  const response = await handleAiGenerationRoute(request({ task: 'jd', prompt: 'Brief.' }), { ...h, now: () => fixedNow });
   assert.equal(response.status, 409);
   assert.equal((await response.json()).code, 'AI_GENERATION_DUPLICATE');
   assert.equal(h.events.includes('provider:generate'), false);
@@ -155,14 +155,14 @@ test('duplicate generation is rejected before the provider is invoked', async ()
 
 test('credit exhaustion is rejected before the provider is invoked', async () => {
   const h = harness({ reservation: { allowed: false, duplicate: false, reason: 'AI credits exhausted', check: { limit: 50, used: 50, remaining: 0 } } });
-  const response = await handleAiGenerationRoute(request({ task: 'jd', prompt: 'Brief.' }), h, { now: () => fixedNow });
+  const response = await handleAiGenerationRoute(request({ task: 'jd', prompt: 'Brief.' }), { ...h, now: () => fixedNow });
   assert.equal(response.status, 429);
   assert.equal(h.events.includes('provider:generate'), false);
 });
 
 test('provider failure releases the durable reservation and returns no draft', async () => {
   const h = harness({ generate: async () => { throw new Error('provider detail must not leak'); } });
-  const response = await handleAiGenerationRoute(request({ task: 'email', prompt: 'Draft.' }), h, { now: () => fixedNow });
+  const response = await handleAiGenerationRoute(request({ task: 'email', prompt: 'Draft.' }), { ...h, now: () => fixedNow });
   assert.equal(response.status, 502);
   assert.equal((await response.json()).creditReservation, 'released');
   assert.deepEqual(h.events.filter((item) => typeof item === 'string' && ['reserve', 'provider:generate', 'settle:failure'].includes(item)), [
@@ -175,14 +175,14 @@ test('failed reservation release returns 503 and never claims credits were relea
     generate: async () => { throw new Error('provider failed'); },
     settle: async () => { throw new Error('database unavailable'); },
   });
-  const response = await handleAiGenerationRoute(request({ task: 'email', prompt: 'Draft.' }), h, { now: () => fixedNow });
+  const response = await handleAiGenerationRoute(request({ task: 'email', prompt: 'Draft.' }), { ...h, now: () => fixedNow });
   assert.equal(response.status, 503);
   assert.equal((await response.json()).code, 'AI_RESERVATION_RELEASE_PENDING');
 });
 
 test('successful provider output is never returned before durable settlement', async () => {
   const h = harness({ settle: async () => { throw new Error('database unavailable'); } });
-  const response = await handleAiGenerationRoute(request({ task: 'match', prompt: 'Evidence.' }), h, { now: () => fixedNow });
+  const response = await handleAiGenerationRoute(request({ task: 'match', prompt: 'Evidence.' }), { ...h, now: () => fixedNow });
   assert.equal(response.status, 503);
   const body = await response.json();
   assert.equal(body.content, undefined);
@@ -191,7 +191,7 @@ test('successful provider output is never returned before durable settlement', a
 
 test('missing Gemini secret blocks before reservation', async () => {
   const h = harness({ providerReady: false });
-  const response = await handleAiGenerationRoute(request({ task: 'jd', prompt: 'Brief.' }), h, { now: () => fixedNow });
+  const response = await handleAiGenerationRoute(request({ task: 'jd', prompt: 'Brief.' }), { ...h, now: () => fixedNow });
   assert.equal(response.status, 503);
   assert.equal((await response.json()).code, 'GEMINI_SECRET_MISSING');
   assert.equal(h.events.includes('reserve'), false);
@@ -199,29 +199,29 @@ test('missing Gemini secret blocks before reservation', async () => {
 
 test('invalid idempotency keys and mismatched header/body keys are rejected', async () => {
   const h = harness();
-  assert.equal((await handleAiGenerationRoute(request({ task: 'cv', prompt: 'Resume.', idempotencyKey: 'bad' }), h, { now: () => fixedNow })).status, 400);
-  assert.equal((await handleAiGenerationRoute(request({ task: 'cv', prompt: 'Resume.', idempotencyKey: '123e4567-e89b-42d3-a456-426614174001' }), h, { now: () => fixedNow })).status, 400);
+  assert.equal((await handleAiGenerationRoute(request({ task: 'cv', prompt: 'Resume.', idempotencyKey: 'bad' }), { ...h, now: () => fixedNow })).status, 400);
+  assert.equal((await handleAiGenerationRoute(request({ task: 'cv', prompt: 'Resume.', idempotencyKey: '123e4567-e89b-42d3-a456-426614174001' }), { ...h, now: () => fixedNow })).status, 400);
   assert.equal(h.events.includes('reserve'), false);
 });
 
 test('unsupported task, empty prompt and oversized prompt are rejected', async () => {
   const h = harness();
-  assert.equal((await handleAiGenerationRoute(request({ task: 'delete', prompt: 'x' }), h, { now: () => fixedNow })).status, 400);
-  assert.equal((await handleAiGenerationRoute(request({ task: 'cv', prompt: ' ' }), h, { now: () => fixedNow })).status, 400);
-  assert.equal((await handleAiGenerationRoute(request({ task: 'cv', prompt: 'x'.repeat(250_001) }), h, { now: () => fixedNow })).status, 400);
+  assert.equal((await handleAiGenerationRoute(request({ task: 'delete', prompt: 'x' }), { ...h, now: () => fixedNow })).status, 400);
+  assert.equal((await handleAiGenerationRoute(request({ task: 'cv', prompt: ' ' }), { ...h, now: () => fixedNow })).status, 400);
+  assert.equal((await handleAiGenerationRoute(request({ task: 'cv', prompt: 'x'.repeat(250_001) }), { ...h, now: () => fixedNow })).status, 400);
   assert.equal(h.events.includes('reserve'), false);
 });
 
 test('invalid legacy usage meter fails closed before reservation', async () => {
   const h = harness({ settings: { billing: { planId: 'free', enforcementEnabled: true, aiUsageMonthly: { '2026-11': { creditsUsed: 1.5 } } } } });
-  const response = await handleAiGenerationRoute(request({ task: 'cv', prompt: 'Resume.' }), h, { now: () => fixedNow });
+  const response = await handleAiGenerationRoute(request({ task: 'cv', prompt: 'Resume.' }), { ...h, now: () => fixedNow });
   assert.equal(response.status, 503);
   assert.equal(h.events.includes('reserve'), false);
 });
 
 test('invalid provider output releases the reservation instead of charging it', async () => {
   const h = harness({ generate: async () => ({ text: '   ', provider: 'gemini' }) });
-  const response = await handleAiGenerationRoute(request({ task: 'cv', prompt: 'Resume.' }), h, { now: () => fixedNow });
+  const response = await handleAiGenerationRoute(request({ task: 'cv', prompt: 'Resume.' }), { ...h, now: () => fixedNow });
   assert.equal(response.status, 502);
   assert.equal((await response.json()).creditReservation, 'released');
 });
