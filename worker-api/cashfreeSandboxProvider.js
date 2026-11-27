@@ -71,7 +71,7 @@ export function createCashfreeSandboxProvider({ env = {}, fetchImpl = globalThis
   const webhookSecret = typeof env.CASHFREE_WEBHOOK_SECRET === 'string' ? env.CASHFREE_WEBHOOK_SECRET.trim() : '';
   const apiVersion = typeof env.CASHFREE_API_VERSION === 'string' && env.CASHFREE_API_VERSION.trim()
     ? env.CASHFREE_API_VERSION.trim() : DEFAULT_API_VERSION;
-  const orderReady = Boolean(sandbox && clientId && clientSecret && typeof fetchImpl === 'function');
+  const orderReady = Boolean(sandbox && clientId && clientSecret && webhookSecret && typeof fetchImpl === 'function');
   const webhookReady = Boolean(sandbox && webhookSecret && cryptoImpl?.subtle);
 
   return Object.freeze({
