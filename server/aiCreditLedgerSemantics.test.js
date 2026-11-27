@@ -22,5 +22,6 @@ test('ledger semantics postflight is read-only and reports legacy violations bef
   assert.match(postflight, /semantics_constraint_exists/)
   assert.match(postflight, /semantics_constraint_validated/)
   assert.match(postflight, /invalid_existing_rows/)
+  assert.equal((postflight.match(/credits_delta <> 0/g) || []).length, 2)
   assert.match(postflight, /sample_invalid_entry_ids/)
 })
