@@ -46,6 +46,15 @@ export function resolveRequestTenant({
       };
     }
 
+    if (pathname === '/api/platform-readiness') {
+      return {
+        ok: false,
+        status: 400,
+        code: 'TENANT_SELECTOR_NOT_ALLOWED',
+        error: 'Platform readiness uses the configured tenant binding.',
+      };
+    }
+
     if (pathname === '/api/platform-admin' || pathname.startsWith('/api/platform-admin/')) {
       return {
         ok: false,
