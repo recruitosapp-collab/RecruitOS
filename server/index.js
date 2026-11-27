@@ -10,7 +10,8 @@ import { applyOfferDocumentLifecycle } from './offerDocumentLifecycle.js'
 import { applyInterviewLifecycle } from './interviewLifecycle.js'
 import { applyCandidateSubmissionLifecycle } from './candidateSubmissionLifecycle.js'
 import { applyCandidateRegistryLifecycle } from './candidateRegistryValidation.js'
-import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, recordCloudCandidatePipeline, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
+import { listCandidatesFromWorkspace, parseCandidateListQuery } from './candidateRegistryQuery.js'
+import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, recordCloudCandidatePipeline, readCloudCandidateRegistry, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
@@ -1173,6 +1174,23 @@ const server = createServer(async (request, response) => {
         const billingSettings = await readStore(settingsFile) || {}
         const { entitlements } = resolveWorkspaceEntitlements(billingSettings)
         const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements }
+        if (url.searchParams.get('view') === 'candidates') {
+          if (!roleCan(actor, 'Candidates')) return send(response, 403, { error: 'Your role cannot read candidate records.' })
+          if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Candidates')) {
+            return send(response, 403, { error: 'Candidate records are not available on the current plan.' })
+          }
+          const parsed = parseCandidateListQuery(url.searchParams)
+          if (!parsed.ok) return send(response, 400, { error: parsed.error })
+          try {
+            if (cloudPersistenceEnabled) {
+              const registryPage = await readCloudCandidateRegistry(parsed.value)
+              if (registryPage.projectionReady) return send(response, 200, registryPage)
+            }
+            return send(response, 200, listCandidatesFromWorkspace(await readStore(workspaceFile), parsed.value))
+          } catch {
+            return send(response, 503, { error: 'Candidate registry could not be loaded. Apply the candidate registry read migration and retry.', code: 'CANDIDATE_REGISTRY_READ_UNAVAILABLE' })
+          }
+        }
         return send(response, 200, { workspace: workspaceVisibleTo(await readStore(workspaceFile), actor, planEnforcement) })
       }
       if (url.pathname === '/api/workspace' && request.method === 'PUT') {
