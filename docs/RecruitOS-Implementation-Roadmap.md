@@ -124,3 +124,15 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Validate the combined migration chain in a disposable non-production PostgreSQL project (parser, ordered apply, replay, rollback, concurrency and two-tenant isolation). No shared/production database is permitted.
 - [ ] P0-2: add tenant-scoped Requirements Registry relational reads with indexed search, filters, stable pagination, permission checks and safe errors.
 - [ ] P0-3: reconcile candidate profile registry/read migrations with the existing submission/pipeline tables, preserving consent evidence, ownership and duplicate/conflict guards.
+
+
+## Implementation update — 2026-11-27: Candidate Registry / ATS reconciliation
+
+- **P0-1:** PR #116's SQL quoting correction remains in the Core ATS/CRM parent chain. The additive reconciliation branch is based on PR #128 and does not rewrite historical migrations.
+- **P0-2:** Requirements Registry read API is present in parent PR #128. Candidate/requirement read paths now both have bounded search, server-side filters, stable pagination and legacy projection fallback.
+- **P0-3 implementation in this child:** Candidate Registry persistence/read migrations from #100/#106 are included; candidate profile and submission/pipeline changes now use a single composite RPC. When client/agreement/requirement snapshots change, the requirement registry RPC runs first in the same transaction; candidate profile/pipeline then interview/placement/replacement/incentive persistence follows.
+- Candidate-to-requirement/client foreign keys are tenant-composite and NOT VALID; legacy orphan rows remain visible to preflight and must be reconciled before constraint validation.
+- Workspace requirement status changes are server-stamped and mirrored into the relational requirement row plus append-only requirement_events.
+- Candidate consent fields remain read-only in profile editing; server validation prevents client-side consent assertions. Source/vendor attribution is locked after the first requirement submission.
+- Recruiter/vendor candidate access fails closed until a recruiter/vendor record can be explicitly linked to an authenticated user. Current workspace recruiter/vendor records and the platform actor do not expose that mapping; this child does not alter the tenant-auth foundation.
+- **Still pending:** disposable PostgreSQL migration replay/rollback, FK orphan backfill/validation, signed-in two-tenant E2E, recruiter/vendor identity mapping, server-mediated consent evidence and document-retention workflow, and relational candidate detail cutover.
