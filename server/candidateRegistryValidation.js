@@ -3,7 +3,7 @@ const ALLOWED_CONSENT = new Set(['Not captured', 'Captured', 'Withdrawn']);
 const PROFILE_FIELDS = [
   'recordCode', 'name', 'role', 'email', 'phone', 'location', 'experience', 'skills',
   'status', 'source', 'recruiterId', 'recruiter', 'vendorId', 'vendorName',
-  'workHistory', 'education', 'consentStatus', 'consentDate', 'retentionUntil',
+  'workHistory', 'education', 'consentStatus', 'consentDate', 'consentWithdrawnAt', 'retentionUntil',
 ];
 const fail = (error, status = 400) => ({ ok: false, error, status });
 const idOf = (value) => String(value ?? '').trim();
