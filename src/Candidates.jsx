@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import { nextRecordCode } from './recordIds'
-import { updateDocumentsRetentionReviewRequired } from './documentStorage'
-import { linkedCandidateForDocument } from './candidateCvRetention'
 import { validateCandidatePrivacyDates } from './retentionDates'
 
 const timestampNow = () => Date.now()
@@ -27,7 +25,7 @@ const blankCandidate = {
   vendorName: '',
 }
 
-function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requirements = [], vendors = [], recruiters = [], documents = [], setDocuments }) {
+function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requirements = [], vendors = [], recruiters = [] }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [recruiterFilter, setRecruiterFilter] = useState('')
@@ -147,25 +145,6 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
         submission.id === submissionId ? { ...submission, stage } : submission) }
       : person))
   }
-  const recordConsentWithdrawal = (person) => {
-    const at = isoNow()
-    setCandidates((items) => items.map((candidate) => candidate.id === person.id ? { ...candidate, consentStatus: 'Withdrawn', consentWithdrawnAt: at, activities: [{ id: 'ACT-' + timestampNow(), action: 'Candidate withdrew consent', details: 'New role submissions are now blocked. Review linked documents and retention obligations.', at }, ...(candidate.activities || [])] } : candidate))
-    reviewWithdrawnCandidateDocuments(person, at)
-  }
-
-  const reviewWithdrawnCandidateDocuments = async (person) => {
-    const linked = documents.filter((document) => document.type === 'Candidate CV' && String(linkedCandidateForDocument(document, candidates)?.id || '') === String(person.id))
-    const pending = linked.filter((document) => document.retentionStatus !== 'Review Required' || document.retentionReason !== 'Candidate consent withdrawn' || document.retentionReviewBy != null)
-    if (!pending.length || !setDocuments) return
-    try {
-      const reviewed = await updateDocumentsRetentionReviewRequired(pending.map((document) => document.id))
-      setDocuments((items) => items.map((document) => reviewed.find((next) => String(next.id) === String(document.id)) || document))
-      setRetentionError('')
-    } catch {
-      setRetentionError('Consent withdrawal was recorded, but the linked CV review update failed. No partial CV review updates were saved; retry the retention review.')
-    }
-  }
-
   const openForm = (person = null) => {
     setEditing(person)
     setForm(person ? { ...blankCandidate, ...person, recruiterId: person.recruiterId || recruiters.find((item) => item.name === person.recruiter)?.id || '', workHistoryText: (person.workHistory || []).join('\n'), educationText: (person.education || []).join('\n') } : { ...blankCandidate, recordCode: nextRecordCode(candidates, 'CND') })
@@ -179,17 +158,16 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
     setRetentionError('')
     if (potentialDuplicates.length && !window.confirm('Possible existing candidate: ' + potentialDuplicates.map((person) => person.name + ' (' + (person.recordCode || person.email || person.phone) + ')').join(', ') + '. Save as a separate profile anyway?')) return
     const at = isoNow()
-    const consentChanged = editing && (editing.consentStatus !== form.consentStatus || editing.consentDate !== form.consentDate || editing.retentionUntil !== form.retentionUntil)
+    const retentionChanged = editing && editing.retentionUntil !== form.retentionUntil
     const recruiter = recruiters.find((item) => String(item.id) === String(form.recruiterId) || item.name === form.recruiter)
     const ownerChanged = editing && String(editing.recruiterId || '') !== String(recruiter?.id || '')
-    const activity = { id: 'ACT-' + timestampNow(), action: consentChanged && form.consentStatus === 'Withdrawn' && editing?.consentStatus !== 'Withdrawn' ? 'Candidate withdrew consent' : consentChanged ? 'Candidate consent or retention updated' : ownerChanged ? 'Candidate recruiter assigned' : editing ? 'Candidate profile updated' : 'Candidate profile created', details: ownerChanged ? recruiter?.name || 'Unassigned' : form.consentStatus === 'Withdrawn' ? 'Review linked documents and retention obligations.' : '', at }
+    const activity = { id: 'ACT-' + timestampNow(), action: retentionChanged ? 'Candidate retention review updated' : ownerChanged ? 'Candidate recruiter assigned' : editing ? 'Candidate profile updated' : 'Candidate profile created', details: ownerChanged ? recruiter?.name || 'Unassigned' : retentionChanged ? 'Retention review date updated.' : '', at }
     const vendor = vendors.find((item) => String(item.id) === String(form.vendorId))
-    const record = { ...form, recruiterId: recruiter?.id || null, recruiter: recruiter?.name || '', consentWithdrawnAt: form.consentStatus === 'Withdrawn' ? editing?.consentWithdrawnAt || at : '', vendorId: vendor?.id || null, vendorName: vendor?.name || '', skills: (typeof form.skills === 'string' ? form.skills : (form.skills || []).join(',')).split(',').map((skill) => skill.trim()).filter(Boolean), workHistory: form.workHistoryText.split('\n').map((line) => line.trim()).filter(Boolean), education: form.educationText.split('\n').map((line) => line.trim()).filter(Boolean), activities: [activity, ...(editing?.activities || [])], updatedAt: activity.at }
+    const record = { ...form, consentStatus: editing?.consentStatus || 'Not captured', consentDate: editing?.consentDate || '', consentWithdrawnAt: editing?.consentWithdrawnAt || '', recruiterId: recruiter?.id || null, recruiter: recruiter?.name || '', vendorId: vendor?.id || null, vendorName: vendor?.name || '', skills: (typeof form.skills === 'string' ? form.skills : (form.skills || []).join(',')).split(',').map((skill) => skill.trim()).filter(Boolean), workHistory: form.workHistoryText.split('\n').map((line) => line.trim()).filter(Boolean), education: form.educationText.split('\n').map((line) => line.trim()).filter(Boolean), activities: [activity, ...(editing?.activities || [])], updatedAt: activity.at }
     delete record.workHistoryText
     delete record.educationText
     if (editing) {
       setCandidates((items) => items.map((person) => person.id === editing.id ? { ...person, ...record } : person))
-      if (record.consentStatus === 'Withdrawn' && editing.consentStatus !== 'Withdrawn') reviewWithdrawnCandidateDocuments(record)
     } else {
       const id = timestampNow()
       setCandidates((items) => [{ ...record, id, recordCode: record.recordCode || nextRecordCode(items, 'CND'), createdAt: record.createdAt || isoNow() }, ...items])
@@ -267,7 +245,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
             <>
               <div className="candidate-profile-top">
                 <div className="candidate-avatar">{selected.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</div>
-                {selected.consentStatus !== 'Withdrawn' && <button className="text-button" onClick={() => recordConsentWithdrawal(selected)}>Record consent withdrawal</button>}
+                <small role="status">Consent changes require the server-mediated evidence workflow.</small>
                 <button className="text-button" onClick={() => openForm(selected)}>Edit profile</button>
               </div>
               <h2>{selected.name}</h2><p className="candidate-role">{selected.role}</p>
@@ -307,7 +285,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
                 <label>Candidate source<select value={form.source} onChange={(event) => setForm({ ...form, source: event.target.value })}><option>Referral</option><option>LinkedIn</option><option>Job board</option><option>Careers page</option><option>Direct</option><option>Vendor</option><option>Other</option></select></label>
                 <label>Assigned recruiter<select value={form.recruiterId || ''} onChange={(event) => { const recruiter = recruiters.find((item) => String(item.id) === event.target.value); setForm({ ...form, recruiterId: recruiter?.id || '', recruiter: recruiter?.name || '' }) }}><option value="">Unassigned</option>{recruiters.filter((item) => item.status === 'Active' || String(item.id) === String(form.recruiterId)).map((item) => <option key={item.id} value={item.id}>{item.name} · {item.email || item.specialty || 'Recruiter'}</option>)}</select></label>
                 <label>Source vendor<select value={form.vendorId || ''} onChange={(event) => { const vendor = vendors.find((item) => String(item.id) === event.target.value); setForm({ ...form, vendorId: vendor?.id || '', vendorName: vendor?.name || '', source: vendor ? 'Vendor' : form.source }) }}><option value="">No vendor</option>{vendors.filter((vendor) => vendor.status === 'Active' || String(vendor.id) === String(form.vendorId)).map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.name} · {vendor.recordCode || 'Vendor'}</option>)}</select></label>
-                <label>Consent status<select value={form.consentStatus || 'Not captured'} onChange={(event) => setForm({ ...form, consentStatus: event.target.value, consentDate: event.target.value === 'Captured' ? (form.consentDate || new Date().toISOString().slice(0, 10)) : form.consentDate })}><option>Not captured</option><option>Captured</option><option>Withdrawn</option></select></label>{form.consentStatus === 'Captured' && <label>Consent date<input type="date" value={form.consentDate || ''} onChange={(event) => setForm({ ...form, consentDate: event.target.value })} /></label>}<label>Retention review date<input type="date" value={form.retentionUntil || ''} onChange={(event) => setForm({ ...form, retentionUntil: event.target.value })} /></label><label className="form-wide">Work history (one role per line)<textarea rows="3" value={form.workHistoryText} onChange={(event) => setForm({ ...form, workHistoryText: event.target.value })} placeholder="Company · title · dates" /></label><label className="form-wide">Education (one qualification per line)<textarea rows="2" value={form.educationText} onChange={(event) => setForm({ ...form, educationText: event.target.value })} placeholder="Qualification · institution · year" /></label>{potentialDuplicates.length > 0 && <div className="document-error form-wide" role="status"><strong>Possible duplicate match</strong><span>{potentialDuplicates.map((person) => `${person.name} · ${person.recordCode || person.email || person.phone}`).join(' | ')}. Review the profile before saving another record.</span></div>}<label className="form-wide">Skills (comma separated)<input value={Array.isArray(form.skills) ? form.skills.join(', ') : form.skills} onChange={(event) => setForm({ ...form, skills: event.target.value })} placeholder="React, SQL, stakeholder management" /></label>
+                <label>Consent status<input value={form.consentStatus || 'Not captured'} disabled readOnly /></label>{form.consentStatus === 'Captured' && <label>Consent date<input type="date" value={form.consentDate || ''} disabled readOnly /></label>}<small className="form-wide" role="note">Consent status and date are read-only here. Use the server-mediated consent evidence workflow to record or withdraw consent.</small><label>Retention review date<input type="date" value={form.retentionUntil || ''} onChange={(event) => setForm({ ...form, retentionUntil: event.target.value })} /></label><label className="form-wide">Work history (one role per line)<textarea rows="3" value={form.workHistoryText} onChange={(event) => setForm({ ...form, workHistoryText: event.target.value })} placeholder="Company · title · dates" /></label><label className="form-wide">Education (one qualification per line)<textarea rows="2" value={form.educationText} onChange={(event) => setForm({ ...form, educationText: event.target.value })} placeholder="Qualification · institution · year" /></label>{potentialDuplicates.length > 0 && <div className="document-error form-wide" role="status"><strong>Possible duplicate match</strong><span>{potentialDuplicates.map((person) => `${person.name} · ${person.recordCode || person.email || person.phone}`).join(' | ')}. Review the profile before saving another record.</span></div>}<label className="form-wide">Skills (comma separated)<input value={Array.isArray(form.skills) ? form.skills.join(', ') : form.skills} onChange={(event) => setForm({ ...form, skills: event.target.value })} placeholder="React, SQL, stakeholder management" /></label>
               </div>
               <div className="crm-form-actions"><button type="button" className="secondary-button" onClick={() => setFormOpen(false)}>Cancel</button><button type="submit" className="primary-button">{editing ? 'Save changes' : 'Save candidate'}</button></div>
             </form>
