@@ -109,7 +109,7 @@ begin
       select 1 from public.placements p
       where p.tenant_id = p_tenant_id and (
         p.status is distinct from p.snapshot->>'status'
-        or p.record_code is distinct from p.snapshot->>'recordCode'
+        or p.record_code is distinct from coalesce(p.snapshot->>'recordCode',p.snapshot->>'code',p.snapshot->>'id')
         or p.candidate_record_id is distinct from p.snapshot->>'candidateId'
         or p.candidate_name is distinct from p.snapshot->>'candidate'
         or p.client_record_id is distinct from p.snapshot->>'clientId'
@@ -119,7 +119,7 @@ begin
         or p.vendor_id is distinct from nullif(p.snapshot->>'vendorId','')
         or p.offer_date is distinct from nullif(p.snapshot->>'offerDate','')::date
         or p.joining_date is distinct from nullif(p.snapshot->>'joiningDate','')::date
-        or p.currency is distinct from p.snapshot->>'currency'
+        or p.currency is distinct from coalesce(p.snapshot->>'currency',p.snapshot->>'currencyCode','INR')
         or p.guarantee_days is distinct from coalesce(nullif(p.snapshot->>'guaranteeDays','')::integer,0)
         or p.guarantee_until is distinct from nullif(p.snapshot->>'guaranteeUntil','')::date
       )
