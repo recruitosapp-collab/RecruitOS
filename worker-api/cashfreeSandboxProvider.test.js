@@ -46,7 +46,8 @@ test('Cashfree order uses fixed sandbox origin, server-supplied amount and idemp
   assert.equal(captured.body.order_currency, 'INR');
   assert.equal(result.providerOrderId, '778899');
   assert.equal(result.paymentSessionId, 'sandbox-session');
-  assert.equal(JSON.stringify(captured).includes('sandbox-client-secret'), false);
+  assert.equal(JSON.stringify(result).includes('sandbox-client-secret'), false);
+  assert.equal(captured.init.headers['x-client-secret'], 'sandbox-client-secret');
 });
 
 test('Cashfree order refuses invalid amount, phone and non-HTTPS return URL before fetch', async () => {
