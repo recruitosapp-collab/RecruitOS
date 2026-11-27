@@ -252,3 +252,10 @@ No database migration was applied and no production deployment was performed in 
 - [x] Keep the feature flag `VITE_SUBMISSION_REGISTRY_SERVER_PAGINATION` disabled by default; the new tab is unavailable until disposable PostgreSQL replay and signed-in two-tenant Worker E2E pass.
 - [ ] Execute `node --test src/submissionRegistryApi.test.js`, full `npm test`, `npm run build` and `npm run lint` in the repository runtime.
 - [ ] Verify candidate/requirement/submission/pipeline-event projection and consent/ownership invariants in disposable staging before enabling the UI flag.
+
+## 2026-11-28 Candidate duplicate-review hardening
+
+- [x] Align candidate duplicate UX with server rules: duplicate normalized email is blocked; shared normalized phone can be saved only after confirmation and flags every matching profile for review.
+- [x] Exclude ambiguous duplicate phone values from the normalized phone projection while preserving the original profile contact value for authorized review.
+- [ ] Complete and verify the separate server-mediated consent evidence/withdrawal workflow before enabling consent edits or submission creation for newly captured consent.
+- [ ] Run focused Node tests, full test/build/lint and signed-in two-tenant staging verification.
