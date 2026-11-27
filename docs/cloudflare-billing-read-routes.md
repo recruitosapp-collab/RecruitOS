@@ -14,6 +14,8 @@ The routes are not active unless `RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED=t
 
 The current production gate remains off. Do not enable it until the native session flow is fully compatible with every remaining API route and the production user store has been reconciled.
 
+The limited-write trial/free-plan handlers currently use an isolate-local in-memory queue and JSON workspace settings. That queue is not a cross-isolate or multi-instance transaction. Keep the flag disabled until trial/subscription mutations move to a durable tenant-scoped atomic database RPC and concurrency/retry behavior is validated in disposable staging.
+
 ## Payment actions intentionally remain upstream
 
 Cashfree checkout creation, payment verification, and webhook handling remain on the existing API. The Worker does not claim checkout is available; it reports `checkoutAvailable: false` until a verified payment integration is migrated and configured.
