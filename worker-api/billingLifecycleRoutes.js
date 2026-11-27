@@ -165,7 +165,6 @@ export async function handleBillingLifecycleRoute(request, {
     try {
       const order = await billing.resolveWebhookOrder({ orderId: payment.orderId });
       if (!order?.found) return json({ ok: true, ignored: true, reason: 'UNKNOWN_ORDER' }, 202);
-      if (order.status === 'expired') return json({ error: 'Expired Cashfree order requires manual reconciliation.', code: 'CASHFREE_ORDER_EXPIRED' }, 409);
       if (!order.providerOrderId) return json({ error: 'Cashfree provider order attachment is pending; retry webhook.' }, 503);
       if (payment.providerOrderId && order.providerOrderId !== payment.providerOrderId) {
         return json({ error: 'Cashfree provider order reference does not match.' }, 409);
