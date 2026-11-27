@@ -58,6 +58,11 @@ test('compatibility export returns all filtered rows or rejects the whole export
   assert.deepEqual(tooMany.rows, []);
 });
 
+test('compatibility export refuses a missing workspace or missing Agreements array', () => {
+  assert.throws(() => exportAgreementsFromWorkspace(null, { maxRows: 5000 }));
+  assert.throws(() => exportAgreementsFromWorkspace({ workspaceData: {} }, { maxRows: 5000 }));
+});
+
 test('CSV escapes delimiters and neutralizes spreadsheet formulas without private fields', () => {
   const csv = buildAgreementRegistryCsv([row({ agreement: '=HYPERLINK("https://example.test","open")', client: 'Acme, India' })]);
   assert.ok(csv.startsWith('\uFEFF"Agreement ID"'));
