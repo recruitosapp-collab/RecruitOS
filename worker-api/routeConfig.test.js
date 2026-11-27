@@ -94,6 +94,12 @@ test('requires encryption and Cashfree credentials only for the route groups tha
     env: { ...baseEnv, RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED: 'true', GEMINI_API_KEY: '' }, tenantId,
   });
   assert.ok(gemini.missingBindings.includes('GEMINI_API_KEY'));
+
+  const productionCashfree = resolveEnabledRouteConfig({
+    pathname: '/api/billing/cashfree/webhook', method: 'POST',
+    env: { ...baseEnv, RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'true', CASHFREE_ENV: 'production' }, tenantId,
+  });
+  assert.ok(productionCashfree.invalidBindings.includes('CASHFREE_ENV'));
 });
 
 test('rejects malformed Supabase origins and tenant identifiers without exposing values', () => {
