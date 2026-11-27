@@ -189,14 +189,21 @@ export function createCashfreeSandboxProvider({ env = {}, fetchImpl = globalThis
     },
 
     async verifyWebhook({ signature, timestamp, rawBody } = {}) {
+      const rawBytes = rawBody instanceof Uint8Array
+        ? rawBody
+        : typeof rawBody === 'string' ? encoder.encode(rawBody) : null;
       if (!webhookReady || typeof signature !== 'string' || !signature.trim()
         || typeof timestamp !== 'string' || !/^[0-9]{1,20}$/.test(timestamp)
-        || typeof rawBody !== 'string' || rawBody.length > 131072) return false;
+        || !rawBytes || rawBytes.byteLength > 131072) return false;
       try {
         const key = await cryptoImpl.subtle.importKey(
           'raw', encoder.encode(clientSecret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
         );
-        const digest = await cryptoImpl.subtle.sign('HMAC', key, encoder.encode(timestamp + rawBody));
+        const timestampBytes = encoder.encode(timestamp);
+        const signedBytes = new Uint8Array(timestampBytes.byteLength + rawBytes.byteLength);
+        signedBytes.set(timestampBytes, 0);
+        signedBytes.set(rawBytes, timestampBytes.byteLength);
+        const digest = await cryptoImpl.subtle.sign('HMAC', key, signedBytes);
         return constantTimeTextEqual(signature.trim(), base64(digest));
       } catch {
         return false;
