@@ -1,0 +1,347 @@
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PAGE_SIZE = 1000;
+const MAX_ROWS = 10000;
+
+function validUuid(value) {
+  return UUID_PATTERN.test(String(value || '').trim());
+}
+
+function normalizeEmail(value) {
+  const email = String(value || '').trim().toLowerCase();
+  return EMAIL_PATTERN.test(email) ? email : '';
+}
+
+export function normalizePlatformAdminEmails(value = '') {
+  return [...new Set(String(value).split(',').map(normalizeEmail).filter(Boolean))];
+}
+
+function projectOrigin(value) {
+  let url;
+  try { url = new URL(String(value || '').trim()); } catch {
+    throw new Error('RecruitOS Supabase URL is invalid.');
+  }
+  if (url.protocol !== 'https:' || url.username || url.password
+    || url.pathname !== '/' || url.search || url.hash) {
+    throw new Error('RecruitOS Supabase URL must be an HTTPS project origin.');
+  }
+  return url;
+}
+
+/**
+ * Platform-wide metadata repository. Global reads are intentionally available
+ * only after platform-admin authorization; membership checks remain pinned to
+ * the immutable request tenant captured when this repository is constructed.
+ */
+export function createPlatformAdminRepository({
+  supabaseUrl,
+  serviceRoleKey,
+  tenantId,
+  adminEmails = '',
+  fetchImpl = globalThis.fetch,
+}) {
+  const origin = projectOrigin(supabaseUrl);
+  const secret = String(serviceRoleKey || '').trim();
+  if (!secret) throw new Error('RecruitOS Supabase service key is required.');
+  if (!validUuid(tenantId)) throw new Error('RecruitOS request tenant ID must be a valid UUID.');
+  const tenant = String(tenantId).trim().toLowerCase();
+  if (typeof fetchImpl !== 'function') throw new Error('RecruitOS platform-admin fetch implementation is unavailable.');
+  const bootstrapEmails = normalizePlatformAdminEmails(adminEmails);
+
+  async function request(table, { method = 'GET', query = {}, body, headers = {} } = {}) {
+    const url = new URL('/rest/v1/' + table, origin);
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
+    }
+    const requestHeaders = {
+      apikey: secret,
+      Authorization: 'Bearer ' + secret,
+      Accept: 'application/json',
+      ...headers,
+    };
+    if (body !== undefined) requestHeaders['Content-Type'] = 'application/json';
+    const response = await fetchImpl(url, {
+      method,
+      headers: requestHeaders,
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    if (!response?.ok) {
+      throw new Error('RecruitOS platform-admin data request failed (HTTP ' + (Number(response?.status) || 502) + ').');
+    }
+    if (response.status === 204) return null;
+    const contentType = response.headers?.get?.('content-type') || '';
+    if (!contentType.includes('json')) return null;
+    try { return await response.json(); } catch {
+      throw new Error('RecruitOS platform-admin data response is invalid.');
+    }
+  }
+
+  async function seedConfiguredAdmins() {
+    if (!bootstrapEmails.length) return;
+    await request('platform_admins', {
+      method: 'POST',
+      query: { on_conflict: 'email' },
+      headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
+      body: bootstrapEmails.map((email) => ({
+        email,
+        status: 'active',
+        created_by_email: 'environment-bootstrap',
+      })),
+    });
+  }
+
+  async function readAll(table, select, order = undefined) {
+    const result = [];
+    for (let offset = 0; offset < MAX_ROWS; offset += PAGE_SIZE) {
+      const rows = await request(table, {
+        query: {
+          select,
+          ...(order ? { order } : {}),
+          limit: PAGE_SIZE,
+        },
+        headers: { Range: offset + '-' + (offset + PAGE_SIZE - 1) },
+      });
+      if (!Array.isArray(rows) || rows.length > PAGE_SIZE) {
+        throw new Error('RecruitOS platform-admin registry returned an invalid page.');
+      }
+      result.push(...rows);
+      if (rows.length < PAGE_SIZE) return result;
+    }
+    throw new Error('RecruitOS platform-admin registry exceeds the safe 10,000-row page limit.');
+  }
+
+  return Object.freeze({
+    tenantId: tenant,
+
+    async isActiveMembership(userId) {
+      if (!validUuid(userId)) return false;
+      const user = String(userId).trim().toLowerCase();
+      const rows = await request('workspace_memberships', {
+        query: {
+          select: 'tenant_id,user_id,status',
+          tenant_id: 'eq.' + tenant,
+          user_id: 'eq.' + user,
+          limit: 2,
+        },
+      });
+      if (!Array.isArray(rows) || rows.length > 1) {
+        throw new Error('RecruitOS request-tenant membership lookup returned an unexpected result.');
+      }
+      const row = rows[0];
+      if (!row) return false;
+      if (String(row.tenant_id || '').toLowerCase() !== tenant
+        || String(row.user_id || '').toLowerCase() !== user) {
+        throw new Error('RecruitOS membership lookup returned a row outside the request tenant.');
+      }
+      return row.status === 'active';
+    },
+
+    async isActiveAdmin(email) {
+      const normalized = normalizeEmail(email);
+      if (!normalized) return false;
+      await seedConfiguredAdmins();
+      const rows = await request('platform_admins', {
+        query: { select: 'email,status', email: 'eq.' + normalized, limit: 2 },
+      });
+      if (!Array.isArray(rows) || rows.length > 1) {
+        throw new Error('RecruitOS platform-admin authorization lookup returned an unexpected result.');
+      }
+      const row = rows[0];
+      if (!row) return false;
+      return normalizeEmail(row.email) === normalized && row.status === 'active';
+    },
+
+    async listWorkspaces(currentTenantId) {
+      const current = String(currentTenantId || '').trim().toLowerCase();
+      if (!validUuid(current) || current !== tenant) {
+        throw new Error('RecruitOS platform-admin request tenant context changed.');
+      }
+      // These are deliberately metadata-only global reads after active
+      // platform-admin authorization; workspace payloads and financial rows
+      // are not selected by the registry endpoint.
+      const [agencies, stores, memberships] = await Promise.all([
+        readAll('agencies', 'id,name,created_at,updated_at', 'created_at.desc'),
+        readAll('workspace_stores', 'tenant_id,store_key,updated_at'),
+        readAll('workspace_memberships', 'tenant_id,status'),
+      ]);
+      const agencyIds = new Set();
+      for (const agency of agencies) {
+        const id = String(agency?.id || '').trim().toLowerCase();
+        if (!validUuid(id) || agencyIds.has(id)) {
+          throw new Error('RecruitOS platform workspace registry contains an invalid or duplicate tenant.');
+        }
+        agencyIds.add(id);
+      }
+      const storesByTenant = new Map();
+      for (const row of stores) {
+        const id = String(row?.tenant_id || '').trim().toLowerCase();
+        if (!validUuid(id) || !agencyIds.has(id) || typeof row.store_key !== 'string' || !row.store_key) {
+          throw new Error('RecruitOS workspace store metadata is outside the agency registry.');
+        }
+        const currentStore = storesByTenant.get(id) || { storeKeys: new Set(), lastUpdatedAt: null };
+        currentStore.storeKeys.add(row.store_key);
+        if (row.updated_at && (!currentStore.lastUpdatedAt || row.updated_at > currentStore.lastUpdatedAt)) {
+          currentStore.lastUpdatedAt = row.updated_at;
+        }
+        storesByTenant.set(id, currentStore);
+      }
+      const memberCounts = new Map();
+      for (const row of memberships) {
+        const id = String(row?.tenant_id || '').trim().toLowerCase();
+        if (!validUuid(id) || !agencyIds.has(id)) {
+          throw new Error('RecruitOS workspace membership metadata is outside the agency registry.');
+        }
+        if (row.status === 'active') memberCounts.set(id, (memberCounts.get(id) || 0) + 1);
+      }
+      return agencies.map((agency) => {
+        const id = String(agency.id).toLowerCase();
+        const tenantStores = storesByTenant.get(id);
+        return {
+          id,
+          name: agency.name,
+          createdAt: agency.created_at,
+          updatedAt: agency.updated_at,
+          activeMembers: memberCounts.get(id) || 0,
+          stores: tenantStores ? [...tenantStores.storeKeys].sort() : [],
+          lastUpdatedAt: tenantStores?.lastUpdatedAt || agency.updated_at || null,
+          isCurrentTenant: id === tenant,
+        };
+      });
+    },
+
+    async writeAudit({ actorEmail, action, entityType, entityId = 'platform', targetTenantId = null, details = {} }) {
+      const actor = normalizeEmail(actorEmail);
+      if (!actor || typeof action !== 'string' || !action.trim()
+        || typeof entityType !== 'string' || !entityType.trim()
+        || (targetTenantId !== null && !validUuid(targetTenantId))
+        || !details || typeof details !== 'object' || Array.isArray(details)) {
+        throw new Error('RecruitOS platform-admin audit event is invalid.');
+      }
+      await request('platform_admin_audit_events', {
+        method: 'POST',
+        headers: { Prefer: 'return=minimal' },
+        body: {
+          actor_email: actor,
+          action: action.trim(),
+          entity_type: entityType.trim(),
+          entity_id: entityId == null ? 'platform' : String(entityId),
+          target_tenant_id: targetTenantId == null ? null : String(targetTenantId).toLowerCase(),
+          details,
+        },
+      });
+    },
+  });
+}
+
+function json(body, status = 200, headers = {}) {
+  return Response.json(body, {
+    status,
+    headers: { 'Cache-Control': 'no-store', ...headers },
+  });
+}
+
+function cookieValue(request, name) {
+  const item = String(request.headers.get('cookie') || '')
+    .split(';').map((part) => part.trim()).find((part) => part.startsWith(name + '='));
+  if (!item) return '';
+  try { return decodeURIComponent(item.slice(name.length + 1)); } catch { return ''; }
+}
+
+async function authenticate(request, sessions, stores, platformAdmin, now) {
+  const token = cookieValue(request, 'recruitos_session');
+  if (!token) return { response: json({ error: 'Sign in required.' }, 401) };
+  const users = await stores.readStore('users');
+  if (users == null || !Array.isArray(users)) {
+    return { response: json({
+      error: 'Workspace user store is unavailable; platform-admin access cannot be verified.',
+      code: 'PLATFORM_ADMIN_AUTH_STORE_UNAVAILABLE',
+    }, 503) };
+  }
+  const session = await sessions.get(token);
+  if (!session || !Number.isFinite(session.expiresAt) || session.expiresAt <= now()) {
+    return { response: json({ error: 'Sign in required.' }, 401) };
+  }
+  const actor = users.find((user) => String(user?.id || '') === String(session.userId || '') && user.active === true);
+  if (!actor) {
+    await sessions.revoke(token);
+    return { response: json({ error: 'Sign in required.' }, 401) };
+  }
+  const membershipActive = await platformAdmin.isActiveMembership(actor.id);
+  if (!membershipActive) {
+    await sessions.revoke(token);
+    return { response: json({ error: 'Active workspace membership is required.' }, 401) };
+  }
+  return { actor };
+}
+
+/** Worker-native read-only platform-admin foundation. Unsupported routes fail closed, never proxy. */
+export async function handlePlatformAdminRoute(request, {
+  sessions,
+  stores,
+  platformAdmin,
+  currentTenantId,
+  now = () => Date.now(),
+}) {
+  const url = new URL(request.url);
+  const isPlatformAdminPath = url.pathname === '/api/platform-admin' || url.pathname.startsWith('/api/platform-admin/');
+  if (!isPlatformAdminPath) return null;
+
+  const origin = request.headers.get('origin');
+  if (origin) {
+    try {
+      if (new URL(origin).origin !== url.origin) return json({ error: 'Origin is not allowed.' }, 403);
+    } catch {
+      return json({ error: 'Origin is not allowed.' }, 403);
+    }
+  }
+
+  if (!validUuid(currentTenantId) || String(currentTenantId).toLowerCase() !== String(platformAdmin?.tenantId || '').toLowerCase()) {
+    return json({ error: 'Platform-admin request tenant context is unavailable.' }, 503);
+  }
+
+  let auth;
+  try { auth = await authenticate(request, sessions, stores, platformAdmin, now); } catch {
+    return json({ error: 'Platform administration access could not be verified.' }, 503);
+  }
+  if (auth.response) return auth.response;
+
+  const actorEmail = normalizeEmail(auth.actor.email);
+  if (url.pathname === '/api/platform-admin/status') {
+    if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET' });
+    try {
+      return json({
+        enabled: true,
+        isPlatformAdmin: await platformAdmin.isActiveAdmin(actorEmail),
+        email: auth.actor.email,
+      });
+    } catch {
+      return json({ error: 'Platform administrator status could not be verified.' }, 503);
+    }
+  }
+
+  if (url.pathname === '/api/platform-admin/workspaces') {
+    if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET' });
+    try {
+      if (!actorEmail || !await platformAdmin.isActiveAdmin(actorEmail)) {
+        return json({ error: 'Platform administrator access is required.' }, 403);
+      }
+      const workspaces = await platformAdmin.listWorkspaces(currentTenantId);
+      await platformAdmin.writeAudit({
+        actorEmail,
+        action: 'list_workspaces',
+        entityType: 'Workspace',
+        details: { count: workspaces.length },
+      });
+      return json({ workspaces });
+    } catch {
+      return json({ error: 'Platform workspace registry could not be loaded.' }, 503);
+    }
+  }
+
+  // Controls/details/audit and billing-owned plan/trial/credit mutations remain
+  // disabled until their tenant-scoped Worker contracts are ported and tested.
+  return json({
+    error: 'This platform-admin route is not available on the Cloudflare Worker yet.',
+    code: 'PLATFORM_ADMIN_ROUTE_NOT_IMPLEMENTED',
+  }, 501);
+}
