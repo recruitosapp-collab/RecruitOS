@@ -337,13 +337,10 @@ async function persistDocumentSnapshot({ expectedStore, previous, next, candidat
           at,
           auditEvents,
         });
-        if (!result?.saved) {
-          await cleanupNewDocumentFiles(previous, persisted);
-          throw Object.assign(new Error('Candidate documents changed in another request. Reload and retry.'), { status: 409 });
-        }
+        if (!result?.saved) throw Object.assign(new Error('Candidate documents changed in another request. Reload and retry.'), { status: 409 });
       } catch (error) {
         await cleanupNewDocumentFiles(previous, persisted);
-        if (error.status === 409) throw error;
+        if (error.status && error.status < 500) throw error;
         throw Object.assign(new Error('Candidate document relational persistence is unavailable. Apply the candidate document migration before changing candidate CVs.'), { status: 503 });
       }
     } else {
