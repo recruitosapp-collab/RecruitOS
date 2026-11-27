@@ -85,4 +85,6 @@ test('Agreements UI uses the gated server page and server-side CSV export action
   assert.match(source, /agreementPageData\.rows/);
   assert.match(source, /Download CSV/);
   assert.match(source, /agreementExportError/);
+  assert.match(source, /agreementHistoryVersions/);
+  assert.match(source, /item\.versionCount/);
 });
