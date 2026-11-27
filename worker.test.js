@@ -833,3 +833,52 @@ test('fails closed on a missing platform-admin auth store instead of proxying to
     assert.equal(calls, 1)
   } finally { globalThis.fetch = originalFetch }
 })
+
+
+test('returns 501 for enabled Cashfree route without a Worker handler instead of proxying to Render', async () => {
+  const originalFetch = globalThis.fetch
+  let calls = 0
+  globalThis.fetch = async () => { calls += 1; throw new Error('legacy proxy must not run') }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/billing/cashfree/webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    }), {
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      CASHFREE_CLIENT_ID: 'test-client',
+      CASHFREE_CLIENT_SECRET: 'test-secret',
+      RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'true',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+    })
+    assert.equal(response.status, 501)
+    assert.equal((await response.json()).code, 'WORKER_ROUTE_NOT_IMPLEMENTED')
+    assert.equal(calls, 0)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('routes unsupported AI-ledger write through the Worker fail-closed gate', async () => {
+  const originalFetch = globalThis.fetch
+  let calls = 0
+  globalThis.fetch = async () => { calls += 1; throw new Error('legacy proxy must not run') }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/billing/ai-ledger', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    }), {
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+    })
+    assert.equal(response.status, 501)
+    const body = await response.json()
+    assert.equal(body.code, 'WORKER_ROUTE_NOT_IMPLEMENTED')
+    assert.equal(body.routeGroup, 'billing-read')
+    assert.equal(calls, 0)
+  } finally { globalThis.fetch = originalFetch }
+})
