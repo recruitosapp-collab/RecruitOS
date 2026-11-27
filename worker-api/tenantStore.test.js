@@ -233,14 +233,17 @@ test('records candidate pipeline changes through the tenant-bound atomic RPC', a
     expectedWorkspace: { candidates: [] },
     workspace: { candidates: [{ id: 'candidate-1' }], requirements: [] },
     auditEvents: [{ id: 'audit-1' }],
+    candidateRows: [{ candidateRecordId: 'candidate-1', fullName: 'Candidate One', profileSnapshot: {}, needsReview: false }],
+    candidateSkills: [], candidateEmployments: [], candidateEducation: [], candidateEvents: [],
     submissions: [{ submissionId: 'SUB-1', candidateRecordId: 'candidate-1', requirementRecordId: 'job-1', stage: 'Submitted', version: 1, serverCreated: true }],
     pipelineEvents: [{ id: '00000000-0000-4000-8000-000000000001', submissionId: 'SUB-1', candidateId: 'candidate-1', requirementId: 'job-1', stage: 'Submitted', action: 'submitted', actorId: 'user-1', actorName: 'Recruiter', at: '2026-11-26T12:00:00.000Z' }],
   })
   assert.deepEqual(result, { saved: true, reason: null, duplicate: false })
-  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_record_candidate_pipeline')
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_record_candidate_workflow')
   assert.equal(captured.init.method, 'POST')
   const body = JSON.parse(captured.init.body)
   assert.equal(body.p_tenant_id, config.tenantId)
+  assert.equal(body.p_candidates[0].candidate_record_id, 'candidate-1')
   assert.equal(body.p_submissions[0].submission_id, 'SUB-1')
   assert.equal(body.p_pipeline_events[0].event_id, '00000000-0000-4000-8000-000000000001')
 })
@@ -488,3 +491,45 @@ test('rejects an inconsistent atomic ledger import RPC result', async () => {
   }
   await assert.rejects(repository.importAiCreditLedger([entry]), /result is invalid/i)
 })
+
+
+test('reads a bounded candidate page through the configured tenant RPC', async () => {
+  let captured;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return Response.json({
+        projection_ready: true,
+        total: 15,
+        rows: [{ id: 'candidate-1', name: 'Asha', status: 'Sourced', skills: ['React'] }],
+      });
+    },
+  });
+  const query = { query: 'react', status: 'Sourced', recruiterId: 'recruiter-1', vendorId: null, page: 2, pageSize: 10, offset: 10 };
+  const result = await repository.listCandidateRegistry(query);
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_list_candidate_registry');
+  assert.equal(captured.init.method, 'POST');
+  assert.equal(captured.init.headers.Authorization, `Bearer ${config.serviceRoleKey}`);
+  assert.deepEqual(JSON.parse(captured.init.body), {
+    p_tenant_id: config.tenantId,
+    p_query: 'react',
+    p_status: 'Sourced',
+    p_recruiter_id: 'recruiter-1',
+    p_vendor_id: null,
+    p_limit: 10,
+    p_offset: 10,
+  });
+  assert.equal(result.source, 'relational');
+  assert.equal(result.rows[0].id, 'candidate-1');
+});
+
+test('candidate list RPC never accepts a tenant override and rejects malformed paging before fetch', async () => {
+  let calls = 0;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => { calls += 1; return Response.json({ projection_ready: true, total: 0, rows: [] }); },
+  });
+  await assert.rejects(repository.listCandidateRegistry({ page: 1, pageSize: 51, offset: 0, tenantId: 'foreign' }), /invalid/i);
+  assert.equal(calls, 0);
+});
