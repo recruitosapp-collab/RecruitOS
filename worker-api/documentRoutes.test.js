@@ -17,20 +17,28 @@ function request(path, method = 'GET', body, headers = {}) {
   });
 }
 
-function harness({ actor = owner, users = [owner], docs = [], workspace = { candidates: [] }, auditEvents = [], now = () => Date.now() } = {}) {
+function harness({ actor = owner, users = [owner], docs = [], workspace = { candidates: [] }, auditEvents = [], now = () => Date.now(), candidateDocumentResult = { saved: true, duplicate: false } } = {}) {
   const data = { users, roles, documents: docs, workspace, 'audit-events': auditEvents };
   const writes = [];
   const fileCalls = { write: [], read: [], remove: [] };
   const stores = {
     async readStore(key) { return data[key] ?? null; },
     async writeStore(key, value) { data[key] = value; writes.push({ key, value }); },
+    async recordCandidateDocuments(payload) {
+      writes.push({ key: 'candidate-documents', value: payload });
+      if (candidateDocumentResult?.saved) {
+        data.documents = payload.p_documents;
+        data['audit-events'] = [...(data['audit-events'] || []), ...(payload.p_audit_events || [])];
+      }
+      return candidateDocumentResult;
+    },
   };
   const sessions = {
     async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; },
     async revoke() {},
   };
   const files = {
-    async write(value) { fileCalls.write.push(value); return { privateFile: true, privateFileKey: '9d2aa51c-c29c-4602-8d2c-60a19c482218', fileSize: 5, mimeType: 'text/plain' }; },
+    async write(value) { fileCalls.write.push(value); return { privateFile: true, privateFileKey: '9d2aa51c-c29c-4602-8d2c-60a19c482218', fileSize: 5, mimeType: 'text/plain', contentSha256: '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824' }; },
     async read(id, mimeType) { fileCalls.read.push({ id, mimeType }); return 'data:text/plain;base64,aGVsbG8='; },
     async remove(id) { fileCalls.remove.push(id); },
   };
@@ -39,7 +47,7 @@ function harness({ actor = owner, users = [owner], docs = [], workspace = { cand
 
 test('GET returns only role-visible documents and hydrates encrypted private files', async () => {
   const h = harness({ docs: [
-    { id: 'cv-1', title: 'Candidate CV', type: 'Candidate CV', privateFile: true, privateFileKey: 'private-key', mimeType: 'text/plain' },
+    { id: 'cv-1', title: 'Candidate CV', type: 'Candidate CV', privateFile: true, privateFileKey: '9d2aa51c-c29c-4602-8d2c-60a19c482218', mimeType: 'text/plain' },
     { id: 'agreement-1', title: 'Agreement', type: 'Client Agreement' },
   ] });
   const response = await handleDocumentRoute(request('/api/documents'), h);
@@ -47,7 +55,7 @@ test('GET returns only role-visible documents and hydrates encrypted private fil
   const body = await response.json();
   assert.equal(body.documents.length, 2);
   assert.equal(body.documents[0].fileData, 'data:text/plain;base64,aGVsbG8=');
-  assert.deepEqual(h.fileCalls.read, [{ id: 'private-key', mimeType: 'text/plain' }]);
+  assert.deepEqual(h.fileCalls.read, [{ id: '9d2aa51c-c29c-4602-8d2c-60a19c482218', mimeType: 'text/plain' }]);
 });
 
 test('GET filters documents by the authenticated user role', async () => {
@@ -80,6 +88,9 @@ test('POST encrypts file data and persists only private metadata plus audit even
   assert.equal(stored.privateFile, true);
   assert.equal(stored.fileData, undefined);
   assert.equal(stored.privateFileKey, '9d2aa51c-c29c-4602-8d2c-60a19c482218');
+  assert.equal(stored.contentSha256, '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824');
+  assert.equal(h.writes.some((write) => write.key === 'candidate-documents'), true);
+  assert.equal(h.writes.find((write) => write.key === 'candidate-documents').value.p_candidate_documents[0].candidate_record_id, 'candidate-1');
   assert.equal(h.data['audit-events'][0].entityType, 'Document');
 });
 
@@ -94,17 +105,17 @@ test('rejects a client-supplied private storage reference for a new document', a
 
 test('DELETE enforces candidate CV retention review before removing private file', async () => {
   const reviewAt = new Date().toISOString();
-  const doc = linkedCv({ privateFile: true, privateFileKey: 'private-key', retentionStatus: 'Reviewed', retentionReviewBy: owner.id, retentionReviewAt: reviewAt });
+  const doc = linkedCv({ privateFile: true, privateFileKey: '9d2aa51c-c29c-4602-8d2c-60a19c482218', retentionStatus: 'Reviewed', retentionReviewBy: owner.id, retentionReviewAt: reviewAt });
   const auditEvent = { id: 'review-event', actorId: owner.id, action: 'candidate_cv_retention_reviewed', entityType: 'Document', entityId: 'cv-1', at: reviewAt };
   const h = harness({ docs: [doc], workspace: { candidates: [candidateRecord()] }, auditEvents: [auditEvent] });
   const response = await handleDocumentRoute(request('/api/documents/cv-1', 'DELETE'), h);
   assert.equal(response.status, 200);
   assert.equal(h.data.documents.length, 0);
-  assert.deepEqual(h.fileCalls.remove, ['private-key']);
+  assert.deepEqual(h.fileCalls.remove, ['9d2aa51c-c29c-4602-8d2c-60a19c482218']);
 });
 
 test('rejects candidate CV deletion before retention date', async () => {
-  const doc = { id: 'cv-1', title: 'Candidate CV', type: 'Candidate CV', privateFile: true, privateFileKey: 'private-key', retentionStatus: 'Reviewed', retentionReviewBy: owner.id };
+  const doc = { id: 'cv-1', title: 'Candidate CV', type: 'Candidate CV', privateFile: true, privateFileKey: '9d2aa51c-c29c-4602-8d2c-60a19c482218', retentionStatus: 'Reviewed', retentionReviewBy: owner.id };
   const h = harness({ docs: [doc], workspace: { candidates: [{ id: 'candidate-1', name: 'Candidate', retentionUntil: '2099-01-01' }] } });
   const response = await handleDocumentRoute(request('/api/documents/cv-1', 'DELETE'), h);
   assert.equal(response.status, 409);
@@ -151,7 +162,7 @@ test('POST cannot forge owner CV retention-review metadata on a new document', a
 test('POST preserves server-owned retention metadata when an inline editor omits those fields', async () => {
   const existing = linkedCv({
     privateFile: true,
-    privateFileKey: 'old-private-key',
+    privateFileKey: 'old-9d2aa51c-c29c-4602-8d2c-60a19c482218',
     retentionStatus: 'Review Required',
     retentionReviewAt: '2026-11-25T10:00:00.000Z',
     retentionReviewBy: null,
@@ -169,7 +180,7 @@ test('POST preserves server-owned retention metadata when an inline editor omits
 });
 
 test('POST cannot reassign an existing candidate CV to another candidate', async () => {
-  const existing = linkedCv({ privateFile: true, privateFileKey: 'private-key' });
+  const existing = linkedCv({ privateFile: true, privateFileKey: '9d2aa51c-c29c-4602-8d2c-60a19c482218' });
   const h = harness({
     docs: [existing],
     workspace: { candidates: [candidateRecord(), candidateRecord({ id: 'candidate-2', name: 'Second Candidate' })] },
@@ -244,7 +255,7 @@ test('PATCH refuses to review an unlinked candidate CV', async () => {
 test('DELETE rejects malformed candidate retention dates', async () => {
   const doc = linkedCv({
     privateFile: true,
-    privateFileKey: 'private-key',
+    privateFileKey: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
     retentionStatus: 'Reviewed',
     retentionReviewBy: owner.id,
     retentionReviewAt: new Date().toISOString(),
@@ -260,7 +271,7 @@ test('DELETE rejects forged-looking review metadata without a matching append-on
   const reviewAt = new Date().toISOString();
   const doc = linkedCv({
     privateFile: true,
-    privateFileKey: 'private-key',
+    privateFileKey: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
     retentionStatus: 'Reviewed',
     retentionReviewBy: owner.id,
     retentionReviewAt: reviewAt,
@@ -275,7 +286,7 @@ test('DELETE rejects forged-looking review metadata without a matching append-on
 test('DELETE rejects a candidate CV review without a valid server timestamp', async () => {
   const doc = linkedCv({
     privateFile: true,
-    privateFileKey: 'private-key',
+    privateFileKey: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
     retentionStatus: 'Reviewed',
     retentionReviewBy: owner.id,
     retentionReviewAt: 'not-a-timestamp',
@@ -297,4 +308,60 @@ test('rejects cross-origin document API requests', async () => {
   const h = harness();
   const response = await handleDocumentRoute(request('/api/documents', 'GET', undefined, { Origin: 'https://attacker.example' }), h);
   assert.equal(response.status, 403);
+});
+
+
+test('candidate CV write fails closed and cleans a newly uploaded file when relational RPC is missing', async () => {
+  const h = harness({ workspace: { candidates: [candidateRecord()] } });
+  delete h.stores.recordCandidateDocuments;
+  const response = await handleDocumentRoute(request('/api/documents', 'POST', {
+    document: linkedCv({ id: 'doc-missing-rpc', fileData: 'data:text/plain;base64,aGVsbG8=' }),
+  }), h);
+  assert.equal(response.status, 503);
+  assert.equal(h.data.documents.length, 0);
+  assert.deepEqual(h.fileCalls.remove, ['9d2aa51c-c29c-4602-8d2c-60a19c482218']);
+});
+
+test('candidate CV write returns 409 and compensates storage on a stale document snapshot', async () => {
+  const h = harness({
+    workspace: { candidates: [candidateRecord()] },
+    candidateDocumentResult: { saved: false, reason: 'conflict' },
+  });
+  const response = await handleDocumentRoute(request('/api/documents', 'POST', {
+    document: linkedCv({ id: 'doc-conflict', fileData: 'data:text/plain;base64,aGVsbG8=' }),
+  }), h);
+  assert.equal(response.status, 409);
+  assert.equal(h.data.documents.length, 0);
+  assert.deepEqual(h.fileCalls.remove, ['9d2aa51c-c29c-4602-8d2c-60a19c482218']);
+});
+
+test('candidate CV replacement under an existing document ID is rejected before file upload', async () => {
+  const existing = linkedCv({ privateFile: true, privateFileKey: '9d2aa51c-c29c-4602-8d2c-60a19c482218' });
+  const h = harness({ docs: [existing], workspace: { candidates: [candidateRecord()] } });
+  const response = await handleDocumentRoute(request('/api/documents', 'POST', {
+    document: { ...existing, fileData: 'data:text/plain;base64,aGVsbG8=' },
+  }), h);
+  assert.equal(response.status, 409);
+  assert.equal(h.fileCalls.write.length, 0);
+  assert.equal(h.data.documents.length, 1);
+});
+
+test('candidate CV deletion writes a tombstone event before private object cleanup', async () => {
+  const reviewAt = new Date().toISOString();
+  const doc = linkedCv({
+    privateFile: true,
+    privateFileKey: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+    contentSha256: '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824',
+    retentionStatus: 'Reviewed',
+    retentionReviewBy: owner.id,
+    retentionReviewAt: reviewAt,
+  });
+  const auditEvent = { id: 'review-event', actorId: owner.id, action: 'candidate_cv_retention_reviewed', entityType: 'Document', entityId: 'cv-1', at: reviewAt };
+  const h = harness({ docs: [doc], workspace: { candidates: [candidateRecord()] }, auditEvents: [auditEvent] });
+  const response = await handleDocumentRoute(request('/api/documents/cv-1', 'DELETE'), h);
+  assert.equal(response.status, 200);
+  const payload = h.writes.find((write) => write.key === 'candidate-documents').value;
+  assert.equal(payload.p_candidate_documents[0].deleted_by, owner.id);
+  assert.equal(payload.p_document_events[0].action, 'deleted');
+  assert.deepEqual(h.fileCalls.remove, ['9d2aa51c-c29c-4602-8d2c-60a19c482218']);
 });
