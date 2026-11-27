@@ -107,7 +107,7 @@ function SubmissionPipelineRegistry({ recruiters = [], vendors = [], onOpenCandi
                   <td>{row.source}</td>
                   <td>{row.recruiterId ? recruiterNames.get(String(row.recruiterId)) || row.recruiterId : 'Unassigned'}</td>
                   <td>{row.vendorId ? vendorNames.get(String(row.vendorId)) || row.vendorId : '—'}</td>
-                  <td><span className={'candidate-status candidate-status-' + row.stage.toLowerCase().replace(/\\s+/g, '-')}>{row.stage}</span></td>
+                  <td><span className={'candidate-status candidate-status-' + row.stage.toLowerCase().replace(/\s+/g, '-')}>{row.stage}</span></td>
                   <td>{formatDate(row.updatedAt || row.submittedAt || row.createdAt)}</td>
                   <td><details><summary>{row.history.length} events</summary><div>{row.history.map((event, index) => <small key={event.id || index}>{event.stage || event.action || 'Stage updated'} · {formatDate(event.at)}{event.actorName ? ' · ' + event.actorName : ''}</small>)}</div></details></td>
                   <td><button type="button" className="text-button" onClick={() => onOpenCandidate?.(row.candidateId)}>Open</button></td>
