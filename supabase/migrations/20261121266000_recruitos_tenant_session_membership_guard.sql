@@ -20,6 +20,7 @@ begin
     or p_token_digest is null
     or p_token_digest !~ '^[a-f0-9]{64}$'
     or p_expires_at is null
+    or not isfinite(p_expires_at)
     or p_expires_at <= statement_timestamp() then
     raise exception 'Invalid tenant session arguments' using errcode = '22023';
   end if;
