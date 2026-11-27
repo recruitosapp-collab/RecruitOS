@@ -55,6 +55,11 @@ test('workspace compatibility reader searches skills and applies tenant-local ow
   assert.equal(result.source, 'workspace_compatibility');
 });
 
+test('workspace compatibility reader rejects records without stable IDs', () => {
+  const query = parseCandidateListQuery(new URLSearchParams()).value;
+  assert.throws(() => listCandidatesFromWorkspace({ candidates: [{ name: 'Legacy without ID' }] }, query), /without an ID/i);
+});
+
 test('workspace compatibility reader sorts deterministically and paginates', () => {
   const workspace = { candidates: [
     { id: 'b', name: 'B', createdAt: '2026-11-27T00:00:00.000Z' },
