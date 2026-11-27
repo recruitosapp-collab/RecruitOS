@@ -47,6 +47,7 @@ test('agreement read projection does not select private client or source snapsho
   const end = migration.indexOf('from public.agreements a', start);
   assert.ok(start >= 0 && end > start);
   const projection = migration.slice(start, end);
-  assert.doesNotMatch(projection, /a\\.\\*|client_address_snapshot|client_gstin_snapshot|source_snapshot/);
+  assert.equal(projection.includes('a.*'), false);
+  for (const field of ['client_address_snapshot', 'client_gstin_snapshot', 'source_snapshot']) assert.equal(projection.includes(field), false);
   assert.match(projection, /client_name_snapshot/);
 });
