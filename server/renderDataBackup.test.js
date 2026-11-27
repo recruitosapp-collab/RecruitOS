@@ -10,6 +10,7 @@ import {
   verifyEncryptedBackup,
   verifyPrivateDocument,
   assertBackupSourceAttestation,
+  assertLocalPrivateDocumentReferences,
   localFiles,
 } from '../scripts/renderDataBackup.js'
 
@@ -176,4 +177,49 @@ test('local export rejects symlinked store files', async () => {
     await rm(root, { recursive: true, force: true })
     await rm(outsideDir, { recursive: true, force: true })
   }
+})
+
+
+test('missing local data root requires explicit confirmation that no local source exists', async () => {
+  const missing = join(tmpdir(), 'recruitos-backup-missing-' + randomUUID(), 'users.json')
+  await assert.rejects(() => localFiles(missing), /LOCAL_DATA_ABSENT_CONFIRMED/)
+  assert.deepEqual(await localFiles(missing, { allowMissingRoot: true }), [])
+})
+
+test('local document references must resolve to a verified local or tenant-prefixed encrypted object', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'recruitos-backup-'))
+  const documentId = randomUUID()
+  const documentKey = randomBytes(32)
+  const privateDir = join(root, 'private-documents')
+  try {
+    await writeFile(join(root, 'documents.json'), JSON.stringify([
+      { id: documentId, privateFile: true, privateFileKey: documentId },
+    ]))
+    await mkdir(privateDir)
+    await writeFile(join(privateDir, '.document-key'), documentKey)
+    let files = await localFiles(join(root, 'users.json'))
+    assert.throws(() => assertLocalPrivateDocumentReferences(files), /no matching encrypted object/)
+    await writeFile(join(privateDir, sha(documentId) + '.enc'), privateFile(Buffer.from('private CV'), documentKey))
+    files = await localFiles(join(root, 'users.json'))
+    assert.equal(assertLocalPrivateDocumentReferences(files), 1)
+    assert.equal(assertLocalPrivateDocumentReferences(files, {
+      tenantId: tenantA,
+      remotePaths: new Set([tenantA + '/' + sha(documentId) + '.enc']),
+    }), 1)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('public backup manifest authenticates local private-reference counts', () => {
+  const source = encryptArchive(tenantA, [], key, { localPrivateReferenceCount: 2 })
+  const publicFile = createPublicBackupManifest(source.manifest, 'tenant-backup.rbackup', source.backup, key)
+  assert.equal(publicFile.localPrivateReferenceCount, 2)
+  assert.doesNotThrow(() => verifyEncryptedBackup({
+    backup: source.backup, key, expectedTenantId: tenantA, manifest: publicFile,
+  }))
+  assert.throws(() => verifyEncryptedBackup({
+    backup: source.backup, key, expectedTenantId: tenantA,
+    manifest: { ...publicFile, localPrivateReferenceCount: 1 },
+  }), /manifest authentication failed/)
 })
