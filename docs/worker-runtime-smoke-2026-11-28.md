@@ -31,3 +31,37 @@ The wrapper logs one structured `RECRUITOS_APP_RUNTIME_SMOKE` event with per-cas
 - workers.dev enabled; Preview URLs disabled.
 - No production route or custom domain.
 - Temporary Cron schedule must be removed after runtime evidence is collected.
+
+
+## Verified Cloudflare runtime result — 2026-11-28 22:50 UTC
+
+<badge>Deployment evidence</badge>
+
+- RecruitOS Cloudflare account: `580d769765b42c5eded0b415a5e7ea02`.
+- Script: `recruitos-app-migration-preview-20261128-r11b`.
+- Deployment ID: `005844d626714f94a6867669ba668918`.
+- Version ID: `005844d6-2671-4f94-a686-7669ba668918`.
+- Main module: `worker-runtime-smoke.js`; 40 JavaScript modules uploaded.
+- Compatibility: `2026-11-19`, `nodejs_compat`.
+- Bindings: zero. No Supabase, R2, KV, D1, Cashfree, Gemini or production secret bindings.
+- workers.dev enabled; Preview URLs disabled; no production route or custom domain.
+- Cloudflare Observability dataset `cloudflare-workers` recorded a real `GET /` fetch event with HTTP 200 and the structured smoke log.
+
+**Latest actual Worker-runtime result: 16/16 route cases passed.**
+
+- Edge health and method guard.
+- Auth and team method-family fail-closed routing.
+- Team roles, settings, platform admin, documents, workspace and backup session requirements.
+- AI generation session requirement.
+- AI-credit adjustment method/session checks.
+- Legacy arbitrary-delta ledger POST remains HTTP 409.
+- Billing ledger read requires a session.
+- Unimplemented API path returns HTTP 501 with the global fallback-disable code.
+
+**Outbound fetch interception:** the harness temporarily replaced global `fetch` with a rejecting counter and restored it in `finally`. Latest telemetry summary: `upstreamRequestCount: 0`, `noUpstream: true`, `upstreamCalls: []`. No Supabase or Render request was attempted.
+
+The first harness revision passed 15/16 because its expected fallback error-code string was wrong; the assertion was corrected and the latest deployed version passed 16/16.
+
+The temporary Cron schedules were removed and both schedule lists verified empty. The earlier temporary script `recruitos-app-migration-preview-20261128-r11` was deleted; the verified `r11b` preview remains deployed.
+
+**Scope limitation:** all data routes were intentionally tested without a session, so this proves real Worker routing, response contracts and fail-closed behavior only. It does not prove authenticated CRUD, Supabase RPC persistence, uploads/downloads, two-tenant isolation or full application E2E.
