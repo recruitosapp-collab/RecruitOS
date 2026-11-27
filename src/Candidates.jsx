@@ -1,7 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { nextRecordCode } from './recordIds'
-import { updateDocumentsRetentionReviewRequired } from './documentStorage'
-import { linkedCandidateForDocument } from './candidateCvRetention'
 import { validateCandidatePrivacyDates } from './retentionDates'
 
 const timestampNow = () => Date.now()
@@ -27,10 +25,17 @@ const blankCandidate = {
   vendorName: '',
 }
 
-function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requirements = [], vendors = [], recruiters = [], documents = [], setDocuments }) {
+function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requirements = [], vendors = [], recruiters = [] }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
+  const [recruiterFilter, setRecruiterFilter] = useState('')
+  const [vendorFilter, setVendorFilter] = useState('')
   const [page, setPage] = useState(1)
+  const [pageRows, setPageRows] = useState([])
+  const [total, setTotal] = useState(0)
+  const [listLoading, setListLoading] = useState(false)
+  const [listError, setListError] = useState('')
+  const [listRevision, setListRevision] = useState(0)
   const [retentionToday] = useState(() => new Date().toISOString().slice(0, 10))
 
   const [editing, setEditing] = useState(null)
@@ -49,20 +54,50 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
     retentionDue: candidates.filter((person) => person.retentionUntil && person.retentionUntil <= retentionToday).length,
   }), [candidates, retentionToday])
 
-  const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase()
-    return candidates.filter((person) => {
-      const text = [person.name, person.role, person.email, person.location, person.skills, person.recruiter]
-        .some((value) => (value || '').toLowerCase().includes(query))
-      return (!query || text) && (statusFilter === 'All' || person.status === statusFilter)
-    })
-  }, [candidates, search, statusFilter])
   const pageSize = 25
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const pageCount = Math.max(1, Math.ceil(total / pageSize))
   const currentPage = Math.min(page, pageCount)
-  const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
-  const selected = candidates.find((person) => person.id === selectedId) || null
+  useEffect(() => {
+    const controller = new AbortController()
+    const params = new URLSearchParams({
+      view: 'candidates',
+      q: search.trim(),
+      status: statusFilter,
+      recruiterId: recruiterFilter,
+      vendorId: vendorFilter,
+      page: String(currentPage),
+      pageSize: String(pageSize),
+    })
+    setListLoading(true)
+    setListError('')
+    fetch('/api/workspace?' + params.toString(), {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    }).then(async (response) => {
+      let data
+      try { data = await response.json() } catch { throw new Error('Candidate list response was invalid.') }
+      if (!response.ok) throw new Error(data.error || 'Candidate records could not be loaded.')
+      if (!Array.isArray(data.rows) || !Number.isSafeInteger(data.total) || data.total < 0) {
+        throw new Error('Candidate list response was incomplete.')
+      }
+      setPageRows(data.rows)
+      setTotal(data.total)
+    }).catch((error) => {
+      if (controller.signal.aborted) return
+      setPageRows([])
+      setTotal(0)
+      setListError(error.message || 'Candidate records could not be loaded.')
+    }).finally(() => {
+      if (!controller.signal.aborted) setListLoading(false)
+    })
+    return () => controller.abort()
+  }, [search, statusFilter, recruiterFilter, vendorFilter, currentPage, pageSize, candidates, listRevision])
+
+  const selected = candidates.find((person) => String(person.id) === String(selectedId)) || null
   const normalizedEmail = (form.email || '').trim().toLowerCase()
   const normalizedPhone = (form.phone || '').replace(/\D/g, '')
   const potentialDuplicates = candidates.filter((person) => person.id !== editing?.id && ((normalizedEmail && (person.email || '').trim().toLowerCase() === normalizedEmail) || (normalizedPhone.length >= 7 && (person.phone || '').replace(/\D/g, '') === normalizedPhone)))
@@ -110,25 +145,6 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
         submission.id === submissionId ? { ...submission, stage } : submission) }
       : person))
   }
-  const recordConsentWithdrawal = (person) => {
-    const at = isoNow()
-    setCandidates((items) => items.map((candidate) => candidate.id === person.id ? { ...candidate, consentStatus: 'Withdrawn', consentWithdrawnAt: at, activities: [{ id: 'ACT-' + timestampNow(), action: 'Candidate withdrew consent', details: 'New role submissions are now blocked. Review linked documents and retention obligations.', at }, ...(candidate.activities || [])] } : candidate))
-    reviewWithdrawnCandidateDocuments(person, at)
-  }
-
-  const reviewWithdrawnCandidateDocuments = async (person) => {
-    const linked = documents.filter((document) => document.type === 'Candidate CV' && String(linkedCandidateForDocument(document, candidates)?.id || '') === String(person.id))
-    const pending = linked.filter((document) => document.retentionStatus !== 'Review Required' || document.retentionReason !== 'Candidate consent withdrawn' || document.retentionReviewBy != null)
-    if (!pending.length || !setDocuments) return
-    try {
-      const reviewed = await updateDocumentsRetentionReviewRequired(pending.map((document) => document.id))
-      setDocuments((items) => items.map((document) => reviewed.find((next) => String(next.id) === String(document.id)) || document))
-      setRetentionError('')
-    } catch {
-      setRetentionError('Consent withdrawal was recorded, but the linked CV review update failed. No partial CV review updates were saved; retry the retention review.')
-    }
-  }
-
   const openForm = (person = null) => {
     setEditing(person)
     setForm(person ? { ...blankCandidate, ...person, recruiterId: person.recruiterId || recruiters.find((item) => item.name === person.recruiter)?.id || '', workHistoryText: (person.workHistory || []).join('\n'), educationText: (person.education || []).join('\n') } : { ...blankCandidate, recordCode: nextRecordCode(candidates, 'CND') })
@@ -142,17 +158,16 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
     setRetentionError('')
     if (potentialDuplicates.length && !window.confirm('Possible existing candidate: ' + potentialDuplicates.map((person) => person.name + ' (' + (person.recordCode || person.email || person.phone) + ')').join(', ') + '. Save as a separate profile anyway?')) return
     const at = isoNow()
-    const consentChanged = editing && (editing.consentStatus !== form.consentStatus || editing.consentDate !== form.consentDate || editing.retentionUntil !== form.retentionUntil)
+    const retentionChanged = editing && editing.retentionUntil !== form.retentionUntil
     const recruiter = recruiters.find((item) => String(item.id) === String(form.recruiterId) || item.name === form.recruiter)
     const ownerChanged = editing && String(editing.recruiterId || '') !== String(recruiter?.id || '')
-    const activity = { id: 'ACT-' + timestampNow(), action: consentChanged && form.consentStatus === 'Withdrawn' && editing?.consentStatus !== 'Withdrawn' ? 'Candidate withdrew consent' : consentChanged ? 'Candidate consent or retention updated' : ownerChanged ? 'Candidate recruiter assigned' : editing ? 'Candidate profile updated' : 'Candidate profile created', details: ownerChanged ? recruiter?.name || 'Unassigned' : form.consentStatus === 'Withdrawn' ? 'Review linked documents and retention obligations.' : '', at }
+    const activity = { id: 'ACT-' + timestampNow(), action: retentionChanged ? 'Candidate retention review updated' : ownerChanged ? 'Candidate recruiter assigned' : editing ? 'Candidate profile updated' : 'Candidate profile created', details: ownerChanged ? recruiter?.name || 'Unassigned' : retentionChanged ? 'Retention review date updated.' : '', at }
     const vendor = vendors.find((item) => String(item.id) === String(form.vendorId))
-    const record = { ...form, recruiterId: recruiter?.id || null, recruiter: recruiter?.name || '', consentWithdrawnAt: form.consentStatus === 'Withdrawn' ? editing?.consentWithdrawnAt || at : '', vendorId: vendor?.id || null, vendorName: vendor?.name || '', skills: (typeof form.skills === 'string' ? form.skills : (form.skills || []).join(',')).split(',').map((skill) => skill.trim()).filter(Boolean), workHistory: form.workHistoryText.split('\n').map((line) => line.trim()).filter(Boolean), education: form.educationText.split('\n').map((line) => line.trim()).filter(Boolean), activities: [activity, ...(editing?.activities || [])], updatedAt: activity.at }
+    const record = { ...form, consentStatus: editing?.consentStatus || 'Not captured', consentDate: editing?.consentDate || '', consentWithdrawnAt: editing?.consentWithdrawnAt || '', recruiterId: recruiter?.id || null, recruiter: recruiter?.name || '', vendorId: vendor?.id || null, vendorName: vendor?.name || '', skills: (typeof form.skills === 'string' ? form.skills : (form.skills || []).join(',')).split(',').map((skill) => skill.trim()).filter(Boolean), workHistory: form.workHistoryText.split('\n').map((line) => line.trim()).filter(Boolean), education: form.educationText.split('\n').map((line) => line.trim()).filter(Boolean), activities: [activity, ...(editing?.activities || [])], updatedAt: activity.at }
     delete record.workHistoryText
     delete record.educationText
     if (editing) {
       setCandidates((items) => items.map((person) => person.id === editing.id ? { ...person, ...record } : person))
-      if (record.consentStatus === 'Withdrawn' && editing.consentStatus !== 'Withdrawn') reviewWithdrawnCandidateDocuments(record)
     } else {
       const id = timestampNow()
       setCandidates((items) => [{ ...record, id, recordCode: record.recordCode || nextRecordCode(items, 'CND'), createdAt: record.createdAt || isoNow() }, ...items])
@@ -191,23 +206,36 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
             <select aria-label="Filter candidates by status" value={statusFilter} onChange={(event) => { setPage(1); setStatusFilter(event.target.value) }}>
               <option>All</option><option>Sourced</option><option>Screening</option><option>Interview</option><option>Offered</option><option>Placed</option><option>Rejected</option>
             </select>
+            <select aria-label="Filter candidates by recruiter" value={recruiterFilter} onChange={(event) => { setPage(1); setRecruiterFilter(event.target.value) }}>
+              <option value="">All recruiters</option>
+              {recruiters.filter((item) => item?.id != null).map((item) => <option key={item.id} value={item.id}>{item.name || 'Unnamed recruiter'}</option>)}
+            </select>
+            <select aria-label="Filter candidates by vendor" value={vendorFilter} onChange={(event) => { setPage(1); setVendorFilter(event.target.value) }}>
+              <option value="">All vendors</option>
+              {vendors.filter((item) => item?.id != null).map((item) => <option key={item.id} value={item.id}>{item.name || 'Unnamed vendor'}</option>)}
+            </select>
           </div>
-          {filtered.length ? (
+          {listError ? (
+            <div className="crm-empty" role="alert"><strong>Candidate list unavailable</strong><span>{listError}</span><button className="secondary-button" onClick={() => setListRevision((value) => value + 1)}>Retry</button></div>
+          ) : listLoading && !pageRows.length ? (
+            <div className="crm-empty" role="status"><strong>Loading candidates…</strong><span>Searching the tenant candidate register.</span></div>
+          ) : total ? (
             <div className="table-wrap">
               <table className="candidates-table">
                 <thead><tr><th>CANDIDATE</th><th>ROLE</th><th>LOCATION</th><th>EXPERIENCE</th><th>STATUS</th><th /></tr></thead>
                 <tbody>
                   {pageRows.map((person) => (
-                    <tr className={person.id === selectedId ? 'candidate-selected' : ''} key={person.id} onClick={() => setSelectedId(person.id)}>
+                    <tr className={String(person.id) === String(selectedId) ? 'candidate-selected' : ''} key={person.id} onClick={() => setSelectedId(person.id)}>
                       <td><strong>{person.name}</strong><small>{person.recordCode} · {person.email}</small></td>
                       <td>{person.role}</td><td>{person.location}</td><td>{person.experience || '—'}</td>
                       <td><span className={'candidate-status candidate-status-' + person.status.toLowerCase()}>{person.status}</span></td>
-                      <td><button className="text-button" onClick={(event) => { event.stopPropagation(); openForm(person) }}>Edit</button></td>
+                      <td><button className="text-button" onClick={(event) => { event.stopPropagation(); openForm(candidates.find((item) => String(item.id) === String(person.id)) || person) }}>Edit</button></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            {filtered.length > pageSize && <div className="workspace-pagination"><span>Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filtered.length)} of {filtered.length}</span><div><button className="secondary-button" disabled={currentPage === 1} onClick={() => setPage((value) => value - 1)}>Previous</button><span>Page {currentPage} of {pageCount}</span><button className="secondary-button" disabled={currentPage === pageCount} onClick={() => setPage((value) => value + 1)}>Next</button></div></div>}
+            {listLoading && <small role="status">Refreshing candidate results…</small>}
+            {total > pageSize && <div className="workspace-pagination"><span>Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, total)} of {total}</span><div><button className="secondary-button" disabled={currentPage === 1 || listLoading} onClick={() => setPage((value) => value - 1)}>Previous</button><span>Page {currentPage} of {pageCount}</span><button className="secondary-button" disabled={currentPage === pageCount || listLoading} onClick={() => setPage((value) => value + 1)}>Next</button></div></div>}
             </div>
           ) : <div className="crm-empty"><strong>No candidates found</strong><span>Try another search or add a candidate profile.</span></div>}
         </section>
@@ -217,7 +245,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
             <>
               <div className="candidate-profile-top">
                 <div className="candidate-avatar">{selected.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</div>
-                {selected.consentStatus !== 'Withdrawn' && <button className="text-button" onClick={() => recordConsentWithdrawal(selected)}>Record consent withdrawal</button>}
+                <small role="status">Consent changes require the server-mediated evidence workflow.</small>
                 <button className="text-button" onClick={() => openForm(selected)}>Edit profile</button>
               </div>
               <h2>{selected.name}</h2><p className="candidate-role">{selected.role}</p>
@@ -257,7 +285,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
                 <label>Candidate source<select value={form.source} onChange={(event) => setForm({ ...form, source: event.target.value })}><option>Referral</option><option>LinkedIn</option><option>Job board</option><option>Careers page</option><option>Direct</option><option>Vendor</option><option>Other</option></select></label>
                 <label>Assigned recruiter<select value={form.recruiterId || ''} onChange={(event) => { const recruiter = recruiters.find((item) => String(item.id) === event.target.value); setForm({ ...form, recruiterId: recruiter?.id || '', recruiter: recruiter?.name || '' }) }}><option value="">Unassigned</option>{recruiters.filter((item) => item.status === 'Active' || String(item.id) === String(form.recruiterId)).map((item) => <option key={item.id} value={item.id}>{item.name} · {item.email || item.specialty || 'Recruiter'}</option>)}</select></label>
                 <label>Source vendor<select value={form.vendorId || ''} onChange={(event) => { const vendor = vendors.find((item) => String(item.id) === event.target.value); setForm({ ...form, vendorId: vendor?.id || '', vendorName: vendor?.name || '', source: vendor ? 'Vendor' : form.source }) }}><option value="">No vendor</option>{vendors.filter((vendor) => vendor.status === 'Active' || String(vendor.id) === String(form.vendorId)).map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.name} · {vendor.recordCode || 'Vendor'}</option>)}</select></label>
-                <label>Consent status<select value={form.consentStatus || 'Not captured'} onChange={(event) => setForm({ ...form, consentStatus: event.target.value, consentDate: event.target.value === 'Captured' ? (form.consentDate || new Date().toISOString().slice(0, 10)) : form.consentDate })}><option>Not captured</option><option>Captured</option><option>Withdrawn</option></select></label>{form.consentStatus === 'Captured' && <label>Consent date<input type="date" value={form.consentDate || ''} onChange={(event) => setForm({ ...form, consentDate: event.target.value })} /></label>}<label>Retention review date<input type="date" value={form.retentionUntil || ''} onChange={(event) => setForm({ ...form, retentionUntil: event.target.value })} /></label><label className="form-wide">Work history (one role per line)<textarea rows="3" value={form.workHistoryText} onChange={(event) => setForm({ ...form, workHistoryText: event.target.value })} placeholder="Company · title · dates" /></label><label className="form-wide">Education (one qualification per line)<textarea rows="2" value={form.educationText} onChange={(event) => setForm({ ...form, educationText: event.target.value })} placeholder="Qualification · institution · year" /></label>{potentialDuplicates.length > 0 && <div className="document-error form-wide" role="status"><strong>Possible duplicate match</strong><span>{potentialDuplicates.map((person) => `${person.name} · ${person.recordCode || person.email || person.phone}`).join(' | ')}. Review the profile before saving another record.</span></div>}<label className="form-wide">Skills (comma separated)<input value={Array.isArray(form.skills) ? form.skills.join(', ') : form.skills} onChange={(event) => setForm({ ...form, skills: event.target.value })} placeholder="React, SQL, stakeholder management" /></label>
+                <label>Consent status<input value={form.consentStatus || 'Not captured'} disabled readOnly /></label>{form.consentStatus === 'Captured' && <label>Consent date<input type="date" value={form.consentDate || ''} disabled readOnly /></label>}<small className="form-wide" role="note">Consent status and date are read-only here. Use the server-mediated consent evidence workflow to record or withdraw consent.</small><label>Retention review date<input type="date" value={form.retentionUntil || ''} onChange={(event) => setForm({ ...form, retentionUntil: event.target.value })} /></label><label className="form-wide">Work history (one role per line)<textarea rows="3" value={form.workHistoryText} onChange={(event) => setForm({ ...form, workHistoryText: event.target.value })} placeholder="Company · title · dates" /></label><label className="form-wide">Education (one qualification per line)<textarea rows="2" value={form.educationText} onChange={(event) => setForm({ ...form, educationText: event.target.value })} placeholder="Qualification · institution · year" /></label>{potentialDuplicates.length > 0 && <div className="document-error form-wide" role="status"><strong>Possible duplicate match</strong><span>{potentialDuplicates.map((person) => `${person.name} · ${person.recordCode || person.email || person.phone}`).join(' | ')}. Review the profile before saving another record.</span></div>}<label className="form-wide">Skills (comma separated)<input value={Array.isArray(form.skills) ? form.skills.join(', ') : form.skills} onChange={(event) => setForm({ ...form, skills: event.target.value })} placeholder="React, SQL, stakeholder management" /></label>
               </div>
               <div className="crm-form-actions"><button type="button" className="secondary-button" onClick={() => setFormOpen(false)}>Cancel</button><button type="submit" className="primary-button">{editing ? 'Save changes' : 'Save candidate'}</button></div>
             </form>

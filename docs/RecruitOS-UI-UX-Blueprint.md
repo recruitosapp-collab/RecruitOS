@@ -16,7 +16,7 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 | Dashboard | KPI overview; date range; client, recruiter and finance snapshots; drill from each metric to the matching filtered register |
 | Client CRM | Compact client register → client detail with Overview, Contacts, Activity, Requirements, Agreements, Invoices, Documents; create lead → track pipeline → convert to client |
 | Agreements | Agreement register → client-mapped create/upload/view/edit/version; commercial terms and approval/renewal history |
-| Requirements | Requirement list and detail; create from client; assign recruiter/account manager; track TAT and linked candidates, interviews and placements |
+| Requirements | Searchable, filterable and paginated requirement register; filter by status, priority, client, recruiter, account manager and due-date range; detail view; create from client; assign recruiter/account manager; track TAT and linked candidates, interviews and placements. API permission checks, loading/error/empty/retry states and deterministic ordering are required; relational read cutover waits for exact legacy reconciliation. |
 | Candidates | Searchable ATS register → profile, consent, resume, skills, employment/education, activity, submissions and duplicate review |
 | Interviews | Calendar/list with conflict-aware slot selection, round detail, interviewer/meeting info, feedback, consent-aware cancellation, reschedule history and follow-up queue |
 | Placements | Offer/joining tracker with required/optional document checklist, progress counter, completion actor/time and required-document gate before joining; recruiter attribution, fee and replacement guarantee lifecycle with immutable joined terms and append-only case history |
@@ -46,3 +46,15 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 ## Accessibility and responsive behavior
 
 Keyboard-operable menus/dialogs, visible focus, labels and validation messages; do not encode status by color alone. On narrow screens, turn wide registers into compact cards or horizontally scrollable tables without hiding key actions.
+
+
+## Candidate ATS registry read-side (2026-11-27)
+
+- Candidate Directory uses the tenant-scoped `view=candidates` endpoint with search, status, recruiter and vendor filters and stable server pagination (25 rows by default).
+- Filter changes reset to page one. The list shows loading, refresh, empty, retry and safe unavailable states; profile detail/edit continues to use the authorized workspace snapshot until relational projection is complete.
+- Consent status/date remain read-only in profile editing; no client-side consent capture/withdrawal action is exposed until the server-mediated evidence-ledger workflow (#65/#67) is integrated. Candidate retention review dates remain separately validated; consent-linked CV review status is not changed by client-side profile editing.
+- A candidate profile edit cannot be combined in the same request with interview, placement or recruiter-incentive changes until the consolidated atomic RPC supports all projections; the API returns a conflict rather than partially persisting the profile.
+
+
+- Consent status/date are displayed read-only in the profile editor. No client-side consent capture or withdrawal button is exposed until the server-mediated evidence-ledger workflow (#65/#67) is integrated. Candidate submission still requires an existing dated consent snapshot; this compatibility snapshot is not itself evidence. Do not treat it as a completed consent workflow.
+- Retention review dates remain validated separately; no client-side action may mark a candidate's consent withdrawn or alter consent-linked CV review status.

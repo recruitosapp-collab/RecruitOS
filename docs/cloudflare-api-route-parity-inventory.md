@@ -12,7 +12,7 @@ The inventory below describes source-level parity, not proof that production fla
 
 | Node API route in server/index.js | Worker-native handler on this branch | State / owner |
 |---|---|---|
-| GET /api/health | Worker-native alias to the same no-upstream health response as GET /api/edge-health; exact two-file change from PR #137 is ported in child PR #141 with GET-only/no-upstream tests | Implemented in this child; production smoke remains pending |
+| GET /api/health | PR #141 adds a Worker-native alias to the no-upstream edge-health response with GET-only/no-upstream tests | Implemented in source branch only; live deployed Worker script inspected on 2026-11-27 still lacks this alias, so production parity remains unverified |
 | GET /api/auth/setup-status, POST /api/auth/setup, POST /api/auth/login, GET /api/auth/session, POST /api/auth/logout | worker-api/authSessionRoutes.js | Implemented behind RECRUITOS_WORKER_AUTH_ROUTES_ENABLED; staging and membership/session lifecycle verification pending |
 | GET /api/audit | worker-api/teamReadRoutes.js | Implemented behind team flag |
 | GET /api/platform-admin/status, GET /api/platform-admin/workspaces | worker-api/platformAdminRoutes.js (added in this child) | Implemented behind RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED; membership is checked in the configured request tenant, admin identity is checked in platform_admins, registry reads are metadata-only and globally scoped only after admin authorization. The Worker status response advertises read-only capabilities and PlatformAdmin.jsx disables Manage until detail/control routes exist |
@@ -102,3 +102,17 @@ Worker-only readiness routes (not present in `server/index.js`): `GET /api/edge-
 - A Worker handler existing behind a feature flag is source parity only. Keep route flags disabled until the exact production tenant is reconciled, Cloudflare bindings are verified, and the corresponding isolated staging contract passes.
 - AI/Billing routes remain owned by the AI Billing & Release task; ATS/CRM requirements, candidates, interviews and placements remain owned by Core Modules. This platform increment does not copy or alter those implementations.
 - PR #137 remains an independent Draft source PR. Its exact `worker.js` health alias and `worker.test.js` no-upstream/GET-only tests are selectively ported here; no merge or branch rewrite is performed.
+
+
+## Live Cloudflare Worker configuration snapshot — 2026-11-27
+
+Read-only Cloudflare API inspection found one Worker script, `recruitos`, served under the `recruitos-app.workers.dev` subdomain. The deployed script was last modified 2026-11-25 and was last deployed from the Dashboard.
+
+- The non-secret `RECRUITOS_TENANT_ID` binding matches the RecruitOS-labeled agency in the connected Supabase project. This is Cloudflare Worker evidence only; it does **not** prove the Render service's `RECRUITOS_TENANT_ID`.
+- The Worker `SUPABASE_URL` binding matches the connected RecruitOS project and its private-document bucket binding matches `recruitos-private-documents`.
+- None of the ten `RECRUITOS_WORKER_*_ROUTES_ENABLED` bindings is present in the live Worker settings. Route modules in source are not enabled in the current live configuration.
+- `RECRUITOS_BACKUP_SIGNING_KEY`, `GEMINI_API_KEY` and `RECRUITOS_PREVIEW_TENANT_ID` bindings are absent. Backup/restore and Gemini generation cannot be enabled safely from the current configuration.
+- `RECRUITOS_DISABLE_LEGACY_API_FALLBACK` is present but false; the deployed script does not reference it. The live script still contains the hard-coded Render origin. Only `/api/edge-health` is Worker-native in the deployed script; `/api/health` still needs a later gated deployment.
+- Cloudflare inventory: no D1 databases, KV namespaces, Durable Object namespaces, Queues or custom Worker domains. R2 is not enabled on the account (the read-only list request returned Cloudflare error 10042). Supabase Storage remains the observed private-file bucket.
+
+These are configuration/source observations, not a production route smoke test. Do not enable route flags, change traffic or remove the fallback until Render tenant/filesystem inventory, encrypted backup/restore, isolated staging E2E and rollback gates pass.
