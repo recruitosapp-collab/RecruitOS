@@ -173,7 +173,7 @@ function workspaceVisibleTo(workspace, user, planEnforcement = null) {
   return {
     clients: roleCan(user, workspaceModuleForField.clients) && planAllows(workspaceModuleForField.clients) ? workspace.clients || [] : [],
     requirements: roleCan(user, workspaceModuleForField.requirements) && planAllows(workspaceModuleForField.requirements) ? workspace.requirements || [] : [],
-    candidates: roleCan(user, workspaceModuleForField.candidates) && planAllows(workspaceModuleForField.candidates) && candidateOwnerScopeStatus(user).ok ? workspace.candidates || [] : [],
+    candidates: roleCan(user, workspaceModuleForField.candidates) && planAllows(workspaceModuleForField.candidates) && candidateOwnerScopeStatus({ ...user, role: roleFor(user)?.name || user.role }).ok ? workspace.candidates || [] : [],
     interviews: roleCan(user, workspaceModuleForField.interviews) && planAllows(workspaceModuleForField.interviews) ? workspace.interviews || [] : [],
     workspaceData: Object.fromEntries(workspaceDataFields.map((key) => [key, roleCan(user, workspaceModuleForRecord[key]) && planAllows(workspaceModuleForRecord[key]) ? workspace.workspaceData?.[key] || [] : []])),
   }
@@ -201,7 +201,7 @@ function mergeWorkspaceForRole(input, current, user, planEnforcement = null) {
     return merged
   }
   const merged = { ...current }
-  const candidateScope = candidateOwnerScopeStatus(user)
+  const candidateScope = candidateOwnerScopeStatus({ ...user, role: roleFor(user)?.name || user.role })
   for (const [key, module] of Object.entries(workspaceModuleForField)) {
     if (key === 'candidates' && !candidateScope.ok) continue
     if (roleCan(user, module, 'write') && planAllows(module) && Array.isArray(input[key])) merged[key] = input[key]
@@ -1198,7 +1198,7 @@ const server = createServer(async (request, response) => {
         const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements }
         if (url.searchParams.get('view') === 'candidates') {
           if (!roleCan(actor, 'Candidates')) return send(response, 403, { error: 'Your role cannot read candidate records.' })
-          const candidateScope = candidateOwnerScopeStatus(actor)
+          const candidateScope = candidateOwnerScopeStatus({ ...actor, role: roleFor(actor)?.name || actor.role })
           if (!candidateScope.ok) return send(response, 403, { error: candidateScope.error, code: candidateScope.code })
           if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Candidates')) {
             return send(response, 403, { error: 'Candidate records are not available on the current plan.' })
@@ -1268,7 +1268,7 @@ const server = createServer(async (request, response) => {
           const { entitlements } = resolveWorkspaceEntitlements(billingSettings)
           const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements }
           const merged = mergeWorkspaceForRole(input.workspace, current, actor, planEnforcement)
-          const candidateScope = candidateOwnerScopeStatus(actor)
+          const candidateScope = candidateOwnerScopeStatus({ ...actor, role: roleFor(actor)?.name || actor.role })
           if (!candidateScope.ok && Array.isArray(input.workspace?.candidates) && JSON.stringify(input.workspace.candidates) !== JSON.stringify(current?.candidates || [])) {
             candidateOwnershipError = { error: candidateScope.error, code: candidateScope.code }
             return
