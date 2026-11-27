@@ -1,5 +1,6 @@
-const SETTINGS_FIELDS = [
 import { readJsonObject } from './readJsonBody.js';
+
+const SETTINGS_FIELDS = [
   'workspace', 'legalName', 'businessAddress', 'gstin', 'bankDetails', 'paymentTerms',
   'timezone', 'fiscalYear', 'currency', 'notifications', 'followUpReminder',
 ];
