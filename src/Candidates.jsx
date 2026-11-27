@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { nextRecordCode } from './recordIds'
 import { updateDocumentsRetentionReviewRequired } from './documentStorage'
 import { linkedCandidateForDocument } from './candidateCvRetention'
