@@ -973,7 +973,7 @@ test('enabled Worker billing reads do not use legacy JSON settings or Render pro
   let calls = 0;
   globalThis.fetch = async () => { calls += 1; throw new Error('legacy billing read must not run'); };
   try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/billing/subscription', {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/billing/entitlements', {
       method: 'GET',
       headers: { Cookie: 'recruitos_session=session-token-abcdefghijklmnopqrstuvwxyz' },
     }), {
@@ -1202,5 +1202,60 @@ test('checkout remains fail-closed before order-intent creation when Cashfree sa
     assert.equal((await response.json()).code, 'CASHFREE_SANDBOX_NOT_CONFIGURED');
     assert.equal(calls.some(({ url }) => url.pathname.endsWith('/recruitos_cashfree_create_order_intent')), false);
     assert.equal(calls.some(({ url }) => url.hostname === 'legacy-api.example.test' || url.hostname.includes('onrender.com')), false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test('unregistered AI and billing endpoints never fall through to the legacy Render API', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input) => {
+    calls.push(new URL(input));
+    return Response.json({ ok: true });
+  };
+  try {
+    const cases = [
+      { path: '/api/ai/generate', method: 'POST', body: '{}' },
+      { path: '/api/ai/extract-resume', method: 'POST', body: '{}' },
+      { path: '/api/ai/models', method: 'GET' },
+      { path: '/api/ai/usage', method: 'GET' },
+      { path: '/api/billing/entitlements', method: 'GET' },
+      { path: '/api/billing/ai-ledger', method: 'GET' },
+      { path: '/api/billing/ai-ledger', method: 'POST', body: '{}' },
+    ];
+    for (const item of cases) {
+      const response = await worker.fetch(new Request('https://' + productionHost + item.path, {
+        method: item.method,
+        ...(item.body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: item.body }),
+      }), { RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test' });
+      assert.equal(response.status, 503, item.path + ' ' + item.method);
+      assert.equal((await response.json()).code, 'WORKER_AI_BILLING_ROUTE_DISABLED', item.path);
+    }
+    assert.equal(calls.length, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('enabled Gemini route with missing Worker secret fails before provider or Render calls', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; throw new Error('must not fetch without Gemini secret'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task: 'jd', prompt: 'Draft a role.' }),
+    }), {
+      RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED: 'true',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+    });
+    assert.equal(response.status, 503);
+    const result = await response.json();
+    assert.equal(result.code, 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE');
+    assert.deepEqual(result.missingBindings, ['GEMINI_API_KEY']);
+    assert.equal(calls, 0);
+    assert.equal(JSON.stringify(result).includes('server-only-test-secret'), false);
   } finally { globalThis.fetch = originalFetch; }
 });
