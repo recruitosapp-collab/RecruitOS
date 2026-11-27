@@ -9,10 +9,26 @@ const workerTests = await readFile(new URL('../worker.test.js', import.meta.url)
 
 const structuralPrefixes = new Set(['/api/', '/api/ai/', '/api/auth', '/api/platform-admin'])
 const literalPaths = [...new Set(
-  [...serverSource.matchAll(/['"`](\/api\/[^'"\`\s]*)['"`]/g)].map((match) => match[1]),
+  [...serverSource.matchAll(/['"`](\/api\/[^'"`\s]*)['"`]/g)].map((match) => match[1]),
 )].filter((path) => !structuralPrefixes.has(path)).sort()
 
-const dynamicMatcherNames = [...serverSource.matchAll(/const\\s+(\\w+)\\s*=\\s*url\\.pathname\\.match\\(/g)].map((match) => match[1]).sort()\nconst expectedDynamicMatcherNames = ['auditMatch', 'controlsMatch', 'creditsMatch', 'detailMatch', 'documentRoute', 'match', 'planMatch', 'retentionRoute', 'roleMatch', 'trialMatch']\n\nconst dynamicTemplates = [
+const dynamicMatcherNames = [...serverSource.matchAll(/const\s+(\w+)\s*=\s*url\.pathname\.match\(/g)]
+  .map((match) => match[1])
+  .sort()
+const expectedDynamicMatcherNames = [
+  'auditMatch',
+  'controlsMatch',
+  'creditsMatch',
+  'detailMatch',
+  'documentRoute',
+  'match',
+  'planMatch',
+  'retentionRoute',
+  'roleMatch',
+  'trialMatch',
+]
+
+const dynamicTemplates = [
   '/api/platform-admin/workspaces/:tenantId/controls',
   '/api/platform-admin/workspaces/:tenantId/plan',
   '/api/platform-admin/workspaces/:tenantId/trial',
