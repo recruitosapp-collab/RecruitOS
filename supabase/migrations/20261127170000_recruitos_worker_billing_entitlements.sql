@@ -454,14 +454,7 @@ begin
     p_tenant_id, p_month, p_task, p_generation_id, p_included_credits,
     p_prior_usage_credits, p_enforcement_enabled, p_actor_id, p_ttl_seconds
   );
-  if coalesce((v_result->>'allowed')::boolean, false) then
-    update public.ai_credit_reservations
-    set entitlement_snapshot_id = p_entitlement_snapshot_id,
-        plan_code = p_plan_code,
-        plan_version = p_plan_version
-    where tenant_id = p_tenant_id and generation_id = p_generation_id and status = 'reserved';
-    if not found then raise exception 'AI reservation snapshot binding failed' using errcode = '23514'; end if;
-  elsif coalesce((v_result->>'duplicate')::boolean, false) then
+  if coalesce((v_result->>'duplicate')::boolean, false) then
     select * into v_existing from public.ai_credit_reservations
     where tenant_id = p_tenant_id and generation_id = p_generation_id;
     if found and (
@@ -471,6 +464,13 @@ begin
     ) then
       raise exception 'Duplicate AI generation conflicts with its original entitlement snapshot' using errcode = '23514';
     end if;
+  elsif coalesce((v_result->>'allowed')::boolean, false) then
+    update public.ai_credit_reservations
+    set entitlement_snapshot_id = p_entitlement_snapshot_id,
+        plan_code = p_plan_code,
+        plan_version = p_plan_version
+    where tenant_id = p_tenant_id and generation_id = p_generation_id and status = 'reserved';
+    if not found then raise exception 'AI reservation snapshot binding failed' using errcode = '23514'; end if;
   end if;
   return v_result || jsonb_build_object(
     'entitlementSnapshotId', p_entitlement_snapshot_id,
