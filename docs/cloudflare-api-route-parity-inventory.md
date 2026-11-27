@@ -148,7 +148,7 @@ The new AI generation and AI Billing route groups are source-registered through 
 
 ### Node API source on main
 
-The current `server/index.js` contains 24 distinct literal API endpoint paths (excluding the `/api/ai/` prefix matcher) and 10 dynamic route patterns. The inventory includes auth/setup/login/session/logout, health, audit, roles/users and their ID routes, six Platform Admin workspace subroutes, backup/restore, Cashfree webhook, subscription, AI ledger/entitlements, AI models/generation, workspace, documents/retention and settings.
+The current `main` `server/index.js` contains 22 concrete literal API endpoint paths after excluding structural prefixes and local upstream URLs, plus 10 dynamic route patterns. The PR #163 source branch contains 24 concrete literal endpoints. The inventory includes auth/setup/login/session/logout, health, audit, roles/users and their ID routes, six Platform Admin workspace subroutes, backup/restore, Cashfree webhook, subscription, AI ledger/entitlements, AI models/generation, workspace, documents/retention and settings.
 
 ### Current main Worker
 
@@ -202,7 +202,7 @@ The exact Render service \`recruitos-api\` (\`srv-dbuut5jl550s73bocf9g\`) remain
 
 - Current `main` `server/index.js` blob: `3c88910bdd8b1a3c3adacecf091836c0f36818ec`.
 - Current `main` `worker.js` blob: `a62684bb4f5d2eeabd7a4af41b582a1a277b664f`; it imports eight platform modules (auth/session, private documents, workspace, team/users/roles/audit and settings).
-- The source scan found 25 distinct `/api/` string literals, including the `/api/ai/` namespace prefix matcher; 24 are concrete endpoint literals. Existing route-parity regression coverage remains the source inventory gate.
+- The route-parity test's exact extraction finds 22 concrete literal endpoints on `main` and 24 on the PR #163 source branch. The two branch-only endpoints are `/api/ai/extract-resume` and `/api/documents/retention/review-required`. Existing route-parity regression coverage remains the source inventory gate.
 - Main still has `PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com'` and uses it when `RECRUITOS_API_ORIGIN` is absent. No production route or Worker configuration was changed.
 
 ### Platform child-chain coverage
@@ -230,4 +230,4 @@ The focused migration regression test `node --test worker-api/platformAdminContr
 
 ### Additional Node endpoint discovered in the PR #163 source chain
 
-The current #163-branch `server/index.js` adds `POST /api/ai/extract-resume` (local PDF/DOCX/TXT extraction) beyond the 24 concrete endpoint literals on main. It is not registered in the Worker route config and has no Worker-native handler yet; keep it fail-closed when the global fallback-disable binding is enabled and coordinate a Worker-compatible parser/privacy contract with AI Billing before implementing it. The strings `http://127.0.0.1:11434/api/tags` and `http://127.0.0.1:11434/api/chat` are local Ollama upstream paths inside the Node handler, not RecruitOS API endpoints and must not be counted in route parity.
+The current #163-branch `server/index.js` adds `POST /api/ai/extract-resume` (local PDF/DOCX/TXT extraction) and `POST /api/documents/retention/review-required` compared with `main`. Neither is currently registered in the Worker route config. Resume extraction is AI Billing-owned; document retention remains a platform document-route gap. Keep both fail-closed when the global fallback-disable binding is enabled. The strings `http://127.0.0.1:11434/api/tags` and `http://127.0.0.1:11434/api/chat` are local Ollama upstream paths inside the Node handler, not RecruitOS API endpoints. The route-parity regression test now explicitly excludes those two local paths rather than treating them as RecruitOS endpoints.
