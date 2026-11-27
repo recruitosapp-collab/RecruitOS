@@ -80,14 +80,14 @@ This matrix records every literal API path and every dynamic path matcher found 
 | `/api/users/:id` | PATCH, DELETE | `worker-api/teamReadRoutes.js`, team flag | Platform; atomic membership/session revocation E2E pending |
 | `/api/backup` | GET | Signed tenant-bound Worker backup route | Platform; production tenant and encrypted backup evidence pending |
 | `/api/backup/restore` | POST | Signed Worker restore with staged private files and compensation | Platform; disposable signed-in restore drill pending |
-| `/api/billing/cashfree/webhook` | POST | No Worker dispatch; fail-closed 501 when enabled | AI Billing; signature/idempotency contract required |
-| `/api/billing/subscription` | GET, POST | GET via billing-read route; POST returns 501 before isolate-local mutation | AI Billing; durable subscription RPC required |
-| `/api/billing/ai-ledger` | GET, POST | GET via billing-read route; POST returns 501 | AI Billing; atomic ledger mutation contract required |
-| `/api/billing/entitlements` | GET | `worker-api/billingReadRoutes.js`, billing-read flag | AI Billing; isolated plan/entitlement parity pending |
+| `/api/billing/cashfree/webhook` | POST | `worker-api/billingRoutes.js` + `cashfreeProvider.js`; tenantless signed sandbox webhook resolves tenant from durable order RPC | AI Billing; sandbox secret, PostgreSQL and Worker E2E pending |
+| `/api/billing/subscription` | GET, POST | `worker-api/billingRoutes.js`; GET durable snapshot, POST trial/cancel/free-downgrade/sandbox checkout via tenant-locked RPCs | AI Billing; no published plan versions or Cashfree sandbox bindings; runtime pending |
+| `/api/billing/ai-ledger` | GET, POST | GET `worker-api/billingRoutes.js`; POST still not implemented on Worker | AI Billing; refund/adjust are separate Worker extension routes; FIFO purchased/admin spending pending |
+| `/api/billing/entitlements` | GET | `worker-api/billingRoutes.js` + `billingRepository.js`; plan-versioned durable snapshot RPC | AI Billing; requires published plan version and staging verification |
 | `/api/settings` | GET, PUT | `worker-api/settingsRoutes.js`, settings flag | Platform; production tenant binding pending |
 | `/api/ai/extract-resume` | POST | No Worker handler; fail-closed 501 | AI Billing; Gemini/provider and privacy contract required |
 | `/api/ai/models` | GET | No Worker handler; fail-closed 501 | AI Billing; provider configuration contract required |
-| `/api/ai/generate` | POST | No Worker handler; fail-closed 501 | AI Billing; provider, usage and idempotency contract required |
+| `/api/ai/generate` | POST | `worker-api/aiGenerationRoutes.js` + `geminiProvider.js` + versioned reservation repository; reserve/consent/provider/settle order enforced | AI Billing; Gemini secret, active plan snapshot, DPDP consent and Worker E2E pending |
 | `/api/workspace` | GET, PUT | `worker-api/workspaceRoutes.js`, workspace flag | Platform; full CRUD/concurrency E2E pending |
 | `/api/documents` | GET, PUT, POST | `worker-api/documentRoutes.js` + tenant-prefixed private storage | Platform; real Storage upload/download/rollback pending |
 | `/api/documents/retention/review-required` | POST | `worker-api/documentRoutes.js`, document flag | Platform; consent/retention batch E2E pending |
@@ -117,6 +117,20 @@ Read-only Cloudflare API inspection found one Worker script, `recruitos`, served
 
 These are configuration/source observations, not a production route smoke test. Do not enable route flags, change traffic or remove the fallback until Render tenant/filesystem inventory, encrypted backup/restore, isolated staging E2E and rollback gates pass.
 
+## Worker-native AI/Billing route increment — 2026-11-27
+
+The AI Billing child branch registers these route groups in the Platform Foundation route registry:
+
+- RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED: POST /api/ai/generate, requiring the Cloudflare GEMINI_API_KEY binding.
+- RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: GET /api/billing/entitlements, GET /api/billing/subscription and GET /api/billing/ai-ledger.
+- RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: tenant-bound POST /api/billing/subscription checkout and tenantless POST /api/billing/cashfree/webhook. The webhook route verifies the Cashfree sandbox HMAC and resolves tenant only from the durable order ID.
+- RECRUITOS_WORKER_AI_CREDIT_WRITE_ROUTES_ENABLED: owner-only POST /api/billing/ai-credit/refund and POST /api/billing/ai-credit/adjust extension routes.
+
+The new handlers use Cloudflare Fetch/WebCrypto APIs and Supabase service-role RPCs; they do not import the Render Node API. Route flags remain off. No Gemini/Cashfree secret was read or changed, no payment was sent, and no production route was enabled.
+
+Cashfree refund/chargeback webhook events are acknowledged but deliberately not applied until full-refund amount/order reconciliation exists. AI credit refund RPCs only reverse a committed usage entry and are bounded by its original charge. Purchased/admin credit FIFO lot allocation remains incomplete.
+
+The last recorded Cloudflare binding inventory is not revalidated by this run. Secret presence and live route flags remain unverified; source route registration is not proof of deployed Worker behavior.
 ## Interview registry read-side — 2026-11-27
 
 The existing `GET /api/workspace` route now has a Worker-native `view=interviews` paginated read contract on the Core ATS/CRM child branch. It is guarded by the Interviews module permission and plan entitlement, uses the immutable request-tenant adapter, calls the service-role-only interview registry RPC, and falls back to the complete tenant workspace compatibility register when relational IDs do not exactly reconcile. This is source parity only; it does not enable a live route flag or prove staging/production behavior. See `docs/RecruitOS-Interview-Registry-Read-API.md`.
