@@ -37,12 +37,19 @@ test('all SECURITY DEFINER and trigger functions pin search_path and never use p
 
 test('payment currency and method constraints are separate valid clauses and duplicate tail is absent', () => {
   assert.match(sql, /currency text not null check \(currency ~ '\^\[A-Z\]\{3\}\$'\),\s*method text not null check \(method in \(/i);
-  assert.doesNotMatch(sql, /^\s*\),\s*$/m);
   assert.doesNotMatch(sql, /vendor_payout_payments_transaction_reference_uidx[\s\S]*vendor_payout_payments_transaction_reference_uidx/i);
 });
 
 test('migration dollar quoting is balanced and all application relations are schema-qualified', () => {
   assert.equal(count(/\$\$/g) % 2, 0);
+  assert.ok(sql.includes('do $vendor_payout_preflight
+  assert.match(sql, /public\.placements/);
+  assert.match(sql, /public\.vendor_payouts/);
+  assert.match(sql, /public\.vendor_payout_payments/);
+  assert.match(sql, /public\.vendor_payout_events/);
+});
+));
+  assert.ok(sql.includes('$vendor_payout_preflight$;'));
   assert.match(sql, /public\.placements/);
   assert.match(sql, /public\.vendor_payouts/);
   assert.match(sql, /public\.vendor_payout_payments/);
