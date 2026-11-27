@@ -118,11 +118,9 @@ begin
   select * into v_plan from public.plan_versions pv where pv.id = v_subscription.plan_version_id
     and pv.status in ('published','retired') and pv.effective_at <= statement_timestamp();
   if not found then return jsonb_build_object('available', false, 'reason', 'PLAN_VERSION_NOT_PUBLISHED'); end if;
-  select coalesce(greatest(0, -sum(l.credits_delta)), 0)::integer into v_prior_usage
-    from public.ai_credit_ledger l
-    where l.tenant_id = p_tenant_id and l.month = p_month
-      and l.entry_type = 'usage' and l.bucket = 'included';
-  v_prior_usage := coalesce(v_prior_usage, 0);
+  -- The base reservation RPC calculates all current usage from the append-only ledger.
+  -- Keep prior_usage_credits at zero so existing ledger usage is never imported twice.
+  v_prior_usage := 0;
   v_month_end := ((to_date(p_month || '-01', 'YYYY-MM-DD') + interval '1 month')::timestamp at time zone 'UTC');
   insert into public.ai_credit_entitlement_snapshots
     (tenant_id, actor_id, month, subscription_revision, plan_version_id, plan_id, plan_version,
