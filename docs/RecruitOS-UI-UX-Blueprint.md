@@ -27,7 +27,7 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 | Reports | KPI reports with dates/filters and CSV export; dashboard totals link back to source rows |
 | Documents | Templates, edit/upload/view/delete, linked entity, version and Word/PDF export; access follows record permissions |
 | Settings | Agency/legal/billing defaults; owner-managed role matrix; interactive reporting hierarchy; member add/disable/role/supervisor assignment; audit and export controls |
-| AI workspace | Resume parsing, JD drafting, matching and email drafts as reviewable suggestions with source links and accept/reject actions |
+| AI workspace | Resume parsing, JD drafting, matching, email drafts and local interview-feedback summaries; interview summaries cite exact source-note quotations, show unknowns/conflicts/follow-up questions, and never produce a hiring score or recommendation or write back to interview records |
 
 ## Owner-managed roles and hierarchy
 
