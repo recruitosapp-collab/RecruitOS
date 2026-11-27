@@ -1335,6 +1335,19 @@ const server = createServer(async (request, response) => {
             submissionError = { status: 409, error: 'Save candidate profile and pipeline changes separately from interview, placement or incentive changes so each relational transaction remains atomic.' }
             return
           }
+          if (cloudPersistenceEnabled && !candidateResult.candidateEvents.length
+            && (interviewResult.events.length || placementProjection?.hasChanges || incentiveProjection?.hasChanges)) {
+            try {
+              const candidatePage = await readCloudCandidateRegistry({ query: '', status: null, recruiterId: null, vendorId: null, page: 1, pageSize: 1, offset: 0 })
+              if (!candidatePage.projectionReady) {
+                submissionError = { status: 503, error: 'Candidate registry reconciliation is incomplete. Backfill and verify candidate profile IDs before recording interview, placement or incentive changes.', code: 'CANDIDATE_REGISTRY_RECONCILIATION_REQUIRED' }
+                return
+              }
+            } catch {
+              submissionError = { status: 503, error: 'Candidate registry readiness could not be verified. Apply and verify the candidate registry read migration before recording interview or placement changes.', code: 'CANDIDATE_REGISTRY_READ_UNAVAILABLE' }
+              return
+            }
+          }
           if (placementProjection?.hasChanges || incentiveProjection?.hasChanges) {
             try {
               const persisted = await recordCloudPlacementWorkflow({
