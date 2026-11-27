@@ -236,3 +236,38 @@ The command prints only the tenant fingerprint, counts, filenames, byte totals a
 - Test command: `node --test server/renderDataBackup.test.js`.
 - This automation run has not executed the exporter against Render or Supabase and has not created an encrypted backup. The connected Render integration does not expose `RECRUITOS_TENANT_ID`, attached-disk contents, or environment secret values; no approved durable destination or backup key was verified. The current Supabase project has no disposable development branch. The utility is a reviewable implementation, not evidence of a completed backup.
 - No production data was copied, overwritten, initialized, migrated or deleted. Render remains intact. A separate restore/rollback rehearsal is still required before any Cloudflare cutover.
+
+
+## Fresh production-source and security recheck (2026-11-27)
+
+A new read-only inventory was run against the connected RecruitOS Supabase project and the exact Render service metadata. It does not resolve which of the two agency tenants is the live production tenant because the Render integration cannot read the service's `RECRUITOS_TENANT_ID` value.
+
+### Supabase source counts
+
+- Project status: `ACTIVE_HEALTHY`; region `ap-south-1`; PostgreSQL `17.12.0.000`.
+- Applied migrations: 10; disposable development branches: 0.
+- Agency fingerprint `2691318abcbec94c94189c0502df57a0413250e2a468ac3789b554dde3f9981e`: 2 stores (`roles,sessions`), 0 memberships, 0 durable sessions, 0 AI ledger rows, 0 private objects.
+- Agency fingerprint `a96e7d2f0473a61f2f066e5f8cfbec451416e96a93a44f86183f7ac0f72eda73`: 5 stores (`audit-events,roles,settings,users,workspace`), 1 membership (active), 7 durable sessions, 0 AI ledger rows, 0 private objects.
+- Private bucket checked: `recruitos-private-documents`; both tenant prefixes currently have 0 objects.
+
+The counts are evidence of current database contents only; neither fingerprint is labelled production or Preview.
+
+### Database authorization finding
+
+The read-only catalog query returned 8 public tables, all 8 with RLS enabled, 0 with FORCE RLS, and 0 public RLS policies. The security advisor independently reports 8 `rls_enabled_no_policy` findings. The `service_role` is not a superuser but has `BYPASSRLS=true`.
+
+This is a release blocker, not permission to add broad policies or alter the shared database. Every service-role read/write must retain explicit tenant filters and be covered by tenant-isolation tests; tenant-scoped RPCs and a reviewed RLS/grant design remain required before cutover.
+
+### Exact Render service metadata
+
+- Service `recruitos-api`, ID `srv-dbuut5jl550s73bocf9g`, workspace `tea-dbuj5hdg1s2s73c16n20`.
+- Status: active and not suspended; plan `free`; one instance; region `oregon`.
+- Branch `main`; auto deploy off; build `npm ci`; start `npm run api`; health path `/api/health`.
+- Latest observed successful deployment: `dep-dc09s6l6e07s73c4e5pg`, commit `f39904e4f33bd94b488033fe808fb56ef0f3e59a`, 2026-11-20.
+- The Render service metadata response does not expose environment-variable values or attached-disk inventory. No value for `RECRUITOS_TENANT_ID` was read, no disk attachment was assumed, and no environment setting was changed.
+
+### Exporter status
+
+The encrypted exporter and regression cases are now carried on the platform dependency branch. The utility reads the explicit tenant environment, validates the agency row, exports tenant-filtered relational rows and workspace stores, inventories tenant-prefixed private objects, verifies their RFS1 AES-GCM payloads, and includes local files under the configured data directory. It records missing store keys without creating them. The global `platform_admins` table and arbitrary disk mount points outside the data directory are intentionally outside this tenant export and require separate review.
+
+No backup has been created in this run: the Render tenant environment, document/backup key presence, and a durable off-service output destination are not verifiable through available read-only integrations. The exporter has not been run against the connected shared Supabase project. No source data was mutated.
