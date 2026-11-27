@@ -400,3 +400,61 @@ test('keeps Worker billing routes on the legacy API until the billing feature fl
     assert.deepEqual(await response.json(), { checkoutAvailable: 'legacy' });
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test('serves owner-only Worker backup export only behind its explicit feature flag', async () => {
+  const originalFetch = globalThis.fetch;
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const userId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
+  const modules = ['Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Documents', 'Collections', 'Recruiters', 'Vendors', 'Reports', 'AI Assistant', 'Settings'];
+  const stores = {
+    users: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }],
+    workspace: { clients: [], requirements: [], candidates: [], interviews: [], workspaceData: { Agreements: [], Placements: [], Invoices: [], Collections: [], Recruiters: [], Vendors: [] } },
+    documents: [],
+    roles: [{ id: 'owner', name: 'Agency Owner', modules, canEdit: true, canManageTeam: true }],
+    settings: {},
+    'audit-events': [],
+  };
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const target = new URL(url);
+    calls.push({ target, init });
+    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ tenant_id: tenantId, user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    if (target.pathname === '/rest/v1/workspace_stores' && init.method === 'GET') {
+      const key = target.searchParams.get('store_key')?.replace('eq.', '');
+      return stores[key] === undefined ? Response.json([]) : Response.json([{ tenant_id: tenantId, store_key: key, payload: stores[key] }]);
+    }
+    if (target.pathname === '/rest/v1/ai_credit_ledger') return Response.json([]);
+    if (target.pathname === '/rest/v1/workspace_stores' && init.method === 'POST') {
+      const row = JSON.parse(init.body)[0];
+      stores[row.store_key] = row.payload;
+      return new Response(null, { status: 201 });
+    }
+    throw new Error('unexpected backup route fetch: ' + target.pathname);
+  };
+  try {
+    const disabled = await worker.fetch(new Request('https://' + productionHost + '/api/backup'), {
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(disabled.status, 502);
+    assert.equal(calls.length, 0);
+
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/backup', {
+      headers: { Cookie: 'recruitos_session=' + 'a'.repeat(43) },
+    }), {
+      RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: tenantId,
+      RECRUITOS_DOCUMENT_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 200);
+    const { backup } = await response.json();
+    assert.equal(backup.schemaVersion, 'recruitos-backup-v1');
+    assert.equal(backup.userDirectory[0].email, 'owner@example.test');
+    assert.equal('passwordHash' in backup.userDirectory[0], false);
+    assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/ai_credit_ledger'));
+    assert.equal(stores['audit-events'][0].action, 'exported');
+  } finally { globalThis.fetch = originalFetch; }
+});
