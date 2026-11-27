@@ -11,6 +11,9 @@ const taskLabels = {
 export default function AIAssistant({ requirements = [], candidates = [], setDocuments, user }) {
   const [task, setTask] = useState('match')
   const [models, setModels] = useState([])
+  const [provider, setProvider] = useState('ollama')
+  const [geminiAvailable, setGeminiAvailable] = useState(false)
+  const [geminiModel, setGeminiModel] = useState('gemini-3.8-flash')
   const [model, setModel] = useState('')
   const [modelStatus, setModelStatus] = useState('Checking local AI…')
   const [busy, setBusy] = useState(false)
@@ -32,9 +35,16 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
 
   const loadModels = useCallback(async () => {
     try {
-      const response = await fetch('/api/ai/models', { credentials: 'same-origin' })
+      const [response, providerResponse] = await Promise.all([
+        fetch('/api/ai/models', { credentials: 'same-origin' }),
+        fetch('/api/ai/providers', { credentials: 'same-origin' }),
+      ])
       const data = await response.json()
+      const providerData = await providerResponse.json()
       if (!response.ok) throw new Error(data.error || 'Local AI is unavailable.')
+      const gemini = (providerData.providers || []).find((item) => item.id === 'gemini')
+      setGeminiAvailable(gemini?.available === true)
+      if (gemini?.model) setGeminiModel(gemini.model)
       setError('')
       setModels(data.models || [])
       setModel((current) => (data.models || []).includes(current) ? current : data.models?.[0] || '')
@@ -86,10 +96,11 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     setSaved(false)
     let prompt
     try { prompt = buildPrompt() } catch (promptError) { setError(promptError.message); return }
-    if (!model) { setError('Select an installed local model.'); return }
+    if (provider === 'ollama' && !model) { setError('Select an installed local model.'); return }
+    if (provider === 'gemini' && !geminiAvailable) { setError('Google Gemini is not configured on the RecruitOS API service.'); return }
     setBusy(true)
     try {
-      const response = await fetch('/api/ai/generate', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, prompt, task, idempotencyKey: crypto.randomUUID() }) })
+      const response = await fetch('/api/ai/generate', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider, model: provider === 'gemini' ? geminiModel : model, prompt, task, idempotencyKey: crypto.randomUUID() }) })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'The local model could not complete this draft.')
       setResult(data.content || '')
@@ -104,7 +115,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
       id: `JD-${Date.now()}`, type: 'Job Description', title: `${selectedRequirement.role} — AI draft`,
       content: result, format: 'ai-draft', relatedRecordType: 'Requirements', relatedRecordId: selectedRequirement.id,
       relatedTo: selectedRequirement.client || selectedRequirement.role, createdAt: new Date().toISOString(),
-      aiGenerated: { provider: 'local-ollama', model, task, generatedAt },
+      aiGenerated: { provider: provider === 'gemini' ? 'google-gemini' : 'local-ollama', model: provider === 'gemini' ? geminiModel : model, task, generatedAt },
     }
     try { await writeDocument(document); setDocuments((previous) => [document, ...previous]); setSaved(true) }
     catch (saveError) { setError(saveError.message) } finally { setBusy(false) }
@@ -112,10 +123,10 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
 
   return <div className="ai-assistant-module">
     <section className="panel ai-assistant-panel">
-      <div className="workspace-module-heading"><div><h2>AI Assistant</h2><p>Local, review-first tools for recruitment work. Generated content stays a draft until you choose what to do with it.</p></div><button type="button" className="secondary-button" onClick={loadModels}>Refresh models</button></div>
-      <div className="ai-local-notice"><strong>Private by design</strong><span>RecruitOS sends prompts only to Ollama on this computer. It does not call a paid or cloud AI service. CV text and candidate details are processed locally; candidate matching omits names and contact details.</span></div>
-      <div className="ai-model-row"><span>{modelStatus}</span><label>Local model<select value={model} onChange={(event) => setModel(event.target.value)} disabled={!models.length}><option value="">Select an installed model</option>{models.map((name) => <option key={name}>{name}</option>)}</select></label></div>
-      {!models.length && <p className="ai-setup-hint">To use these tools, install Ollama and download a local model on the computer running RecruitOS. This does not require a paid API key. The app will list installed models here.</p>}
+      <div className="workspace-module-heading"><div><h2>AI Assistant</h2><p>Review-first AI tools for recruitment work. Generated content stays a draft until you choose what to do with it.</p></div><button type="button" className="secondary-button" onClick={loadModels}>Refresh models</button></div>
+      <div className="ai-local-notice"><strong>Privacy and provider choice</strong><span>Ollama processes prompts locally. Google Gemini sends prompts to Google's API when selected. Candidate matching omits names and contact details; review every generated result before use.</span></div>
+      <div className="ai-model-row"><label>AI provider<select value={provider} onChange={(event) => { setProvider(event.target.value); setResult(''); setError(''); setSaved(false) }}><option value="ollama">Local Ollama</option><option value="gemini" disabled={!geminiAvailable}>Google Gemini {!geminiAvailable ? '(not configured)' : ''}</option></select></label>{provider === 'ollama' ? <label>Local model<select value={model} onChange={(event) => setModel(event.target.value)} disabled={!models.length}><option value="">Select an installed model</option>{models.map((name) => <option key={name}>{name}</option>)}</select></label> : <span>{geminiAvailable ? `Ready · ${geminiModel}` : 'Gemini API is not configured on the backend.'}</span>}<span>{provider === 'ollama' ? modelStatus : (geminiAvailable ? 'Google Gemini available' : 'Google Gemini unavailable')}</span></div>
+      {provider === 'ollama' && !models.length && <p className="ai-setup-hint">To use local AI, install Ollama and download a model on the computer running RecruitOS.</p>}
       <form onSubmit={generate}>
         <div className="crm-form-grid">
           <label className="form-wide">Tool<select value={task} onChange={(event) => { setTask(event.target.value); setResult(''); setError(''); setSaved(false) }}>{Object.entries(taskLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
@@ -125,9 +136,9 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
           {task === 'email' && <><label>Recipient or context<input value={emailRecipient} onChange={(event) => setEmailRecipient(event.target.value)} placeholder="Client, candidate, or vendor; no email is sent" /></label><label className="form-wide">Email purpose<textarea rows="4" value={emailPurpose} onChange={(event) => setEmailPurpose(event.target.value)} placeholder="What should the draft communicate?" /></label></>}
         </div>
         {error && <div className="document-error" role="alert">{error}</div>}
-        <div className="crm-form-actions"><span>{task === 'match' ? `Up to ${Math.min(candidates.length, 50)} profiles, with contact details removed.` : 'Review and edit the result before using it.'}</span><button className="primary-button" disabled={busy || !models.length}>{busy ? 'Working locally…' : 'Generate draft'}</button></div>
+        <div className="crm-form-actions"><span>{task === 'match' ? `Up to ${Math.min(candidates.length, 50)} profiles, with contact details removed.` : 'Review and edit the result before using it.'}</span><button className="primary-button" disabled={busy || (provider === 'ollama' && !models.length) || (provider === 'gemini' && !geminiAvailable)}>{busy ? 'Generating…' : 'Generate draft'}</button></div>
       </form>
     </section>
-    {result && <section className="panel ai-result-panel"><div className="workspace-module-heading"><div><h2>Draft result</h2><p>Generated with {model} on {generatedAt ? new Date(generatedAt).toLocaleString('en-IN') : 'local model'}. Edit this text before saving or sharing.</p></div>{saved && <span role="status">Saved as a Job Description document.</span>}</div><textarea aria-label="Editable AI draft" rows="18" value={result} onChange={(event) => { setResult(event.target.value); setSaved(false) }} />{task === 'jd' && selectedRequirement && canSaveJobDescription && <div className="crm-form-actions"><span>Save links the draft to {selectedRequirement.role}.</span><button className="secondary-button" disabled={busy || saved} onClick={saveJobDescription}>{busy ? 'Saving…' : saved ? 'Saved' : 'Save Job Description'}</button></div>}</section>}
+    {result && <section className="panel ai-result-panel"><div className="workspace-module-heading"><div><h2>Draft result</h2><p>Generated with {provider === 'gemini' ? geminiModel : model} on {generatedAt ? new Date(generatedAt).toLocaleString('en-IN') : 'AI provider'}. Edit this text before saving or sharing.</p></div>{saved && <span role="status">Saved as a Job Description document.</span>}</div><textarea aria-label="Editable AI draft" rows="18" value={result} onChange={(event) => { setResult(event.target.value); setSaved(false) }} />{task === 'jd' && selectedRequirement && canSaveJobDescription && <div className="crm-form-actions"><span>Save links the draft to {selectedRequirement.role}.</span><button className="secondary-button" disabled={busy || saved} onClick={saveJobDescription}>{busy ? 'Saving…' : saved ? 'Saved' : 'Save Job Description'}</button></div>}</section>}
   </div>
 }
