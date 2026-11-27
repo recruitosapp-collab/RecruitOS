@@ -40,7 +40,7 @@ select 'candidate_count', count(*) from normalized
 union all
 select 'missing_candidate_id', count(*) from normalized where candidate_record_id is null
 union all
-select 'duplicate_candidate_id', count(*) - count(distinct candidate_record_id) from normalized
+select 'duplicate_candidate_id', count(*) from (select tenant_id,candidate_record_id from normalized where candidate_record_id is not null group by tenant_id,candidate_record_id having count(*)>1) duplicates
 union all
 select 'missing_candidate_name', count(*) from normalized where full_name is null
 union all
