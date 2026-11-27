@@ -29,8 +29,8 @@ test('candidate profile, submission and interview/placement writes share normali
   assert.match(nodeApi, /candidateRows: candidateResult\.candidateRows/g);
   assert.match(workerRoutes, /applyCandidateRegistryLifecycle/);
   assert.match(workerRoutes, /candidateRows: candidateResult\.candidateRows/g);
-  assert.match(nodeApi, /candidateResult = applyCandidateRegistryLifecycle[\\s\\S]{0,240}allowConsentWithdrawal: true/);
-  assert.match(workerRoutes, /candidateResult = applyCandidateRegistryLifecycle[\\s\\S]{0,260}allowConsentWithdrawal: true/);
+  assert.match(nodeApi, /candidateResult = applyCandidateRegistryLifecycle[\s\S]{0,240}allowConsentWithdrawal: true/);
+  assert.match(workerRoutes, /candidateResult = applyCandidateRegistryLifecycle[\s\S]{0,260}allowConsentWithdrawal: true/);
   assert.match(cloudStore, /buildCandidateWorkflowPayload/);
   assert.match(cloudStore, /recruitos_record_candidate_workflow/);
   assert.match(cloudStore, /recruitos_record_candidate_recruitment_workflow/);
