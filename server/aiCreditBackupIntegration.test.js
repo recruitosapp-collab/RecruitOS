@@ -6,6 +6,12 @@ const cloudStore = await readFile(new URL('./cloudStore.js', import.meta.url), '
 const serverIndex = await readFile(new URL('./index.js', import.meta.url), 'utf8')
 const workerBackupRoutes = await readFile(new URL('../worker-api/backupRoutes.js', import.meta.url), 'utf8')
 
+const validationStart = serverIndex.indexOf('function validBackupPayload(payload)')
+const validationEnd = serverIndex.indexOf('  const roleIds = new Set()', validationStart)
+const backupValidationBlock = validationStart >= 0 && validationEnd > validationStart
+  ? serverIndex.slice(validationStart, validationEnd)
+  : ''
+
 const safeReaderStart = cloudStore.indexOf('export async function readCloudAiCreditLedgerForBackup')
 const safeReaderEnd = cloudStore.indexOf('\nexport async function reserveCloudAiCredit', safeReaderStart)
 const safeReader = safeReaderStart >= 0 && safeReaderEnd > safeReaderStart
@@ -73,4 +79,14 @@ test('Worker backup and restore retain their reservation-safe adapter boundary',
   assert.match(workerBackupRoutes, /readAiCreditLedgerForBackup\(\)/)
   assert.match(workerBackupRoutes, /importAiCreditLedger\(\[\]\)/)
   assert.match(workerBackupRoutes, /stores\.importAiCreditLedger\(backupData\.aiCreditLedger\)/)
+})
+
+test('cloud restore validates durable ledger rows before any restore-side mutation', () => {
+  assert.match(serverIndex, /import \{ normalizeAiCreditLedgerRestoreEntries \} from '\.\/aiCreditBackupValidation\.js'/)
+  assert.ok(validationStart >= 0 && validationEnd > validationStart)
+  assert.match(backupValidationBlock, /if \(cloudPersistenceEnabled\)[\s\S]*normalizeAiCreditLedgerRestoreEntries\(payload\.aiCreditLedger\)/)
+  assert.match(backupValidationBlock, /catch \{[\s\S]*return false/)
+  assert.ok(restoreRoute.indexOf('validBackupPayload(input.backup)') >= 0)
+  assert.ok(restoreRoute.indexOf('validBackupPayload(input.backup)') < restoreRoute.indexOf('importCloudAiCreditLedger([])'))
+  assert.ok(restoreRoute.indexOf('validBackupPayload(input.backup)') < restoreRoute.indexOf('writeStore(workspaceFile, input.backup.workspace)'))
 })
