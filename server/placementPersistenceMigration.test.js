@@ -68,7 +68,7 @@ test('maps unique and foreign-key conflicts to safe conflict results', () => {
 
 test('pins all placement lifecycle functions to trusted search paths', () => {
   assert.equal((migration.match(/set search_path=pg_catalog,pg_temp/gi) || []).length, 5);
-  assert.doesNotMatch(migration, /search_path\\s*=\\s*public\\s*,\\s*pg_temp/i);
-  assert.match(migration, /security definer set search_path=pg_catalog,pg_temp as \\$\\$/i);
-  assert.match(migration, /revoke all on function public\\.recruitos_record_placement_workflow/i);
+  assert.ok(!migration.includes('set search_path=public,pg_temp'));
+  assert.ok(migration.includes('security definer set search_path=pg_catalog,pg_temp'));
+  assert.ok(migration.includes('revoke all on function public.recruitos_record_placement_workflow'));
 });
