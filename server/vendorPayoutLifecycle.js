@@ -328,21 +328,8 @@ export function applyVendorPayoutLifecycle(workspace, previousWorkspace, actorIn
         let invoice = null;
         if (vendorInvoiceId) {
           throw new Error('Uploaded vendor invoice payouts are disabled until the vendor invoice document-lock migration is integrated.');
-          invoice = documents.find((doc) => idOf(doc.id) === vendorInvoiceId);
-          const invoiceOwnerId = idOf(invoice?.vendorId || invoice?.relatedRecordId);
-          if (!invoice || invoice.type !== 'Invoice' || invoice.relatedRecordType !== 'Vendors' || invoiceOwnerId !== vendorId) {
-            throw new Error('The linked vendor invoice does not belong to this vendor.');
-          }
-          if (invoice.currency && idOf(invoice.currency).toUpperCase() !== currency) throw new Error('Vendor invoice currency must match the joined placement currency.');
-          if (Number(invoice.amount) <= 0) throw new Error('A linked vendor invoice must have a positive gross amount.');
-          {
-            const invoiceMinor = minor(invoice.amount, 'Vendor invoice amount');
-            const invoiceKey = `${vendorId}:${vendorInvoiceId}`;
-            const reconciled = committedByInvoice.get(invoiceKey) || 0;
-            if (reconciled + amountMinor > invoiceMinor) throw new Error('Vendor payouts cannot exceed the linked vendor invoice amount.');
-            committedByInvoice.set(invoiceKey, reconciled + amountMinor);
-          }
-        } else if (manualInvoice.length < 2) {
+        }
+        if (manualInvoice.length < 2) {
           throw new Error('A valid manual vendor invoice reference is required until document locking is available.');
         }
         const note = clean(incoming.note, 500, 'Vendor payout note');
