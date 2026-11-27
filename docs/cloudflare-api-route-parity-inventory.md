@@ -292,3 +292,11 @@ The current branch source scan found 27 distinct literal /api path strings and 1
 3. Implement or explicitly fail-closed /api/ai/models and /api/ai/extract-resume on Worker; AI Billing owns these.
 4. Run the full repository test/build/lint suite and disposable Supabase + Cloudflare staging.
 5. Only after all route families pass staging and production smoke, remove the Render fallback.
+
+
+### AI route compatibility detail
+
+A targeted source read of server/index.js confirms:
+- GET /api/ai/models currently queries the Node-local Ollama endpoint at 127.0.0.1:11434/api/tags. That implementation cannot be copied literally into a Cloudflare Worker; AI Billing must define a Worker-native model-discovery contract or keep the path explicitly fail-closed.
+- POST /api/ai/extract-resume is a separate Node route. The current #163 and #167 Worker aiGenerationRoutes.js only handles POST /api/ai/generate; it does not cover resume extraction.
+- This exact gap and the #170 method-guard dependency were sent to the AI Billing owner on PR #167. No AI implementation was duplicated in the platform branch.
