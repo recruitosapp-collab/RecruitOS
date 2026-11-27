@@ -93,7 +93,7 @@ test('additive hardening preflights all parent functions before changing any pat
 test('every function in the dependency chain is pinned outside writable public', async () => {
   const sql = await read(migrationPath)
   for (const signature of signatures) {
-    const escaped = signature.replace(/[.()]/g, '\\signature.replace(/[.*+?^$\{\}()|[\]\\]/g, '\\$&')')
+    const escaped = signature.replace(/[.()]/g, '\\$&')
     const statement = new RegExp('alter\\s+function\\s+' + escaped + '\\s+set\\s+search_path\\s*=\\s*pg_catalog\\s*,\\s*pg_temp\\s*;', 'i')
     assert.match(sql, statement, signature + ' must be pinned')
   }
