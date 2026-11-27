@@ -135,6 +135,15 @@ comment on function public.recruitos_revoke_worker_sessions_on_membership_disabl
 
 on conflict (tenant_id, user_id) do nothing;
 
+-- Remove any durable sessions that belong to users whose backfilled or
+-- pre-existing membership is not active. This is tenant-scoped and runs once
+-- in the same migration transaction as the membership backfill.
+delete from public.recruitos_sessions as sessions
+using public.workspace_memberships as memberships
+where sessions.tenant_id = memberships.tenant_id
+  and sessions.user_id::text = memberships.user_id
+  and memberships.status <> 'active';
+
 -- This matches RecruitOS's current agencies/workspace_memberships/recruitos_sessions
 -- schema; it intentionally does not depend on the divergent platform_tenants schema.
 
