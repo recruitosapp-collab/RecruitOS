@@ -339,6 +339,12 @@ as $function$
 declare
   v_snapshot public.recruitos_ai_entitlement_snapshots%rowtype;
   v_existing public.ai_credit_reservations%rowtype;
+  v_grant public.ai_credit_ledger%rowtype;
+  v_legacy_included public.ai_credit_ledger%rowtype;
+  v_legacy_overage public.ai_credit_ledger%rowtype;
+  v_expected_included integer := 0;
+  v_expected_overage integer := 0;
+  v_grant_expires timestamptz;
   v_result jsonb;
   v_updated integer := 0;
 begin
@@ -369,6 +375,58 @@ begin
       and (newer.effective_at, newer.created_at) > (v_snapshot.effective_at, v_snapshot.created_at)
   ) then
     raise exception 'AI entitlement snapshot was superseded before reservation' using errcode = '23514';
+  end if;
+
+  -- The monthly included grant and legacy-usage migration are immutable idempotency records.
+  -- A mid-month plan/prior-usage change cannot silently reuse a grant with different terms.
+  v_grant_expires := ((to_date(p_month || '-01', 'YYYY-MM-DD') + interval '1 month')::timestamp at time zone 'UTC');
+  select * into v_grant from public.ai_credit_ledger
+  where tenant_id = p_tenant_id and idempotency_key = 'included-grant:' || p_month;
+  if found and (
+    v_snapshot.included_credits is null or v_snapshot.included_credits = 0
+    or v_grant.entry_type is distinct from 'included_grant'
+    or v_grant.bucket is distinct from 'included'
+    or v_grant.credits_delta is distinct from v_snapshot.included_credits
+    or v_grant.month is distinct from p_month
+    or v_grant.expires_at is distinct from v_grant_expires
+  ) then
+    raise exception 'Monthly included grant metadata conflicts with the current plan-version snapshot' using errcode = '23514';
+  end if;
+
+  if v_snapshot.included_credits is null then
+    v_expected_included := 0;
+    v_expected_overage := v_snapshot.prior_usage_credits;
+  else
+    v_expected_included := least(v_snapshot.prior_usage_credits, v_snapshot.included_credits);
+    v_expected_overage := greatest(v_snapshot.prior_usage_credits - v_snapshot.included_credits, 0);
+  end if;
+
+  select * into v_legacy_included from public.ai_credit_ledger
+  where tenant_id = p_tenant_id and idempotency_key = 'legacy-usage:' || p_month;
+  if found and (
+    v_expected_included = 0
+    or v_legacy_included.entry_type is distinct from 'usage'
+    or v_legacy_included.bucket is distinct from 'included'
+    or v_legacy_included.credits_delta is distinct from -v_expected_included
+    or v_legacy_included.month is distinct from p_month
+    or v_legacy_included.task is distinct from 'legacy'
+    or v_legacy_included.expires_at is distinct from v_grant_expires
+  ) then
+    raise exception 'Legacy included usage conflicts with the current plan-version snapshot' using errcode = '23514';
+  end if;
+
+  select * into v_legacy_overage from public.ai_credit_ledger
+  where tenant_id = p_tenant_id and idempotency_key = 'legacy-overage:' || p_month;
+  if found and (
+    v_expected_overage = 0
+    or v_legacy_overage.entry_type is distinct from 'usage'
+    or v_legacy_overage.bucket is distinct from 'unmetered'
+    or v_legacy_overage.credits_delta is distinct from -v_expected_overage
+    or v_legacy_overage.month is distinct from p_month
+    or v_legacy_overage.task is distinct from 'legacy'
+    or v_legacy_overage.expires_at is not null
+  ) then
+    raise exception 'Legacy overage conflicts with the current plan-version snapshot' using errcode = '23514';
   end if;
 
   select * into v_existing from public.ai_credit_reservations
