@@ -111,7 +111,7 @@ function agreementListRow(record) {
     endDate: text(record?.endDate || record?.expiryDate) || null,
     value: numeric(record?.value),
     currency: text(record?.currency || 'INR').toUpperCase(),
-    currentVersion: Number.isSafeInteger(Number(record?.currentVersion)) ? Number(record.currentVersion) : 1,
+    currentVersion: Number.isSafeInteger(Number(record?.currentVersion)) && Number(record.currentVersion) >= 1 ? Number(record.currentVersion) : 1,
     approvedAt: record?.approvedAt || null,
     approvedById: text(record?.approvedById || record?.approvedBy) || null,
     createdAt: record?.createdAt || null,
@@ -141,6 +141,12 @@ export function listAgreementsFromWorkspace(workspace, query) {
   for (const record of source) {
     if (!record || typeof record !== 'object' || Array.isArray(record) || !idOf(record) || ids.has(idOf(record))) {
       throw new Error('Agreement compatibility register contains a missing or duplicate ID; reconcile records before paging.');
+    }
+    if (!text(record.agreement || record.name) || !text(record.clientId)
+      || !ALLOWED_TYPES.has(text(record.type))
+      || !ALLOWED_STATUSES.has(text(record.status || 'Draft'))
+      || !/^[A-Z]{3}$/.test(text(record.currency || 'INR').toUpperCase())) {
+      throw new Error('Agreement compatibility register contains an invalid client, type, status or currency; reconcile records before paging.');
     }
     ids.add(idOf(record));
     const code = normalized(record.recordCode);
@@ -201,6 +207,11 @@ export function normalizeAgreementRegistryPage(data, query) {
       if (record[field] != null && (!Number.isFinite(Number(record[field])) || Number(record[field]) < 0)) {
         throw new Error('RecruitOS agreement registry returned invalid commercial or history values.');
       }
+    }
+    if (Number(record.feeRate || 0) > 100 || Number(record.replacementDays || 0) > 3650
+      || !Number.isSafeInteger(Number(record.versionCount || 0))
+      || !Number.isSafeInteger(Number(record.eventCount || 0))) {
+      throw new Error('RecruitOS agreement registry returned out-of-range commercial or history values.');
     }
     return agreementListRow(record);
   });
