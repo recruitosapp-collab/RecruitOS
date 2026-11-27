@@ -239,6 +239,19 @@ test('returns metadata-only workspace details and records a platform-admin audit
   assert.equal(h.audits[0].targetTenantId, tenantB);
 });
 
+test('allows active platform admins to read controls and audit after authorization', async () => {
+  for (const [path, methodName] of [
+    ['/api/platform-admin/workspaces/' + tenantB + '/controls', 'controls'],
+    ['/api/platform-admin/workspaces/' + tenantB + '/audit', 'audit'],
+  ]) {
+    const h = routeHarness();
+    const response = await handlePlatformAdminRoute(request(path), { ...h, currentTenantId: tenantA });
+    assert.equal(response.status, 200, path);
+    assert.ok(h.calls.some(([name, id]) => name === methodName && id === tenantB), path);
+    assert.ok(h.calls.some(([name]) => name === 'admin'), path);
+  }
+});
+
 test('reads workspace details with tenant filters and never selects workspace payloads or AI ledger rows', async () => {
   const calls = [];
   const repository = createPlatformAdminRepository({
@@ -250,13 +263,14 @@ test('reads workspace details with tenant filters and never selects workspace pa
       calls.push(target);
       if (target.pathname.endsWith('/agencies')) return Response.json([{ id: tenantB, name: 'B', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z' }]);
       if (target.pathname.endsWith('/workspace_stores')) return Response.json([{ tenant_id: tenantB, store_key: 'roles', updated_at: '2026-01-05T00:00:00Z' }]);
-      if (target.pathname.endsWith('/workspace_memberships')) return Response.json([{ tenant_id: tenantB, role_key: 'owner', status: 'active' }, { tenant_id: tenantB, role_key: 'viewer', status: 'suspended' }]);
+      if (target.pathname.endsWith('/workspace_memberships')) return Response.json([{ tenant_id: tenantB, role_key: 'owner', status: 'active' }, { tenant_id: tenantB, role_key: '__proto__', status: 'active' }, { tenant_id: tenantB, role_key: 'viewer', status: 'suspended' }]);
       throw new Error('Unexpected platform-admin table.');
     },
   });
   const details = await repository.getWorkspaceDetails(tenantB);
   assert.equal(details.workspace.id, tenantB);
-  assert.deepEqual(details.members, { active: 1, suspended: 1, other: 0, roleCounts: { owner: 1 } });
+  assert.deepEqual(details.members, { active: 2, suspended: 1, other: 0, roleCounts: { owner: 1, ['__proto__']: 1 } });
+  assert.equal(Object.hasOwn(details.members.roleCounts, '__proto__'), true);
   assert.deepEqual(details.usage.stores, ['roles']);
   const storeCall = calls.find((url) => url.pathname.endsWith('/workspace_stores'));
   const memberCall = calls.find((url) => url.pathname.endsWith('/workspace_memberships'));
