@@ -26,10 +26,10 @@ The inventory below describes source-level parity, not proof that production fla
 | POST /api/billing/subscription | worker-api/billingLifecycleRoutes.js | Durable start-trial, switch-to-Free and cancel-at-period-end RPCs are registered behind billing flag and exact RPC-version binding; no plan versions are seeded, so transitions fail closed until approved plan data exists |
 | POST /api/billing/ai-ledger | No Worker write handler; the always-claimed billing lifecycle route returns 405/501 before the legacy proxy | AI Billing still owns purchased/admin adjustments, FIFO allocation, refunds and release reconciliation |
 | GET /api/settings, PUT /api/settings | worker-api/settingsRoutes.js | Implemented behind settings flag |
-| POST /api/ai/extract-resume, GET /api/ai/models, POST /api/ai/generate | No Worker handler in this branch | AI provider/runtime ownership; do not add Gemini or credit logic in this platform child |
+| POST /api/ai/extract-resume, GET /api/ai/models | No Worker handler in this increment | Remaining AI extraction/model-discovery parity; AI Billing owns Gemini generation and credit lifecycle |
 | GET /api/workspace, PUT /api/workspace | worker-api/workspaceRoutes.js | Implemented behind workspace flag; full data parity and concurrency staging remain |
 | GET /api/documents, PUT /api/documents, POST /api/documents, retention and document-id subroutes | worker-api/documentRoutes.js + worker-api/privateFileStorage.js | Implemented behind document flag; private-file staging/key recovery E2E remains |
-| POST /api/ai/generate | worker-api/aiGenerationRoutes.js + aiCreditRepository.js + aiGovernanceRepository.js + geminiProvider.js | Registered in Worker behind AI-generation flag; always claimed and returns 503 before Render proxy if flag, Gemini secret, consent flag or durable RPC-version binding is absent. Reservation uses immutable plan-version snapshot; consent/audit RPC must authorize before Gemini. |\n| GET /api/ai/usage (Worker route-config entry) | No dispatch handler in this branch; enabled route group returns 501 before legacy proxy fallback | AI Billing task owns usage/credit contract; route-config declaration alone is not parity |
+| POST /api/ai/generate | worker-api/aiGenerationRoutes.js + aiCreditRepository.js + aiGovernanceRepository.js + geminiProvider.js | Registered in Worker behind AI-generation flag; always claimed and returns 503 before Render proxy if flag, Gemini secret, consent flag or durable RPC-version binding is absent. Reservation uses immutable plan-version snapshot; consent/audit RPC must authorize before Gemini. |\n| GET /api/ai/usage | worker-api/billingLifecycleRoutes.js + billingLifecycleRepository.js | Implemented behind durable billing flag/RPC version; returns plan-versioned included-credit usage only. Purchased/admin buckets remain pending. Always claimed before the legacy proxy. |
 
 ## Worker-only readiness endpoints
 
@@ -50,9 +50,9 @@ The inventory below describes source-level parity, not proof that production fla
 
 ## Verification limits
 
-The tests added with this child are contract tests and stubs. They do not prove production Worker flags, live Supabase grants/RLS, Cashfree, private Storage, real backup restore, or zero Render traffic. No deployment or workflow run is authorized by this change.
+The tests added with this child are provider-independent contract tests and fake-fetch adapter tests. They do not prove production Worker flags, live Supabase grants/RLS, Cashfree sandbox credentials, private Storage, real backup restore, or zero Render traffic. No deployment or workflow run is authorized by this change.
 
 
 ## 2026-11-27 AI/Billing route integration note
 
-The AI Billing follow-up is stacked on the Platform Foundation branch and selectively ports the PR #132 reservation/ledger safety and PR #136 Gemini modules. The old Worker billing-read dispatch to JSON settings and isolate-local subscription serialization is removed from the route path. New billing reads and trial/free/cancel actions use durable plan-versioned RPCs. The migration is authored only; no shared Supabase migration or Worker deployment was performed. Cashfree route declarations are fail-closed, but native order/webhook handlers remain pending.
+The AI Billing follow-up is stacked on the Platform Foundation branch and selectively ports the PR #132 reservation/ledger safety and PR #136 Gemini modules. The old Worker billing-read dispatch to JSON settings and isolate-local subscription serialization is removed from the route path. AI generation and AI usage, billing reads, trial/free/cancel actions use durable plan-versioned RPCs. The migration is authored only; no shared Supabase migration or Worker deployment was performed. Cashfree route declarations are fail-closed, the sandbox adapter is present, but native order/webhook handlers and durable order/payment RPCs remain pending.
