@@ -157,3 +157,15 @@ This is Worker source parity, not normalized finance persistence or UI cutover. 
 - Authorization: Agreements read permission and plan entitlement apply to pages; CSV additionally requires the current role model's owner/editor export permission. Successful exports append an audit event.
 - CSV uses an explicit commercial-field allowlist, formula-injection neutralization and no client GSTIN/address snapshots or private document metadata.
 - UI server pagination and Download CSV are gated by `VITE_AGREEMENT_REGISTRY_SERVER_PAGINATION`, default off. No migration, Worker route flag, production deployment or production data change is performed by this child.
+
+
+## Submission/Pipeline Registry read increment (2026-11-28)
+
+- Existing route reused: GET /api/workspace?view=submissions; no new endpoint path or Render dependency.
+- Worker handler and tenant adapter: worker-api/workspaceRoutes.js and worker-api/tenantStore.js; Node compatibility uses server/index.js and server/cloudStore.js.
+- RPC: recruitos_list_submission_registry; tenant ID is derived from the Worker repository closure or explicit Node RECRUITOS_TENANT_ID, never from browser input.
+- Authorization: Candidates module permission and plan entitlement are checked before persistence access.
+- Filters: full-text search, stage, source, candidate, requirement, client, recruiter, vendor, date range and stable bounded pagination. Candidate email/phone are not part of the search vector or response.
+- Projection safety: candidate, requirement, submission and append-only pipeline-event identity sets are reconciled before relational rows are served. Only an explicit incomplete-projection marker allows the complete validated workspace compatibility fallback; partial rows are never mixed.
+- Nine tenant-prefixed indexes cover candidate/submission search, stable ordering, stage, recruiter, vendor, client, source and date filtering. The service-role-only read RPC pins search_path and performs no mutation.
+- Status: source implementation and 27 focused tests are in PR #171. Twelve assertions against the committed query helper passed in an isolated V8 harness. The Node test runner, PostgreSQL replay, two-tenant staging E2E and UI integration remain pending; migration is not applied and no production route flag is enabled.

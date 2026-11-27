@@ -7,6 +7,7 @@ import { toInterviewPersistenceRows } from './interviewPersistence.js'
 import { normalizeRequirementRegistryPage } from './requirementRegistryQuery.js'
 import { buildCandidateWorkflowPayload } from './candidateRegistryPersistence.js'
 import { normalizeCandidateRegistryPage } from './candidateRegistryQuery.js'
+import { normalizeSubmissionRegistryPage } from './submissionRegistryQuery.js'
 import { basename, resolve } from 'node:path'
 
 const defaultTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
@@ -106,6 +107,21 @@ export async function readCloudCandidateRegistry(query) {
   })
   if (error) throw new Error('Could not load the RecruitOS candidate registry.')
   return normalizeCandidateRegistryPage(data, query)
+}
+
+
+export async function readCloudSubmissionRegistry(query) {
+  if(!cloudPersistenceEnabled)throw new Error('RecruitOS submission registry read is unavailable without cloud persistence.');
+  const configuredTenantId=process.env.RECRUITOS_TENANT_ID?.trim();
+  if(!configuredTenantId||configuredTenantId.toLowerCase()!==tenantId.toLowerCase())throw new Error('RecruitOS submission registry read requires an explicit tenant binding.');
+  if(!query||typeof query!=='object'||!Number.isInteger(query.page)||query.page<1||!Number.isInteger(query.pageSize)||query.pageSize<1||query.pageSize>50
+    ||!Number.isInteger(query.offset)||query.offset<0||query.offset>500000||String(query.query||'').length>120
+    ||['candidateId','requirementId','clientId','recruiterId','vendorId'].some(k=>String(query[k]||'').length>128)||String(query.source||'').length>80)throw new Error('RecruitOS submission registry query is invalid.');
+  const{data,error}=await supabase.rpc('recruitos_list_submission_registry',{p_tenant_id:tenantId,p_query:String(query.query||''),p_stage:query.stage||null,p_source:query.source||null,
+    p_candidate_id:query.candidateId||null,p_requirement_id:query.requirementId||null,p_client_id:query.clientId||null,p_recruiter_id:query.recruiterId||null,
+    p_vendor_id:query.vendorId||null,p_date_from:query.dateFrom||null,p_date_to:query.dateTo||null,p_limit:query.pageSize,p_offset:query.offset});
+  if(error)throw new Error('Could not load the RecruitOS submission registry.');
+  return normalizeSubmissionRegistryPage(data,query);
 }
 
 export async function recordCloudRecruitmentWorkflow({expectedWorkspace,workspace,auditEvents,submissions=[],pipelineEvents=[],interviews,interviewEvents}) {
