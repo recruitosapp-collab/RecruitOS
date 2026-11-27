@@ -40,6 +40,8 @@ test('Cashfree order and webhook routes require explicit sandbox-only configurat
       CASHFREE_CLIENT_SECRET: 'test-secret',
       CASHFREE_WEBHOOK_SECRET: 'test-webhook-secret',
       CASHFREE_API_VERSION: '2025-01-01',
+      CASHFREE_RETURN_URL: 'https://recruitos.test/billing/return',
+      CASHFREE_RETURN_ORIGIN: 'https://recruitos.test',
       RECRUITOS_BILLING_SANDBOX_CHECKOUT_ENABLED: 'true',
       RECRUITOS_BILLING_COMMERCIALS_APPROVED: 'true',
     },
