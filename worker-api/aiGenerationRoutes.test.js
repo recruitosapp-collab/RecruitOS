@@ -172,6 +172,9 @@ test('successful generation reserves before Gemini and commits before returning 
   assert.equal(reserve.enforcementEnabled, true);
   assert.equal(reserve.actorId, owner.id);
   assert.equal(reserve.generationId, generationId);
+  assert.equal(reserve.entitlementSnapshotId, 'opaque-plan-snapshot-v1');
+  assert.equal(reserve.planId, 'free');
+  assert.equal(reserve.planVersion, '2026-11-free-v1');
 });
 
 test('duplicate generation is rejected before the provider is invoked', async () => {
