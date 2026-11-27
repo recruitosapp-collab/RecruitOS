@@ -1,5 +1,7 @@
 import { createServer } from 'node:http'
 import { listRequirementsFromWorkspace, parseRequirementListQuery } from './requirementRegistryQuery.js'
+import { applyCandidateRegistryLifecycle } from './candidateRegistryValidation.js'
+import { listCandidatesFromWorkspace, parseCandidateListQuery } from './candidateRegistryQuery.js'
 import { extractResumeText, MAX_RESUME_BYTES } from './resumeTextExtraction.js'
 import { isValidRetentionDate, validateCandidatePrivacyDates } from '../src/retentionDates.js'
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
@@ -15,7 +17,7 @@ import { applyCandidateSubmissionLifecycle } from './candidateSubmissionLifecycl
 import { toPlacementPersistenceRows } from './placementPersistence.js'
 import { applyRecruiterIncentiveLifecycle } from './recruiterIncentiveLifecycle.js'
 import { toRecruiterIncentivePersistenceRows } from './recruiterIncentivePersistence.js'
-import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudRequirementRegistry, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
+import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudCandidateRegistry, readCloudRequirementRegistry, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
@@ -1190,6 +1192,23 @@ const server = createServer(async (request, response) => {
         const billingSettings = await readStore(settingsFile) || {}
         const { entitlements } = resolveWorkspaceEntitlements(billingSettings)
         const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements }
+        if (url.searchParams.get('view') === 'candidates') {
+          if (!roleCan(actor, 'Candidates')) return send(response, 403, { error: 'Your role cannot read candidate records.' })
+          if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Candidates')) {
+            return send(response, 403, { error: 'Candidate records are not available on the current plan.' })
+          }
+          const parsed = parseCandidateListQuery(url.searchParams)
+          if (!parsed.ok) return send(response, 400, { error: parsed.error })
+          try {
+            if (cloudPersistenceEnabled) {
+              const registryPage = await readCloudCandidateRegistry(parsed.value)
+              if (registryPage.projectionReady) return send(response, 200, registryPage)
+            }
+            return send(response, 200, listCandidatesFromWorkspace(await readStore(workspaceFile), parsed.value))
+          } catch {
+            return send(response, 503, { error: 'Candidate registry could not be loaded. Apply the candidate registry read migration and retry.', code: 'CANDIDATE_REGISTRY_READ_UNAVAILABLE' })
+          }
+        }
         if (url.searchParams.get('view') === 'requirements') {
           if (!roleCan(actor, 'Requirements')) return send(response, 403, { error: 'Your role cannot read requirement records.' })
           if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Requirements')) {
@@ -1274,7 +1293,12 @@ const server = createServer(async (request, response) => {
             idFactory: randomUUID,
           })
           if (!interviewResult.ok) { interviewError = interviewResult; return }
-          const incentiveResult = applyRecruiterIncentiveLifecycle(interviewResult.workspace, current, actor, {
+          const candidateResult = applyCandidateRegistryLifecycle(interviewResult.workspace, current, actor, {
+            at: now.toISOString(),
+            idFactory: randomUUID,
+          })
+          if (!candidateResult.ok) { submissionError = candidateResult; return }
+          const incentiveResult = applyRecruiterIncentiveLifecycle(candidateResult.workspace, current, actor, {
             at: now.toISOString(),
             idFactory: randomUUID,
           })
@@ -1304,6 +1328,24 @@ const server = createServer(async (request, response) => {
                 incentiveValidationError = error?.message || 'Recruiter incentive persistence validation failed.'
                 return
               }
+            }
+          }
+          if (cloudPersistenceEnabled && candidateResult.candidateEvents.length
+            && (interviewResult.events.length || placementProjection?.hasChanges || incentiveProjection?.hasChanges)) {
+            submissionError = { status: 409, error: 'Save candidate profile and pipeline changes separately from interview, placement or incentive changes so each relational transaction remains atomic.' }
+            return
+          }
+          if (cloudPersistenceEnabled && !candidateResult.candidateEvents.length
+            && (interviewResult.events.length || placementProjection?.hasChanges || incentiveProjection?.hasChanges)) {
+            try {
+              const candidatePage = await readCloudCandidateRegistry({ query: '', status: null, recruiterId: null, vendorId: null, page: 1, pageSize: 1, offset: 0 })
+              if (!candidatePage.projectionReady) {
+                submissionError = { status: 503, error: 'Candidate registry reconciliation is incomplete. Backfill and verify candidate profile IDs before recording interview, placement or incentive changes.', code: 'CANDIDATE_REGISTRY_RECONCILIATION_REQUIRED' }
+                return
+              }
+            } catch {
+              submissionError = { status: 503, error: 'Candidate registry readiness could not be verified. Apply and verify the candidate registry read migration before recording interview or placement changes.', code: 'CANDIDATE_REGISTRY_READ_UNAVAILABLE' }
+              return
             }
           }
           if (placementProjection?.hasChanges || incentiveProjection?.hasChanges) {
@@ -1360,7 +1402,7 @@ const server = createServer(async (request, response) => {
               interviewPersistenceError = true
               return
             }
-          } else if (submissionResult.events.length && cloudPersistenceEnabled) {
+          } else if ((candidateResult.candidateEvents.length || submissionResult.events.length) && cloudPersistenceEnabled) {
             try {
               const persisted = await recordCloudCandidatePipeline({
                 expectedWorkspace: current,
@@ -1368,6 +1410,11 @@ const server = createServer(async (request, response) => {
                 auditEvents,
                 submissions: submissionResult.changedSubmissions,
                 pipelineEvents: submissionResult.events,
+                candidateRows: candidateResult.candidateRows,
+                candidateSkills: candidateResult.candidateSkills,
+                candidateEmployments: candidateResult.candidateEmployments,
+                candidateEducation: candidateResult.candidateEducation,
+                candidateEvents: candidateResult.candidateEvents,
               })
               if (!persisted.saved) { submissionConflict = true; return }
               auditPersistedAtomically = true
@@ -1392,7 +1439,7 @@ const server = createServer(async (request, response) => {
         if (incentiveConflictReason) return send(response, 409, { error: 'Recruiter incentive changed concurrently or conflicts with its joined placement. Reload and resolve the conflict.', code: 'RECRUITER_INCENTIVE_CONFLICT' })
         if (financeError) return send(response, 400, { error: financeError })
         if (submissionConflict) return send(response, 409, { error: 'Workspace changed while the candidate pipeline was being saved. Reload and retry.', code: 'WORKSPACE_CONFLICT' })
-        if (submissionPersistenceError) return send(response, 503, { error: 'Candidate pipeline relational persistence is unavailable. Apply the candidate pipeline migration before recording submissions.', code: 'CANDIDATE_PIPELINE_PERSISTENCE_UNAVAILABLE' })
+        if (submissionPersistenceError) return send(response, 503, { error: 'Candidate profile and pipeline relational persistence is unavailable. Apply the candidate registry and pipeline migrations before changing profiles or submissions.', code: 'CANDIDATE_PIPELINE_PERSISTENCE_UNAVAILABLE' })
         if (recruitmentConflictReason === 'schedule_conflict') return send(response, 409, { error: 'The interview slot conflicts with another scheduled candidate or interviewer. Choose a different slot.', code: 'INTERVIEW_SCHEDULE_CONFLICT' })
         if (recruitmentConflictReason === 'interview_conflict') return send(response, 409, { error: 'The interview reference or event already exists with different data. Reload and resolve the conflict.', code: 'INTERVIEW_RECORD_CONFLICT' })
         if (recruitmentConflictReason) return send(response, 409, { error: 'Workspace changed while interview or pipeline changes were being saved. Reload and retry.', code: 'WORKSPACE_CONFLICT' })

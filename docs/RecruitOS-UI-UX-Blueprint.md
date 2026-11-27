@@ -46,3 +46,15 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 ## Accessibility and responsive behavior
 
 Keyboard-operable menus/dialogs, visible focus, labels and validation messages; do not encode status by color alone. On narrow screens, turn wide registers into compact cards or horizontally scrollable tables without hiding key actions.
+
+
+## Candidate ATS registry read-side (2026-11-27)
+
+- Candidate Directory uses the tenant-scoped `view=candidates` endpoint with search, status, recruiter and vendor filters and stable server pagination (25 rows by default).
+- Filter changes reset to page one. The list shows loading, refresh, empty, retry and safe unavailable states; profile detail/edit continues to use the authorized workspace snapshot until relational projection is complete.
+- Consent status/date remain read-only in profile editing; no client-side consent capture/withdrawal action is exposed until the server-mediated evidence-ledger workflow (#65/#67) is integrated. Candidate retention review dates remain separately validated; consent-linked CV review status is not changed by client-side profile editing.
+- A candidate profile edit cannot be combined in the same request with interview, placement or recruiter-incentive changes until the consolidated atomic RPC supports all projections; the API returns a conflict rather than partially persisting the profile.
+
+
+- Consent status/date are displayed read-only in the profile editor. No client-side consent capture or withdrawal button is exposed until the server-mediated evidence-ledger workflow (#65/#67) is integrated. Candidate submission still requires an existing dated consent snapshot; this compatibility snapshot is not itself evidence. Do not treat it as a completed consent workflow.
+- Retention review dates remain validated separately; no client-side action may mark a candidate's consent withdrawn or alter consent-linked CV review status.
