@@ -1404,24 +1404,46 @@ const server = createServer(async (request, response) => {
         if (!document || (typeof document.id !== 'string' && typeof document.id !== 'number') || typeof document.title !== 'string') return send(response, 400, { error: 'Document record is invalid.' })
         if (!documentAllowed(document, actor, 'write')) return send(response, 403, { error: 'This role cannot manage this document type.' })
         if (typeof document.fileData === 'string' && document.fileData.length > 22_000_000) return send(response, 413, { error: 'Uploaded file exceeds the 15 MB limit.' })
-        let auditEvents = []
-        let deniedRetention = false
+        let persistenceError = null
+        let cleanupPending = false
         await queueWrite('documents', async () => {
-          const current = await readStore(documentsFile) || []
+          const currentStore = await readStore(documentsFile)
+          const current = currentStore || []
           const existing = current.find((item) => String(item.id) === String(document.id))
-          if (document.type === 'Candidate CV' && !actor.isOwner && candidateRetentionFields.some((field) => JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null))) {
-            deniedRetention = true
+          if (!existingPrivateReferenceAllowed(document, current)) {
+            persistenceError = { status: 400, error: 'Private document references can only be retained from an existing document.' }
+            return
+          }
+          if (document.type === 'Candidate CV' && existing?.type === 'Candidate CV' && typeof document.fileData === 'string') {
+            persistenceError = { status: 409, error: 'Candidate CV file content is immutable; upload a new document ID for a replacement.' }
+            return
+          }
+          const workspace = document.type === 'Candidate CV' ? await readStore(workspaceFile) || {} : {}
+          const candidates = Array.isArray(workspace.candidates) ? workspace.candidates : []
+          if (document.type === 'Candidate CV' && !actor.isOwner
+            && candidateRetentionFields.some((field) => JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null))) {
+            persistenceError = { status: 403, error: 'Only the workspace owner can update candidate CV retention reviews.' }
+            return
+          }
+          if (document.type === 'Candidate CV' && candidateRetentionMetadataChanged(document, existing)) {
+            persistenceError = { status: 400, error: 'Candidate CV retention metadata can only be changed through the retention review action.' }
             return
           }
           const safeDocument = await protectDocumentFile(preserveCandidateRetentionFields(document, existing, actor), existing)
           const next = [safeDocument, ...current.filter((item) => String(item.id) !== String(document.id))]
-          await writeStore(documentsFile, next)
-          await deleteRemovedDocumentFiles(current, next)
-          auditEvents = documentAuditDiff(current, next, actor)
+          const auditEvents = documentAuditDiff(current, next, actor)
+          try {
+            const saved = await persistDocumentSnapshot({
+              expectedStore: currentStore, previous: current, next, candidates,
+              actor, at: new Date().toISOString(), auditEvents,
+            })
+            cleanupPending = saved.cleanupPending === true
+          } catch (error) {
+            persistenceError = { status: error.status || 503, error: error.message || 'Document operation could not be completed.' }
+          }
         })
-        if (deniedRetention) return send(response, 403, { error: 'Only the workspace owner can update candidate CV retention reviews.' })
-        await persistAuditEvents(auditEvents)
-        return send(response, 200, { ok: true })
+        if (persistenceError) return send(response, persistenceError.status, { error: persistenceError.error })
+        return send(response, 200, { ok: true, cleanupPending })
       }
       const retentionRoute = url.pathname.match(/^\/api\/documents\/([^/]+)\/retention$/)
       if (retentionRoute && request.method === 'PATCH') {
