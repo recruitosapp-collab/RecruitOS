@@ -31,7 +31,8 @@ export function cashfreeSandboxReadiness(env = {}) {
   return {
     ready: missing.length === 0 && invalid.length === 0,
     webhookReady: String(env.CASHFREE_ENV || '').trim().toLowerCase() === 'sandbox'
-      && typeof env.CASHFREE_WEBHOOK_SECRET === 'string' && Boolean(env.CASHFREE_WEBHOOK_SECRET.trim()),
+      && ['CASHFREE_CLIENT_ID', 'CASHFREE_CLIENT_SECRET', 'CASHFREE_WEBHOOK_SECRET']
+        .every((name) => typeof env[name] === 'string' && Boolean(env[name].trim())),
     mode: 'sandbox', missing, invalid,
   };
 }
@@ -56,12 +57,38 @@ export function createCashfreeSandboxProvider({
       return globalThis.AbortSignal.timeout(ms);
     };
   const timeoutReady = typeof timeoutSignal === 'function' || typeof globalThis.AbortSignal?.timeout === 'function';
-  const webhookReady = readiness.webhookReady && webhookSecret.length <= 4096
-    && !/[\r\n]/.test(webhookSecret) && Boolean(cryptoImpl?.subtle);
-  const ready = readiness.ready && clientId.length <= 512 && clientSecret.length <= 4096
-    && webhookReady && !/[\r\n]/.test(clientId + clientSecret)
-    && /^[0-9-]{4,32}$/.test(apiVersion) && typeof fetchImpl === 'function'
-    && timeoutReady;
+  const webhookReady = readiness.webhookReady && clientId.length <= 512
+    && clientSecret.length <= 4096 && webhookSecret.length <= 4096
+    && !/[\r\n]/.test(clientId + clientSecret + webhookSecret)
+    && Boolean(cryptoImpl?.subtle) && typeof fetchImpl === 'function' && timeoutReady;
+  const ready = readiness.ready && webhookReady
+    && /^[0-9-]{4,32}$/.test(apiVersion);
+
+  async function cashfreeJson(path, init = {}) {
+    const response = await fetchImpl(new URL('https://sandbox.cashfree.com/pg' + path), {
+      ...init,
+      headers: {
+        'Accept': 'application/json',
+        'x-client-id': clientId,
+        'x-client-secret': clientSecret,
+        'x-api-version': apiVersion,
+        ...(init.headers || {}),
+      },
+      signal: makeTimeoutSignal(15_000),
+    });
+    if (!response?.ok) throw new Error('Cashfree sandbox verification request failed (HTTP ' + (Number(response?.status) || 502) + ').');
+    try { return await response.json(); }
+    catch { throw new Error('Cashfree sandbox verification response is invalid.'); }
+  }
+
+  function amountToPaise(value) {
+    const raw = typeof value === 'number' && Number.isFinite(value) ? String(value)
+      : typeof value === 'string' ? value.trim() : '';
+    const match = /^(0|[1-9]\\d{0,10})(?:\\.(\\d{1,2}))?$/.exec(raw);
+    if (!match) return null;
+    const paise = BigInt(match[1]) * 100n + BigInt((match[2] || '').padEnd(2, '0') || '0');
+    return paise <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(paise) : null;
+  }
 
   async function sign(timestamp, rawBody) {
     const key = await cryptoImpl.subtle.importKey(
@@ -131,6 +158,53 @@ export function createCashfreeSandboxProvider({
         throw new Error('Cashfree sandbox order response is incomplete.');
       }
       return { orderId: providerOrderId, paymentSessionId: sessionId };
+    },
+
+    async verifyPayment({ orderId, paymentReference, expectedStatus = 'SUCCESS', expectedAmountPaise, currency = 'INR' }) {
+      if (!webhookReady) throw Object.assign(new Error('Cashfree sandbox verification is not configured.'), { code: 'CASHFREE_SANDBOX_NOT_READY' });
+      const order = String(orderId || '').trim();
+      const reference = String(paymentReference || '').trim();
+      if (!/^[A-Za-z0-9_-]{3,45}$/.test(order) || !reference || reference.length > 64
+        || !['SUCCESS', 'FAILED'].includes(expectedStatus)
+        || !Number.isSafeInteger(expectedAmountPaise) || expectedAmountPaise <= 0 || currency !== 'INR') {
+        throw new TypeError('Cashfree payment verification input is invalid.');
+      }
+      const [orderPayload, paymentPayload] = await Promise.all([
+        cashfreeJson('/orders/' + encodeURIComponent(order)),
+        cashfreeJson('/orders/' + encodeURIComponent(order) + '/payments'),
+      ]);
+      const payments = Array.isArray(paymentPayload) ? paymentPayload
+        : Array.isArray(paymentPayload?.data) ? paymentPayload.data : [];
+      if (orderPayload?.order_id !== order || String(orderPayload?.order_currency || '').toUpperCase() !== currency
+        || amountToPaise(orderPayload?.order_amount) !== expectedAmountPaise) {
+        throw new Error('Cashfree sandbox order does not match the signed webhook.');
+      }
+      const matches = payments.filter((item) => String(item?.cf_payment_id || item?.payment_id || '') === reference);
+      if (matches.length !== 1) throw new Error('Cashfree sandbox payment reference is missing or ambiguous.');
+      const payment = matches[0];
+      const status = String(payment?.payment_status || '').toUpperCase();
+      const paymentAmountPaise = amountToPaise(payment?.payment_amount);
+      const paymentCurrency = String(payment?.payment_currency || '').toUpperCase();
+      const successfulPayments = payments.filter((item) => String(item?.payment_status || '').toUpperCase() === 'SUCCESS');
+      if (paymentAmountPaise !== expectedAmountPaise || paymentCurrency !== currency) {
+        throw new Error('Cashfree sandbox payment amount or currency does not match.');
+      }
+      if (expectedStatus === 'SUCCESS') {
+        if (status !== 'SUCCESS' || String(orderPayload?.order_status || '').toUpperCase() !== 'PAID'
+          || successfulPayments.length !== 1 || String(successfulPayments[0]?.cf_payment_id || successfulPayments[0]?.payment_id || '') !== reference) {
+          throw new Error('Cashfree sandbox order is not uniquely paid by the referenced payment.');
+        }
+      } else if (!['FAILED', 'USER_DROPPED'].includes(status) || successfulPayments.length > 0
+        || String(orderPayload?.order_status || '').toUpperCase() === 'PAID') {
+        throw new Error('Cashfree sandbox payment failure could not be confirmed.');
+      }
+      return {
+        orderId: order,
+        paymentReference: reference,
+        paymentStatus: expectedStatus,
+        amountPaise: paymentAmountPaise,
+        currency: paymentCurrency,
+      };
     },
 
     async verifyWebhook({ signature, timestamp, rawBody }) {
