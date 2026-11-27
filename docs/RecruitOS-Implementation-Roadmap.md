@@ -419,3 +419,17 @@ No database migration was applied and no production deployment was performed in 
 
 
 - [ ] Replace the Node-local /api/ai/models call to 127.0.0.1:11434/api/tags with a Worker-native provider/model discovery contract or an explicit fail-closed response; register /api/ai/extract-resume separately from /api/ai/generate.
+
+
+## 2026-11-28 — Bounded streaming JSON bodies for Worker platform APIs
+
+- [x] Add shared `worker-api/readJsonBody.js` to enforce declared and streamed UTF-8 byte limits before parsing; cancel the stream immediately when the configured limit is exceeded.
+- [x] Reject malformed Content-Length, invalid UTF-8, malformed JSON, and non-object JSON bodies with bounded no-store-compatible errors.
+- [x] Replace post-buffer size checks in auth/session, team/users/roles, workspace, settings and document routes while preserving each route family's existing byte limit (16 KiB auth/team, 100 KiB settings, 10 MB workspace, 24 MB documents).
+- [x] Replace both unbounded `request.json()` role mutations with the same bounded parser.
+- [x] Add 10 parser regression tests and a team route regression proving oversized role/user mutations return 413 without persistence writes.
+- [ ] Execute the committed shared-parser and team-route tests plus the full repository test/build/lint suite in the exact branch checkout.
+- [ ] Run the full application Worker against disposable Supabase staging; no production flags or fallback changes are included in this child.
+
+
+- [x] Deploy a no-binding RecruitOS Cloudflare Worker smoke harness for the shared streaming JSON parser; deployment accepted as `recruitos-request-body-smoke-20261128-r11` (deployment `f12df118-08aa-423e-814c-7d209f095617`, version `b17d6a80-81f4-42e7-8c8b-2e2dc3192b42`). The harness source is `worker-api/readJsonBodyPreviewSmoke.js`. Direct HTTP and telemetry invocation could not be verified; temporary Cron trigger was removed. Do not mark edge-runtime smoke as passed.

@@ -300,3 +300,13 @@ A targeted source read of server/index.js confirms:
 - GET /api/ai/models currently queries the Node-local Ollama endpoint at 127.0.0.1:11434/api/tags. That implementation cannot be copied literally into a Cloudflare Worker; AI Billing must define a Worker-native model-discovery contract or keep the path explicitly fail-closed.
 - POST /api/ai/extract-resume is a separate Node route. The current #163 and #167 Worker aiGenerationRoutes.js only handles POST /api/ai/generate; it does not cover resume extraction.
 - This exact gap and the #170 method-guard dependency were sent to the AI Billing owner on PR #167. No AI implementation was duplicated in the platform branch.
+
+
+## Worker request-body streaming hardening — 2026-11-28
+
+The auth/session, team/users/roles, workspace, settings and document Worker handlers now share `worker-api/readJsonBody.js`. The parser rejects an oversized declared Content-Length before reading, enforces the byte cap during stream consumption, cancels an oversized stream, decodes UTF-8 in fatal mode, and accepts only JSON objects. Existing route-specific limits remain: 16 KiB auth/team, 100 KiB settings, 10 MB workspace and 24 MB documents. Both team role mutation paths that previously called `request.json()` now use the bounded parser. The shared parser has 10 regression cases; a team integration test asserts oversized role/user mutations do not persist. These tests are authored; exact branch Node execution remains pending.
+
+
+## Isolated body-reader preview deployment — 2026-11-28
+
+Cloudflare accepted the no-binding smoke Worker `recruitos-request-body-smoke-20261128-r11` (deployment `f12df118-08aa-423e-814c-7d209f095617`, version `b17d6a80-81f4-42e7-8c8b-2e2dc3192b42`). It imports the committed bounded parser and runs ten synthetic cases from `worker-api/readJsonBodyPreviewSmoke.js`. Workers.dev is enabled, Preview URLs disabled, and the script has no bindings or secrets. Live HTTP execution remains unverified: the web client and container could not reach the hostname and Cloudflare telemetry showed zero events. A temporary Cron was removed and the schedules list is empty. This is deployment evidence only, not a passing edge smoke test.
