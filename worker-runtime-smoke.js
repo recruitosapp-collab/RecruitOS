@@ -38,7 +38,7 @@ const CASES = [
   { name: 'AI adjustment requires a session', path: '/api/billing/ai-credits/admin-adjustment', method: 'POST', status: 401 },
   { name: 'legacy arbitrary-delta adjustment remains closed', path: '/api/billing/ai-ledger', method: 'POST', status: 409, code: 'AI_CREDIT_ADJUSTMENT_CONTRACT_MIGRATION_REQUIRED' },
   { name: 'billing ledger read requires a session', path: '/api/billing/ai-ledger', method: 'GET', status: 401 },
-  { name: 'unimplemented API never reaches legacy origin', path: '/api/legacy/not-implemented', method: 'GET', status: 501, code: 'WORKER_LEGACY_API_FALLBACK_DISABLED' },
+  { name: 'unimplemented API never reaches legacy origin', path: '/api/legacy/not-implemented', method: 'GET', status: 501, code: 'WORKER_LEGACY_FALLBACK_DISABLED' },
 ];
 
 async function runSmoke(ctx) {
