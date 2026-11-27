@@ -8,11 +8,13 @@ with invalid_rows as (
     and bucket is not null
     and credits_delta is not null
     and credits_delta <> 0
+    and credits_delta between -1000000 and 1000000
     and (
       (entry_type = 'included_grant' and bucket = 'included' and credits_delta > 0)
       or (entry_type = 'purchase' and bucket = 'purchased' and credits_delta > 0)
       or (entry_type = 'usage' and credits_delta < 0)
       or (entry_type = 'expiration' and bucket in ('included', 'purchased', 'admin') and credits_delta < 0)
+      or (entry_type = 'admin_adjustment' and bucket = 'admin')
       or entry_type = 'refund'
     )
   )
@@ -27,11 +29,13 @@ invalid_count as (
     and bucket is not null
     and credits_delta is not null
     and credits_delta <> 0
+    and credits_delta between -1000000 and 1000000
     and (
       (entry_type = 'included_grant' and bucket = 'included' and credits_delta > 0)
       or (entry_type = 'purchase' and bucket = 'purchased' and credits_delta > 0)
       or (entry_type = 'usage' and credits_delta < 0)
       or (entry_type = 'expiration' and bucket in ('included', 'purchased', 'admin') and credits_delta < 0)
+      or (entry_type = 'admin_adjustment' and bucket = 'admin')
       or entry_type = 'refund'
     )
   )

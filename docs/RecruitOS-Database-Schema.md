@@ -121,6 +121,8 @@ These structures are a design target only; the current local JSON prototype does
 - Plan versions preserve the commercial terms applied to existing subscriptions.
 - Credit deductions and refunds are transactional and idempotent. A failed AI job refunds its charge; retries cannot double-charge.
 - Monthly included credits and purchased top-ups use separate balances/ledger sources. Top-up expiry policy must be displayed and implemented consistently.
+
+- The durable reservation RPC rechecks the deterministic monthly included-grant event under the tenant lock. A finite entitlement must match the existing grant amount, month and expiry; a zero-credit entitlement cannot consume a stale positive grant. Until plan-versioned snapshots and mid-cycle adjustment events are implemented, conflicting mid-month plan changes fail closed rather than over-granting.
 - Limit overages never delete data. Existing data remains viewable/exportable where authorized; only new restricted operations are blocked.
 - Subscription, invoice, payment, credit, override and plan-change events are auditable.
 - Gateway webhooks require signature verification, idempotency and safe retry handling.
@@ -128,7 +130,7 @@ These structures are a design target only; the current local JSON prototype does
 
 ## AI credit ledger integrity constraints (draft migration)
 
-The append-only `ai_credit_ledger` event contract uses non-zero integer signed credits and tenant-scoped idempotency keys. New writes must satisfy:
+The append-only `ai_credit_ledger` event contract uses non-zero safe-integer signed credits bounded to -1,000,000..1,000,000 and tenant-scoped idempotency keys. New writes must satisfy:
 - `included_grant`: positive credits in `included`.
 - `purchase`: positive credits in `purchased`.
 - `usage`: negative credits in the consumed bucket.
@@ -136,4 +138,6 @@ The append-only `ai_credit_ledger` event contract uses non-zero integer signed c
 - `admin_adjustment`: `admin` bucket with an explicit positive or negative amount.
 - `refund`: explicit signed amount; direction is not inferred from the label.
 
-Migration `20261127133000_recruitos_ai_credit_ledger_semantics.sql` adds this as a `NOT VALID` check constraint so new inserts/imports are guarded without rewriting historical append-only rows. The read-only postflight at `supabase/verification/ai_credit_ledger_semantics_postflight.sql` reports any pre-existing violations. Do not validate the constraint until the count is zero and any legacy discrepancy has an approved accounting resolution. This migration is draft only and has not been applied to any database.
+Accounting reads, appends and local generation must fail closed when the ledger contains malformed rows, duplicate IDs/idempotency keys, unsafe amounts or conflicting idempotent event metadata; they must never silently calculate a smaller balance by dropping corrupt history. A repeated idempotency key is accepted only when all immutable event fields match.
+
+Migration `20261127133000_recruitos_ai_credit_ledger_semantics.sql` adds the event and amount bounds as a `NOT VALID` check constraint so new inserts/imports are guarded without rewriting historical append-only rows. The read-only postflight at `supabase/verification/ai_credit_ledger_semantics_postflight.sql` reports pre-existing sign, bucket and amount violations. Do not validate the constraint until the count is zero and any legacy discrepancy has an approved accounting resolution. This migration is draft only and has not been applied to any database.

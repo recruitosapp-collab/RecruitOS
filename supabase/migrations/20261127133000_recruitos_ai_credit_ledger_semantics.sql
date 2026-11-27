@@ -1,4 +1,4 @@
--- Enforce append-only AI credit event direction/bucket semantics for every new write.
+-- Enforce append-only AI credit event direction/bucket semantics and bounded amounts for every new write.
 -- Existing history is deliberately not rewritten or validated in this migration.
 do $migration$
 begin
@@ -19,6 +19,7 @@ begin
         and bucket is not null
         and credits_delta is not null
         and credits_delta <> 0
+        and credits_delta between -1000000 and 1000000
         and (
           (entry_type = 'included_grant' and bucket = 'included' and credits_delta > 0)
           or (entry_type = 'purchase' and bucket = 'purchased' and credits_delta > 0)
@@ -35,4 +36,4 @@ end;
 $migration$;
 
 comment on constraint ai_credit_ledger_event_semantics_check on public.ai_credit_ledger is
-  'New ledger writes must use positive grants/purchases, negative usage/expiry, admin adjustments in the admin bucket, and explicit signed refunds. Existing rows require separate read-only reconciliation before VALIDATE CONSTRAINT.';
+  'New ledger writes must use bounded non-zero safe integer credits (-1,000,000..1,000,000), positive grants/purchases, negative usage/expiry, admin adjustments in the admin bucket, and explicit signed refunds. Existing rows require separate read-only reconciliation before VALIDATE CONSTRAINT.';
