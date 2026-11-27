@@ -20,7 +20,8 @@ import { applyRecruiterIncentiveLifecycle } from './recruiterIncentiveLifecycle.
 import { toRecruiterIncentivePersistenceRows } from './recruiterIncentivePersistence.js'
 import { applyVendorPayoutLifecycle } from './vendorPayoutLifecycle.js'
 import { toVendorPayoutPersistenceRows } from './vendorPayoutPersistence.js'
-import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudCandidateRegistry, readCloudRequirementRegistry, readCloudInterviewRegistry, readCloudPlacementRegistry, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
+import { listFinanceRegistryFromWorkspace, parseFinanceRegistryQuery } from './financeRegistryQuery.js'
+import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudCandidateRegistry, readCloudRequirementRegistry, readCloudInterviewRegistry, readCloudPlacementRegistry, readCloudFinanceRegistry, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
@@ -1261,6 +1262,25 @@ const server = createServer(async (request, response) => {
             return send(response, 200, listPlacementsFromWorkspace(await readStore(workspaceFile), parsed.value))
           } catch {
             return send(response, 503, { error: 'Placement registry could not be loaded. Apply the placement registry read migration and retry.', code: 'PLACEMENT_REGISTRY_READ_UNAVAILABLE' })
+          }
+        }
+        for (const view of ['invoices', 'collections']) {
+          if (url.searchParams.get('view') !== view) continue
+          const module = view === 'invoices' ? 'Invoices' : 'Collections'
+          if (!roleCan(actor, module)) return send(response, 403, { error: 'Your role cannot read ' + view + ' records.' })
+          if (planEnforcement.enabled && !isModuleEnabled(entitlements, module)) {
+            return send(response, 403, { error: view === 'invoices' ? 'Invoice records are not available on the current plan.' : 'Collection records are not available on the current plan.' })
+          }
+          const parsed = parseFinanceRegistryQuery(url.searchParams, view)
+          if (!parsed.ok) return send(response, 400, { error: parsed.error })
+          try {
+            if (cloudPersistenceEnabled) {
+              const registryPage = await readCloudFinanceRegistry(parsed.value)
+              if (registryPage.projectionReady) return send(response, 200, registryPage)
+            }
+            return send(response, 200, listFinanceRegistryFromWorkspace(await readStore(workspaceFile), parsed.value))
+          } catch {
+            return send(response, 503, { error: 'Finance registry could not be loaded. Reconcile the workspace register and verify the finance registry read migration.', code: 'FINANCE_REGISTRY_READ_UNAVAILABLE' })
           }
         }
         return send(response, 200, { workspace: workspaceVisibleTo(await readStore(workspaceFile), actor, planEnforcement) })
