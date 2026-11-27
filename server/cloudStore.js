@@ -243,6 +243,42 @@ export async function readCloudAiCreditLedger(limit = 10_000) {
   return (data || []).map(aiCreditLedgerEntryFromCloud)
 }
 
+export async function readCloudAiCreditLedgerForBackup(limit = 10_000) {
+  if (!cloudPersistenceEnabled || !supabase) throw new Error('Reservation-safe AI credit backup requires cloud persistence.')
+  if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) throw new Error('RecruitOS AI credit backup limit is invalid.')
+  const { data, error } = await supabase.rpc('recruitos_export_ai_credit_ledger_for_backup', {
+    p_tenant_id: tenantId,
+    p_limit: limit,
+  })
+  if (error) throw new Error(`Could not create reservation-safe RecruitOS AI credit backup: ${error.message}`)
+  const snapshot = data
+  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)
+    || !Number.isSafeInteger(snapshot.total) || snapshot.total < 0 || snapshot.total > limit
+    || !Array.isArray(snapshot.entries) || snapshot.entries.length !== snapshot.total) {
+    throw new Error('RecruitOS AI credit backup snapshot is incomplete or exceeds the configured limit.')
+  }
+  const seenIds = new Set()
+  const seenKeys = new Set()
+  return snapshot.entries.map((row) => {
+    if (!row || typeof row !== 'object' || Array.isArray(row)
+      || String(row.tenant_id || '') !== String(tenantId)
+      || typeof row.id !== 'string' || !row.id
+      || typeof row.idempotency_key !== 'string' || !row.idempotency_key.trim()
+      || typeof row.entry_type !== 'string' || typeof row.bucket !== 'string'
+      || !Number.isSafeInteger(row.credits_delta) || row.credits_delta === 0
+      || typeof row.month !== 'string' || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(row.month)
+      || typeof row.created_at !== 'string') {
+      throw new Error('RecruitOS AI credit backup contains an invalid or cross-tenant ledger row.')
+    }
+    if (seenIds.has(row.id) || seenKeys.has(row.idempotency_key)) {
+      throw new Error('RecruitOS AI credit backup contains duplicate ledger identities.')
+    }
+    seenIds.add(row.id)
+    seenKeys.add(row.idempotency_key)
+    return aiCreditLedgerEntryFromCloud(row)
+  })
+}
+
 export async function reserveCloudAiCredit(input) {
   if (!cloudPersistenceEnabled || !supabase) throw new Error('Durable RecruitOS AI credit reservations require cloud persistence.')
   const value = normalizeAiCreditReservationInput(input)
@@ -290,27 +326,41 @@ export async function adjustCloudAiCreditLedger({ creditsDelta, reason, actorId,
 }
 
 export async function importCloudAiCreditLedger(entries) {
-  if (!Array.isArray(entries)) throw new Error('AI credit ledger backup must be an array.')
-  const rows = entries.map((entry) => ({
-    tenant_id: tenantId,
-    entry_type: entry.type,
-    bucket: entry.bucket,
-    credits_delta: entry.creditsDelta,
-    month: entry.month,
-    task: entry.task || null,
-    idempotency_key: entry.idempotencyKey,
-    reference_id: entry.referenceId || null,
-    reason: entry.reason || null,
-    actor_id: entry.actorId || null,
-    created_at: entry.createdAt || new Date().toISOString(),
-    expires_at: entry.expiresAt || null,
-  }))
-  for (let offset = 0; offset < rows.length; offset += 500) {
-    const { error } = await supabase.from('ai_credit_ledger').upsert(rows.slice(offset, offset + 500), {
-      onConflict: 'tenant_id,idempotency_key',
-      ignoreDuplicates: true,
-    })
-    if (error) throw new Error(`Could not merge backed-up RecruitOS AI credits: ${error.message}`)
+  if (!cloudPersistenceEnabled || !supabase) throw new Error('Reservation-safe AI credit restore requires cloud persistence.')
+  if (!Array.isArray(entries) || entries.length > 10_000) throw new Error('AI credit ledger backup must contain at most 10000 entries.')
+  const rows = entries.map((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)
+      || typeof entry.type !== 'string' || typeof entry.bucket !== 'string'
+      || !Number.isSafeInteger(entry.creditsDelta) || entry.creditsDelta === 0
+      || typeof entry.month !== 'string' || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(entry.month)
+      || typeof entry.idempotencyKey !== 'string' || !entry.idempotencyKey.trim()
+      || entry.idempotencyKey.length > 128) {
+      throw new Error('AI credit ledger backup contains an invalid entry.')
+    }
+    return {
+      entry_type: entry.type,
+      bucket: entry.bucket,
+      credits_delta: entry.creditsDelta,
+      month: entry.month,
+      task: entry.task || null,
+      idempotency_key: entry.idempotencyKey,
+      reference_id: entry.referenceId || null,
+      reason: entry.reason || null,
+      actor_id: entry.actorId || null,
+      created_at: entry.createdAt || null,
+      expires_at: entry.expiresAt || null,
+    }
+  })
+  const { data, error } = await supabase.rpc('recruitos_import_ai_credit_ledger_for_restore', {
+    p_tenant_id: tenantId,
+    p_entries: rows,
+  })
+  if (error) throw new Error(`Could not atomically restore RecruitOS AI credit ledger: ${error.message}`)
+  if (!data || typeof data !== 'object' || Array.isArray(data)
+    || !Number.isInteger(data.imported) || data.imported < 0
+    || !Number.isInteger(data.skipped) || data.skipped < 0
+    || data.imported + data.skipped !== rows.length) {
+    throw new Error('RecruitOS AI credit restore RPC returned an invalid result.')
   }
-  return { imported: rows.length }
+  return { imported: data.imported, skipped: data.skipped }
 }
