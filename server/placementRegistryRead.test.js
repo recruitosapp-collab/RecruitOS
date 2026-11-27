@@ -91,4 +91,6 @@ test('Worker and Node placement adapters use the same tenant-scoped RPC contract
   }
   assert.match(workerRoute, /listPlacementRegistry/);
   assert.match(nodeRoute, /readCloudPlacementRegistry/);
+  assert.match(nodeStore, /configuredTenantId = process\.env\.RECRUITOS_TENANT_ID\?\.trim\(\)/);
+  assert.match(nodeStore, /requires an explicit tenant binding/);
 });
