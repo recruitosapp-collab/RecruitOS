@@ -1,7 +1,7 @@
 -- Read-only postflight for the invoice/collections workspace registry read API.
 with function_check as (
   select to_regprocedure(
-    'public.recruitos_list_finance_workspace_registry(uuid,text,text,text,text,text,text,text,text,date,date,date,date,integer,integer)'
+    'public.recruitos_list_finance_workspace_registry(uuid,text,text,text,text,text,text,text,text,text,date,date,date,date,integer,integer)'
   ) as function_oid
 ),
 checks as (
