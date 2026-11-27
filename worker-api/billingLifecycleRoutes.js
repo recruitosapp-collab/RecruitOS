@@ -19,6 +19,12 @@ async function readJson(request) {
     return value && typeof value === 'object' && !Array.isArray(value) ? { value } : { error: 'Request body must be a JSON object.', status: 400 };
   } catch { return { error: 'Invalid JSON.', status: 400 }; }
 }
+function originAllowed(request, url) {
+  const origin = request.headers.get('origin');
+  if (!origin) return true;
+  try { return new URL(origin).origin === url.origin; }
+  catch { return false; }
+}
 function validHttpsUrl(value) {
   try {
     const url = new URL(String(value || '').trim());
@@ -151,6 +157,7 @@ export async function handleBillingLifecycleRoute(request, {
     }
   }
 
+  if (!originAllowed(request, url)) return json({ error: 'Origin is not allowed.' }, 403);
   if (request.method !== 'GET' && request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   if (!billing) return json({ error: 'Durable billing repository is unavailable.' }, 503);
   const auth = await authenticateOwner(request, { sessions, stores, now });
