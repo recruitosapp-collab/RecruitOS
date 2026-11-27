@@ -209,7 +209,7 @@ test('reads a bounded candidate page through the configured tenant RPC', async (
       captured = { url: new URL(url), init };
       return Response.json({
         projection_ready: true,
-        total: 1,
+        total: 15,
         rows: [{ id: 'candidate-1', name: 'Asha', status: 'Sourced', skills: ['React'] }],
       });
     },
