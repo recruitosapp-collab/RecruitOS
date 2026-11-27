@@ -249,3 +249,12 @@ The current #163-branch `server/index.js` adds `POST /api/ai/extract-resume` (lo
 
 
 The PR #163 branch also adds a full Worker integration regression in `worker.test.js` for `POST /api/ai/extract-resume`: with `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`, the Worker returns HTTP 501 `WORKER_LEGACY_FALLBACK_DISABLED` and the mocked upstream fetch count stays zero. The global guard is source-verified to run before the legacy proxy call (5/5 source assertions). This prevents a Render call after the cutover guard is enabled, but the AI resume-extraction handler itself remains unimplemented and must be resolved before the final fallback is removed.
+
+
+## 2026-11-28 — Enabled route-family method mismatch guard
+
+A source review found that some route-config matchers were method-specific (auth, audit, AI generation and Cashfree subscription). When a feature flag was enabled but a caller used an unsupported method on a known endpoint, the matcher returned null and the Worker could continue to the legacy proxy if the global fallback-disable binding was not yet enabled.
+
+The route resolver now prefers an exact method match across all enabled route groups, then falls back to a path-family match only when no exact match exists. This preserves overlapping billing semantics: GET /api/billing/subscription selects the billing-read group, while POST selects the Cashfree lifecycle group when both flags are enabled. Unsupported methods for known auth, audit, AI-generation and Cashfree subscription paths remain inside the Worker and receive a native 501/no-upstream response. Unknown auth paths remain unmatched.
+
+Regression coverage in `worker-api/routeMethodFailClosed.test.js` covers the four method-mismatch families, exact billing-group precedence, unknown auth-path rejection, and three Worker-level zero-upstream assertions. These tests are authored in this PR; repository Node execution is still pending.
