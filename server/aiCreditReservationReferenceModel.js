@@ -51,7 +51,7 @@ export class AiCreditReservationReferenceModel {
 
   async reserve({ tenantId, generationId, month = '2026-11', task = 'cv', actorId = null, creditExpiresAt = null, ttlMs = 900_000, enforce = true }) {
     if (typeof generationId !== 'string' || !generationId.trim() || generationId.length > 128
-      || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(month)
+      || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)
       || !['match', 'jd', 'cv', 'email'].includes(task)
       || (actorId !== null && (typeof actorId !== 'string' || actorId.length > 128))
       || (creditExpiresAt !== null && !Number.isFinite(Date.parse(creditExpiresAt)))
