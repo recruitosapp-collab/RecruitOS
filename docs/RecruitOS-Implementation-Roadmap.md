@@ -155,3 +155,9 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Implement purchased/admin credit FIFO/expiry, reservation allocation, refund/release reconciliation and append-only audit RPCs.
 - [ ] Apply migrations only to disposable non-production PostgreSQL; execute real two-session reservation/subscription concurrency, rollback and webhook replay tests. The connected Supabase project is shared and no disposable branch exists, so migrations remain unapplied.
 - [ ] Execute full npm test, npm run build, npm run lint, Cloudflare Worker runtime tests and frontend compatibility E2E. No production deployment or Render change is authorized by this increment.
+## 2026-11-27 owner confirmation — build-phase data scope
+
+- [x] Owner confirmed RecruitOS has no client/customer production data. A quick read-only inventory found 2 agency rows, 7 workspace stores, 0 user entries, 0 memberships, 0 durable sessions, 0 AI credit ledger entries and 0 private Storage objects.
+- [x] Preserve only non-secret configuration key names and aggregate counts in docs/RecruitOS-Build-Phase-Config-Snapshot.md; no tenant UUIDs or settings values are copied.
+- [x] Deprioritize heavyweight customer-data export/restore polishing while there is no customer production dataset. Do not copy Preview data into production or initialize empty stores over existing data.
+- [ ] Continue Worker-native API parity, AI/billing routes and disposable staging verification as the highest-priority migration work. Render filesystem inspection remains a later cutover check, not a reason to delay current Worker code/test work.
