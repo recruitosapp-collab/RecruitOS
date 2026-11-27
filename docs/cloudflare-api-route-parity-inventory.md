@@ -258,3 +258,8 @@ A source review found that some route-config matchers were method-specific (auth
 The route resolver now prefers an exact method match across all enabled route groups, then falls back to a path-family match only when no exact match exists. This preserves overlapping billing semantics: GET /api/billing/subscription selects the billing-read group, while POST selects the Cashfree lifecycle group when both flags are enabled. Unsupported methods for known auth, audit, AI-generation and Cashfree subscription paths remain inside the Worker and receive a native 501/no-upstream response. Unknown auth paths remain unmatched.
 
 Regression coverage in `worker-api/routeMethodFailClosed.test.js` covers the four method-mismatch families, exact billing-group precedence, unknown auth-path rejection, and three Worker-level zero-upstream assertions. These tests are authored in this PR; repository Node execution is still pending.
+
+
+## 2026-11-28 — Route-method smoke preview evidence
+
+See `docs/worker-route-method-smoke-2026-11-28.md` for the isolated Cloudflare script deployment and validation limits. The new preview contains only `routeConfig.js` and `legacyFallback.js`, uses synthetic values and no bindings, and is not the full application Worker. Node 22.16 focused tests passed 10/10 in an isolated workspace. Direct HTTPS invocation was blocked before reaching Cloudflare and Observability returned zero events; no live edge smoke pass is claimed.
