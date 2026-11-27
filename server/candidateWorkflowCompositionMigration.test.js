@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const migration = readFileSync(new URL('../supabase/migrations/20261127072000_recruitos_candidate_workflow_composition.sql', import.meta.url), 'utf8');
 const registryMigration = readFileSync(new URL('../supabase/migrations/20261127060000_recruitos_candidate_registry.sql', import.meta.url), 'utf8');
+const postflight = readFileSync(new URL('../supabase/verification/candidate_workflow_composition_postflight.sql', import.meta.url), 'utf8');
 
 test('candidate and legacy pipeline/interview SECURITY DEFINER functions use pinned search paths', () => {
   for (const name of [
@@ -45,4 +46,12 @@ test('composition RPCs are service-role-only and have exact overload grants', ()
   assert.match(migration, /grant execute on function public\.recruitos_record_candidate_recruitment_workflow[\s\S]*?to service_role/i);
   assert.match(migration, /revoke all on function public\.recruitos_record_candidate_placement_workflow/i);
   assert.match(migration, /grant execute on function public\.recruitos_record_candidate_placement_workflow[\s\S]*?to service_role/i);
+});
+
+test('postflight verifies every candidate/pipeline/interview/composition function without mutating data', () => {
+  assert.match(postflight, /READ ONLY/i);
+  assert.match(postflight, /recruitos_record_candidate_placement_workflow/);
+  assert.match(postflight, /fixed_search_path/);
+  assert.match(postflight, /execute_grants_safe/);
+  assert.doesNotMatch(postflight, /\\b(insert|update|delete|alter|drop)\\s+(into|table|from|column|constraint)?\\b/i);
 });
