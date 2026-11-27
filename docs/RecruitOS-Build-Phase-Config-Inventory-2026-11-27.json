@@ -1,5 +1,5 @@
 {
-  "capturedOn": "2026-11-27",
+  "capturedOn": "2026-11-28",
   "scope": "Read-only Supabase build-phase configuration inventory",
   "project": {
     "id": "smabksaqfsnycavanyyv",
@@ -238,5 +238,63 @@
     "Tenant labels are query-order labels only and are not mapped to Render production or Preview.",
     "Render local JSON stores and private-document filesystem were not accessible in this read-only inventory.",
     "This is a configuration/count snapshot, not a data backup or restore artifact."
-  ]
+  ],
+  "readOnlyVerification": {
+    "verifiedAt": "2026-11-28T01:23:15+05:30",
+    "projectStatus": "ACTIVE_HEALTHY",
+    "postgresVersion": "17.12.0.000",
+    "appliedMigrationCount": 10,
+    "agencyRows": 2,
+    "workspaceStoreRows": 7,
+    "workspaceMembershipRows": 0,
+    "durableSessionRows": 0,
+    "platformAdminAllowlistRows": 1,
+    "userRecords": 0,
+    "coreBusinessRecords": 0,
+    "privateDocumentObjects": 0,
+    "publicBaseTables": 8,
+    "unmappedTenantStores": [
+      {
+        "label": "tenant-1-unmapped",
+        "storeKeys": [
+          "audit-events",
+          "roles",
+          "settings",
+          "users",
+          "workspace"
+        ],
+        "roleDefinitions": 9,
+        "userRecords": 0,
+        "workspaceBusinessRecords": 0,
+        "settingsTopLevelKeys": [
+          "billing"
+        ]
+      },
+      {
+        "label": "tenant-2-unmapped",
+        "storeKeys": [
+          "roles",
+          "sessions"
+        ],
+        "roleDefinitions": 9,
+        "userRecords": 0,
+        "sessionRecords": 0,
+        "workspaceStorePresent": false,
+        "usersStorePresent": false
+      }
+    ],
+    "privateBucket": {
+      "name": "recruitos-private-documents",
+      "public": false,
+      "fileSizeLimitBytes": 15728640,
+      "allowedMimeTypeCount": 1,
+      "objects": 0
+    },
+    "renderLocalFilesystemInspected": false,
+    "renderTenantBindingCompared": false,
+    "secretsExported": false,
+    "userPiiExported": false,
+    "previewDataCopied": false,
+    "productionDataMutated": false
+  }
 }

@@ -84,3 +84,10 @@ The API is available in Worker and Node compatibility source, but the UI still u
 ## Finance register UI server pagination
 
 The Invoices and Collections register can use the existing tenant-scoped workspace views with 25-row server pages. The browser sends only the view, bounded search/status filters and page metadata; it never supplies a tenant selector. The UI displays loading, retry and empty states and does not fall back to an unbounded local snapshot when the API returns an error. Enable with `VITE_FINANCE_REGISTRY_SERVER_PAGINATION=true` only after the finance read migration is applied and verified in a disposable staging database and signed-in Worker tests pass. The flag is off by default; the existing local workspace register remains the build-phase default until that gate is satisfied.
+
+
+## Agreements register API contract (2026-11-28)
+
+The Agreements module can request bounded pages through `GET /api/workspace?view=agreements`. Supported filters are full-text query, status, agreement type, client ID, effective-date range and expiry-date range. Responses include commercial summary, client snapshot, current version, approval attribution and version/event counts without exposing source snapshots, client GSTIN/address or document bytes.
+
+The API is implemented in the Node compatibility and Cloudflare Worker source. The Agreements UI and export actions are not yet switched to this endpoint; keep existing UI reads until disposable staging verifies migration replay, signed-in pagination and tenant isolation. The eventual UI should use server totals and stable pages and should request exports through an authorized server-side export path rather than exporting only the currently visible page.

@@ -5,6 +5,7 @@ import { normalizeCandidateRegistryPage } from '../server/candidateRegistryQuery
 import { normalizeInterviewRegistryPage } from '../server/interviewRegistryQuery.js';
 import { normalizePlacementRegistryPage } from '../server/placementRegistryQuery.js';
 import { normalizeFinanceRegistryPage } from '../server/financeRegistryQuery.js';
+import { normalizeAgreementRegistryPage } from '../server/agreementRegistryQuery.js';
 
 const STORE_KEYS = new Set([
   'users',
@@ -541,6 +542,37 @@ export function createTenantStoreRepository({
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS placement registry returned an invalid response.'); }
       return normalizePlacementRegistryPage(result, query);
+    },
+
+    async listAgreementRegistry(query) {
+      if (!query || typeof query !== 'object'
+        || !Number.isInteger(query.page) || query.page < 1
+        || !Number.isInteger(query.pageSize) || query.pageSize < 1 || query.pageSize > 50
+        || !Number.isInteger(query.offset) || query.offset < 0 || query.offset > 500000
+        || String(query.query || '').length > 120
+        || String(query.clientId || '').length > 128) {
+        throw new Error('RecruitOS agreement registry query is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_list_agreement_registry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenant,
+          p_query: String(query.query || ''),
+          p_status: query.status || null,
+          p_type: query.type || null,
+          p_client_id: query.clientId || null,
+          p_effective_from: query.effectiveFrom || null,
+          p_effective_to: query.effectiveTo || null,
+          p_expiry_from: query.expiryFrom || null,
+          p_expiry_to: query.expiryTo || null,
+          p_limit: query.pageSize,
+          p_offset: query.offset,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS agreement registry returned an invalid response.'); }
+      return normalizeAgreementRegistryPage(result, query);
     },
 
     async listFinanceRegistry(query) {

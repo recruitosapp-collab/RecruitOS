@@ -138,3 +138,12 @@ No new route registration or Render upstream dependency was introduced. Uploaded
 The existing GET /api/workspace route now supports view=invoices and view=collections in the Core child branch. Both Node compatibility and Worker handlers enforce the corresponding module permission and plan entitlement, parse bounded filters, call the tenant-bound recruitos_list_finance_workspace_registry RPC, and use only the complete same-tenant workspace register when the RPC explicitly reports an incomplete register. The RPC uses a GIN-backed JSONB text-search index, locks the agency/workspace row, verifies unique record IDs (and invoice numbers), and returns stable bounded pages.
 
 This is Worker source parity, not normalized finance persistence or UI cutover. Invoice/payment writes still use the existing workspace compatibility contract; the normalized payment/allocation and invoice-integrity dependency chain remains open. No route-config change is required because both views use the already registered /api/workspace route. The new migration is not applied and the Worker workspace flag remains governed by the existing staging gate.
+
+
+## Agreement Registry route increment (2026-11-28)
+
+- Existing route reused: `GET /api/workspace?view=agreements` (no new path or Render dependency).
+- Worker handler: `worker-api/workspaceRoutes.js`; tenant adapter: `worker-api/tenantStore.js`; RPC: `recruitos_list_agreement_registry`.
+- Node compatibility: `server/index.js` and `server/cloudStore.js` use the same query contract and require an explicit `RECRUITOS_TENANT_ID` for the relational read.
+- Authorization: Agreements role permission and plan entitlement are checked before the tenant RPC.
+- Status: source implementation and focused tests added on the PR #162 child chain; not deployed, not enabled in production and migration not applied.

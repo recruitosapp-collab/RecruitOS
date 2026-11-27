@@ -831,3 +831,81 @@ test('Worker fails closed when vendor payout relational persistence is unavailab
   assert.equal((await response.json()).code, 'VENDOR_PAYOUT_PERSISTENCE_UNAVAILABLE');
   assert.deepEqual(h.data.workspace.workspaceData.Vendors[0].payouts, []);
 });
+
+
+function agreementReadRequest(search = '') {
+  const url = new URL('https://recruitos.test/api/workspace');
+  if (search) url.search = search;
+  return new Request(url, { headers: { Cookie: 'recruitos_session=' + token } });
+}
+
+const agreementReadRow = {
+  id: 'agreement-read-1', recordCode: 'AGR-READ-1', clientId: 'client-1',
+  client: 'Client One', agreement: 'Client One MSA', type: 'MSA', status: 'Active',
+  feeModel: 'Contingency percentage', feeRate: 8.33, fixedFee: 0,
+  retainerAmount: 0, shortlistAmount: 0, completionAmount: 0, staffingRate: 0,
+  staffingUnit: '', paymentTerms: 'Net 30', replacementDays: 90, noticePeriod: '30 days',
+  startDate: '2026-01-01', endDate: '2027-01-01', value: 100000, currency: 'INR',
+  currentVersion: 2, versionCount: 2, eventCount: 3,
+};
+
+test('Worker agreement registry read returns the tenant adapter page after Agreements authorization', async () => {
+  const h = harness();
+  h.stores.listAgreementRegistry = async (query) => {
+    assert.equal(query.status, 'Active');
+    assert.equal(query.type, 'MSA');
+    assert.equal(query.clientId, 'client-1');
+    return { rows: [agreementReadRow], total: 1, page: 1, pageSize: 25, projectionReady: true, source: 'relational' };
+  };
+  const response = await handleWorkspaceRoute(agreementReadRequest('view=agreements&status=Active&type=MSA&clientId=client-1'), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.rows[0].id, 'agreement-read-1');
+  assert.equal(body.source, 'relational');
+});
+
+test('Worker agreement registry denies roles without Agreements permission before persistence', async () => {
+  const recruiter = { ...owner, roleId: 'recruiter', isOwner: false };
+  const h = harness({ actor: recruiter });
+  let called = false;
+  h.stores.listAgreementRegistry = async () => { called = true; return {}; };
+  const response = await handleWorkspaceRoute(agreementReadRequest('view=agreements'), h);
+  assert.equal(response.status, 403);
+  assert.equal(called, false);
+});
+
+test('Worker agreement registry validates filters before calling the tenant adapter', async () => {
+  const h = harness();
+  let called = false;
+  h.stores.listAgreementRegistry = async () => { called = true; return {}; };
+  const response = await handleWorkspaceRoute(agreementReadRequest('view=agreements&type=Unknown'), h);
+  assert.equal(response.status, 400);
+  assert.equal(called, false);
+});
+
+test('Worker agreement registry uses the complete compatibility register when projection is incomplete', async () => {
+  const previous = baseWorkspace();
+  previous.workspaceData.Agreements = [agreementReadRow];
+  const h = harness({ workspace: previous });
+  h.stores.listAgreementRegistry = async () => ({
+    rows: [], total: 0, page: 1, pageSize: 25, projectionReady: false, source: 'workspace_compatibility',
+  });
+  const response = await handleWorkspaceRoute(agreementReadRequest('view=agreements'), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.source, 'workspace_compatibility');
+  assert.equal(body.rows[0].id, 'agreement-read-1');
+});
+
+test('Worker agreement registry fails closed when persistence is missing or unavailable', async () => {
+  const missing = harness();
+  const missingResponse = await handleWorkspaceRoute(agreementReadRequest('view=agreements'), missing);
+  assert.equal(missingResponse.status, 503);
+  assert.equal((await missingResponse.json()).code, 'AGREEMENT_REGISTRY_READ_UNAVAILABLE');
+
+  const unavailable = harness();
+  unavailable.stores.listAgreementRegistry = async () => { throw new Error('database details must not escape'); };
+  const unavailableResponse = await handleWorkspaceRoute(agreementReadRequest('view=agreements'), unavailable);
+  assert.equal(unavailableResponse.status, 503);
+  assert.equal((await unavailableResponse.json()).error, 'Agreement registry could not be loaded. Apply the agreement registry read migration and reconcile legacy records before paging.');
+});

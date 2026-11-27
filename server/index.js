@@ -21,7 +21,8 @@ import { toRecruiterIncentivePersistenceRows } from './recruiterIncentivePersist
 import { applyVendorPayoutLifecycle } from './vendorPayoutLifecycle.js'
 import { toVendorPayoutPersistenceRows } from './vendorPayoutPersistence.js'
 import { listFinanceRegistryFromWorkspace, parseFinanceRegistryQuery } from './financeRegistryQuery.js'
-import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudCandidateRegistry, readCloudRequirementRegistry, readCloudInterviewRegistry, readCloudPlacementRegistry, readCloudFinanceRegistry, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
+import { listAgreementsFromWorkspace, parseAgreementListQuery } from './agreementRegistryQuery.js'
+import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudCandidateRegistry, readCloudRequirementRegistry, readCloudInterviewRegistry, readCloudPlacementRegistry, readCloudAgreementRegistry, readCloudFinanceRegistry, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
@@ -1196,6 +1197,23 @@ const server = createServer(async (request, response) => {
         const billingSettings = await readStore(settingsFile) || {}
         const { entitlements } = resolveWorkspaceEntitlements(billingSettings)
         const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements }
+        if (url.searchParams.get('view') === 'agreements') {
+          if (!roleCan(actor, 'Agreements')) return send(response, 403, { error: 'Your role cannot read agreement records.' })
+          if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Agreements')) {
+            return send(response, 403, { error: 'Agreement records are not available on the current plan.' })
+          }
+          const parsed = parseAgreementListQuery(url.searchParams)
+          if (!parsed.ok) return send(response, 400, { error: parsed.error })
+          try {
+            if (cloudPersistenceEnabled) {
+              const registryPage = await readCloudAgreementRegistry(parsed.value)
+              if (registryPage.projectionReady) return send(response, 200, registryPage)
+            }
+            return send(response, 200, listAgreementsFromWorkspace(await readStore(workspaceFile), parsed.value))
+          } catch {
+            return send(response, 503, { error: 'Agreement registry could not be loaded. Apply the agreement registry read migration and reconcile legacy records before paging.', code: 'AGREEMENT_REGISTRY_READ_UNAVAILABLE' })
+          }
+        }
         if (url.searchParams.get('view') === 'candidates') {
           if (!roleCan(actor, 'Candidates')) return send(response, 403, { error: 'Your role cannot read candidate records.' })
           if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Candidates')) {
