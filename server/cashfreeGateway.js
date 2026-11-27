@@ -19,6 +19,29 @@ export function cashfreeConfig(env = process.env) {
   }
 }
 
+/**
+ * Read-only configuration preflight for sandbox work.
+ * It never returns credential values and never performs a network request.
+ */
+export function cashfreeSandboxReadiness(env = process.env) {
+  const configuredMode = String(env.CASHFREE_ENV ?? 'sandbox').trim().toLowerCase() || 'sandbox'
+  if (configuredMode !== 'sandbox') {
+    return {
+      ready: false,
+      mode: configuredMode === 'production' ? 'production' : 'unsupported',
+      reason: configuredMode === 'production'
+        ? 'PRODUCTION_MODE_NOT_ALLOWED_FOR_SANDBOX'
+        : 'UNSUPPORTED_CASHFREE_ENVIRONMENT',
+      missing: [],
+    }
+  }
+
+  const missing = []
+  if (!env.CASHFREE_CLIENT_ID?.trim()) missing.push('CASHFREE_CLIENT_ID')
+  if (!env.CASHFREE_CLIENT_SECRET?.trim()) missing.push('CASHFREE_CLIENT_SECRET')
+  return { ready: missing.length === 0, mode: 'sandbox', baseUrl: SANDBOX_BASE, missing }
+}
+
 function headers(config, idempotencyKey) {
   return {
     'Content-Type': 'application/json',
@@ -31,7 +54,7 @@ function headers(config, idempotencyKey) {
 
 async function cashfreeRequest(config, path, { method = 'GET', body, idempotencyKey, fetchImpl = fetch } = {}) {
   if (!config.enabled) throw Object.assign(new Error('Cashfree is not configured.'), { code: 'CASHFREE_NOT_CONFIGURED', status: 503 })
-  const response = await fetchImpl(`${config.baseUrl}${path}`, {
+  const response = await fetchImpl(config.baseUrl + path, {
     method,
     headers: headers(config, idempotencyKey),
     ...(body ? { body: JSON.stringify(body) } : {}),
@@ -76,12 +99,12 @@ export function createCashfreeOrder(config, {
 
 export function fetchCashfreeOrder(config, orderId, options = {}) {
   if (!orderId) return Promise.reject(Object.assign(new Error('Order ID is required.'), { code: 'INVALID_ORDER_ID', status: 400 }))
-  return cashfreeRequest(config, `/orders/${encodeURIComponent(orderId)}`, options)
+  return cashfreeRequest(config, '/orders/' + encodeURIComponent(orderId), options)
 }
 
 export function fetchCashfreePayments(config, orderId, options = {}) {
   if (!orderId) return Promise.reject(Object.assign(new Error('Order ID is required.'), { code: 'INVALID_ORDER_ID', status: 400 }))
-  return cashfreeRequest(config, `/orders/${encodeURIComponent(orderId)}/payments`, options)
+  return cashfreeRequest(config, '/orders/' + encodeURIComponent(orderId) + '/payments', options)
 }
 
 export function verifyCashfreeWebhook({ signature, timestamp, rawBody, secret }) {
