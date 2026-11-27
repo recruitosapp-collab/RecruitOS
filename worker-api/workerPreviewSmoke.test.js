@@ -6,7 +6,7 @@ test('route-contract preview smoke runs with synthetic tenant and upstream bindi
   const response = await preview.fetch(new Request('https://recruitos-platform-preview-smoke.recruitos-app.workers.dev/__smoke'), {});
   assert.equal(response.status, 200);
   const body = await response.json();
-  assert.equal(body.service, 'recruitos-full-app-preview');
+  assert.equal(body.service, 'recruitos-platform-preview-smoke');
   assert.equal(body.runtime, 'cloudflare-workers');
   assert.equal(body.status, 'passed');
   assert.equal(body.passed, 11);
