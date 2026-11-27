@@ -81,7 +81,7 @@ test('creates an append-only tombstone event when a candidate CV is removed', ()
   assert.equal(payload.p_candidate_documents[0].deleted_at, at);
   assert.equal(payload.p_candidate_documents[0].deleted_by, actor.id);
   assert.equal(payload.p_document_events[0].action, 'deleted');
-  assert.equal(payload.p_document_events[0].metadata.storageCleanupPending, true);
+  assert.equal(payload.p_document_events[0].metadata.storageCleanupRequired, true);
 });
 
 test('records retention review and reopen as distinct auditable actions', () => {
