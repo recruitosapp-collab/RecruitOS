@@ -298,3 +298,39 @@ test('rejects cross-origin document API requests', async () => {
   const response = await handleDocumentRoute(request('/api/documents', 'GET', undefined, { Origin: 'https://attacker.example' }), h);
   assert.equal(response.status, 403);
 });
+
+
+test('batch consent-withdrawal review updates all linked CVs in one document write', async () => {
+  const docs = [
+    linkedCv({ id: 'cv-1', retentionStatus: 'Reviewed', retentionReviewBy: owner.id }),
+    linkedCv({ id: 'cv-2', retentionStatus: 'Reviewed', retentionReviewBy: owner.id }),
+    linkedCv({ id: 'cv-other', relatedRecordId: 'candidate-2', candidateId: 'candidate-2', candidateIds: ['candidate-2'] }),
+  ]
+  const h = harness({ docs, workspace: { candidates: [candidateRecord(), candidateRecord({ id: 'candidate-2', name: 'Second Candidate' })] } })
+  const response = await handleDocumentRoute(request('/api/documents/retention/review-required', 'POST', { documentIds: ['cv-1', 'cv-2'] }), h)
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.equal(body.documents.length, 2)
+  assert.deepEqual(h.data.documents.map((document) => document.retentionStatus), ['Review Required', 'Review Required', undefined])
+  assert.equal(h.writes.filter((write) => write.key === 'documents').length, 1)
+  assert.equal(h.data['audit-events'].filter((event) => event.action === 'updated').length, 2)
+  assert.ok(h.data.documents.slice(0, 2).every((document) => document.retentionReviewBy === null && document.retentionReason === 'Candidate consent withdrawn'))
+})
+
+test('batch consent-withdrawal review validates all IDs before any write', async () => {
+  const h = harness({ docs: [linkedCv()] })
+  const response = await handleDocumentRoute(request('/api/documents/retention/review-required', 'POST', { documentIds: ['cv-1', 'missing'] }), h)
+  assert.equal(response.status, 404)
+  assert.equal(h.data.documents[0].retentionStatus, undefined)
+  assert.equal(h.writes.filter((write) => write.key === 'documents').length, 0)
+})
+
+test('batch consent-withdrawal review rejects duplicate IDs and invalid clock values', async () => {
+  const h = harness({ docs: [linkedCv()] })
+  const duplicate = await handleDocumentRoute(request('/api/documents/retention/review-required', 'POST', { documentIds: ['cv-1', 'cv-1'] }), h)
+  assert.equal(duplicate.status, 400)
+  assert.equal(h.writes.length, 0)
+  const invalidClock = await handleDocumentRoute(request('/api/documents/retention/review-required', 'POST', { documentIds: ['cv-1'] }), { ...h, now: () => Number.NaN })
+  assert.equal(invalidClock.status, 503)
+  assert.equal(h.writes.length, 0)
+})
