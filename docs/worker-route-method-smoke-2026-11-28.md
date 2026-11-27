@@ -44,3 +44,16 @@ Eight scenarios cover:
 ## Release consequence
 
 This validates route-config selection and the fallback helper in Node, and confirms Cloudflare accepted the isolated script deployment. It does not prove full application Worker runtime behavior, Supabase staging, live API smoke, or complete route parity. Keep production route flags disabled, retain the Render rollback path, and do not delete the Render service until full staging gates pass.
+
+
+## Additional source-order assertions
+
+Six source-contract assertions against the exact branch files passed (6/6):
+- route configuration resolves before the generic route guard;
+- the generic enabled-route guard precedes the legacy fallback helper;
+- the fallback helper precedes the upstream fetch;
+- exact method matching precedes path-family fallback;
+- billing GET/POST precedence is covered;
+- all three Worker-level zero-upstream test cases are present in source.
+
+These are static source assertions, not live Worker execution.
