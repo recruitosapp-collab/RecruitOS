@@ -126,3 +126,17 @@ test('edge health remains available when all legacy API fallback is disabled', a
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('rejects a tenant selector on the isolated preview host before route dispatch', async () => {
+  const response = await worker.fetch(new Request('https://' + previewHost + '/api/workspace', {
+    headers: { 'x-recruitos-tenant-id': productionTenantId },
+  }), {
+    RECRUITOS_TENANT_ID: productionTenantId,
+    RECRUITOS_PREVIEW_TENANT_ID: previewTenantId,
+    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+    ASSETS: noAssets(),
+  });
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).code, 'PREVIEW_TENANT_SELECTOR_FORBIDDEN');
+});
