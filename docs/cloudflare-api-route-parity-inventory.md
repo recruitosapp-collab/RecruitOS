@@ -120,3 +120,8 @@ These are configuration/source observations, not a production route smoke test. 
 ## Interview registry read-side — 2026-11-27
 
 The existing `GET /api/workspace` route now has a Worker-native `view=interviews` paginated read contract on the Core ATS/CRM child branch. It is guarded by the Interviews module permission and plan entitlement, uses the immutable request-tenant adapter, calls the service-role-only interview registry RPC, and falls back to the complete tenant workspace compatibility register when relational IDs do not exactly reconcile. This is source parity only; it does not enable a live route flag or prove staging/production behavior. See `docs/RecruitOS-Interview-Registry-Read-API.md`.
+
+
+## 2026-11-27 Core ATS/CRM placement read-side
+
+GET /api/workspace?view=placements is implemented in the Node compatibility API and Worker workspace handler on the Core child branch. It requires Placements role permission and plan entitlement, derives tenant identity from server context, calls the service-role-only recruitos_list_placement_registry RPC, and falls back only to the complete same-tenant workspace compatibility register when the full placement snapshot and child-table projections do not reconcile. Search, status/replacement-case filters, relationship filters, date bounds and stable pagination are implemented. The read migration is source-only; Worker route flags, UI cutover, PostgreSQL runtime, two-tenant staging and production behavior remain unverified. See docs/RecruitOS-Placement-Registry-Read-API.md.
