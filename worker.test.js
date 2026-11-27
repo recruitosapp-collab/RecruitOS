@@ -979,3 +979,20 @@ test('enabled AI billing reads fail closed on a missing Worker auth store instea
     assert.equal(calls, 1);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('legacy AI usage feature flag dispatches unsupported methods to the native 405 gate without Render proxy', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; throw new Error('AI usage route must not proxy to Render'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/usage', { method: 'POST', body: '{}' }), {
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED: 'true',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+    });
+    assert.equal(response.status, 405);
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
