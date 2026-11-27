@@ -16,7 +16,7 @@ test('Node workspace API enforces Candidates read permission before serving cand
 test('Node cloud adapter uses the configured tenant and validates the read RPC envelope', () => {
   const source = read('./cloudStore.js');
   assert.match(source, /supabase\.rpc\('recruitos_list_candidate_registry'/);
-  assert.match(source, /p_tenant_id: tenant/);
+  assert.match(source, /p_tenant_id: tenantId/);
   assert.match(source, /normalizeCandidateRegistryPage\(data, query\)/);
 });
 
