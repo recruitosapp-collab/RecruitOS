@@ -66,7 +66,7 @@ export function assertAiCreditLedgerIntegrity(ledger = []) {
 }
 
 function sameImmutableEvent(left, right) {
-  const fields = ['type', 'bucket', 'creditsDelta', 'month', 'task', 'referenceId', 'reason', 'actorId', 'createdAt', 'expiresAt']
+  const fields = ['type', 'bucket', 'creditsDelta', 'month', 'task', 'referenceId', 'reason', 'actorId', 'expiresAt']
   return fields.every((field) => (left[field] ?? null) === (right[field] ?? null))
 }
 
@@ -124,7 +124,7 @@ export function createIncludedGrant({ month, credits, id, idempotencyKey, at = n
     reason: 'Monthly plan included credits', createdAt: at.toISOString(), expiresAt }
 }
 
-export function createAiUsageLedgerEntries({ ledger = [], month, task, generationId, includedCredits, priorUsageCredits = 0, at = new Date(), idFactory }) {
+export function createAiUsageLedgerEntries({ ledger = [], month, task, generationId, includedCredits = null, priorUsageCredits = 0, at = new Date(), idFactory }) {
   let nextLedger = assertAiCreditLedgerIntegrity(ledger)
   if (typeof month !== 'string' || !monthPattern.test(month)
     || typeof task !== 'string' || !['match', 'jd', 'cv', 'email'].includes(task)
