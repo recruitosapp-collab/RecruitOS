@@ -229,6 +229,15 @@ No database migration was applied and no production deployment was performed in 
 - [x] Integrate the opt-in `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true` guard into the AI-enabled Worker chain. The guard runs after native route dispatch but before the legacy proxy; unhandled API paths return HTTP 501 without contacting an upstream. When the binding is absent, the existing proxy remains available as a temporary rollback path.
 - [x] Confirm the existing `GET /api/health` alias is Worker-native and GET-only; this is the limited PR #137 health change, not full API parity.
 - [x] Add focused helper and Worker integration regression tests for production/preview no-fallback, AI configuration failure, unsupported method handling, health and rollback behavior.
-- [x] Add `worker-preview-smoke.js`, which imports the exact application `worker.js` and executes eight synthetic route checks inside the Cloudflare Worker runtime. It binds only synthetic tenant identifiers, an invalid `.invalid` upstream origin, placeholder Supabase configuration and no production secrets; all route flags remain off except the AI missing-Gemini configuration gate. The harness performs no Supabase request and cannot reach Render.
-- [ ] Deploy the full application Worker preview script in the RecruitOS Cloudflare account and invoke `/__smoke` over HTTPS; retain the existing route-contract preview separately.
+- [x] Add `worker-preview.js` and `worker-preview-smoke.js` as a route-contract harness around the real `requestTenant.js`, `routeConfig.js` and `legacyFallback.js` modules. It runs 11 synthetic checks; it does not import or execute the full application `worker.js` handlers.
+- [x] Deploy the isolated `recruitos-platform-preview-smoke-20261127` script in the RecruitOS Cloudflare account. Cloudflare confirms the upload, 100% deployment and workers.dev subdomain enablement. The execution environment blocks outbound requests to `workers.dev`, so the `/__smoke` HTTPS response and invocation logs remain unverified; do not mark this as a completed live HTTP smoke test.
 - [ ] Run disposable Supabase two-tenant CRUD/session/role/document and AI lifecycle E2E after a staging database with synthetic test users is available. Do not enable production route flags or remove the production Render fallback until those tests pass.
+
+
+### Preview deployment evidence — 2026-11-27
+
+- Isolated Worker script: `recruitos-platform-preview-smoke-20261127` in the RecruitOS Cloudflare account only.
+- Deployment ID: `71439b98-0cb5-484b-aef0-5fbee2ec3b2a`; version ID: `9da775a9-951c-451c-b689-316f9d76a77d`; workers.dev and preview URLs enabled.
+- The deployed main module is `worker-preview-smoke.js`, which imports the route-contract preview entrypoint and only three platform helpers. Bindings are synthetic in code; no production secret or Supabase connection is configured.
+- Attempted HTTPS invocation through the available web and Cloudflare execution clients was blocked by their outbound-access policy (403 before reaching the Worker). Cloudflare telemetry query returned zero invocation events. Therefore deployment is verified, but live Worker HTTP smoke execution is not claimed.
+- The existing `recruitos-platform-preview` contract script and production `recruitos` Worker were not modified by this deployment.
