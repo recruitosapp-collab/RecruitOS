@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { nextRecordCode } from './recordIds'
 import { validateCandidatePrivacyDates } from './retentionDates'
+import SubmissionPipelineRegistry from './SubmissionPipelineRegistry'
 
 const timestampNow = () => Date.now()
 const isoNow = () => new Date().toISOString()
@@ -45,6 +46,8 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const [submissionForm, setSubmissionForm] = useState({ requirementId: '', notes: '' })
   const [submissionError, setSubmissionError] = useState('')
   const [retentionError, setRetentionError] = useState('')
+  const submissionRegistryEnabled = import.meta.env?.VITE_SUBMISSION_REGISTRY_SERVER_PAGINATION === 'true'
+  const [activeRegistry, setActiveRegistry] = useState('candidates')
 
   const counts = useMemo(() => ({
     total: candidates.length,
@@ -195,6 +198,14 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
         ))}
       </div>
 
+      <div className="document-type-list" role="tablist" aria-label="Candidate registry views">
+        <button type="button" role="tab" aria-selected={activeRegistry === 'candidates'} className={'document-type-chip' + (activeRegistry === 'candidates' ? ' selected' : '')} onClick={() => setActiveRegistry('candidates')}>Candidate directory</button>
+        <button type="button" role="tab" aria-selected={activeRegistry === 'submissions'} aria-disabled={!submissionRegistryEnabled} disabled={!submissionRegistryEnabled} title={!submissionRegistryEnabled ? 'Enable only after disposable staging migration replay and signed-in two-tenant Worker tests pass.' : ''} className={'document-type-chip' + (activeRegistry === 'submissions' ? ' selected' : '')} onClick={() => setActiveRegistry('submissions')}>Submission pipeline</button>
+      </div>
+      {!submissionRegistryEnabled && <small className="candidate-submissions-empty" role="note">Server-backed submission pipeline is disabled until disposable staging migration replay and signed-in two-tenant Worker verification pass.</small>}
+      {activeRegistry === 'submissions' && submissionRegistryEnabled ? (
+        <SubmissionPipelineRegistry recruiters={recruiters} vendors={vendors} onOpenCandidate={(id) => { setSelectedId(id); setActiveRegistry('candidates') }} />
+      ) : (
       <div className="candidates-layout">
         <section className="panel candidate-directory">
           <div className="candidate-heading">
@@ -264,6 +275,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
           ) : <div className="candidate-profile-empty"><div className="candidate-profile-icon">♙</div><strong>Select a candidate</strong><span>Choose a profile to see their details.</span></div>}
         </aside>
       </div>
+      )}
 
       {formOpen && (
         <div className="crm-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setFormOpen(false) }}>

@@ -243,3 +243,12 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add Node/Worker adapters, fail-closed errors, focused query/route/adapter/migration tests and read-only postflight.
 - [ ] Run focused Node tests, full test/build/lint, disposable PostgreSQL replay/rollback/query plans and signed-in two-tenant Worker E2E.
 - [ ] Connect the Candidates pipeline UI to the paginated endpoint after staging proves relational projection and consent/ownership invariants.
+
+
+## 2026-11-28 Submission/Pipeline UI integration — draft
+
+- [x] Add a same-origin browser client for `GET /api/workspace?view=submissions`; it sends bounded filters and pagination only, never a tenant selector.
+- [x] Add a gated Submission Pipeline register with search, stage/source/recruiter/vendor/date filters, server totals, stable 25-row pages, history display, loading/retry/empty states and no workspace-snapshot fallback after API errors.
+- [x] Keep the feature flag `VITE_SUBMISSION_REGISTRY_SERVER_PAGINATION` disabled by default; the new tab is unavailable until disposable PostgreSQL replay and signed-in two-tenant Worker E2E pass.
+- [ ] Execute `node --test src/submissionRegistryApi.test.js`, full `npm test`, `npm run build` and `npm run lint` in the repository runtime.
+- [ ] Verify candidate/requirement/submission/pipeline-event projection and consent/ownership invariants in disposable staging before enabling the UI flag.

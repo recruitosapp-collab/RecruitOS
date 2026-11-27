@@ -203,3 +203,8 @@ Migration `20261128022300_recruitos_agreement_registry_export.sql` adds `recruit
 Migration 20261128033000_recruitos_submission_registry_read_api.sql adds tenant-prefixed submission indexes and the service-role-only recruitos_list_submission_registry RPC. It reuses submissions, pipeline_events, candidates and requirements; no new tables or write paths are introduced.
 
 The RPC pins search_path to pg_catalog, pg_temp, serializes with candidate workflow writers using shared agency/workspace locks, verifies exact candidate/requirement/submission/event projection coverage, and returns stable bounded pages. It is read-only. The API authenticates the caller and enforces Candidates permission/entitlement before calling the RPC. An incomplete-projection marker permits only a complete validated workspace compatibility fallback; partial relational rows are never mixed.
+
+
+## Submission/Pipeline browser read contract — 2026-11-28
+
+The Submission Pipeline register consumes the existing tenant-scoped `recruitos_list_submission_registry` read projection through `GET /api/workspace?view=submissions`. No additional table or RPC is introduced by the UI integration. The browser displays only the bounded server page and latest 20 append-only pipeline events, does not send a tenant selector, and does not use candidate email/phone in search or output. The UI flag remains disabled until the existing read migration and its candidate/requirement/submission/event reconciliation pass in disposable staging.

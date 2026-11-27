@@ -243,7 +243,7 @@
     "Cloudflare production deployment and route smoke tests were not performed."
   ],
   "readOnlyVerification": {
-    "verifiedAt": "2026-11-28T02:23:39+05:30",
+    "verifiedAt": "2026-11-28T04:20:14+05:30",
     "projectStatus": "ACTIVE_HEALTHY",
     "postgresVersion": "17.12.0.000",
     "appliedMigrationCount": 10,
@@ -354,12 +354,14 @@
       {
         "storeKey": "roles",
         "rows": 2,
-        "records": 18
+        "records": 18,
+        "payloadBytes": 5812
       },
       {
         "storeKey": "sessions",
         "rows": 1,
-        "records": 0
+        "records": 0,
+        "payloadBytes": 2
       },
       {
         "storeKey": "settings",
@@ -370,13 +372,14 @@
       {
         "storeKey": "users",
         "rows": 1,
-        "records": 0
+        "records": 0,
+        "payloadBytes": 2
       },
       {
         "storeKey": "workspace",
         "rows": 1,
         "records": 0,
-        "payloadBytes": 5
+        "payloadBytes": 2
       }
     ],
     "databaseSecurity": {
@@ -386,11 +389,11 @@
       "serviceRoleBypassRls": true
     },
     "latestAggregateCheck": {
-      "checkedAt": "2026-11-27T22:06:37.008Z",
+      "checkedAt": "2026-11-27T22:50:14.000Z",
       "projectRef": "smabksaqfsnycavanyyv",
       "projectStatus": "ACTIVE_HEALTHY",
       "region": "ap-south-1",
-      "postgresVersion": "17.12",
+      "postgresVersion": "17.12.0.000",
       "agencyCount": 2,
       "workspaceStoreRows": 7,
       "stores": [
@@ -434,7 +437,6 @@
       "workspaceMembershipRows": 0,
       "durableSessionRows": 0,
       "platformAdminAllowlistRows": 1,
-      "platformAdminAuditRows": 0,
       "aiCreditLedgerRows": 0,
       "privateBucket": {
         "name": "recruitos-private-documents",
@@ -446,8 +448,15 @@
       "disposableStagingBranches": 0,
       "customerBusinessRecordsObserved": 0,
       "previewDataCopied": false,
-      "secretsOrUserPayloadsExported": false
-    }
+      "secretsOrUserPayloadsExported": false,
+      "platformAdminAuditRows": 0
+    },
+    "disposableStagingBranches": 0,
+    "schemaReadOnlyNotes": [
+      "workspace_stores is a private server-only persistence bridge; service_role bypasses RLS, so application authorization and explicit tenant_id filtering remain mandatory.",
+      "workspace_memberships exists but has zero rows; its schema comment says it is not yet wired into application routes.",
+      "platform_admins contains one allowlist row; its schema comment says application bootstrap and authorization are not yet implemented."
+    ]
   },
   "renderServiceReadOnly": {
     "id": "srv-dbuut5jl550s73bocf9g",
