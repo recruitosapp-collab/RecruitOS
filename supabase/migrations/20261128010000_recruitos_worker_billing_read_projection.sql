@@ -36,6 +36,7 @@ declare
   v_used bigint := 0;
   v_remaining bigint;
   v_enforcement boolean := false;
+  v_entitlement_active boolean := false;
   v_bucket_balances jsonb := '{}'::jsonb;
   v_by_task jsonb := '{}'::jsonb;
   v_updated_at timestamptz;
@@ -76,7 +77,11 @@ begin
       raise exception 'Subscription plan catalogue entry is missing' using errcode = '23503';
     end if;
     v_included := v_plan.included_ai_credits;
-    v_enforcement := v_plan.enforcement_enabled;
+    v_entitlement_active := v_subscription.status = 'free'
+      or (v_subscription.status = 'trialing' and v_subscription.trial_ends_at > v_now)
+      or (v_subscription.status = 'active' and v_subscription.current_period_end > v_now)
+      or (v_subscription.status in ('past_due', 'grace_period') and v_subscription.grace_ends_at > v_now);
+    v_enforcement := v_plan.enforcement_enabled and v_entitlement_active;
   end if;
 
   select greatest(0, -coalesce(sum(l.credits_delta), 0))::bigint
@@ -169,6 +174,7 @@ begin
   return jsonb_build_object(
     'available', true,
     'subscriptionAvailable', v_has_subscription,
+    'entitlementActive', v_entitlement_active,
     'subscription', case when v_has_subscription then jsonb_build_object(
       'status', v_subscription.status,
       'planVersionId', v_subscription.plan_version_id,
