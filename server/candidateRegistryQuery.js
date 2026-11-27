@@ -88,6 +88,14 @@ function candidateListRow(candidate) {
 /** Local JSON compatibility reader; it returns the same bounded summary contract as the relational RPC. */
 export function listCandidatesFromWorkspace(workspace, query) {
   const source = Array.isArray(workspace?.candidates) ? workspace.candidates : [];
+  const candidateIds = new Set();
+  for (const candidate of source) {
+    const candidateId = idOf(candidate?.id);
+    if (!candidateId || candidateIds.has(candidateId)) {
+      throw new Error('Candidate compatibility register contains a missing or duplicate ID; reconcile legacy records before paging.');
+    }
+    candidateIds.add(candidateId);
+  }
   const needle = normalized(query?.query);
   const status = normalized(query?.status);
   const filtered = source.filter((candidate) => {
