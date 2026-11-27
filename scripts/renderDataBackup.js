@@ -9,7 +9,8 @@ const MAGIC = Buffer.from('RCRBK1\r\n', 'ascii')
 const BUCKET = 'recruitos-private-documents'
 const MAX_SOURCE_BYTES = 128 * 1024 * 1024
 const MAX_BACKUP_BYTES = 160 * 1024 * 1024
-const PAGE = 500
+const PAGE = 100
+const READ_CHUNK_BYTES = 64 * 1024
 const STORE_KEYS = ['users', 'workspace', 'documents', 'roles', 'sessions', 'audit-events', 'settings']
 const TABLES = [
   ['workspace_memberships', 'tenant_id', [['id', true]]],
@@ -41,6 +42,65 @@ function recordCount(payload) {
   return null
 }
 
+export function createBackupSourceBudget(limit = MAX_SOURCE_BYTES) {
+  if (!Number.isSafeInteger(limit) || limit < 0) throw new Error('Backup source budget limit is invalid.')
+  let used = 0
+  return Object.freeze({
+    reserve(bytes, label = 'Backup source') {
+      if (!Number.isSafeInteger(bytes) || bytes < 0) throw new Error('Backup source byte count is invalid.')
+      if (used + bytes > limit) throw new Error(label + ' would exceed the ' + limit + ' byte source budget; no partial backup was written.')
+      used += bytes
+      return used
+    },
+    get used() { return used },
+  })
+}
+
+async function readBoundedFile(path, budget, label) {
+  const handle = await open(path, 'r')
+  try {
+    const before = await handle.stat()
+    if (!before.isFile() || !Number.isSafeInteger(before.size) || before.size < 0) throw new Error(label + ' is not a regular file.')
+    budget.reserve(before.size, label)
+    const chunks = []
+    let remaining = before.size
+    while (remaining > 0) {
+      const chunk = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, remaining))
+      const { bytesRead } = await handle.read(chunk, 0, chunk.length, null)
+      if (!bytesRead) throw new Error(label + ' changed or was truncated while being read.')
+      chunks.push(chunk.subarray(0, bytesRead))
+      remaining -= bytesRead
+    }
+    const after = await handle.stat()
+    if (after.size !== before.size || after.mtimeMs !== before.mtimeMs) throw new Error(label + ' changed while being read.')
+    return Buffer.concat(chunks, before.size)
+  } finally {
+    await handle.close()
+  }
+}
+
+export async function readLocalDocumentKey(path) {
+  const pathInfo = await lstat(path)
+  if (pathInfo.isSymbolicLink() || !pathInfo.isFile() || pathInfo.size !== 32) throw new Error('Local private document key must be a regular 32-byte file.')
+  const handle = await open(path, 'r')
+  try {
+    const opened = await handle.stat()
+    if (opened.dev !== pathInfo.dev || opened.ino !== pathInfo.ino || opened.size !== 32) throw new Error('Local private document key changed before it could be read.')
+    const key = Buffer.allocUnsafe(32)
+    let offset = 0
+    while (offset < 32) {
+      const { bytesRead } = await handle.read(key, offset, 32 - offset, null)
+      if (!bytesRead) throw new Error('Local private document key was truncated while being read.')
+      offset += bytesRead
+    }
+    const after = await handle.stat()
+    if (after.size !== 32 || after.mtimeMs !== opened.mtimeMs) throw new Error('Local private document key changed while being read.')
+    return key
+  } finally {
+    await handle.close()
+  }
+}
+
 export function encryptArchive(tenantId, entries, key, metadata = {}) {
   if (!validTenant(tenantId)) throw new Error('An explicit valid tenant UUID is required.')
   if (!Array.isArray(entries) || entries.length > 10000) throw new Error('Backup entry count is invalid.')
@@ -66,6 +126,10 @@ export function encryptArchive(tenantId, entries, key, metadata = {}) {
     relationCounts: metadata.relationCounts || {},
     privateObjectCount: metadata.privateObjectCount || 0,
     localFileCount: metadata.localFileCount || 0,
+    missingStoreReference: metadata.missingStoreReference || null,
+    backupQuiescenceReference: metadata.backupQuiescenceReference || null,
+    localDataRootStatus: metadata.localDataRootStatus || 'unknown',
+    localDataRootAbsenceReference: metadata.localDataRootAbsenceReference || null,
   }
   const manifestBytes = Buffer.from(canonical(manifest))
   if (manifestBytes.length > 4 * 1024 * 1024) throw new Error('Backup manifest exceeds 4 MiB.')
@@ -98,6 +162,8 @@ export function createPublicBackupManifest(manifest, backupName, backup, key) {
     entryCount: manifest.entries.length, storeCounts: manifest.storeCounts,
     missingStoreKeys: manifest.missingStoreKeys, relationCounts: manifest.relationCounts,
     privateObjectCount: manifest.privateObjectCount, localFileCount: manifest.localFileCount,
+    missingStoreReference: manifest.missingStoreReference, backupQuiescenceReference: manifest.backupQuiescenceReference,
+    localDataRootStatus: manifest.localDataRootStatus, localDataRootAbsenceReference: manifest.localDataRootAbsenceReference,
     entries: manifest.entries.map((entry) => ({
       pathFingerprint: sha(entry.path), kind: entry.kind, bytes: entry.bytes, sha256: entry.sha256,
       ...(entry.storeKey ? { storeKey: entry.storeKey } : {}),
@@ -160,7 +226,7 @@ export function verifyEncryptedBackup({ backup, key, expectedTenantId, manifest:
   if (publicFile) {
     const { hmacSha256, ...safe } = publicFile
     const expected = createHmac('sha256', derive(key, 'public-manifest-hmac')).update(canonical(safe)).digest('hex')
-    if (hmacSha256 !== expected || safe.backupSha256 !== sha(backup) || safe.tenantFingerprint !== internal.tenantFingerprint || safe.sourceBytes !== internal.sourceBytes || safe.entryCount !== internal.entries.length || !Array.isArray(safe.entries) || safe.entries.length !== internal.entries.length) throw new Error('Public backup manifest authentication failed.')
+    if (hmacSha256 !== expected || safe.backupSha256 !== sha(backup) || safe.tenantFingerprint !== internal.tenantFingerprint || safe.sourceBytes !== internal.sourceBytes || safe.entryCount !== internal.entries.length || safe.missingStoreReference !== internal.missingStoreReference || safe.backupQuiescenceReference !== internal.backupQuiescenceReference || safe.localDataRootStatus !== internal.localDataRootStatus || safe.localDataRootAbsenceReference !== internal.localDataRootAbsenceReference || !Array.isArray(safe.entries) || safe.entries.length !== internal.entries.length) throw new Error('Public backup manifest authentication failed.')
     for (let index = 0; index < internal.entries.length; index += 1) {
       const source = internal.entries[index]
       const exposed = safe.entries[index]
@@ -170,19 +236,20 @@ export function verifyEncryptedBackup({ backup, key, expectedTenantId, manifest:
   return { manifest: internal, entries }
 }
 
-async function selectRows(client, table, column, tenantId, order) {
+async function selectRows(client, table, column, tenantId, order, budget) {
   const rows = []
   for (let offset = 0; ; offset += PAGE) {
     let query = client.from(table).select('*').eq(column, tenantId)
     for (const [field, ascending] of order) query = query.order(field, { ascending })
     const { data, error } = await query.range(offset, offset + PAGE - 1)
     if (error || !Array.isArray(data)) throw new Error('Tenant-scoped export failed for ' + table + '.')
+    budget.reserve(Buffer.byteLength(canonical(data)), 'Supabase table ' + table)
     rows.push(...data)
     if (data.length < PAGE) return rows
   }
 }
 
-async function storageFiles(storage, bucket, tenantId, documentKey) {
+async function storageFiles(storage, bucket, tenantId, documentKey, budget) {
   const files = []
   const paths = new Set()
   const metadata = []
@@ -196,11 +263,16 @@ async function storageFiles(storage, bucket, tenantId, documentKey) {
         if (!safePath(objectPath) || !objectPath.startsWith(tenantId + '/') || paths.has(objectPath)) throw new Error('Private storage tenant prefix mismatch or duplicate.')
         if (item.id == null && item.metadata == null) { await visit(objectPath); continue }
         paths.add(objectPath)
-        metadata.push({ path: objectPath.slice(tenantId.length + 1), id: item.id, created_at: item.created_at || null, updated_at: item.updated_at || null, metadata: item.metadata || null })
+        const metadataEntry = { path: objectPath.slice(tenantId.length + 1), id: item.id, created_at: item.created_at || null, updated_at: item.updated_at || null, metadata: item.metadata || null }
+        budget.reserve(Buffer.byteLength(canonical(metadataEntry)), 'Private storage metadata')
+        metadata.push(metadataEntry)
         const { data: blob, error: downloadError } = await storage.from(bucket).download(objectPath)
         if (downloadError || !blob) throw new Error('Private object download failed (' + sha(objectPath).slice(0, 12) + ').')
+        const blobBytes = Number(blob.size)
+        if (!Number.isSafeInteger(blobBytes) || blobBytes < 0 || blobBytes > 15 * 1024 * 1024 + 32) throw new Error('Private object exceeds 15 MiB or has an invalid size.')
+        budget.reserve(blobBytes, 'Private storage object')
         const bytes = Buffer.from(await blob.arrayBuffer())
-        if (bytes.length > 15 * 1024 * 1024 + 32) throw new Error('Private object exceeds 15 MiB.')
+        if (bytes.length !== blobBytes) throw new Error('Private object changed while being downloaded.')
         const verified = verifyPrivateDocument(bytes, documentKey)
         files.push({ path: 'supabase-storage/' + objectPath.slice(tenantId.length + 1), kind: 'private-object', data: bytes, plaintextSha256: verified.plaintextSha256 })
       }
@@ -211,13 +283,13 @@ async function storageFiles(storage, bucket, tenantId, documentKey) {
   return { files, paths, metadata }
 }
 
-async function localFiles(dataRoot) {
+async function localFiles(dataRoot, budget) {
   let root
   try { root = await realpath(dataRoot) } catch (error) { if (error.code === 'ENOENT') return []; throw error }
   const files = []
   const privateDir = resolve(root, 'private-documents')
   let localKey = null
-  try { localKey = await readFile(resolve(privateDir, '.document-key')) } catch (error) { if (error.code !== 'ENOENT') throw error }
+  try { localKey = await readLocalDocumentKey(resolve(privateDir, '.document-key')) } catch (error) { if (error.code !== 'ENOENT') throw error }
   async function walk(dir) {
     for (const item of await readdir(dir, { withFileTypes: true })) {
       const full = resolve(dir, item.name)
@@ -228,7 +300,7 @@ async function localFiles(dataRoot) {
         if (item.name.endsWith('.tmp') || item.name.includes('.partial')) throw new Error('Incomplete temporary file found in Render data directory.')
         const path = relative(root, full).split(sep).join('/')
         if (!safePath(path)) throw new Error('Unsafe local data path.')
-        const data = await readFile(full)
+        const data = await readBoundedFile(full, budget, 'Render local file')
         if (path.startsWith('private-documents/') && path.endsWith('.enc')) {
           if (!localKey || localKey.length !== 32) throw new Error('Local private document key is missing or invalid.')
           const verified = verifyPrivateDocument(data, localKey)
@@ -262,32 +334,46 @@ export async function createRenderTenantBackup(env = process.env, now = new Date
   if (!validTenant(tenantId)) throw new Error('RECRUITOS_TENANT_ID must be explicitly set; no default tenant is used.')
   if (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY) throw new Error('Supabase cloud credentials are required in the service environment.')
   if (env.RECRUITOS_BACKUP_DURABLE_TARGET_CONFIRMED !== 'true') throw new Error('Durable backup destination has not been operator-confirmed.')
+  const backupQuiescenceReference = String(env.RECRUITOS_BACKUP_QUIESCENCE_REFERENCE || '').trim()
+  if (env.RECRUITOS_BACKUP_WRITES_QUIESCED !== 'true' || !backupQuiescenceReference || backupQuiescenceReference.length > 200) throw new Error('A documented operator write-quiescence attestation is required before backup.')
   const key = decodeKey(env.RECRUITOS_BACKUP_ENCRYPTION_KEY, 'RECRUITOS_BACKUP_ENCRYPTION_KEY')
   const outputDir = env.RECRUITOS_BACKUP_OUTPUT_DIR
   if (!outputDir || !isAbsolute(outputDir)) throw new Error('RECRUITOS_BACKUP_OUTPUT_DIR must be an existing absolute directory.')
   const realOutput = await realpath(outputDir)
   const dataRoot = dirname(resolve(env.RECRUITOS_DATA_FILE || 'data/users.json'))
-  const realDataRoot = await realpath(dataRoot).catch((error) => error.code === 'ENOENT' ? null : Promise.reject(error))
+  let realDataRoot = null
+  let localDataRootStatus = 'present'
+  let localDataRootAbsenceReference = null
+  try { realDataRoot = await realpath(dataRoot) } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+    localDataRootAbsenceReference = String(env.RECRUITOS_BACKUP_LOCAL_DATA_ABSENCE_REFERENCE || '').trim()
+    if (env.RECRUITOS_BACKUP_LOCAL_DATA_ABSENCE_CONFIRMED !== 'true' || !localDataRootAbsenceReference || localDataRootAbsenceReference.length > 200) throw new Error('Configured local data directory is missing; an explicit operator-confirmed absence reference is required.')
+    localDataRootStatus = 'operator-confirmed-absent'
+  }
   if (realDataRoot && (realOutput === realDataRoot || realOutput.startsWith(realDataRoot + sep))) throw new Error('Backup destination must be outside the source data directory.')
   if (!(await stat(realOutput)).isDirectory()) throw new Error('Backup destination is not a directory.')
 
+  const sourceBudget = createBackupSourceBudget()
   const { createClient } = await import('@supabase/supabase-js')
   const client = createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, { auth: { autoRefreshToken: false, persistSession: false } })
   const { data: agency, error: agencyError } = await client.from('agencies').select('*').eq('id', tenantId).maybeSingle()
   if (agencyError || !agency) throw new Error('RECRUITOS_TENANT_ID did not match exactly one public.agencies row.')
-  const stores = await selectRows(client, 'workspace_stores', 'tenant_id', tenantId, [['store_key', true]])
+  sourceBudget.reserve(Buffer.byteLength(canonical(agency)), 'Supabase agency')
+  const stores = await selectRows(client, 'workspace_stores', 'tenant_id', tenantId, [['store_key', true]], sourceBudget)
   const seen = new Set()
   for (const row of stores) {
     if (!STORE_KEYS.includes(row.store_key) || seen.has(row.store_key)) throw new Error('Workspace store inventory has an unsupported or duplicate key.')
     seen.add(row.store_key)
   }
   const missingStoreKeys = STORE_KEYS.filter((value) => !seen.has(value))
+  const missingStoreReference = String(env.RECRUITOS_BACKUP_MISSING_STORES_REFERENCE || '').trim()
+  if (missingStoreKeys.length && (env.RECRUITOS_BACKUP_MISSING_STORES_CONFIRMED !== 'true' || !missingStoreReference || missingStoreReference.length > 200)) throw new Error('Missing workspace stores require an explicit operator reconciliation reference before backup.')
   const relations = {}
-  for (const [table, column, order] of TABLES) relations[table] = await selectRows(client, table, column, tenantId, order)
+  for (const [table, column, order] of TABLES) relations[table] = await selectRows(client, table, column, tenantId, order, sourceBudget)
   const documentKey = decodeKey(env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY, 'RECRUITOS_DOCUMENT_ENCRYPTION_KEY')
   const bucket = env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET || BUCKET
-  const storage = await storageFiles(client.storage, bucket, tenantId, documentKey)
-  const local = await localFiles(dataRoot)
+  const storage = await storageFiles(client.storage, bucket, tenantId, documentKey, sourceBudget)
+  const local = await localFiles(dataRoot, sourceBudget)
   const documentStore = stores.find((row) => row.store_key === 'documents')
   const documents = Array.isArray(documentStore && documentStore.payload) ? documentStore.payload : []
   for (const document of documents.filter((row) => row && row.privateFile)) {
@@ -314,6 +400,10 @@ export async function createRenderTenantBackup(env = process.env, now = new Date
   const backupPath = resolve(realOutput, backupName)
   const { backup, manifest } = encryptArchive(tenantId, entries, key, {
     createdAt: now.toISOString(), storeCounts: counts, missingStoreKeys,
+    missingStoreReference: missingStoreReference || null,
+    backupQuiescenceReference,
+    localDataRootStatus,
+    localDataRootAbsenceReference,
     relationCounts: Object.fromEntries(Object.entries(relations).map(([table, rows]) => [table, rows.length])),
     privateObjectCount: storage.files.length, localFileCount: local.length,
   })
@@ -331,6 +421,8 @@ export async function createRenderTenantBackup(env = process.env, now = new Date
   return {
     backupFile: basename(backupPath), manifestFile: basename(manifestPath),
     tenantFingerprint: fingerprint, storeCounts: counts, missingStoreKeys,
+    missingStoreReference: missingStoreReference || null, backupQuiescenceReference,
+    localDataRootStatus, localDataRootAbsenceReference,
     relationCounts: publicFile.relationCounts, privateObjectCount: storage.files.length,
     localFileCount: local.length, sourceEntryCount: entries.length, sourceBytes,
     encryptedBackupBytes: written.length, backupSha256: sha(written), verified: true,
