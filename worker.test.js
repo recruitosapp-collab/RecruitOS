@@ -968,24 +968,78 @@ test('registered Worker Gemini route fails closed on missing tenant users store 
 });
 
 
-test('enabled Worker billing reads do not use legacy JSON settings or Render proxy', async () => {
+test('Worker billing entitlement and AI-ledger reads use the tenant-scoped durable RPC without Render or JSON settings', async () => {
   const originalFetch = globalThis.fetch;
-  let calls = 0;
-  globalThis.fetch = async () => { calls += 1; throw new Error('legacy billing read must not run'); };
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const userId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
+  const token = 'billing-read-session-token-abcdefghijklmnopqrstuvwxyz';
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  const calls = [];
+  const rpcBodies = [];
+  const snapshot = {
+    available: true,
+    subscriptionAvailable: true,
+    subscription: { status: 'trialing', planVersionId: '123e4567-e89b-42d3-a456-426614174001', revision: 1 },
+    plan: { id: '123e4567-e89b-42d3-a456-426614174000', name: 'Growth', status: 'active', version: 1, entitlements: { aiAssistant: true } },
+    aiCredits: {
+      month: '2026-11', includedCredits: 100, usedCredits: 4, remainingIncludedCredits: 96,
+      byTask: { jd: 4 }, updatedAt: '2026-11-28T00:00:00Z',
+      bucketBalances: { included: 96, purchased: 0, admin: 0, unmetered: 0 }, enforcementEnabled: true,
+    },
+    entries: [{ id: 'entry-1', entryType: 'usage', bucket: 'included', creditsDelta: -4 }],
+    totalEntries: 1,
+  };
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    calls.push({ url, init });
+    if (url.hostname === 'recruitos-staging.supabase.co' && url.pathname === '/rest/v1/recruitos_sessions') {
+      return Response.json([{ tenant_id: tenantId, user_id: userId, token_hash: tokenHash, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    }
+    if (url.hostname === 'recruitos-staging.supabase.co' && url.pathname === '/rest/v1/workspace_stores') {
+      assert.equal(url.searchParams.get('tenant_id'), 'eq.' + tenantId);
+      assert.equal(url.searchParams.get('store_key'), 'eq.users');
+      return Response.json([{ tenant_id: tenantId, store_key: 'users', payload: [{ id: userId, isOwner: true, active: true }] }]);
+    }
+    if (url.hostname === 'recruitos-staging.supabase.co' && url.pathname === '/rest/v1/rpc/recruitos_billing_read') {
+      rpcBodies.push(JSON.parse(init.body));
+      return Response.json(snapshot);
+    }
+    if (url.hostname === 'legacy-api.example.test' || url.hostname === 'recruitos-api.onrender.com') {
+      throw new Error('billing reads must never proxy to Render');
+    }
+    throw new Error('unexpected billing read request: ' + url.origin + url.pathname);
+  };
   try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/billing/entitlements', {
-      method: 'GET',
-      headers: { Cookie: 'recruitos_session=session-token-abcdefghijklmnopqrstuvwxyz' },
-    }), {
-      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+    const env = {
+      RECRUITOS_TENANT_ID: tenantId,
       SUPABASE_URL: 'https://recruitos-staging.supabase.co',
       SUPABASE_SECRET_KEY: 'server-only-test-secret',
       RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true',
       RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
-    });
-    assert.equal(response.status, 503);
-    assert.equal((await response.json()).code, 'BILLING_DURABLE_RPC_NOT_READY');
-    assert.equal(calls, 0);
+    };
+    const entitlements = await worker.fetch(new Request('https://' + productionHost + '/api/billing/entitlements', {
+      method: 'GET', headers: { Cookie: 'recruitos_session=' + token },
+    }), env);
+    assert.equal(entitlements.status, 200);
+    const entitlementBody = await entitlements.json();
+    assert.equal(entitlementBody.plan.version, 1);
+    assert.equal(entitlementBody.entitlements.aiAssistant, true);
+    assert.equal(entitlementBody.aiCredits.remaining, 96);
+    assert.equal(entitlementBody.usage.aiCredits, 4);
+
+    const ledger = await worker.fetch(new Request('https://' + productionHost + '/api/billing/ai-ledger?limit=20', {
+      method: 'GET', headers: { Cookie: 'recruitos_session=' + token },
+    }), env);
+    assert.equal(ledger.status, 200);
+    const ledgerBody = await ledger.json();
+    assert.equal(ledgerBody.entries.length, 1);
+    assert.equal(ledgerBody.totalEntries, 1);
+    assert.equal(ledgerBody.summary.usedCredits, 4);
+    assert.equal(rpcBodies.length, 2);
+    assert.deepEqual(rpcBodies.map((body) => body.p_limit), [1, 20]);
+    assert.ok(rpcBodies.every((body) => body.p_tenant_id === tenantId && body.p_actor_id === userId));
+    assert.equal(calls.some(({ url }) => url.pathname.endsWith('/settings')), false);
+    assert.equal(calls.some(({ url }) => url.hostname === 'legacy-api.example.test' || url.hostname.includes('onrender.com')), false);
   } finally { globalThis.fetch = originalFetch; }
 });
 
