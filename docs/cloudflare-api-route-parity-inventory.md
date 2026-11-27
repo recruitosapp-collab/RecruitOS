@@ -16,7 +16,9 @@ The inventory below describes source-level parity, not proof that production fla
 | GET /api/auth/setup-status, POST /api/auth/setup, POST /api/auth/login, GET /api/auth/session, POST /api/auth/logout | worker-api/authSessionRoutes.js | Implemented behind RECRUITOS_WORKER_AUTH_ROUTES_ENABLED; staging and membership/session lifecycle verification pending |
 | GET /api/audit | worker-api/teamReadRoutes.js | Implemented behind team flag |
 | GET /api/platform-admin/status, GET /api/platform-admin/workspaces | worker-api/platformAdminRoutes.js (added in this child) | Implemented behind RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED; membership is checked in the configured request tenant, admin identity is checked in platform_admins, registry reads are metadata-only and globally scoped only after admin authorization. The Worker status response advertises read-only capabilities and PlatformAdmin.jsx disables Manage until detail/control routes exist |
-| GET /api/platform-admin/workspaces/:tenantId/controls, PATCH .../controls, GET .../audit, GET .../details | No complete Worker handler yet; unsupported paths return 501 PLATFORM_ADMIN_ROUTE_NOT_IMPLEMENTED when the platform-admin flag is enabled | Platform-owned follow-up; controls mutation needs atomic Supabase RPC and audit transaction |
+| GET /api/platform-admin/workspaces/:tenantId/details | worker-api/platformAdminRoutes.js; metadata-only agency, store-key and membership summary, no workspace payload or AI ledger read | Implemented behind platform-admin flag; active platform-admin authorization and audit required |
+| GET /api/platform-admin/workspaces/:tenantId/controls, GET .../audit | worker-api/platformAdminRoutes.js | Implemented read-only; active platform-admin authorization required before target-tenant reads |
+| PATCH /api/platform-admin/workspaces/:tenantId/controls | No Worker mutation handler; returns 501 | Platform-owned follow-up; requires one atomic tenant-control + settings + audit RPC |
 | PATCH /api/platform-admin/workspaces/:tenantId/plan, PATCH .../trial, POST .../credits | No handler in this child | AI Billing task owns plan/trial/credit behavior; do not duplicate or port here |
 | GET /api/roles, POST /api/roles, PATCH /api/roles/:id and role mutations | worker-api/teamReadRoutes.js | Implemented behind team flag; verify full role mutation parity in staging |
 | GET /api/users, POST /api/users, PATCH /api/users/:id, DELETE /api/users/:id | worker-api/teamReadRoutes.js | Implemented behind team flag; membership/session revocation runtime tests pending |
@@ -68,11 +70,12 @@ This matrix records every literal API path and every dynamic path matcher found 
 | `/api/audit` | GET | `worker-api/teamReadRoutes.js`, team flag | Platform; retention and audit compatibility E2E pending |
 | `/api/platform-admin/status` | GET | `worker-api/platformAdminRoutes.js`, read-only | Platform; staging authorization pending |
 | `/api/platform-admin/workspaces` | GET | `worker-api/platformAdminRoutes.js`, metadata-only read | Platform; two-tenant admin authorization pending |
-| `/api/platform-admin/workspaces/:tenantId/controls` | GET, PATCH | Not implemented; enabled group returns 501 | Platform; atomic control + audit RPC required |
+| `/api/platform-admin/workspaces/:tenantId/details` | GET | `worker-api/platformAdminRoutes.js`; metadata-only; no workspace payload or AI ledger | Platform; staging authorization pending |
+| `/api/platform-admin/workspaces/:tenantId/controls` | GET, PATCH | GET is Worker-native and platform-admin-only; PATCH remains 501 | Platform; atomic control + audit RPC required |
 | `/api/platform-admin/workspaces/:tenantId/plan` | PATCH | Not implemented; no Worker mutation | AI Billing; durable subscription contract required |
 | `/api/platform-admin/workspaces/:tenantId/trial` | PATCH | Not implemented; no Worker mutation | AI Billing; durable subscription contract required |
 | `/api/platform-admin/workspaces/:tenantId/credits` | POST | Not implemented; no Worker mutation | AI Billing; durable ledger RPC required |
-| `/api/platform-admin/workspaces/:tenantId/audit` | GET | Not implemented; enabled group returns 501 | Platform; tenant-authorized audit query required |
+| `/api/platform-admin/workspaces/:tenantId/audit` | GET | Worker-native target-tenant query; platform-admin authorization required | Platform; staging authorization pending |
 | `/api/platform-admin/workspaces/:tenantId/details` | GET | Not implemented; enabled group returns 501 | Platform; metadata-safe detail contract required |
 | `/api/roles` | GET, POST | `worker-api/teamReadRoutes.js`, team flag | Platform; mutation concurrency E2E pending |
 | `/api/roles/:id` | PATCH, DELETE | `worker-api/teamReadRoutes.js`, team flag | Platform; owner/last-owner invariants need staging tests |
@@ -162,3 +165,10 @@ The newer child chain has 19 Worker modules and 12 route-config groups. It adds 
 - The route-contract preview deliberately tests these gaps (AI models no-fallback, subscription read 501, Cashfree missing-binding 503 and configured-handler 501). It does not attach application handlers and is not API E2E.
 
 The source inventory is now 16 synthetic checks. Full application route parity, Cashfree/Gemini lifecycle E2E, Supabase staging and frontend compatibility remain release gates. Do not remove the Render fallback until they pass.
+
+### Platform Admin read-only detail and authorization hardening
+
+- `GET /api/platform-admin/workspaces/:tenantId/details` returns only agency metadata, store keys/timestamps and membership counts/role counts. It does not select workspace-store payloads, subscription details or AI-ledger rows.
+- `GET .../controls` and `GET .../audit` require an active `platform_admins` record after the request-tenant session and membership checks. Non-admin members receive 403 before any target-tenant read or audit write.
+- The Platform Admin UI exposes these capabilities as read-only. Plan, trial, credit and control mutations remain disabled pending the AI Billing and atomic controls RPC contracts.
+- This is source/test coverage only; live two-tenant authorization against a disposable Supabase database remains pending.

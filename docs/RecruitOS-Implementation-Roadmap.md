@@ -264,3 +264,27 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add 5 route-contract smoke cases for AI models and Cashfree/subscription gaps; total synthetic preview cases now 16.
 - [ ] AI Billing owner to complete Worker-native GET /api/ai/models, Cashfree webhook and subscription lifecycle parity; Platform Foundation will integrate the reviewed child without duplicating business logic.
 - [ ] Full application Worker route-family E2E and live HTTPS smoke remain pending; do not remove the Render fallback.
+
+## Platform Admin Worker read-only detail and authorization — 2026-11-27
+
+- [x] Add metadata-only `GET /api/platform-admin/workspaces/:tenantId/details` using agency, workspace-store metadata and tenant-filtered membership rows; do not select workspace payloads or AI-credit ledger rows.
+- [x] Require an active `platform_admins` record before cross-tenant controls, audit or detail reads, after the current tenant's durable session and membership checks.
+- [x] Add regression coverage for non-admin 403 responses before any target-tenant read, plus tenant-filter and metadata-only repository contracts.
+- [x] Keep Platform Admin details and controls read-only in the UI; plan, trial, credit and control mutations remain disabled until their durable RPC contracts are ready.
+- [ ] Execute two-tenant platform-admin authorization and detail/audit reads against disposable Supabase staging; live runtime verification remains pending.
+
+## Cloudflare preview runtime evidence — 2026-11-27
+
+- [x] Read Cloudflare Observability for `recruitos-platform-preview-smoke-20261127`; a scheduled Worker invocation logged `RECRUITOS_PREVIEW_SMOKE` with 16/16 synthetic route-contract cases passed at 2026-11-27T17:54:23.309Z.
+- [x] Re-check the Worker Cron Schedules API; the schedule list is empty, so no recurring trigger remains configured.
+- [ ] Direct HTTPS invocation and full application Worker HTTP smoke remain pending. The deployed script is the synthetic contract harness with no bindings, not the full application Worker and not a Supabase staging environment.
+- [ ] Run the full Worker application against a disposable tenant/database after provisioning isolated staging; do not enable production route flags or remove the Render rollback path before that pass.
+
+## Owner-confirmed build-phase inventory — 2026-11-27
+
+- [x] Read-only reconciliation confirms the live Cloudflare tenant binding matches exactly one RecruitOS `agencies` row and its Supabase URL points to the expected project.
+- [x] Lightweight source inventory only: two stores (`roles` with 9 default roles; `sessions` empty), zero memberships, zero durable sessions and zero tenant-prefixed private files.
+- [x] No `users`, `workspace`, `documents`, `audit-events` or `settings` store rows exist for the configured tenant. Owner confirms there is no client/customer production data.
+- [x] Secret binding names verified without reading values; no route feature flags are enabled on the live Worker.
+- [ ] Enable and validate Worker-native route flags only in isolated Cloudflare/Supabase staging; live production fallback is still enabled and must remain until all route parity and E2E gates pass.
+- [x] Heavyweight customer-data export/restore work is deprioritized; no Preview data was copied and no production data or schema was mutated.

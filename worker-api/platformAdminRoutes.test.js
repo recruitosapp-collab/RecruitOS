@@ -27,6 +27,9 @@ function routeHarness({ users = [actor], session = { userId, expiresAt: Date.now
     async isActiveMembership(id) { calls.push(['membership', id]); return member; },
     async isActiveAdmin(email) { calls.push(['admin', email]); return admin; },
     async listWorkspaces(currentTenantId) { calls.push(['list', currentTenantId]); return [{ id: tenantA, isCurrentTenant: true }]; },
+    async getWorkspaceDetails(id) { calls.push(['details', id]); return { workspace: { id, name: 'Workspace' }, members: { active: 1, suspended: 0, other: 0, roleCounts: { owner: 1 } }, usage: { stores: ['roles'], storeCount: 1, lastUpdatedAt: null }, capabilities: { billingDetails: false } }; },
+    async getWorkspaceControls(id) { calls.push(['controls', id]); return { tenant_id: id, status: 'active', feature_overrides: {} }; },
+    async listWorkspaceAudit(id, limit) { calls.push(['audit', id, limit]); return []; },
     async writeAudit(event) { audits.push(event); },
   };
   const stores = { async readStore(key) { calls.push(['store', key]); return key === 'users' ? users : null; } };
@@ -72,9 +75,10 @@ test('allows a signed-in non-admin to read only their own platform-admin status'
     email: actor.email,
     capabilities: {
       workspaceRegistry: true,
-      workspaceDetails: false,
+      workspaceDetails: true,
       workspaceControls: false,
-      workspaceAudit: false,
+      workspaceControlsRead: true,
+      workspaceAudit: true,
       planManagement: false,
       trialManagement: false,
       creditAdjustments: false,
@@ -107,7 +111,7 @@ test('lists global workspace metadata and audits only after active platform-admi
 
 test('fails closed for unsupported platform-admin routes instead of returning null to the proxy', async () => {
   const h = routeHarness();
-  const response = await handlePlatformAdminRoute(request('/api/platform-admin/workspaces/' + tenantB + '/controls'), {
+  const response = await handlePlatformAdminRoute(request('/api/platform-admin/workspaces/' + tenantB + '/controls', 'PATCH'), {
     ...h,
     currentTenantId: tenantA,
   });
@@ -204,6 +208,91 @@ test('lists metadata across tenants without selecting workspace payloads and val
   assert.equal(rows[1].isCurrentTenant, false);
   const storeSelect = calls.find((url) => url.pathname.endsWith('/workspace_stores')).searchParams.get('select');
   assert.equal(storeSelect.includes('payload'), false);
+});
+
+test('rejects non-admin access before reading cross-tenant controls, audit or details', async () => {
+  const paths = [
+    '/api/platform-admin/workspaces/' + tenantB + '/controls',
+    '/api/platform-admin/workspaces/' + tenantB + '/audit',
+    '/api/platform-admin/workspaces/' + tenantB + '/details',
+  ];
+  for (const path of paths) {
+    const h = routeHarness({ admin: false });
+    const response = await handlePlatformAdminRoute(request(path), { ...h, currentTenantId: tenantA });
+    assert.equal(response.status, 403, path);
+    assert.equal(h.calls.some(([name]) => ['controls', 'audit', 'details'].includes(name)), false, path);
+    assert.equal(h.audits.length, 0, path);
+  }
+});
+
+test('returns metadata-only workspace details and records a platform-admin audit event', async () => {
+  const h = routeHarness();
+  const response = await handlePlatformAdminRoute(request('/api/platform-admin/workspaces/' + tenantB + '/details'), { ...h, currentTenantId: tenantA });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.details.workspace.id, tenantB);
+  assert.deepEqual(body.details.usage.stores, ['roles']);
+  assert.equal('plan' in body.details, false);
+  assert.equal('aiCredits' in body.details, false);
+  assert.ok(h.calls.some(([name, id]) => name === 'details' && id === tenantB));
+  assert.equal(h.audits[0].action, 'view_workspace_details');
+  assert.equal(h.audits[0].targetTenantId, tenantB);
+});
+
+test('allows active platform admins to read controls and audit after authorization', async () => {
+  for (const [path, methodName] of [
+    ['/api/platform-admin/workspaces/' + tenantB + '/controls', 'controls'],
+    ['/api/platform-admin/workspaces/' + tenantB + '/audit', 'audit'],
+  ]) {
+    const h = routeHarness();
+    const response = await handlePlatformAdminRoute(request(path), { ...h, currentTenantId: tenantA });
+    assert.equal(response.status, 200, path);
+    assert.ok(h.calls.some(([name, id]) => name === methodName && id === tenantB), path);
+    assert.ok(h.calls.some(([name]) => name === 'admin'), path);
+  }
+});
+
+test('reads workspace details with tenant filters and never selects workspace payloads or AI ledger rows', async () => {
+  const calls = [];
+  const repository = createPlatformAdminRepository({
+    supabaseUrl: 'https://recruitos-staging.supabase.co',
+    serviceRoleKey: 'server-only-test-secret',
+    tenantId: tenantA,
+    fetchImpl: async (url) => {
+      const target = new URL(url);
+      calls.push(target);
+      if (target.pathname.endsWith('/agencies')) return Response.json([{ id: tenantB, name: 'B', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z' }]);
+      if (target.pathname.endsWith('/workspace_stores')) return Response.json([{ tenant_id: tenantB, store_key: 'roles', updated_at: '2026-01-05T00:00:00Z' }]);
+      if (target.pathname.endsWith('/workspace_memberships')) return Response.json([{ tenant_id: tenantB, role_key: 'owner', status: 'active' }, { tenant_id: tenantB, role_key: '__proto__', status: 'active' }, { tenant_id: tenantB, role_key: 'viewer', status: 'suspended' }]);
+      throw new Error('Unexpected platform-admin table.');
+    },
+  });
+  const details = await repository.getWorkspaceDetails(tenantB);
+  assert.equal(details.workspace.id, tenantB);
+  assert.deepEqual(details.members, { active: 2, suspended: 1, other: 0, roleCounts: { owner: 1, ['__proto__']: 1 } });
+  assert.equal(Object.hasOwn(details.members.roleCounts, '__proto__'), true);
+  assert.deepEqual(details.usage.stores, ['roles']);
+  const storeCall = calls.find((url) => url.pathname.endsWith('/workspace_stores'));
+  const memberCall = calls.find((url) => url.pathname.endsWith('/workspace_memberships'));
+  assert.equal(storeCall.searchParams.get('tenant_id'), 'eq.' + tenantB);
+  assert.equal(memberCall.searchParams.get('tenant_id'), 'eq.' + tenantB);
+  assert.equal(storeCall.searchParams.get('select').includes('payload'), false);
+  assert.equal(calls.some((url) => url.pathname.endsWith('/ai_credit_ledger')), false);
+});
+
+test('rejects workspace details containing a row outside the requested tenant', async () => {
+  const repository = createPlatformAdminRepository({
+    supabaseUrl: 'https://recruitos-staging.supabase.co',
+    serviceRoleKey: 'server-only-test-secret',
+    tenantId: tenantA,
+    fetchImpl: async (url) => {
+      const target = new URL(url);
+      if (target.pathname.endsWith('/agencies')) return Response.json([{ id: tenantB, name: 'B' }]);
+      if (target.pathname.endsWith('/workspace_stores')) return Response.json([{ tenant_id: tenantA, store_key: 'users' }]);
+      return Response.json([]);
+    },
+  });
+  await assert.rejects(() => repository.getWorkspaceDetails(tenantB), /outside the target tenant/);
 });
 
 test('rejects workspace metadata whose tenant is absent from the agency registry', async () => {
