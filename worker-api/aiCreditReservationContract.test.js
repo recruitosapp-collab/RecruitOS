@@ -27,6 +27,8 @@ test('rejects unversioned, malformed or out-of-range entitlement inputs', () => 
   assert.throws(() => normalizeAiCreditReservationInput({ ...base, month: '2026-13' }));
   assert.throws(() => normalizeAiCreditReservationInput({ ...base, ttlSeconds: 30 }));
   assert.throws(() => normalizeAiCreditReservationInput({ ...base, includedCredits: 1.5 }));
+  assert.throws(() => normalizeAiCreditReservationInput({ ...base, enforcementEnabled: false }));
+  assert.doesNotThrow(() => normalizeAiCreditReservationInput({ ...base, includedCredits: null, enforcementEnabled: false }));
 });
 
 test('accepts only durable reservation identities and known terminal states', () => {
