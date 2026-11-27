@@ -17,9 +17,17 @@ import { createAiEntitlementRepository, createAiConsentRepository, createAiBilli
 import { handleAiGenerationRoute } from './worker-api/aiGenerationRoutes.js'
 import { createGeminiProvider } from './worker-api/geminiProvider.js'
 import { handleAiBillingRoute } from './worker-api/aiBillingRoutes.js'
+import { createCashfreeBillingRepository } from './worker-api/cashfreeBillingRepository.js'
+import { createCashfreeSandboxProvider } from './worker-api/cashfreeSandboxProvider.js'
+import { handleBillingLifecycleRoute } from './worker-api/billingLifecycleRoutes.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
+
+function isWorkerOwnedAiBillingPath(pathname) {
+  return pathname === '/api/ai' || pathname.startsWith('/api/ai/')
+    || pathname === '/api/billing' || pathname.startsWith('/api/billing/');
+}
 
 function validApiOrigin(value) {
   try {
@@ -354,6 +362,32 @@ async function platformReadiness(env, tenantId) {
       }
     }
 
+    if (routeConfig?.group === 'billing-lifecycle' || routeConfig?.group === 'cashfree') {
+      try {
+        const repositoryConfig = {
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+          tenantId: runtimeTenantId,
+        };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        const billing = createCashfreeBillingRepository(repositoryConfig);
+        const provider = createCashfreeSandboxProvider({ env });
+        const nativeResponse = await handleBillingLifecycleRoute(request, {
+          sessions, stores, billing, provider, env,
+        });
+        if (nativeResponse) return nativeResponse;
+        return Response.json({
+          error: 'Billing lifecycle route did not produce a Worker response.',
+          code: 'WORKER_BILLING_LIFECYCLE_ROUTE_UNHANDLED',
+        }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      } catch {
+        return Response.json({ error: 'RecruitOS Worker billing lifecycle is not configured correctly.' }, {
+          status: 503, headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
+
     if (routeConfig?.group === 'ai-generation') {
       try {
         const repositoryConfig = {
@@ -460,6 +494,13 @@ async function platformReadiness(env, tenantId) {
         status: 501,
         headers: { 'Cache-Control': 'no-store' },
       });
+    }
+
+    if (!routeConfig && isWorkerOwnedAiBillingPath(incomingUrl.pathname)) {
+      return Response.json({
+        error: 'AI and billing APIs are Worker-owned and are not available through the legacy API upstream.',
+        code: 'WORKER_AI_BILLING_ROUTE_DISABLED',
+      }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
 
     const fallbackDisabled = legacyApiFallbackDisabledResponse(request, env);
