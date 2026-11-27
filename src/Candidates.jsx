@@ -59,6 +59,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const pageSize = 25
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
   const currentPage = Math.min(page, pageCount)
+  useEffect(() => { if (page > pageCount) setPage(pageCount) }, [page, pageCount])
 
   useEffect(() => {
     const controller = new AbortController()
