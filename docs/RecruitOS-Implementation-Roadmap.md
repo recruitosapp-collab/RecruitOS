@@ -442,3 +442,10 @@ No database migration was applied and no production deployment was performed in 
 - User updates retain optimistic expected-state comparison through the existing `recruitos_replace_workspace_users` function; role updates add their own tenant-serialized expected-state comparison.
 - The RPCs verify the actor remains an active tenant member; role-definition changes additionally require the active workspace owner.
 - No production/shared migration has been applied. Compile and exercise the new migration in a disposable PostgreSQL database, including audit failure rollback, concurrent same-tenant updates, membership revocation, and cross-tenant denial before enabling the Worker team flag.
+
+
+### 2026-11-28 runtime preview follow-up
+
+- An isolated RecruitOS Cloudflare Worker smoke harness for the Worker-native team handler has been deployed with synthetic in-memory repositories and no Supabase/production secrets.
+- Cloudflare accepted the upload and enabled its workers.dev subdomain. Direct HTTP invocation is currently blocked by the available execution network; Observability recorded no request/invocation events. Do not mark edge smoke or PostgreSQL transaction tests passed.
+- The new team/audit migration remains source-only until disposable PostgreSQL compilation, audit-failure rollback, same-tenant concurrency and two-tenant isolation tests pass.
