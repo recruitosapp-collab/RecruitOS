@@ -6,7 +6,7 @@ const productionHost = 'recruitos.recruitos-app.workers.dev'
 const previewHost = 'pr-123.recruitos.recruitos-app.workers.dev'
 
 function tenantQueryValue(target, key) {
-  return String(target.searchParams.get(key) || '').replace(/^eq\\./, '')
+  return String(target.searchParams.get(key) || '').replace(/^eq\./, '')
 }
 
 test('proxies API requests to configured preview API and preserves method, headers, body, and JSON response', async () => {
