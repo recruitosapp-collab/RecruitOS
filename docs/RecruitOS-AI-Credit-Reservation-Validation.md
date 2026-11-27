@@ -74,7 +74,7 @@ The connected Supabase project documented by the current launch checklist is the
 
 ## Restore payload validation before mutation
 
-The cloud Node restore path now runs `normalizeAiCreditLedgerRestoreEntries` from the backup validator inside `validBackupPayload`. Malformed IDs, duplicate ledger IDs/idempotency keys, unsupported buckets/event types, invalid amounts/months, oversized batches and invalid optional metadata are rejected before the reservation-aware empty-array preflight and before workspace/document writes. Local JSON restore retains its existing compatibility validation. The server-supplied tenant remains authoritative; restore rows do not accept a client tenant ID.
+The cloud Node restore path now runs `normalizeAiCreditLedgerRestoreEntries` from the backup validator inside `validBackupPayload`. Malformed IDs, duplicate ledger IDs/idempotency keys, unsupported buckets/event types, invalid amounts/months, oversized batches and invalid optional metadata are rejected before the reservation-aware empty-array preflight and before workspace/document writes. Local JSON backup now fails closed rather than silently omitting semantically invalid ledger rows; local restore checks event semantics and duplicate IDs/idempotency keys before any workspace write. The server-supplied tenant remains authoritative; cloud restore rows do not accept a client tenant ID.
 
 This is a source-level ordering safeguard. It does not replace the atomic database import RPC or a disposable PostgreSQL rollback drill.
 
