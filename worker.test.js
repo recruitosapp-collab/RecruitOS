@@ -451,11 +451,15 @@ test('serves owner-only Worker backup export only behind its explicit feature fl
       SUPABASE_SECRET_KEY: 'server-only-test-key',
       RECRUITOS_TENANT_ID: tenantId,
       RECRUITOS_DOCUMENT_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+      RECRUITOS_BACKUP_SIGNING_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
       ASSETS: { fetch: () => Response.error() },
     });
     assert.equal(response.status, 200);
     const { backup } = await response.json();
-    assert.equal(backup.schemaVersion, 'recruitos-backup-v1');
+    assert.equal(backup.schemaVersion, 'recruitos-backup-v2');
+    assert.equal(backup.tenantId, tenantId);
+    assert.equal(backup.integrity.algorithm, 'HMAC-SHA-256');
+    assert.equal(backup.integrity.keyVersion, 1);
     assert.equal(backup.userDirectory[0].email, 'owner@example.test');
     assert.equal('passwordHash' in backup.userDirectory[0], false);
     assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/ai_credit_ledger'));
