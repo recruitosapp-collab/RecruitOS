@@ -104,6 +104,14 @@
 - Owner-only ledger API: read latest 50 records and append manual positive/negative adjustments with a required reason and audit event. Supabase cloud adjustments use an atomic RPC; local mode retains the JSON ledger.
 - UI displays bucket balances and recent ledger entries. Purchase, refunds, top-up checkout and automatic purchased-credit consumption are not active.
 
+## Durable AI generation reservations (draft migration)
+- A new draft PostgreSQL migration adds tenant-scoped `ai_credit_reservations` with one-credit reservation identity, a bounded 15-minute lease, actor/task provenance, included/unmetered bucket snapshot and terminal state.
+- The reserve RPC uses the same tenant advisory lock as the existing AI ledger RPC, expires abandoned reservations, subtracts active included-credit reservations before authorizing another generation, and rejects duplicate generation keys before Ollama is called.
+- The settle RPC commits exactly one append-only usage entry on success or releases the reservation on failure. The database guard makes reservation identity immutable and allows only `reserved → committed/released/expired`.
+- Cloud generation now reserves before contacting local Ollama and settles afterward; empty model output is not charged. Local JSON mode keeps its existing in-process reservation behaviour.
+- The previous post-generation-only cloud usage RPC is revoked from service_role so the cloud path cannot bypass reservation. Purchased top-ups and admin-adjusted credits remain outside the spend policy; only included credits are reserved, with unmetered recording preserved when enforcement is disabled.
+- The migration is **draft only**. It has not been applied; disposable PostgreSQL parser/runtime, rollback, two-session concurrency, timeout/retry and signed-in API tests remain release gates.
+
 ## Remaining AI ledger hardening
 - [x] Added a spawned-server API integration test covering unauthenticated denial, non-owner denial, owner read, invalid adjustment, idempotent adjustment retry and audit event. Verified locally: 43/43 tests, lint clean, build successful.
 - [x] Supabase cloud ledger concurrency hardening: dedicated table, tenant-scoped advisory lock, unique idempotency constraint, atomic usage/grant/adjustment RPCs, server-role-only access. Deployed and verified concurrent calls with 1 included credit: exactly one usage succeeded and the other was blocked. Test rows were cleaned up.
