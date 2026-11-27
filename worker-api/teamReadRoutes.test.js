@@ -231,3 +231,19 @@ test('role updates use optimistic atomic persistence and return conflict without
   assert.equal(h.data.roles.find((role) => role.id === 'recruiter').name, 'Recruiter');
   assert.deepEqual(h.data['audit-events'], []);
 });
+
+
+test('unsupported audit methods return a native 405 without reading or writing the audit store', async () => {
+  const h = harness();
+  let auditReads = 0;
+  const readStore = h.stores.readStore;
+  h.stores.readStore = async (key) => {
+    if (key === 'audit-events') auditReads += 1;
+    return readStore(key);
+  };
+  const response = await handleTeamReadRoute(request('/api/audit', 'POST'), h);
+  assert.equal(response.status, 405);
+  assert.equal(response.headers.get('allow'), 'GET');
+  assert.equal(auditReads, 0);
+  assert.deepEqual(h.writes, []);
+});

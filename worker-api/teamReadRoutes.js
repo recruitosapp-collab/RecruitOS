@@ -8,8 +8,8 @@ const allModules = [
   'Reports', 'AI Assistant', 'Settings',
 ];
 
-function json(body, status = 200) {
-  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+function json(body, status = 200, headers = {}) {
+  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 }
 
 function cookieValue(request, name) {
@@ -125,8 +125,10 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
   const isUserDirectoryRoute = url.pathname === '/api/users' && request.method === 'GET';
   const userIdMatch = url.pathname.match(/^\/api\/users\/([\w-]+)$/);
   const isUserMutationRoute = (url.pathname === '/api/users' && request.method === 'POST') || (userIdMatch && ['PATCH', 'DELETE'].includes(request.method));
-  const isAuditRoute = url.pathname === '/api/audit' && request.method === 'GET';
-  if (!isRoleRoute && !isUserDirectoryRoute && !isUserMutationRoute && !isAuditRoute) return null;
+  const isAuditPath = url.pathname === '/api/audit';
+  const isAuditRoute = isAuditPath && request.method === 'GET';
+  if (!isRoleRoute && !isUserDirectoryRoute && !isUserMutationRoute && !isAuditPath) return null;
+  if (isAuditPath && request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET' });
 
   const origin = request.headers.get('origin');
   if (origin) {

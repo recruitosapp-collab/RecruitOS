@@ -454,3 +454,10 @@ No database migration was applied and no production deployment was performed in 
 ### 2026-11-28 read-only build-phase inventory
 
 The small operational snapshot is recorded in `docs/RecruitOS-Build-Phase-Config-Snapshot-2026-11-28.md`. It confirms only the production agency's default roles store (9 entries) and empty sessions store; no production users/workspace/documents/settings/audit stores or private document objects were found. Preview remains separate. This is configuration inventory only, not a backup. The exact Render service remains active and the production Worker was not changed.
+
+
+### 2026-11-28 — Audit route method guard
+
+- Dispatch `/api/audit` to the Worker for every method, not only GET.
+- `GET` remains the only supported operation; unsupported methods return `405 Allow: GET` before reading tenant data.
+- Added route and Worker-level no-upstream regressions to prevent unsupported audit methods from reaching Render.

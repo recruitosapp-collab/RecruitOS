@@ -317,3 +317,8 @@ Cloudflare accepted the no-binding smoke Worker `recruitos-request-body-smoke-20
 On the PR #175 descendant branch, `GET/POST/PATCH/DELETE /api/users`, `GET/POST/PATCH/DELETE /api/roles`, and `GET /api/audit` continue to use the existing Worker-native team handler. User and role mutations now call tenant-bound `replaceUsersWithAudit` / `replaceRolesWithAudit` RPC adapters. The new SQL transaction appends the corresponding audit event with the store update; user membership suspension/removal also triggers durable-session revocation in the same transaction.
 
 The new migration is not applied. Node route/repository tests are authored but must be run from a complete checkout; PostgreSQL compilation, same-tenant concurrency, rollback-on-audit-failure and two-tenant staging remain pending. Do not enable `RECRUITOS_WORKER_TEAM_ROUTES_ENABLED` until those gates pass.
+
+
+## Unsupported audit methods
+
+`/api/audit` is a known Worker team route family. The Worker dispatches the path for all methods; `GET` reads the tenant audit store and every other method returns a native `405 Allow: GET` before authentication/storage access. This prevents unsupported `POST/PUT/PATCH/DELETE /api/audit` requests from falling through to the legacy Render proxy while fallback is enabled.

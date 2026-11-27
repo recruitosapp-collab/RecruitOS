@@ -1016,3 +1016,27 @@ test('legacy AI usage feature flag dispatches unsupported methods to the native 
     assert.equal(calls, 0);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test('dispatches unsupported audit methods to the Worker and never contacts the legacy API', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalled = false;
+  globalThis.fetch = async () => { upstreamCalled = true; throw new Error('unsupported audit method must not proxy'); };
+  try {
+    const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/audit', {
+      method: 'POST',
+      headers: { Cookie: 'recruitos_session=' + 'a'.repeat(43) },
+    }), {
+      RECRUITOS_WORKER_TEAM_ROUTES_ENABLED: 'true',
+      RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'false',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: tenantId,
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 405);
+    assert.equal(response.headers.get('allow'), 'GET');
+    assert.equal(upstreamCalled, false);
+  } finally { globalThis.fetch = originalFetch; }
+});
