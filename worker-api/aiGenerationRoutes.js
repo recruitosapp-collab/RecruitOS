@@ -202,7 +202,8 @@ export async function handleAiGenerationRoute(request, {
         code: 'AI_RESERVATION_RELEASE_PENDING',
       }, 503);
     }
-    if (!release.allowed || !['released', 'expired'].includes(release.status)) {
+    const releaseConfirmed = (release.allowed && release.status === 'released') || release.status === 'expired';
+    if (!releaseConfirmed) {
       return json({
         error: 'AI generation failed and reservation release is not confirmed.',
         code: 'AI_RESERVATION_RELEASE_PENDING',
@@ -239,7 +240,7 @@ export async function handleAiGenerationRoute(request, {
     model: generated.model || provider.model || 'gemini',
     provider: generated.provider || 'gemini',
     task,
-    generatedAt: new Date(now()).toISOString(),
+    generatedAt: timestamp.toISOString(),
     aiCredit: { charged: 1, duplicate: false, month, bucket: reservation.bucket },
     review: { required: true, consequentialActionsTaken: false },
   });
