@@ -90,7 +90,7 @@ export function createSessionRepository({
       if (typeof token !== 'string' || token.length < 32 || token.length > 128) return null;
       const tokenHash = await digestToken(token);
       const url = sessionUrl();
-      url.searchParams.set('select', 'tenant_id,user_id,expires_at');
+      url.searchParams.set('select', 'tenant_id,user_id,token_hash,expires_at');
       url.searchParams.set('tenant_id', `eq.${tenant}`);
       url.searchParams.set('token_hash', `eq.${tokenHash}`);
       url.searchParams.set('expires_at', `gt.${now().toISOString()}`);
@@ -105,9 +105,12 @@ export function createSessionRepository({
       }
       const userId = String(row.user_id || '').trim().toLowerCase();
       const expiresAt = Date.parse(row.expires_at);
-      if (!UUID_PATTERN.test(userId) || !Number.isFinite(expiresAt)) {
+      const currentTime = now().getTime();
+      if (!UUID_PATTERN.test(userId) || !HASH_PATTERN.test(String(row.token_hash || ''))
+        || row.token_hash !== tokenHash || !Number.isFinite(expiresAt) || !Number.isFinite(currentTime)) {
         throw new Error('RecruitOS session store returned an unexpected result.');
       }
+      if (expiresAt <= currentTime) return null;
       return { userId, expiresAt };
     },
 
