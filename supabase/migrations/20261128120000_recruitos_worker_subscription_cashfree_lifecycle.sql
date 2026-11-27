@@ -410,6 +410,7 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtext('ai-credit-ledger:' || p_tenant_id::text));
   perform public.recruitos_assert_subscription_owner(p_tenant_id, p_actor_id);
+   perform public.recruitos_subscription_reconcile_expiry(p_tenant_id);
   v_key := 'cancel:' || p_idempotency_key;
   select * into v_event from public.subscription_events e where e.tenant_id = p_tenant_id and e.idempotency_key = v_key;
   if found then
@@ -674,6 +675,7 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtext('ai-credit-ledger:' || p_tenant_id::text));
   perform public.recruitos_assert_subscription_owner(p_tenant_id, p_actor_id);
+   perform public.recruitos_subscription_reconcile_expiry(p_tenant_id);
   v_key := 'free:' || p_idempotency_key;
   select * into v_event from public.subscription_events e where e.tenant_id = p_tenant_id and e.idempotency_key = v_key;
   if found then
