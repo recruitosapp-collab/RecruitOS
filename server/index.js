@@ -2312,32 +2312,25 @@ const coreRequestHandler = async (request, response) => {
           for (const vendor of changedVendorRecords) {
             const vendorRecordId = String(vendor.id)
             const nextPartnerStatus = vendor.status === 'Active' ? 'active' : vendor.status === 'Removed' ? 'removed' : 'suspended'
-            const { data: partner, error: partnerLookupError } = await supabase.from('platform_tenant_vendor_partners')
-              .select('id,status').eq('tenant_id', tenantId).eq('vendor_record_id', vendorRecordId).maybeSingle()
-            if (partnerLookupError) return send(response, 503, { error: 'Vendor status was saved, but its access state could not be synchronized. Vendor API access remains blocked by the agency record status.' })
-            if (!partner || partner.status === nextPartnerStatus) continue
-            const { data: vendorMembers, error: memberLookupError } = await supabase.from('platform_tenant_vendor_members')
-              .select('app_user_id').eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id)
-            if (memberLookupError) return send(response, 503, { error: 'Vendor status was saved, but vendor memberships could not be loaded.' })
-            const { error: partnerUpdateError } = await supabase.from('platform_tenant_vendor_partners')
-              .update({ status: nextPartnerStatus, updated_at: new Date().toISOString() }).eq('tenant_id', tenantId).eq('id', partner.id)
-            if (partnerUpdateError) return send(response, 503, { error: 'Vendor status was saved, but partner access could not be synchronized.' })
-            const memberStatus = nextPartnerStatus === 'active' ? 'active' : 'disabled'
-            const { error: vendorMemberUpdateError } = await supabase.from('platform_tenant_vendor_members')
-              .update({ status: memberStatus, updated_at: new Date().toISOString() }).eq('tenant_id', tenantId).eq('vendor_partner_id', partner.id)
-            if (vendorMemberUpdateError) return send(response, 503, { error: 'Vendor partner status was updated, but member access could not be synchronized.' })
-            const appUserIds = (vendorMembers || []).map((member) => member.app_user_id).filter(Boolean)
-            if (appUserIds.length) {
-              const { error: tenantMembershipError } = await supabase.from('platform_tenant_memberships')
-                .update({ status: memberStatus, updated_at: new Date().toISOString() }).eq('tenant_id', tenantId).eq('role_code', 'vendor').in('app_user_id', appUserIds)
-              if (tenantMembershipError) return send(response, 503, { error: 'Vendor partner status was updated, but tenant memberships could not be synchronized.' })
-              if (memberStatus === 'disabled') {
-                for (const appUserId of appUserIds) {
-                  const { error: revokeError } = await supabase.rpc('recruitos_revoke_tenant_user_sessions', { p_tenant_id: tenantId, p_app_user_id: appUserId })
-                  if (revokeError) return send(response, 503, { error: 'Vendor access was blocked, but one or more durable sessions could not be revoked.' })
-                }
-              }
-            }
+            // One tenant-scoped RPC updates the partner, its vendor members, tenant memberships,
+            // and durable sessions in a single PostgreSQL transaction.
+            const { data: syncRows, error: syncError } = await supabase.rpc('recruitos_sync_vendor_partner_access', {
+              p_tenant_id: tenantId,
+              p_vendor_record_id: vendorRecordId,
+              p_status: nextPartnerStatus,
+            })
+            if (syncError) return send(response, 503, { error: 'Vendor status was saved, but its access state could not be synchronized. Vendor API access remains blocked by the agency record status.' })
+            if (!Array.isArray(syncRows)) return send(response, 503, { error: 'Vendor access synchronization returned an invalid result.' })
+            if (syncRows.length === 0) continue
+            if (syncRows.length !== 1) return send(response, 503, { error: 'Vendor access synchronization returned an ambiguous result.' })
+            const sync = syncRows[0]
+            if (
+              String(sync.tenant_id || '').toLowerCase() !== String(tenantId).toLowerCase()
+              || String(sync.vendor_record_id || '') !== vendorRecordId
+              || sync.status !== nextPartnerStatus
+              || !Number.isInteger(Number(sync.revoked_session_count))
+              || Number(sync.revoked_session_count) < 0
+            ) return send(response, 503, { error: 'Vendor access synchronization returned an invalid tenant-scoped result.' })
             await persistAuditEvents([auditEvent(actor, nextPartnerStatus === 'active' ? 'reactivated' : 'suspended', 'Vendor partner', vendorRecordId, ['status'])])
           }
         }

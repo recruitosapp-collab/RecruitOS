@@ -78,6 +78,12 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 - Invoice totals, allocated payment balance, and agreement term snapshots are validated transactionally.
 - Consent, retention, access logs, encrypted transport, private-file authorization, backup/restore and export are release gates, not optional polish.
 
+## Tenant-scoped vendor partner access lifecycle
+
+The SaaS vendor integration uses platform_tenant_vendor_partners, platform_tenant_vendor_members, platform_tenant_memberships, and platform_tenant_sessions. Every partner/member lookup and mutation is scoped by tenant_id; vendor users also require an active tenant membership and active vendor-partner membership.
+
+Workspace vendor status transitions use the service-role-only recruitos_sync_vendor_partner_access(uuid, text, text) RPC. It locks the tenant before the partner, synchronizes partner/member/tenant-membership status in one transaction, and revokes only that tenant's affected vendor-user sessions when suspended or removed. Reactivation does not recreate revoked sessions. The migration and two-tenant PostgreSQL test remain draft artifacts until disposable staging execution.
+
 ## Current implementation gap
 
 The current RecruitOS prototype stores records in local JSON files behind a local Node API. It is a development persistence layer, not a production relational database. This blueprint is the migration target; do not claim tenant isolation, encrypted-at-rest storage or automated backup until implemented and verified.
