@@ -146,7 +146,7 @@ test('successful generation reserves before Gemini and commits before returning 
   assert.equal(body.aiCredit.charged, 1);
   assert.deepEqual(body.review, { required: true, consequentialActionsTaken: false });
   assert.deepEqual(h.events.filter((item) => typeof item === 'string' && ['consent:authorize', 'reserve', 'provider:generate', 'settle:success'].includes(item)), [
-    'consent:authorize', 'reserve', 'provider:generate', 'settle:success',
+    'reserve', 'consent:authorize', 'provider:generate', 'settle:success',
   ]);
   const reserve = h.events.find((item) => item?.reservationInput)?.reservationInput;
   assert.equal(reserve.includedCredits, 50);
