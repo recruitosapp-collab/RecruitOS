@@ -14,6 +14,10 @@ import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
 import { createAiCreditReservationRepository } from './worker-api/aiCreditRepository.js'
 import { handleAiGenerationRoute } from './worker-api/aiGenerationRoutes.js'
 import { createGeminiProvider } from './worker-api/geminiProvider.js'
+import { createCashfreeBillingRepository } from './worker-api/cashfreeBillingRepository.js'
+import { createCashfreeSandboxProvider } from './worker-api/cashfreeSandboxProvider.js'
+import { handleBillingLifecycleRoute } from './worker-api/billingLifecycleRoutes.js'
+import { handleAiCreditRefundRoute } from './worker-api/aiCreditRefundRoutes.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -50,6 +54,32 @@ export default {
     }
 
     const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev') && incomingUrl.hostname !== PRODUCTION_HOST;
+    const isCashfreeWebhook = incomingUrl.pathname === '/api/billing/cashfree/webhook';
+    const isBillingSubscription = incomingUrl.pathname === '/api/billing/subscription';
+    const isAiCreditRefund = incomingUrl.pathname === '/api/billing/ai-credits/refund';
+    const isBillingSensitiveRoute = isCashfreeWebhook || isBillingSubscription || isAiCreditRefund;
+
+    if (isCashfreeWebhook && isPreviewHost) {
+      return Response.json({ error: 'Cashfree webhooks are not accepted on Preview Workers.', code: 'CASHFREE_WEBHOOK_PREVIEW_DISABLED' }, {
+        status: 503, headers: { 'Cache-Control': 'no-store' },
+      });
+    }
+    if (isCashfreeWebhook && request.headers.has('x-recruitos-tenant-id')) {
+      return Response.json({ error: 'Payment webhooks resolve tenant identity from the verified durable order.', code: 'TENANT_SELECTOR_NOT_ALLOWED' }, {
+        status: 400, headers: { 'Cache-Control': 'no-store' },
+      });
+    }
+    if ((isCashfreeWebhook || isAiCreditRefund) && request.method !== 'POST') {
+      return Response.json({ error: 'Method not allowed.' }, {
+        status: 405, headers: { 'Allow': 'POST', 'Cache-Control': 'no-store' },
+      });
+    }
+    if (isBillingSubscription && !['GET', 'POST'].includes(request.method)) {
+      return Response.json({ error: 'Method not allowed.' }, {
+        status: 405, headers: { 'Allow': 'GET, POST', 'Cache-Control': 'no-store' },
+      });
+    }
+
     const rawPreviewTenantId = String(env.RECRUITOS_PREVIEW_TENANT_ID || '').trim();
     const rawProductionTenantId = String(env.RECRUITOS_TENANT_ID || '').trim();
     const normalizedPreviewTenantId = normalizeTenantId(rawPreviewTenantId);
@@ -74,13 +104,15 @@ export default {
       }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
 
-    const tenantResolution = resolveRequestTenant({
-      request,
-      env,
-      isPreview: isPreviewHost,
-      previewTenantId: rawPreviewTenantId,
-      productionTenantId: rawProductionTenantId,
-    });
+    const tenantResolution = isCashfreeWebhook
+      ? { ok: true, tenantId: null, source: 'verified-cashfree-order' }
+      : resolveRequestTenant({
+        request,
+        env,
+        isPreview: isPreviewHost,
+        previewTenantId: rawPreviewTenantId,
+        productionTenantId: rawProductionTenantId,
+      });
     if (!tenantResolution.ok) {
       return Response.json({ error: tenantResolution.error, code: tenantResolution.code }, {
         status: tenantResolution.status,
@@ -388,17 +420,65 @@ async function platformReadiness(env, tenantId) {
       }
     }
 
-    if (incomingUrl.pathname === '/api/billing/subscription'
-      && request.method === 'POST'
-      && env.RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED === 'true') {
-      return Response.json({
-        error: 'Worker subscription mutations remain disabled until the durable AI Billing contract is available.',
-        code: 'SUBSCRIPTION_MUTATIONS_NOT_READY',
-      }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
+    if (routeConfig?.group === 'billing-lifecycle' || routeConfig?.group === 'cashfree-webhook') {
+      try {
+        // Cashfree webhooks are tenantless until their signature is verified and
+        // the durable order-intent RPC resolves the authoritative tenant.
+        const tenantId = isCashfreeWebhook ? null : runtimeTenantId;
+        const repositoryConfig = {
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+          ...(tenantId ? { tenantId } : {}),
+        };
+        const billing = createCashfreeBillingRepository({ ...repositoryConfig, tenantId });
+        const provider = createCashfreeSandboxProvider({ env });
+        const sessions = isCashfreeWebhook ? undefined : createSessionRepository(repositoryConfig);
+        const stores = isCashfreeWebhook ? undefined : createTenantStoreRepository(repositoryConfig);
+        const nativeResponse = await handleBillingLifecycleRoute(request, {
+          sessions, stores, billing, provider, env,
+        });
+        if (nativeResponse) return nativeResponse;
+        return Response.json({ error: 'Worker billing route did not produce a response.', code: 'BILLING_WORKER_ROUTE_UNHANDLED' }, {
+          status: 503, headers: { 'Cache-Control': 'no-store' },
+        });
+      } catch {
+        return Response.json({ error: 'RecruitOS Worker billing service is not configured correctly.' }, {
+          status: 503, headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
+
+    if (routeConfig?.group === 'ai-credit-refund') {
+      try {
+        const repositoryConfig = {
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+          tenantId: runtimeTenantId,
+        };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        const credits = createAiCreditReservationRepository(repositoryConfig);
+        const nativeResponse = await handleAiCreditRefundRoute(request, { sessions, stores, credits });
+        if (nativeResponse) return nativeResponse;
+        return Response.json({ error: 'Worker AI refund route did not produce a response.', code: 'AI_REFUND_WORKER_ROUTE_UNHANDLED' }, {
+          status: 503, headers: { 'Cache-Control': 'no-store' },
+        });
+      } catch {
+        return Response.json({ error: 'RecruitOS Worker AI refund service is not configured correctly.' }, {
+          status: 503, headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
+
+    // Billing lifecycle, Cashfree webhooks and owner-approved AI refunds must
+    // never fall through to the legacy Render API, even while their flags are off.
+    if (isBillingSensitiveRoute && !routeConfig) {
+      return Response.json({ error: 'Worker-native billing route is not enabled.', code: 'WORKER_BILLING_ROUTE_DISABLED' }, {
+        status: 503, headers: { 'Cache-Control': 'no-store' },
+      });
     }
 
     if ((incomingUrl.pathname === '/api/billing/entitlements'
-      || incomingUrl.pathname === '/api/billing/subscription'
       || incomingUrl.pathname === '/api/billing/ai-ledger')
       && env.RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED === 'true') {
       return Response.json({
