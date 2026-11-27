@@ -172,7 +172,7 @@ grant select on public.plans, public.plan_versions, public.subscriptions, public
 grant select, insert on public.ai_credit_entitlement_snapshots, public.ai_credit_reservation_entitlement_links,
   public.ai_credit_reservation_audit_events, public.ai_processing_audit_events to service_role;
 grant select on public.subscriptions, public.tenant_entitlement_overrides, public.usage_meters to service_role;
-grant select, insert on public.subscription_events to service_role;
+grant select on public.subscription_events to service_role;
 
 create or replace function public.recruitos_reject_billing_history_mutation()
 returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $$
