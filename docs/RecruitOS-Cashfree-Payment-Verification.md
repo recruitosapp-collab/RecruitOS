@@ -24,7 +24,7 @@ A paid subscription is eligible for activation only when all of the following ma
 
 Multiple successful payment records, a paid order without a matching successful payment, missing identifiers/currency, malformed amounts, or mismatches return a failure code and do not activate the subscription. A successful payment record while the order remains non-PAID stays pending.
 
-Amounts are parsed from decimal INR strings/numbers with at most two fractional digits and compared as integer paise. Scientific notation, negative values, excess precision, non-finite values and unsafe integer ranges are rejected.
+Amounts are parsed from decimal INR strings/numbers with at most two fractional digits and compared as integer paise. Scientific notation, negative values, excess precision, non-finite values, values longer than 20 characters and unsafe integer ranges are rejected before BigInt conversion.
 
 ## Sandbox readiness
 
@@ -36,6 +36,7 @@ cashfreeSandboxReadiness(env) is a static preflight only. It:
 - Returns ready only for sandbox mode with both values present.
 - Blocks production and unknown environment values from being considered sandbox-ready.
 - Does not make a network request or create an order.
+- Does not validate credential provenance; operators must supply sandbox-only values through the secret store before any sandbox lifecycle test.
 
 The existing cashfreeConfig() production selection remains unchanged for the application's separately governed production deployment path. This increment did not invoke that path or use production credentials.
 
