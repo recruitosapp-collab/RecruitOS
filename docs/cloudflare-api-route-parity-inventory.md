@@ -310,3 +310,15 @@ The auth/session, team/users/roles, workspace, settings and document Worker hand
 ## Isolated body-reader preview deployment — 2026-11-28
 
 Cloudflare accepted the no-binding smoke Worker `recruitos-request-body-smoke-20261128-r11` (deployment `f12df118-08aa-423e-814c-7d209f095617`, version `b17d6a80-81f4-42e7-8c8b-2e2dc3192b42`). It imports the committed bounded parser and runs ten synthetic cases from `worker-api/readJsonBodyPreviewSmoke.js`. Workers.dev is enabled, Preview URLs disabled, and the script has no bindings or secrets. Live HTTP execution remains unverified: the web client and container could not reach the hostname and Cloudflare telemetry showed zero events. A temporary Cron was removed and the schedules list is empty. This is deployment evidence only, not a passing edge smoke test.
+
+
+## 2026-11-28 — Worker team write atomicity
+
+On the PR #175 descendant branch, `GET/POST/PATCH/DELETE /api/users`, `GET/POST/PATCH/DELETE /api/roles`, and `GET /api/audit` continue to use the existing Worker-native team handler. User and role mutations now call tenant-bound `replaceUsersWithAudit` / `replaceRolesWithAudit` RPC adapters. The new SQL transaction appends the corresponding audit event with the store update; user membership suspension/removal also triggers durable-session revocation in the same transaction.
+
+The new migration is not applied. Node route/repository tests are authored but must be run from a complete checkout; PostgreSQL compilation, same-tenant concurrency, rollback-on-audit-failure and two-tenant staging remain pending. Do not enable `RECRUITOS_WORKER_TEAM_ROUTES_ENABLED` until those gates pass.
+
+
+## Unsupported audit methods
+
+`/api/audit` is a known Worker team route family. The Worker dispatches the path for all methods; `GET` reads the tenant audit store and every other method returns a native `405 Allow: GET` before authentication/storage access. This prevents unsupported `POST/PUT/PATCH/DELETE /api/audit` requests from falling through to the legacy Render proxy while fallback is enabled.

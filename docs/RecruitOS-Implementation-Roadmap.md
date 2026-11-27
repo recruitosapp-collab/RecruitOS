@@ -433,3 +433,31 @@ No database migration was applied and no production deployment was performed in 
 
 
 - [x] Deploy a no-binding RecruitOS Cloudflare Worker smoke harness for the shared streaming JSON parser; deployment accepted as `recruitos-request-body-smoke-20261128-r11` (deployment `f12df118-08aa-423e-814c-7d209f095617`, version `b17d6a80-81f4-42e7-8c8b-2e2dc3192b42`). The harness source is `worker-api/readJsonBodyPreviewSmoke.js`. Direct HTTP and telemetry invocation could not be verified; temporary Cron trigger was removed. Do not mark edge-runtime smoke as passed.
+
+
+## 2026-11-28 — Worker team and audit transaction boundary
+
+- [ ] Replace Worker team/user and role mutations that previously wrote a workspace store and appended `audit-events` in separate PostgREST requests.
+- Draft Worker RPCs now combine user-store replacement, membership reconciliation/session revocation, role-store replacement, and the corresponding audit append in one PostgreSQL transaction.
+- User updates retain optimistic expected-state comparison through the existing `recruitos_replace_workspace_users` function; role updates add their own tenant-serialized expected-state comparison.
+- The RPCs verify the actor remains an active tenant member; role-definition changes additionally require the active workspace owner.
+- No production/shared migration has been applied. Compile and exercise the new migration in a disposable PostgreSQL database, including audit failure rollback, concurrent same-tenant updates, membership revocation, and cross-tenant denial before enabling the Worker team flag.
+
+
+### 2026-11-28 runtime preview follow-up
+
+- An isolated RecruitOS Cloudflare Worker smoke harness for the Worker-native team handler has been deployed with synthetic in-memory repositories and no Supabase/production secrets.
+- Cloudflare accepted the upload and enabled its workers.dev subdomain. Direct HTTP invocation is currently blocked by the available execution network; Observability recorded no request/invocation events. Do not mark edge smoke or PostgreSQL transaction tests passed.
+- The new team/audit migration remains source-only until disposable PostgreSQL compilation, audit-failure rollback, same-tenant concurrency and two-tenant isolation tests pass.
+
+
+### 2026-11-28 read-only build-phase inventory
+
+The small operational snapshot is recorded in `docs/RecruitOS-Build-Phase-Config-Snapshot-2026-11-28.md`. It confirms only the production agency's default roles store (9 entries) and empty sessions store; no production users/workspace/documents/settings/audit stores or private document objects were found. Preview remains separate. This is configuration inventory only, not a backup. The exact Render service remains active and the production Worker was not changed.
+
+
+### 2026-11-28 — Audit route method guard
+
+- Dispatch `/api/audit` to the Worker for every method, not only GET.
+- `GET` remains the only supported operation; unsupported methods return `405 Allow: GET` before reading tenant data.
+- Added route and Worker-level no-upstream regressions to prevent unsupported audit methods from reaching Render.
