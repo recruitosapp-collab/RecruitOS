@@ -6,7 +6,7 @@ const sql = await readFile(
   new URL('../supabase/verification/live_tenant_rls_grants_postflight.sql', import.meta.url),
   'utf8',
 );
-const executableSql = sql.replace(/--[^\\n]*/g, '').trim();
+const executableSql = sql.replace(/--[^\n]*/g, '').trim();
 
 const expectedTables = [
   'agencies',
@@ -21,17 +21,28 @@ const expectedTables = [
 const tablePrivileges = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
 
 test('live tenant RLS postflight is one read-only catalog query', () => {
-  assert.match(executableSql, /^with\\s+expected_tables\\s*\\(/i);
+  assert.match(executableSql, /^with\s+expected_tables\s*\(/i);
   assert.equal((executableSql.match(/;/g) || []).length, 1);
-  assert.doesNotMatch(
-    executableSql,
-    /\\b(?:INSERT\\s+INTO|UPDATE\\s+[\\w."]+\\s+SET|DELETE\\s+FROM|CREATE\\s+(?:TABLE|POLICY|FUNCTION|INDEX)|ALTER\\s+TABLE|DROP\\s+(?:TABLE|POLICY|FUNCTION|INDEX)|TRUNCATE\\s+TABLE|GRANT\\b|REVOKE\\b|CALL\\b|DO\\s+\\$)\\b/i,
-  );
-  assert.doesNotMatch(executableSql, /\\b(?:FROM|JOIN)\\s+public\\./i);
+
+  const mutationStatements = [
+    /\bINSERT\s+INTO\b/i,
+    /\bUPDATE\s+[\w."]+\s+SET\b/i,
+    /\bDELETE\s+FROM\b/i,
+    /\bCREATE\s+(?:TABLE|POLICY|FUNCTION|INDEX)\b/i,
+    /\bALTER\s+TABLE\b/i,
+    /\bDROP\s+(?:TABLE|POLICY|FUNCTION|INDEX)\b/i,
+    /\bTRUNCATE\s+TABLE\b/i,
+    /\bGRANT\b/i,
+    /\bREVOKE\b/i,
+    /\bCALL\b/i,
+    /\bDO\s+\$/i,
+  ];
+  for (const pattern of mutationStatements) assert.doesNotMatch(executableSql, pattern);
+  assert.doesNotMatch(executableSql, /\b(?:FROM|JOIN)\s+public\./i);
 });
 
 test('postflight covers exactly the seven tables recorded in the live checklist', () => {
-  const actualTables = [...executableSql.matchAll(/\\('([a-z_]+)'\\)/g)].map((match) => match[1]);
+  const actualTables = [...executableSql.matchAll(/\('([a-z_]+)'\)/g)].map((match) => match[1]);
   assert.deepEqual(actualTables, expectedTables);
 });
 
@@ -47,8 +58,8 @@ test('postflight checks all direct browser-role table privileges', () => {
   for (const role of ['anon', 'authenticated']) {
     for (const privilege of tablePrivileges) {
       assert.ok(
-        executableSql.includes(`has_table_privilege('${role}', t.table_oid, '${privilege}')`),
-        `Missing ${role} ${privilege} check`,
+        executableSql.includes("has_table_privilege('" + role + "', t.table_oid, '" + privilege + "')"),
+        'Missing ' + role + ' ' + privilege + ' check',
       );
     }
   }
@@ -59,15 +70,15 @@ test('postflight reports service-role privileges and RLS bypass capability', () 
   assert.match(executableSql, /service_role_bypassrls/i);
   for (const privilege of tablePrivileges) {
     assert.ok(
-      executableSql.includes(`has_table_privilege('service_role', t.table_oid, '${privilege}')`),
-      `Missing service_role ${privilege} report`,
+      executableSql.includes("has_table_privilege('service_role', t.table_oid, '" + privilege + "')"),
+      'Missing service_role ' + privilege + ' report',
     );
   }
 });
 
 test('postflight distinguishes missing schema, unsafe grants and review-only policies', () => {
   for (const status of ['NOT_READY', 'FAIL', 'REVIEW', 'PASS']) {
-    assert.ok(executableSql.includes(`'${status}'`), `Missing ${status} result`);
+    assert.ok(executableSql.includes("'" + status + "'"), 'Missing ' + status + ' result');
   }
   assert.match(executableSql, /table_oid is null/i);
   assert.match(executableSql, /service_role_bypassrls/i);
