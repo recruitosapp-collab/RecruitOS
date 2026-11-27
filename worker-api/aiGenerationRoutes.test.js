@@ -39,7 +39,7 @@ function harness(overrides = {}) {
       aiUsageMonthly: { '2026-11': { creditsUsed: 2 } },
     },
   };
-  const data = { users: overrides.users === undefined ? [actor] : overrides.users, roles, settings };
+  const data = { users: overrides.users === undefined ? [actor] : overrides.users, roles, settings, workspace: { candidates: [{ id: candidateId }] } };
   const stores = {
     async readStore(key) {
       events.push('read:' + key);
@@ -343,4 +343,13 @@ test('durable entitlement snapshot failure blocks before reservation', async () 
   assert.equal(response.status, 503);
   assert.equal((await response.json()).code, 'AI_ENTITLEMENT_SNAPSHOT_UNAVAILABLE');
   assert.equal(h.events.includes('reserve'), false);
+});
+
+test('candidate references must resolve inside the authenticated tenant workspace before reservation', async () => {
+  const h = harness();
+  h.data.workspace.candidates = [];
+  const response = await handleAiGenerationRoute(request({ task: 'cv', prompt: 'Resume.' }), { ...h, now: () => fixedNow });
+  assert.equal(response.status, 404);
+  assert.equal(h.events.includes('reserve'), false);
+  assert.equal(h.events.includes('provider:generate'), false);
 });
