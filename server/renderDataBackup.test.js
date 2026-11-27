@@ -1,12 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createCipheriv, createHash, randomBytes } from 'node:crypto'
+import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   encryptArchive,
   createPublicBackupManifest,
   verifyEncryptedBackup,
   verifyPrivateDocument,
   assertBackupSourceAttestation,
+  localFiles,
 } from '../scripts/renderDataBackup.js'
 
 const tenantA = '11111111-1111-4111-8111-111111111111'
@@ -114,4 +118,46 @@ test('malformed public manifest HMAC is rejected without a length exception', ()
     backup: source.backup, key, expectedTenantId: tenantA,
     manifest: { ...publicFile, hmacSha256: '00' },
   }), /manifest authentication failed/)
+})
+
+test('local export includes only the configured stores and private-document directory', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'recruitos-backup-'))
+  try {
+    await writeFile(join(root, 'users.json'), '[]')
+    await writeFile(join(root, 'workspace.json'), '{}')
+    await mkdir(join(root, 'private-documents'))
+    await writeFile(join(root, 'private-documents', '.document-key'), randomBytes(32))
+    const files = await localFiles(join(root, 'users.json'))
+    assert.deepEqual(files.map((entry) => entry.path).sort(), [
+      'render-local/private-documents/.document-key',
+      'render-local/users.json',
+      'render-local/workspace.json',
+    ])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('local export refuses unrelated top-level files instead of packaging them', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'recruitos-backup-'))
+  try {
+    await writeFile(join(root, 'users.json'), '[]')
+    await writeFile(join(root, '.env'), 'UNRELATED=must-not-export')
+    await assert.rejects(() => localFiles(join(root, 'users.json')), /Unexpected entry/)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('local export rejects symlinked store files', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'recruitos-backup-'))
+  const outside = join(root, '..', 'outside-recruitos-users.json')
+  try {
+    await writeFile(outside, '[]')
+    await symlink(outside, join(root, 'users.json'))
+    await assert.rejects(() => localFiles(join(root, 'users.json')), /symbolic|file type/i)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+    await rm(outside, { force: true })
+  }
 })
