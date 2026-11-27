@@ -74,3 +74,12 @@ test('candidate profile edits cannot share a write with interview, placement or 
   assert.match(node, /Save candidate profile and pipeline changes separately from interview, placement or incentive changes/);
   assert.match(worker, /CANDIDATE_WORKFLOW_COMBINATION_UNSUPPORTED/);
 });
+
+
+test('candidate profile UI cannot locally assert or withdraw consent', () => {
+  const ui = read('../src/Candidates.jsx');
+  assert.match(ui, /Consent status<input[^>]*disabled readOnly/);
+  assert.match(ui, /Consent date<input[^>]*disabled readOnly/);
+  assert.doesNotMatch(ui, /recordConsentWithdrawal/);
+  assert.match(ui, /Consent changes require the server-mediated evidence workflow/);
+});
