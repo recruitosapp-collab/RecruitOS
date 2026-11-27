@@ -34,7 +34,7 @@ The inventory below describes source-level parity, not proof that production fla
 ## Worker-only readiness endpoints
 
 - GET /api/edge-health: confirms only the Cloudflare Worker runtime; no upstream request.
-- GET /api/platform-readiness (added in this child): read-only checks the configured tenant exists in agencies and that workspace_stores, workspace_memberships, recruitos_sessions, platform_admins and platform_admin_audit_events are queryable with the Worker service role. It returns only boolean check names, never tenant IDs, rows or secrets.
+- GET /api/platform-readiness (added in this child): read-only checks the configured tenant exists in agencies and that workspace_stores, workspace_memberships, recruitos_sessions, platform_admins and platform_admin_audit_events are queryable with the Worker service role. It rejects x-recruitos-tenant-id overrides and returns only boolean check names, never tenant IDs, rows or secrets.
 
 ## Safety and rollout rules
 
