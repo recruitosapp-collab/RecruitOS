@@ -32,10 +32,10 @@ The migration creates proposed plans/plan_versions/subscriptions foundations, im
 
 ## Current gates
 
-- Production Worker secret inventory contains SUPABASE_SECRET_KEY, RECRUITOS_DOCUMENT_ENCRYPTION_KEY and RECRUITOS_SETUP_TOKEN; GEMINI_API_KEY is absent. Secret values were not read.
+- The last recorded inventory in PR #135 reported `GEMINI_API_KEY` absent. Its current Worker binding-name presence was not reverified in this route-integration run; treat it as unavailable. No secret value was read or changed.
 - No disposable PostgreSQL branch exists. The migration has not been applied. Reservation migrations #118/#132 are still Draft and not part of the Platform Foundation ancestry.
 - No DPDP consent-grant workflow currently populates tenant_ai_processing_consents or ai_processing_consents; all Gemini calls remain denied until tenant-level approval and (for candidate tasks) per-subject consent are recorded through a reviewed workflow.
-- No production or preview Worker deployment, external Gemini call, Cashfree call, payment or route-flag change is part of this PR.
+- The Gemini handler is registered in the coordinated PR #139 → #157 → #160 → #164 chain behind `RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED`. All AI/billing route flags remain off. No production or Preview Worker deployment, external Gemini call, Cashfree call, payment or route-flag change was performed.
 
 ## Verification
 
