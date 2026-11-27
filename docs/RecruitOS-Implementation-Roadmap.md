@@ -116,3 +116,10 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Apply import, append-only and snapshot-export migrations in disposable non-production PostgreSQL/Supabase; run postflight and verify lock-order behavior under concurrent usage/import/export.
 - [ ] Run signed backup export/restore/rollback drill with private documents, AI ledger, malformed/tampered/cross-tenant backups and forced mid-restore failures.
 
+## Core ATS/CRM migration consolidation — 2026-11-27
+
+- [x] Selectively add the bank-statement → payment-allocation → client → agreement → requirement migration chain to the PR #115 consolidation head, with invoice/client reconciliation preflight, registry pre/postflight SQL, requirement delimiter regression coverage and the 23-function search-path hardening contract.
+- [x] Preserve PR #115's existing candidate submission/pipeline, interview, placement and recruiter-incentive migrations. Do not import the parallel `platform_tenants` foundation from the divergent source branch; the integrated core chain uses the current `agencies` / `workspace_stores` tenancy model.
+- [ ] Validate the combined migration chain in a disposable non-production PostgreSQL project (parser, ordered apply, replay, rollback, concurrency and two-tenant isolation). No shared/production database is permitted.
+- [ ] P0-2: add tenant-scoped Requirements Registry relational reads with indexed search, filters, stable pagination, permission checks and safe errors.
+- [ ] P0-3: reconcile candidate profile registry/read migrations with the existing submission/pipeline tables, preserving consent evidence, ownership and duplicate/conflict guards.
