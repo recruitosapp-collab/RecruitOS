@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const sql = readFileSync(new URL('../supabase/migrations/20261128040000_recruitos_cashfree_ai_credit_topups.sql', import.meta.url), 'utf8');
+const cashfreeBaseSql = readFileSync(new URL('../supabase/migrations/20261127210000_recruitos_worker_subscription_cashfree_lifecycle.sql', import.meta.url), 'utf8');
 
 test('top-up packages are immutable versioned snapshots with no unapproved seed values', () => {
   assert.match(sql, /create table if not exists public\.ai_credit_topup_package_versions/);
@@ -68,7 +69,7 @@ test('top-up webhook settlement is tenant-locked, amount-bound and provider-orde
 test('purchase audit and Cashfree webhook histories are append-only/idempotent', () => {
   assert.match(sql, /before update or delete on public\.ai_credit_purchase_events/);
   assert.match(sql, /unique \(tenant_id, event_key\)/);
-  assert.match(sql, /unique \(tenant_id, provider_event_key\)/);
+  assert.match(cashfreeBaseSql, /unique \(tenant_id, provider_event_key\)/);
   assert.match(sql, /Cashfree AI credit top-up webhook idempotency conflict/);
 });
 
