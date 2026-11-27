@@ -140,3 +140,15 @@ The migration order is bank statement reconciliation → payment allocation → 
 Workspace JSON remains the compatibility read model for these registries. The requirement relational read/search/pagination API is a separate P0-2 task; candidate profile relational registry/read and submission foreign-key reconciliation are P0-3. Preflight, postflight, legacy mapping, migration replay/rollback, concurrency and two-tenant tests are required before any non-disposable rollout. No migration has been applied to a database by this overlay.
 
 The P0-2 read-side source migration `20261127070000_recruitos_requirement_registry_read_api.sql` adds tenant-prefixed B-tree filter/order indexes, a GIN full-text search index and `recruitos_list_requirement_registry`. The SECURITY DEFINER RPC is service-role-only with `search_path = pg_catalog, pg_temp`, locks the tenant row FOR SHARE, validates bounded filters/page size and returns tenant-scoped submission/interview counts. The API authenticates and checks Requirements role/plan access before calling it; tenant IDs come only from the server-side tenant context. It compares the full workspace requirement ID set with the relational table and explicitly falls back to the complete compatibility register when projection is incomplete. Ordering is deterministic (`updated_at DESC, requirement_id ASC`). The migration is source-only; PostgreSQL runtime, query-plan, concurrency and two-tenant validation remain pending. See `docs/RecruitOS-Requirement-Registry-Read-API.md`.
+
+
+## Candidate profile registry (2026-11-27)
+
+- `candidates` uses the composite primary key `(tenant_id, candidate_record_id)`; normalized skills, employment and education rows use the same tenant-composite candidate foreign key.
+- `candidate_events` is append-only and stores field names only, plus server-owned actor and occurrence time.
+- `submissions` and `pipeline_events` gain tenant-composite candidate foreign keys as `NOT VALID`. Do not validate until candidate preflight reports zero orphan references after legacy backfill.
+- Candidate profile writes use `recruitos_record_candidate_workflow`, which compares the expected workspace snapshot, writes profile/child rows, appends profile events and delegates submission/pipeline changes to the existing consolidated candidate-pipeline RPC in the same transaction.
+- Candidate reads use `recruitos_list_candidate_registry`; the API supplies the server-resolved tenant, enforces Candidates permission/entitlement and falls back to the complete workspace snapshot while the relational ID set is incomplete.
+- Search uses GIN full-text indexes over candidate profile fields and normalized skill labels. Ordering is `created_at DESC NULLS LAST, candidate_record_id ASC`.
+- Candidate workflow/read functions are service-role-only SECURITY DEFINER RPCs with `search_path = pg_catalog, pg_temp`; trigger helpers are not directly executable by application roles.
+- Candidate consent fields remain evidence-workflow-owned. The profile editor cannot change consent status/date; vendor/source attribution is immutable after the first requirement submission.
