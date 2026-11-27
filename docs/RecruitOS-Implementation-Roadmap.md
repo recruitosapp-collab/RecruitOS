@@ -155,3 +155,4 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Do not migrate, initialize or overwrite any target stores until production tenant identity, source inventory, encrypted backup and restore verification are evidenced.
 - [ ] Complete remaining Worker route families and isolated staging E2E; keep route flags and Render fallback unchanged until every release gate passes.
 - [x] Compute point-in-time SHA-256 fingerprints for all seven current Supabase `workspace_stores` payloads; record that these do not replace the encrypted Render export or private-file checksums.
+- [ ] If the Render tenant UUID matches the RecruitOS-labeled agency, reconcile the five missing Supabase store rows (`users`, `workspace`, `documents`, `audit-events`, `settings`) against Render's local source before any initialization; never infer emptiness from absent rows.

@@ -45,7 +45,7 @@ The two agency rows are distinct. The Preview agency is not a production source 
 
 Observed store payload byte lengths (not checksums): RecruitOS roles 2,906 bytes and sessions 2 bytes; Preview audit-events 22,646 bytes, roles 2,906 bytes, settings 419 bytes, users 411 bytes and workspace 9,305 bytes.
 
-The named `RecruitOS` agency is only a candidate. It has no membership rows, no durable session rows and only `roles` plus an empty `sessions` JSON store. The richer Preview agency has one membership, seven durable sessions and five JSON stores. **Neither observation proves which UUID is configured in the live Render environment.**
+The named `RecruitOS` agency is only a candidate. It has no membership rows, no durable session rows and only `roles` plus an empty `sessions` JSON store. The richer Preview agency has one membership, seven durable sessions and five JSON stores. **Neither observation proves which UUID is configured in the live Render environment.** The RecruitOS-labeled agency also has no `users`, `workspace`, `documents`, `audit-events` or `settings` store rows. These missing rows must not be interpreted as empty business data: the corresponding Node service may still hold the source records in its local JSON files.
 
 ### Private-file limitation
 
