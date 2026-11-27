@@ -63,10 +63,11 @@ function sameOrigin(request, url) {
 
 export async function handleBillingLifecycleRoute(request, { sessions, stores, billing, now = () => Date.now() } = {}) {
   const url = new URL(request.url);
+  const isAiUsage = url.pathname === '/api/ai/usage';
   const isEntitlements = url.pathname === '/api/billing/entitlements';
   const isSubscription = url.pathname === '/api/billing/subscription';
   const isLedger = url.pathname === '/api/billing/ai-ledger';
-  if (!isEntitlements && !isSubscription && !isLedger) return null;
+  if (!isAiUsage && !isEntitlements && !isSubscription && !isLedger) return null;
   if (!sameOrigin(request, url)) return json({ error: 'Origin is not allowed.' }, 403);
   if (!sessions || !stores || !billing || typeof billing.getSnapshot !== 'function') {
     return json({ error: 'Worker-native durable billing is not configured.', code: 'BILLING_WORKER_NOT_CONFIGURED' }, 503);
@@ -76,6 +77,39 @@ export async function handleBillingLifecycleRoute(request, { sessions, stores, b
   catch { return json({ error: 'Billing access could not be verified. Try again.' }, 503); }
   if (auth.response) return auth.response;
   const actor = auth.actor;
+
+  if (isAiUsage) {
+    if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET' });
+    try {
+      if (typeof billing.getAiCreditSnapshot !== 'function') {
+        return json({ error: 'Durable AI entitlement metering is unavailable.' }, 503);
+      }
+      const month = new Date(now()).toISOString().slice(0, 7);
+      const snapshot = await billing.getAiCreditSnapshot(month);
+      if (!snapshot.ready) return json({
+        error: 'A durable AI entitlement snapshot is not available.',
+        code: snapshot.reason || 'AI_ENTITLEMENT_UNAVAILABLE',
+      }, 503);
+      const remaining = snapshot.includedCredits === null || !snapshot.enforcementEnabled
+        ? null
+        : Math.max(0, snapshot.includedCredits - snapshot.usedCredits);
+      return json({
+        source: 'durable',
+        month,
+        planId: snapshot.planId,
+        planVersion: snapshot.planVersion,
+        entitlementSnapshotId: snapshot.snapshotId,
+        enforcementEnabled: snapshot.enforcementEnabled,
+        includedCredits: snapshot.includedCredits,
+        usedCredits: snapshot.usedCredits,
+        remainingCredits: remaining,
+        supportedBuckets: ['included'],
+        pendingBuckets: ['purchased', 'admin'],
+      });
+    } catch {
+      return json({ error: 'Durable AI usage could not be loaded. Try again.' }, 503);
+    }
+  }
 
   if (isEntitlements || (isSubscription && request.method === 'GET')) {
     if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET' });
