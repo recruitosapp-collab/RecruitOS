@@ -448,7 +448,8 @@
       "disposableStagingBranches": 0,
       "customerBusinessRecordsObserved": 0,
       "previewDataCopied": false,
-      "secretsOrUserPayloadsExported": false
+      "secretsOrUserPayloadsExported": false,
+      "platformAdminAuditRows": 0
     },
     "disposableStagingBranches": 0,
     "schemaReadOnlyNotes": [
