@@ -323,3 +323,57 @@ test('preserves database schedule conflict results from the recruitment RPC', as
   })
   assert.deepEqual(result, { saved: false, reason: 'schedule_conflict', duplicate: false })
 })
+
+
+test('records placement, offer-document and guarantee changes through the tenant-bound RPC', async () => {
+  let captured
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => { captured = { url: new URL(url), init }; return Response.json({ saved: true }) },
+  })
+  const result = await repository.recordPlacementWorkflow({
+    expectedWorkspace: {}, workspace: { Placements: [{ id: 'placement-1' }] },
+    auditEvents: [{ id: 'audit-1' }], submissions: [], pipelineEvents: [],
+    interviews: [], interviewEvents: [],
+    placementRows: [{ placement_id: 'placement-1', candidate_record_id: 'candidate-1' }],
+    offerDocumentRows: [{ placement_id: 'placement-1', document_id: 'id-proof' }],
+    offerDocumentEvents: [{ event_id: 'event-1', placement_id: 'placement-1' }],
+    guaranteeRows: [{ placement_id: 'placement-1', status: 'Reported' }],
+    guaranteeEvents: [{ event_id: 'event-2', placement_id: 'placement-1' }],
+    deletedPlacementIds: [],
+  })
+  assert.deepEqual(result, { saved: true, reason: null, duplicate: false })
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_record_placement_workflow')
+  const body = JSON.parse(captured.init.body)
+  assert.equal(body.p_tenant_id, config.tenantId)
+  assert.equal(body.p_placements[0].placement_id, 'placement-1')
+  assert.equal(body.p_offer_documents[0].document_id, 'id-proof')
+  assert.equal(body.p_guarantees[0].status, 'Reported')
+})
+
+test('preserves placement-specific conflict reasons from the atomic workflow RPC', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json({ saved: false, reason: 'placement_event_conflict' }),
+  })
+  const result = await repository.recordPlacementWorkflow({
+    expectedWorkspace: {}, workspace: {}, auditEvents: [], submissions: [], pipelineEvents: [],
+    interviews: [], interviewEvents: [], placementRows: [], offerDocumentRows: [],
+    offerDocumentEvents: [], guaranteeRows: [], guaranteeEvents: [], deletedPlacementIds: [],
+  })
+  assert.deepEqual(result, { saved: false, reason: 'placement_event_conflict', duplicate: false })
+})
+
+test('rejects incomplete interview event payloads before placement RPC writes', async () => {
+  let called = false
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => { called = true; return Response.json({ saved: true }) },
+  })
+  await assert.rejects(repository.recordPlacementWorkflow({
+    expectedWorkspace: {}, workspace: {}, auditEvents: [], submissions: [], pipelineEvents: [],
+    interviews: [{ id: 'interview-1' }], interviewEvents: [], placementRows: [],
+    offerDocumentRows: [], offerDocumentEvents: [], guaranteeRows: [], guaranteeEvents: [], deletedPlacementIds: [],
+  }), /interview event payload is incomplete/)
+  assert.equal(called, false)
+})
