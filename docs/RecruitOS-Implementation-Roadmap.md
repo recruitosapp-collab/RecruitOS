@@ -124,3 +124,12 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Validate the combined migration chain in a disposable non-production PostgreSQL project (parser, ordered apply, replay, rollback, concurrency and two-tenant isolation). No shared/production database is permitted.
 - [ ] P0-2: add tenant-scoped Requirements Registry relational reads with indexed search, filters, stable pagination, permission checks and safe errors.
 - [ ] P0-3: reconcile candidate profile registry/read migrations with the existing submission/pipeline tables, preserving consent evidence, ownership and duplicate/conflict guards.
+
+
+## P0-3 Candidate Profile/Registry and Submission/Pipeline Integration
+
+- Ported the candidate profile relational migration and tenant-scoped read RPC onto the PR #115 consolidation dependency chain without re-importing the existing candidate pipeline, interview, placement or recruiter-incentive modules.
+- Node and Worker APIs now validate candidate profile changes, project normalized profile/skills/employment/education/event rows, and pass them with submissions through service-role-only RPC adapters.
+- Added atomic composition wrappers for candidate+interview and candidate+placement/replacement/incentive writes. Downstream conflicts roll back candidate projection writes within the same PostgreSQL transaction.
+- Preserved server-mediated consent evidence, active recruiter/vendor resolution, post-submission source/vendor attribution lock, immutable candidate identity, append-only activity and compare-and-swap conflict behavior.
+- Remaining: run Node tests, PostgreSQL parse/replay on disposable staging, reconcile historical orphan FKs, two-tenant isolation/concurrency tests, and switch Candidate UI to paginated registry reads. No production migration has been applied.
