@@ -26,7 +26,7 @@ A temporary one-minute Cron schedule was configured for a runtime attempt, then 
 
 ## Local/isolated validation
 
-- 26/26 Platform Admin route/repository test functions executed in an isolated V8 harness using compatibility shims; this is not the repository's Node test runner.
+- 27/27 Platform Admin route/repository test functions executed in an isolated V8 harness using compatibility shims; this is not the repository's Node test runner.
 - 9/9 SQL source-contract assertions passed.
 - Full `npm test`, build, lint, PostgreSQL compilation and Supabase staging execution remain pending.
 - Migration `20261128100000_recruitos_platform_workspace_controls_atomic.sql` is source-only and unapplied.
