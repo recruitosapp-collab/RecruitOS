@@ -115,6 +115,7 @@ test('allows only server-stamped withdrawal while blocking profile-editor consen
   assert.equal(withdrawn.ok, true);
   assert.equal(withdrawn.candidateRows[0].consentStatus, 'Withdrawn');
   assert.equal(withdrawn.candidateRows[0].consentWithdrawnAt, fixed.at);
+  assert.deepEqual(withdrawn.candidateEvents[0].changedFields.sort(), ['consentStatus', 'consentWithdrawnAt']);
 
   const capture = structuredClone(previous);
   capture.candidates[0].consentStatus = 'Captured';
