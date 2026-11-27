@@ -10,6 +10,8 @@ import {
 
 const migration = await readFile(new URL('../supabase/migrations/20261127110000_recruitos_ai_credit_reservations.sql', import.meta.url), 'utf8')
 const postflight = await readFile(new URL('../supabase/verification/ai_credit_reservation_postflight.sql', import.meta.url), 'utf8')
+const serverIndex = await readFile(new URL('./index.js', import.meta.url), 'utf8')
+const cloudStore = await readFile(new URL('./cloudStore.js', import.meta.url), 'utf8')
 const reservationId = 'a7f4c8d1-2e3b-4a5c-8d9e-0123456789ab'
 
 test('reservation input normalizes the generation key and defaults the TTL', () => {
@@ -169,4 +171,39 @@ test('postflight is catalog-only and does not mutate billing data', () => {
   assert.match(postflight, /pg_proc/)
   assert.match(postflight, /ai_credit_reservation_postflight/)
   assert.doesNotMatch(postflight, /\b(insert|update|delete|truncate)\s+(into\s+)?public\./i)
+})
+
+test('reservation RPCs pin search_path to pg_catalog and pg_temp', () => {
+  assert.equal((migration.match(/set search_path = pg_catalog, pg_temp/g) || []).length, 3)
+  assert.match(postflight, /search_path=pg_catalog, pg_temp/)
+  assert.doesNotMatch(migration, /search_path = public/)
+})
+
+test('settlement remains compatible with the append-only AI credit ledger', () => {
+  assert.match(migration, /insert into public\.ai_credit_ledger/)
+  assert.doesNotMatch(migration, /update public\.ai_credit_ledger|delete from public\.ai_credit_ledger/i)
+})
+
+test('cloud adapter uses only the durable reserve and settle RPCs', () => {
+  assert.match(cloudStore, /recruitos_ai_credit_reserve/)
+  assert.match(cloudStore, /recruitos_ai_credit_settle_reservation/)
+  assert.doesNotMatch(cloudStore, /recordCloudAiCreditUsage/)
+})
+
+test('AI API reserves and rejects duplicate keys before contacting Ollama', () => {
+  const start = serverIndex.indexOf("if (request.method === 'POST' && url.pathname === '/api/ai/generate')")
+  const end = serverIndex.indexOf("return send(response, 404, { error: 'AI endpoint not found.' })", start)
+  const route = serverIndex.slice(start, end)
+  assert.ok(start >= 0 && end > start)
+  assert.ok(route.indexOf('reserveAiCredit(usageMonth, task, generationId, actor.id)') < route.indexOf("fetch('http://127.0.0.1:11434/api/tags'"))
+  assert.ok(route.indexOf('if (reservation.duplicate)') < route.indexOf("fetch('http://127.0.0.1:11434/api/tags'"))
+})
+
+test('AI API settles non-empty output and releases unsuccessful generations', () => {
+  const start = serverIndex.indexOf("if (request.method === 'POST' && url.pathname === '/api/ai/generate')")
+  const end = serverIndex.indexOf("return send(response, 404, { error: 'AI endpoint not found.' })", start)
+  const route = serverIndex.slice(start, end)
+  assert.ok(route.indexOf('if (!generatedContent)') < route.indexOf('commitAiCreditUsage(usageMonth, task, generationId)'))
+  assert.match(route, /releaseAiCreditReservation\(usageMonth, reservation\)/)
+  assert.match(serverIndex, /settleCloudAiCreditReservation\(\{ generationId: reservation\.generationId, outcome: 'failure' \}\)/)
 })
