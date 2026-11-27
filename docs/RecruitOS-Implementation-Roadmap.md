@@ -52,7 +52,7 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 
 ## Phase 5 — Reliability, compliance and release
 
-- [ ] Private document storage, encryption in transit/at rest, backup/restore drill and operational error logging. Local uploads now use AES-256-GCM encrypted private files, and owner-only export includes portable document contents; restore validates data and downloads a safety copy first. Signed-in restore drill, cloud key management, HTTPS termination, production logging and backup automation remain.
+- [ ] Private document storage, encryption in transit/at rest, backup/restore drill and operational error logging. Local uploads now use AES-256-GCM encrypted private files. Worker backup exports use tenant-bound `recruitos-backup-v2` HMAC-SHA-256 envelopes; restore verifies tenant binding/signature before reading or staging any data, validates the payload, stages private files and rolls back workspace stores on failure. AI credit export uses one tenant-advisory-lock snapshot RPC with an exact bounded count; restore uses one advisory-locked atomic import RPC with duplicate-key and immutable-history checks. A fixed-path trigger rejects ledger UPDATE/DELETE, and service-role privileges are SELECT/INSERT only with a read-only postflight. The import, append-only and snapshot-export migrations are source-only and unapplied; full multi-store restore remains compensating rather than one global transaction. Signed-in disposable-tenant restore/rollback drill, cloud key management, HTTPS termination, production logging and backup automation remain.
 - [ ] DPDP consent/retention workflows and GST invoice validation. Candidate CV dates now use one canonical `YYYY-MM-DD` parser in the browser, local Node API and Cloudflare Worker; consent withdrawal flags up to 100 linked CVs through one all-or-nothing document batch, and deletion audit events retain only field names rather than candidate/date values. Leap days, impossible dates and four-digit years below 0100 have regression coverage.
 - [ ] Search/indexing, pagination, responsive/accessibility review and release checklist. Shared registers, client/lead, requirement, candidate, interview and document lists now page 25 records at a time; search/indexing and accessibility/release review remain.
 - Acceptance: restore a backup; export an agency dataset; verify expired/disabled users and role changes take effect; document retention and consent actions are auditable.
@@ -105,3 +105,14 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add capped transient API retries for 429/502/503/504 and safe Worker upstream diagnostics that exclude query parameters and secrets.
 - [ ] Run the complete Node test suite including `src/*.test.js`, Vite build and lint on the consolidated branch.
 - [ ] Verify privacy batch and deletion flows in signed-in multi-role E2E, including invalid dates, invalid clock and failed-batch no-write cases.
+
+
+## 2026-11-27 integration increment — signed backup and immutable AI credit history
+
+- [x] Add tenant-bound HMAC-SHA-256 backup envelope and verify signature/tenant before restore reads or writes.
+- [x] Add atomic AI credit backup import RPC with 10,000-entry cap, duplicate-key checks, immutable-history conflict detection and shared tenant advisory lock.
+- [x] Add consistent AI credit snapshot export RPC; insert trigger and export/import/usage/adjustment writers share the same tenant advisory lock.
+- [x] Add append-only ledger UPDATE/DELETE rejection, RLS and service-role SELECT/INSERT-only privilege contract plus read-only postflight.
+- [ ] Apply import, append-only and snapshot-export migrations in disposable non-production PostgreSQL/Supabase; run postflight and verify lock-order behavior under concurrent usage/import/export.
+- [ ] Run signed backup export/restore/rollback drill with private documents, AI ledger, malformed/tampered/cross-tenant backups and forced mid-restore failures.
+
