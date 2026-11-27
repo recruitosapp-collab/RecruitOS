@@ -528,6 +528,8 @@ test('candidate core workflow always uses configured tenant and maps transaction
   })
   const result = await repository.recordCandidateCoreWorkflow({
     tenantId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    actorId: 'owner-1',
+    projectRequirements: true,
     expectedWorkspace: { candidates: [] },
     workspace: { candidates: [] },
     auditEvents: [],
@@ -551,6 +553,8 @@ test('candidate core workflow always uses configured tenant and maps transaction
   })
   assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_record_candidate_core_workflow')
   assert.equal(captured.body.p_tenant_id, config.tenantId)
+  assert.equal(captured.body.p_actor_id, 'owner-1')
+  assert.equal(captured.body.p_project_requirements, true)
   assert.equal(result.saved, false)
   assert.equal(result.reason, 'conflict')
 })
