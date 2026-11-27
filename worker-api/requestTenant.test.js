@@ -117,3 +117,15 @@ test('one-time owner setup cannot select another tenant with the shared setup cr
   assert.equal(result.status, 400);
   assert.equal(result.code, 'TENANT_SELECTOR_NOT_ALLOWED');
 });
+
+
+test('rejects request tenant selectors for public platform readiness', () => {
+  const result = resolveRequestTenant({
+    request: request('/api/platform-readiness', tenantB),
+    env: { RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED: 'true' },
+    productionTenantId: tenantA,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 400);
+  assert.equal(result.code, 'TENANT_SELECTOR_NOT_ALLOWED');
+});
