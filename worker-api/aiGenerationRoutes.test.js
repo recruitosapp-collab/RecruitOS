@@ -86,7 +86,7 @@ function harness(overrides = {}) {
       events.push({ entitlementInput: input });
       if (overrides.entitlements) return overrides.entitlements(input);
       return {
-        source: 'durable', snapshotId: 'opaque-plan-snapshot-v1',
+        source: 'durable', snapshotId: '323e4567-e89b-42d3-a456-426614174000',
         planId: 'free', planVersion: '2026-11-free-v1',
         includedCredits: 50, priorUsageCredits: 2, enforcementEnabled: true,
       };
