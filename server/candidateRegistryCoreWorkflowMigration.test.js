@@ -38,11 +38,14 @@ test('requirement status sync is server-attributed and append-only', async () =>
 
 test('candidate, interview, placement and incentive writes compose in one transaction', async () => {
   const sql = await readFile(migrationPath, 'utf8')
+  const requirementCall = sql.indexOf('public.recruitos_record_requirement_registry(')
   const candidateCall = sql.indexOf('public.recruitos_record_candidate_workflow(')
   const placementCall = sql.indexOf('public.recruitos_record_placement_workflow(', candidateCall + 1)
-  assert.ok(candidateCall >= 0)
+  assert.ok(requirementCall >= 0)
+  assert.ok(candidateCall > requirementCall)
   assert.ok(placementCall > candidateCall)
+  assert.match(sql, /p_project_requirements/)
   assert.match(sql, /p_workspace, p_workspace, '\[\]'::jsonb, '\[\]'::jsonb, '\[\]'::jsonb/)
   assert.match(sql, /errcode = '40001'/)
-  assert.match(sql, /grant execute on function public\.recruitos_record_candidate_core_workflow/)
+  assert.match(sql, /grant execute on function %s to service_role/)
 })
