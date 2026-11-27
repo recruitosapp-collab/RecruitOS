@@ -149,7 +149,7 @@ function compareNullableDate(left, right, direction) {
 
 function compareFinanceRows(left, right, view) {
   if (view === 'invoices') {
-    const issued = compareNullableDate(right.issued || right.createdAt, left.issued || left.createdAt, 1);
+    const issued = compareNullableDate(left.issued || left.createdAt, right.issued || right.createdAt, -1);
     if (issued) return issued;
   } else {
     const followUp = compareNullableDate(left.followUpDate, right.followUpDate, 1);
