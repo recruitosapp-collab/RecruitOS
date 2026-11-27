@@ -147,7 +147,14 @@ begin
   v_projection_ready := true;
 
   with matched as (
-    select a.*,
+    select
+      a.tenant_id, a.agreement_id, a.agreement_code, a.client_id, a.client_name_snapshot,
+      a.agreement_name, a.agreement_type, a.status, a.currency, a.fee_model,
+      a.fee_rate_basis_points, a.fixed_fee_minor, a.retainer_amount_minor,
+      a.shortlist_amount_minor, a.completion_amount_minor, a.staffing_rate_minor,
+      a.staffing_unit, a.payment_terms, a.replacement_days, a.notice_period,
+      a.effective_date, a.expiry_date, a.annual_value_minor, a.current_version,
+      a.approved_at, a.approved_by, a.created_at, a.created_by, a.updated_at, a.updated_by,
       (select count(*)::integer from public.agreement_versions av
         where av.tenant_id = a.tenant_id and av.agreement_id = a.agreement_id) as version_count,
       (select count(*)::integer from public.agreement_events ae
