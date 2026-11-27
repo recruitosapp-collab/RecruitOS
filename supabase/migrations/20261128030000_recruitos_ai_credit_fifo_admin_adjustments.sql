@@ -93,6 +93,8 @@ returns integer language sql security invoker set search_path = pg_catalog, pg_t
               select 1 from public.ai_credit_ledger rf
               where rf.tenant_id = a.tenant_id and rf.entry_type = 'refund'
                 and rf.bucket = l.bucket and rf.reference_id = a.generation_id
+                and rf.credits_delta = a.credits
+                and (rf.expires_at is null or rf.expires_at > statement_timestamp())
             ))
           )
       ), 0)
@@ -125,7 +127,7 @@ returns integer language sql security invoker set search_path = pg_catalog, pg_t
             join public.ai_credit_reservations r
               on r.tenant_id = a.tenant_id and r.id = a.reservation_id
             where a.tenant_id = u.tenant_id and a.generation_id = u.reference_id
-              and r.bucket = u.bucket and r.status = 'committed'
+              and r.bucket = u.bucket and r.status = 'committed' and r.ledger_entry_id = u.id
           )
       )
   ), 0);
