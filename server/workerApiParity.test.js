@@ -10,7 +10,7 @@ const workerTests = await readFile(new URL('../worker.test.js', import.meta.url)
 const structuralPrefixes = new Set(['/api/', '/api/ai/', '/api/auth', '/api/platform-admin'])
 const localOllamaUpstreamPaths = new Set(['/api/tags', '/api/chat'])
 const literalPaths = [...new Set(
-  [...serverSource.matchAll(/['"\x60](\\/api\\/[^'"\x60\\s]*)['"\x60]/g)].map((match) => match[1]),
+  [...serverSource.matchAll(/[\x27\x22\x60](\/api\/[^\x27\x22\x60\s]*)[\x27\x22\x60]/g)].map((match) => match[1]),
 )].filter((path) => !structuralPrefixes.has(path) && !localOllamaUpstreamPaths.has(path)).sort()
 
 const dynamicMatcherNames = [...serverSource.matchAll(/const\s+(\w+)\s*=\s*url\.pathname\.match\(/g)]
@@ -54,8 +54,8 @@ test('every dynamic route matcher in server/index.js is enumerated and documente
 })
 
 test('local Ollama upstream paths are not treated as RecruitOS API endpoints', () => {
-  assert.match(serverSource, /127\\.0\\.0\\.1:11434\\/api\\/tags/)
-  assert.match(serverSource, /127\\.0\\.0\\.1:11434\\/api\\/chat/)
+  assert.match(serverSource, /127\.0\.0\.1:11434\/api\/tags/)
+  assert.match(serverSource, /127\.0\.0\.1:11434\/api\/chat/)
   assert.ok(!literalPaths.includes('/api/tags'))
   assert.ok(!literalPaths.includes('/api/chat'))
 })
