@@ -61,13 +61,17 @@ const ROUTES = [
     matches: (path, method) => path === '/api/ai/generate' && method === 'POST',
   },
   {
+    group: 'cashfree-webhook',
+    flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED',
+    requiresCashfreeWebhook: true,
+    requiresTenant: false,
+    matches: (path, method) => path === '/api/billing/cashfree/webhook' && method === 'POST',
+  },
+  {
     group: 'cashfree',
     flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED',
     requiresCashfreeSandbox: true,
-    matches: (path, method) => (
-      (path === '/api/billing/cashfree/webhook' && method === 'POST')
-      || (path === '/api/billing/subscription' && method === 'POST')
-    ),
+    matches: (path, method) => path === '/api/billing/subscription' && method === 'POST',
   },
   {
     group: 'ai-credit-write',
@@ -141,8 +145,10 @@ export function resolveEnabledRouteConfig({
 
   if (!hasText(env.SUPABASE_SECRET_KEY)) missingBindings.push('SUPABASE_SECRET_KEY');
 
-  if (!hasText(tenantId)) missingBindings.push(tenantBinding);
-  else if (!TENANT_UUID_PATTERN.test(String(tenantId).trim())) invalidBindings.push(tenantBinding);
+  if (route.requiresTenant !== false) {
+    if (!hasText(tenantId)) missingBindings.push(tenantBinding);
+    else if (!TENANT_UUID_PATTERN.test(String(tenantId).trim())) invalidBindings.push(tenantBinding);
+  }
 
   if (route.requiresEncryptionKey && !hasText(env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY)) {
     missingBindings.push('RECRUITOS_DOCUMENT_ENCRYPTION_KEY');
@@ -153,11 +159,14 @@ export function resolveEnabledRouteConfig({
     else if (!validBackupSigningKey(env.RECRUITOS_BACKUP_SIGNING_KEY)) invalidBindings.push('RECRUITOS_BACKUP_SIGNING_KEY');
   }
 
-  if (route.requiresCashfreeSandbox) {
+  if (route.requiresCashfreeWebhook || route.requiresCashfreeSandbox) {
     if (String(env.CASHFREE_ENV || '').trim().toLowerCase() !== 'sandbox') invalidBindings.push('CASHFREE_ENV');
+    if (!hasText(env.CASHFREE_WEBHOOK_SECRET)) missingBindings.push('CASHFREE_WEBHOOK_SECRET');
+  }
+
+  if (route.requiresCashfreeSandbox) {
     if (!hasText(env.CASHFREE_CLIENT_ID)) missingBindings.push('CASHFREE_CLIENT_ID');
     if (!hasText(env.CASHFREE_CLIENT_SECRET)) missingBindings.push('CASHFREE_CLIENT_SECRET');
-    if (!hasText(env.CASHFREE_WEBHOOK_SECRET)) missingBindings.push('CASHFREE_WEBHOOK_SECRET');
     if (!hasText(env.CASHFREE_RETURN_URL)) missingBindings.push('CASHFREE_RETURN_URL');
     else {
       try {
