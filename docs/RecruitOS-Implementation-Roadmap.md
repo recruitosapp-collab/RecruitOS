@@ -352,4 +352,5 @@ No database migration was applied and no production deployment was performed in 
 - [x] Reconcile the source counts using the same extraction as `server/workerApiParity.test.js`: 22 concrete literal endpoints on main and 24 on the PR #163 source branch, plus 10 dynamic matchers. The branch adds `POST /api/ai/extract-resume` and `POST /api/documents/retention/review-required`.
 - [x] Execute eight source-contract assertions against exact GitHub source blobs: route counts, branch-only endpoints, Ollama exclusion, dynamic matcher names, literal/dynamic inventory completeness and health alias coverage — 8/8 passed. This is not the Node test runner.
 - [ ] Run `node --test server/workerApiParity.test.js` and full repository tests/build/lint.
-- [ ] Add Worker-native document-retention review route with private-file/tenant checks; coordinate AI resume extraction with AI Billing and keep both fail-closed until implemented.
+- [x] Confirm `POST /api/documents/retention/review-required` is already Worker-native in `worker-api/documentRoutes.js` and covered by `worker-api/documentRoutes.test.js`.
+- [ ] Coordinate `POST /api/ai/extract-resume` with AI Billing; it remains the only branch-only literal route without a Worker handler and must fail closed when the legacy fallback is disabled.
