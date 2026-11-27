@@ -14,6 +14,7 @@ create table if not exists public.candidate_documents (
   retention_review_by text,
   retention_reason text check (retention_reason is null or char_length(retention_reason) <= 500),
   needs_review boolean not null default false,
+  upload_attribution_verified boolean not null default true,
   uploaded_by text not null check (char_length(trim(uploaded_by)) between 1 and 128),
   uploaded_at timestamptz not null,
   updated_at timestamptz not null,
@@ -279,7 +280,7 @@ begin
   insert into public.candidate_documents (
     tenant_id, document_id, candidate_record_id, title, file_name, private_file_key, content_sha256,
     mime_type, file_size, retention_until, retention_status, retention_review_at, retention_review_by,
-    retention_reason, needs_review, uploaded_by, uploaded_at, updated_at, deleted_at, deleted_by
+    retention_reason, needs_review, upload_attribution_verified, uploaded_by, uploaded_at, updated_at, deleted_at, deleted_by
   )
   select
     p_tenant_id, row.document_id, row.candidate_record_id, row.title, row.file_name, row.private_file_key,
@@ -290,7 +291,8 @@ begin
     document_id text, candidate_record_id text, title text, file_name text, private_file_key uuid,
     content_sha256 text, mime_type text, file_size bigint, retention_until date, retention_status text,
     retention_review_at timestamptz, retention_review_by text, retention_reason text, needs_review boolean,
-    uploaded_by text, uploaded_at timestamptz, updated_at timestamptz, deleted_at timestamptz, deleted_by text
+    upload_attribution_verified boolean, uploaded_by text, uploaded_at timestamptz, updated_at timestamptz,
+    deleted_at timestamptz, deleted_by text
   )
   on conflict (tenant_id, document_id) do update set
     title = excluded.title,
