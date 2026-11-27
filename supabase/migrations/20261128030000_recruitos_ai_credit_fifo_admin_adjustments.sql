@@ -702,29 +702,19 @@ begin
     and r.status = 'reserved' and r.expires_at > v_now
     and (r.credit_expires_at is null or r.credit_expires_at > v_now);
 
-  select greatest(0, coalesce(sum(l.credits_delta) filter (
-    where l.expires_at > v_now
-  ), 0) - coalesce((
-    select sum(r.credits)::bigint from public.ai_credit_reservations r
-    where r.tenant_id = p_tenant_id and r.bucket = 'purchased'
-      and r.status = 'reserved' and r.expires_at > v_now
-      and (r.credit_expires_at is null or r.credit_expires_at > v_now)
-  ), 0))::bigint
+  -- Reuse the same per-lot availability function as the reservation RPC so
+  -- the read projection cannot display credits that fail-closed spending rejects.
+  select coalesce(sum(public.recruitos_ai_credit_grant_available(p_tenant_id, l.id)), 0)::bigint
   into v_purchased_balance
   from public.ai_credit_ledger l
-  where l.tenant_id = p_tenant_id and l.bucket = 'purchased';
+  where l.tenant_id = p_tenant_id and l.bucket = 'purchased'
+    and l.entry_type = 'purchase' and l.credits_delta > 0 and l.expires_at > v_now;
 
-  select greatest(0, coalesce(sum(l.credits_delta) filter (
-    where l.expires_at > v_now
-  ), 0) - coalesce((
-    select sum(r.credits)::bigint from public.ai_credit_reservations r
-    where r.tenant_id = p_tenant_id and r.bucket = 'admin'
-      and r.status = 'reserved' and r.expires_at > v_now
-      and (r.credit_expires_at is null or r.credit_expires_at > v_now)
-  ), 0))::bigint
+  select coalesce(sum(public.recruitos_ai_credit_grant_available(p_tenant_id, l.id)), 0)::bigint
   into v_admin_balance
   from public.ai_credit_ledger l
-  where l.tenant_id = p_tenant_id and l.bucket = 'admin';
+  where l.tenant_id = p_tenant_id and l.bucket = 'admin'
+    and l.entry_type = 'admin_adjustment' and l.credits_delta > 0 and l.expires_at > v_now;
 
   v_bucket_balances := jsonb_build_object(
     'included', greatest(0, v_included_balance - v_reserved_included),
