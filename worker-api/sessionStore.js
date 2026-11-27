@@ -73,11 +73,15 @@ export function createSessionRepository({
       const token = base64Url(tokenBytes);
       const tokenHash = await digestToken(token);
       const expiresAt = new Date(now().getTime() + ttlMs).toISOString();
-      const url = sessionUrl();
-      const response = await request(url, {
+      const response = await request(new URL('/rest/v1/rpc/recruitos_create_worker_session', origin), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-        body: JSON.stringify({ tenant_id: tenant, token_hash: tokenHash, user_id: user, expires_at: expiresAt }),
+        body: JSON.stringify({
+          p_tenant_id: tenant,
+          p_token_hash: tokenHash,
+          p_user_id: user,
+          p_expires_at: expiresAt,
+        }),
       });
       return { token, expiresAt, status: response.status };
     },
