@@ -10,7 +10,7 @@ No agency UUIDs, user records, platform-admin identities, settings values, secre
 | --- | ---: |
 | Agencies | 2 |
 | Workspace stores | 7 |
-| Workspace memberships | 0 |
+| Supabase Auth users | 0 |\n| Supabase Auth identities | 0 |\n| Workspace memberships | 0 |
 | Durable sessions | 0 |
 | AI credit ledger entries | 0 |
 | Platform admin allowlist entries | 1 (identity not read) |
@@ -22,7 +22,7 @@ No agency UUIDs, user records, platform-admin identities, settings values, secre
 | Applied Supabase migrations | 10 |
 | Latest applied migration | `20261125063811` |
 
-The private bucket is `recruitos-private-documents`, `public=false`, 15,728,640-byte limit, allowed MIME type `application/octet-stream`. Its object count is zero. No user/test-user row or document file was found in the inspected tables/bucket.
+The private bucket is `recruitos-private-documents`, `public=false`, 15,728,640-byte limit, allowed MIME type `application/octet-stream`. Its object count is zero. No Supabase Auth user/identity, workspace user/test-user row or document file was found in the inspected tables/bucket.
 
 ## Small role configuration snapshot
 
