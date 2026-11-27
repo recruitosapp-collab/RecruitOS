@@ -6,14 +6,6 @@ function dateLabel(value) {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('en-IN', { dateStyle: 'medium' })
 }
 
-const features = [
-  ['crm', 'CRM'], ['agreements', 'Agreements'], ['requirements', 'Requirements'],
-  ['ats', 'Candidate ATS'], ['interviews', 'Interviews'], ['placements', 'Placements'],
-  ['invoices', 'Invoices'], ['collections', 'Collections'], ['recruiterManagement', 'Recruiter Management'],
-  ['vendorManagement', 'Vendor Management'], ['hierarchy', 'Hierarchy'], ['rolePermissions', 'Role Permissions'],
-  ['reports', 'Reports'], ['exports', 'Exports'], ['bulkOperations', 'Bulk Operations'], ['automation', 'Automation'],
-]
-
 export default function PlatformAdmin() {
   const [workspaces, setWorkspaces] = useState([])
   const [capabilities, setCapabilities] = useState(null)
@@ -76,7 +68,7 @@ export default function PlatformAdmin() {
       return
     }
     setSelectedDetails(null); setControls(null); setAuditEvents([])
-    setDetailsError(''); setActionMessage(''); setDetailsLoading(true)
+    setDetailsError(''); setDetailsLoading(true)
     try {
       const [detailsResponse, controlsResponse] = await Promise.all([
         fetch('/api/platform-admin/workspaces/' + encodeURIComponent(workspace.id) + '/details', { credentials: 'same-origin' }),
@@ -95,7 +87,7 @@ export default function PlatformAdmin() {
   return (
     <section className="platform-admin">
       <div className="platform-admin-toolbar">
-        <div><h2>Platform overview</h2><p>Cross-workspace metadata and administrative controls.</p></div>
+        <div><h2>Platform overview</h2><p>Cross-workspace metadata and read-only administrative visibility.</p></div>
         <button className="secondary-button" onClick={load} disabled={loading}>↻ Refresh</button>
       </div>
       <div className="platform-admin-stats">
@@ -116,7 +108,7 @@ export default function PlatformAdmin() {
                 ? <button className="secondary-button" disabled>Checking…</button>
                 : capabilities?.workspaceDetails === false
                   ? <button className="secondary-button" disabled title="Cloudflare workspace management is not yet enabled">Read-only</button>
-                  : <button className="secondary-button" onClick={() => loadDetails(workspace)}>Manage</button>}</td>
+                  : <button className="secondary-button" onClick={() => loadDetails(workspace)} >View</button>}</td>
             </tr>)}
             {!loading && !error && !workspaces.length && <tr><td colSpan="7" className="platform-admin-empty">No workspaces found in the platform registry.</td></tr>}
           </tbody>
@@ -128,7 +120,7 @@ export default function PlatformAdmin() {
       {selectedDetails && controls && (
         <div className="platform-admin-details">
           <div className="platform-admin-toolbar">
-            <div><h3>{selectedDetails.workspace.name} — Workspace controls</h3><p>{selectedDetails.workspace.id}</p></div>
+            <div><h3>{selectedDetails.workspace.name} — Workspace overview (read-only)</h3><p>{selectedDetails.workspace.id}</p></div>
             <button className="secondary-button" onClick={() => { setSelectedDetails(null); setControls(null) }}>Close</button>
           </div>
           <div className="platform-admin-stats">
