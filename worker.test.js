@@ -137,6 +137,7 @@ test('restricts the Cloudflare edge health endpoint to GET', async () => {
 
 
 test('serves auth setup status from tenant-scoped Supabase storage when Worker secrets are configured', async () => {
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
   const originalFetch = globalThis.fetch
   const calls = []
   globalThis.fetch = async (url, init) => {
@@ -235,7 +236,7 @@ test('routes first-owner setup through the gated atomic Supabase RPC and creates
       const key = target.searchParams.get('store_key');
       if (key === 'eq.users') return Response.json([{ tenant_id: tenantId, store_key: 'users', payload: [] }]);
       if (key === 'eq.roles') return Response.json([{ tenant_id: tenantId, store_key: 'roles', payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Dashboard'], canEdit: true, canManageTeam: true }] }]);
-      if (key === 'eq.audit-events') return Response.json([{ tenant_id: tenantId, store_key: 'users', payload: [] }]);
+      if (key === 'eq.audit-events') return Response.json([{ tenant_id: tenantId, store_key: 'audit-events', payload: [] }]);
     }
     if (target.pathname === '/rest/v1/rpc/recruitos_bootstrap_workspace_owner') {
       const body = JSON.parse(init.body);
@@ -311,7 +312,7 @@ test('serves Worker-native workspace API only behind its explicit feature flag',
     if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ tenant_id: tenantId, user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key');
-      if (key === 'eq.users') return Response.json([{ payload: [{ id: userId, name: 'Owner', roleId: 'owner', isOwner: true, active: true }] }]);
+      if (key === 'eq.users') return Response.json([{ tenant_id: tenantId, store_key: 'users', payload: [{ id: userId, name: 'Owner', roleId: 'owner', isOwner: true, active: true }] }]);
       if (key === 'eq.roles') return Response.json([{ tenant_id: tenantId, store_key: 'roles', payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Candidates'], canEdit: true, canManageTeam: true }] }]);
       if (key === 'eq.workspace') return Response.json([{ tenant_id: tenantId, store_key: 'workspace', payload: { clients: [{ id: 'client-1' }], candidates: [{ id: 'candidate-1' }] } }]);
       if (key === 'eq.settings') return Response.json([{ tenant_id: tenantId, store_key: 'settings', payload: {} }]);
