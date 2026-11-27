@@ -150,3 +150,9 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - Invitation acceptance now also degrades gracefully when audit persistence fails after the membership transaction is committed: logs a sanitized tenant/invitation reference, still attempts session creation, and returns explicit `auditLogged:false` so the UI offers a continuation rather than falsely failing. HTTP test covers this partial failure.
 - Added HTTP tests for guarded recovery of a stuck `provisioning` tenant only when its tenant-local users store is empty, rejection when existing users are present, and successful retry of owner provisioning.
 - Fixed tenant entitlement evaluation so future `starts_at` subscriptions do not grant workspace or AI access before their start date. Paid plans with missing subscription records now fail closed while Billing recovery remains reachable. Added middleware tests for missing-subscription billing recovery, inactive-plan denial, AI feature gating, and cancelled-subscription workspace access through the paid period with AI disabled. The atomic AI-credit reservation RPC also rejects future-start subscriptions.
+
+## Membership/session security follow-up (2026-11-27; draft only)
+
+- Durable session creation requires an active tenant and active membership under tenant-first row locks in migration `20261121266000_recruitos_tenant_session_membership_guard.sql`.
+- Membership synchronization now uses a pinned SECURITY DEFINER search path and retains tenant-first row locking in migration `20261127080000_recruitos_membership_sync_search_path_hardening.sql`.
+- Both migrations are review artifacts only. PostgreSQL execution, cross-tenant runtime authorization, seat-limit race tests, and two-session membership-disable versus session-creation tests remain pending because isolated Supabase staging is unavailable.
