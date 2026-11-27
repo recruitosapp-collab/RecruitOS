@@ -226,6 +226,7 @@ export async function handleBillingLifecycleRoute(request, {
         return json({ error: 'Durable billing read projection is unavailable.', code: 'BILLING_READ_RPC_NOT_READY' }, 503);
       }
       try {
+        if (entitlementsPath && typeof billing.reconcileExpiry === 'function') await billing.reconcileExpiry();
         const requested = Number(url.searchParams.get('limit')) || 50;
         const limit = aiLedgerPath ? Math.max(1, Math.min(100, Math.trunc(requested))) : 1;
         const snapshot = await billing.readBillingSnapshot({ actorId: actor.id, limit });
@@ -234,6 +235,9 @@ export async function handleBillingLifecycleRoute(request, {
         }
         if (snapshot.subscriptionAvailable !== true || !snapshot.plan || !snapshot.subscription) {
           return json({ error: 'A published plan version and subscription are not provisioned for this workspace.', code: 'SUBSCRIPTION_NOT_PROVISIONED' }, 503);
+        }
+        if (snapshot.entitlementActive !== true) {
+          return json({ error: 'The subscription period or grace window is not active.', code: 'SUBSCRIPTION_NOT_ACTIVE' }, 402);
         }
         const plan = snapshot.plan;
         const credits = snapshot.aiCredits;
