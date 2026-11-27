@@ -12,6 +12,9 @@ import { createBackupIntegrityService } from './worker-api/backupIntegrity.js'
 import { createPlatformAdminRepository, handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
 import { normalizeTenantId, resolveRequestTenant } from './worker-api/requestTenant.js'
 import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
+import { createAiCreditReservationRepository } from './worker-api/aiCreditRepository.js'
+import { handleAiGenerationRoute } from './worker-api/aiGenerationRoutes.js'
+import { createGeminiProvider } from './worker-api/geminiProvider.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -343,6 +346,43 @@ async function platformReadiness(env, tenantId) {
         if (nativeResponse) return nativeResponse;
       } catch {
         return Response.json({ error: 'RecruitOS settings service is not configured correctly.' }, {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
+
+
+    if (incomingUrl.pathname === '/api/ai/generate'
+      && env.RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED === 'true') {
+      try {
+        const repositoryConfig = {
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+          tenantId: runtimeTenantId,
+        };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        const credits = createAiCreditReservationRepository(repositoryConfig);
+        const provider = createGeminiProvider({
+          apiKey: env.GEMINI_API_KEY,
+          model: env.GEMINI_MODEL || 'gemini-2.5-flash',
+        });
+        const nativeResponse = await handleAiGenerationRoute(request, {
+          sessions,
+          stores,
+          credits,
+          consent: credits,
+          entitlements: credits,
+          provider,
+        });
+        if (nativeResponse) return nativeResponse;
+        return Response.json({
+          error: 'Worker AI generation route did not produce a response.',
+          code: 'AI_WORKER_ROUTE_UNHANDLED',
+        }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      } catch {
+        return Response.json({ error: 'RecruitOS Worker AI service is not configured correctly.' }, {
           status: 503,
           headers: { 'Cache-Control': 'no-store' },
         });
