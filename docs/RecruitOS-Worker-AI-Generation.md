@@ -39,4 +39,4 @@ The migration creates proposed plans/plan_versions/subscriptions foundations, im
 
 ## Verification
 
-Provider-independent Node regression tests are added for repository, route handler, provider adapter, Worker dispatch and migration source contracts. Full Node tests/build/lint and actual PostgreSQL/Cloudflare runtime tests remain release gates.
+Provider-independent Node regression tests are added for repository, route handler, provider adapter, Worker dispatch and migration source contracts. Exact committed route-handler source was also executed in an isolated V8 harness for success/settlement ordering, consent-denial release, provider-failure release and duplicate-generation rejection (4/4). Adapter/provider source checks passed (10/10), JavaScript syntax checks passed (13/13), and SQL source-contract assertions passed (8/8). Full Node tests/build/lint and actual PostgreSQL/Cloudflare runtime tests remain release gates.
