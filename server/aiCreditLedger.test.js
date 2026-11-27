@@ -129,7 +129,7 @@ test('generation uses unmetered bucket after included credits are exhausted', ()
   assert.equal(result.usageEntry.bucket, 'unmetered')
 })
 
-test('monthly grant idempotency rejects a conflicting grant identity or expiry', () => {
+test('monthly grant idempotency rejects amount, expiry and zero-entitlement conflicts', () => {
   const ledger = [makeEntry({
     id: 'grant', type: 'included_grant', bucket: 'included', creditsDelta: 50,
     idempotencyKey: 'included-grant:2026-11', expiresAt: '2026-12-02T00:00:00.000Z',
@@ -137,7 +137,23 @@ test('monthly grant idempotency rejects a conflicting grant identity or expiry',
   assert.throws(() => createAiUsageLedgerEntries({
     ledger, month: '2026-11', task: 'cv', generationId: 'grant-conflict',
     includedCredits: 50, at: new Date('2026-11-20T00:00:00.000Z'), idFactory: () => 'unused',
-  }), /grant conflicts with immutable history/)
+  }), /grant conflicts with the current entitlement snapshot/)
+  const amountMismatch = [makeEntry({
+    id: 'grant-amount', type: 'included_grant', bucket: 'included', creditsDelta: 51,
+    idempotencyKey: 'included-grant:2026-11', expiresAt: '2026-12-01T00:00:00.000Z',
+  })]
+  assert.throws(() => createAiUsageLedgerEntries({
+    ledger: amountMismatch, month: '2026-11', task: 'cv', generationId: 'grant-amount-conflict',
+    includedCredits: 50, at: new Date('2026-11-20T00:00:00.000Z'), idFactory: () => 'unused',
+  }), /current entitlement snapshot/)
+  const zeroEntitlement = [makeEntry({
+    id: 'grant-zero', type: 'included_grant', bucket: 'included', creditsDelta: 50,
+    idempotencyKey: 'included-grant:2026-11', expiresAt: '2026-12-01T00:00:00.000Z',
+  })]
+  assert.throws(() => createAiUsageLedgerEntries({
+    ledger: zeroEntitlement, month: '2026-11', task: 'cv', generationId: 'zero-entitlement',
+    includedCredits: 0, at: new Date('2026-11-20T00:00:00.000Z'), idFactory: () => 'unused',
+  }), /current entitlement snapshot/)
 })
 
 test('generation idempotency rejects a conflicting task, month or debit', () => {
