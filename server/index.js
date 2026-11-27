@@ -1494,16 +1494,20 @@ const server = createServer(async (request, response) => {
         let deniedStatus = 0
         let denialMessage = ''
         let notFound = false
-        let auditEvents = []
+        let cleanupPending = false
+        let persistenceError = null
         await queueWrite('documents', async () => {
-          const current = await readStore(documentsFile) || []
+          const currentStore = await readStore(documentsFile)
+          const current = currentStore || []
           const target = current.find((document) => String(document.id) === id)
           if (!target) { notFound = true; return }
           if (!documentAllowed(target, actor, 'write')) { denied = true; return }
+          let candidates = []
           if (target.type === 'Candidate CV') {
             if (!actor.isOwner) { denied = true; denialMessage = 'Only the workspace owner can delete candidate CVs.'; return }
             const workspace = await readStore(workspaceFile) || {}
-            const candidate = candidateForDocument(target, workspace.candidates || [])
+            candidates = Array.isArray(workspace.candidates) ? workspace.candidates : []
+            const candidate = candidateForDocument(target, candidates)
             if (!candidate) { deniedStatus = 409; denialMessage = 'Link this CV to one candidate before deletion.'; return }
             const today = new Date().toISOString().slice(0, 10)
             if (!candidate.retentionUntil) { deniedStatus = 409; denialMessage = 'Set the candidate retention review date before deleting this CV.'; return }
@@ -1512,15 +1516,22 @@ const server = createServer(async (request, response) => {
             if (target.retentionStatus !== 'Reviewed' || !reviewer) { deniedStatus = 409; denialMessage = 'An active workspace owner must review this CV before deletion.'; return }
           }
           const next = current.filter((document) => String(document.id) !== id)
-          await writeStore(documentsFile, next)
-          await deleteRemovedDocumentFiles(current, next)
-          auditEvents = documentAuditDiff(current, next, actor)
+          const auditEvents = documentAuditDiff(current, next, actor)
+          try {
+            const saved = await persistDocumentSnapshot({
+              expectedStore: currentStore, previous: current, next, candidates,
+              actor, at: new Date().toISOString(), auditEvents,
+            })
+            cleanupPending = saved.cleanupPending === true
+          } catch (error) {
+            persistenceError = { status: error.status || 503, error: error.message || 'Document operation could not be completed.' }
+          }
         })
         if (notFound) return send(response, 404, { error: 'Document not found.' })
         if (denied) return send(response, 403, { error: denialMessage || 'This role cannot delete this document type.' })
         if (deniedStatus) return send(response, deniedStatus, { error: denialMessage })
-        await persistAuditEvents(auditEvents)
-        return send(response, 200, { ok: true })
+        if (persistenceError) return send(response, persistenceError.status, { error: persistenceError.error })
+        return send(response, cleanupPending ? 202 : 200, { ok: true, cleanupPending })
       }
       return send(response, 404, { error: 'Not found.' })
     }
