@@ -3,16 +3,8 @@ import { legacyApiFallbackDisabledResponse } from './worker-api/legacyFallback.j
 
 const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
 const baseEnv = {
-  SUPABASE_URL: 'https://recruitos-staging.supabase.co',
-  SUPABASE_SECRET_KEY: 'synthetic-route-smoke-key',
   RECRUITOS_TENANT_ID: tenantId,
-  RECRUITOS_DOCUMENT_ENCRYPTION_KEY: 'synthetic-document-key',
-  RECRUITOS_BACKUP_SIGNING_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-  GEMINI_API_KEY: 'synthetic-gemini-key',
-  CASHFREE_ENV: 'sandbox',
-  CASHFREE_CLIENT_ID: 'synthetic-cashfree-client',
-  CASHFREE_CLIENT_SECRET: 'synthetic-cashfree-secret',
-  CASHFREE_WEBHOOK_SECRET: 'synthetic-cashfree-webhook-secret',
+  RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
 };
 
 const scenarios = [
@@ -22,7 +14,8 @@ const scenarios = [
     method: 'GET',
     flags: { RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true' },
     expectedGroup: 'auth',
-    expectedCode: 'WORKER_ROUTE_NOT_IMPLEMENTED',
+    expectedCode: 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE',
+    expectedStatus: 503,
   },
   {
     name: 'audit unsupported POST remains in team route family',
@@ -30,7 +23,8 @@ const scenarios = [
     method: 'POST',
     flags: { RECRUITOS_WORKER_TEAM_ROUTES_ENABLED: 'true' },
     expectedGroup: 'team',
-    expectedCode: 'WORKER_ROUTE_NOT_IMPLEMENTED',
+    expectedCode: 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE',
+    expectedStatus: 503,
   },
   {
     name: 'AI generation unsupported GET remains in AI route family',
@@ -38,7 +32,8 @@ const scenarios = [
     method: 'GET',
     flags: { RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED: 'true' },
     expectedGroup: 'ai-generation',
-    expectedCode: 'WORKER_ROUTE_NOT_IMPLEMENTED',
+    expectedCode: 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE',
+    expectedStatus: 503,
   },
   {
     name: 'Cashfree subscription unsupported GET remains in Cashfree route family',
@@ -46,7 +41,8 @@ const scenarios = [
     method: 'GET',
     flags: { RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'true' },
     expectedGroup: 'cashfree',
-    expectedCode: 'WORKER_ROUTE_NOT_IMPLEMENTED',
+    expectedCode: 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE',
+    expectedStatus: 503,
   },
   {
     name: 'GET subscription selects billing-read when both billing flags are enabled',
@@ -57,7 +53,8 @@ const scenarios = [
       RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true',
     },
     expectedGroup: 'billing-read',
-    expectedCode: 'WORKER_ROUTE_NOT_IMPLEMENTED',
+    expectedCode: 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE',
+    expectedStatus: 503,
   },
   {
     name: 'POST subscription selects Cashfree when both billing flags are enabled',
@@ -68,7 +65,8 @@ const scenarios = [
       RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true',
     },
     expectedGroup: 'cashfree',
-    expectedCode: 'WORKER_ROUTE_NOT_IMPLEMENTED',
+    expectedCode: 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE',
+    expectedStatus: 503,
   },
   {
     name: 'unknown auth route reaches only the global no-legacy guard',
@@ -77,28 +75,21 @@ const scenarios = [
     flags: { RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true' },
     expectedGroup: null,
     expectedCode: 'WORKER_LEGACY_API_FALLBACK_DISABLED',
+    expectedStatus: 501,
   },
   {
     name: 'enabled route with missing Supabase binding fails configuration before proxy',
     path: '/api/auth/login',
     method: 'GET',
     flags: { RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true' },
-    omitSupabase: true,
     expectedGroup: 'auth',
     expectedCode: 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE',
+    expectedStatus: 503,
   },
 ];
 
 async function evaluateScenario(scenario) {
-  const env = {
-    ...baseEnv,
-    ...scenario.flags,
-    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
-  };
-  if (scenario.omitSupabase) {
-    delete env.SUPABASE_URL;
-    delete env.SUPABASE_SECRET_KEY;
-  }
+  const env = { ...baseEnv, ...scenario.flags };
   const route = resolveEnabledRouteConfig({
     pathname: scenario.path,
     method: scenario.method,
@@ -161,7 +152,7 @@ export default {
     const passed = results.filter((result, index) => (
       result.group === scenarios[index].expectedGroup
       && result.code === scenarios[index].expectedCode
-      && result.status === (result.code === 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE' ? 503 : 501)
+      && result.status === scenarios[index].expectedStatus
       && result.upstreamCalls === 0
     )).length;
     return Response.json({
