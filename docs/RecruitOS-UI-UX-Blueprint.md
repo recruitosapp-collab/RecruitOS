@@ -16,7 +16,7 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 | Dashboard | KPI overview; date range; client, recruiter and finance snapshots; drill from each metric to the matching filtered register |
 | Client CRM | Compact client register → client detail with Overview, Contacts, Activity, Requirements, Agreements, Invoices, Documents; create lead → track pipeline → convert to client |
 | Agreements | Agreement register → client-mapped create/upload/view/edit/version; commercial terms and approval/renewal history |
-| Requirements | Requirement list and detail; create from client; assign recruiter/account manager; track TAT and linked candidates, interviews and placements |
+| Requirements | Searchable, filterable and paginated requirement register; filter by status, priority, client, recruiter, account manager and due-date range; detail view; create from client; assign recruiter/account manager; track TAT and linked candidates, interviews and placements. API permission checks, loading/error/empty/retry states and deterministic ordering are required; relational read cutover waits for exact legacy reconciliation. |
 | Candidates | Searchable ATS register → profile, consent, resume, skills, employment/education, activity, submissions and duplicate review |
 | Interviews | Calendar/list with conflict-aware slot selection, round detail, interviewer/meeting info, feedback, consent-aware cancellation, reschedule history and follow-up queue |
 | Placements | Offer/joining tracker with required/optional document checklist, progress counter, completion actor/time and required-document gate before joining; recruiter attribution, fee and replacement guarantee lifecycle with immutable joined terms and append-only case history |
