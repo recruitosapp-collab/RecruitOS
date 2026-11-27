@@ -206,3 +206,10 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add tenant-bound Supabase RPC access and a GIN-backed search path over the current workspace JSONB compatibility source; reject missing/duplicate record IDs and duplicate invoice numbers before paging.
 - [ ] Reconcile and integrate the normalized finance dependency chain (#82 → #85 → #87 → #88 → #90 → #91 → #92 → #96 → #98) before normalized invoice/payment reads or writes are enabled.
 - [ ] Switch invoice and collections UI registers to server-side pagination after disposable PostgreSQL and two-tenant staging validation. This read-side increment does not implement invoice/payment writes or change the current workspace write contract.
+
+
+### Finance register browser cutover — draft
+
+- [x] Add a bounded same-origin browser API client and regression tests for invoice/collections page requests, response metadata, duplicate IDs and safe 503 behavior.
+- [x] Wire the Invoices and Collections table to server pages, loading/retry/empty states and page-aware controls behind `VITE_FINANCE_REGISTRY_SERVER_PAGINATION` (disabled by default).
+- [ ] Enable the flag only after disposable PostgreSQL migration replay, read RPC postflight, signed-in Worker route tests and two-tenant staging verification. Invoice/collection forms and summaries continue to use the complete authorized workspace snapshot until normalized finance writes are reconciled.
