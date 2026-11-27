@@ -24,7 +24,6 @@ create table if not exists public.candidate_documents (
   foreign key (tenant_id, candidate_record_id)
     references public.candidates(tenant_id, candidate_record_id) on delete restrict,
   check ((deleted_at is null) = (deleted_by is null)),
-  check (private_file_key is null or (mime_type is not null and file_size is not null)),
   check (retention_status <> 'Reviewed' or (retention_review_at is not null and retention_review_by is not null))
 );
 
