@@ -54,3 +54,7 @@ Keyboard-operable menus/dialogs, visible focus, labels and validation messages; 
 - Filter changes reset to page one. The list shows loading, refresh, empty, retry and safe unavailable states; profile detail/edit continues to use the authorized workspace snapshot until relational projection is complete.
 - Consent status/date remain read-only in profile editing and are changed only by the server-mediated consent evidence workflow. Candidate CV retention review actions remain available and are not replaced by the list API.
 - A candidate profile edit cannot be combined in the same request with interview, placement or recruiter-incentive changes until the consolidated atomic RPC supports all projections; the API returns a conflict rather than partially persisting the profile.
+
+
+- Consent status/date are displayed read-only in the profile editor. No client-side consent capture or withdrawal button is exposed until the server-mediated evidence-ledger workflow (#65/#67) is integrated. Candidate submission still requires an existing dated consent snapshot; this compatibility snapshot is not itself evidence. Do not treat it as a completed consent workflow.
+- Retention review dates remain validated separately; no client-side action may mark a candidate's consent withdrawn or alter consent-linked CV review status.
