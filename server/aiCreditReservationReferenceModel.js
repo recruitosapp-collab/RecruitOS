@@ -49,8 +49,12 @@ export class AiCreditReservationReferenceModel {
     })
   }
 
-  async reserve({ tenantId, generationId, ttlMs = 900_000, enforce = true }) {
+  async reserve({ tenantId, generationId, month = '2026-11', task = 'cv', actorId = null, creditExpiresAt = null, ttlMs = 900_000, enforce = true }) {
     if (typeof generationId !== 'string' || !generationId.trim() || generationId.length > 128
+      || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)
+      || !['match', 'jd', 'cv', 'email'].includes(task)
+      || (actorId !== null && (typeof actorId !== 'string' || actorId.length > 128))
+      || (creditExpiresAt !== null && !Number.isFinite(Date.parse(creditExpiresAt)))
       || !Number.isSafeInteger(ttlMs) || ttlMs < 60_000 || ttlMs > 1_800_000
       || typeof enforce !== 'boolean') throw new TypeError('Reservation input is invalid.')
 
@@ -81,6 +85,10 @@ export class AiCreditReservationReferenceModel {
         id: `${tenant}:${generationId}`,
         tenantId: tenant,
         generationId,
+        month,
+        task,
+        actorId,
+        creditExpiresAt,
         bucket,
         credits: 1,
         status: 'reserved',
@@ -92,9 +100,10 @@ export class AiCreditReservationReferenceModel {
     })
   }
 
-  async settle({ tenantId, generationId, outcome, faultAfterLedgerInsert = false }) {
+  async settle({ tenantId, generationId, outcome, faultAfterLedgerInsert = false, existingLedgerEntryForTest = null }) {
     if (typeof generationId !== 'string' || !generationId.trim() || generationId.length > 128
-      || !['success', 'failure'].includes(outcome) || typeof faultAfterLedgerInsert !== 'boolean') {
+      || !['success', 'failure'].includes(outcome) || typeof faultAfterLedgerInsert !== 'boolean'
+      || (existingLedgerEntryForTest !== null && (!existingLedgerEntryForTest || typeof existingLedgerEntryForTest !== 'object' || Array.isArray(existingLedgerEntryForTest)))) {
       throw new TypeError('Settlement input is invalid.')
     }
     return this.#transaction(tenantId, (state, tenant) => {
@@ -118,10 +127,24 @@ export class AiCreditReservationReferenceModel {
       }
 
       const usageKey = `ai-generation:${generationId}`
+      if (existingLedgerEntryForTest) {
+        const injected = structuredClone({
+          id: `injected:${tenant}:${generationId}`,
+          type: 'usage', bucket: reservation.bucket, creditsDelta: -reservation.credits,
+          idempotencyKey: usageKey, referenceId: generationId, month: reservation.month,
+          task: reservation.task, actorId: reservation.actorId, expiresAt: reservation.creditExpiresAt,
+          ...existingLedgerEntryForTest,
+        })
+        if (!state.ledger.some((entry) => entry.idempotencyKey === usageKey)) state.ledger.push(injected)
+      }
       const existing = state.ledger.find((entry) => entry.idempotencyKey === usageKey)
       if (existing) {
         if (existing.type !== 'usage' || existing.bucket !== reservation.bucket
-          || existing.creditsDelta !== -reservation.credits) throw new Error('Existing AI ledger entry conflicts with its reservation.')
+          || existing.creditsDelta !== -reservation.credits || existing.referenceId !== generationId
+          || existing.month !== reservation.month || existing.task !== reservation.task
+          || existing.actorId !== reservation.actorId || existing.expiresAt !== reservation.creditExpiresAt) {
+          throw new Error('Existing AI ledger entry conflicts with its reservation.')
+        }
         reservation.ledgerEntryId = existing.id
       } else {
         const entry = {
@@ -131,8 +154,11 @@ export class AiCreditReservationReferenceModel {
           creditsDelta: -reservation.credits,
           idempotencyKey: usageKey,
           referenceId: generationId,
+          month: reservation.month,
+          task: reservation.task,
+          actorId: reservation.actorId,
           createdAt: now,
-          expiresAt: null,
+          expiresAt: reservation.creditExpiresAt,
         }
         state.ledger.push(entry)
         if (faultAfterLedgerInsert) throw new Error('Injected transaction failure after ledger insert.')
@@ -170,8 +196,10 @@ export class AiCreditReservationReferenceModel {
         }
         const existing = existingByKey.get(incoming.idempotencyKey)
         if (existing) {
-          if (existing.type !== incoming.type || existing.bucket !== incoming.bucket
-            || existing.creditsDelta !== incoming.creditsDelta || existing.referenceId !== incoming.referenceId) {
+          const immutableFields = ['type', 'bucket', 'creditsDelta', 'month', 'task', 'referenceId', 'reason', 'actorId', 'createdAt', 'expiresAt']
+          if (immutableFields.some((field) => field === 'createdAt'
+            ? incoming.createdAt != null && existing.createdAt !== incoming.createdAt
+            : (existing[field] ?? null) !== (incoming[field] ?? null))) {
             throw new Error('Backup ledger conflicts with existing immutable history.')
           }
           continue

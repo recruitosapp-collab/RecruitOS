@@ -129,3 +129,15 @@ No database migration was applied and no production deployment was performed in 
 - [x] Keep ordinary Worker billing ledger reads separate from the backup-only quiescence RPC.
 - [ ] Apply reservation and backup-quiescence migrations only in disposable non-production PostgreSQL/Supabase; run postflight and two-session lock/concurrency tests.
 - [ ] Run signed-in Worker backup/restore rollback E2E and full repository test/build/lint validation.
+
+
+## 2026-11-27 AI credit reservation P0-1 hardening follow-up
+
+- [x] Require exact settlement idempotency metadata match for ledger entry type, generation reference, task, bucket, debit amount, UTC month, actor and credit-expiry snapshot.
+- [x] Harden server settlement response normalization so expired reservations cannot be reported as allowed and committed results must carry their immutable ledger entry.
+- [x] Route the Node server's cloud backup export/restore through the same reservation-quiescence RPCs used by the Worker; preflight restore before workspace/file writes and record export audit only after snapshot success.
+- [x] Extend provider-independent tests for concurrent settlement, success/failure terminal races, backup/reservation ordering, restore conflicts and immutable creation timestamps; add Node/Worker backup-adapter source-contract coverage.
+- [ ] Apply the settlement metadata migration and all reservation/backup migrations only in disposable non-production PostgreSQL/Supabase; execute postflight, two-session concurrency, transaction rollback and signed backup/restore drills.
+- [ ] Run the full repository test suite, Vite build, lint and signed-in backup/restore E2E before enabling any billing/backup release path.
+
+No migration was applied to shared/production Supabase. CI remains intentionally deferred under the runner hold.
