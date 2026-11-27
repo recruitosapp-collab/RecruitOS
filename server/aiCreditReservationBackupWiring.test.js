@@ -40,7 +40,7 @@ test('restore reservation preflight runs before workspace reads and private-file
   const route = backupRoutes.slice(backupRoutes.indexOf("if (request.method === 'POST' && url.pathname === '/api/backup/restore')"))
   assert.ok(route.indexOf('stores.importAiCreditLedger([])') < route.indexOf("stores.readStore('workspace')"))
   assert.ok(route.indexOf('stores.importAiCreditLedger([])') < route.indexOf('stageRestoredDocuments('))
-  assert.match(backupRouteTests, /restore preflight rejects an active reservation/)
+  assert.match(backupRouteTests, /restore preflight rejects an active AI reservation/)
 })
 
 test('backup export and restore wrappers lock the tenant before rejecting active reservations', () => {
