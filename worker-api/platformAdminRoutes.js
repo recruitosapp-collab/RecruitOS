@@ -212,6 +212,78 @@ export function createPlatformAdminRepository({
       });
     },
 
+    async getWorkspaceControls(targetTenantId) {
+      const target = String(targetTenantId || '').trim().toLowerCase();
+      if (!validUuid(target)) throw new Error('Invalid workspace ID.');
+      const agencies = await request('agencies', {
+        query: { select: 'id', id: 'eq.' + target, limit: 2 },
+      });
+      if (!Array.isArray(agencies) || agencies.length > 1) {
+        throw new Error('RecruitOS target workspace lookup returned an unexpected result.');
+      }
+      if (!agencies[0]) return null;
+      if (String(agencies[0].id || '').toLowerCase() !== target) {
+        throw new Error('RecruitOS target workspace lookup returned a different tenant.');
+      }
+      const rows = await request('platform_workspace_controls', {
+        query: {
+          select: 'tenant_id,status,feature_overrides,reason,suspended_at,suspended_by_email,updated_at,updated_by_email',
+          tenant_id: 'eq.' + target,
+          limit: 2,
+        },
+      });
+      if (!Array.isArray(rows) || rows.length > 1) {
+        throw new Error('RecruitOS workspace controls lookup returned an unexpected result.');
+      }
+      const row = rows[0];
+      if (row && String(row.tenant_id || '').toLowerCase() !== target) {
+        throw new Error('RecruitOS workspace controls lookup returned a row outside the target tenant.');
+      }
+      return row || {
+        tenant_id: target,
+        status: 'active',
+        feature_overrides: {},
+        reason: null,
+        suspended_at: null,
+        suspended_by_email: null,
+        updated_at: null,
+        updated_by_email: null,
+      };
+    },
+
+    async listWorkspaceAudit(targetTenantId, limit = 100) {
+      const target = String(targetTenantId || '').trim().toLowerCase();
+      if (!validUuid(target)) throw new Error('Invalid workspace ID.');
+      const agencies = await request('agencies', {
+        query: { select: 'id', id: 'eq.' + target, limit: 2 },
+      });
+      if (!Array.isArray(agencies) || agencies.length > 1) {
+        throw new Error('RecruitOS target workspace lookup returned an unexpected result.');
+      }
+      if (!agencies[0]) {
+        const error = new Error('Workspace not found.');
+        error.status = 404;
+        throw error;
+      }
+      if (String(agencies[0].id || '').toLowerCase() !== target) {
+        throw new Error('RecruitOS target workspace lookup returned a different tenant.');
+      }
+      const boundedLimit = Math.min(500, Math.max(1, Number(limit) || 100));
+      const rows = await request('platform_admin_audit_events', {
+        query: {
+          select: 'id,actor_email,action,entity_type,entity_id,target_tenant_id,details,created_at',
+          target_tenant_id: 'eq.' + target,
+          order: 'created_at.desc',
+          limit: boundedLimit,
+        },
+      });
+      if (!Array.isArray(rows)) throw new Error('RecruitOS workspace audit response is invalid.');
+      if (rows.some((row) => String(row?.target_tenant_id || '').toLowerCase() !== target)) {
+        throw new Error('RecruitOS workspace audit returned an event outside the target tenant.');
+      }
+      return rows;
+    },
+
     async writeAudit({ actorEmail, action, entityType, entityId = 'platform', targetTenantId = null, details = {} }) {
       const actor = normalizeEmail(actorEmail);
       if (!actor || typeof action !== 'string' || !action.trim()
@@ -320,7 +392,8 @@ export async function handlePlatformAdminRoute(request, {
           workspaceRegistry: true,
           workspaceDetails: false,
           workspaceControls: false,
-          workspaceAudit: false,
+          workspaceControlsRead: true,
+          workspaceAudit: true,
           planManagement: false,
           trialManagement: false,
           creditAdjustments: false,
@@ -350,6 +423,38 @@ export async function handlePlatformAdminRoute(request, {
     }
   }
 
+  const controlsMatch = url.pathname.match(/^\/api\/platform-admin\/workspaces\/([0-9a-f-]+)\/controls$/i);
+  if (request.method === 'GET' && controlsMatch) {
+    if (!validUuid(controlsMatch[1])) return json({ error: 'Invalid workspace ID.' }, 400);
+    try {
+      const controls = await platformAdmin.getWorkspaceControls(controlsMatch[1]);
+      if (!controls) return json({ error: 'Workspace not found.' }, 404);
+      await platformAdmin.writeAudit({
+        actorEmail,
+        action: 'view_workspace_controls',
+        entityType: 'WorkspaceControls',
+        entityId: controlsMatch[1],
+        targetTenantId: controlsMatch[1],
+      });
+      return json({ controls });
+    } catch (error) {
+      return json({ error: 'Workspace controls could not be loaded.' }, error?.status || 503);
+    }
+  }
+
+  const auditMatch = url.pathname.match(/^\/api\/platform-admin\/workspaces\/([0-9a-f-]+)\/audit$/i);
+  if (request.method === 'GET' && auditMatch) {
+    if (!validUuid(auditMatch[1])) return json({ error: 'Invalid workspace ID.' }, 400);
+    try {
+      const events = await platformAdmin.listWorkspaceAudit(auditMatch[1], url.searchParams.get('limit'));
+      return json({ events });
+    } catch (error) {
+      return json({ error: 'Workspace audit history could not be loaded.' }, error?.status || 503);
+    }
+  }
+
+  // Workspace details include billing/AI-credit summaries; plan, trial and credit
+  // mutations are owned by AI Billing and remain disabled until that contract is ready.
   // Controls/details/audit and billing-owned plan/trial/credit mutations remain
   // disabled until their tenant-scoped Worker contracts are ported and tested.
   return json({
