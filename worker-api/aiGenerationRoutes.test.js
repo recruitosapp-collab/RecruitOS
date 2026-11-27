@@ -8,9 +8,12 @@ const owner = {
 };
 const token = 'worker-session-token-abcdefghijklmnopqrstuvwxyz';
 const generationId = '123e4567-e89b-42d3-a456-426614174000';
+const candidateId = '223e4567-e89b-42d3-a456-426614174001';
 const fixedNow = Date.parse('2026-11-27T10:00:00.000Z');
 
 function request(body = {}, headers = {}, path = '/api/ai/generate', method = 'POST') {
+  const payload = body && typeof body === 'object' && !Array.isArray(body) ? { ...body } : body;
+  if (payload && ['cv', 'match', 'email'].includes(payload.task) && payload.subjectRefs === undefined) payload.subjectRefs = [candidateId];
   return new Request('https://recruitos.test' + path, {
     method,
     headers: {
@@ -19,7 +22,7 @@ function request(body = {}, headers = {}, path = '/api/ai/generate', method = 'P
       ...(body !== undefined ? { 'Idempotency-Key': generationId } : {}),
       ...headers,
     },
-    body: body !== undefined && method !== 'GET' ? JSON.stringify(body) : undefined,
+    body: body !== undefined && method !== 'GET' ? JSON.stringify(payload) : undefined,
   });
 }
 
@@ -69,6 +72,14 @@ function harness(overrides = {}) {
         : { allowed: true, duplicate: false, status: 'released', entry: null };
     },
   };
+  const consent = {
+    async authorizeAndAudit(input) {
+      events.push('consent:authorize');
+      events.push({ consentInput: input });
+      if (overrides.consent) return overrides.consent(input);
+      return { allowed: true, auditReference: 'opaque-audit-reference' };
+    },
+  };
   const provider = {
     ready: overrides.providerReady === undefined ? true : overrides.providerReady,
     model: 'gemini-test-model',
@@ -78,7 +89,7 @@ function harness(overrides = {}) {
       return { text: 'Reviewable AI draft.', provider: 'gemini', model: 'gemini-test-model' };
     },
   };
-  return { events, data, stores, sessions, credits, provider, now: () => fixedNow };
+  return { events, data, stores, sessions, credits, consent, provider, now: () => fixedNow };
 }
 
 test('unmatched paths are not handled by the AI route module', async () => {
@@ -134,8 +145,8 @@ test('successful generation reserves before Gemini and commits before returning 
   assert.equal(body.model, 'gemini-test-model');
   assert.equal(body.aiCredit.charged, 1);
   assert.deepEqual(body.review, { required: true, consequentialActionsTaken: false });
-  assert.deepEqual(h.events.filter((item) => typeof item === 'string' && ['reserve', 'provider:generate', 'settle:success'].includes(item)), [
-    'reserve', 'provider:generate', 'settle:success',
+  assert.deepEqual(h.events.filter((item) => typeof item === 'string' && ['consent:authorize', 'reserve', 'provider:generate', 'settle:success'].includes(item)), [
+    'consent:authorize', 'reserve', 'provider:generate', 'settle:success',
   ]);
   const reserve = h.events.find((item) => item?.reservationInput)?.reservationInput;
   assert.equal(reserve.includedCredits, 50);
@@ -242,4 +253,56 @@ test('an expired reservation after provider failure is terminal and not reported
   const response = await handleAiGenerationRoute(request({ task: 'cv', prompt: 'Resume.' }), h);
   assert.equal(response.status, 502);
   assert.equal((await response.json()).creditReservation, 'expired');
+});
+
+test('missing durable consent verifier blocks before reservation or Gemini', async () => {
+  const h = harness();
+  delete h.consent;
+  const response = await handleAiGenerationRoute(request({ task: 'cv', prompt: 'Resume.' }), h);
+  assert.equal(response.status, 503);
+  assert.equal(h.events.includes('reserve'), false);
+  assert.equal(h.events.includes('provider:generate'), false);
+});
+
+test('candidate-related tasks require opaque subject references', async () => {
+  const h = harness();
+  const response = await handleAiGenerationRoute(request({ task: 'cv', prompt: 'Resume.', subjectRefs: [] }), h);
+  assert.equal(response.status, 400);
+  assert.equal(h.events.includes('reserve'), false);
+});
+
+test('invalid or duplicate subject references are rejected', async () => {
+  const h = harness();
+  const response = await handleAiGenerationRoute(request({ task: 'match', prompt: 'Evidence.', subjectRefs: [candidateId, candidateId] }), h);
+  assert.equal(response.status, 400);
+  assert.equal(h.events.includes('reserve'), false);
+});
+
+test('consent is verified and audited before Gemini receives candidate content', async () => {
+  const h = harness();
+  const response = await handleAiGenerationRoute(request({ task: 'cv', prompt: 'Resume.' }), h);
+  assert.equal(response.status, 200);
+  const consent = h.events.find((item) => item?.consentInput)?.consentInput;
+  assert.equal(consent.provider, 'gemini');
+  assert.equal(consent.purpose, 'external_ai_processing');
+  assert.deepEqual(consent.subjectRefs, [candidateId]);
+  assert.equal('prompt' in consent, false);
+  assert.equal('content' in consent, false);
+});
+
+test('missing or withdrawn processing consent releases the reservation and blocks Gemini', async () => {
+  const h = harness({ consent: async () => ({ allowed: false }) });
+  const response = await handleAiGenerationRoute(request({ task: 'cv', prompt: 'Resume.' }), h);
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).code, 'AI_PROCESSING_CONSENT_REQUIRED');
+  assert.equal(h.events.includes('settle:failure'), true);
+  assert.equal(h.events.includes('provider:generate'), false);
+});
+
+test('consent audit RPC failure releases the reservation and fails closed', async () => {
+  const h = harness({ consent: async () => { throw new Error('database unavailable'); } });
+  const response = await handleAiGenerationRoute(request({ task: 'cv', prompt: 'Resume.' }), h);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'AI_CONSENT_AUDIT_UNAVAILABLE');
+  assert.equal(h.events.includes('provider:generate'), false);
 });
