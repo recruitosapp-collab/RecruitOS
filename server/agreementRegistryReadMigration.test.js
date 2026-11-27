@@ -41,3 +41,12 @@ test('agreement read postflight is read-only and checks indexes, RLS and grants'
   assert.match(postflight, /agreements_rls_enabled/);
   assert.match(postflight, /service_role_only/);
 });
+
+test('agreement read projection does not select private client or source snapshots', () => {
+  const start = migration.indexOf('with matched as (');
+  const end = migration.indexOf('from public.agreements a', start);
+  assert.ok(start >= 0 && end > start);
+  const projection = migration.slice(start, end);
+  assert.doesNotMatch(projection, /a\\.\\*|client_address_snapshot|client_gstin_snapshot|source_snapshot/);
+  assert.match(projection, /client_name_snapshot/);
+});
