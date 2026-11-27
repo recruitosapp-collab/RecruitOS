@@ -125,6 +125,16 @@ test('allows server-stamped one-way consent withdrawal but blocks consent captur
   assert.match(applyCandidateRegistryLifecycle(create, previous, actor, fixed).error, /cannot self-assert captured consent/i);
 });
 
+test('assigns a missing legacy candidate code on the next authorized profile save and audits it', () => {
+  const previous = baseWorkspace();
+  delete previous.candidates[0].recordCode;
+  const next = structuredClone(previous);
+  const result = applyCandidateRegistryLifecycle(next, previous, actor, fixed);
+  assert.equal(result.ok, true);
+  assert.match(result.workspace.candidates[0].recordCode, /^CND-[0-9]{5}$/);
+  assert.ok(result.candidateEvents[0].changedFields.includes('recordCode'));
+});
+
 test('validates recruiter/vendor attribution and vendor source linkage', () => {
   const previous = baseWorkspace();
   const badRecruiter = addCandidate(structuredClone(previous), { recruiterId: 'foreign-recruiter' });
