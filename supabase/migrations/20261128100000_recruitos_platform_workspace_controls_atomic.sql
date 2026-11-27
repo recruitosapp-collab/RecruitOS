@@ -23,7 +23,7 @@ create or replace function public.recruitos_update_platform_workspace_controls(
 returns jsonb
 language plpgsql
 security definer
-set search_path = pg_catalog, public, pg_temp
+set search_path = pg_catalog, pg_temp
 as $function$
 declare
   v_actor text := lower(btrim(coalesce(p_actor_email, '')));
