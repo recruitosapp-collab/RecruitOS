@@ -149,7 +149,7 @@ export function normalizeCandidateRegistryPage(data, query) {
       source: 'workspace_compatibility',
     };
   }
-  if (data.rows.length > query.pageSize || data.total < query.offset + data.rows.length) {
+  if (data.rows.length > query.pageSize || (data.rows.length > 0 && data.total < query.offset + data.rows.length)) {
     throw new Error('RecruitOS candidate registry returned an invalid page size.');
   }
   const rows = data.rows.map((row) => {
