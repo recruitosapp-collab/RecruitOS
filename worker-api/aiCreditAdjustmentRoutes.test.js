@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handleAiCreditAdjustmentRoute } from './aiCreditAdjustmentRoutes.js';
 
-const generation = '123e4567-e89b-42d3-a456-426614174000';
 const grant = '323e4567-e89b-42d3-a456-426614174000';
 const expiresAt = '2026-12-31T00:00:00.000Z';
 const now = () => Date.parse('2026-11-28T00:00:00.000Z');
@@ -59,11 +58,13 @@ test('grants only positive bounded credits with an explicit future expiry', asyn
   assert.equal(deps.calls[0].input.credits, 25);
   assert.equal(deps.calls[0].input.expiresAt, expiresAt);
 });
-test('rejects an expired grant before the RPC', async () => {
-  const deps = dependencies();
+test('allows an expired-key retry to reach the durable idempotency check', async () => {
+  const deps = dependencies({ grantAdmin: async () => ({ allowed: true, duplicate: true, status: 'granted', grantEntryId: grant, credits: 25, expiresAt: '2026-11-01T00:00:00Z' }) });
   const response = await handleAiCreditAdjustmentRoute(request({ ...base, action: 'grant', expiresAt: '2026-11-01T00:00:00Z' }), { ...deps, now });
-  assert.equal(response.status, 400);
-  assert.equal(deps.calls.length, 0);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.duplicate, true);
+  assert.equal(deps.calls.length, 1);
 });
 test('revokes only through the explicit grant reference and durable repository', async () => {
   const deps = dependencies();
