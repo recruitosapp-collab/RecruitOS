@@ -182,7 +182,7 @@ test('serves the authenticated session from Worker-native Supabase session and u
     const target = new URL(url)
     calls.push({ target, init })
     if (target.pathname === '/rest/v1/recruitos_sessions') {
-      return Response.json([{ tenant_id: tenantId, user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }])
+      return Response.json([{ tenant_id: tenantId, user_id: userId, token_hash: '66d34fba71f8f450f7e45598853e53bfc23bbd129027cbb131a2f4ffd7878cd0', expires_at: '2099-01-01T00:00:00.000Z' }])
     }
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key')
@@ -287,7 +287,7 @@ test('serves Worker-native documents only behind the document feature flag and a
     const target = new URL(url);
     calls.push({ target, init });
     if (!target.pathname.startsWith('/rest/v1/')) return Response.json({ legacy: true });
-    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ tenant_id: tenantId, user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ tenant_id: tenantId, user_id: userId, token_hash: '66d34fba71f8f450f7e45598853e53bfc23bbd129027cbb131a2f4ffd7878cd0', expires_at: '2099-01-01T00:00:00.000Z' }]);
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key');
       if (key === 'eq.users') return Response.json([{ tenant_id: tenantId, store_key: 'users', payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }] }]);
@@ -320,7 +320,7 @@ test('serves Worker-native workspace API only behind its explicit feature flag',
   const userId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
   globalThis.fetch = async (url) => {
     const target = new URL(url);
-    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ tenant_id: tenantId, user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ tenant_id: tenantId, user_id: userId, token_hash: '66d34fba71f8f450f7e45598853e53bfc23bbd129027cbb131a2f4ffd7878cd0', expires_at: '2099-01-01T00:00:00.000Z' }]);
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key');
       if (key === 'eq.users') return Response.json([{ tenant_id: tenantId, store_key: 'users', payload: [{ id: userId, name: 'Owner', roleId: 'owner', isOwner: true, active: true }] }]);
@@ -357,7 +357,7 @@ test('serves Worker-native billing routes only behind the explicit billing featu
     const target = new URL(url);
     calls.push({ target, init });
     if (target.pathname === '/rest/v1/recruitos_sessions') {
-      return Response.json([{ tenant_id: tenantId, user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+      return Response.json([{ tenant_id: tenantId, user_id: userId, token_hash: '66d34fba71f8f450f7e45598853e53bfc23bbd129027cbb131a2f4ffd7878cd0', expires_at: '2099-01-01T00:00:00.000Z' }]);
     }
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key');
@@ -427,7 +427,7 @@ test('serves owner-only Worker backup export only behind its explicit feature fl
     if (target.hostname === 'legacy-api.example.test' || target.hostname === 'recruitos-api.onrender.com') {
       return Response.json({ legacy: true });
     }
-    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ tenant_id: tenantId, user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ tenant_id: tenantId, user_id: userId, token_hash: '66d34fba71f8f450f7e45598853e53bfc23bbd129027cbb131a2f4ffd7878cd0', expires_at: '2099-01-01T00:00:00.000Z' }]);
     if (target.pathname === '/rest/v1/workspace_stores' && init.method === 'GET') {
       const key = target.searchParams.get('store_key')?.replace('eq.', '');
       return stores[key] === undefined ? Response.json([]) : Response.json([{ tenant_id: tenantId, store_key: key, payload: stores[key] }]);
@@ -570,6 +570,9 @@ test('isolates concurrent Worker auth requests across two selected tenants', asy
       return Response.json(userId ? [{
         tenant_id: tenantId,
         user_id: userId,
+        token_hash: tenantId === tenantA
+          ? '66d34fba71f8f450f7e45598853e53bfc23bbd129027cbb131a2f4ffd7878cd0'
+          : 'f01b57226261ae3756b93936e1c4e6b849f9a5b0933fa3b91843bf4195b9d964',
         expires_at: '2099-01-01T00:00:00.000Z',
       }] : []);
     }
