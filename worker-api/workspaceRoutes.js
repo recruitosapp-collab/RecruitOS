@@ -287,17 +287,17 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
         idFactory: () => globalThis.crypto.randomUUID(),
       });
       if (!interviewResult.ok) return { status: interviewResult.status || 400, body: { error: interviewResult.error } };
-      const candidateResult = applyCandidateRegistryLifecycle(interviewResult.workspace, current, actor, {
-        at: new Date(now()).toISOString(),
-        idFactory: () => globalThis.crypto.randomUUID(),
-      });
-      if (!candidateResult.ok) return { status: candidateResult.status || 400, body: { error: candidateResult.error } };
-      const incentiveResult = applyRecruiterIncentiveLifecycle(candidateResult.workspace, current, actor, {
+      const incentiveResult = applyRecruiterIncentiveLifecycle(interviewResult.workspace, current, actor, {
         at: instant.toISOString(),
         idFactory: () => globalThis.crypto.randomUUID(),
       });
       if (!incentiveResult.ok) return { status: incentiveResult.status || 400, body: { error: incentiveResult.error } };
-      const validatedWorkspace = incentiveResult.workspace;
+      const candidateResult = applyCandidateRegistryLifecycle(incentiveResult.workspace, current, actor, {
+        at: new Date(now()).toISOString(),
+        idFactory: () => globalThis.crypto.randomUUID(),
+      });
+      if (!candidateResult.ok) return { status: candidateResult.status || 400, body: { error: candidateResult.error } };
+      const validatedWorkspace = candidateResult.workspace;
       const financeError = validateFinanceWorkspace(validatedWorkspace, current);
       if (financeError) return { status: 400, body: { error: financeError } };
       const auditEvents = workspaceAuditDiff(current, validatedWorkspace, actor);
