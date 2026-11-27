@@ -89,7 +89,7 @@ export async function writePrivateFile(dataUrl, directory) {
     await open(temporary, 'wx', 0o600).then(async (handle) => { try { await handle.writeFile(payload); await handle.sync() } finally { await handle.close() } })
     await rename(temporary, target)
   }
-  return { privateFile: true, privateFileKey, fileSize: data.length, mimeType }
+  return { privateFile: true, privateFileKey, fileSize: data.length, mimeType, contentSha256: createHash('sha256').update(data).digest('hex') }
 }
 
 export async function readPrivateFile(id, directory, mimeType = 'application/octet-stream') {
