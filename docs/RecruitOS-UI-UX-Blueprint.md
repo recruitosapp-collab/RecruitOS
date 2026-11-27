@@ -46,3 +46,13 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 ## Accessibility and responsive behavior
 
 Keyboard-operable menus/dialogs, visible focus, labels and validation messages; do not encode status by color alone. On narrow screens, turn wide registers into compact cards or horizontally scrollable tables without hiding key actions.
+
+
+## Candidate Registry UX integration — 2026-11-27
+
+- Candidate directory uses GET /api/workspace?view=candidates with server-side search, status, recruiter and vendor filters, bounded page size and stable pagination.
+- The directory shows loading, refresh, empty, error and page-navigation states; the list falls back to the workspace compatibility snapshot until relational projection is complete.
+- Consent status/date are read-only in the profile editor. Consent capture/withdrawal must use the server-mediated evidence workflow; profile editing cannot assert consent.
+- Source and vendor attribution controls are disabled after the first requirement submission, matching the server-side ownership freeze.
+- Recruiter and Vendor roles currently receive a fail-closed ownership-scope message rather than an agency-wide candidate list. The current workspace Recruiters/Vendors records have no authenticated-user mapping, and the platform actor does not expose recruiterId/vendorId. Link those records before enabling owned-candidate views.
+- Candidate profile detail still uses the workspace compatibility snapshot; relational directory pagination is implemented, but full relational detail cutover remains pending.
