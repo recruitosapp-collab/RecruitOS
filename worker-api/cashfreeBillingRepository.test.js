@@ -96,6 +96,7 @@ test('billing read projection is tenant-bound and validates bounded ledger outpu
   const snapshot = {
     available: true,
     subscriptionAvailable: true,
+    entitlementActive: true,
     subscription: { status: 'trialing', revision: 2 },
     plan: { id: 'growth', name: 'Growth', status: 'active', version: 1, entitlements: { aiAssistant: true } },
     aiCredits: {
