@@ -73,3 +73,9 @@ The Vendor detail view should expose a Payouts section with a compact ledger tab
 - Partial payment status and outstanding balance are derived from immutable payment entries; users cannot directly set Paid or Partially Paid.
 - Require a manual vendor invoice reference until the immutable document-lock workflow is available. Do not offer an uploaded invoice document selector yet.
 - Show a clear 503 migration-unavailable state; never fall back to a Render write.
+
+## Invoice and Collections register API contract
+
+The existing workspace route supports paginated reads through GET /api/workspace?view=invoices and GET /api/workspace?view=collections. Both support q, status, clientId, invoiceId, dateFrom, dateTo, page and pageSize; invoice reads additionally support agreementId and candidateId, while collections reads support ownerId, followUpFrom and followUpTo. Page size is capped at 50 and ordering is deterministic.
+
+The API is available in Worker and Node compatibility source, but the UI still uses the full workspace snapshot. The current RPC reads the tenant-scoped workspace JSONB compatibility register; normalized finance persistence, UI pagination cutover and staging verification remain separate release gates.
