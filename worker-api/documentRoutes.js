@@ -193,14 +193,23 @@ async function protectDocumentFile(document, existing, files) {
   } else if (existing?.privateFile) {
     protectedDocument.privateFile = true;
     protectedDocument.privateFileKey = existing.privateFileKey || existing.id;
-  } else if (protectedDocument.privateFile || protectedDocument.privateFileKey) {
-    throw new Error('Private document references can only be retained from an existing document.');
+    protectedDocument.fileSize = existing.fileSize ?? null;
+    protectedDocument.mimeType = existing.mimeType ?? null;
+    if (existing.contentSha256) protectedDocument.contentSha256 = existing.contentSha256;
+    else delete protectedDocument.contentSha256;
+  } else {
+    if (protectedDocument.privateFile || protectedDocument.privateFileKey) {
+      throw new Error('Private document references can only be retained from an existing document.');
+    }
+    delete protectedDocument.contentSha256;
+    delete protectedDocument.fileSize;
+    delete protectedDocument.mimeType;
   }
   return protectedDocument;
 }
 
 async function secureDocumentList(documents, files) {
-  return Promise.all(documents.map((document) => protectDocumentFile(document, null, files)));
+  return Promise.all(documents.map((document) => protectDocumentFile(document, document, files)));
 }
 
 async function hydrateDocuments(documents, files) {
