@@ -370,3 +370,13 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add an explicit regression test proving unregistered `POST /api/ai/extract-resume` returns HTTP 501 with `WORKER_LEGACY_FALLBACK_DISABLED` and no-store when the cutover guard is enabled.
 - [x] Run the exact committed `legacyFallback.js` and `legacyFallback.test.js` blobs with `node --test` in Node 22.16: 6/6 passed. The route remains unimplemented and AI Billing-owned; the test proves it cannot call Render after the fallback-disable switch is enabled.
 - [ ] AI Billing to implement or explicitly retire the local Ollama resume-extraction contract before final fallback removal.
+
+
+## Security child-chain ancestry recheck — 2026-11-28
+
+- PR #63 head `048feddc32e77632254570f74295b294339e8644` is the exact base of PR #72.
+- PR #72 head `a25fa3664544fb97de946fb7d5383dbb71a5a60a` is the exact base of PR #78.
+- PR #78 head `b92ee0869b3750d9ef367ff958d1231a1ba9d04d` is the exact base of PR #81.
+- PR #84 base `66fcdfaddb07e4e03b657e6ea54ca29ebd90d225` is 14 commits ahead of PR #81 head and 0 behind; PR #84 adds 11 further commits. Its snapshot-export work is therefore a descendant of the atomic backup/ledger chain, not a divergent sibling.
+- PR #47 is based on older backup-restore commit `d5dc489c423470431946308530ed4d544936d5ab`, which is 34 commits behind PR #78 head. Keep #47 separate and do not integrate its unconditional no-fallback change until the newer chain and release gates are reconciled.
+- All six related PRs remain Open/Draft/Mergeable. No merge, rebase or force-push was performed.
