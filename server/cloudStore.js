@@ -80,8 +80,11 @@ export async function recordCloudCandidatePipeline({
   return { saved: data.saved, reason: data.reason || null, duplicate: data.duplicate === true }
 }
 
-export async function recordCloudRecruitmentWorkflow({expectedWorkspace,workspace,auditEvents,submissions=[],pipelineEvents=[],interviews,interviewEvents}) {
-  if(!cloudPersistenceEnabled||!workspace||typeof workspace!=='object'||!Array.isArray(auditEvents)||!Array.isArray(submissions)||!Array.isArray(pipelineEvents)) throw new Error('RecruitOS recruitment transaction is unavailable or invalid.')
+export async function recordCloudRecruitmentWorkflow({
+  expectedWorkspace, workspace, auditEvents, submissions = [], pipelineEvents = [], interviews, interviewEvents,
+  candidateRows = [], candidateSkills = [], candidateEmployments = [], candidateEducation = [], candidateEvents = [],
+}) {
+  if(!cloudPersistenceEnabled||!workspace||typeof workspace!=='object'||!Array.isArray(auditEvents)||!Array.isArray(submissions)||!Array.isArray(pipelineEvents)||![candidateRows,candidateSkills,candidateEmployments,candidateEducation,candidateEvents].every(Array.isArray)) throw new Error('RecruitOS recruitment transaction is unavailable or invalid.')
   const submissionRows=submissions.map((row)=>({submission_id:row.submissionId,candidate_record_id:row.candidateRecordId,requirement_record_id:row.requirementRecordId,
     client_record_id:row.clientRecordId,recruiter_id:row.recruiterId,vendor_id:row.vendorId,source:row.source,stage:row.stage,notes:row.notes,submitted_at:row.submittedAt,
     created_at:row.createdAt,created_by:row.createdBy,created_by_name:row.createdByName,updated_at:row.updatedAt,updated_by:row.updatedBy,
@@ -90,8 +93,19 @@ export async function recordCloudRecruitmentWorkflow({expectedWorkspace,workspac
     requirement_record_id:row.requirementId,client_record_id:row.clientId||null,from_stage:row.fromStage||null,to_stage:row.stage,action:row.action,
     actor_id:row.actorId,actor_name:row.actorName,notes:row.notes||'',occurred_at:row.at}));
   const {interviewRows,interviewEventRows}=toInterviewPersistenceRows({interviews,events:interviewEvents});
-  const {data,error}=await supabase.rpc('recruitos_record_recruitment_workflow',{p_tenant_id:tenantId,p_expected_workspace:expectedWorkspace,p_workspace:workspace,
-    p_audit_events:auditEvents,p_submissions:submissionRows,p_pipeline_events:pipelineEventRows,p_interviews:interviewRows,p_interview_events:interviewEventRows});
+  const candidateWorkflowNeeded = candidateEvents.length > 0 || pipelineEvents.length > 0;
+  const candidatePayload = candidateWorkflowNeeded ? buildCandidateWorkflowPayload({
+    tenantId, expectedWorkspace, workspace, auditEvents, candidateRows, candidateSkills,
+    candidateEmployments, candidateEducation, candidateEvents, submissions, pipelineEvents,
+  }) : null;
+  const {data,error}=await supabase.rpc(
+    candidateWorkflowNeeded ? 'recruitos_record_candidate_recruitment_workflow' : 'recruitos_record_recruitment_workflow',
+    candidateWorkflowNeeded
+      ? { ...candidatePayload, p_interviews: interviewRows, p_interview_events: interviewEventRows }
+      : {p_tenant_id:tenantId,p_expected_workspace:expectedWorkspace,p_workspace:workspace,
+          p_audit_events:auditEvents,p_submissions:submissionRows,p_pipeline_events:pipelineEventRows,
+          p_interviews:interviewRows,p_interview_events:interviewEventRows}
+  );
   if(error) throw new Error('Could not atomically save RecruitOS interview changes.');
   if(!data||typeof data.saved!=='boolean') throw new Error('RecruitOS recruitment RPC returned an invalid result.');
   return {saved:data.saved,reason:data.reason||null,duplicate:data.duplicate===true};
@@ -101,7 +115,8 @@ export async function recordCloudPlacementWorkflow({
   expectedWorkspace, workspace, auditEvents, submissions = [], pipelineEvents = [],
   interviews = [], interviewEvents = [], placementRows = [], offerDocumentRows = [],
   offerDocumentEvents = [], guaranteeRows = [], guaranteeEvents = [], deletedPlacementIds = [],
-  incentiveRows = [], incentiveEvents = [],
+  incentiveRows = [], incentiveEvents = [], candidateRows = [], candidateSkills = [],
+  candidateEmployments = [], candidateEducation = [], candidateEvents = [],
 }) {
   if (!cloudPersistenceEnabled || !workspace || typeof workspace !== 'object'
     || !Array.isArray(auditEvents) || !Array.isArray(submissions) || !Array.isArray(pipelineEvents)
@@ -109,6 +124,7 @@ export async function recordCloudPlacementWorkflow({
     || !Array.isArray(offerDocumentRows) || !Array.isArray(offerDocumentEvents)
     || !Array.isArray(guaranteeRows) || !Array.isArray(guaranteeEvents) || !Array.isArray(deletedPlacementIds)
     || !Array.isArray(incentiveRows) || !Array.isArray(incentiveEvents)
+    || ![candidateRows, candidateSkills, candidateEmployments, candidateEducation, candidateEvents].every(Array.isArray)
     || incentiveRows.length !== incentiveEvents.length) {
     throw new Error('RecruitOS placement transaction is unavailable or invalid.')
   }
@@ -148,24 +164,47 @@ export async function recordCloudPlacementWorkflow({
   }))
   if (interviews.length && !interviewEvents.length) throw new Error('RecruitOS interview event payload is incomplete.')
   const { interviewRows, interviewEventRows } = interviewEvents.length ? toInterviewPersistenceRows({ interviews, events: interviewEvents }) : { interviewRows: [], interviewEventRows: [] }
-  const { data, error } = await supabase.rpc('recruitos_record_placement_workflow', {
-    p_tenant_id: tenantId,
-    p_expected_workspace: expectedWorkspace,
-    p_workspace: workspace,
-    p_audit_events: auditEvents,
-    p_submissions: submissionRows,
-    p_pipeline_events: pipelineEventRows,
-    p_interviews: interviewRows,
-    p_interview_events: interviewEventRows,
-    p_placements: placementRows,
-    p_offer_documents: offerDocumentRows,
-    p_offer_document_events: offerDocumentEvents,
-    p_guarantees: guaranteeRows,
-    p_guarantee_events: guaranteeEvents,
-    p_deleted_placement_ids: deletedPlacementIds,
-    p_recruiter_incentives: incentiveRows,
-    p_recruiter_incentive_events: incentiveEvents,
-  })
+  const candidateWorkflowNeeded = candidateEvents.length > 0 || pipelineEvents.length > 0;
+  const candidatePayload = candidateWorkflowNeeded ? buildCandidateWorkflowPayload({
+    tenantId, expectedWorkspace, workspace, auditEvents, candidateRows, candidateSkills,
+    candidateEmployments, candidateEducation, candidateEvents, submissions, pipelineEvents,
+  }) : null;
+  const rpcName = candidateWorkflowNeeded
+    ? 'recruitos_record_candidate_placement_workflow'
+    : 'recruitos_record_placement_workflow';
+  const params = candidateWorkflowNeeded
+    ? {
+        ...candidatePayload,
+        p_interviews: interviewRows,
+        p_interview_events: interviewEventRows,
+        p_placements: placementRows,
+        p_offer_documents: offerDocumentRows,
+        p_offer_document_events: offerDocumentEvents,
+        p_guarantees: guaranteeRows,
+        p_guarantee_events: guaranteeEvents,
+        p_deleted_placement_ids: deletedPlacementIds,
+        p_recruiter_incentives: incentiveRows,
+        p_recruiter_incentive_events: incentiveEvents,
+      }
+    : {
+        p_tenant_id: tenantId,
+        p_expected_workspace: expectedWorkspace,
+        p_workspace: workspace,
+        p_audit_events: auditEvents,
+        p_submissions: submissionRows,
+        p_pipeline_events: pipelineEventRows,
+        p_interviews: interviewRows,
+        p_interview_events: interviewEventRows,
+        p_placements: placementRows,
+        p_offer_documents: offerDocumentRows,
+        p_offer_document_events: offerDocumentEvents,
+        p_guarantees: guaranteeRows,
+        p_guarantee_events: guaranteeEvents,
+        p_deleted_placement_ids: deletedPlacementIds,
+        p_recruiter_incentives: incentiveRows,
+        p_recruiter_incentive_events: incentiveEvents,
+      };
+  const { data, error } = await supabase.rpc(rpcName, params)
   if (error) throw new Error('Could not atomically save RecruitOS offer and placement changes.')
   if (!data || typeof data.saved !== 'boolean') throw new Error('RecruitOS placement workflow RPC returned an invalid result.')
   return { saved: data.saved, reason: data.reason || null, duplicate: data.duplicate === true }
