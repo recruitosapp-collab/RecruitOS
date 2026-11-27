@@ -255,3 +255,12 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add wrangler.preview.jsonc and docs/worker-preview-smoke.md so the isolated contract preview can be redeployed reproducibly without production bindings or secrets.
 
 - [x] Add a scheduled smoke handler and local test. A temporary every-minute Cron Trigger on the isolated preview was confirmed in configuration but produced no Observability invocation events; the trigger was removed and verified empty. Scheduled Cloudflare runtime execution remains unverified.
+
+
+## Current Node-to-Worker API parity gaps — 2026-11-27
+
+- [x] Re-audit main server/index.js versus main worker.js: 24 literal endpoint paths plus 10 dynamic route patterns; main Worker currently covers auth/session, team, workspace, documents, settings and edge health only.
+- [x] Re-audit AI-enabled PR #154/#156 child chain: platform-admin, backup/restore, Gemini generation and AI Billing groups/handlers are present, but Cashfree has no handler, subscription reads are 501, and GET /api/ai/models is not registered.
+- [x] Add 5 route-contract smoke cases for AI models and Cashfree/subscription gaps; total synthetic preview cases now 16.
+- [ ] AI Billing owner to complete Worker-native GET /api/ai/models, Cashfree webhook and subscription lifecycle parity; Platform Foundation will integrate the reviewed child without duplicating business logic.
+- [ ] Full application Worker route-family E2E and live HTTPS smoke remain pending; do not remove the Render fallback.
