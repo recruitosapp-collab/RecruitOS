@@ -220,7 +220,6 @@ export function normalizeAgreementRegistryPage(data, query) {
 }
 
 
-// Agreement export helpers are added in the following reviewable commit.
 
 
 export const MAX_AGREEMENT_EXPORT_ROWS = 5000;
