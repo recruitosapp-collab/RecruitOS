@@ -111,6 +111,7 @@
 - Cloud generation now reserves before contacting local Ollama and settles afterward; empty model output is not charged. Local JSON mode keeps its existing in-process reservation behaviour.
 - The previous post-generation-only cloud usage RPC is revoked from service_role so the cloud path cannot bypass reservation. Purchased top-ups and admin-adjusted credits remain outside the spend policy; only included credits are reserved, with unmetered recording preserved when enforcement is disabled.
 - The migration is **draft only**. It has not been applied; disposable PostgreSQL parser/runtime, rollback, two-session concurrency, timeout/retry and signed-in API tests remain release gates.
+- Workspace backup/export intentionally carries committed AI ledger history, not in-flight reservations. A restore must not resurrect an active generation lease; abandoned leases expire in the source database and a restored workspace starts from settled ledger history. Database PITR remains a separate database-operator process.
 
 ## Remaining AI ledger hardening
 - [x] Added a spawned-server API integration test covering unauthenticated denial, non-owner denial, owner read, invalid adjustment, idempotent adjustment retry and audit event. Verified locally: 43/43 tests, lint clean, build successful.
