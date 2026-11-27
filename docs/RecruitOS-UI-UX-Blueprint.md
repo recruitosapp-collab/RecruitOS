@@ -76,6 +76,6 @@ The Vendor detail view should expose a Payouts section with a compact ledger tab
 
 ## Invoice and Collections register API contract
 
-The existing workspace route supports paginated reads through GET /api/workspace?view=invoices and GET /api/workspace?view=collections. Both support q, status, clientId, invoiceId, dateFrom, dateTo, page and pageSize; invoice reads additionally support agreementId and candidateId, while collections reads support ownerId, followUpFrom and followUpTo. Page size is capped at 50 and ordering is deterministic.
+The existing workspace route supports paginated reads through GET /api/workspace?view=invoices and GET /api/workspace?view=collections. Both support q, status, clientId, invoiceId, dateFrom, dateTo, page and pageSize; invoice reads additionally support agreementId and candidateId, while collections reads support ownerId, legacy followUpOwner name, followUpFrom and followUpTo. Invoice status filters match the current finance validation enum; collection statuses match the Collections tracker options. Page size is capped at 50 and ordering is deterministic.
 
 The API is available in Worker and Node compatibility source, but the UI still uses the full workspace snapshot. The current RPC reads the tenant-scoped workspace JSONB compatibility register; normalized finance persistence, UI pagination cutover and staging verification remain separate release gates.
