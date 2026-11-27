@@ -511,6 +511,21 @@ test('rejects malformed or duplicate backup ledger entries before any database r
   assert.equal(calls, 0)
 })
 
+test('rejects duplicate backup row IDs with different idempotency keys before a database request', async () => {
+  let calls = 0
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => { calls += 1; return Response.json({ imported: 0, skipped: 0 }) },
+  })
+  const entry = {
+    id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445577',
+    type: 'usage', bucket: 'included', creditsDelta: -1, month: '2026-11',
+    idempotencyKey: 'first-key',
+  }
+  await assert.rejects(repository.importAiCreditLedger([entry, { ...entry, idempotencyKey: 'second-key' }]), /invalid/i)
+  assert.equal(calls, 0)
+})
+
 test('rejects an inconsistent atomic ledger import RPC result', async () => {
   const repository = createTenantStoreRepository({
     ...config,
