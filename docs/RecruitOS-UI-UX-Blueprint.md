@@ -105,3 +105,9 @@ The Download CSV action requests `GET /api/workspace?view=agreements&export=csv`
 The Candidates module includes a separate Submission Pipeline tab backed by `GET /api/workspace?view=submissions`. It supports bounded search, stage/source/recruiter/vendor/date filters and 25-row server pagination. The table shows candidate and requirement identity, client, source, recruiter/vendor attribution, current stage, updated timestamp and the latest append-only stage events. Candidate contact details are not included in this register.
 
 The browser client uses same-origin credentials, no-store caching, abortable requests and strict response validation. It never sends a tenant ID and never falls back to the full workspace snapshot after a 503 or malformed response. The tab is gated by `VITE_SUBMISSION_REGISTRY_SERVER_PAGINATION=true`, which is disabled by default; enable only after disposable PostgreSQL replay and signed-in two-tenant Worker staging tests pass. This increment is read-only: submission creation and stage transitions remain on the existing consent-checked server-mediated workflow and are not reimplemented in the browser register.
+
+## Candidate duplicate review UX — 2026-11-28
+
+- A duplicate normalized email is a blocking conflict; direct the user to the existing candidate profile rather than offering a misleading “save anyway” override.
+- A shared normalized phone number is a review warning, not an automatic identity match. Require explicit confirmation before saving a separate profile and show a “Needs review” flag for every affected candidate row.
+- The server is authoritative: it sets `needs_review` for all profiles sharing the normalized phone and removes the ambiguous `phone_normalized` key. Browser warnings never replace the server check.
