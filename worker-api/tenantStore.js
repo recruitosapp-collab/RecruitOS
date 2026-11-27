@@ -1,6 +1,9 @@
 import { toInterviewPersistenceRows } from '../server/interviewPersistence.js';
 import { normalizeRequirementRegistryPage } from '../server/requirementRegistryQuery.js';
 
+import { buildCandidateWorkflowPayload } from '../server/candidateRegistryPersistence.js'
+import { normalizeCandidateRegistryPage } from '../server/candidateRegistryQuery.js'
+
 const STORE_KEYS = new Set([
   'users',
   'workspace',
@@ -426,6 +429,32 @@ export function createTenantStoreRepository({
       try { result = await response.json(); } catch { throw new Error('RecruitOS placement workflow RPC returned an invalid response.'); }
       if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS placement workflow RPC returned an unexpected result.');
       return { saved: result.saved, reason: result.reason || null, duplicate: result.duplicate === true };
+    },
+
+    async listCandidateRegistry(query) {
+      if (!query || typeof query !== 'object'
+        || !Number.isInteger(query.page) || query.page < 1
+        || !Number.isInteger(query.pageSize) || query.pageSize < 1 || query.pageSize > 50
+        || !Number.isInteger(query.offset) || query.offset < 0 || query.offset > 500000
+        || String(query.query || '').length > 120) {
+        throw new Error('RecruitOS candidate registry query is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_list_candidate_registry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenant,
+          p_query: String(query.query || ''),
+          p_status: query.status || null,
+          p_recruiter_id: query.recruiterId || null,
+          p_vendor_id: query.vendorId || null,
+          p_limit: query.pageSize,
+          p_offset: query.offset,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS candidate registry returned an invalid response.'); }
+      return normalizeCandidateRegistryPage(result, query);
     },
 
     async listRequirementRegistry(query) {
