@@ -42,11 +42,12 @@ test('Worker invoice read enforces module access and returns the bounded RPC pag
 
 test('Worker collections read passes invoice and owner filters to tenant persistence', async () => {
   const h = harness({ listFinanceRegistry: async () => ({ rows: [receipt], total: 1, page: 1, pageSize: 25, projectionReady: true, source: 'workspace_jsonb' }) });
-  const response = await handleWorkspaceRoute(request('collections', 'invoiceId=invoice-1&ownerId=finance-1'), h);
+  const response = await handleWorkspaceRoute(request('collections', 'invoiceId=invoice-1&ownerId=finance-1&owner=Finance%20Team'), h);
   assert.equal(response.status, 200);
   assert.equal(h.calls[0].view, 'collections');
   assert.equal(h.calls[0].invoiceId, 'invoice-1');
   assert.equal(h.calls[0].ownerId, 'finance-1');
+  assert.equal(h.calls[0].owner, 'Finance Team');
 });
 
 test('Worker denies finance registers to roles without the matching module', async () => {
