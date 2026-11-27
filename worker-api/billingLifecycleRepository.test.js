@@ -13,7 +13,7 @@ test('billing snapshot reconciles lifecycle before reading tenant-bound durable 
       calls.push({ url: String(url), body: JSON.parse(init.body) });
       return Response.json(calls.length === 1
         ? { ok: true, changed: false }
-        : { ready: true, subscription: { planCode: 'free', planVersion: 1 }, plan: { code: 'free', version: 1 }, snapshot: { planCode: 'free', planVersion: 1, entitlements: {} } });
+        : { ready: true, subscription: { planCode: 'free', planVersion: 1 }, plan: { code: 'free', version: 1 }, snapshot: { id: '323e4567-e89b-42d3-a456-426614174002', planCode: 'free', planVersion: 1, entitlements: {} } });
     },
   });
   const result = await repo.getSnapshot();
@@ -30,7 +30,7 @@ test('billing snapshot rejects mismatched plan version and snapshot identity', a
     fetchImpl: async () => Response.json(++count === 1 ? { ok: true } : {
       ready: true, subscription: { planCode: 'free', planVersion: 1 },
       plan: { code: 'free', version: 1 },
-      snapshot: { planCode: 'growth', planVersion: 2, entitlements: {} },
+      snapshot: { id: '323e4567-e89b-42d3-a456-426614174002', planCode: 'growth', planVersion: 2, entitlements: {} },
     }),
   });
   await assert.rejects(repo.getSnapshot());
