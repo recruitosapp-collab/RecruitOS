@@ -706,8 +706,8 @@ begin
       where tenant_id = p_tenant_id returning * into v_subscription;
   else
     v_old_status := null;
-    insert into public.subscriptions (tenant_id, plan_version_id, status)
-      values (p_tenant_id, p_free_plan_version_id, 'free') returning * into v_subscription;
+    insert into public.subscriptions (tenant_id, plan_version_id, status, updated_by)
+       values (p_tenant_id, p_free_plan_version_id, 'free', p_actor_id) returning * into v_subscription;
   end if;
   insert into public.subscription_events (tenant_id, actor_id, event_type, from_status, to_status,
     plan_version_id, idempotency_key, metadata)
