@@ -457,6 +457,7 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtext('ai-credit-ledger:' || p_tenant_id::text));
   perform public.recruitos_assert_subscription_owner(p_tenant_id, p_actor_id);
+   perform public.recruitos_subscription_reconcile_expiry(p_tenant_id);
   select * into v_existing from public.cashfree_order_intents o
     where o.tenant_id = p_tenant_id and o.idempotency_key = p_idempotency_key for update;
   if found then
@@ -590,7 +591,8 @@ begin
     select * into v_subscription from public.subscriptions s where s.tenant_id = p_tenant_id for update;
     v_had_subscription := found;
     if v_had_subscription then v_old_plan_version_id := v_subscription.plan_version_id; v_old_status := v_subscription.status; end if;
-    if v_had_subscription and v_subscription.plan_version_id = v_order.plan_version_id
+    if v_had_subscription and v_subscription.status = 'active'
+       and v_subscription.plan_version_id = v_order.plan_version_id
       and v_subscription.current_period_end > statement_timestamp() then
       v_start := v_subscription.current_period_end;
     else
