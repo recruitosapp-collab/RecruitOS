@@ -7,6 +7,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSa
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
 import { applyReplacementGuaranteeLifecycle } from './replacementGuarantees.js'
+import { applyOfferDocumentLifecycle } from './offerDocumentLifecycle.js'
 import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
@@ -1187,6 +1188,7 @@ const server = createServer(async (request, response) => {
         let denied = false
         let financeError = ''
         let replacementError = null
+        let offerError = null
         let activeJobLimitError = null
         let auditEvents = []
         let savedWorkspace = null
@@ -1213,7 +1215,12 @@ const server = createServer(async (request, response) => {
             idFactory: randomUUID,
           })
           if (!replacementResult.ok) { replacementError = replacementResult; return }
-          const validatedWorkspace = replacementResult.workspace
+          const offerResult = applyOfferDocumentLifecycle(replacementResult.workspace, current, actor, {
+            at: now.toISOString(),
+            idFactory: randomUUID,
+          })
+          if (!offerResult.ok) { offerError = offerResult; return }
+          const validatedWorkspace = offerResult.workspace
           financeError = validateFinanceWorkspace(validatedWorkspace, current)
           if (financeError) return
           await writeStore(workspaceFile, validatedWorkspace)
@@ -1223,6 +1230,7 @@ const server = createServer(async (request, response) => {
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
         if (activeJobLimitError) return send(response, 409, activeJobLimitError)
         if (replacementError) return send(response, replacementError.status || 400, { error: replacementError.error })
+        if (offerError) return send(response, offerError.status || 400, { error: offerError.error })
         if (financeError) return send(response, 400, { error: financeError })
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true, workspace: savedWorkspace })
