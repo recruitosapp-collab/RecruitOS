@@ -28,6 +28,7 @@ const routeCases = [
   { group: 'billing-lifecycle', flag: 'RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED', path: '/api/billing/subscription', method: 'POST' },
   { group: 'cashfree-webhook', flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED', path: '/api/billing/cashfree/webhook', method: 'POST' },
   { group: 'ai-credit-refund', flag: 'RECRUITOS_WORKER_AI_REFUND_ROUTES_ENABLED', path: '/api/billing/ai-credits/refund', method: 'POST' },
+  { group: 'ai-credit-adjustment', flag: 'RECRUITOS_WORKER_AI_CREDIT_ADJUSTMENT_ROUTES_ENABLED', path: '/api/billing/ai-credits/admin-adjustment', method: 'POST' },
   { group: 'billing-read', flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED', path: '/api/billing/entitlements', method: 'GET' },
   { group: 'billing-read', flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED', path: '/api/billing/ai-ledger', method: 'GET' },
 ];
@@ -272,4 +273,51 @@ test('owner AI refund route requires tenant-bound Supabase but no payment-provid
   });
   assert.equal(result.group, 'ai-credit-refund');
   assert.equal(result.ready, true);
+});
+
+
+test('keeps unsupported methods on enabled route families inside the Worker', () => {
+  const cases = [
+    { group: 'auth', flag: 'RECRUITOS_WORKER_AUTH_ROUTES_ENABLED', path: '/api/auth/login', method: 'GET' },
+    { group: 'team', flag: 'RECRUITOS_WORKER_TEAM_ROUTES_ENABLED', path: '/api/audit', method: 'POST' },
+    { group: 'billing-lifecycle', flag: 'RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED', path: '/api/billing/subscription', method: 'DELETE' },
+    { group: 'cashfree-webhook', flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED', path: '/api/billing/cashfree/webhook', method: 'GET' },
+    { group: 'ai-credit-refund', flag: 'RECRUITOS_WORKER_AI_REFUND_ROUTES_ENABLED', path: '/api/billing/ai-credits/refund', method: 'GET' },
+    { group: 'ai-credit-adjustment', flag: 'RECRUITOS_WORKER_AI_CREDIT_ADJUSTMENT_ROUTES_ENABLED', path: '/api/billing/ai-credits/admin-adjustment', method: 'GET' },
+  ];
+  for (const route of cases) {
+    const result = resolveEnabledRouteConfig({
+      pathname: route.path,
+      method: route.method,
+      env: { ...baseEnv, [route.flag]: 'true' },
+      tenantId,
+    });
+    assert.equal(result?.group, route.group, route.path + ' ' + route.method);
+    assert.equal(result?.ready, true, route.path + ' ' + route.method);
+  }
+});
+
+test('uses the adjustment handler for the legacy POST while preserving the exact GET billing-read route', () => {
+  const env = {
+    ...baseEnv,
+    RECRUITOS_WORKER_AI_CREDIT_ADJUSTMENT_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true',
+  };
+  const read = resolveEnabledRouteConfig({
+    pathname: '/api/billing/ai-ledger', method: 'GET', env, tenantId,
+  });
+  const legacyWrite = resolveEnabledRouteConfig({
+    pathname: '/api/billing/ai-ledger', method: 'POST', env, tenantId,
+  });
+  assert.equal(read?.group, 'billing-read');
+  assert.equal(legacyWrite?.group, 'ai-credit-adjustment');
+});
+
+test('does not match an unsupported method when its route family flag is disabled', () => {
+  assert.equal(resolveEnabledRouteConfig({
+    pathname: '/api/auth/login',
+    method: 'GET',
+    env: { ...baseEnv, RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'false' },
+    tenantId,
+  }), null);
 });

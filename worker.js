@@ -11,6 +11,7 @@ import { createBackupIntegrityService } from './worker-api/backupIntegrity.js'
 import { createPlatformAdminRepository, handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
 import { normalizeTenantId, resolveRequestTenant } from './worker-api/requestTenant.js'
 import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
+import { legacyApiFallbackDisabledResponse } from './worker-api/legacyFallback.js'
 import { createAiCreditReservationRepository } from './worker-api/aiCreditRepository.js'
 import { handleAiGenerationRoute } from './worker-api/aiGenerationRoutes.js'
 import { createGeminiProvider } from './worker-api/geminiProvider.js'
@@ -18,6 +19,7 @@ import { createCashfreeBillingRepository } from './worker-api/cashfreeBillingRep
 import { createCashfreeSandboxProvider } from './worker-api/cashfreeSandboxProvider.js'
 import { handleBillingLifecycleRoute } from './worker-api/billingLifecycleRoutes.js'
 import { handleAiCreditRefundRoute } from './worker-api/aiCreditRefundRoutes.js'
+import { handleAiCreditAdjustmentRoute } from './worker-api/aiCreditAdjustmentRoutes.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -471,7 +473,31 @@ async function platformReadiness(env, tenantId) {
       }
     }
 
-    // Billing lifecycle, Cashfree webhooks and owner-approved AI refunds must
+    if (routeConfig?.group === 'ai-credit-adjustment') {
+      try {
+        const repositoryConfig = {
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+          tenantId: runtimeTenantId,
+        };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        const credits = createAiCreditReservationRepository(repositoryConfig);
+        const nativeResponse = await handleAiCreditAdjustmentRoute(request, { sessions, stores, credits });
+        if (nativeResponse) return nativeResponse;
+        return Response.json({
+          error: 'Worker AI credit adjustment route did not produce a response.',
+          code: 'AI_CREDIT_ADJUSTMENT_WORKER_ROUTE_UNHANDLED',
+        }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      } catch {
+        return Response.json({ error: 'RecruitOS Worker AI credit adjustment service is not configured correctly.' }, {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
+
+    // Billing lifecycle, Cashfree webhooks and owner-approved AI credit operations must    // Billing lifecycle, Cashfree webhooks and owner-approved AI refunds must
     // never fall through to the legacy Render API, even while their flags are off.
     if (isAiBillingRoute && !routeConfig) {
       return Response.json({ error: 'Worker-native AI/billing route is not enabled.', code: 'WORKER_AI_BILLING_ROUTE_DISABLED' }, {
@@ -523,6 +549,9 @@ async function platformReadiness(env, tenantId) {
         headers: { 'Cache-Control': 'no-store' },
       });
     }
+
+    const fallbackDisabled = legacyApiFallbackDisabledResponse(request, env);
+    if (fallbackDisabled) return fallbackDisabled;
 
     if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && configuredApiOrigin && !validApiOrigin(configuredApiOrigin)) {
       return Response.json({ error: 'RecruitOS API origin is misconfigured.' }, {

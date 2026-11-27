@@ -182,3 +182,35 @@ The older sibling branches are not safe to merge wholesale:
 - DPDP PRs #66/#68/#71/#74 remain separate, with 3/29/45/48 unique commits respectively. AI external-processing consent remains fail-closed until its grant/withdrawal/audit lifecycle is integrated.
 
 Coordination comments were posted on #118, #132, #136, #110, #113, #71 and Platform Foundation PR #164. Do not blind-merge these diverged branches; compare changed paths and port only reviewed compatible work.
+
+
+## Cloudflare Worker integration update — 2026-11-28
+
+- [x] Register the PR #169 owner-approved AI credit grant/revoke handler behind the separate default-off `RECRUITOS_WORKER_AI_CREDIT_ADJUSTMENT_ROUTES_ENABLED` flag; keep tenant identity bound to the request-scoped Worker repository.
+- [x] Keep the legacy arbitrary-delta `POST /api/billing/ai-ledger` explicitly closed; preserve `GET /api/billing/ai-ledger` on the billing-read handler.
+- [x] Port exact-method-first and known-path fallback resolution into the AI/Billing Worker chain so unsupported methods do not reach the legacy API while a route family is enabled.
+- [x] Add the global `RECRUITOS_DISABLE_LEGACY_API_FALLBACK` guard to this chain after native dispatch and before upstream proxying.
+- [ ] Execute the new Worker-to-mocked-Supabase integration tests with the repository Node test runner, then run the full test/build/lint suite.
+- [ ] Compile and execute the PR #169 FIFO/admin-adjustment migration only in disposable PostgreSQL staging; verify grant/revoke idempotency, FIFO expiry and rollback.
+- [ ] Deploy the full application Worker to an isolated RecruitOS Cloudflare preview with synthetic bindings only and obtain real runtime smoke evidence before production cutover.
+- [ ] Keep production flags off and preserve the Render rollback origin until every required API route and staging gate passes.
+
+
+## Cloudflare migration checkpoint — 2026-11-28 22:50 UTC
+
+- [x] Register PR #169 owner-approved AI credit grant/revoke route in the AI/Billing Worker chain behind a separate default-off flag.
+- [x] Port exact-method-first plus known-path fallback and the global legacy-fallback-disable guard into the AI/Billing dependency chain.
+- [x] Deploy the full `worker.js` application entrypoint and its 39 local dependency modules to isolated RecruitOS Cloudflare preview `recruitos-app-migration-preview-20261128-r11b` with zero bindings and synthetic-only configuration.
+- [x] Verify real Cloudflare Worker Fetch runtime: 16/16 route/method/auth cases passed; outbound fetch interception recorded zero calls.
+- [x] Remove temporary Cron triggers and verify the schedule list is empty; delete the earlier temporary preview script after the replacement was verified.
+- [ ] Run repository Node tests, full `npm test`, Vite build and oxlint.
+- [ ] Compile and execute the PR #169 FIFO/admin-adjustment migration only in disposable PostgreSQL staging; test grant/revoke idempotency, same-key concurrency, expiry, FIFO allocation, refund restoration and rollback.
+- [ ] Verify authenticated Supabase CRUD/RPC, document upload/download, backup/restore, two-tenant isolation and frontend compatibility against an isolated staging tenant.
+- [ ] Only after all route families and staging gates pass, remove the production Render fallback and run production API smoke tests.
+
+
+## AI credit UI compatibility blocker — 2026-11-28
+
+- [ ] Migrate `src/WorkspaceModules.jsx` owner credit-adjustment form from legacy `POST /api/billing/ai-ledger` (`creditsDelta`) to the explicit FIFO grant/revoke contract. Include grant expiry, selected grant lot for revocation, explicit confirmation and idempotency header; add frontend/API contract tests.
+- [ ] Keep `RECRUITOS_WORKER_AI_CREDIT_ADJUSTMENT_ROUTES_ENABLED` off until the UI contract migration is reviewed and staging passes. The Worker intentionally returns 409 for legacy arbitrary-delta POST; this is not yet compatible with the current UI.
+- [ ] Implement Worker-native `GET /api/ai/models` and `POST /api/ai/extract-resume` under AI Billing ownership; Node's models route calls local Ollama and requires a Worker-compatible provider contract.
