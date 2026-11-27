@@ -940,10 +940,14 @@ begin
     raise exception 'Workspace owner permission is required' using errcode = '42501';
   end if;
   perform pg_advisory_xact_lock(hashtext('billing:' || p_tenant_id::text));
-  select * into v_existing from public.billing_orders where tenant_id = p_tenant_id and idempotency_key = p_idempotency_key;
+  select * into v_existing from public.billing_orders where tenant_id = p_tenant_id and idempotency_key = p_idempotency_key for update;
   if found then
     if v_existing.plan_version_id <> p_plan_version_id or v_existing.billing_interval <> p_billing_interval then
       raise exception 'Cashfree order idempotency conflict' using errcode = '23514';
+    end if;
+    if v_existing.status in ('prepared', 'created') and v_existing.expires_at <= v_now then
+      update public.billing_orders set status = 'expired'
+        where id = v_existing.id returning * into v_existing;
     end if;
     return jsonb_build_object('duplicate', true, 'orderId', v_existing.order_id,
       'totalPaise', v_existing.total_paise, 'amountInr', v_existing.total_paise::numeric / 100,
