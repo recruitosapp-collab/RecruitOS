@@ -11,7 +11,8 @@ function input(overrides = {}) {
   return {
     month: '2026-11', task: 'cv', generationId: '123e4567-e89b-42d3-a456-426614174000',
     includedCredits: 50, priorUsageCredits: 2, enforcementEnabled: true,
-    actorId: 'owner-1', ...overrides,
+    actorId: 'owner-1', entitlementSnapshotId: '123e4567-e89b-42d3-a456-426614174000',
+    planId: 'free', planVersion: '2026-11-v1', ...overrides,
   };
 }
 
@@ -38,7 +39,9 @@ test('reserve calls the tenant-bound durable RPC with normalized fields', async 
   assert.equal(body.p_snapshot_id, '123e4567-e89b-42d3-a456-426614174000');
   assert.equal(body.p_plan_id, 'free');
   assert.equal(body.p_plan_version, '2026-11-v1');
-  assert.equal(body.p_included_credits, 999);
+  assert.equal(body.p_included_credits, undefined);
+  assert.equal(body.p_prior_usage_credits, undefined);
+  assert.equal(body.p_enforcement_enabled, undefined);
   assert.equal(body.p_generation_id, '123e4567-e89b-42d3-a456-426614174000');
   assert.equal(body.p_ttl_seconds, 900);
   assert.equal(JSON.stringify(body).includes(secret), false);
