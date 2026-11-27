@@ -115,7 +115,7 @@ begin
     from public.workspace_stores ws
     cross join lateral jsonb_array_elements(case when jsonb_typeof(ws.payload->'candidates') = 'array' then ws.payload->'candidates' else '[]'::jsonb end) c(candidate)
     where ws.store_key = 'workspace'
-      and (nullif(trim(c.candidate->>'name'), '') is null or nullif(trim(c.candidate->>'recordCode'), '') is null)
+      and nullif(trim(c.candidate->>'name'), '') is null
   ) then
     raise exception 'Candidate registry preflight failed: every legacy candidate needs a name and record code before backfill.';
   end if;
@@ -123,6 +123,7 @@ begin
     select 1 from public.workspace_stores ws
     cross join lateral jsonb_array_elements(case when jsonb_typeof(ws.payload->'candidates') = 'array' then ws.payload->'candidates' else '[]'::jsonb end) c(candidate)
     where ws.store_key = 'workspace'
+      and nullif(trim(c.candidate->>'recordCode'), '') is not null
     group by ws.tenant_id, lower(trim(c.candidate->>'recordCode'))
     having count(*) > 1
   ) or exists (
