@@ -167,6 +167,7 @@ export function createCashfreeSandboxProvider({ env = {}, fetchImpl = globalThis
       const payment = payments.find((item) => String(item?.cf_payment_id ?? item?.payment_id ?? '').trim() === String(expectedPaymentId));
       if (!payment) return { ok: false, code: 'PAYMENT_REFERENCE_NOT_FOUND' };
       if (String(payment.order_id || '').trim() !== orderId) return { ok: false, code: 'PAYMENT_ORDER_ID_MISMATCH' };
+      if (payment.cf_order_id != null && String(payment.cf_order_id) !== String(expectedProviderOrderId)) return { ok: false, code: 'PAYMENT_PROVIDER_ORDER_ID_MISMATCH' };
       if (String(payment.payment_currency || '').trim().toUpperCase() !== 'INR') return { ok: false, code: 'PAYMENT_CURRENCY_MISMATCH' };
       if (inrPaise(payment.payment_amount) !== expectedAmountPaise) return { ok: false, code: 'PAYMENT_AMOUNT_MISMATCH' };
 
