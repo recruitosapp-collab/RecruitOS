@@ -466,3 +466,79 @@ test('serves owner-only Worker backup export only behind its explicit feature fl
     assert.equal(stores['audit-events'][0].action, 'exported');
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test('uses a request tenant selector only when enabled and scopes session lookup to that tenant', async () => {
+  const originalFetch = globalThis.fetch;
+  const tenantA = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const tenantB = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const userId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const target = new URL(url);
+    calls.push({ target, init });
+    if (target.pathname === '/rest/v1/recruitos_sessions') {
+      assert.equal(target.searchParams.get('tenant_id'), `eq.${tenantB}`);
+      return Response.json([{ tenant_id: tenantB, user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    }
+    if (target.pathname === '/rest/v1/workspace_stores') {
+      assert.equal(target.searchParams.get('tenant_id'), `eq.${tenantB}`);
+      assert.equal(target.searchParams.get('store_key'), 'eq.users');
+      return Response.json([{ tenant_id: tenantB, store_key: 'users', payload: [{ id: userId, name: 'Tenant B Owner', roleId: 'owner', isOwner: true, active: true }] }]);
+    }
+    throw new Error('unexpected tenant-scoped request');
+  };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/session', {
+      headers: { Cookie: 'recruitos_session=' + 'a'.repeat(43), 'X-RecruitOS-Tenant-Id': tenantB },
+    }), {
+      RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+      RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED: 'true',
+      RECRUITOS_TENANT_ID: tenantA,
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).user.id, userId);
+    assert.equal(calls.length, 2);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('rejects request tenant selection when disabled', async () => {
+  let called = false;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { called = true; return Response.json([]); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/session', {
+      headers: { 'X-RecruitOS-Tenant-Id': 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' },
+    }), {
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, 'TENANT_SELECTION_DISABLED');
+    assert.equal(called, false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('fails closed on preview tenant collision and forbids preview tenant header overrides', async () => {
+  const previewHost = 'recruitos-preview.recruitos-app.workers.dev';
+  const collision = await worker.fetch(new Request('https://' + previewHost + '/api/auth/session'), {
+    RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+    RECRUITOS_PREVIEW_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+    ASSETS: { fetch: () => Response.error() },
+  });
+  assert.equal(collision.status, 503);
+  assert.equal((await collision.json()).code, 'PREVIEW_TENANT_NOT_ISOLATED');
+
+  const override = await worker.fetch(new Request('https://' + previewHost + '/api/auth/session', {
+    headers: { 'X-RecruitOS-Tenant-Id': 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' },
+  }), {
+    RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+    RECRUITOS_PREVIEW_TENANT_ID: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    ASSETS: { fetch: () => Response.error() },
+  });
+  assert.equal(override.status, 403);
+  assert.equal((await override.json()).code, 'PREVIEW_TENANT_SELECTOR_FORBIDDEN');
+});
