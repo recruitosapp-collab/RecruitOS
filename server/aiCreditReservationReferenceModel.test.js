@@ -113,3 +113,76 @@ test('conflicting backup replay rolls back the entire import', async () => {
   ]), /conflicts with existing immutable history/)
   assert.deepEqual(await model.snapshot(A), before)
 })
+
+
+test('concurrent successful settlements append exactly one usage debit', async () => {
+  const { model } = setup(); await model.seedIncludedCredit(A, 1)
+  await model.reserve({ tenantId: A, generationId: 'settle-race' })
+  const results = await Promise.all(Array.from({ length: 32 }, () => model.settle({ tenantId: A, generationId: 'settle-race', outcome: 'success' })))
+  assert.equal(results.filter((entry) => entry.allowed && !entry.duplicate).length, 1)
+  assert.equal(results.filter((entry) => entry.allowed && entry.duplicate).length, 31)
+  assert.equal((await model.snapshot(A)).ledger.filter((entry) => entry.idempotencyKey === 'ai-generation:settle-race').length, 1)
+})
+
+test('success and failure racing for one reservation produce one terminal outcome', async () => {
+  const { model } = setup(); await model.seedIncludedCredit(A, 1)
+  await model.reserve({ tenantId: A, generationId: 'outcome-race' })
+  const results = await Promise.all([
+    model.settle({ tenantId: A, generationId: 'outcome-race', outcome: 'success' }),
+    model.settle({ tenantId: A, generationId: 'outcome-race', outcome: 'failure' }),
+  ])
+  assert.equal(results.filter((entry) => entry.allowed && !entry.duplicate).length, 1)
+  const state = await model.snapshot(A)
+  const reservation = state.reservations.find((entry) => entry.generationId === 'outcome-race')
+  assert.ok(['committed', 'released'].includes(reservation.status))
+  assert.equal(state.ledger.filter((entry) => entry.idempotencyKey === 'ai-generation:outcome-race').length, reservation.status === 'committed' ? 1 : 0)
+})
+
+test('backup and reservation serialize at one tenant boundary', async () => {
+  const { model } = setup(); await model.seedIncludedCredit(A, 1)
+  const reserve = model.reserve({ tenantId: A, generationId: 'before-backup' })
+  const backup = model.exportBackupLedger(A)
+  assert.equal((await reserve).allowed, true)
+  await assert.rejects(backup, /active generation reservations/)
+})
+
+test('backup snapshot completes before a later reservation without including in-flight state', async () => {
+  const { model } = setup(); await model.seedIncludedCredit(A, 1)
+  const backup = model.exportBackupLedger(A)
+  const reserve = model.reserve({ tenantId: A, generationId: 'after-backup' })
+  assert.equal((await backup).length, 1)
+  assert.equal((await reserve).allowed, true)
+})
+
+test('settlement rejects a pre-existing ledger entry with mismatched month, actor or expiry', async () => {
+  const { model } = setup(); await model.seedIncludedCredit(A, 1)
+  await model.reserve({ tenantId: A, generationId: 'metadata-mismatch', month: '2026-11', actorId: 'owner-a', creditExpiresAt: '2026-12-01T00:00:00.000Z' })
+  const before = await model.snapshot(A)
+  await assert.rejects(model.settle({ tenantId: A, generationId: 'metadata-mismatch', outcome: 'success', existingLedgerEntryForTest: { month: '2026-12' } }), /conflicts with its reservation/)
+  assert.deepEqual(await model.snapshot(A), before)
+  for (const field of ['actorId', 'expiresAt', 'task', 'referenceId']) {
+    const patch = field === 'actorId' ? { actorId: 'owner-b' } : field === 'expiresAt' ? { expiresAt: null } : field === 'task' ? { task: 'jd' } : { referenceId: 'other-generation' }
+    await assert.rejects(model.settle({ tenantId: A, generationId: 'metadata-mismatch', outcome: 'success', existingLedgerEntryForTest: patch }), /conflicts with its reservation/)
+    assert.deepEqual(await model.snapshot(A), before)
+  }
+})
+
+test('independent tenant reservation queues do not share ledger state', async () => {
+  const { model } = setup(); await Promise.all([model.seedIncludedCredit(A, 1), model.seedIncludedCredit(B, 1)])
+  const results = await Promise.all([
+    model.reserve({ tenantId: A, generationId: 'same-key' }),
+    model.reserve({ tenantId: B, generationId: 'same-key' }),
+  ])
+  assert.deepEqual(results.map((entry) => entry.allowed), [true, true])
+  assert.equal((await model.snapshot(A)).reservations.length, 1)
+  assert.equal((await model.snapshot(B)).reservations.length, 1)
+})
+
+test('backup replay rejects a changed immutable creation timestamp', async () => {
+  const { model } = setup(); await model.seedIncludedCredit(A, 1, { idempotencyKey: 'created-at-key' })
+  const before = await model.snapshot(A)
+  await assert.rejects(model.restoreBackupLedger(A, [
+    { ...before.ledger[0], createdAt: before.ledger[0].createdAt + 1 },
+  ]), /conflicts with existing immutable history/)
+  assert.deepEqual(await model.snapshot(A), before)
+})
