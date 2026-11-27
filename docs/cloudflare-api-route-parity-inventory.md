@@ -120,3 +120,10 @@ These are configuration/source observations, not a production route smoke test. 
 ## Interview registry read-side — 2026-11-27
 
 The existing `GET /api/workspace` route now has a Worker-native `view=interviews` paginated read contract on the Core ATS/CRM child branch. It is guarded by the Interviews module permission and plan entitlement, uses the immutable request-tenant adapter, calls the service-role-only interview registry RPC, and falls back to the complete tenant workspace compatibility register when relational IDs do not exactly reconcile. This is source parity only; it does not enable a live route flag or prove staging/production behavior. See `docs/RecruitOS-Interview-Registry-Read-API.md`.
+
+
+## Cloudflare-only fallback guard and AI generation contract — 2026-11-27
+
+- The Worker source now honors `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true` after native dispatch and enabled-route configuration checks. Any still-unhandled `/api` request returns HTTP 501 `WORKER_LEGACY_FALLBACK_DISABLED` without calling an upstream. The production binding remains false; this source change is not deployed to the production Worker.
+- `POST /api/ai/generate` is now explicitly represented in the Worker route registry behind `RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED` and requires the `GEMINI_API_KEY` binding. The AI Billing sibling PR #136 owns the provider, consent, entitlement and credit implementation. Until that exact dependency chain is integrated, an enabled request fails with 503 when the key is missing and 501 when configuration is complete but no handler is registered; neither case can fall through when the legacy-fallback disable binding is true.
+- This is a routing/security contract only. No AI credit, subscription, consent or provider business logic was duplicated. The hard-coded Render origin remains as a temporary rollback path for the current production Worker until route parity and staging evidence are complete.
