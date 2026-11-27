@@ -218,3 +218,4 @@ export function normalizeAgreementRegistryPage(data, query) {
   if (new Set(rows.map((row) => row.id)).size !== rows.length) throw new Error('RecruitOS agreement registry returned duplicate agreement IDs.');
   return { rows, total: data.total, page: query.page, pageSize: query.pageSize, projectionReady: true, source: 'relational' };
 }
+
