@@ -1076,12 +1076,11 @@ begin
   end if;
 
   select tenant_id into v_tenant from public.billing_orders
-    where order_id = p_order_id or gateway_order_id = p_order_id
-    limit 1;
+    where order_id = p_order_id;
   if v_tenant is null then raise exception 'Cashfree order reference was not found' using errcode = 'P0002'; end if;
   perform pg_advisory_xact_lock(hashtext('billing:' || v_tenant::text));
   select * into v_order from public.billing_orders
-    where tenant_id = v_tenant and (order_id = p_order_id or gateway_order_id = p_order_id)
+    where tenant_id = v_tenant and order_id = p_order_id
     for update;
   if not found then raise exception 'Cashfree order reference was not found' using errcode = 'P0002'; end if;
   if v_order.total_paise <> p_amount_paise or v_order.currency <> p_currency then
