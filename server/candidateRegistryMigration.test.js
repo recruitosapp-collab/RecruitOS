@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 const migration = readFileSync(new URL('../supabase/migrations/20261127110000_recruitos_candidate_registry.sql', import.meta.url), 'utf8');
 const preflight = readFileSync(new URL('../supabase/verification/candidate_registry_preflight.sql', import.meta.url), 'utf8');
 const postflight = readFileSync(new URL('../supabase/verification/candidate_registry_postflight.sql', import.meta.url), 'utf8');
-const guardrails = readFileSync(new URL('../supabase/migrations/20261127111500_recruitos_candidate_registry_guardrails.sql', import.meta.url), 'utf8');
+const guardrails = readFileSync(new URL('../supabase/migrations/20261127110500_recruitos_candidate_registry_guardrails.sql', import.meta.url), 'utf8');
 
 test('candidate registry creates tenant-keyed profile and child tables with RLS and no direct grants', () => {
   for (const table of ['candidates', 'candidate_skills', 'candidate_employments', 'candidate_education', 'candidate_events']) {
