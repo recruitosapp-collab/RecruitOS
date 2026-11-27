@@ -138,6 +138,9 @@ export function createAiUsageLedgerEntries({ ledger = [], month, task, generatio
 
   const grantKey = 'included-grant:' + month
   let grant = nextLedger.find((entry) => entry.idempotencyKey === grantKey)
+  if (includedCredits === 0 && grant) {
+    throw new TypeError('Monthly AI credit grant conflicts with the current entitlement snapshot.')
+  }
   if (Number.isSafeInteger(includedCredits) && includedCredits > 0) {
     const expectedExpiry = monthExpiry(month)
     if (grant) {
