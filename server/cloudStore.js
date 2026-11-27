@@ -251,6 +251,8 @@ export async function readCloudInterviewRegistry(query) {
 
 export async function readCloudPlacementRegistry(query) {
   if (!cloudPersistenceEnabled) throw new Error('RecruitOS placement registry read is unavailable without cloud persistence.')
+  const configuredTenantId = process.env.RECRUITOS_TENANT_ID?.trim()
+  if (!configuredTenantId || configuredTenantId !== tenantId) throw new Error('RecruitOS placement registry read requires an explicit tenant binding.')
   if (!query || typeof query !== 'object'
     || !Number.isInteger(query.page) || query.page < 1
     || !Number.isInteger(query.pageSize) || query.pageSize < 1 || query.pageSize > 50
