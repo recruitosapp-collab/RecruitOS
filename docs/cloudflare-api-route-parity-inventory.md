@@ -231,3 +231,8 @@ The focused migration regression test `node --test worker-api/platformAdminContr
 ### Additional Node endpoint discovered in the PR #163 source chain
 
 The current #163-branch `server/index.js` adds `POST /api/ai/extract-resume` (local PDF/DOCX/TXT extraction) and `POST /api/documents/retention/review-required` compared with `main`. The document-retention batch route is already Worker-native in `worker-api/documentRoutes.js`, dispatched by the documents prefix group, and covered by `worker-api/documentRoutes.test.js`; it is not a parity gap. Resume extraction is the remaining AI Billing-owned gap: it is not registered in the Worker route config and has no Worker-native handler yet, so keep it fail-closed when the global fallback-disable binding is enabled and coordinate a Worker-compatible parser/privacy contract with AI Billing. The strings `http://127.0.0.1:11434/api/tags` and `http://127.0.0.1:11434/api/chat` are local Ollama upstream paths inside the Node handler, not RecruitOS API endpoints. The route-parity regression test now explicitly excludes those two local paths rather than treating them as RecruitOS endpoints.
+
+
+### Fail-closed coverage for the remaining AI resume-extraction gap
+
+`worker-api/legacyFallback.test.js` now includes an explicit `POST /api/ai/extract-resume` regression: with `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`, it returns a no-store HTTP 501 `WORKER_LEGACY_FALLBACK_DISABLED` response. The focused Node suite passed 6/6 against the exact committed module/test blobs in Node 22.16. This is safe fallback behavior, not native route parity; AI Billing still owns the Worker-compatible extraction contract.
