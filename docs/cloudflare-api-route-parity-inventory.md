@@ -42,7 +42,7 @@ The inventory below describes source-level parity, not proof that production fla
 2. Platform Admin's global workspace registry is permitted only after active platform-admin authorization. Its membership lookup remains filtered by the immutable request tenant; global metadata reads select no workspace payloads.
 3. A divergent earlier Worker Platform Admin implementation in PR #21 was reviewed but not copied: its missing-user-store path returned null and could fall through to the legacy proxy. This child instead returns 503 and keeps the enabled route inside the Worker. The platform-admin handler never returns null for an enabled /api/platform-admin/* path. PlatformAdmin.jsx waits for the Worker capability response and renders the registry read-only until detail/control parity exists.
 4. Team, settings, workspace, document and billing-read handlers return 503 when the request tenant's users store is missing; backup and platform-admin handlers retain their dedicated 503 codes. No auth-store failure returns null.
-5. After native dispatch, any request matched by an enabled routeConfig but not handled by a Worker module returns 501 WORKER_ROUTE_NOT_IMPLEMENTED before the Render proxy. This covers enabled but unwired Cashfree/AI-usage paths and unsupported methods/actions.
+5. After native dispatch, any request matched by an enabled routeConfig but not handled by a Worker module returns 501 WORKER_ROUTE_NOT_IMPLEMENTED before the Render proxy. Cashfree and subscription lifecycle remain unwired; AI usage now dispatches through the durable AI billing handler.
 6. Keep the backup flag off until signed-in disposable-tenant export/restore, HMAC tamper rejection, cross-tenant rejection, AI-ledger snapshot consistency, private-file rollback and compensation all pass.
 7. Billing/Cashfree/AI-credit mutations remain with the AI Billing task; ATS/CRM and other core records remain with Core Modules.
 8. The release workflow preflight checks Cloudflare Worker edge health, and post-deploy verification checks Worker health plus Supabase readiness. It no longer calls the Render API.
@@ -81,13 +81,13 @@ This matrix records every literal API path and every dynamic path matcher found 
 | `/api/backup` | GET | Signed tenant-bound Worker backup route | Platform; production tenant and encrypted backup evidence pending |
 | `/api/backup/restore` | POST | Signed Worker restore with staged private files and compensation | Platform; disposable signed-in restore drill pending |
 | `/api/billing/cashfree/webhook` | POST | No Worker dispatch; fail-closed 501 when enabled | AI Billing; signature/idempotency contract required |
-| `/api/billing/subscription` | GET, POST | GET via billing-read route; POST returns 501 before isolate-local mutation | AI Billing; durable subscription RPC required |
-| `/api/billing/ai-ledger` | GET, POST | GET via billing-read route; POST returns 501 | AI Billing; atomic ledger mutation contract required |
-| `/api/billing/entitlements` | GET | `worker-api/billingReadRoutes.js`, billing-read flag | AI Billing; isolated plan/entitlement parity pending |
+| `/api/billing/subscription` | GET, POST | Worker billing-read/cashfree gates return 501 until durable subscription lifecycle and sandbox order handlers are integrated | AI Billing; subscription RPC + Cashfree sandbox lifecycle required |
+| `/api/billing/ai-ledger` | GET, POST | worker-api/aiBillingRoutes.js behind AI Billing flag; GET uses tenant-scoped ledger RPC, POST remains 501 | AI Billing; purchased/admin FIFO mutation contract required |
+| `/api/billing/entitlements` | GET | worker-api/aiBillingRoutes.js, durable plan-version snapshot + ledger RPC, AI Billing flag | AI Billing; subscription lifecycle and staging verification pending |
 | `/api/settings` | GET, PUT | `worker-api/settingsRoutes.js`, settings flag | Platform; production tenant binding pending |
 | `/api/ai/extract-resume` | POST | No Worker handler; fail-closed 501 | AI Billing; Gemini/provider and privacy contract required |
 | `/api/ai/models` | GET | No Worker handler; fail-closed 501 | AI Billing; provider configuration contract required |
-| `/api/ai/generate` | POST | No Worker handler; fail-closed 501 | AI Billing; provider, usage and idempotency contract required |
+| `/api/ai/generate` | POST | worker-api/aiGenerationRoutes.js + geminiProvider.js + versioned reservation/consent RPCs; feature-flagged | AI Billing; Gemini secret, explicit DPDP consent evidence and disposable staging E2E pending |
 | `/api/workspace` | GET, PUT | `worker-api/workspaceRoutes.js`, workspace flag | Platform; full CRUD/concurrency E2E pending |
 | `/api/documents` | GET, PUT, POST | `worker-api/documentRoutes.js` + tenant-prefixed private storage | Platform; real Storage upload/download/rollback pending |
 | `/api/documents/retention/review-required` | POST | `worker-api/documentRoutes.js`, document flag | Platform; consent/retention batch E2E pending |
@@ -120,3 +120,15 @@ These are configuration/source observations, not a production route smoke test. 
 ## Interview registry read-side — 2026-11-27
 
 The existing `GET /api/workspace` route now has a Worker-native `view=interviews` paginated read contract on the Core ATS/CRM child branch. It is guarded by the Interviews module permission and plan entitlement, uses the immutable request-tenant adapter, calls the service-role-only interview registry RPC, and falls back to the complete tenant workspace compatibility register when relational IDs do not exactly reconcile. This is source parity only; it does not enable a live route flag or prove staging/production behavior. See `docs/RecruitOS-Interview-Registry-Read-API.md`.
+
+
+### Worker-native AI/Billing source routes — 2026-11-27
+
+| Worker-only endpoint | Methods | Worker-native status | Gate / remaining work |
+|---|---|---|---|
+| /api/ai/usage | GET | worker-api/aiBillingRoutes.js; durable entitlement + ledger RPC reads | RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED or AI Billing flag; staging pending |
+| /api/billing/ai-ledger/refund | POST | Owner-only compensating refund through recruitos_ai_credit_refund_generation | AI Billing flag; PostgreSQL rollback/concurrency and approval E2E pending |
+
+POST /api/ai/usage, unsupported entitlement methods and unsupported ledger mutations are intercepted and return 405/501; they do not silently use JSON settings. GET /api/billing/subscription and POST /api/billing/subscription remain 501. Cashfree webhook/order handlers are not yet registered. The Cashfree route configuration now requires an explicit sandbox environment and all three credential binding names; it still has no handler and cannot create an order or payment.
+
+The new AI generation and AI Billing route groups are source-registered through the Platform Foundation branch but remain disabled by default. GEMINI_API_KEY is a Worker secret binding only; its value is never returned or logged. The last recorded live Cloudflare configuration snapshot states the binding was absent; this run did not access or change Cloudflare secrets. See docs/RecruitOS-Worker-AI-Billing.md.
