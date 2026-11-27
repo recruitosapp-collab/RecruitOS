@@ -45,7 +45,7 @@ create or replace function public.recruitos_guard_ai_credit_reservation_update()
 returns trigger
 language plpgsql
 security invoker
-set search_path = pg_catalog, public, pg_temp
+set search_path = pg_catalog, pg_temp
 as $$
 begin
   if row(
@@ -86,7 +86,7 @@ create or replace function public.recruitos_ai_credit_reserve(
 returns jsonb
 language plpgsql
 security invoker
-set search_path = pg_catalog, public, pg_temp
+set search_path = pg_catalog, pg_temp
 as $$
 declare
   v_now timestamptz := statement_timestamp();
@@ -253,7 +253,7 @@ create or replace function public.recruitos_ai_credit_settle_reservation(
 returns jsonb
 language plpgsql
 security invoker
-set search_path = pg_catalog, public, pg_temp
+set search_path = pg_catalog, pg_temp
 as $$
 declare
   v_now timestamptz := statement_timestamp();
