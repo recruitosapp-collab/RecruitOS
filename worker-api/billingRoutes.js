@@ -171,7 +171,7 @@ export async function handleBillingRoute(request, {
   if (request.method === 'GET' && (url.pathname === '/api/billing/entitlements' || url.pathname === '/api/billing/subscription')) {
     try {
       const snapshot = await billing.getSnapshot({ actorId: actor.id });
-      if (!snapshot || snapshot.source !== 'durable') {
+      if (!snapshot || snapshot.source !== 'durable' || snapshot.available !== true) {
         return json({ error: 'Published plan-versioned billing data is unavailable.', code: 'BILLING_SNAPSHOT_UNAVAILABLE' }, 503);
       }
       return json(snapshot);
