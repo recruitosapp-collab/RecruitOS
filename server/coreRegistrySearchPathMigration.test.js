@@ -109,3 +109,13 @@ test('the follow-up changes function configuration only and postflight covers th
   }
   assert.match(postflight, /search_path=pg_catalog, pg_temp/)
 })
+
+test('bank statement reconciliation migration contains one complete RPC and no detached duplicate tail', async () => {
+  const sql = await read(sources[0].path)
+  const rpc = /create\\s+or\\s+replace\\s+function\\s+public\\.recruitos_record_bank_statement_reconciliation\\s*\\(/gi
+  assert.equal((sql.match(rpc) || []).length, 1, 'the reconciliation RPC must be defined exactly once')
+  assert.equal((sql.match(/revoke\\s+all\\s+on\\s+function\\s+public\\.recruitos_record_bank_statement_reconciliation/gi) || []).length, 1)
+  assert.equal((sql.match(/grant\\s+execute\\s+on\\s+function\\s+public\\.recruitos_record_bank_statement_reconciliation/gi) || []).length, 1)
+  assert.doesNotMatch(sql, /^\\s*or\\s+v_imported_at\\s+is\\s+null/m, 'a detached duplicate function tail must not remain')
+  assert.equal((sql.match(/\\$\\$/g) || []).length, 8, 'four function bodies must each have one opening and closing $$')
+})
