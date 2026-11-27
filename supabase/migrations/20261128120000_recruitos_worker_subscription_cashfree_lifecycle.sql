@@ -6,9 +6,7 @@
 
 do $migration$
 begin
-  if pg_catalog.to_regclass('public.subscriptions') is null
-    or pg_catalog.to_regclass('public.plan_versions') is null
-    or pg_catalog.to_regclass('public.subscription_events') is null
+  if pg_catalog.to_regclass('public.agencies') is null
     or pg_catalog.to_regclass('public.workspace_memberships') is null
     or pg_catalog.to_regclass('public.workspace_stores') is null
     or pg_catalog.to_regclass('public.ai_credit_ledger') is null
@@ -17,7 +15,7 @@ begin
     raise exception 'Apply Worker AI entitlement/consent migration before subscription lifecycle migration';
   end if;
 end;
-$migration$
+$migration$;
 
 
 -- Reuse PR #154's recruitos_ai_entitlement_snapshots as the single AI entitlement source.
@@ -59,7 +57,7 @@ create table if not exists public.subscriptions (
   check ((status = 'trialing' and trial_ends_at is not null and trial_used) or status <> 'trialing')
 );
 create or replace function public.recruitos_bump_subscription_revision()
-returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $
+returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $$
 begin
   if (to_jsonb(new) - 'revision' - 'updated_at') is distinct from (to_jsonb(old) - 'revision' - 'updated_at') then
     new.revision := old.revision + 1;
@@ -67,7 +65,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 revoke all on function public.recruitos_bump_subscription_revision() from public, anon, authenticated;
 drop trigger if exists subscriptions_revision_guard on public.subscriptions;
 create trigger subscriptions_revision_guard before update on public.subscriptions
@@ -212,7 +210,6 @@ after insert or update of plan_version_id, status, trial_started_at, trial_ends_
 on public.subscriptions for each row execute function public.recruitos_snapshot_subscription_ai_entitlement();
 
 
-;
 
 create table if not exists public.cashfree_order_intents (
   id uuid primary key default gen_random_uuid(),
