@@ -127,7 +127,15 @@ export async function handleBackupRoute(request, { sessions, stores, files, tena
   let auth;
   try { auth = await authenticate(request, sessions, stores, now); }
   catch { return json({ error: 'Backup access could not be verified. Try again.' }, 503); }
-  if (auth.fallback) return null;
+  if (auth.fallback) {
+    // Once the Worker-native backup route is enabled, a missing tenant user
+    // store is a hard configuration failure. Never let a signed backup or
+    // restore request fall through to the legacy API origin.
+    return json({
+      error: 'Workspace user store is unavailable for Worker-native backup access.',
+      code: 'BACKUP_AUTH_STORE_UNAVAILABLE',
+    }, 503);
+  }
   if (auth.response) return auth.response;
   const { actor, users } = auth;
   if (!actor.isOwner) return json({ error: 'Only the workspace owner can manage backups.' }, 403);

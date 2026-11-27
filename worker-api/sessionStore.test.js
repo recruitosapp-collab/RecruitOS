@@ -35,16 +35,29 @@ test('looks up only a live session inside the configured tenant', async () => {
     ...config,
     fetchImpl: async (url) => {
       requested = new URL(url)
-      return Response.json([{ tenant_id: config.tenantId, user_id: userId, expires_at: '2026-11-24T11:00:00.000Z' }])
+      return Response.json([{ tenant_id: config.tenantId, user_id: userId, token_hash: '66d34fba71f8f450f7e45598853e53bfc23bbd129027cbb131a2f4ffd7878cd0', expires_at: '2026-11-24T11:00:00.000Z' }])
     },
   })
   const session = await repository.get('a'.repeat(43))
   assert.deepEqual(session, { userId, expiresAt: Date.parse('2026-11-24T11:00:00.000Z') })
   assert.equal(requested.searchParams.get('tenant_id'), `eq.${config.tenantId}`)
-  assert.equal(requested.searchParams.get('select'), 'tenant_id,user_id,expires_at')
+  assert.equal(requested.searchParams.get('select'), 'tenant_id,user_id,token_hash,expires_at')
   assert.equal(requested.searchParams.get('expires_at'), 'gt.2026-11-24T10:00:00.000Z')
   assert.match(requested.searchParams.get('token_hash'), /^eq\.[a-f0-9]{64}$/)
 })
+
+test('fails closed when Supabase returns a different token digest for the requested session', async () => {
+  const repository = createSessionRepository({
+    ...config,
+    fetchImpl: async () => Response.json([{
+      tenant_id: config.tenantId,
+      user_id: userId,
+      token_hash: '0'.repeat(64),
+      expires_at: '2026-11-24T11:00:00.000Z',
+    }]),
+  });
+  await assert.rejects(repository.get('a'.repeat(43)), /unexpected result/);
+});
 
 test('fails closed when Supabase returns a session from another tenant', async () => {
   const repository = createSessionRepository({
