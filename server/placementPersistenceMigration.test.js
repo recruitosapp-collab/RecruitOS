@@ -64,3 +64,11 @@ test('maps unique and foreign-key conflicts to safe conflict results', () => {
   assert.ok(migration.includes("when foreign_key_violation then return jsonb_build_object('saved',false,'reason','placement_link_conflict')"));
   assert.ok(migration.includes('Placement deletion conflicts with linked lifecycle history'));
 });
+
+
+test('pins all placement lifecycle functions to trusted search paths', () => {
+  assert.equal((migration.match(/set search_path=pg_catalog,pg_temp/gi) || []).length, 5);
+  assert.doesNotMatch(migration, /search_path\\s*=\\s*public\\s*,\\s*pg_temp/i);
+  assert.match(migration, /security definer set search_path=pg_catalog,pg_temp as \\$\\$/i);
+  assert.match(migration, /revoke all on function public\\.recruitos_record_placement_workflow/i);
+});
