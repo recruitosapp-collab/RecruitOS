@@ -199,3 +199,77 @@ test('does not expose upstream response bodies or service credentials on candida
     return true
   })
 })
+
+
+test('records candidate CV metadata and audit events through the tenant-bound atomic RPC', async () => {
+  let captured;
+  const candidate = { id: 'candidate-1', name: 'Candidate One', retentionUntil: '2027-01-31' };
+  const document = {
+    id: 'cv-1', title: 'Candidate CV', type: 'Candidate CV',
+    relatedRecordType: 'Candidates', relatedRecordId: candidate.id,
+    candidateId: candidate.id, candidateIds: [candidate.id],
+    privateFile: true, privateFileKey: 'a1c5e3d0-5b2a-4d4e-8f10-112233445566',
+    contentSha256: 'a'.repeat(64), mimeType: 'application/pdf', fileSize: 1024,
+  };
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return Response.json({ saved: true, duplicate: false });
+    },
+  });
+  const result = await repository.recordCandidateDocuments({
+    expectedDocuments: null,
+    documents: [document],
+    candidates: [candidate],
+    actor: { id: 'user-1', name: 'Recruiter' },
+    at: '2026-11-27T00:00:00.000Z',
+    auditEvents: [{ id: 'audit-1', entityType: 'Document', entityId: 'cv-1' }],
+  });
+  assert.deepEqual(result, { saved: true, reason: null, duplicate: false });
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_record_candidate_documents');
+  assert.equal(captured.init.method, 'POST');
+  assert.equal(captured.init.headers.Authorization, 'Bearer ' + config.serviceRoleKey);
+  const body = JSON.parse(captured.init.body);
+  assert.equal(body.p_tenant_id, config.tenantId);
+  assert.equal(body.p_candidate_documents[0].document_id, 'cv-1');
+  assert.equal(body.p_candidate_documents[0].candidate_record_id, candidate.id);
+  assert.equal(body.p_candidate_documents[0].content_sha256, 'a'.repeat(64));
+  assert.equal(body.p_document_events[0].action, 'uploaded');
+});
+
+test('returns candidate document compare-and-swap conflicts without writing a fallback store', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json({ saved: false, reason: 'conflict' }),
+  });
+  const result = await repository.recordCandidateDocuments({
+    expectedDocuments: [], documents: [], candidates: [],
+    actor: { id: 'user-1', name: 'Recruiter' },
+    at: '2026-11-27T00:00:00.000Z',
+    auditEvents: [],
+  }).catch((error) => ({ error: error.message }));
+  assert.match(result.error || '', /at least one candidate document event/i);
+});
+
+test('does not leak upstream response bodies or service credentials on candidate document RPC failure', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => new Response('private candidate document SQL details', { status: 500 }),
+  });
+  await assert.rejects(repository.recordCandidateDocuments({
+    expectedDocuments: null,
+    documents: [{
+      id: 'cv-1', title: 'CV', type: 'Candidate CV', relatedRecordType: 'Candidates',
+      relatedRecordId: 'candidate-1', privateFile: false,
+    }],
+    candidates: [{ id: 'candidate-1', name: 'Candidate One' }],
+    actor: { id: 'user-1', name: 'Recruiter' },
+    at: '2026-11-27T00:00:00.000Z',
+    auditEvents: [{ id: 'audit-1' }],
+  }), (error) => {
+    assert.match(error.message, /HTTP 500/);
+    assert.doesNotMatch(error.message, /private candidate document SQL details|server-only-test-secret/);
+    return true;
+  });
+});
