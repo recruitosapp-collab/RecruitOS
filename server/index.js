@@ -8,6 +8,7 @@ import { validateFinanceWorkspace } from './financeValidation.js'
 import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
+import { generateGeminiText } from './geminiProvider.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
 import { startTrial, switchToFree, subscriptionSummary } from './subscriptionLifecycle.js'
 import { resolveRequestTenant } from './tenantIsolation.js'
@@ -1114,6 +1115,14 @@ const server = createServer(async (request, response) => {
       const actor = userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!roleCan(actor, 'AI Assistant')) return send(response, 403, { error: 'Ask the workspace owner to enable AI Assistant for your role.' })
+      if (request.method === 'GET' && url.pathname === '/api/ai/providers') {
+        return send(response, 200, {
+          providers: [
+            { id: 'ollama', available: true, label: 'Local Ollama' },
+            { id: 'gemini', available: Boolean(process.env.GEMINI_API_KEY), label: 'Google Gemini', model: process.env.GEMINI_MODEL || 'gemini-3.8-flash' },
+          ],
+        })
+      }
       if (request.method === 'GET' && url.pathname === '/api/ai/models') {
         try {
           const responseFromModel = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(4_000) })
@@ -1124,10 +1133,14 @@ const server = createServer(async (request, response) => {
       }
       if (request.method === 'POST' && url.pathname === '/api/ai/generate') {
         const input = await bodyOf(request, 300_000)
-        const model = typeof input.model === 'string' ? input.model : ''
+        const provider = input.provider === 'gemini' ? 'gemini' : 'ollama'
+        const model = provider === 'gemini'
+          ? (typeof input.model === 'string' && input.model.trim() ? input.model.trim() : (process.env.GEMINI_MODEL || 'gemini-3.8-flash'))
+          : (typeof input.model === 'string' ? input.model : '')
         const task = ['match', 'jd', 'cv', 'email'].includes(input.task) ? input.task : ''
         const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
-        if (!model || model.length > 200 || !task || !prompt || prompt.length > 250_000) return send(response, 400, { error: 'Choose a model and task, and provide a prompt within the size limit.' })
+        if ((!model && provider === 'ollama') || model.length > 200 || !task || !prompt || prompt.length > 250_000) return send(response, 400, { error: 'Choose a model and task, and provide a prompt within the size limit.' })
+        if (provider === 'gemini' && !process.env.GEMINI_API_KEY) return send(response, 503, { error: 'Google Gemini is not configured on the RecruitOS API service.' })
         const usageMonth = getAiUsageMonth()
         const reservation = await reserveAiCredit(usageMonth)
         if (!reservation.allowed) {
@@ -1135,23 +1148,35 @@ const server = createServer(async (request, response) => {
         }
         let creditCommitted = false
         try {
-          const modelListResponse = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(4_000) })
-          if (!modelListResponse.ok) return send(response, 503, { error: 'Local AI service is not responding. Start Ollama on this device.' })
-          const modelList = await modelListResponse.json()
-          const availableModels = (Array.isArray(modelList.models) ? modelList.models : []).map((item) => item.name)
-          if (!availableModels.includes(model)) return send(response, 400, { error: 'That model is not installed in local Ollama.' })
-          const generated = await fetch('http://127.0.0.1:11434/api/chat', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120_000),
-            body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], stream: false }),
-          })
-          if (!generated.ok) return send(response, 502, { error: 'The local model could not generate a response.' })
-          const result = await generated.json()
+          let content = ''
+          if (provider === 'gemini') {
+            const generated = await generateGeminiText({
+              apiKey: process.env.GEMINI_API_KEY,
+              model,
+              prompt,
+              signal: AbortSignal.timeout(120_000),
+            })
+            content = generated.content
+          } else {
+            const modelListResponse = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(4_000) })
+            if (!modelListResponse.ok) return send(response, 503, { error: 'Local AI service is not responding. Start Ollama on this device.' })
+            const modelList = await modelListResponse.json()
+            const availableModels = (Array.isArray(modelList.models) ? modelList.models : []).map((item) => item.name)
+            if (!availableModels.includes(model)) return send(response, 400, { error: 'That model is not installed in local Ollama.' })
+            const generated = await fetch('http://127.0.0.1:11434/api/chat', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120_000),
+              body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], stream: false }),
+            })
+            if (!generated.ok) return send(response, 502, { error: 'The local model could not generate a response.' })
+            const result = await generated.json()
+            content = String(result.message?.content || '')
+          }
           const usageCommit = await commitAiCreditUsage(usageMonth, task, String(input.idempotencyKey || randomUUID()).slice(0, 128))
           creditCommitted = true
           if (usageCommit.blocked) return send(response, 429, { error: 'Monthly AI credits exhausted for this plan.', code: 'AI_CREDITS_EXHAUSTED' })
           const generatedAt = new Date().toISOString()
-          await persistAuditEvents([auditEvent(actor, 'generated', 'AI draft', task, ['task', 'model', 'local_only', 'ai_credit'])]).catch(() => {})
-          return send(response, 200, { content: String(result.message?.content || ''), model, task, generatedAt, aiCredit: { charged: usageCommit.duplicate ? 0 : 1, duplicate: usageCommit.duplicate, month: usageMonth } })
+          await persistAuditEvents([auditEvent(actor, 'generated', 'AI draft', task, ['task', 'model', 'provider', 'ai_credit'])]).catch(() => {})
+          return send(response, 200, { content, model, provider, task, generatedAt, aiCredit: { charged: usageCommit.duplicate ? 0 : 1, duplicate: usageCommit.duplicate, month: usageMonth } })
         } catch (error) {
           return send(response, error.name === 'TimeoutError' ? 504 : 503, { error: error.name === 'TimeoutError' ? 'The local model took too long. Try a smaller model or shorter prompt.' : 'Local Ollama is unavailable. No remote AI service was contacted.' })
         } finally {
