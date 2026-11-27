@@ -151,3 +151,45 @@ Cloudflare Worker secrets/bindings are not readable through the connected tool s
 8. Only then remove the fallback and consider deleting the exact Render service.
 
 **Cutover decision: BLOCKED.** Production tenant identity, complete Render private-file inventory, encrypted backup/restore, disposable staging and production route evidence remain outstanding.
+
+
+## Fresh main-branch Cloudflare cutover verification — 2026-11-27, approximately 19:00 IST
+
+This section distinguishes the current `main` branch from unmerged Draft PR branches. PR branch implementation is not production or main-branch parity.
+
+### Current main source fingerprints
+
+| Source | Main blob SHA | Verified observation |
+|---|---|---|
+| `server/index.js` | `3c88910bdd8b1a3c3adacecf091836c0f36818ec` | Node API remains the authoritative running API source; 24 distinct literal API path strings and 10 dynamic pathname matchers were extracted for the route inventory. |
+| `worker.js` | `a62684bb4f5d2eeabd7a4af41b582a1a277b664f` | Worker imports native auth/session, documents/private storage, workspace, team and settings handlers. Their route groups require their respective flags and tenant/Supabase bindings. |
+| `wrangler.jsonc` | `f31adcb3b83341f186f2500fd2a302f803942ca4` | Declares the Worker entry point and static `ASSETS` binding only; no Supabase service binding or non-secret route configuration is declared in this file. Dashboard-managed secrets/bindings were not readable. |
+| `.github/workflows/cloudflare-production-deploy.yml` | `e37bfe1957efec5b074e092d374566ec2ad5170c` | The current main workflow still calls `https://recruitos-api.onrender.com/api/health` and `/api/auth/setup-status` as pre-deploy checks, then verifies the Worker API proxy after deploy. It deploys from `production-readiness`. |
+
+### Main-branch routing state
+
+- Main `worker.js` has one hard-coded `PRODUCTION_API_ORIGIN = https://recruitos-api.onrender.com` constant.
+- For production API requests, `RECRUITOS_API_ORIGIN` falls back to that constant when unset.
+- Main has a no-upstream `GET /api/edge-health` endpoint, but the `/api/health` alias is not yet in main. PR #137 is a health-only Draft source change; PR #141 selectively ports it on its own unmerged child branch.
+- Native Worker dispatch currently exists in main for auth/session, documents/private files, workspace, team/roles/users/audit and settings. Other Node API route families still reach the configured legacy API proxy on main.
+- PR #139/#141 add additional Worker platform/readiness and route-inventory work on Draft branches; that work must not be represented as deployed or merged.
+- The parity regression test in PR #141 initially contained an over-escaped dynamic-matcher regex. PR #142 corrects that exact test file. PR #144 is being safely stacked after #142 because its changed paths do not overlap the parity-test correction.
+
+### Fresh read-only database verification
+
+The corrected, non-fanout inventory query reconfirmed the two tenant fingerprints and aggregate counts in the tables above:
+
+| Tenant fingerprint | Store rows | Memberships | Active memberships | Durable sessions | AI ledger rows |
+|---|---:|---:|---:|---:|---:|
+| `a96e7d2f0473a61f2f066e5f8cfbec451416e96a93a44f86183f7ac0f72eda73` | 5 | 1 | 1 | 7 | 0 |
+| `2691318abcbec94c94189c0502df57a0413250e2a468ac3789b554dde3f9981e` | 2 | 0 | 0 | 0 | 0 |
+
+The private bucket query against `storage.objects` returned zero objects. The eight public tables all have RLS enabled, none has FORCE RLS, and the current `pg_policies` inventory contains zero policies. `service_role` has `BYPASSRLS=true`; therefore service-role query predicates and application authorization remain mandatory. The `pgcrypto` extension is installed in the `extensions` schema, matching the read-only tenant-fingerprint check.
+
+The Supabase project still reports 10 applied migration-history rows and zero development branches. No migration was applied during this run.
+
+### Cutover decision remains BLOCKED
+
+The Render connector still does not expose the exact service's environment-variable values or filesystem/attached-disk contents. The live `RECRUITOS_TENANT_ID` therefore remains unverified, and no Render JSON-store/private-file export, encrypted backup, or restore manifest exists. Supabase inventory fingerprints are not a backup.
+
+No Cloudflare deployment or production workflow was run. Do not remove the Render fallback, change production traffic, initialize missing stores, import Preview data, or delete the exact Render service until tenant identity, source export, encrypted backup/restore, disposable staging E2E, production smoke and rollback gates are all evidenced.
