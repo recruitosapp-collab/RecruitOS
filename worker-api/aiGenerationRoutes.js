@@ -183,15 +183,20 @@ export async function handleAiGenerationRoute(request, {
 
   let reservationInput;
   try {
-    reservationInput = normalizeAiCreditReservationInput({
-      month,
-      task,
-      generationId,
-      includedCredits: snapshot.includedCredits,
-      priorUsageCredits: snapshot.priorUsageCredits,
-      enforcementEnabled: snapshot.enforcementEnabled,
-      actorId: auth.actor.id,
-    });
+    reservationInput = {
+      ...normalizeAiCreditReservationInput({
+        month,
+        task,
+        generationId,
+        includedCredits: snapshot.includedCredits,
+        priorUsageCredits: snapshot.priorUsageCredits,
+        enforcementEnabled: snapshot.enforcementEnabled,
+        actorId: auth.actor.id,
+      }),
+      entitlementSnapshotId: snapshot.snapshotId,
+      planId: snapshot.planId,
+      planVersion: snapshot.planVersion,
+    };
   } catch {
     return json({ error: 'Workspace AI credit configuration is invalid.' }, 503);
   }
