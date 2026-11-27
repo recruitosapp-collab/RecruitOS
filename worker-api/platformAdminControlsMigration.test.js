@@ -9,7 +9,17 @@ const migration = await readFile(
 
 test('platform controls RPC is SECURITY DEFINER with a fixed safe search path', () => {
   assert.match(migration, /security definer/i);
-  assert.match(migration, /set search_path = pg_catalog, public, pg_temp/i);
+  assert.match(migration, /set search_path = pg_catalog, pg_temp/i);
+});
+
+test('SECURITY DEFINER RPC excludes application schemas from search_path and qualifies every table', () => {
+  assert.match(migration, /set search_path = pg_catalog, pg_temp/i);
+  assert.doesNotMatch(migration, /set search_path\s*=\s*pg_catalog\s*,\s*public\b/i);
+  assert.match(migration, /from public\.platform_admins/i);
+  assert.match(migration, /from public\.agencies/i);
+  assert.match(migration, /insert into public\.platform_workspace_controls/i);
+  assert.match(migration, /insert into public\.workspace_stores/i);
+  assert.match(migration, /insert into public\.platform_admin_audit_events/i);
 });
 
 test('platform controls RPC rechecks active platform-admin authorization inside the transaction', () => {
@@ -48,4 +58,65 @@ test('feature overrides are constrained to the Node API allowlist and value voca
 test('RPC execution is revoked from public client roles and granted only to service_role', () => {
   assert.match(migration, /revoke all on function public\.recruitos_update_platform_workspace_controls[\s\S]*?from public, anon, authenticated/i);
   assert.match(migration, /grant execute on function public\.recruitos_update_platform_workspace_controls[\s\S]*?to service_role/i);
+});
+
+
+function assertSqlLexicallyClosed(sql) {
+  let state = 'normal';
+  let dollarTag = '';
+  for (let index = 0; index < sql.length;) {
+    if (state === 'line-comment') {
+      if (sql[index] === '\n') state = 'normal';
+      index += 1;
+      continue;
+    }
+    if (state === 'block-comment') {
+      if (sql.startsWith('*/', index)) { state = 'normal'; index += 2; }
+      else index += 1;
+      continue;
+    }
+    if (state === 'single-quote') {
+      if (sql[index] === "'") {
+        if (sql[index + 1] === "'") { index += 2; continue; }
+        state = 'normal';
+      }
+      index += 1;
+      continue;
+    }
+    if (state === 'double-quote') {
+      if (sql[index] === '"') {
+        if (sql[index + 1] === '"') { index += 2; continue; }
+        state = 'normal';
+      }
+      index += 1;
+      continue;
+    }
+    if (state === 'dollar-quote') {
+      if (sql.startsWith(dollarTag, index)) {
+        index += dollarTag.length;
+        dollarTag = '';
+        state = 'normal';
+      } else index += 1;
+      continue;
+    }
+    if (sql.startsWith('--', index)) { state = 'line-comment'; index += 2; continue; }
+    if (sql.startsWith('/*', index)) { state = 'block-comment'; index += 2; continue; }
+    if (sql[index] === "'") { state = 'single-quote'; index += 1; continue; }
+    if (sql[index] === '"') { state = 'double-quote'; index += 1; continue; }
+    if (sql[index] === '$') {
+      const match = sql.slice(index).match(/^\$[A-Za-z_][A-Za-z0-9_]*\$|^\$\$/);
+      if (match) { dollarTag = match[0]; state = 'dollar-quote'; index += dollarTag.length; continue; }
+    }
+    index += 1;
+  }
+  assert.equal(state, 'normal', 'SQL contains an unterminated quote or comment');
+}
+
+test('migration contains one complete RPC and anchored idempotency/hash guards', () => {
+  assert.equal((migration.match(/create or replace function public\.recruitos_update_platform_workspace_controls/gi) || []).length, 1);
+  assert.equal((migration.match(/\$function\$/g) || []).length, 2);
+  assert.match(migration, /p_idempotency_key\s*!~\s*'\^\[-A-Za-z0-9._:\]\{16,128\}\$'/);
+  assert.match(migration, /p_request_hash\s*!~\s*'\^\[a-f0-9\]\{64\}\$'/);
+  assertSqlLexicallyClosed(migration);
+  assert.ok(migration.trimEnd().endsWith("in one transaction.';"), 'migration must end after the function comment');
 });

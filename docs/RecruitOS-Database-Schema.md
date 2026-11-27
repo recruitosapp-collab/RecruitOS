@@ -192,8 +192,8 @@ This is a plan-versioned AI snapshot foundation, not the full subscription syste
 
 ## Platform Admin atomic workspace controls (draft migration, not applied)
 
-Migration `20261128100000_recruitos_platform_workspace_controls_atomic.sql` adds an idempotency key, request hash and result snapshot to `platform_admin_audit_events`, then defines the service-role-only `recruitos_update_platform_workspace_controls` RPC.
+Migration `20261128100000_recruitos_platform_workspace_controls_atomic.sql` adds an idempotency key, request hash and result snapshot to `platform_admin_audit_events`, then defines the service-role-only `recruitos_update_platform_workspace_controls` RPC. The SECURITY DEFINER function pins `search_path = pg_catalog, pg_temp` (excluding `public`) and schema-qualifies every application relation, matching the safer pattern used by the other Worker RPCs.
 
 The RPC rechecks the active platform-admin allowlist entry inside the transaction, serializes retries with a tenant/actor/idempotency advisory lock, locks the target agency and controls row, and atomically updates `platform_workspace_controls`, the `settings.billing.platformEntitlementOverrides.features` projection (when supplied), and the append-only platform audit event. A repeated key with the same request hash returns the stored result; reuse with a different hash returns `IDEMPOTENCY_KEY_REUSED`.
 
-The migration is source-only and has not been applied to the shared RecruitOS Supabase project. Compile/runtime, transaction rollback, concurrent idempotency and cross-tenant tests must run against disposable staging before application.
+The migration is source-only and has not been applied to the shared RecruitOS Supabase project. Source review found the PR #161 draft contained malformed regex quoting and duplicated trailing function fragments; PR #163 corrects the migration and adds lexical/structure regression tests. Only the corrected version may proceed to disposable staging. PostgreSQL compilation, transaction rollback, concurrent idempotency and cross-tenant tests must pass before any shared-project application.

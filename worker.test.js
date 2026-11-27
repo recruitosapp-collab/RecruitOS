@@ -835,6 +835,26 @@ test('fails closed on a missing platform-admin auth store instead of proxying to
 })
 
 
+test('fails closed for unregistered resume extraction without calling the legacy API', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; throw new Error('legacy proxy must not run'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/extract-resume', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fileName: 'candidate.txt', dataUrl: 'data:text/plain;base64,dGVzdA==' }),
+    }), {
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+    });
+    assert.equal(response.status, 501);
+    assert.equal((await response.json()).code, 'WORKER_LEGACY_FALLBACK_DISABLED');
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test('returns 501 for enabled Cashfree route without a Worker handler instead of proxying to Render', async () => {
   const originalFetch = globalThis.fetch
   let calls = 0

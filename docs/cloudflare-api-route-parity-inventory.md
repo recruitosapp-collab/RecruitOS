@@ -15,7 +15,7 @@ The inventory below describes source-level parity, not proof that production fla
 | GET /api/health | PR #141 adds a Worker-native alias to the no-upstream edge-health response with GET-only/no-upstream tests | Implemented in source branch only; live deployed Worker script inspected on 2026-11-27 still lacks this alias, so production parity remains unverified |
 | GET /api/auth/setup-status, POST /api/auth/setup, POST /api/auth/login, GET /api/auth/session, POST /api/auth/logout | worker-api/authSessionRoutes.js | Implemented behind RECRUITOS_WORKER_AUTH_ROUTES_ENABLED; staging and membership/session lifecycle verification pending |
 | GET /api/audit | worker-api/teamReadRoutes.js | Implemented behind team flag |
-| GET /api/platform-admin/status, GET /api/platform-admin/workspaces | worker-api/platformAdminRoutes.js (added in this child) | Implemented behind RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED; membership is checked in the configured request tenant, admin identity is checked in platform_admins, registry reads are metadata-only and globally scoped only after admin authorization. The Worker status response advertises read-only capabilities and PlatformAdmin.jsx disables Manage until detail/control routes exist |
+| GET /api/platform-admin/status, GET /api/platform-admin/workspaces | worker-api/platformAdminRoutes.js | Implemented behind RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED; membership is checked in the immutable request tenant, active platform-admin identity is required before global registry reads, and registry reads are metadata-only. PlatformAdmin.jsx remains read-only until the controls migration is compiled and verified in disposable staging |
 | GET /api/platform-admin/workspaces/:tenantId/details | worker-api/platformAdminRoutes.js; metadata-only agency, store-key and membership summary, no workspace payload or AI ledger read | Implemented behind platform-admin flag; active platform-admin authorization and audit required |
 | GET /api/platform-admin/workspaces/:tenantId/controls, GET .../audit | worker-api/platformAdminRoutes.js | Implemented read-only; active platform-admin authorization required before target-tenant reads |
 | PATCH /api/platform-admin/workspaces/:tenantId/controls | `worker-api/platformAdminRoutes.js` calls `recruitos_update_platform_workspace_controls` | Worker-native atomic controls + settings projection + append-only audit RPC; requires `Idempotency-Key`, rechecks active platform admin in the transaction, and rejects key reuse with a different request hash. Migration is source-only/unapplied; disposable staging verification pending; UI remains read-only. |
@@ -42,7 +42,7 @@ The inventory below describes source-level parity, not proof that production fla
 
 1. Keep each RECRUITOS_WORKER_*_ROUTES_ENABLED flag off until its own contract and isolated staging E2E pass.
 2. Platform Admin's global workspace registry is permitted only after active platform-admin authorization. Its membership lookup remains filtered by the immutable request tenant; global metadata reads select no workspace payloads.
-3. A divergent earlier Worker Platform Admin implementation in PR #21 was reviewed but not copied: its missing-user-store path returned null and could fall through to the legacy proxy. This child instead returns 503 and keeps the enabled route inside the Worker. The platform-admin handler never returns null for an enabled /api/platform-admin/* path. PlatformAdmin.jsx waits for the Worker capability response and renders the registry read-only until detail/control parity exists.
+3. A divergent earlier Worker Platform Admin implementation in PR #21 was reviewed but not copied: its missing-user-store path returned null and could fall through to the legacy proxy. The current handler returns 503 and keeps enabled /api/platform-admin/* requests inside the Worker. Cross-tenant detail/control/audit reads require active platform-admin authorization. PlatformAdmin.jsx remains read-only until the controls migration is compiled and verified in disposable staging.
 4. Team, settings, workspace, document and AI billing handlers return 503 when the request tenant's users store is missing; backup and platform-admin handlers retain their dedicated 503 codes. No auth-store failure returns null.
 5. After native dispatch, any request matched by an enabled routeConfig but not handled by a Worker module returns 501 WORKER_ROUTE_NOT_IMPLEMENTED before the Render proxy. Cashfree and subscription lifecycle remain unwired; AI usage now dispatches through the durable AI billing handler.
 6. Keep the backup flag off until signed-in disposable-tenant export/restore, HMAC tamper rejection, cross-tenant rejection, AI-ledger snapshot consistency, private-file rollback and compensation all pass.
@@ -71,12 +71,11 @@ This matrix records every literal API path and every dynamic path matcher found 
 | `/api/platform-admin/status` | GET | `worker-api/platformAdminRoutes.js`, read-only | Platform; staging authorization pending |
 | `/api/platform-admin/workspaces` | GET | `worker-api/platformAdminRoutes.js`, metadata-only read | Platform; two-tenant admin authorization pending |
 | `/api/platform-admin/workspaces/:tenantId/details` | GET | `worker-api/platformAdminRoutes.js`; metadata-only; no workspace payload or AI ledger | Platform; staging authorization pending |
-| `/api/platform-admin/workspaces/:tenantId/controls` | GET, PATCH | GET is Worker-native and platform-admin-only; PATCH remains 501 | Platform; atomic control + audit RPC required |
+| `/api/platform-admin/workspaces/:tenantId/controls` | GET, PATCH | GET is Worker-native and platform-admin-only; PATCH calls the atomic controls RPC with idempotency and in-transaction admin recheck. Migration is source-only; staging compile/concurrency/rollback tests pending | Platform; keep UI mutation disabled until staging passes |
 | `/api/platform-admin/workspaces/:tenantId/plan` | PATCH | Not implemented; no Worker mutation | AI Billing; durable subscription contract required |
 | `/api/platform-admin/workspaces/:tenantId/trial` | PATCH | Not implemented; no Worker mutation | AI Billing; durable subscription contract required |
 | `/api/platform-admin/workspaces/:tenantId/credits` | POST | Not implemented; no Worker mutation | AI Billing; durable ledger RPC required |
 | `/api/platform-admin/workspaces/:tenantId/audit` | GET | Worker-native target-tenant query; platform-admin authorization required | Platform; staging authorization pending |
-| `/api/platform-admin/workspaces/:tenantId/details` | GET | Not implemented; enabled group returns 501 | Platform; metadata-safe detail contract required |
 | `/api/roles` | GET, POST | `worker-api/teamReadRoutes.js`, team flag | Platform; mutation concurrency E2E pending |
 | `/api/roles/:id` | PATCH, DELETE | `worker-api/teamReadRoutes.js`, team flag | Platform; owner/last-owner invariants need staging tests |
 | `/api/users` | GET, POST | `worker-api/teamReadRoutes.js`, team flag | Platform; seat and membership E2E pending |
@@ -149,7 +148,7 @@ The new AI generation and AI Billing route groups are source-registered through 
 
 ### Node API source on main
 
-The current `server/index.js` contains 24 distinct literal API endpoint paths (excluding the `/api/ai/` prefix matcher) and 10 dynamic route patterns. The inventory includes auth/setup/login/session/logout, health, audit, roles/users and their ID routes, six Platform Admin workspace subroutes, backup/restore, Cashfree webhook, subscription, AI ledger/entitlements, AI models/generation, workspace, documents/retention and settings.
+The current `main` `server/index.js` contains 22 concrete literal API endpoint paths after excluding structural prefixes and local upstream URLs, plus 10 dynamic route patterns. The PR #163 source branch contains 24 concrete literal endpoints. The inventory includes auth/setup/login/session/logout, health, audit, roles/users and their ID routes, six Platform Admin workspace subroutes, backup/restore, Cashfree webhook, subscription, AI ledger/entitlements, AI models/generation, workspace, documents/retention and settings.
 
 ### Current main Worker
 
@@ -170,5 +169,83 @@ The source inventory is now 16 synthetic checks. Full application route parity, 
 
 - `GET /api/platform-admin/workspaces/:tenantId/details` returns only agency metadata, store keys/timestamps and membership counts/role counts. It does not select workspace-store payloads, subscription details or AI-ledger rows.
 - `GET .../controls` and `GET .../audit` require an active `platform_admins` record after the request-tenant session and membership checks. Non-admin members receive 403 before any target-tenant read or audit write.
-- The Platform Admin UI exposes these capabilities as read-only. Plan, trial, credit and control mutations remain disabled pending the AI Billing and atomic controls RPC contracts.
+- The Platform Admin UI exposes details and controls as read-only. The control mutation handler and atomic RPC source are present in PR #161; keep the UI mutation disabled until the corrected migration compiles and passes disposable-staging concurrency/rollback tests. Plan, trial and credit mutations remain AI Billing-owned and disabled pending that task's durable contracts.
 - This is source/test coverage only; live two-tenant authorization against a disposable Supabase database remains pending.
+
+
+### Platform Admin controls migration integrity correction — PR #163
+
+Source review of PR #161 found that the draft migration had an unterminated idempotency-key regex literal, omitted the request-hash regex from the function's initial validation block, and contained duplicated trailing PL/pgSQL function fragments after the function comment. The migration must not be applied from PR #161 as-is.
+
+PR #163 replaces it with one complete function body, validates both the 16–128 character idempotency key and 64-character lowercase SHA-256 request hash, and adds regression checks for quote closure, one function definition and one dollar-quote pair. The corrected migration remains source-only until PostgreSQL compilation and runtime tests pass in disposable staging.
+
+
+## Live Cloudflare and Render runtime recheck — 2026-11-28
+
+Read-only inspection used the RecruitOS Cloudflare connection only. The live production Worker script is \`recruitos\`; its script metadata was modified at 2026-11-25T09:06:10Z and its latest listed deployment is \`4146ca2d-2405-4c8d-a228-719352364bbf\` at 2026-11-25T08:04:02Z.
+
+- No \`RECRUITOS_WORKER_*_ROUTES_ENABLED\` bindings are present on the live Worker.
+- \`RECRUITOS_DISABLE_LEGACY_API_FALLBACK\` is present and false.
+- Neither \`RECRUITOS_API_ORIGIN\` nor \`RECRUITOS_PREVIEW_API_ORIGIN\` is bound; the current source's hard-coded Render default remains the effective legacy origin.
+- Only secret binding names were inspected; secret values were not read. Present secret binding names are \`RECRUITOS_DOCUMENT_ENCRYPTION_KEY\`, \`RECRUITOS_SETUP_TOKEN\` and \`SUPABASE_SECRET_KEY\`.
+- The isolated \`recruitos-platform-admin-controls-smoke-20261128\` script has zero bindings; its latest listed deployment is \`f061a51f-bd60-4158-a0ec-f116458dcc5d\`. It is a synthetic smoke harness, not the full application Worker or a Supabase-backed staging deployment.
+- No direct live HTTP response was verified in this run. A deployed script/version is not a route smoke-test pass.
+
+The exact Render service \`recruitos-api\` (\`srv-dbuut5jl550s73bocf9g\`) remains active, unsuspended, on \`main\`, with auto-deploy off. No service or routing change was made.
+
+**Release consequence:** do not enable production route flags, remove the fallback, or delete the Render service until the full application Worker is deployed to isolated staging and its real route-family smoke/E2E tests pass.
+
+
+## Platform Foundation refresh — 2026-11-28 (PR #163 branch)
+
+### Source comparison
+
+- Current `main` `server/index.js` blob: `3c88910bdd8b1a3c3adacecf091836c0f36818ec`.
+- Current `main` `worker.js` blob: `a62684bb4f5d2eeabd7a4af41b582a1a277b664f`; it imports eight platform modules (auth/session, private documents, workspace, team/users/roles/audit and settings).
+- The route-parity test's exact extraction finds 22 concrete literal endpoints on `main` and 24 on the PR #163 source branch. The two branch-only endpoints are `/api/ai/extract-resume` and `/api/documents/retention/review-required`. Existing route-parity regression coverage remains the source inventory gate.
+- Main still has `PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com'` and uses it when `RECRUITOS_API_ORIGIN` is absent. No production route or Worker configuration was changed.
+
+### Platform child-chain coverage
+
+The PR #163 branch `worker.js` blob is `aad698075f9f900bbea34a53b9a841001e48d0ef`; it adds source imports for signed backup/restore, Platform Admin, fallback guard, AI generation and AI Billing in addition to the eight main platform modules. Its route config has 12 groups. These are feature-flagged source handlers, not live production parity.
+
+- Platform Admin: status, workspace registry, metadata-only details, controls read, audit read and atomic controls PATCH are source-registered. The controls RPC is SECURITY DEFINER with `search_path = pg_catalog, pg_temp`, explicitly qualified relations, active-admin recheck, advisory idempotency lock and one transaction for controls/settings/audit. Migration remains unapplied.
+- Backup/restore: signed Worker module is source-registered; build-phase owner direction means no heavyweight customer-data export work is being pursued absent discovered data.
+- AI generation/AI ledger reads: present on the #154-based platform chain, but overlap with the newer #157-based AI Billing implementation remains unresolved.
+- Cashfree/subscription lifecycle: not yet attached to this platform chain. The separate #164/#167 chain adds the billing lifecycle/Cashfree contract and webhook event aliases; it is based on #160/#157/#139, not this #163 chain.
+- AI models listing and remaining Node API methods are not yet proven native. Unsupported routes must remain fail-closed; do not enable flags or fall back silently.
+
+### Sibling branch reconciliation
+
+- PR #163: base PR #161; latest head `cf4b02a89f9509a7ddd8ff6320c369436b2fa973`.
+- PR #167: base PR #164 exact head `7106cbb8202f88ae1d9bd2d00765f8a788073e1b`; latest head `a32d3836b08bbe576f63ed01304f33ed7e85799c`.
+- The AI generation/reservation code in #154 and #157 overlaps in `aiCreditRepository.js`, `aiGenerationRoutes.js`, `routeConfig.js` and `worker.js`. Do not cherry-pick or retarget these branches until AI Billing names one authoritative implementation and provides a file-level migration/test plan. Coordination comments were posted on #163 and #167.
+
+### Isolated runtime smoke boundary
+
+The new synthetic Worker harness is committed as `worker-api/platformAdminRuntimeSmokePreview.js` and `worker-api/platformAdminRuntimeSmokePreview.test.js`. Cloudflare deployed script `recruitos-platform-admin-runtime-smoke-20261128` with zero bindings/secrets (deployment `43012a8f-3e75-4d4f-8262-6609dd76429a`, version `8d3b89ee-7bee-4053-a688-ce7405cd60f7`). A temporary one-minute Cron trigger was removed and the schedules API returned an empty list. The available execution clients were blocked before HTTP reached the Worker; Observability returned zero events. **The script is deployed, but its 14-case edge smoke has not been observed executing.**
+
+The focused migration regression test `node --test worker-api/platformAdminControlsMigration.test.js` was run against the exact committed SQL/test blobs in Node 22.16 and passed 8/8. Full repository tests, build/lint, PostgreSQL compilation, disposable Supabase E2E and actual HTTP smoke remain pending.
+
+
+### Additional Node endpoint discovered in the PR #163 source chain
+
+The current #163-branch `server/index.js` adds `POST /api/ai/extract-resume` (local PDF/DOCX/TXT extraction) and `POST /api/documents/retention/review-required` compared with `main`. The document-retention batch route is already Worker-native in `worker-api/documentRoutes.js`, dispatched by the documents prefix group, and covered by `worker-api/documentRoutes.test.js`; it is not a parity gap. Resume extraction is the remaining AI Billing-owned gap: it is not registered in the Worker route config and has no Worker-native handler yet, so keep it fail-closed when the global fallback-disable binding is enabled and coordinate a Worker-compatible parser/privacy contract with AI Billing. The strings `http://127.0.0.1:11434/api/tags` and `http://127.0.0.1:11434/api/chat` are local Ollama upstream paths inside the Node handler, not RecruitOS API endpoints. The route-parity regression test now explicitly excludes those two local paths rather than treating them as RecruitOS endpoints.
+
+
+### Fail-closed coverage for the remaining AI resume-extraction gap
+
+`worker-api/legacyFallback.test.js` now includes an explicit `POST /api/ai/extract-resume` regression: with `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`, it returns a no-store HTTP 501 `WORKER_LEGACY_FALLBACK_DISABLED` response. The focused Node suite passed 6/6 against the exact committed module/test blobs in Node 22.16. This is safe fallback behavior, not native route parity; AI Billing still owns the Worker-compatible extraction contract.
+
+
+## Security child-chain ancestry recheck — 2026-11-28
+
+- PR #63 head `048feddc32e77632254570f74295b294339e8644` is the exact base of PR #72.
+- PR #72 head `a25fa3664544fb97de946fb7d5383dbb71a5a60a` is the exact base of PR #78.
+- PR #78 head `b92ee0869b3750d9ef367ff958d1231a1ba9d04d` is the exact base of PR #81.
+- PR #84 base `66fcdfaddb07e4e03b657e6ea54ca29ebd90d225` is 14 commits ahead of PR #81 head and 0 behind; PR #84 adds 11 further commits. Its snapshot-export work is therefore a descendant of the atomic backup/ledger chain, not a divergent sibling.
+- PR #47 is based on older backup-restore commit `d5dc489c423470431946308530ed4d544936d5ab`, which is 34 commits behind PR #78 head. Keep #47 separate and do not integrate its unconditional no-fallback change until the newer chain and release gates are reconciled.
+- All six related PRs remain Open/Draft/Mergeable. No merge, rebase or force-push was performed.
+
+
+The PR #163 branch also adds a full Worker integration regression in `worker.test.js` for `POST /api/ai/extract-resume`: with `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`, the Worker returns HTTP 501 `WORKER_LEGACY_FALLBACK_DISABLED` and the mocked upstream fetch count stays zero. The global guard is source-verified to run before the legacy proxy call (5/5 source assertions). This prevents a Render call after the cutover guard is enabled, but the AI resume-extraction handler itself remains unimplemented and must be resolved before the final fallback is removed.

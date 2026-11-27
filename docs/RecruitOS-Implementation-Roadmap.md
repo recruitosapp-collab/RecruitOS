@@ -259,7 +259,7 @@ No database migration was applied and no production deployment was performed in 
 
 ## Current Node-to-Worker API parity gaps — 2026-11-27
 
-- [x] Re-audit main server/index.js versus main worker.js: 24 literal endpoint paths plus 10 dynamic route patterns; main Worker currently covers auth/session, team, workspace, documents, settings and edge health only.
+- [x] Re-audit main server/index.js versus main worker.js: 22 concrete literal endpoint paths plus 10 dynamic route patterns using the parity test's structural-prefix/local-Ollama exclusions; main Worker currently covers auth/session, team, workspace, documents, settings and edge health only.
 - [x] Re-audit AI-enabled PR #154/#156 child chain: platform-admin, backup/restore, Gemini generation and AI Billing groups/handlers are present, but Cashfree has no handler, subscription reads are 501, and GET /api/ai/models is not registered.
 - [x] Add 5 route-contract smoke cases for AI models and Cashfree/subscription gaps; total synthetic preview cases now 16.
 - [ ] AI Billing owner to complete Worker-native GET /api/ai/models, Cashfree webhook and subscription lifecycle parity; Platform Foundation will integrate the reviewed child without duplicating business logic.
@@ -270,7 +270,7 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add metadata-only `GET /api/platform-admin/workspaces/:tenantId/details` using agency, workspace-store metadata and tenant-filtered membership rows; do not select workspace payloads or AI-credit ledger rows.
 - [x] Require an active `platform_admins` record before cross-tenant controls, audit or detail reads, after the current tenant's durable session and membership checks.
 - [x] Add regression coverage for non-admin 403 responses before any target-tenant read, plus tenant-filter and metadata-only repository contracts.
-- [x] Keep Platform Admin details and controls read-only in the UI; plan, trial, credit and control mutations remain disabled until their durable RPC contracts are ready.
+- [x] Keep Platform Admin details and controls read-only in the UI; the controls handler/RPC source exists, but mutation remains disabled until its corrected migration compiles and passes disposable-staging concurrency/rollback tests. Plan, trial and credit mutations remain AI Billing-owned.
 - [ ] Execute two-tenant platform-admin authorization and detail/audit reads against disposable Supabase staging; live runtime verification remains pending.
 
 ## Cloudflare preview runtime evidence — 2026-11-27
@@ -308,7 +308,7 @@ No database migration was applied and no production deployment was performed in 
 - [x] Revalidate the active platform-admin allowlist row inside the transaction; lock the target agency and controls row; serialize idempotency retries; update controls, settings entitlement projection and audit in one transaction.
 - [x] Add strict feature allowlists, canonical request hashing, mandatory `Idempotency-Key`, replay response and conflicting-payload HTTP 409.
 - [x] Bound request-body reads to 16 KiB, including declared Content-Length and streamed bytes.
-- [x] Execute 27 route/repository test functions in an isolated V8 harness; all 26 passed. This was not the Node test runner.
+- [x] Execute 27 route/repository test functions in an isolated V8 harness; all 27 passed. This was not the Node test runner.
 - [x] Execute 9 SQL source-contract assertions; all 9 passed.
 - [x] Deploy an isolated RecruitOS Cloudflare Worker script `recruitos-platform-admin-controls-smoke-20261128` with no bindings, secrets or Supabase access; deployment ID `558864aaf06c4cf1a9165d6d64d0efcf`.
 - [x] Enable the isolated workers.dev subdomain; remove the temporary Cron schedule and verify the schedule list is empty.
@@ -316,3 +316,74 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Apply/compile the atomic controls migration only in disposable Supabase staging; verify concurrent idempotency, conflicting payload, transaction rollback, admin revocation and cross-tenant target rejection.
 - [ ] Keep Platform Admin UI mutation controls disabled until staging verification passes.
 - [ ] Full application Worker deployment, all-route HTTP smoke and complete Supabase staging E2E remain release gates.
+
+
+## 2026-11-28 — Platform Admin controls migration integrity correction (PR #163)
+
+- [x] Review the PR #161 migration before staging; detect an unterminated idempotency-key regex literal, missing request-hash validation in the function guard, and duplicated PL/pgSQL fragments after the function comment.
+- [x] Replace the malformed/duplicated draft with one complete recruitos_update_platform_workspace_controls function; add anchored idempotency-key and SHA-256 request-hash checks.
+- [x] Add regression assertions for one function definition, one matching dollar-quote pair, both regex guards, and SQL lexical quote/comment closure.
+- [x] Run `node --test worker-api/platformAdminControlsMigration.test.js` against the exact committed migration/test blobs in Node 22.16; 8/8 passed. Full repository test/build/lint checks remain pending.
+- [ ] Compile and exercise the corrected migration only in disposable Supabase staging; verify concurrent same-key replay, different-payload conflict, rollback atomicity, admin revocation and cross-tenant denial. Do not apply to the shared RecruitOS project.
+
+
+## 2026-11-28 — Platform controls RPC search-path hardening
+
+- [x] Restrict the SECURITY DEFINER controls RPC to `search_path = pg_catalog, pg_temp`; all application tables remain explicitly `public.`-qualified.
+- [x] Add regression coverage that rejects `public` in the function search path and verifies qualified relation references.
+- [x] Read-only Supabase ACL check confirms `anon`, `authenticated` and `service_role` do not have CREATE on `public`; the function nevertheless avoids relying on that privilege state.
+- [ ] Execute the focused Node tests and compile/run the migration only in disposable PostgreSQL staging. No shared-project migration is authorized.
+
+
+## 2026-11-28 — Platform Admin runtime harness and SQL hardening follow-up
+
+- [x] Pin the SECURITY DEFINER controls RPC to `search_path = pg_catalog, pg_temp`; every application relation is explicitly schema-qualified. The read-only Supabase ACL check also confirmed application roles cannot CREATE in `public`.
+- [x] Strengthen the search-path regression test to use actual whitespace/dot regex escapes; the focused migration suite now passes 8/8 in Node 22.16.
+- [x] Add a reusable 14-case synthetic Platform Admin preview Worker and Node test under `worker-api/platformAdminRuntimeSmokePreview.js` and `worker-api/platformAdminRuntimeSmokePreview.test.js`.
+- [x] Deploy isolated script `recruitos-platform-admin-runtime-smoke-20261128` (deployment `43012a8f-3e75-4d4f-8262-6609dd76429a`, version `8d3b89ee-7bee-4053-a688-ce7405cd60f7`) with zero bindings/secrets; enable observability and its isolated workers.dev subdomain (`recruitos-app`); add then remove a temporary Cron trigger and verify no schedules remain.
+- [ ] Run the committed 14-case preview Node test and full repository tests/build/lint.
+- [ ] Obtain a real HTTP/Worker invocation: available execution clients were blocked before reaching the script and Observability returned zero events, so no live runtime smoke pass is claimed.
+- [ ] Compile and exercise the controls migration in disposable PostgreSQL staging; do not apply it to the shared project.
+
+
+## 2026-11-28 — Route parity scanner correction
+
+- [x] Exclude the two localhost Ollama upstream paths `/api/tags` and `/api/chat` from the RecruitOS API endpoint scanner; add regression tests so they cannot inflate the route inventory.
+- [x] Reconcile the source counts using the same extraction as `server/workerApiParity.test.js`: 22 concrete literal endpoints on main and 24 on the PR #163 source branch, plus 10 dynamic matchers. The branch adds `POST /api/ai/extract-resume` and `POST /api/documents/retention/review-required`.
+- [x] Execute eight source-contract assertions against exact GitHub source blobs: route counts, branch-only endpoints, Ollama exclusion, dynamic matcher names, literal/dynamic inventory completeness and health alias coverage — 8/8 passed. This is not the Node test runner.
+- [ ] Run `node --test server/workerApiParity.test.js` and full repository tests/build/lint.
+- [x] Confirm `POST /api/documents/retention/review-required` is already Worker-native in `worker-api/documentRoutes.js` and covered by `worker-api/documentRoutes.test.js`.
+- [ ] Coordinate `POST /api/ai/extract-resume` with AI Billing; it remains the only branch-only literal route without a Worker handler and must fail closed when the legacy fallback is disabled.
+
+
+## 2026-11-28 — Focused validation evidence
+
+- [x] Run the exact committed `platformAdminControlsMigration.test.js` and SQL migration blobs with `node --test` in Node 22.16: 8/8 passed.
+- [x] Run `node --check` on the exact committed `server/workerApiParity.test.js` and `platformAdminRuntimeSmokePreview.test.js`: both parse successfully.
+- [x] Execute source-contract assertions against exact GitHub blobs: route inventory/dynamic matcher/health coverage 8/8; document-retention authorization, input validation, pre-write validation, single store write and audit coverage 9/9.
+- [ ] Execute `node --test server/workerApiParity.test.js`, `node --test worker-api/documentRoutes.test.js` and `node --test worker-api/platformAdminRuntimeSmokePreview.test.js` in the repository checkout; these full tests have not yet run.
+- [ ] Obtain a direct Cloudflare HTTP invocation or Observability event for the deployed 14-case preview harness. Deployment metadata alone is not runtime execution evidence.
+
+
+## 2026-11-28 — Fail-closed resume extraction guard
+
+- [x] Add an explicit regression test proving unregistered `POST /api/ai/extract-resume` returns HTTP 501 with `WORKER_LEGACY_FALLBACK_DISABLED` and no-store when the cutover guard is enabled.
+- [x] Run the exact committed `legacyFallback.js` and `legacyFallback.test.js` blobs with `node --test` in Node 22.16: 6/6 passed. The route remains unimplemented and AI Billing-owned; the test proves it cannot call Render after the fallback-disable switch is enabled.
+- [ ] AI Billing to implement or explicitly retire the local Ollama resume-extraction contract before final fallback removal.
+
+
+## Security child-chain ancestry recheck — 2026-11-28
+
+- PR #63 head `048feddc32e77632254570f74295b294339e8644` is the exact base of PR #72.
+- PR #72 head `a25fa3664544fb97de946fb7d5383dbb71a5a60a` is the exact base of PR #78.
+- PR #78 head `b92ee0869b3750d9ef367ff958d1231a1ba9d04d` is the exact base of PR #81.
+- PR #84 base `66fcdfaddb07e4e03b657e6ea54ca29ebd90d225` is 14 commits ahead of PR #81 head and 0 behind; PR #84 adds 11 further commits. Its snapshot-export work is therefore a descendant of the atomic backup/ledger chain, not a divergent sibling.
+- PR #47 is based on older backup-restore commit `d5dc489c423470431946308530ed4d544936d5ab`, which is 34 commits behind PR #78 head. Keep #47 separate and do not integrate its unconditional no-fallback change until the newer chain and release gates are reconciled.
+- All six related PRs remain Open/Draft/Mergeable. No merge, rebase or force-push was performed.
+
+
+## 2026-11-28 — Worker-level resume extraction no-upstream regression
+
+- [x] Add a full Worker integration regression in `worker.test.js` for `POST /api/ai/extract-resume`: with `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`, the Worker returns HTTP 501 `WORKER_LEGACY_FALLBACK_DISABLED` and the mocked upstream fetch count remains zero.
+- [x] Source-contract check confirms the global fallback guard runs before the legacy `fetch(upstreamRequest)` call and covers every `/api` path; 5/5 assertions passed.
+- [ ] Run the full Worker test suite in the repository checkout. The focused fallback helper suite passed 6/6; the new Worker integration test is authored but not yet run by Node.

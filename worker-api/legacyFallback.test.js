@@ -40,3 +40,18 @@ test('returns a no-store 501 response for API requests when fallback is disabled
     code: 'WORKER_LEGACY_FALLBACK_DISABLED',
   });
 });
+test('fails closed for the unregistered resume-extraction route when legacy fallback is disabled', async () => {
+  const response = legacyApiFallbackDisabledResponse(new Request('https://example.test/api/ai/extract-resume', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fileName: 'candidate.txt', dataUrl: 'data:text/plain;base64,dGVzdA==' }),
+  }), {
+    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+  });
+  assert.equal(response.status, 501);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await response.json(), {
+    error: 'This API route is not available on the Worker yet.',
+    code: 'WORKER_LEGACY_FALLBACK_DISABLED',
+  });
+});
