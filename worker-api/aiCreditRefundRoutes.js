@@ -1,4 +1,3 @@
-const encoder = new TextEncoder();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const IDEMPOTENCY = /^[A-Za-z0-9._:-]{8,128}$/;
 function json(body, status = 200) {
@@ -11,8 +10,31 @@ function cookieValue(request) {
   try { return decodeURIComponent(entry.slice('recruitos_session='.length)); } catch { return ''; }
 }
 async function bodyOf(request) {
-  const raw = await request.text();
-  if (encoder.encode(raw).byteLength > 8192) return { error: 'Request is too large.', status: 413 };
+  const declaredLength = Number(request.headers.get('content-length'));
+  if (Number.isFinite(declaredLength) && declaredLength > 8192) {
+    return { error: 'Request is too large.', status: 413 };
+  }
+  const reader = request.body?.getReader();
+  if (!reader) return { value: {} };
+  const decoder = new TextDecoder();
+  let total = 0;
+  let raw = '';
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      total += chunk.value?.byteLength || 0;
+      if (total > 8192) {
+        await reader.cancel();
+        return { error: 'Request is too large.', status: 413 };
+      }
+      raw += decoder.decode(chunk.value, { stream: true });
+    }
+    raw += decoder.decode();
+  } catch {
+    try { await reader.cancel(); } catch { /* already closed */ }
+    return { error: 'Request body could not be read.', status: 400 };
+  }
   try {
     const value = raw ? JSON.parse(raw) : {};
     return value && typeof value === 'object' && !Array.isArray(value) ? { value } : { error: 'Invalid request body.', status: 400 };
