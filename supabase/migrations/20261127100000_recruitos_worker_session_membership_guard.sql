@@ -1,5 +1,13 @@
 -- Enforce active workspace membership at the durable Worker session boundary.
 -- Draft only: validate in a disposable non-production PostgreSQL/Supabase database.
+-- Pin the existing SECURITY DEFINER membership writers as well. Their table
+-- references remain in public, while built-ins resolve from pg_catalog and
+-- temporary schemas cannot shadow public relations.
+alter function public.recruitos_bootstrap_workspace_owner(uuid, jsonb)
+  set search_path = pg_catalog, public, pg_temp;
+alter function public.recruitos_replace_workspace_users(uuid, jsonb, jsonb)
+  set search_path = pg_catalog, public, pg_temp;
+
 -- Backfill membership rows for users that already exist in the tenant-scoped
 -- users store. Preserve any existing membership status; only missing mappings
 -- are created. This keeps current pilot accounts able to sign in after rollout.
