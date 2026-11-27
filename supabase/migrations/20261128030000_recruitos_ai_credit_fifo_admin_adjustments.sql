@@ -201,7 +201,8 @@ begin
   if found then
     if v_existing.entry_type <> 'admin_adjustment' or v_existing.bucket <> 'admin'
       or v_existing.credits_delta <> -p_credits or v_existing.reference_id is distinct from v_grant.id::text
-      or v_existing.reason is distinct from btrim(p_reason) or v_existing.actor_id is distinct from p_actor_id then
+      or v_existing.reason is distinct from btrim(p_reason) or v_existing.actor_id is distinct from p_actor_id
+      or v_existing.expires_at is distinct from v_grant.expires_at then
       raise exception 'Admin AI credit revocation idempotency conflict' using errcode = '23505';
     end if;
     return jsonb_build_object('allowed', true, 'duplicate', true, 'status', 'revoked',
