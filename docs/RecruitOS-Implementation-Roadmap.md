@@ -194,3 +194,22 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Restore the encrypted export into a disposable isolated tenant and reconcile all row/store/object counts and checksums before production cutover.
 - [ ] Inventory Render disk mounts and any private-file source outside the configured data directory; the exporter does not claim coverage of arbitrary mount points or the global `platform_admins` table.
 - [ ] Resolve the current Supabase authorization release blocker: 8 public tables have RLS enabled but 0 policies and 0 FORCE RLS; `service_role` has BYPASSRLS. Keep explicit tenant filters and RPC authorization tests mandatory. Do not apply a broad policy or unreviewed production migration.
+
+
+## 2026-11-27 Cloudflare Worker-native AI/Billing increment
+
+- [x] Port the provider-independent reservation contract and PR #118 durable reservation migration into the current Platform Foundation dependency chain.
+- [x] Port PR #132 append-only AI ledger semantic migration into the same chain; add immutable plan-version provenance to reservations and usage/refund ledger entries.
+- [x] Port PR #136 Gemini provider and review-first generation handler into worker-api; register POST /api/ai/generate through the coordinated Worker route registry behind RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED.
+- [x] Add durable tenant-scoped entitlement snapshot and external-AI consent/audit RPC adapters; missing snapshot or missing/withdrawn candidate consent fails closed.
+- [x] Verify candidate subject references against the authenticated tenant workspace before reservation or provider invocation.
+- [x] Add Worker-native AI usage/entitlement/ledger reads and owner-only idempotent generation refunds behind RECRUITOS_WORKER_AI_BILLING_ROUTES_ENABLED (legacy AI usage flag dispatches the same durable handler).
+- [x] Add Worker configuration gates requiring the Gemini secret by binding name only; Cashfree routes now require explicit CASHFREE_ENV=sandbox, client credentials and webhook secret before any future handler can be enabled.
+- [x] Add provider-independent contract, repository, route, Gemini and route-configuration regression suites; execute 63 focused source tests in an isolated V8 harness with Web API polyfills.
+- [ ] Execute the focused Node test command in the repository runtime: node --test worker-api/aiCreditReservationContract.test.js worker-api/aiCreditRepository.test.js worker-api/aiEntitlementConsentRepository.test.js worker-api/aiBillingRoutes.test.js worker-api/aiGenerationRoutes.test.js worker-api/geminiProvider.test.js worker-api/routeConfig.test.js.
+- [ ] Replay migrations 20261127110000, 20261127133000 and 20261127160000 in disposable PostgreSQL; verify tenant-lock concurrency, rollback, reservation/settlement/refund and consent-withdrawal races.
+- [ ] Integrate explicit candidate external-AI consent capture from Core Modules PRs #65/#67; the new consent event RPC is service-role-only and does not invent or create consent.
+- [ ] Implement purchased/admin credit buckets with FIFO/expiry and refund/release reconciliation before enabling credit mutations beyond the existing included/unmetered reservation path.
+- [ ] Implement durable plan catalogue/version publication, trial/free-plan/subscription lifecycle, renewal/grace/cancellation/downgrade, Cashfree sandbox order/webhook verification and idempotent billing events.
+- [ ] Verify Cloudflare GEMINI_API_KEY presence without exposing its value; the last recorded live configuration inventory says it was absent. Do not enable the AI flag until the secret and DPDP consent prerequisites are verified.
+- [ ] Run isolated Cloudflare Worker + disposable Supabase E2E and frontend compatibility tests. No production route flags, deployments or Render fallback changes are authorized by this source increment.
