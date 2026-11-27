@@ -32,7 +32,7 @@ test('Node cloud backup uses the reservation-quiescent export RPC', () => {
   assert.match(safeReader, /rpc\('recruitos_export_ai_credit_ledger_for_backup'/)
   assert.doesNotMatch(safeReader, /\.from\('ai_credit_ledger'\)/)
   assert.match(safeReader, /snapshot\.entries\.length !== snapshot\.total/)
-  assert.match(safeReader, /validateAiCreditLedgerBackupSnapshot\\(snapshot, tenantId, limit\\)/)
+  assert.match(safeReader, /validateAiCreditLedgerBackupSnapshot\\(data, tenantId, limit\\)/)
 })
 
 test('Node cloud restore uses one atomic reservation-aware import RPC', () => {
