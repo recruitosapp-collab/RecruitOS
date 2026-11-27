@@ -138,6 +138,21 @@ Release limitations:
 - Full restore is not a single global transaction: ledger import is atomic, while workspace stores use compensating rollback and private files are staged/cleaned separately.
 - A signed-in disposable-tenant export/restore/rollback drill and PostgreSQL concurrency/postflight execution remain mandatory.
 
+## Request-scoped tenant context and login protection
+
+- Integrated the opt-in `X-RecruitOS-Tenant-ID` selector. It is disabled by default, validates/normalizes UUIDs, is rejected for Preview, owner setup, Platform Admin and Cashfree webhooks, and is never treated as authorization.
+- Worker resolves tenant context once per request and passes that tenant to all existing native session, workspace, team, settings, billing and backup repositories.
+- Every selected-tenant session lookup and store read is scoped by the same tenant UUID; the existing guarded session-creation RPC requires active membership and revokes sessions on membership suspension.
+- Preview requests fail closed unless the configured Preview tenant is valid and distinct from the production tenant. Enabled native routes now pass through a fail-closed runtime binding preflight.
+- Worker-native login throttling is partitioned by normalized tenant UUID plus source IP. This is isolate-local best-effort state, not a globally coordinated brute-force control.
+- Added concurrent two-tenant Worker regression coverage and tenant-scoped login throttle tests.
+
+Release limitations:
+- The selector remains disabled by default; no Worker environment bindings were changed.
+- Browser tenant switching and UI tenant selection are not implemented by this increment.
+- The concurrency tests use deterministic PostgREST mocks and do not prove PostgreSQL RLS or production isolation.
+- A disposable two-tenant Supabase staging drill and distributed rate-limit control remain release gates.
+
 ## Roadmap-derived remaining release gates
 
 The current roadmap has 24 unchecked checklist entries. Its narrative explicitly says several underlying UI/workflow elements already exist, while production persistence, tenancy, runtime validation, compliance and operational readiness remain. Consolidation must preserve this distinction.
