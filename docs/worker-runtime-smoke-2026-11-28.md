@@ -21,7 +21,7 @@ This wrapper imports the actual `worker.js` entrypoint. Both the isolated `/__sm
 15. AI-ledger GET without a session → 401.
 16. Unimplemented API path with global fallback disabled → 501 `WORKER_LEGACY_API_FALLBACK_DISABLED`.
 
-The wrapper logs one structured `RECRUITOS_APP_RUNTIME_SMOKE` event with per-case status and pass/fail. All calls use synthetic tenant IDs, a non-routable Supabase hostname and placeholder values; no database request is expected. The Worker is deployed without Cloudflare bindings or production secrets.
+The wrapper logs one structured `RECRUITOS_APP_RUNTIME_SMOKE` event with per-case status and pass/fail. During the matrix it temporarily replaces the global outbound `fetch` with a rejecting counter, restores it in `finally`, and records the exact upstream-request count. All calls use synthetic tenant IDs, a non-routable Supabase hostname and placeholder values; no database request is expected. The Worker is deployed without Cloudflare bindings or production secrets.
 
 ## Deployment isolation
 
