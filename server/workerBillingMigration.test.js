@@ -51,6 +51,10 @@ test('AI reservations bind tenant-owned entitlement snapshot and exact plan vers
   assert.ok(sql.includes('recruitos_ai_credit_reserve_with_snapshot'));
   assert.ok(sql.includes('entitlement_snapshot_id = p_entitlement_snapshot_id'));
   assert.ok(sql.includes('Duplicate AI generation conflicts with its original entitlement snapshot'));
+  const start = sql.indexOf('create or replace function public.recruitos_ai_credit_reserve_with_snapshot');
+  const end = sql.indexOf('$function$;', start);
+  const block = sql.slice(start, end);
+  assert.ok(block.indexOf("v_result->>'duplicate'") < block.indexOf("v_result->>'allowed'"));
 });
 
 test('AI entitlement reads reconcile lifecycle and reject inactive subscriptions', () => {
