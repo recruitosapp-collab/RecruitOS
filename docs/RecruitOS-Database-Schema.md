@@ -188,3 +188,12 @@ The consent event RPC is not exposed as a public endpoint and must only be calle
 The owner-only Worker refund route appends a positive refund ledger entry for a previously committed, versioned generation; it never updates or deletes ledger history. The refund preserves the original bucket and expiry, so an already-expired credit does not become spendable again.
 
 This is a plan-versioned AI snapshot foundation, not the full subscription system. No commercial plan versions are seeded because PRD pricing is explicitly proposed and not approved. Subscription lifecycle, Cashfree order/webhook tables, purchased/admin FIFO and usage-meter publication remain separate work. The migration is not applied to shared/production Supabase; run supabase/verification/worker_ai_billing_postflight.sql only after replay in disposable staging.
+
+
+## Platform Admin atomic workspace controls (draft migration, not applied)
+
+Migration `20261128100000_recruitos_platform_workspace_controls_atomic.sql` adds an idempotency key, request hash and result snapshot to `platform_admin_audit_events`, then defines the service-role-only `recruitos_update_platform_workspace_controls` RPC.
+
+The RPC rechecks the active platform-admin allowlist entry inside the transaction, serializes retries with a tenant/actor/idempotency advisory lock, locks the target agency and controls row, and atomically updates `platform_workspace_controls`, the `settings.billing.platformEntitlementOverrides.features` projection (when supplied), and the append-only platform audit event. A repeated key with the same request hash returns the stored result; reuse with a different hash returns `IDEMPOTENCY_KEY_REUSED`.
+
+The migration is source-only and has not been applied to the shared RecruitOS Supabase project. Compile/runtime, transaction rollback, concurrent idempotency and cross-tenant tests must run against disposable staging before application.
