@@ -430,3 +430,6 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add 10 parser regression tests and a team route regression proving oversized role/user mutations return 413 without persistence writes.
 - [ ] Execute the committed shared-parser and team-route tests plus the full repository test/build/lint suite in the exact branch checkout.
 - [ ] Run the full application Worker against disposable Supabase staging; no production flags or fallback changes are included in this child.
+
+
+- [x] Deploy a no-binding RecruitOS Cloudflare Worker smoke harness for the shared streaming JSON parser; deployment accepted as `recruitos-request-body-smoke-20261128-r11` (deployment `f12df118-08aa-423e-814c-7d209f095617`, version `b17d6a80-81f4-42e7-8c8b-2e2dc3192b42`). The harness source is `worker-api/readJsonBodyPreviewSmoke.js`. Direct HTTP and telemetry invocation could not be verified; temporary Cron trigger was removed. Do not mark edge-runtime smoke as passed.
