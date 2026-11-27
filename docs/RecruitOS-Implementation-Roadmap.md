@@ -59,14 +59,14 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 
 ## Phase 6 — SaaS plans, billing and usage entitlements (planned)
 
-**Progress note:** Initial draft plan catalogue and pure entitlement helpers were added in `server/billingPlans.js` with unit tests in `server/billingPlans.test.js`. This is an isolated foundation only; persistence, API integration, enforcement, and local test execution remain outstanding.
+**Progress note:** Draft plan catalogue and pure entitlement helpers exist in `server/billingPlans.js` and `server/entitlementService.js`. A feature-flagged Worker route now exposes entitlement/subscription reads, AI ledger reads, and trial/free-plan transitions; Cashfree checkout/payment actions deliberately remain on the existing API. The Worker route is disabled by default. Its limited-write trial path still uses an isolate-local queue and JSON settings, so durable cross-instance atomic subscription mutations, full metering/enforcement, payment lifecycle, and combined runtime validation remain outstanding.
 
 - [ ] Validate proposed Free/Starter/Growth/Professional/Enterprise pricing, included seats/jobs/storage/AI credits and feature packaging with customer interviews and cost modelling.
 - [ ] Build editable plan catalogue and versioning; Super Admin can create, edit, deactivate, publish/private and configure signup eligibility.
-- [ ] Implement tenant subscriptions, trial lifecycle (proposed 14 days; no card; no automatic charge), renewal/cancellation, payment-failure grace period and downgrade-to-Free behaviour.
-- [ ] Implement entitlement service with plan-version defaults plus tenant overrides; avoid hard-coded limits in individual modules.
+- [ ] Implement tenant subscriptions, trial lifecycle (proposed 14 days; no card; no automatic charge), renewal/cancellation, payment-failure grace period and downgrade-to-Free behaviour. Feature-flagged Worker GET/read routes and draft trial/switch-to-Free handlers exist; the write path is not production-safe until converted to durable cross-isolate atomic RPCs and concurrency-tested.
+- [ ] Implement entitlement service with plan-version defaults plus tenant overrides; avoid hard-coded limits in individual modules. Central plan/entitlement helpers and the gated Worker entitlements response exist; rollout and enforcement verification remain.
 - [ ] Meter seats, active requirements/jobs, private storage and AI credits; show usage, limits, reset dates and upgrade paths.
-- [ ] Implement append-only AI credit ledger, monthly grants, purchased top-ups, deductions, refunds, idempotency, bulk usage estimate/confirmation and audit history.
+- [ ] Implement append-only AI credit ledger, monthly grants, purchased top-ups, deductions, refunds, idempotency, bulk usage estimate/confirmation and audit history. The tenant-scoped ledger and atomic usage/adjustment RPCs exist, and the Worker can read tenant-validated ledger balances/history; purchase/refund integration, bulk reservation workflows and full audit/reconciliation remain.
 - [ ] Add Super Admin plan/tenant override controls and subscription/usage/credit history views.
 - [ ] Integrate a payment gateway only after provider, fees, recurring billing, GST/tax invoice and refund policy are explicitly approved.
 - [ ] Test trial expiry, upgrade/downgrade, limit overage, payment failures, refunds, cancellation, data preservation and webhook replay.
