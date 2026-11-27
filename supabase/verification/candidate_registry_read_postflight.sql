@@ -8,7 +8,7 @@ select
   exists(select 1 from target) as function_exists,
   coalesce((select prosecdef from target), false) as security_definer,
   coalesce((select array_to_string(proconfig, ',') from target), '') as function_config,
-  coalesce((select position('search_path=public, pg_temp' in array_to_string(proconfig, ',')) > 0 from target), false) as fixed_search_path,
+  coalesce((select position('search_path=pg_catalog, pg_temp' in array_to_string(proconfig, ',')) > 0 from target), false) as fixed_search_path,
   coalesce((select position('auth.role()' in prosrc) > 0 and position('service_role' in prosrc) > 0 from target), false) as service_role_guard,
   coalesce((select position('insert into' in lower(prosrc)) = 0
     and position('update ' in lower(prosrc)) = 0
