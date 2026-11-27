@@ -40,6 +40,9 @@ test('placement history and checklist are read from tenant-matched relational ch
   assert.match(migration, /placement_offer_document_events e where e.tenant_id = p_tenant_id/);
   assert.match(migration, /replacement_guarantee_events e where e.tenant_id = p_tenant_id/);
   assert.match(migration, /jsonb_array_length\(coalesce\(p\.snapshot->'offerChecklist'/);
+  assert.match(migration, /d\\.is_completed is not distinct from/);
+  assert.match(migration, /g\\.case_status is distinct from coalesce/);
+  assert.match(migration, /p\\.currency is distinct from coalesce/);
 });
 
 test('placement read RPC grants execution only to service_role and postflight remains read-only', () => {
