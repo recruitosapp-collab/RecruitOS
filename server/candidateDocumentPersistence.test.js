@@ -124,3 +124,20 @@ test('rejects missing tenant, actor, malformed snapshots and empty event sets', 
   assert.throws(() => build([], [document()], { at: 'not-a-date' }), /timestamp is invalid/i);
   assert.throws(() => build(null, [], { documents: [] }), /at least one candidate document event/i);
 });
+
+
+test('flags a candidate CV with no retention date for privacy review', () => {
+  const noRetention = { ...candidate, retentionUntil: undefined };
+  const payload = buildCandidateDocumentWorkflowPayload({
+    tenantId,
+    expectedDocuments: null,
+    documents: [document()],
+    candidates: [noRetention],
+    actor,
+    at,
+    auditEvents: [],
+    idFactory: () => 'b1c5e3d0-5b2a-4d4e-8f10-112233445566',
+  });
+  assert.equal(payload.p_candidate_documents[0].retention_until, null);
+  assert.equal(payload.p_candidate_documents[0].needs_review, true);
+});
