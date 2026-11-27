@@ -39,7 +39,7 @@ revoke all on public.ai_credit_reservation_allocations from public, anon, authen
 grant select, insert on public.ai_credit_reservation_allocations to service_role;
 
 create or replace function public.recruitos_guard_ai_credit_allocation_insert()
-returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $
+returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $$
 declare v_grant_bucket text; v_reservation_bucket text;
 begin
   select l.bucket into v_grant_bucket from public.ai_credit_ledger l
@@ -56,7 +56,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 revoke all on function public.recruitos_guard_ai_credit_allocation_insert() from public, anon, authenticated, service_role;
 drop trigger if exists ai_credit_reservation_allocation_insert_guard on public.ai_credit_reservation_allocations;
 create trigger ai_credit_reservation_allocation_insert_guard
