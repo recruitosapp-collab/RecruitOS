@@ -59,8 +59,8 @@ test('AI usage snapshot is read from the durable tenant-bound entitlement RPC', 
     },
   });
   const snapshot = await repo.getAiCreditSnapshot('2026-11');
+  assert.equal(snapshot.includedCredits, 50);
   assert.equal(snapshot.usedCredits, 7);
-  assert.equal(snapshot.remainingCredits, undefined);
   assert.match(captured.url, /recruitos_billing_get_ai_credit_snapshot$/);
   assert.deepEqual(captured.body, { p_tenant_id: tenant, p_month: '2026-11' });
 });
