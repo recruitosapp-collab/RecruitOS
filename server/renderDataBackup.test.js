@@ -6,7 +6,6 @@ import {
   createPublicBackupManifest,
   verifyEncryptedBackup,
   verifyPrivateDocument,
-  verifyEncryptedBackup,
   assertBackupSourceAttestation,
 } from '../scripts/renderDataBackup.js'
 
