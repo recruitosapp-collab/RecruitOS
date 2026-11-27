@@ -48,7 +48,10 @@ export async function handleAiCreditAdjustmentRoute(request, {
   sessions, stores, credits, now = () => Date.now(),
 } = {}) {
   const url = new URL(request.url);
-  if (url.pathname !== '/api/billing/ai-credits/admin-adjustment') return null;
+  const legacyLedgerAdjustment = url.pathname === '/api/billing/ai-ledger';
+  if (!legacyLedgerAdjustment && url.pathname !== '/api/billing/ai-credits/admin-adjustment') return null;
+  // Preserve GET /api/billing/ai-ledger for the billing-read handler.
+  if (legacyLedgerAdjustment && request.method === 'GET') return null;
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   if (!sessions || !stores || !credits
     || typeof credits.grantAdmin !== 'function' || typeof credits.revokeAdmin !== 'function') {
