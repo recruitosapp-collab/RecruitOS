@@ -276,7 +276,6 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       const offerResult = applyOfferDocumentLifecycle(replacementResult.workspace, current, actor, {
         at: instant.toISOString(),
         idFactory: () => globalThis.crypto.randomUUID(),
-        allowConsentWithdrawal: true,
       });
       if (!offerResult.ok) return { status: offerResult.status || 400, body: { error: offerResult.error } };
       const submissionResult = applyCandidateSubmissionLifecycle(offerResult.workspace, current, actor, {
@@ -300,6 +299,7 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       const candidateResult = applyCandidateRegistryLifecycle(incentiveResult.workspace, current, actor, {
         at: instant.toISOString(),
         idFactory: () => globalThis.crypto.randomUUID(),
+        allowConsentWithdrawal: true,
       });
       if (!candidateResult.ok) return { status: candidateResult.status || 400, body: { error: candidateResult.error } };
       const validatedWorkspace = candidateResult.workspace;
