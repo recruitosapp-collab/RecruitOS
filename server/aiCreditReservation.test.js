@@ -12,6 +12,7 @@ const migration = await readFile(new URL('../supabase/migrations/20261127110000_
 const postflight = await readFile(new URL('../supabase/verification/ai_credit_reservation_postflight.sql', import.meta.url), 'utf8')
 const serverIndex = await readFile(new URL('./index.js', import.meta.url), 'utf8')
 const cloudStore = await readFile(new URL('./cloudStore.js', import.meta.url), 'utf8')
+const backupRoutes = await readFile(new URL('../worker-api/backupRoutes.js', import.meta.url), 'utf8')
 const reservationId = 'a7f4c8d1-2e3b-4a5c-8d9e-0123456789ab'
 
 test('reservation input normalizes the generation key and defaults the TTL', () => {
@@ -206,4 +207,10 @@ test('AI API settles non-empty output and releases unsuccessful generations', ()
   assert.ok(route.indexOf('if (!generatedContent)') < route.indexOf('commitAiCreditUsage(usageMonth, task, generationId)'))
   assert.match(route, /releaseAiCreditReservation\(usageMonth, reservation\)/)
   assert.match(serverIndex, /settleCloudAiCreditReservation\(\{ generationId: reservation\.generationId, outcome: 'failure' \}\)/)
+})
+
+test('workspace backups include settled AI ledger history but not in-flight reservations', () => {
+  assert.match(backupRoutes, /readAiCreditLedger\(\)/)
+  assert.match(backupRoutes, /ai_credit_ledger/)
+  assert.doesNotMatch(backupRoutes, /ai_credit_reservations|aiCreditReservations/)
 })
