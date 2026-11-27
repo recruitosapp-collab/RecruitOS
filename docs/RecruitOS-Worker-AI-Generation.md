@@ -49,3 +49,13 @@ The current `billingReadRoutes.js` still contains isolate-local subscription ser
 - No GitHub Actions dispatch, rerun, retry or manual trigger.
 - No migration applied to shared/production Supabase, no deployment, no Render deletion/routing change, no secret mutation and no real payment.
 - No Recruzant AI repository, code or PRD used.
+
+## Focused verification — 2026-11-27
+
+- **31/31** provider-independent cases executed against the exact committed GitHub blobs in an isolated V8 harness with Fetch API polyfills:
+  - Supabase AI-credit repository: 6 cases.
+  - Gemini provider: 6 cases.
+  - AI generation route: 19 cases.
+- Coverage includes tenant-bound RPC payloads, malformed inputs, secret-header isolation, prompt safety instructions, role/session checks, idempotency, credit exhaustion, reserve-before-provider ordering, success settlement before response, provider timeout/failure release, expired leases, release failure, and suppression of uncommitted output.
+- The harness is not the Node `node --test` runner and does not execute PostgreSQL. The full Node suite, Worker runtime, migration execution and database concurrency remain unverified.
+- Static source checks confirmed the new production modules contain no Node built-in imports, no Render origin, no API-key logging and no route-registration change.
