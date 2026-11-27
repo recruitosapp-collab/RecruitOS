@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createCipheriv, createHash, randomBytes } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -11,6 +11,7 @@ import {
   verifyPrivateDocument,
   createBackupSourceBudget,
   createRenderTenantBackup,
+  readLocalDocumentKey,
 } from '../scripts/renderDataBackup.js'
 
 const tenantA = '11111111-1111-4111-8111-111111111111'
@@ -144,4 +145,24 @@ test('source collection reserves storage blob bytes before materializing the blo
   const localRead = source.indexOf('handle.read(chunk')
   assert.ok(blobSize >= 0 && blobRead > blobSize)
   assert.ok(localBudget >= 0 && localRead > localBudget)
+})
+
+
+test('local document key reader accepts only a stable regular 32-byte file', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'recruitos-document-key-'))
+  const keyPath = join(root, '.document-key')
+  const outsidePath = join(root, 'outside-key')
+  const linkedPath = join(root, 'linked-key')
+  try {
+    const key = randomBytes(32)
+    await writeFile(keyPath, key)
+    assert.deepEqual(await readLocalDocumentKey(keyPath), key)
+    await writeFile(keyPath, randomBytes(33))
+    await assert.rejects(readLocalDocumentKey(keyPath), /regular 32-byte file/)
+    await writeFile(outsidePath, randomBytes(32))
+    await symlink(outsidePath, linkedPath)
+    await assert.rejects(readLocalDocumentKey(linkedPath), /regular 32-byte file/)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })
