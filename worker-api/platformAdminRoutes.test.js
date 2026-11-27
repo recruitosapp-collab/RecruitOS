@@ -372,7 +372,7 @@ test('valid workspace-control mutation delegates to the atomic RPC and does not 
   const h = routeHarness();
   const response = await handlePlatformAdminRoute(patchControls({
     status: 'suspended',
-    featureOverrides: { ats: false, reports: 'limited' },
+    featureOverrides: { reports: 'limited', ats: false },
     reason: 'Owner requested suspension',
   }), {
     ...h,
@@ -388,6 +388,7 @@ test('valid workspace-control mutation delegates to the atomic RPC and does not 
   assert.equal(call[1], tenantB);
   assert.equal(call[2], actor.email);
   assert.equal(call[3].featureOverrides.ats, false);
+  assert.deepEqual(Object.keys(call[3].featureOverrides), ['ats', 'reports']);
   assert.equal(call[4], 'platform-admin-test-key-001');
   assert.equal(h.audits.length, 0, 'the database RPC owns the atomic audit insert');
 });
