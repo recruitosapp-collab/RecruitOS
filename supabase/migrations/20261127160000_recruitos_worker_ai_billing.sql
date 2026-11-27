@@ -344,7 +344,7 @@ begin
      or p_generation_id is null or p_generation_id !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
      or p_task is null or p_task not in ('match', 'jd', 'cv', 'email')
      or p_generation_id <> btrim(p_generation_id) or length(p_generation_id) not between 1 and 128
-     or p_actor_id is null or length(p_actor_id) not between 1 and 128
+     or p_actor_id is null or length(btrim(p_actor_id)) not between 1 and 128
      or p_ttl_seconds is null or p_ttl_seconds not between 60 and 1800 then
     raise exception 'Invalid versioned AI reservation arguments' using errcode = '22023';
   end if;
@@ -639,7 +639,6 @@ begin
             max(created_at) as created_at
           from public.ai_credit_ledger
           where tenant_id = p_tenant_id and entry_type = 'usage'
-            and (expires_at is null or expires_at > statement_timestamp())
           group by month, coalesce(task, 'other')
         ) task_rows
         group by month
