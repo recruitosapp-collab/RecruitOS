@@ -288,3 +288,15 @@ No database migration was applied and no production deployment was performed in 
 - [x] Secret binding names verified without reading values; no route feature flags are enabled on the live Worker.
 - [ ] Enable and validate Worker-native route flags only in isolated Cloudflare/Supabase staging; live production fallback is still enabled and must remain until all route parity and E2E gates pass.
 - [x] Heavyweight customer-data export/restore work is deprioritized; no Preview data was copied and no production data or schema was mutated.
+
+
+## Platform Admin atomic controls API — 2026-11-28
+
+- [x] Add Worker-native `PATCH /api/platform-admin/workspaces/:tenantId/controls` behind the existing Platform Admin route flag.
+- [x] Require an active platform-admin identity after request-tenant session and membership checks; the RPC rechecks active admin status inside the transaction.
+- [x] Require an `Idempotency-Key`, canonical request hash, target tenant validation and strict feature-key/value allowlists.
+- [x] Add a single service-role-only RPC that updates workspace controls, the settings entitlement-override projection and platform audit event atomically.
+- [x] Add replay handling for an identical idempotency key/request hash and HTTP 409 for key reuse with a different payload.
+- [x] Add route/repository and SQL source-contract regression tests.
+- [ ] Apply and compile the migration only on a disposable Supabase staging database; verify concurrent same-key requests, conflicting payload rejection, rollback atomicity, admin revocation and cross-tenant target rejection.
+- [ ] Keep Platform Admin UI mutation controls disabled until staging and operator workflow are verified. No production migration or route flag change is authorized by this source PR.
