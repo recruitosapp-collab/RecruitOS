@@ -34,7 +34,7 @@ function inrPaise(value) {
     return Number.isSafeInteger(rounded) && rounded > 0 && Math.abs(scaled - rounded) < 1e-7 ? rounded : null;
   }
   if (typeof value !== 'string') return null;
-  const match = /^(0|[1-9][0-9]{0,8})(?:\\.([0-9]{1,2}))?$/.exec(value.trim());
+  const match = /^(0|[1-9][0-9]{0,8})(?:\.([0-9]{1,2}))?$/.exec(value.trim());
   if (!match) return null;
   const amount = Number(match[1]) * 100 + Number((match[2] || '').padEnd(2, '0') || 0);
   return Number.isSafeInteger(amount) && amount > 0 ? amount : null;
