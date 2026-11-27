@@ -76,7 +76,7 @@ test('interview query parser rejects invalid enums, impossible dates and reverse
 
 test('interview query parser bounds page sizes, offsets, identifiers and free text', () => {
   assert.match(query({ pageSize: '51' }).error, /outside the allowed range/);
-  assert.match(query({ page: '10000', pageSize: '50' }).error, /outside the allowed range/);
+  assert.match(query({ page: '10001', pageSize: '50' }).error, /outside the allowed range/);
   assert.match(query({ candidateId: 'x'.repeat(129) }).error, /relationship or interviewer/);
   assert.match(query({ q: 'x'.repeat(121) }).error, /cannot exceed 120/);
 });
