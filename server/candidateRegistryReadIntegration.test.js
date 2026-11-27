@@ -31,7 +31,7 @@ test('Worker workspace route enforces role and plan access before candidate read
 
 test('Worker repository never accepts a tenant ID from candidate list query parameters', () => {
   const source = read('../worker-api/tenantStore.js');
-  assert.match(source, /p_tenant_id: tenantId/);
+  assert.match(source, /p_tenant_id: tenant/);
   assert.match(source, /recruitos_list_candidate_registry/);
   assert.doesNotMatch(source, /p_tenant_id: query\./);
 });
@@ -44,7 +44,7 @@ test('ATS directory exposes recruiter and vendor filters and resets pagination w
   assert.match(source, /Filter candidates by vendor/);
   assert.match(source, /setRecruiterFilter\(event\.target\.value\)/);
   assert.match(source, /setVendorFilter\(event\.target\.value\)/);
-  assert.match(source, /\[search, statusFilter, recruiterFilter, vendorFilter, page, pageSize/);
+  assert.match(source, /\[search, statusFilter, recruiterFilter, vendorFilter, currentPage, pageSize/);
 });
 
 test('ATS directory uses server-side filters and pagination rather than slicing the full candidate array', () => {
@@ -55,4 +55,21 @@ test('ATS directory uses server-side filters and pagination rather than slicing 
   assert.match(source, /Math\.ceil\(total \/ pageSize\)/);
   assert.match(source, /Candidate list unavailable/);
   assert.doesNotMatch(source, /const filtered = useMemo\(\(\) => \{[\s\S]*?return candidates\.filter/);
+});
+
+
+test('interview, placement and incentive writes wait for a complete candidate registry projection', () => {
+  const node = read('./index.js');
+  const worker = read('../worker-api/workspaceRoutes.js');
+  assert.match(node, /CANDIDATE_REGISTRY_RECONCILIATION_REQUIRED/);
+  assert.match(node, /readCloudCandidateRegistry\(\{ query: '', status: null, recruiterId: null, vendorId: null, page: 1, pageSize: 1, offset: 0 \}\)/);
+  assert.match(worker, /CANDIDATE_REGISTRY_RECONCILIATION_REQUIRED/);
+  assert.match(worker, /stores\.listCandidateRegistry\(\{ query: '', status: null, recruiterId: null, vendorId: null, page: 1, pageSize: 1, offset: 0 \}\)/);
+});
+
+test('candidate profile edits cannot share a write with interview, placement or incentive changes', () => {
+  const node = read('./index.js');
+  const worker = read('../worker-api/workspaceRoutes.js');
+  assert.match(node, /Save candidate profile and pipeline changes separately from interview, placement or incentive changes/);
+  assert.match(worker, /CANDIDATE_WORKFLOW_COMBINATION_UNSUPPORTED/);
 });
