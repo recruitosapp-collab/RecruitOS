@@ -32,6 +32,20 @@ function harness({ owner = true, ready = true } = {}) {
   return { events, stores, sessions, billing };
 }
 
+test('AI usage endpoint returns only the durable included-credit snapshot', async () => {
+  const h = harness();
+  h.billing.getAiCreditSnapshot = async (month) => {
+    assert.equal(month, new Date().toISOString().slice(0, 7));
+    return { ready: true, source: 'durable', snapshotId: '323e4567-e89b-42d3-a456-426614174002', planId: 'free', planVersion: 1, includedCredits: 50, usedCredits: 7, enforcementEnabled: true };
+  };
+  const response = await handleBillingLifecycleRoute(req('/api/ai/usage'), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.remainingCredits, 43);
+  assert.deepEqual(body.pendingBuckets, ['purchased', 'admin']);
+  assert.equal(body.source, 'durable');
+});
+
 test('entitlements and subscription reads come only from durable snapshots', async () => {
   const h = harness();
   const response = await handleBillingLifecycleRoute(req('/api/billing/entitlements'), h);
