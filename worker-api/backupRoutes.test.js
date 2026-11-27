@@ -40,6 +40,7 @@ function harness({ actor = owner, users = [owner], initial = {}, failWrite = nul
     },
     async deleteStore(key) { delete data[key]; },
     async readAiCreditLedger() { return []; },
+    async readAiCreditLedgerForBackup() { return []; },
     async importAiCreditLedger(entries) {
       imported.push(...entries);
       return { imported: entries.length, skipped: 0 };
@@ -91,11 +92,21 @@ test('owner can export tenant backup without exposing password credentials', asy
 
 test('refuses to sign or audit a backup when the AI credit ledger export is incomplete', async () => {
   const h = harness();
-  h.stores.readAiCreditLedger = async () => {
+  h.stores.readAiCreditLedgerForBackup = async () => {
     throw new Error('AI credit ledger changed during backup pagination');
   };
   const response = await handleBackupRoute(request(), h);
   assert.equal(response.status, 503);
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.data['audit-events'], []);
+});
+
+test('fails closed before workspace reads when reservation-safe backup export is unavailable', async () => {
+  const h = harness();
+  h.stores.readAiCreditLedgerForBackup = undefined;
+  const response = await handleBackupRoute(request(), h);
+  assert.equal(response.status, 503);
+  assert.deepEqual(h.readCalls, ['users']);
   assert.deepEqual(h.writes, []);
   assert.deepEqual(h.data['audit-events'], []);
 });
@@ -263,6 +274,20 @@ test('fails before reading or staging restore state when the atomic ledger RPC i
   assert.deepEqual(h.imported, []);
 });
 
+
+test('restore preflight rejects an active reservation before reading workspace stores or staging files', async () => {
+  const h = harness();
+  h.stores.importAiCreditLedger = async (entries) => {
+    assert.deepEqual(entries, []);
+    throw new Error('AI credit restore is blocked while active generation reservations exist');
+  };
+  const response = await handleBackupRoute(request('POST', { backup: await signedBackup() }), h);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'BACKUP_LEDGER_IMPORT_UNAVAILABLE');
+  assert.deepEqual(h.readCalls, ['users']);
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.writtenFiles, []);
+});
 
 test('fails before workspace reads and file staging when the ledger RPC migration is unavailable', async () => {
   const h = harness();

@@ -196,3 +196,9 @@ A focused safety slice hardens the existing draft-plan entitlement helpers and t
 - These guards do not publish or approve draft commercial prices, enable checkout, turn on billing enforcement, or change any workspace plan. Enforcement remains controlled by the existing server-side setting and requires commercial approval plus integration/release validation.
 
 Focused regression coverage is in `server/entitlementSafety.test.js`. GitHub Actions were intentionally deferred under the runner-quota hold; no workflow was dispatched, rerun or retried.
+
+## AI credit reservation backup safety follow-up (2026-11-27)
+
+PR #119 adds backup-only, service-role-only `SECURITY INVOKER` wrappers for AI credit ledger export and restore. Each wrapper acquires the same tenant advisory transaction lock used by reserve/settle, checks for a `reserved` row whose expiry is still in the future, and only then delegates to the existing snapshot export or atomic import RPC. Ordinary billing reads continue to use the regular snapshot RPC and are not blocked by in-flight generation work.
+
+Provider-independent reference-model and SQL source-contract tests cover concurrent reservation caps, duplicate keys, expiry, failure release, successful settlement, tenant isolation, rollback, and backup/restore boundaries. This does not replace disposable-PostgreSQL runtime/concurrency testing. The migration is unapplied and Worker backup/restore remains gated pending staging verification.
