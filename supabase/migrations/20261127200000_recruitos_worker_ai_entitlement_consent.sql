@@ -131,6 +131,21 @@ create table if not exists public.ai_processing_consents (
   primary key (tenant_id, subject_ref, purpose),
   check ((status = 'granted' and granted_at is not null and withdrawn_at is null) or (status = 'withdrawn' and withdrawn_at is not null))
 );
+create table if not exists public.tenant_ai_processing_consents (
+  tenant_id uuid not null references public.agencies(id) on delete restrict,
+  purpose text not null check (purpose = 'external_ai_processing'),
+  status text not null check (status in ('granted', 'withdrawn')),
+  consent_version text not null,
+  evidence_ref text not null,
+  actor_id text not null,
+  granted_at timestamptz,
+  withdrawn_at timestamptz,
+  updated_at timestamptz not null default statement_timestamp(),
+  primary key (tenant_id, purpose),
+  check ((status = 'granted' and granted_at is not null and withdrawn_at is null)
+    or (status = 'withdrawn' and withdrawn_at is not null))
+);
+
 create table if not exists public.ai_processing_audit_events (
   id uuid primary key default gen_random_uuid(), tenant_id uuid not null references public.agencies(id) on delete restrict,
   actor_id text not null, generation_id uuid not null,
@@ -144,7 +159,7 @@ do $rls$
 declare t text;
 begin
   foreach t in array array['plans','plan_versions','subscriptions','subscription_events','tenant_entitlement_overrides','usage_meters',
-    'ai_credit_entitlement_snapshots','ai_credit_reservation_entitlement_links','ai_credit_reservation_audit_events','ai_processing_consents','ai_processing_audit_events'] loop
+    'ai_credit_entitlement_snapshots','ai_credit_reservation_entitlement_links','ai_credit_reservation_audit_events','ai_processing_consents','tenant_ai_processing_consents','ai_processing_audit_events'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('alter table public.%I force row level security', t);
     execute format('revoke all on table public.%I from public, anon, authenticated', t);
@@ -238,10 +253,16 @@ begin
   if not exists (select 1 from public.workspace_memberships m where m.tenant_id = p_tenant_id and m.user_id = p_actor_id and m.status = 'active') then
     raise exception 'Active tenant membership is required' using errcode = '42501';
   end if;
-  v_allowed := cardinality(v_refs) = 0 or not exists (
-    select 1 from unnest(v_refs) r(subject_ref) where not exists (
-      select 1 from public.ai_processing_consents c where c.tenant_id = p_tenant_id and c.subject_ref = r.subject_ref
-        and c.purpose = p_purpose and c.status = 'granted' and c.withdrawn_at is null and c.evidence_ref <> '' and c.consent_version <> ''
+  v_allowed := exists (
+    select 1 from public.tenant_ai_processing_consents tc
+    where tc.tenant_id = p_tenant_id and tc.purpose = p_purpose and tc.status = 'granted'
+      and tc.withdrawn_at is null and tc.evidence_ref <> '' and tc.consent_version <> ''
+  ) and (
+    cardinality(v_refs) = 0 or not exists (
+      select 1 from unnest(v_refs) r(subject_ref) where not exists (
+        select 1 from public.ai_processing_consents c where c.tenant_id = p_tenant_id and c.subject_ref = r.subject_ref
+          and c.purpose = p_purpose and c.status = 'granted' and c.withdrawn_at is null and c.evidence_ref <> '' and c.consent_version <> ''
+      )
     )
   );
   insert into public.ai_processing_audit_events (tenant_id, actor_id, generation_id, task, provider, purpose, subject_refs, allowed)
