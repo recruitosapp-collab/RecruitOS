@@ -26,13 +26,13 @@ test('preview smoke Worker exposes an isolated Cloudflare edge health route', as
   });
 });
 
-test('preview smoke Worker rejects a production/preview tenant collision', async () => {
-  const response = await previewWorker.fetch(new Request('https://' + previewHost + '/api/edge-health'), {
+test('preview smoke Worker rejects a production/preview tenant collision before API dispatch', async () => {
+  const response = await previewWorker.fetch(new Request('https://' + previewHost + '/api/workspace'), {
     ...env,
     RECRUITOS_PREVIEW_TENANT_ID: productionTenantId,
   });
-  assert.equal(response.status, 200);
-  // Health is intentionally independent of database tenant resolution.
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'PREVIEW_TENANT_NOT_ISOLATED');
 });
 
 test('preview smoke Worker rejects request-supplied tenant selectors', async () => {
