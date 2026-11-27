@@ -4,6 +4,9 @@ import { applyReplacementGuaranteeLifecycle } from '../server/replacementGuarant
 import { applyOfferDocumentLifecycle } from '../server/offerDocumentLifecycle.js';
 import { applyInterviewLifecycle } from '../server/interviewLifecycle.js';
 import { applyCandidateSubmissionLifecycle } from '../server/candidateSubmissionLifecycle.js';
+import { applyCandidateRegistryLifecycle } from '../server/candidateRegistryValidation.js';
+import { applyRequirementAudit, validateRequirementWorkspace } from '../server/requirementRegistryValidation.js';
+import { listCandidatesFromWorkspace, parseCandidateListQuery } from '../server/candidateRegistryQuery.js';
 import { listRequirementsFromWorkspace, parseRequirementListQuery } from '../server/requirementRegistryQuery.js';
 import { toPlacementPersistenceRows } from '../server/placementPersistence.js';
 import { applyRecruiterIncentiveLifecycle } from '../server/recruiterIncentiveLifecycle.js';
@@ -188,6 +191,25 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       const billingSettings = await stores.readStore('settings') ?? {};
       const { entitlements } = resolveWorkspaceEntitlements(billingSettings, new Date(now()));
       const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements };
+      if (url.searchParams.get('view') === 'candidates') {
+        if (!roleCan(actor, roles, 'Candidates')) return json({ error: 'Your role cannot read candidate records.' }, 403);
+        if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Candidates')) {
+          return json({ error: 'Candidate records are not available on the current plan.' }, 403);
+        }
+        const parsed = parseCandidateListQuery(url.searchParams);
+        if (!parsed.ok) return json({ error: parsed.error }, 400);
+        if (typeof stores.listCandidateRegistry !== 'function') {
+          return json({ error: 'Candidate registry read persistence is not installed. Apply the candidate registry read migration.', code: 'CANDIDATE_REGISTRY_READ_UNAVAILABLE' }, 503);
+        }
+        try {
+          const registryPage = await stores.listCandidateRegistry(parsed.value);
+          if (registryPage.projectionReady) return json(registryPage);
+          const compatibilityWorkspace = await stores.readStore('workspace');
+          return json(listCandidatesFromWorkspace(compatibilityWorkspace, parsed.value));
+        } catch {
+          return json({ error: 'Candidate registry could not be loaded. Apply the candidate registry read migration and retry.', code: 'CANDIDATE_REGISTRY_READ_UNAVAILABLE' }, 503);
+        }
+      }
       if (url.searchParams.get('view') === 'requirements') {
         if (!roleCan(actor, roles, 'Requirements')) return json({ error: 'Your role cannot read requirement records.' }, 403);
         if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Requirements')) {
@@ -275,7 +297,15 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
         idFactory: () => globalThis.crypto.randomUUID(),
       });
       if (!incentiveResult.ok) return { status: incentiveResult.status || 400, body: { error: incentiveResult.error } };
-      const validatedWorkspace = incentiveResult.workspace;
+      const requirementAuditedWorkspace = applyRequirementAudit(incentiveResult.workspace, current, actor, { at: instant.toISOString() });
+      const requirementValidationError = validateRequirementWorkspace(requirementAuditedWorkspace, current);
+      if (requirementValidationError) return { status: 400, body: { error: requirementValidationError } };
+      const candidateResult = applyCandidateRegistryLifecycle(requirementAuditedWorkspace, current, actor, {
+        at: instant.toISOString(),
+        idFactory: () => globalThis.crypto.randomUUID(),
+      });
+      if (!candidateResult.ok) return { status: candidateResult.status || 400, body: { error: candidateResult.error } };
+      const validatedWorkspace = candidateResult.workspace;
       const financeError = validateFinanceWorkspace(validatedWorkspace, current);
       if (financeError) return { status: 400, body: { error: financeError } };
       const auditEvents = workspaceAuditDiff(current, validatedWorkspace, actor);
@@ -292,7 +322,46 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       } catch (error) {
         return { status: 400, body: { error: error?.message || 'Placement or recruiter incentive persistence validation failed.' } };
       }
-      if (placementProjection.hasChanges || incentiveProjection?.hasChanges) {
+      const candidateWorkflowChanged = candidateResult.candidateEvents.length > 0 || submissionResult.events.length > 0;
+      if (candidateWorkflowChanged) {
+        if (typeof stores.recordCandidateCoreWorkflow !== 'function') {
+          return { status: 503, body: { error: 'Candidate registry relational persistence is not installed. Apply the candidate registry core workflow migration.', code: 'CANDIDATE_CORE_WORKFLOW_UNAVAILABLE' } };
+        }
+        const persisted = await stores.recordCandidateCoreWorkflow({
+          expectedWorkspace: current,
+          workspace: validatedWorkspace,
+          auditEvents,
+          candidateRows: candidateResult.candidateRows,
+          candidateSkills: candidateResult.candidateSkills,
+          candidateEmployments: candidateResult.candidateEmployments,
+          candidateEducation: candidateResult.candidateEducation,
+          candidateEvents: candidateResult.candidateEvents,
+          submissions: submissionResult.changedSubmissions,
+          pipelineEvents: submissionResult.events,
+          interviews: interviewResult.changedInterviews,
+          interviewEvents: interviewResult.events,
+          placementRows: placementProjection.placementRows,
+          offerDocumentRows: placementProjection.offerDocumentRows,
+          offerDocumentEvents: placementProjection.offerDocumentEvents,
+          guaranteeRows: placementProjection.guaranteeRows,
+          guaranteeEvents: placementProjection.guaranteeEvents,
+          deletedPlacementIds: placementProjection.deletedPlacementIds,
+          incentiveRows: incentiveProjection?.incentiveRows || [],
+          incentiveEvents: incentiveProjection?.incentiveEventRows || [],
+        });
+        if (!persisted.saved && persisted.reason === 'incentive_invalid') {
+          return { status: 400, body: { error: 'Recruiter incentive ledger rejected an invalid amount, status or event snapshot.', code: 'RECRUITER_INCENTIVE_INVALID' } };
+        }
+        if (!persisted.saved && persisted.reason === 'schedule_conflict') {
+          return { status: 409, body: { error: 'The interview slot conflicts with another scheduled candidate or interviewer. Choose a different slot.', code: 'INTERVIEW_SCHEDULE_CONFLICT' } };
+        }
+        if (!persisted.saved && persisted.reason === 'interview_conflict') {
+          return { status: 409, body: { error: 'The interview reference or event already exists with different data. Reload and resolve the conflict.', code: 'INTERVIEW_RECORD_CONFLICT' } };
+        }
+        if (!persisted.saved) {
+          return { status: 409, body: { error: 'Candidate profile, pipeline or related recruitment records changed concurrently. Reload and retry.', code: 'CANDIDATE_CORE_WORKFLOW_CONFLICT' } };
+        }
+      } else if (placementProjection.hasChanges || incentiveProjection?.hasChanges) {
         if (typeof stores.recordPlacementWorkflow !== 'function') {
           if (incentiveProjection?.hasChanges && !placementProjection.hasChanges) {
             return { status: 503, body: { error: 'Recruiter incentive relational persistence is not installed. Apply the recruiter incentive ledger migration before changing incentives.', code: 'RECRUITER_INCENTIVE_PERSISTENCE_UNAVAILABLE' } };
