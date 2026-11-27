@@ -90,3 +90,48 @@ test('does not leak service credentials or upstream response bodies', async () =
     return true
   })
 })
+
+test('the same private-file UUID remains isolated across tenant-bound repositories', async () => {
+  const tenantA = config.tenantId
+  const tenantB = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43'
+  const fileId = config.randomUUID()
+  const digest = createHash('sha256').update(fileId).digest('hex')
+  const callsA = []
+  const callsB = []
+  let tenantBStored
+
+  const createRepository = (tenantId, calls, onRequest = () => {}) => createPrivateDocumentRepository({
+    ...config,
+    tenantId,
+    fetchImpl: async (url, init) => {
+      const call = { url: new URL(url), init }
+      calls.push(call)
+      return onRequest(call) || new Response(null, { status: 200 })
+    },
+  })
+
+  const repositoryA = createRepository(tenantA, callsA)
+  const repositoryB = createRepository(tenantB, callsB, ({ init }) => {
+    if (init.method === 'POST') {
+      tenantBStored = new Uint8Array(init.body)
+      return new Response(null, { status: 200 })
+    }
+    if (init.method === 'GET') return new Response(tenantBStored, { status: 200 })
+    return new Response(null, { status: 200 })
+  })
+
+  await repositoryA.write('data:text/plain;base64,aGVsbG8=')
+  await repositoryB.write('data:text/plain;base64,aGVsbG8=')
+  assert.equal(await repositoryB.read(fileId, 'text/plain'), 'data:text/plain;base64,aGVsbG8=')
+  await repositoryB.remove(fileId)
+
+  const objectPrefix = '/storage/v1/object/recruitos-private-documents/'
+  assert.equal(callsA.length, 1)
+  assert.equal(callsA[0].url.pathname, `${objectPrefix}${tenantA}/${digest}.enc`)
+  assert.equal(callsB[0].url.pathname, `${objectPrefix}${tenantB}/${digest}.enc`)
+  assert.equal(callsB[1].url.pathname, `${objectPrefix}${tenantB}/${digest}.enc`)
+  assert.equal(callsB[2].url.pathname, '/storage/v1/object/recruitos-private-documents')
+  assert.notEqual(callsA[0].url.pathname, callsB[0].url.pathname)
+  assert.deepEqual(JSON.parse(callsB[2].init.body).prefixes, [`${tenantB}/${digest}.enc`])
+  assert.equal(JSON.stringify(callsB).includes(`${tenantA}/`), false)
+})
