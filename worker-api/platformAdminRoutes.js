@@ -316,6 +316,15 @@ export async function handlePlatformAdminRoute(request, {
         enabled: true,
         isPlatformAdmin: await platformAdmin.isActiveAdmin(actorEmail),
         email: auth.actor.email,
+        capabilities: {
+          workspaceRegistry: true,
+          workspaceDetails: false,
+          workspaceControls: false,
+          workspaceAudit: false,
+          planManagement: false,
+          trialManagement: false,
+          creditAdjustments: false,
+        },
       });
     } catch {
       return json({ error: 'Platform administrator status could not be verified.' }, 503);
