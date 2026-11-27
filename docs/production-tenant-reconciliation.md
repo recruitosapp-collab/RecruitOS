@@ -193,3 +193,46 @@ The Supabase project still reports 10 applied migration-history rows and zero de
 The Render connector still does not expose the exact service's environment-variable values or filesystem/attached-disk contents. The live `RECRUITOS_TENANT_ID` therefore remains unverified, and no Render JSON-store/private-file export, encrypted backup, or restore manifest exists. Supabase inventory fingerprints are not a backup.
 
 No Cloudflare deployment or production workflow was run. Do not remove the Render fallback, change production traffic, initialize missing stores, import Preview data, or delete the exact Render service until tenant identity, source export, encrypted backup/restore, disposable staging E2E, production smoke and rollback gates are all evidenced.
+
+
+## Encrypted tenant export utility (added 2026-11-27)
+
+A fail-closed, read-only exporter is available at `scripts/renderDataBackup.js`. It is designed to be run from the exact RecruitOS Render service shell after the operator has privately verified that the service's explicit `RECRUITOS_TENANT_ID` matches one `public.agencies.id` row. The exporter does not use the `cloudStore.js` default tenant and does not initialize missing stores.
+
+### Scope and safeguards
+
+- Reads the exact agency row and every existing `workspace_stores` row for the explicit tenant.
+- Reads tenant-filtered `workspace_memberships`, `recruitos_sessions`, `ai_credit_ledger`, `platform_workspace_controls`, and `platform_admin_audit_events` rows. The platform-admin audit table is filtered by `target_tenant_id`.
+- Lists and downloads every object under that tenant's `recruitos-private-documents` prefix. It verifies each object's existing RFS1 AES-256-GCM envelope with the configured document key and records the plaintext checksum without exporting plaintext separately.
+- Inventories local files under the directory containing `RECRUITOS_DATA_FILE`, including the local `private-documents` directory and its `.document-key` if present. Symlinks, incomplete `.tmp/.partial` files, missing private-document references, duplicate/unsafe paths, and unsupported storage entries fail closed.
+- Records missing JSON store keys rather than synthesizing empty stores. It does not mutate Supabase, Storage, local source files, or the tenant.
+- Excludes global `platform_admins` because it is not tenant-owned; that global control-plane dataset needs its own separately reviewed backup scope.
+- Does not inspect arbitrary Render disk mount points outside the configured data directory. Those must be inventoried separately before cutover.
+- The archive is gzip-compressed and AES-256-GCM encrypted with a separate 32-byte backup key. Its adjacent public manifest contains only a tenant SHA-256 fingerprint, aggregate counts, per-entry path fingerprints/checksums and an HMAC; the raw tenant UUID and data remain inside the encrypted archive.
+- Hard limits: 128 MiB source bytes, 160 MiB encrypted archive, 10,000 entries, and the existing 15 MiB private document limit. Exceeding a limit stops the export; it does not create a partial backup.
+
+### Required existing runtime configuration
+
+The exporter deliberately refuses to run unless all of the following are already available in the exact service/operator environment:
+
+- `RECRUITOS_TENANT_ID` — explicit tenant UUID; no default is accepted.
+- `SUPABASE_URL` and `SUPABASE_SECRET_KEY` — existing service-side Supabase connection.
+- `RECRUITOS_DOCUMENT_ENCRYPTION_KEY` — existing canonical base64 32-byte document key.
+- `RECRUITOS_BACKUP_ENCRYPTION_KEY` — separately generated and securely stored canonical base64 32-byte backup key; never commit or paste it into GitHub/chat.
+- `RECRUITOS_BACKUP_OUTPUT_DIR` — an existing absolute destination outside the source data directory.
+- `RECRUITOS_BACKUP_DURABLE_TARGET_CONFIRMED=true` — operator attestation only after verifying that the destination is a durable mounted/off-service location, not the ephemeral service filesystem.
+
+Run only after the tenant-binding check has been performed in the same exact service environment:
+
+```bash
+node scripts/renderDataBackup.js
+```
+
+The command prints only the tenant fingerprint, counts, filenames, byte totals and SHA-256 checksum. Keep both the `.rbackup` and adjacent `.manifest.json` together. Preserve a separate copy of the backup key in the approved secret manager. Do not restore this export into production or another tenant; verify it in an isolated staging tenant first.
+
+### Verification evidence and current blocker
+
+- Added provider-independent tests in `server/renderDataBackup.test.js` for AES-GCM round-trip, tenant mismatch, tamper detection, wrong key, unsafe/duplicate paths, public-manifest HMAC/checksums, private document GCM verification, missing-store preservation, and malformed tenant rejection.
+- Test command: `node --test server/renderDataBackup.test.js`.
+- This automation run has not executed the exporter against Render or Supabase and has not created an encrypted backup. The connected Render integration does not expose `RECRUITOS_TENANT_ID`, attached-disk contents, or environment secret values; no approved durable destination or backup key was verified. The current Supabase project has no disposable development branch. The utility is a reviewable implementation, not evidence of a completed backup.
+- No production data was copied, overwritten, initialized, migrated or deleted. Render remains intact. A separate restore/rollback rehearsal is still required before any Cloudflare cutover.
