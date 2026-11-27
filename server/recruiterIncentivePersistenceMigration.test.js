@@ -50,8 +50,11 @@ test('validates joined placement ownership, amount cap, snapshot and server-stam
 
 
 test('uses valid dollar-quoted bodies and trusted search paths for every incentive function', () => {
-  assert.ok(!migration.includes('as $\\nbegin'));
-  assert.ok(!migration.includes('\\n$;\\ndrop trigger if exists placements_guard_recruiter_incentive_link'));
+  assert.ok(!migration.includes(`as $
+begin`));
+  assert.ok(!migration.includes(`
+$;
+drop trigger if exists placements_guard_recruiter_incentive_link`));
   assert.equal((migration.split('$$').length - 1) % 2, 0);
   assert.equal((migration.match(/set search_path=pg_catalog,pg_temp/gi) || []).length, 4);
   assert.ok(!migration.includes('set search_path=public,pg_temp'));
