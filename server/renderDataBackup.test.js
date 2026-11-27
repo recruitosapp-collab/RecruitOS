@@ -6,6 +6,8 @@ import {
   createPublicBackupManifest,
   verifyEncryptedBackup,
   verifyPrivateDocument,
+  verifyEncryptedBackup,
+  assertBackupSourceAttestation,
 } from '../scripts/renderDataBackup.js'
 
 const tenantA = '11111111-1111-4111-8111-111111111111'
@@ -89,4 +91,28 @@ test('missing stores are recorded and never synthesized', () => {
 
 test('backup refuses malformed tenant identifiers', () => {
   assert.throws(() => encryptArchive('not-a-tenant', [], key), /explicit valid tenant UUID/)
+})
+
+test('backup verification requires an explicit expected tenant', () => {
+  const source = fixture()
+  assert.throws(() => verifyEncryptedBackup({ backup: source.backup, key }), /explicit valid expected restore tenant/)
+  assert.throws(() => verifyEncryptedBackup({ backup: source.backup, key, expectedTenantId: 'invalid' }), /explicit valid expected restore tenant/)
+})
+
+test('backup source must be quiesced and the local directory tenant scope confirmed', () => {
+  assert.throws(() => assertBackupSourceAttestation({}), /SOURCE_QUIESCED/)
+  assert.throws(() => assertBackupSourceAttestation({ RECRUITOS_BACKUP_SOURCE_QUIESCED: 'true' }), /tenant-exclusive/)
+  assert.doesNotThrow(() => assertBackupSourceAttestation({
+    RECRUITOS_BACKUP_SOURCE_QUIESCED: 'true',
+    RECRUITOS_BACKUP_LOCAL_SCOPE_CONFIRMED: 'true',
+  }))
+})
+
+test('malformed public manifest HMAC is rejected without a length exception', () => {
+  const source = fixture()
+  const publicFile = createPublicBackupManifest(source.manifest, 'tenant-backup.rbackup', source.backup, key)
+  assert.throws(() => verifyEncryptedBackup({
+    backup: source.backup, key, expectedTenantId: tenantA,
+    manifest: { ...publicFile, hmacSha256: '00' },
+  }), /manifest authentication failed/)
 })
