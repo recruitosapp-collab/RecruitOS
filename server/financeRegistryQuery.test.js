@@ -97,6 +97,15 @@ test('invoice and collection pages have deterministic tie breakers', () => {
   assert.equal(listFinanceRegistryFromWorkspace(workspace([], collections), collectionQuery.value).rows[0].id, 'a-receipt');
 });
 
+test('keeps invoices without an issue date after dated invoices', () => {
+  const parsed = parseFinanceRegistryQuery(new URLSearchParams('pageSize=2'), 'invoices');
+  const result = listFinanceRegistryFromWorkspace(workspace([
+    invoice({ id: 'undated', invoice: 'INV-UNDATED', issued: '', createdAt: '' }),
+    invoice({ id: 'dated', invoice: 'INV-DATED', issued: '2026-11-01' }),
+  ], []), parsed.value);
+  assert.deepEqual(result.rows.map((row) => row.id), ['dated', 'undated']);
+});
+
 test('normalizes a bounded finance RPC page and preserves source facts', () => {
   const query = parseFinanceRegistryQuery(new URLSearchParams('page=1&pageSize=2'), 'invoices').value;
   const row = invoice();
