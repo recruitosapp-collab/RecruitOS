@@ -355,7 +355,7 @@ async function reserveAiCredit(month, task, generationId, actorId) {
     const priorUsage = normalizeAiMonthlyUsage(billing, month).creditsUsed
 
     if (cloudPersistenceEnabled) {
-      const usage = monthlyAiUsageFromLedger(await readCloudAiCreditLedger(), month)
+      const usage = normalizeAiMonthlyUsage(billing, month)
       const result = await reserveCloudAiCredit({
         month,
         task,
@@ -413,7 +413,7 @@ async function releaseAiCreditReservation(month, reservation) {
   return next
 }
 
-async function commitAiCreditUsage(month, task, generationId, reservation) {
+async function commitAiCreditUsage(month, task, generationId) {
   const next = aiUsageQueue.then(async () => {
     if (cloudPersistenceEnabled) {
       const result = await settleCloudAiCreditReservation({ generationId, outcome: 'success' })
@@ -1212,7 +1212,7 @@ const server = createServer(async (request, response) => {
           const result = await generated.json()
           const generatedContent = typeof result.message?.content === 'string' ? result.message.content.trim() : ''
           if (!generatedContent) return send(response, 502, { error: 'The local model returned an empty response. No AI credit was charged.' })
-          const usageCommit = await commitAiCreditUsage(usageMonth, task, generationId, reservation)
+          const usageCommit = await commitAiCreditUsage(usageMonth, task, generationId)
           creditCommitted = true
           if (usageCommit.blocked) return send(response, 429, { error: 'Monthly AI credits exhausted or the reservation expired before settlement.', code: 'AI_CREDITS_EXHAUSTED' })
           const generatedAt = new Date().toISOString()
