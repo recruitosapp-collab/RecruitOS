@@ -116,6 +116,9 @@ test('billing read projection is owner-only, tenant-locked and read-only', async
   assert.match(fn, /trial_started_at <= v_now/);
   assert.match(fn, /current_period_start <= v_now/);
   assert.match(fn, /bucketBalances/);
+  assert.match(fn, /'purchased', null/);
+  assert.match(fn, /'admin', null/);
+  assert.match(fn, /'unmetered', null/);
   assert.match(fn, /totalEntries/);
   assert.doesNotMatch(fn, /\b(insert|update|delete)\b/i);
   assert.match(billingReadMigration, /revoke all on function public\.recruitos_billing_read\(uuid, text, integer\) from public, anon, authenticated/);
