@@ -365,3 +365,63 @@ test('entitlements GET reconciles expiry before reading and rejects inactive sub
   assert.equal((await response.json()).code, 'SUBSCRIPTION_NOT_ACTIVE');
   assert.deepEqual(order, ['reconcile', 'read']);
 });
+
+
+test('legacy switch_to_free and start_checkout aliases use only versioned durable RPCs', async () => {
+  const planVersionId = '123e4567-e89b-42d3-a456-426614174000';
+  let freeInput;
+  const billing = baseBilling();
+  billing.switchFree = async (input) => { freeInput = input; return { status: 'free', revision: 4 }; };
+  const free = await handleBillingLifecycleRoute(request('/api/billing/subscription', 'POST', {
+    action: 'switch_to_free', planVersionId,
+  }), { sessions, stores, billing });
+  assert.equal(free.status, 200);
+  assert.equal(freeInput.planVersionId, planVersionId);
+  assert.equal(freeInput.actorId, owner.id);
+
+  let orderInput;
+  const checkoutBilling = baseBilling();
+  checkoutBilling.createOrderIntent = async (input) => {
+    orderInput = input;
+    return { orderId: 'rc-test-order-1', amountPaise: 14900, currency: 'INR' };
+  };
+  checkoutBilling.attachProviderOrder = async () => ({ attached: true });
+  const checkout = await handleBillingLifecycleRoute(request('/api/billing/subscription', 'POST', {
+    action: 'start_checkout', planVersionId, billingInterval: 'monthly', customerPhone: '+919876543210',
+  }), {
+    sessions, stores, billing: checkoutBilling,
+    provider: { orderReady: true, createOrder: async () => ({ providerOrderId: 'cf-test-order-1', paymentSessionId: 'session-test' }) },
+    env: { RECRUITOS_BILLING_RETURN_URL: 'https://recruitos.example.test/billing/return', RECRUITOS_BILLING_WEBHOOK_URL: 'https://recruitos.example.test/api/billing/cashfree/webhook' },
+  });
+  assert.equal(checkout.status, 201);
+  assert.equal(orderInput.planVersionId, planVersionId);
+});
+
+test('legacy plan actions require immutable plan-version IDs', async () => {
+  let calls = 0;
+  const billing = baseBilling();
+  billing.startTrial = async () => { calls += 1; return { ok: true }; };
+  billing.switchFree = async () => { calls += 1; return { ok: true }; };
+  billing.createOrderIntent = async () => { calls += 1; return { orderId: 'x', amountPaise: 1, currency: 'INR' }; };
+  for (const action of ['start_trial', 'switch_to_free', 'start_checkout']) {
+    const response = await handleBillingLifecycleRoute(request('/api/billing/subscription', 'POST', { action, planId: 'growth' }), {
+      sessions, stores, billing, provider: { orderReady: false },
+    });
+    assert.equal(response.status, 400);
+    assert.ok(['PLAN_VERSION_REQUIRED', 'FREE_PLAN_VERSION_REQUIRED'].includes((await response.clone().json()).code));
+  }
+  assert.equal(calls, 0);
+});
+
+test('client verify_checkout and paid change_plan never settle payments or bypass Cashfree webhook verification', async () => {
+  let calls = 0;
+  const billing = baseBilling();
+  billing.readSubscription = async () => { calls += 1; return { available: true }; };
+  const verify = await handleBillingLifecycleRoute(request('/api/billing/subscription', 'POST', { action: 'verify_checkout', orderId: 'rc-test-order-1' }), { sessions, stores, billing });
+  assert.equal(verify.status, 409);
+  assert.equal((await verify.json()).code, 'PAYMENT_VERIFICATION_SERVER_ONLY');
+  const change = await handleBillingLifecycleRoute(request('/api/billing/subscription', 'POST', { action: 'change_plan', planId: 'growth' }), { sessions, stores, billing });
+  assert.equal(change.status, 409);
+  assert.equal((await change.json()).code, 'PAID_PLAN_CHANGE_REQUIRES_CHECKOUT');
+  assert.equal(calls, 0);
+});
