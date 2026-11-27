@@ -4,8 +4,8 @@ import worker from '../worker.js';
 
 const productionHost = 'recruitos.recruitos-app.workers.dev';
 const previewHost = 'pr-123.recruitos.recruitos-app.workers.dev';
-const productionTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
-const previewTenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
+const productionTenantId = '11111111-1111-4111-8111-111111111111';
+const previewTenantId = '22222222-2222-4222-8222-222222222222';
 
 function noAssets() {
   return { fetch: async () => new Response('not found', { status: 404 }) };
