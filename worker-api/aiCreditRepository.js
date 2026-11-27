@@ -67,5 +67,46 @@ export function createAiCreditReservationRepository({ supabaseUrl, serviceRoleKe
       if (!data || typeof data.allowed !== 'boolean' || typeof data.duplicate !== 'boolean') throw new Error('AI credit refund RPC returned an invalid result.');
       return { allowed: data.allowed, duplicate: data.duplicate, status: String(data.status || ''), entry: data.entry && typeof data.entry === 'object' ? data.entry : null };
     },
+    async grantAdmin({ actorId, credits, reason, idempotencyKey, expiresAt }) {
+      const actor = boundedText(actorId, 'AI credit adjustment actor ID', 128);
+      const why = boundedText(reason, 'AI credit adjustment reason', 500);
+      const key = boundedText(idempotencyKey, 'AI credit adjustment idempotency key', 128);
+      const expiry = boundedText(expiresAt, 'AI credit expiry', 64);
+      if (!Number.isSafeInteger(credits) || credits < 1 || credits > 1000000
+        || why.length < 3 || !/^[A-Za-z0-9._:-]{8,128}$/.test(key)
+        || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(expiry)
+        || !Number.isFinite(Date.parse(expiry))) {
+        throw new TypeError('Admin AI credit grant details are invalid.');
+      }
+      const data = await rpc('recruitos_ai_credit_grant_admin', {
+        p_tenant_id: tenant, p_actor_id: actor, p_credits: credits,
+        p_reason: why, p_idempotency_key: key, p_expires_at: expiry,
+      });
+      if (!data || data.allowed !== true || typeof data.duplicate !== 'boolean'
+        || !UUID.test(String(data.grantEntryId || '')) || data.status !== 'granted') {
+        throw new Error('Admin AI credit grant RPC returned an invalid result.');
+      }
+      return { allowed: true, duplicate: data.duplicate, status: 'granted',
+        grantEntryId: data.grantEntryId, credits, expiresAt: String(data.expiresAt || expiry) };
+    },
+    async revokeAdmin({ actorId, grantEntryId, credits, reason, idempotencyKey }) {
+      const actor = boundedText(actorId, 'AI credit adjustment actor ID', 128);
+      const grant = boundedText(grantEntryId, 'AI credit grant ID', 64);
+      const why = boundedText(reason, 'AI credit adjustment reason', 500);
+      const key = boundedText(idempotencyKey, 'AI credit adjustment idempotency key', 128);
+      if (!UUID.test(grant) || !Number.isSafeInteger(credits) || credits < 1 || credits > 1000000
+        || why.length < 3 || !/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {
+        throw new TypeError('Admin AI credit revocation details are invalid.');
+      }
+      const data = await rpc('recruitos_ai_credit_revoke_admin', {
+        p_tenant_id: tenant, p_actor_id: actor, p_grant_entry_id: grant,
+        p_credits: credits, p_reason: why, p_idempotency_key: key,
+      });
+      if (!data || data.allowed !== true || typeof data.duplicate !== 'boolean'
+        || String(data.grantEntryId || '') !== grant || data.status !== 'revoked') {
+        throw new Error('Admin AI credit revocation RPC returned an invalid result.');
+      }
+      return { allowed: true, duplicate: data.duplicate, status: 'revoked', grantEntryId: grant, credits };
+    },
   });
 }
