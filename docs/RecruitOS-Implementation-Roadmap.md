@@ -95,3 +95,13 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - [ ] Reconcile relational candidate/client/requirement/recruiter/vendor parent tables and replace text record-ID references with tenant-aware foreign keys.
 
 No database migration was applied and no production deployment was performed in this increment.
+
+
+## 2026-11-27 integration increment — privacy retention and API recovery
+
+- [x] Add canonical candidate consent/retention date validation shared by browser, local Node API and Cloudflare Worker.
+- [x] Add bounded all-or-nothing batch CV retention review for consent withdrawal; validate all IDs/documents before one document-store write.
+- [x] Keep CV deletion audit events privacy-safe by recording changed field names, not candidate names or date values.
+- [x] Add capped transient API retries for 429/502/503/504 and safe Worker upstream diagnostics that exclude query parameters and secrets.
+- [ ] Run the complete Node test suite including `src/*.test.js`, Vite build and lint on the consolidated branch.
+- [ ] Verify privacy batch and deletion flows in signed-in multi-role E2E, including invalid dates, invalid clock and failed-batch no-write cases.
