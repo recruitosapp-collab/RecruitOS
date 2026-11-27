@@ -43,7 +43,7 @@ function inrPaise(value) {
 async function providerJson(fetchImpl, headers, path) {
   let response;
   try {
-    response = await fetchImpl(new URL(path, CASHFREE_SANDBOX_ORIGIN), {
+    response = await fetchImpl(new URL(CASHFREE_SANDBOX_ORIGIN + path), {
       method: 'GET', headers,
       ...(typeof AbortSignal?.timeout === 'function' ? { signal: AbortSignal.timeout(8000) } : {}),
     });
@@ -109,7 +109,7 @@ export function createCashfreeSandboxProvider({ env = {}, fetchImpl = globalThis
       };
       let response;
       try {
-        response = await fetchImpl(new URL('/orders', CASHFREE_SANDBOX_ORIGIN), {
+        response = await fetchImpl(new URL(CASHFREE_SANDBOX_ORIGIN + '/orders'), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
