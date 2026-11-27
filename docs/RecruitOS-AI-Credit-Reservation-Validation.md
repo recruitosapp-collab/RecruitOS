@@ -101,3 +101,7 @@ Idempotent local appends now compare immutable event fields (type, bucket, signe
 The local and cloud ledger contracts now share a maximum absolute event delta of 1,000,000 credits. Migration `20261127133000_recruitos_ai_credit_ledger_semantics.sql` and its read-only postflight enforce/report the same bound for new writes and historical reconciliation. The check remains `NOT VALID` until an isolated-staging postflight confirms no legacy violations; no existing history is rewritten.
 
 These are source and provider-independent safeguards. They do not establish PostgreSQL transaction/concurrency correctness; the disposable-database release gates above remain open.
+
+## Disposable PostgreSQL availability check — 2026-11-27
+
+A read-only Supabase account inventory returned only the existing `RecruitOS` project in `ap-south-1` with status `ACTIVE_HEALTHY`; the project's development-branch list was empty. This project is treated as shared/live, not as a disposable test database. No staging project/branch is configured. No database credentials were read, no SQL connection was attempted and no migration was applied. Actual PostgreSQL concurrency, rollback and backup/restore tests therefore remain blocked until a separately provisioned disposable non-production target exists.
