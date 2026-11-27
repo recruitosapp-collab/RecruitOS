@@ -117,7 +117,24 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
   if (!validTimestamp(at) || !validDateOnly(today)) return fail('Interview audit time or agency date is invalid.', 500);
   if (!nextWorkspace || typeof nextWorkspace !== 'object' || Array.isArray(nextWorkspace)) return fail('Workspace data is invalid.');
   if (nextWorkspace.interviews != null && !Array.isArray(nextWorkspace.interviews)) return fail('Interview records must be stored as a list.');
-  const workspaceInput = Array.isArray(nextWorkspace.interviews) ? nextWorkspace : { ...nextWorkspace, interviews: [] };
+  const previousCandidates = Array.isArray(previousWorkspace?.candidates) ? previousWorkspace.candidates : [];
+  const previousCandidatesById = new Map(previousCandidates.filter((row) => row?.id != null).map((row) => [idOf(row.id), row]));
+  const consentStampedCandidates = Array.isArray(nextWorkspace.candidates)
+    ? nextWorkspace.candidates.map((candidate) => {
+      const previousCandidate = previousCandidatesById.get(idOf(candidate?.id));
+      if (previousCandidate && candidate?.consentStatus === 'Withdrawn'
+        && previousCandidate.consentStatus !== 'Withdrawn') {
+        // The API server owns the withdrawal timestamp; clients cannot choose it.
+        return { ...candidate, consentWithdrawnAt: at };
+      }
+      return candidate;
+    })
+    : nextWorkspace.candidates;
+  const workspaceInput = {
+    ...nextWorkspace,
+    ...(Array.isArray(nextWorkspace.candidates) ? { candidates: consentStampedCandidates } : {}),
+    ...(Array.isArray(nextWorkspace.interviews) ? {} : { interviews: [] }),
+  };
 
   const previousRows = Array.isArray(previousWorkspace?.interviews) ? previousWorkspace.interviews : [];
   const previousById = new Map(previousRows.filter((row) => row?.id != null).map((row) => [idOf(row.id), row]));
