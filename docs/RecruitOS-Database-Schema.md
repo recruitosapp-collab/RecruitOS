@@ -181,7 +181,7 @@ Service-role-only SECURITY DEFINER RPCs with search_path = pg_catalog, pg_temp:
 - recruitos_ai_credit_refund_generation
 - recruitos_list_ai_credit_ledger
 
-Snapshot creation, versioned reservation and refund use the same ai-credit-ledger tenant advisory lock as the existing reserve/settle RPCs. Consent grant/withdraw and authorization serialize on the same sorted subject-specific consent locks. Generation IDs, snapshot IDs, plan versions and idempotency metadata are validated inside RPCs; a superseded snapshot cannot be used for a new reservation.
+Snapshot creation, versioned reservation and refund use the same ai-credit-ledger tenant advisory lock as the existing reserve/settle RPCs. Consent grant/withdraw and authorization serialize on the same sorted subject-specific consent locks. Generation IDs, snapshot IDs, plan versions and idempotency metadata are validated inside RPCs; a superseded snapshot cannot be used for a new reservation. Finite-credit snapshots must have enforcement enabled; only an explicit null-credit unmetered snapshot may disable enforcement. The versioned reserve RPC compares existing monthly included-grant and legacy-usage idempotency metadata and fails closed on mid-month entitlement/prior-usage changes until the subscription/proration lifecycle is implemented.
 
 The consent event RPC is not exposed as a public endpoint and must only be called by the server-mediated Core Modules consent workflow after explicit candidate consent evidence is captured. No consent is synthesized. Missing or withdrawn consent denies Gemini processing and causes the reserved credit to be released.
 
