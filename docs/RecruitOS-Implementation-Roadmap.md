@@ -153,7 +153,8 @@ No database migration was applied and no production deployment was performed in 
 - [x] Port PR #118 and PR #132 reservation/ledger migrations into the Platform Foundation child branch without importing their conflicting Node API changes.
 - [x] Fail closed on legacy JSON-backed Worker billing reads while the durable billing repository is incomplete.
 - [ ] Apply the ordered migrations and execute PostgreSQL concurrency/rollback tests in disposable staging. No such database branch is currently configured.
-- [ ] Complete purchased/admin credit FIFO/expiry and adjustment RPCs, SaaS subscription payment refunds, Cashfree provider refunds, recurring auto-renewal/cancellation, full usage metering and disposable PostgreSQL concurrency/rollback verification.
+- [x] Draft purchased/admin credit FIFO/expiry and owner adjustment RPCs plus a Worker-compatible admin handler in the AI/Billing child chain; migration is unapplied and route registration/runtime verification remain.
+- [ ] Complete SaaS subscription payment refunds, Cashfree provider refunds, recurring auto-renewal/cancellation, full usage metering and disposable PostgreSQL concurrency/rollback verification.
 - [ ] Verify Cloudflare Worker runtime and route parity before enabling the AI generation feature flag. RecruitOS-owned GEMINI_API_KEY presence remains unverified; no provider call was made.
 
 
