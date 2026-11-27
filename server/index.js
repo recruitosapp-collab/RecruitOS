@@ -1278,7 +1278,6 @@ const server = createServer(async (request, response) => {
           const offerResult = applyOfferDocumentLifecycle(replacementResult.workspace, current, actor, {
             at: now.toISOString(),
             idFactory: randomUUID,
-            allowConsentWithdrawal: true,
           })
           if (!offerResult.ok) { offerError = offerResult; return }
           const submissionResult = applyCandidateSubmissionLifecycle(offerResult.workspace, current, actor, {
@@ -1302,6 +1301,7 @@ const server = createServer(async (request, response) => {
           const candidateResult = applyCandidateRegistryLifecycle(incentiveResult.workspace, current, actor, {
             at: now.toISOString(),
             idFactory: randomUUID,
+            allowConsentWithdrawal: true,
           })
           if (!candidateResult.ok) { submissionError = candidateResult; return }
           const validatedWorkspace = candidateResult.workspace
