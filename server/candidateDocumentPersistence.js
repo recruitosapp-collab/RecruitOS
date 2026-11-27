@@ -110,14 +110,16 @@ function projection(document, candidate, actorId, at, deleted = false) {
 
   const retentionUntil = validDateOnly(candidate.retentionUntil) ? candidate.retentionUntil : null;
   const rawRetentionStatus = text(document.retentionStatus, 32);
-  const retentionStatus = RETENTION_STATUSES.has(rawRetentionStatus) ? rawRetentionStatus : null;
+  let retentionStatus = RETENTION_STATUSES.has(rawRetentionStatus) ? rawRetentionStatus : null;
   const retentionReviewAt = validTimestamp(document.retentionReviewAt) ? document.retentionReviewAt : null;
   const retentionReviewBy = idOf(document.retentionReviewBy) || null;
   const retentionReason = text(document.retentionReason, 500) || null;
+  const invalidReviewedSnapshot = retentionStatus === 'Reviewed' && (!retentionReviewAt || !retentionReviewBy);
   const invalidRetentionSnapshot = Boolean(candidate.retentionUntil && !retentionUntil)
     || Boolean(rawRetentionStatus && !retentionStatus)
     || Boolean(document.retentionReviewAt && !retentionReviewAt)
-    || (retentionStatus === 'Reviewed' && (!retentionReviewAt || !retentionReviewBy));
+    || invalidReviewedSnapshot;
+  if (invalidReviewedSnapshot) retentionStatus = null;
 
   return {
     document_id: idOf(document.id),
