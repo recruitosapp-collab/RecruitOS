@@ -6,7 +6,8 @@ Last verified: 2026-11-27. Scope: RecruitOS only. This checklist reflects the co
 
 - [x] GitHub repository: `recruitosapp-collab/RecruitOS`.
 - [x] Supabase project `RecruitOS` is ACTIVE_HEALTHY in `ap-south-1` (Mumbai).
-- [x] Supabase currently has four applied migrations: workspace store, AI credit ledger, AI credit RPC validation, and tenant admin foundation.
+- [x] Supabase account currently exposes only the RecruitOS project and no development branches; no disposable non-production PostgreSQL/Supabase target is configured for reservation concurrency or restore drills.
+- [x] Supabase currently has ten applied migrations: workspace store, AI credit ledger, AI credit RPC validation, tenant admin foundation, platform workspace controls, Worker sessions, atomic owner setup, atomic user updates, Cashfree Worker payments, and the Cashfree payment fix.
 - [x] Supabase currently exposes seven public tables: agencies, workspace_stores, ai_credit_ledger, workspace_memberships, platform_admins, platform_admin_audit_events, and platform_workspace_controls.
 - [x] RLS is enabled on those seven tables.
 - [x] Cloudflare Worker `recruitos` exists, has an ASSETS binding, and serves the frontend/SPA.
