@@ -260,8 +260,10 @@ test('automatically cancels active interviews when candidate consent is withdraw
   const previous = withInterview(interview());
   const next = structuredClone(previous);
   next.candidates[0].consentStatus = 'Withdrawn';
+  next.candidates[0].consentWithdrawnAt = '2000-01-01T00:00:00.000Z';
   const result = run(next, previous);
   assert.equal(result.ok, true);
+  assert.equal(result.workspace.candidates[0].consentWithdrawnAt, at);
   const saved = result.workspace.interviews[0];
   assert.equal(saved.status, 'Cancelled');
   assert.equal(saved.outcome, '');
