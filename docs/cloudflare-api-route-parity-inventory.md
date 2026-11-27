@@ -73,3 +73,12 @@ The route-registration tests in PR #164 are authored contract/integration tests 
 - Full application entrypoint `worker.js` was deployed to isolated RecruitOS Worker `recruitos-app-migration-preview-20261128-r11b` (deployment `cfe7b66c-2b2a-46d1-9a31-ec6400541f72`, version `005844d6-2671-4f94-a686-7669ba668918`), with 40 modules, zero bindings, synthetic-only IDs and fallback disabled.
 - Cloudflare Observability confirms the actual Worker Fetch handler ran the 16-case route matrix: **16/16 passed; outbound fetch count 0**. This is real Worker runtime smoke evidence, not a local source assertion.
 - Authenticated Supabase CRUD, RPC writes, upload/download, two-tenant isolation, concurrency, migration execution and full frontend E2E remain pending. Production route flags remain unchanged/default-off.
+
+
+## Compatibility gate — AI credit adjustment UI not yet migrated
+
+- The current Node API still accepts legacy `POST /api/billing/ai-ledger` with `creditsDelta`, `reason` and `idempotencyKey`. `src/WorkspaceModules.jsx` still submits this payload.
+- The new Worker grant/revoke handler deliberately returns HTTP 409 for that legacy POST and requires `confirm`, `action`, positive `credits`, plus `expiresAt` for a grant or `grantEntryId` for a revoke.
+- This is an intentional safer FIFO grant-lot contract, but it is not yet frontend-compatible. Keep `RECRUITOS_WORKER_AI_CREDIT_ADJUSTMENT_ROUTES_ENABLED` off until the workspace UI and its contract tests are migrated, or an explicitly reviewed versioned compatibility design is provided.
+- `GET /api/billing/ai-ledger` remains on the Worker billing-read route.
+- Node `GET /api/ai/models` and `POST /api/ai/extract-resume` are also still missing Worker-native implementations and remain AI Billing-owned blockers.
