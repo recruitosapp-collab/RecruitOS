@@ -172,7 +172,7 @@ No database migration was applied and no production deployment was performed in 
 
 ### AI/Billing dependency ancestry check — 28 Nov 2026
 
-The current Worker-native chain is stacked as PR #115 → PR #139 → PR #157 → PR #160 → PR #164 → PR #167 → PR #169. GitHub commit comparisons show the current child chain contains the exact current heads of #115, #139, #160, #164 and #167 (zero commits behind each parent branch). PR #169 itself is 38 commits ahead of PR #167 and remains Draft; the full branch is 400 commits ahead of main because its parent dependency chain is not merged.
+The current Worker-native chain is stacked as PR #115 → PR #139 → PR #157 → PR #160 → PR #164 → PR #167 → PR #169. GitHub commit comparisons show the current child chain contains the exact current heads of #115, #139, #160, #164 and #167 (zero commits behind each parent branch). PR #169 is a direct child of PR #167 and remains Draft; the full branch is ahead of main because its parent dependency chain is not merged. Do not merge this stacked child directly to main.
 
 The older sibling branches are not safe to merge wholesale:
 - PR #118 diverges with 14 commits not in the current chain.
