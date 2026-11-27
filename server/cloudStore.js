@@ -260,7 +260,7 @@ export async function readCloudCandidateRegistry(query) {
 
 export async function recordCloudCandidateCoreWorkflow(input) {
   if (!cloudPersistenceEnabled) throw new Error('RecruitOS candidate core workflow is unavailable without cloud persistence.')
-  const payload = buildCandidateCoreWorkflowPayload({ tenantId, ...input })
+  const payload = buildCandidateCoreWorkflowPayload({ ...input, tenantId })
   const { data, error } = await supabase.rpc('recruitos_record_candidate_core_workflow', payload)
   if (error) {
     const reasons = {
