@@ -333,7 +333,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       const existingById = new Map(documents.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
       let candidates = [];
       const writableCandidateDocuments = parsed.value.documents.filter((document) => document?.type === 'Candidate CV' && documentAllowed(document, actor, roles, 'write'));
-      if (writableCandidateDocuments.length) {
+      if (writableCandidateDocuments.length || (actor.isOwner && documents.some((document) => document?.type === 'Candidate CV'))) {
         const workspace = await stores.readStore('workspace') ?? {};
         if (!Array.isArray(workspace.candidates ?? [])) return json({ error: 'Workspace candidate records are unavailable.' }, 503);
         candidates = workspace.candidates || [];
