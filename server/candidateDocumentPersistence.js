@@ -104,7 +104,9 @@ function projection(document, candidate, actorId, at, deleted = false) {
   if (fileSize !== null && (!Number.isSafeInteger(fileSize) || fileSize < 0 || fileSize > MAX_FILE_BYTES)) {
     fail('Candidate CV file size is invalid.', 400);
   }
-  const mimeType = text(document.mimeType, 120) || null;
+  const rawMimeType = String(document.mimeType ?? '').trim();
+  if (rawMimeType.length > 120) fail('Candidate CV MIME type is invalid.', 400);
+  const mimeType = rawMimeType || null;
   if (mimeType && !/^[\w.+-]+\/[\w.+-]+$/.test(mimeType)) fail('Candidate CV MIME type is invalid.', 400);
 
   const rawHash = String(document.contentSha256 ?? '').trim().toLowerCase();
