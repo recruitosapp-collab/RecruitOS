@@ -167,11 +167,11 @@ Still separate: normalized `billing_invoices`/`billing_payments` registration fr
 The next billing migration, `20261128030000_recruitos_ai_credit_fifo_admin_adjustments.sql`, extends the durable reservation bucket set to `included`, `purchased`, `admin`, and `unmetered`.
 
 - Spending priority is included plan credits first, then purchased lots, then owner-adjusted admin lots.
-- Within purchased/admin buckets, expired lots are excluded; earliest expiry wins, with `created_at` and UUID as deterministic FIFO tie-breakers.
+- Purchased/admin lots require an explicit expiry; expired or non-expiring legacy lots are not spendable. Earliest expiry wins, with `created_at` and UUID as deterministic FIFO tie-breakers.
 - `ai_credit_reservation_allocations` links each purchased/admin reservation to one exact positive grant ledger row. The allocation table is tenant-scoped, RLS + FORCE RLS, and append-only.
 - Active reservations hold a lot allocation. Failed/released/expired reservations free it. Successful settlement keeps it consumed. An append-only refund for the same generation restores the allocation only until the original grant expiry.
 - A reservation also expires when its credit lot expires, even if its processing TTL has not elapsed.
-- Owner-approved admin grants require a positive bounded amount, reason, idempotency key and explicit future expiry. Revocation is tied to one grant lot and cannot exceed its unspent balance.
+- Owner-approved admin grants require a positive bounded amount, reason, idempotency key and explicit future expiry. Future Cashfree top-up grants must also persist an explicit package expiry before becoming spendable. Revocation is tied to one grant lot and cannot exceed its unspent balance.
 - Legacy unlinked debits or usage in a purchased/admin bucket make that bucket fail closed until reconciled; they are never silently assigned to a lot.
 - The billing read projection reports net purchased/admin balances after active reservations. No plan prices, grants, purchases or tenant data are seeded.
 
