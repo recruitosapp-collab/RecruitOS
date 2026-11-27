@@ -9,6 +9,7 @@ import { applyCandidateRegistryLifecycle } from '../server/candidateRegistryVali
 import { listCandidatesFromWorkspace, parseCandidateListQuery } from '../server/candidateRegistryQuery.js';
 import { listInterviewsFromWorkspace, parseInterviewListQuery } from '../server/interviewRegistryQuery.js';
 import { listPlacementsFromWorkspace, parsePlacementListQuery } from '../server/placementRegistryQuery.js';
+import { listFinanceRegistryFromWorkspace, parseFinanceRegistryQuery } from '../server/financeRegistryQuery.js';
 import { toPlacementPersistenceRows } from '../server/placementPersistence.js';
 import { applyRecruiterIncentiveLifecycle } from '../server/recruiterIncentiveLifecycle.js';
 import { toRecruiterIncentivePersistenceRows } from '../server/recruiterIncentivePersistence.js';
@@ -267,6 +268,27 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
           return json(listPlacementsFromWorkspace(compatibilityWorkspace, parsed.value));
         } catch {
           return json({ error: 'Placement registry could not be loaded. Apply the placement registry read migration and retry.', code: 'PLACEMENT_REGISTRY_READ_UNAVAILABLE' }, 503);
+        }
+      }
+      for (const view of ['invoices', 'collections']) {
+        if (url.searchParams.get('view') !== view) continue;
+        const module = view === 'invoices' ? 'Invoices' : 'Collections';
+        if (!roleCan(actor, roles, module)) return json({ error: 'Your role cannot read ' + view + ' records.' }, 403);
+        if (planEnforcement.enabled && !isModuleEnabled(entitlements, module)) {
+          return json({ error: view === 'invoices' ? 'Invoice records are not available on the current plan.' : 'Collection records are not available on the current plan.' }, 403);
+        }
+        const parsed = parseFinanceRegistryQuery(url.searchParams, view);
+        if (!parsed.ok) return json({ error: parsed.error }, 400);
+        if (typeof stores.listFinanceRegistry !== 'function') {
+          return json({ error: 'Finance registry read persistence is not installed. Apply the finance workspace registry read migration.', code: 'FINANCE_REGISTRY_READ_UNAVAILABLE' }, 503);
+        }
+        try {
+          const registryPage = await stores.listFinanceRegistry(parsed.value);
+          if (registryPage.projectionReady) return json(registryPage);
+          const compatibilityWorkspace = await stores.readStore('workspace');
+          return json(listFinanceRegistryFromWorkspace(compatibilityWorkspace, parsed.value));
+        } catch {
+          return json({ error: 'Finance registry could not be loaded. Reconcile the workspace register and verify the finance registry read migration.', code: 'FINANCE_REGISTRY_READ_UNAVAILABLE' }, 503);
         }
       }
       const workspace = await stores.readStore('workspace');
