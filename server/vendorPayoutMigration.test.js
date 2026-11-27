@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const sql = readFileSync(new URL('../supabase/migrations/20261127074000_recruitos_vendor_payout_ledger.sql', import.meta.url), 'utf8');
+const parentSql = readFileSync(new URL('../supabase/migrations/20261126170000_recruitos_recruiter_incentive_ledger.sql', import.meta.url), 'utf8');
 const count = (pattern) => (sql.match(pattern) || []).length;
 
 test('vendor payout migration contains one complete definition for each ledger table and trigger function', () => {
@@ -19,7 +20,11 @@ test('vendor payout RPC is the 19-argument extension and is service-role only', 
   const signature = sql.match(/create or replace function public\.recruitos_record_placement_workflow\s*\(([\s\S]*?)\) returns jsonb/i)?.[1];
   assert.ok(signature);
   assert.equal(signature.split(',').length, 19);
-  assert.match(sql, /if coalesce\(auth\.role\(\),'\'\) <> 'service_role'/i);
+  const parentSignature = parentSql.match(/create or replace function public\\.recruitos_record_placement_workflow\\s*\\(([\\s\\S]*?)\\)\\s*returns jsonb/i)?.[1];
+  assert.ok(parentSignature);
+  assert.equal(parentSignature.split(',').length, 16);
+  assert.match(sql, /to_regprocedure\\('public\\.recruitos_record_placement_workflow\\(uuid,jsonb[\\s\\S]*?\\)'\\) is null/i);
+  assert.ok(sql.includes("if coalesce(auth.role(),'') <> 'service_role' then"));
   assert.match(sql, /grant execute on function public\.recruitos_record_placement_workflow\([\s\S]*?to service_role;/i);
   assert.match(sql, /revoke all on function public\.recruitos_record_placement_workflow\([\s\S]*?from public,anon,authenticated;/i);
 });
