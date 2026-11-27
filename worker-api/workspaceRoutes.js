@@ -7,6 +7,7 @@ import { applyCandidateSubmissionLifecycle } from '../server/candidateSubmission
 import { applyCandidateRegistryLifecycle } from '../server/candidateRegistryValidation.js';
 import { applyRequirementAudit, validateRequirementWorkspace } from '../server/requirementRegistryValidation.js';
 import { listCandidatesFromWorkspace, parseCandidateListQuery } from '../server/candidateRegistryQuery.js';
+import { candidateOwnerScopeStatus } from '../server/candidateOwnerScope.js';
 import { listRequirementsFromWorkspace, parseRequirementListQuery } from '../server/requirementRegistryQuery.js';
 import { toPlacementPersistenceRows } from '../server/placementPersistence.js';
 import { applyRecruiterIncentiveLifecycle } from '../server/recruiterIncentiveLifecycle.js';
@@ -65,7 +66,7 @@ function workspaceVisibleTo(workspace, user, roles, planEnforcement = null) {
   return {
     clients: roleCan(user, roles, workspaceModuleForField.clients) && planAllows(workspaceModuleForField.clients) ? workspace.clients || [] : [],
     requirements: roleCan(user, roles, workspaceModuleForField.requirements) && planAllows(workspaceModuleForField.requirements) ? workspace.requirements || [] : [],
-    candidates: roleCan(user, roles, workspaceModuleForField.candidates) && planAllows(workspaceModuleForField.candidates) ? workspace.candidates || [] : [],
+    candidates: roleCan(user, roles, workspaceModuleForField.candidates) && planAllows(workspaceModuleForField.candidates) && candidateOwnerScopeStatus(user).ok ? workspace.candidates || [] : [],
     interviews: roleCan(user, roles, workspaceModuleForField.interviews) && planAllows(workspaceModuleForField.interviews) ? workspace.interviews || [] : [],
     workspaceData: Object.fromEntries(workspaceDataFields.map((key) => [
       key,
@@ -94,7 +95,9 @@ function mergeWorkspaceForRole(input, current, user, roles, planEnforcement = nu
     return merged;
   }
   const merged = { ...current };
+  const candidateScope = candidateOwnerScopeStatus(user);
   for (const [key, module] of Object.entries(workspaceModuleForField)) {
+    if (key === 'candidates' && !candidateScope.ok) continue;
     if (roleCan(user, roles, module, 'write') && planAllows(module) && Array.isArray(input[key])) merged[key] = input[key];
   }
   merged.workspaceData = { ...(current.workspaceData || {}) };
@@ -193,6 +196,8 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements };
       if (url.searchParams.get('view') === 'candidates') {
         if (!roleCan(actor, roles, 'Candidates')) return json({ error: 'Your role cannot read candidate records.' }, 403);
+        const candidateScope = candidateOwnerScopeStatus(actor);
+        if (!candidateScope.ok) return json({ error: candidateScope.error, code: candidateScope.code }, 403);
         if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Candidates')) {
           return json({ error: 'Candidate records are not available on the current plan.' }, 403);
         }
@@ -249,6 +254,10 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       const { entitlements } = resolveWorkspaceEntitlements(billingSettings, new Date(now()));
       const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements };
       const merged = mergeWorkspaceForRole(parsed.value.workspace, current, actor, roles, planEnforcement);
+      const candidateScope = candidateOwnerScopeStatus(actor);
+      if (!candidateScope.ok && Array.isArray(parsed.value.workspace?.candidates) && JSON.stringify(parsed.value.workspace.candidates) !== JSON.stringify(current?.candidates || [])) {
+        return { status: 403, body: { error: candidateScope.error, code: candidateScope.code } };
+      }
       if (!merged) return { status: 403, body: { error: 'This role cannot modify workspace records or initialize the workspace.' } };
       const candidateDateError = validateCandidatePrivacyDates(merged.candidates || []);
       if (candidateDateError) return { status: 400, body: { error: candidateDateError } };
