@@ -100,10 +100,12 @@ test('refuses to sign or audit a backup when the AI credit ledger export is inco
   assert.deepEqual(h.data['audit-events'], []);
 });
 
-test('backup route falls back before user migration and rejects cross-origin requests', async () => {
+test('fails closed when the tenant user store is missing and rejects cross-origin requests', async () => {
   const h = harness();
   h.stores.readStore = async (key) => key === 'users' ? null : h.data[key] ?? null;
-  assert.equal(await handleBackupRoute(request(), h), null);
+  const unavailable = await handleBackupRoute(request(), h);
+  assert.equal(unavailable.status, 503);
+  assert.equal((await unavailable.json()).code, 'BACKUP_AUTH_STORE_UNAVAILABLE');
   const blocked = await handleBackupRoute(request('GET', undefined, { Origin: 'https://attacker.example' }), harness());
   assert.equal(blocked.status, 403);
 });
