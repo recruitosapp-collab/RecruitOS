@@ -15,6 +15,7 @@ import { applyCandidateSubmissionLifecycle } from './candidateSubmissionLifecycl
 import { applyCandidateRegistryLifecycle } from './candidateRegistryValidation.js'
 import { applyRequirementAudit, validateRequirementWorkspace } from './requirementRegistryValidation.js'
 import { listCandidatesFromWorkspace, parseCandidateListQuery } from './candidateRegistryQuery.js'
+import { candidateOwnerScopeStatus } from './candidateOwnerScope.js'
 import { toPlacementPersistenceRows } from './placementPersistence.js'
 import { applyRecruiterIncentiveLifecycle } from './recruiterIncentiveLifecycle.js'
 import { toRecruiterIncentivePersistenceRows } from './recruiterIncentivePersistence.js'
@@ -172,7 +173,7 @@ function workspaceVisibleTo(workspace, user, planEnforcement = null) {
   return {
     clients: roleCan(user, workspaceModuleForField.clients) && planAllows(workspaceModuleForField.clients) ? workspace.clients || [] : [],
     requirements: roleCan(user, workspaceModuleForField.requirements) && planAllows(workspaceModuleForField.requirements) ? workspace.requirements || [] : [],
-    candidates: roleCan(user, workspaceModuleForField.candidates) && planAllows(workspaceModuleForField.candidates) ? workspace.candidates || [] : [],
+    candidates: roleCan(user, workspaceModuleForField.candidates) && planAllows(workspaceModuleForField.candidates) && candidateOwnerScopeStatus(user).ok ? workspace.candidates || [] : [],
     interviews: roleCan(user, workspaceModuleForField.interviews) && planAllows(workspaceModuleForField.interviews) ? workspace.interviews || [] : [],
     workspaceData: Object.fromEntries(workspaceDataFields.map((key) => [key, roleCan(user, workspaceModuleForRecord[key]) && planAllows(workspaceModuleForRecord[key]) ? workspace.workspaceData?.[key] || [] : []])),
   }
@@ -200,7 +201,9 @@ function mergeWorkspaceForRole(input, current, user, planEnforcement = null) {
     return merged
   }
   const merged = { ...current }
+  const candidateScope = candidateOwnerScopeStatus(user)
   for (const [key, module] of Object.entries(workspaceModuleForField)) {
+    if (key === 'candidates' && !candidateScope.ok) continue
     if (roleCan(user, module, 'write') && planAllows(module) && Array.isArray(input[key])) merged[key] = input[key]
   }
   merged.workspaceData = { ...(current.workspaceData || {}) }
@@ -1195,6 +1198,8 @@ const server = createServer(async (request, response) => {
         const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements }
         if (url.searchParams.get('view') === 'candidates') {
           if (!roleCan(actor, 'Candidates')) return send(response, 403, { error: 'Your role cannot read candidate records.' })
+          const candidateScope = candidateOwnerScopeStatus(actor)
+          if (!candidateScope.ok) return send(response, 403, { error: candidateScope.error, code: candidateScope.code })
           if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Candidates')) {
             return send(response, 403, { error: 'Candidate records are not available on the current plan.' })
           }
@@ -1241,6 +1246,7 @@ const server = createServer(async (request, response) => {
         let submissionConflict = false
         let submissionPersistenceError = false
         let candidateRegistryError = null
+        let candidateOwnershipError = null
         let candidatePersistenceError = false
         let candidateConflictReason = ''
         let interviewPersistenceError = false
@@ -1262,6 +1268,11 @@ const server = createServer(async (request, response) => {
           const { entitlements } = resolveWorkspaceEntitlements(billingSettings)
           const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements }
           const merged = mergeWorkspaceForRole(input.workspace, current, actor, planEnforcement)
+          const candidateScope = candidateOwnerScopeStatus(actor)
+          if (!candidateScope.ok && Array.isArray(input.workspace?.candidates) && JSON.stringify(input.workspace.candidates) !== JSON.stringify(current?.candidates || [])) {
+            candidateOwnershipError = { error: candidateScope.error, code: candidateScope.code }
+            return
+          }
           if (!merged) { denied = true; return }
           if (billingSettings.billing?.enforcementEnabled === true) {
             const check = evaluateActiveJobLimit(entitlements, current?.requirements || [], merged.requirements || [])
@@ -1452,6 +1463,7 @@ const server = createServer(async (request, response) => {
         if (replacementError) return send(response, replacementError.status || 400, { error: replacementError.error })
         if (offerError) return send(response, offerError.status || 400, { error: offerError.error })
         if (submissionError) return send(response, submissionError.status || 400, { error: submissionError.error })
+        if (candidateOwnershipError) return send(response, 403, { error: candidateOwnershipError.error, code: candidateOwnershipError.code })
         if (candidateRegistryError) return send(response, candidateRegistryError.status || 400, { error: candidateRegistryError.error })
         if (candidateConflictReason) return send(response, 409, { error: 'Candidate profile, pipeline or related recruitment records changed concurrently. Reload and retry.', code: 'CANDIDATE_CORE_WORKFLOW_CONFLICT' })
         if (candidatePersistenceError) return send(response, 503, { error: 'Candidate profile and recruitment workflow could not be persisted atomically. Apply and verify the candidate registry integration migration.', code: 'CANDIDATE_CORE_WORKFLOW_UNAVAILABLE' })
