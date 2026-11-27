@@ -1,0 +1,70 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+
+const cloudStore = await readFile(new URL('./cloudStore.js', import.meta.url), 'utf8')
+const serverIndex = await readFile(new URL('./index.js', import.meta.url), 'utf8')
+const workerBackupRoutes = await readFile(new URL('../worker-api/backupRoutes.js', import.meta.url), 'utf8')
+
+const safeReaderStart = cloudStore.indexOf('export async function readCloudAiCreditLedgerForBackup')
+const safeReaderEnd = cloudStore.indexOf('\nexport async function reserveCloudAiCredit', safeReaderStart)
+const safeReader = safeReaderStart >= 0 && safeReaderEnd > safeReaderStart
+  ? cloudStore.slice(safeReaderStart, safeReaderEnd)
+  : ''
+const importStart = cloudStore.indexOf('export async function importCloudAiCreditLedger')
+const importEnd = cloudStore.indexOf('\n}', importStart)
+const safeImporter = importStart >= 0 && importEnd > importStart
+  ? cloudStore.slice(importStart, importEnd + 2)
+  : ''
+const backupStart = serverIndex.indexOf('async function backupSnapshot()')
+const backupEnd = serverIndex.indexOf('\nfunction validBackupPayload', backupStart)
+const backupSnapshot = backupStart >= 0 && backupEnd > backupStart
+  ? serverIndex.slice(backupStart, backupEnd)
+  : ''
+const restoreStart = serverIndex.indexOf("if (request.method === 'POST' && url.pathname === '/api/backup/restore')")
+const restoreEnd = serverIndex.indexOf("return send(response, 404, { error: 'Not found.' })", restoreStart)
+const restoreRoute = restoreStart >= 0 && restoreEnd > restoreStart
+  ? serverIndex.slice(restoreStart, restoreEnd)
+  : ''
+
+test('Node cloud backup uses the reservation-quiescent export RPC', () => {
+  assert.ok(safeReaderStart >= 0 && safeReaderEnd > safeReaderStart)
+  assert.match(safeReader, /rpc\('recruitos_export_ai_credit_ledger_for_backup'/)
+  assert.doesNotMatch(safeReader, /\.from\('ai_credit_ledger'\)/)
+  assert.match(safeReader, /snapshot\.entries\.length !== snapshot\.total/)
+  assert.match(safeReader, /String\(row\.tenant_id \|\| ''\) !== String\(tenantId\)/)
+})
+
+test('Node cloud restore uses one atomic reservation-aware import RPC', () => {
+  assert.ok(importStart >= 0 && importEnd > importStart)
+  assert.match(safeImporter, /rpc\('recruitos_import_ai_credit_ledger_for_restore'/)
+  assert.doesNotMatch(safeImporter, /\.upsert\(/)
+  assert.match(safeImporter, /data\.imported \+ data\.skipped !== rows\.length/)
+})
+
+test('Node backup takes the guarded ledger snapshot before private-document writes', () => {
+  assert.ok(backupSnapshot.includes('readCloudAiCreditLedgerForBackup()'))
+  assert.ok(backupSnapshot.indexOf('readCloudAiCreditLedgerForBackup()') < backupSnapshot.indexOf('secureDocumentList(currentDocuments)'))
+  assert.ok(backupSnapshot.indexOf('readCloudAiCreditLedgerForBackup()') < backupSnapshot.indexOf('writeStore(documentsFile, savedDocuments)'))
+})
+
+test('Node backup audit is recorded only after a successful snapshot', () => {
+  const routeStart = serverIndex.indexOf("if (request.method === 'GET' && url.pathname === '/api/backup')")
+  const routeEnd = serverIndex.indexOf("if (request.method === 'POST' && url.pathname === '/api/backup/restore')", routeStart)
+  const route = serverIndex.slice(routeStart, routeEnd)
+  assert.ok(route.indexOf('const backup = await backupSnapshot()') >= 0)
+  assert.ok(route.indexOf('persistAuditEvents') > route.indexOf('const backup = await backupSnapshot()'))
+})
+
+test('Node restore preflights the guarded import before workspace or file mutation', () => {
+  assert.ok(restoreRoute.includes('importCloudAiCreditLedger([])'))
+  assert.ok(restoreRoute.indexOf('importCloudAiCreditLedger([])') < restoreRoute.indexOf('writeStore(workspaceFile, input.backup.workspace)'))
+  assert.ok(restoreRoute.includes('await importCloudAiCreditLedger(input.backup.aiCreditLedger)'))
+  assert.match(restoreRoute, /BACKUP_LEDGER_IMPORT_UNAVAILABLE/)
+})
+
+test('Worker backup and restore retain their reservation-safe adapter boundary', () => {
+  assert.match(workerBackupRoutes, /readAiCreditLedgerForBackup\(\)/)
+  assert.match(workerBackupRoutes, /importAiCreditLedger\(\[\]\)/)
+  assert.match(workerBackupRoutes, /stores\.importAiCreditLedger\(backupData\.aiCreditLedger\)/)
+})
