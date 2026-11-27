@@ -99,7 +99,7 @@ export function createBillingRefundRepository({ supabase, tenantId }) {
   async function listEvents({ invoiceId, paymentReference, limit = 250 }) {
     const normalizedInvoiceId = requireUuid(invoiceId, 'Invoice ID')
     const normalizedPaymentReference = requireText(paymentReference, 'Payment reference', 160)
-    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) throw new TypeError('Refund event page limit must be between 1 and 1000.')
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 999) throw new TypeError('Refund event page limit must be between 1 and 999.')
 
     const result = await supabase.from('billing_refund_events')
       .select(EVENT_COLUMNS)
