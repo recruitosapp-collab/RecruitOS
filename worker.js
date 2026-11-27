@@ -12,6 +12,7 @@ import { createBackupIntegrityService } from './worker-api/backupIntegrity.js'
 import { createPlatformAdminRepository, handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
 import { normalizeTenantId, resolveRequestTenant } from './worker-api/requestTenant.js'
 import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
+import { isApiRequestPath, legacyApiFallbackDisabledResponse } from './worker-api/legacyFallback.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -65,7 +66,7 @@ export default {
               : 'preview';
     const previewTenantIsolated = previewTenantStatus === 'preview';
     if (isPreviewHost && !previewTenantIsolated
-      && (incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/'))) {
+      && isApiRequest) {
       return Response.json({
         error: 'Preview tenant configuration is missing, invalid, or not isolated from production.',
         code: 'PREVIEW_TENANT_NOT_ISOLATED',
@@ -424,20 +425,24 @@ async function platformReadiness(env, tenantId) {
       });
     }
 
-    if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && configuredApiOrigin && !validApiOrigin(configuredApiOrigin)) {
+    const isApiRequest = isApiRequestPath(incomingUrl.pathname);
+    const fallbackDisabledResponse = legacyApiFallbackDisabledResponse(request, env);
+    if (fallbackDisabledResponse) return fallbackDisabledResponse;
+
+    if (isApiRequest && configuredApiOrigin && !validApiOrigin(configuredApiOrigin)) {
       return Response.json({ error: 'RecruitOS API origin is misconfigured.' }, {
         status: 503,
         headers: { 'Cache-Control': 'no-store' },
       });
     }
 
-    if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && !configuredApiOrigin) {
+    if (isApiRequest && !configuredApiOrigin) {
       return Response.json({
         error: 'This RecruitOS preview is not connected to an isolated test API yet. Production API access is intentionally blocked.',
       }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
 
-    if (incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) {
+    if isApiRequest {
       const upstreamUrl = new URL(incomingUrl.pathname + incomingUrl.search, configuredApiOrigin);
 
       try {
