@@ -1,5 +1,8 @@
 import { createClient } from '@supabase/supabase-js'
 import { toInterviewPersistenceRows } from './interviewPersistence.js'
+import { normalizeRequirementRegistryPage } from './requirementRegistryQuery.js'
+import { buildCandidateWorkflowPayload } from './candidateRegistryPersistence.js'
+import { normalizeCandidateRegistryPage } from './candidateRegistryQuery.js'
 import { basename, resolve } from 'node:path'
 
 const defaultTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
@@ -62,57 +65,42 @@ export async function bootstrapCloudWorkspaceOwner(user) {
 }
 
 
-export async function recordCloudCandidatePipeline({ expectedWorkspace, workspace, auditEvents, submissions, pipelineEvents }) {
-  if (!cloudPersistenceEnabled || !workspace || typeof workspace !== 'object'
-    || !Array.isArray(auditEvents) || !Array.isArray(submissions)
-    || !Array.isArray(pipelineEvents) || !pipelineEvents.length) {
-    throw new Error('RecruitOS candidate pipeline transaction is unavailable or invalid.')
-  }
-  const submissionRows = submissions.map((row) => ({
-    submission_id: row.submissionId,
-    candidate_record_id: row.candidateRecordId,
-    requirement_record_id: row.requirementRecordId,
-    client_record_id: row.clientRecordId,
-    recruiter_id: row.recruiterId,
-    vendor_id: row.vendorId,
-    source: row.source,
-    stage: row.stage,
-    notes: row.notes,
-    submitted_at: row.submittedAt,
-    created_at: row.createdAt,
-    created_by: row.createdBy,
-    created_by_name: row.createdByName,
-    updated_at: row.updatedAt,
-    updated_by: row.updatedBy,
-    updated_by_name: row.updatedByName,
-    version: row.version,
-    server_created: row.serverCreated === true,
-  }))
-  const eventRows = pipelineEvents.map((row) => ({
-    event_id: row.id,
-    submission_id: row.submissionId,
-    candidate_record_id: row.candidateId,
-    requirement_record_id: row.requirementId,
-    client_record_id: row.clientId || null,
-    from_stage: row.fromStage || null,
-    to_stage: row.stage,
-    action: row.action,
-    actor_id: row.actorId,
-    actor_name: row.actorName,
-    notes: row.notes || '',
-    occurred_at: row.at,
-  }))
-  const { data, error } = await supabase.rpc('recruitos_record_candidate_pipeline', {
-    p_tenant_id: tenantId,
-    p_expected_workspace: expectedWorkspace,
-    p_workspace: workspace,
-    p_audit_events: auditEvents,
-    p_submissions: submissionRows,
-    p_pipeline_events: eventRows,
+export async function recordCloudCandidatePipeline({
+  expectedWorkspace, workspace, auditEvents, submissions, pipelineEvents,
+  candidateRows = [], candidateSkills = [], candidateEmployments = [],
+  candidateEducation = [], candidateEvents = [],
+}) {
+  if (!cloudPersistenceEnabled) throw new Error('RecruitOS candidate workflow transaction is unavailable.')
+  const payload = buildCandidateWorkflowPayload({
+    tenantId, expectedWorkspace, workspace, auditEvents, submissions, pipelineEvents,
+    candidateRows, candidateSkills, candidateEmployments, candidateEducation, candidateEvents,
   })
-  if (error) throw new Error('Could not atomically save RecruitOS candidate pipeline changes.')
-  if (!data || typeof data.saved !== 'boolean') throw new Error('RecruitOS candidate pipeline RPC returned an invalid result.')
+  const { data, error } = await supabase.rpc('recruitos_record_candidate_workflow', payload)
+  if (error) throw new Error('Could not atomically save RecruitOS candidate profile and pipeline changes.')
+  if (!data || typeof data.saved !== 'boolean') throw new Error('RecruitOS candidate workflow RPC returned an invalid result.')
   return { saved: data.saved, reason: data.reason || null, duplicate: data.duplicate === true }
+}
+
+export async function readCloudCandidateRegistry(query) {
+  if (!cloudPersistenceEnabled) throw new Error('RecruitOS candidate registry read is unavailable without cloud persistence.')
+  if (!query || typeof query !== 'object'
+    || !Number.isInteger(query.page) || query.page < 1
+    || !Number.isInteger(query.pageSize) || query.pageSize < 1 || query.pageSize > 50
+    || !Number.isInteger(query.offset) || query.offset < 0 || query.offset > 500000
+    || String(query.query || '').length > 120) {
+    throw new Error('RecruitOS candidate registry query is invalid.')
+  }
+  const { data, error } = await supabase.rpc('recruitos_list_candidate_registry', {
+    p_tenant_id: tenantId,
+    p_query: String(query.query || ''),
+    p_status: query.status || null,
+    p_recruiter_id: query.recruiterId || null,
+    p_vendor_id: query.vendorId || null,
+    p_limit: query.pageSize,
+    p_offset: query.offset,
+  })
+  if (error) throw new Error('Could not load the RecruitOS candidate registry.')
+  return normalizeCandidateRegistryPage(data, query)
 }
 
 export async function recordCloudRecruitmentWorkflow({expectedWorkspace,workspace,auditEvents,submissions=[],pipelineEvents=[],interviews,interviewEvents}) {
@@ -204,6 +192,32 @@ export async function recordCloudPlacementWorkflow({
   if (error) throw new Error('Could not atomically save RecruitOS offer and placement changes.')
   if (!data || typeof data.saved !== 'boolean') throw new Error('RecruitOS placement workflow RPC returned an invalid result.')
   return { saved: data.saved, reason: data.reason || null, duplicate: data.duplicate === true }
+}
+
+export async function readCloudRequirementRegistry(query) {
+  if (!cloudPersistenceEnabled) throw new Error('RecruitOS requirement registry read is unavailable without cloud persistence.')
+  if (!query || typeof query !== 'object'
+    || !Number.isInteger(query.page) || query.page < 1
+    || !Number.isInteger(query.pageSize) || query.pageSize < 1 || query.pageSize > 50
+    || !Number.isInteger(query.offset) || query.offset < 0 || query.offset > 500000
+    || String(query.query || '').length > 120) {
+    throw new Error('RecruitOS requirement registry query is invalid.')
+  }
+  const { data, error } = await supabase.rpc('recruitos_list_requirement_registry', {
+    p_tenant_id: tenantId,
+    p_query: String(query.query || ''),
+    p_status: query.status || null,
+    p_priority: query.priority || null,
+    p_client_id: query.clientId || null,
+    p_recruiter_id: query.recruiterId || null,
+    p_account_manager_id: query.accountManagerId || null,
+    p_due_from: query.dueFrom || null,
+    p_due_to: query.dueTo || null,
+    p_limit: query.pageSize,
+    p_offset: query.offset,
+  })
+  if (error) throw new Error('Could not load the RecruitOS requirement registry.')
+  return normalizeRequirementRegistryPage(data, query)
 }
 
 export async function writeCloudStore(filePath, payload) {

@@ -92,5 +92,20 @@ The observed row counts and payload byte lengths are inventory metadata only; th
 
 - Render environment-variable read is not available through the connected Render tool surface.
 - Render filesystem/private-file inventory is not available through the connected tool surface.
-- Cloudflare account bindings/secrets/deployments are not readable through the connected tool surface in this run; `wrangler.jsonc` contains no environment-specific bindings. Verify the exact production Worker configuration in Cloudflare Dashboard before any route flag is enabled.
+- Cloudflare read-only API access was available in this run. The live Worker script/settings and non-secret binding metadata were inspected without reading secret values; see the Cloudflare live Worker inventory below.
 - The connected Supabase project has no development branches or separate disposable RecruitOS project. Its current RLS-without-policy findings make it unsafe for draft migration/restore drills.
+
+
+## Cloudflare live Worker inventory — read-only, 2026-11-27
+
+The connected Cloudflare account has one Worker script, `recruitos`, on the `recruitos-app.workers.dev` subdomain. Its settings report the `RECRUITOS_TENANT_ID` binding as plain text. The value was compared in memory to the two observed `public.agencies.id` values and matched the **RecruitOS-labeled agency**; only its SHA-256 fingerprint `2691318abcbec94c94189c0502df57a0413250e2a468ac3789b554dde3f9981e` was retained. This does not establish the Render service's environment value and must not be used to infer it.
+
+The Worker `SUPABASE_URL` binding matched the connected RecruitOS Supabase project, and the non-secret private-bucket binding matched `recruitos-private-documents`. The following configuration blockers were observed by binding name only:
+
+- 0 of 10 Worker route flags are present.
+- `RECRUITOS_BACKUP_SIGNING_KEY`, `GEMINI_API_KEY` and `RECRUITOS_PREVIEW_TENANT_ID` are absent.
+- `RECRUITOS_DISABLE_LEGACY_API_FALLBACK` is present and false; the currently deployed script does not reference that variable.
+- The deployed Worker script source still contains the hard-coded Render origin and does not include the `/api/health` alias added in source PR #141. Only `/api/edge-health` is native in the deployed script.
+- Cloudflare has no D1 database, KV namespace, Durable Object namespace, Queue or custom Worker domain. R2 is not enabled (read-only list returned error 10042). The `recruitos-app.workers.dev` subdomain is present.
+
+This independent Worker binding match is **not** confirmation of Render's `RECRUITOS_TENANT_ID`. Render environment-variable reads and Render filesystem/private-file inspection remain unavailable through the connected tool surface. Do not migrate or initialize any missing RecruitOS stores, do not copy Preview data, and do not create an encrypted backup until the exact Render tenant and all source files are reconciled.
