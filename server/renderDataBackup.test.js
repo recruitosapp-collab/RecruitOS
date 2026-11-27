@@ -1,0 +1,92 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createCipheriv, createHash, randomBytes } from 'node:crypto'
+import {
+  encryptArchive,
+  createPublicBackupManifest,
+  verifyEncryptedBackup,
+  verifyPrivateDocument,
+} from '../scripts/renderDataBackup.js'
+
+const tenantA = '11111111-1111-4111-8111-111111111111'
+const tenantB = '22222222-2222-4222-8222-222222222222'
+const key = randomBytes(32)
+const sha = (value) => createHash('sha256').update(value).digest('hex')
+const fixture = (metadata = {}) => encryptArchive(tenantA, [
+  { path: 'supabase/stores/roles.json', kind: 'tenant-store', storeKey: 'roles', recordCount: 1, data: Buffer.from('[{"id":"owner"}]') },
+], key, metadata)
+
+function privateFile(value, documentKey) {
+  const iv = randomBytes(12)
+  const cipher = createCipheriv('aes-256-gcm', documentKey, iv)
+  const encrypted = Buffer.concat([cipher.update(value), cipher.final()])
+  return Buffer.concat([Buffer.from('RFS1'), iv, cipher.getAuthTag(), encrypted])
+}
+
+test('encrypted backup round-trips tenant data and checksums', () => {
+  const source = fixture()
+  const result = verifyEncryptedBackup({ backup: source.backup, key, expectedTenantId: tenantA })
+  assert.equal(result.manifest.tenantFingerprint, sha(tenantA))
+  assert.equal(result.entries[0].data.toString(), '[{"id":"owner"}]')
+})
+
+test('backup cannot be restored into a different tenant', () => {
+  const source = fixture()
+  assert.throws(() => verifyEncryptedBackup({ backup: source.backup, key, expectedTenantId: tenantB }), /does not match/)
+})
+
+test('ciphertext tampering fails GCM authentication', () => {
+  const source = fixture()
+  const tampered = Buffer.from(source.backup)
+  tampered[tampered.length - 1] ^= 1
+  assert.throws(() => verifyEncryptedBackup({ backup: tampered, key, expectedTenantId: tenantA }), /authentication\/decryption failed/)
+})
+
+test('wrong encryption key is rejected', () => {
+  const source = fixture()
+  assert.throws(() => verifyEncryptedBackup({ backup: source.backup, key: randomBytes(32), expectedTenantId: tenantA }), /authentication\/decryption failed/)
+})
+
+test('path traversal and duplicate archive entries are rejected', () => {
+  assert.throws(() => encryptArchive(tenantA, [{ path: '../users.json', data: Buffer.from('[]') }], key), /unsafe or duplicated/)
+  assert.throws(() => encryptArchive(tenantA, [
+    { path: 'users.json', data: Buffer.from('[]') },
+    { path: 'users.json', data: Buffer.from('[]') },
+  ], key), /unsafe or duplicated/)
+})
+
+test('public manifest exposes only tenant fingerprint and authenticates per-entry checksums', () => {
+  const source = fixture()
+  const publicFile = createPublicBackupManifest(source.manifest, 'tenant-backup.rbackup', source.backup, key)
+  assert.equal(JSON.stringify(publicFile).includes(tenantA), false)
+  assert.equal(publicFile.entries[0].storeKey, 'roles')
+  assert.equal(publicFile.entries[0].sha256, source.manifest.entries[0].sha256)
+  assert.doesNotThrow(() => verifyEncryptedBackup({ backup: source.backup, key, expectedTenantId: tenantA, manifest: publicFile }))
+  const tampered = { ...publicFile, sourceBytes: publicFile.sourceBytes + 1 }
+  assert.throws(() => verifyEncryptedBackup({ backup: source.backup, key, expectedTenantId: tenantA, manifest: tampered }), /manifest authentication failed/)
+})
+
+test('private document AES-GCM envelope verifies plaintext checksum', () => {
+  const documentKey = randomBytes(32)
+  const plain = Buffer.from('private CV fixture')
+  const result = verifyPrivateDocument(privateFile(plain, documentKey), documentKey)
+  assert.equal(result.plaintextBytes, plain.length)
+  assert.equal(result.plaintextSha256, sha(plain))
+})
+
+test('private document corruption is rejected', () => {
+  const documentKey = randomBytes(32)
+  const payload = privateFile(Buffer.from('private'), documentKey)
+  payload[payload.length - 1] ^= 1
+  assert.throws(() => verifyPrivateDocument(payload, documentKey), /authentication failed/)
+})
+
+test('missing stores are recorded and never synthesized', () => {
+  const source = encryptArchive(tenantA, [], key, { missingStoreKeys: ['users', 'workspace'] })
+  const result = verifyEncryptedBackup({ backup: source.backup, key, expectedTenantId: tenantA })
+  assert.deepEqual(result.manifest.missingStoreKeys, ['users', 'workspace'])
+})
+
+test('backup refuses malformed tenant identifiers', () => {
+  assert.throws(() => encryptArchive('not-a-tenant', [], key), /explicit valid tenant UUID/)
+})

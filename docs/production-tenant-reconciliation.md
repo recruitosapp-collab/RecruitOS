@@ -40,8 +40,8 @@ The two agency rows are distinct. The Preview agency is not a production source 
 
 | Agency label | Exact agency UUID | Store rows | Payload record counts | Membership rows | Durable session rows | AI ledger rows |
 |---|---|---:|---|---:|---:|---:|
-| RecruitOS | `9d2aa51c-c29c-4602-8d2c-60a19c482218` | 2 | roles: 9; sessions store: 0 | 0 | 0 | 0 |
-| RecruitOS Preview | `6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43` | 5 | audit-events: 73; roles: 9; users: 1; workspace arrays: clients 2, candidates 1, interviews 1, requirements 1; settings present | 1 | 7 | 0 |
+| RecruitOS | `[redacted tenant UUID]` | 2 | roles: 9; sessions store: 0 | 0 | 0 | 0 |
+| RecruitOS Preview | `[redacted tenant UUID]` | 5 | audit-events: 73; roles: 9; users: 1; workspace arrays: clients 2, candidates 1, interviews 1, requirements 1; settings present | 1 | 7 | 0 |
 
 Observed store payload byte lengths (not checksums): RecruitOS roles 2,906 bytes and sessions 2 bytes; Preview audit-events 22,646 bytes, roles 2,906 bytes, settings 419 bytes, users 411 bytes and workspace 9,305 bytes.
 
@@ -132,3 +132,85 @@ The following point-in-time manifest uses agency labels and SHA-256 fingerprints
 - The Worker tenant binding matches the RecruitOS fingerprint above. The Render service tenant is still unknown; if it also resolves to RecruitOS, the missing users/workspace/settings/audit/documents stores must be reconciled from the Render source before any initialization. Do not assume they are empty.
 - This manifest and the read-only SQL inventory are checksums/counts, **not an encrypted or restorable backup**. Render JSON files and local private documents remain uninspected.
 
+
+
+## Safe Render tenant-binding verification
+
+The companion read-only psql script is `supabase/verification/render_tenant_binding_check.sql`. Run it from the exact RecruitOS Render service environment after privately confirming `RECRUITOS_TENANT_ID`; it reports only a tenant fingerprint and aggregate counts, never the UUID. It performs no DDL or DML. The Render connector cannot read the environment value, so this check has not yet been executed.
+
+## Encrypted tenant export utility (added 2026-11-27)
+
+A fail-closed, read-only exporter is available at `scripts/renderDataBackup.js`. It is designed to be run from the exact RecruitOS Render service shell after the operator has privately verified that the service's explicit `RECRUITOS_TENANT_ID` matches one `public.agencies.id` row. The exporter does not use the `cloudStore.js` default tenant and does not initialize missing stores.
+
+### Scope and safeguards
+
+- Reads the exact agency row and every existing `workspace_stores` row for the explicit tenant.
+- Reads tenant-filtered `workspace_memberships`, `recruitos_sessions`, `ai_credit_ledger`, `platform_workspace_controls`, and `platform_admin_audit_events` rows. The platform-admin audit table is filtered by `target_tenant_id`.
+- Lists and downloads every object under that tenant's `recruitos-private-documents` prefix. It verifies each object's existing RFS1 AES-256-GCM envelope with the configured document key and records the plaintext checksum without exporting plaintext separately.
+- Inventories local files under the directory containing `RECRUITOS_DATA_FILE`, including the local `private-documents` directory and its `.document-key` if present. Symlinks, incomplete `.tmp/.partial` files, missing private-document references, duplicate/unsafe paths, and unsupported storage entries fail closed.
+- Records missing JSON store keys rather than synthesizing empty stores. It does not mutate Supabase, Storage, local source files, or the tenant.
+- Excludes global `platform_admins` because it is not tenant-owned; that global control-plane dataset needs its own separately reviewed backup scope.
+- Does not inspect arbitrary Render disk mount points outside the configured data directory. Those must be inventoried separately before cutover.
+- The archive is gzip-compressed and AES-256-GCM encrypted with a separate 32-byte backup key. Its adjacent public manifest contains only a tenant SHA-256 fingerprint, aggregate counts, per-entry path fingerprints/checksums and an HMAC; the raw tenant UUID and data remain inside the encrypted archive.
+- Hard limits: 128 MiB source bytes, 160 MiB encrypted archive, 10,000 entries, and the existing 15 MiB private document limit. Exceeding a limit stops the export; it does not create a partial backup.
+
+### Required existing runtime configuration
+
+The exporter deliberately refuses to run unless all of the following are already available in the exact service/operator environment:
+
+- `RECRUITOS_TENANT_ID` — explicit tenant UUID; no default is accepted.
+- `SUPABASE_URL` and `SUPABASE_SECRET_KEY` — existing service-side Supabase connection.
+- `RECRUITOS_DOCUMENT_ENCRYPTION_KEY` — existing canonical base64 32-byte document key.
+- `RECRUITOS_BACKUP_ENCRYPTION_KEY` — separately generated and securely stored canonical base64 32-byte backup key; never commit or paste it into GitHub/chat.
+- `RECRUITOS_BACKUP_OUTPUT_DIR` — an existing absolute destination outside the source data directory.
+- `RECRUITOS_BACKUP_DURABLE_TARGET_CONFIRMED=true` — operator attestation only after verifying that the destination is a durable mounted/off-service location, not the ephemeral service filesystem.
+
+Run only after the tenant-binding check has been performed in the same exact service environment:
+
+```bash
+node scripts/renderDataBackup.js
+```
+
+The command prints only the tenant fingerprint, counts, filenames, byte totals and SHA-256 checksum. Keep both the `.rbackup` and adjacent `.manifest.json` together. Preserve a separate copy of the backup key in the approved secret manager. Do not restore this export into production or another tenant; verify it in an isolated staging tenant first.
+
+### Verification evidence and current blocker
+
+- Added provider-independent tests in `server/renderDataBackup.test.js` for AES-GCM round-trip, tenant mismatch, tamper detection, wrong key, unsafe/duplicate paths, public-manifest HMAC/checksums, private document GCM verification, missing-store preservation, and malformed tenant rejection.
+- Test command: `node --test server/renderDataBackup.test.js`.
+- This automation run has not executed the exporter against Render or Supabase and has not created an encrypted backup. The connected Render integration does not expose `RECRUITOS_TENANT_ID`, attached-disk contents, or environment secret values; no approved durable destination or backup key was verified. The current Supabase project has no disposable development branch. The utility is a reviewable implementation, not evidence of a completed backup.
+- No production data was copied, overwritten, initialized, migrated or deleted. Render remains intact. A separate restore/rollback rehearsal is still required before any Cloudflare cutover.
+
+
+## Fresh production-source and security recheck (2026-11-27)
+
+A new read-only inventory was run against the connected RecruitOS Supabase project and the exact Render service metadata. It does not resolve which of the two agency tenants is the live production tenant because the Render integration cannot read the service's `RECRUITOS_TENANT_ID` value.
+
+### Supabase source counts
+
+- Project status: `ACTIVE_HEALTHY`; region `ap-south-1`; PostgreSQL `17.12.0.000`.
+- Applied migrations: 10; disposable development branches: 0.
+- Agency fingerprint `2691318abcbec94c94189c0502df57a0413250e2a468ac3789b554dde3f9981e`: 2 stores (`roles,sessions`), 0 memberships, 0 durable sessions, 0 AI ledger rows, 0 private objects.
+- Agency fingerprint `a96e7d2f0473a61f2f066e5f8cfbec451416e96a93a44f86183f7ac0f72eda73`: 5 stores (`audit-events,roles,settings,users,workspace`), 1 membership (active), 7 durable sessions, 0 AI ledger rows, 0 private objects.
+- Private bucket checked: `recruitos-private-documents`; both tenant prefixes currently have 0 objects.
+
+The counts are evidence of current database contents only; neither fingerprint is labelled production or Preview.
+
+### Database authorization finding
+
+The read-only catalog query returned 8 public tables, all 8 with RLS enabled, 0 with FORCE RLS, and 0 public RLS policies. The security advisor independently reports 8 `rls_enabled_no_policy` findings. The `service_role` is not a superuser but has `BYPASSRLS=true`.
+
+This is a release blocker, not permission to add broad policies or alter the shared database. Every service-role read/write must retain explicit tenant filters and be covered by tenant-isolation tests; tenant-scoped RPCs and a reviewed RLS/grant design remain required before cutover.
+
+### Exact Render service metadata
+
+- Service `recruitos-api`, ID `srv-dbuut5jl550s73bocf9g`, workspace `tea-dbuj5hdg1s2s73c16n20`.
+- Status: active and not suspended; plan `free`; one instance; region `oregon`.
+- Branch `main`; auto deploy off; build `npm ci`; start `npm run api`; health path `/api/health`.
+- Latest observed successful deployment: `dep-dc09s6l6e07s73c4e5pg`, commit `f39904e4f33bd94b488033fe808fb56ef0f3e59a`, 2026-11-20.
+- The Render service metadata response does not expose environment-variable values or attached-disk inventory. No value for `RECRUITOS_TENANT_ID` was read, no disk attachment was assumed, and no environment setting was changed.
+
+### Exporter status
+
+The encrypted exporter and regression cases are now carried on the platform dependency branch. The utility reads the explicit tenant environment, validates the agency row, exports tenant-filtered relational rows and workspace stores, inventories tenant-prefixed private objects, verifies their RFS1 AES-GCM payloads, and includes local files under the configured data directory. It records missing store keys without creating them. The global `platform_admins` table and arbitrary disk mount points outside the data directory are intentionally outside this tenant export and require separate review.
+
+No backup has been created in this run: the Render tenant environment, document/backup key presence, and a durable off-service output destination are not verifiable through available read-only integrations. The exporter has not been run against the connected shared Supabase project. No source data was mutated.
