@@ -110,9 +110,9 @@ begin
   select * into v_subscription from public.subscriptions s where s.tenant_id = p_tenant_id for share;
   if not found then return jsonb_build_object('available', false, 'reason', 'SUBSCRIPTION_NOT_PROVISIONED'); end if;
   if v_subscription.status not in ('free','trialing','active','past_due','grace_period')
-    or (v_subscription.status = 'trialing' and (v_subscription.trial_ends_at is null or v_subscription.trial_ends_at <= statement_timestamp()))
+    or (v_subscription.status = 'trialing' and (v_subscription.trial_started_at is null or v_subscription.trial_ends_at is null or v_subscription.trial_ends_at <= statement_timestamp()))
     or (v_subscription.status in ('past_due','grace_period') and (v_subscription.grace_ends_at is null or v_subscription.grace_ends_at <= statement_timestamp()))
-    or (v_subscription.status = 'active' and (v_subscription.current_period_end is null or v_subscription.current_period_end <= statement_timestamp())) then
+    or (v_subscription.status = 'active' and (v_subscription.current_period_start is null or v_subscription.current_period_end is null or v_subscription.current_period_end <= statement_timestamp())) then
     return jsonb_build_object('available', false, 'reason', 'SUBSCRIPTION_NOT_ENTITLED');
   end if;
   select * into v_plan from public.plan_versions pv where pv.id = v_subscription.plan_version_id
@@ -251,7 +251,7 @@ begin
   select * into v_subscription from public.subscriptions s where s.tenant_id = p_tenant_id for update;
   if not found then raise exception 'Subscription is not provisioned' using errcode = 'P0002'; end if;
   v_old_status := v_subscription.status;
-  if v_subscription.status = 'active' and v_subscription.current_period_end is null then
+  if v_subscription.status = 'active' and (v_subscription.current_period_start is null or v_subscription.current_period_end is null) then
     raise exception 'Active subscription period is incomplete; cancellation is blocked' using errcode = '23514';
   end if;
   if v_subscription.provider_subscription_id is not null then
@@ -501,7 +501,7 @@ begin
       raise exception 'Grace period has not ended; downgrade is not yet eligible' using errcode = '23514';
     end if;
     if v_subscription.status = 'active'
-      and (v_subscription.current_period_end is null or v_subscription.current_period_end > statement_timestamp()) then
+      and (v_subscription.current_period_start is null or v_subscription.current_period_end is null or v_subscription.current_period_end > statement_timestamp()) then
       raise exception 'Paid subscription period is still active' using errcode = '23514';
     end if;
     update public.subscriptions set plan_version_id = p_free_plan_version_id, status = 'free',
@@ -534,13 +534,13 @@ begin
   select * into v_subscription from public.subscriptions s where s.tenant_id = p_tenant_id for update;
   if not found then return jsonb_build_object('ok', true, 'changed', false, 'reason', 'SUBSCRIPTION_NOT_PROVISIONED'); end if;
   v_old_status := v_subscription.status;
-  if v_old_status = 'trialing' and (v_subscription.trial_ends_at is null or v_subscription.trial_ends_at <= statement_timestamp()) then
+  if v_old_status = 'trialing' and (v_subscription.trial_started_at is null or v_subscription.trial_ends_at is null or v_subscription.trial_ends_at <= statement_timestamp()) then
     v_event_type := 'trial_expired'; v_reason := 'trial_period_elapsed'; v_new_status := 'expired';
   elsif v_old_status in ('past_due','grace_period') and (v_subscription.grace_ends_at is null or v_subscription.grace_ends_at <= statement_timestamp()) then
     v_event_type := 'downgraded'; v_reason := 'payment_grace_elapsed'; v_new_status := 'expired';
   elsif v_subscription.cancel_at_period_end and (v_subscription.current_period_end is null or v_subscription.current_period_end <= statement_timestamp()) then
     v_event_type := 'cancelled'; v_reason := 'paid_period_elapsed'; v_new_status := 'cancelled';
-  elsif v_old_status = 'active' and v_subscription.current_period_end is null then
+  elsif v_old_status = 'active' and (v_subscription.current_period_start is null or v_subscription.current_period_end is null) then
     v_event_type := 'downgraded'; v_reason := 'active_period_missing'; v_new_status := 'expired';
   elsif v_old_status = 'active' and v_subscription.current_period_end <= statement_timestamp() then
     v_event_type := 'grace_started'; v_reason := 'paid_period_elapsed_without_renewal';
