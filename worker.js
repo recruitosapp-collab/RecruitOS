@@ -378,7 +378,7 @@ async function platformReadiness(env, tenantId) {
       }
     }
 
-    if (routeConfig?.group === 'ai-billing') {
+    if (routeConfig?.group === 'ai-billing' || routeConfig?.group === 'ai-usage') {
       try {
         const repositoryConfig = {
           supabaseUrl: env.SUPABASE_URL,
