@@ -12,7 +12,7 @@ test('AI audit/snapshot/link history is append-only and browser roles receive no
   const sql = await readFile(migrationUrl, 'utf8');
   assert.match(sql, /enable row level security/); assert.match(sql, /force row level security/);
   assert.match(sql, /revoke all on table public\.%I from public, anon, authenticated/);
-  assert.match(sql, /before update or delete on public\.%I/);
+  assert.match(sql, /before update or delete on public\.%I/);\n  assert.match(sql, /'subscription_events','ai_credit_entitlement_snapshots','ai_credit_reservation_entitlement_links'/);\n  assert.match(sql, /recruitos_bump_subscription_revision/);
   assert.match(sql, /revoke all on function public\.recruitos_authorize_ai_processing[\s\S]*?from public, anon, authenticated/);
   assert.doesNotMatch(sql, /grant\s+execute[\s\S]{0,100}\bto\s+(public|anon|authenticated)\b/i);
 });
