@@ -1011,6 +1011,7 @@ declare
   v_order public.billing_orders%rowtype;
 begin
   if p_tenant_id is null or p_order_id is null or p_gateway_order_id is null
+    or p_gateway_order_id <> p_order_id
     or p_payment_session_id is null or length(p_payment_session_id) > 2048 then
     raise exception 'Cashfree order attachment is invalid' using errcode = '22023';
   end if;
