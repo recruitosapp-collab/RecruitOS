@@ -225,6 +225,19 @@ export async function handleBillingRoute(request, {
           || order.totalPaise <= 0 || !Number.isFinite(Number(order.amountInr))) {
           return json({ error: 'The durable billing order could not be prepared.' }, 503);
         }
+        if (order.status === 'paid') {
+          return json({ ok: true, alreadyPaid: true, orderId: order.orderId }, 200);
+        }
+        if (['failed', 'expired', 'refunded'].includes(order.status)) {
+          return json({ error: 'This billing order is no longer payable.', code: 'BILLING_ORDER_NOT_PAYABLE' }, 409);
+        }
+        if (order.status === 'created' && typeof order.paymentSessionId === 'string' && order.paymentSessionId) {
+          return json({
+            ok: true, orderId: order.orderId, paymentSessionId: order.paymentSessionId,
+            amountInr: Number(order.amountInr), currency: 'INR', checkoutMode: 'cashfree-sandbox',
+            duplicate: true,
+          }, 200);
+        }
         let providerOrder;
         try {
           providerOrder = await cashfree.createOrder({
