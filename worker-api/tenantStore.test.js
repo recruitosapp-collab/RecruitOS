@@ -194,6 +194,41 @@ test('reads the complete tenant AI credit ledger through one consistent snapshot
   }])
 })
 
+
+test('reads the complete tenant AI credit ledger through the reservation-aware backup snapshot RPC', async () => {
+  let captured
+  let calls = 0
+  const row = {
+    id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445577',
+    tenant_id: config.tenantId, entry_type: 'usage', bucket: 'included',
+    credits_delta: -1, month: '2026-11', task: 'candidate_summary',
+    idempotency_key: 'usage-1', reference_id: 'generation-1', reason: 'Successful generation',
+    actor_id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566',
+    created_at: '2026-11-24T12:00:00.123456Z', expires_at: '2026-12-01T00:00:00.654321Z',
+  }
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      calls += 1
+      captured = { url: new URL(url), init }
+      return Response.json({ total: 1, entries: [row] })
+    },
+  })
+  const ledger = await repository.readAiCreditLedgerForBackup()
+  assert.equal(calls, 1)
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_export_ai_credit_ledger_for_backup')
+  assert.equal(captured.init.method, 'POST')
+  assert.equal(captured.init.headers.Authorization, `Bearer ${config.serviceRoleKey}`)
+  assert.deepEqual(JSON.parse(captured.init.body), { p_tenant_id: config.tenantId, p_limit: 10_000 })
+  assert.deepEqual(ledger, [{
+    id: row.id, type: 'usage', bucket: 'included', creditsDelta: -1,
+    month: '2026-11', task: 'candidate_summary', idempotencyKey: 'usage-1',
+    referenceId: 'generation-1', reason: 'Successful generation',
+    actorId: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566',
+    createdAt: '2026-11-24T12:00:00.123456Z', expiresAt: '2026-12-01T00:00:00.654321Z',
+  }])
+})
+
 test('fails closed when the AI credit snapshot returns a foreign tenant row', async () => {
   const repository = createTenantStoreRepository({
     ...config,
@@ -445,7 +480,7 @@ test('imports a backup AI credit ledger through one request-tenant-scoped atomic
   })
   assert.deepEqual(await repository.importAiCreditLedger([entry]), { imported: 1, skipped: 0 })
   assert.equal(calls, 1)
-  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_import_ai_credit_ledger')
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_import_ai_credit_ledger_for_restore')
   assert.equal(captured.init.method, 'POST')
   assert.equal(captured.init.headers.Authorization, `Bearer ${config.serviceRoleKey}`)
   const body = JSON.parse(captured.init.body)
@@ -473,6 +508,21 @@ test('rejects malformed or duplicate backup ledger entries before any database r
   await assert.rejects(repository.importAiCreditLedger([{ ...entry }, { ...entry }]), /invalid/i)
   await assert.rejects(repository.importAiCreditLedger([{ ...entry, id: 'not-a-uuid' }]), /invalid/i)
   await assert.rejects(repository.importAiCreditLedger([{ ...entry, creditsDelta: 0 }]), /invalid/i)
+  assert.equal(calls, 0)
+})
+
+test('rejects duplicate backup row IDs with different idempotency keys before a database request', async () => {
+  let calls = 0
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => { calls += 1; return Response.json({ imported: 0, skipped: 0 }) },
+  })
+  const entry = {
+    id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445577',
+    type: 'usage', bucket: 'included', creditsDelta: -1, month: '2026-11',
+    idempotencyKey: 'first-key',
+  }
+  await assert.rejects(repository.importAiCreditLedger([entry, { ...entry, idempotencyKey: 'second-key' }]), /invalid/i)
   assert.equal(calls, 0)
 })
 

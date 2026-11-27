@@ -116,3 +116,16 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Apply import, append-only and snapshot-export migrations in disposable non-production PostgreSQL/Supabase; run postflight and verify lock-order behavior under concurrent usage/import/export.
 - [ ] Run signed backup export/restore/rollback drill with private documents, AI ledger, malformed/tampered/cross-tenant backups and forced mid-restore failures.
 
+## 2026-11-27 AI credit reservation P0-1 hardening follow-up
+
+- [x] Require exact settlement idempotency metadata match for ledger entry type, generation reference, task, bucket, debit amount, UTC month, actor and credit-expiry snapshot.
+- [x] Harden server settlement response normalization so expired reservations cannot be reported as allowed and committed results must carry their immutable ledger entry.
+- [x] Route the Node server's cloud backup export/restore through the same reservation-quiescence RPCs used by the Worker; preflight restore before workspace/file writes and record export audit only after snapshot success.
+- [x] Extend provider-independent tests for concurrent settlement, success/failure terminal races, backup/reservation ordering, restore conflicts and immutable creation timestamps; add Node/Worker backup-adapter source-contract coverage.
+- [ ] Apply the settlement metadata migration and all reservation/backup migrations only in disposable non-production PostgreSQL/Supabase; execute postflight, two-session concurrency, transaction rollback and signed backup/restore drills.
+- [ ] Run the full repository test suite, Vite build, lint and signed-in backup/restore E2E before enabling any billing/backup release path.
+
+No migration was applied to shared/production Supabase. CI remains intentionally deferred under the runner hold.
+
+
+Current-base refresh: the durable reservation chain is re-stacked on the current PR #115 consolidation through the PR #124 backup/restore safety head. PostgreSQL runtime and two-session concurrency gates remain unchecked; do not enable Worker billing or backup routes before those gates pass.

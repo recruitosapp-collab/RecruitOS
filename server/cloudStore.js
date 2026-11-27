@@ -1,4 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
+import { normalizeAiCreditReservationInput, normalizeAiCreditReservationResult, normalizeAiCreditSettlementResult } from './aiCreditReservation.js'
+import { normalizeAiCreditLedgerRestoreEntries, validateAiCreditLedgerBackupSnapshot } from './aiCreditBackupValidation.js'
 import { toInterviewPersistenceRows } from './interviewPersistence.js'
 import { basename, resolve } from 'node:path'
 
@@ -242,18 +244,49 @@ export async function readCloudAiCreditLedger(limit = 10_000) {
   return (data || []).map(aiCreditLedgerEntryFromCloud)
 }
 
-export async function recordCloudAiCreditUsage({ month, task, generationId, includedCredits, priorUsageCredits, enforcementEnabled }) {
-  const { data, error } = await supabase.rpc('recruitos_ai_credit_record_usage', {
+export async function readCloudAiCreditLedgerForBackup(limit = 10_000) {
+  if (!cloudPersistenceEnabled || !supabase) throw new Error('Reservation-safe AI credit backup requires cloud persistence.')
+  if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) throw new Error('RecruitOS AI credit backup limit is invalid.')
+  const { data, error } = await supabase.rpc('recruitos_export_ai_credit_ledger_for_backup', {
     p_tenant_id: tenantId,
-    p_month: month,
-    p_task: task,
-    p_generation_id: generationId,
-    p_included_credits: includedCredits,
-    p_prior_usage_credits: priorUsageCredits,
-    p_enforcement_enabled: enforcementEnabled === true,
+    p_limit: limit,
   })
-  if (error) throw new Error(`Could not atomically record RecruitOS AI credit usage: ${error.message}`)
-  return { ...data, entry: data?.entry ? aiCreditLedgerEntryFromCloud(data.entry) : null }
+  if (error) throw new Error('Could not create reservation-safe RecruitOS AI credit backup: ' + error.message)
+  return validateAiCreditLedgerBackupSnapshot(data, tenantId, limit).map(aiCreditLedgerEntryFromCloud)
+}
+
+export async function reserveCloudAiCredit(input) {
+  if (!cloudPersistenceEnabled || !supabase) throw new Error('Durable RecruitOS AI credit reservations require cloud persistence.')
+  const value = normalizeAiCreditReservationInput(input)
+  const { data, error } = await supabase.rpc('recruitos_ai_credit_reserve', {
+    p_tenant_id: tenantId,
+    p_month: value.month,
+    p_task: value.task,
+    p_generation_id: value.generationId,
+    p_included_credits: value.includedCredits,
+    p_prior_usage_credits: value.priorUsageCredits,
+    p_enforcement_enabled: value.enforcementEnabled,
+    p_actor_id: value.actorId,
+    p_ttl_seconds: value.ttlSeconds,
+  })
+  if (error) throw new Error('Could not atomically reserve RecruitOS AI credits: ' + error.message)
+  return normalizeAiCreditReservationResult(data)
+}
+
+export async function settleCloudAiCreditReservation({ generationId, outcome }) {
+  if (!cloudPersistenceEnabled || !supabase) throw new Error('Durable RecruitOS AI credit settlement requires cloud persistence.')
+  const key = typeof generationId === 'string' ? generationId.trim() : ''
+  if (!key || key.length > 128 || !['success', 'failure'].includes(outcome)) {
+    throw new TypeError('RecruitOS AI credit settlement arguments are invalid.')
+  }
+  const { data, error } = await supabase.rpc('recruitos_ai_credit_settle_reservation', {
+    p_tenant_id: tenantId,
+    p_generation_id: key,
+    p_outcome: outcome,
+  })
+  if (error) throw new Error('Could not atomically settle RecruitOS AI credits: ' + error.message)
+  const result = normalizeAiCreditSettlementResult(data)
+  return { ...result, entry: result.entry ? aiCreditLedgerEntryFromCloud(result.entry) : null }
 }
 
 export async function adjustCloudAiCreditLedger({ creditsDelta, reason, actorId, idempotencyKey }) {
@@ -269,27 +302,18 @@ export async function adjustCloudAiCreditLedger({ creditsDelta, reason, actorId,
 }
 
 export async function importCloudAiCreditLedger(entries) {
-  if (!Array.isArray(entries)) throw new Error('AI credit ledger backup must be an array.')
-  const rows = entries.map((entry) => ({
-    tenant_id: tenantId,
-    entry_type: entry.type,
-    bucket: entry.bucket,
-    credits_delta: entry.creditsDelta,
-    month: entry.month,
-    task: entry.task || null,
-    idempotency_key: entry.idempotencyKey,
-    reference_id: entry.referenceId || null,
-    reason: entry.reason || null,
-    actor_id: entry.actorId || null,
-    created_at: entry.createdAt || new Date().toISOString(),
-    expires_at: entry.expiresAt || null,
-  }))
-  for (let offset = 0; offset < rows.length; offset += 500) {
-    const { error } = await supabase.from('ai_credit_ledger').upsert(rows.slice(offset, offset + 500), {
-      onConflict: 'tenant_id,idempotency_key',
-      ignoreDuplicates: true,
-    })
-    if (error) throw new Error(`Could not merge backed-up RecruitOS AI credits: ${error.message}`)
+  if (!cloudPersistenceEnabled || !supabase) throw new Error('Reservation-safe AI credit restore requires cloud persistence.')
+  const rows = normalizeAiCreditLedgerRestoreEntries(entries)
+  const { data, error } = await supabase.rpc('recruitos_import_ai_credit_ledger_for_restore', {
+    p_tenant_id: tenantId,
+    p_entries: rows,
+  })
+  if (error) throw new Error('Could not atomically restore RecruitOS AI credit ledger: ' + error.message)
+  if (!data || typeof data !== 'object' || Array.isArray(data)
+    || !Number.isInteger(data.imported) || data.imported < 0
+    || !Number.isInteger(data.skipped) || data.skipped < 0
+    || data.imported + data.skipped !== rows.length) {
+    throw new Error('RecruitOS AI credit restore RPC returned an invalid result.')
   }
-  return { imported: rows.length }
+  return { imported: data.imported, skipped: data.skipped }
 }
