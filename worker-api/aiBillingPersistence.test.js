@@ -29,6 +29,8 @@ test('AI audit/snapshot/link history is append-only and browser roles receive no
   assert.match(sql, /before update or delete on public\.%I/);
   assert.match(sql, /'subscription_events','ai_credit_entitlement_snapshots','ai_credit_reservation_entitlement_links'/);
   assert.match(sql, /recruitos_bump_subscription_revision/);
+  assert.match(sql, /grant select on public\.subscriptions, public\.tenant_entitlement_overrides, public\.usage_meters to service_role/);
+  assert.doesNotMatch(sql, /grant select, insert, update on public\.subscriptions/);
   assert.match(sql, /revoke all on function public\.recruitos_authorize_ai_processing[\s\S]*?from public, anon, authenticated/);
   assert.doesNotMatch(sql, /grant\s+execute[\s\S]{0,100}\bto\s+(public|anon|authenticated)\b/i);
 });
