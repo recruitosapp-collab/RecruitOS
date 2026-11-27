@@ -6,6 +6,7 @@ function inrPaise(value) {
   const raw = typeof value === 'number'
     ? (Number.isFinite(value) ? String(value) : '')
     : typeof value === 'string' ? value.trim() : ''
+  if (!raw || raw.length > 20) return null
   const match = /^(0|[1-9]\d*)(?:\.(\d{1,2}))?$/.exec(raw)
   if (!match) return null
   const paise = BigInt(match[1]) * 100n + BigInt((match[2] || '').padEnd(2, '0') || '0')
