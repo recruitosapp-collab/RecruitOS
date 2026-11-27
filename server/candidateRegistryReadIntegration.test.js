@@ -36,6 +36,17 @@ test('Worker repository never accepts a tenant ID from candidate list query para
   assert.doesNotMatch(source, /p_tenant_id: query\./);
 });
 
+test('ATS directory exposes recruiter and vendor filters and resets pagination when they change', () => {
+  const source = read('../src/Candidates.jsx');
+  assert.match(source, /recruiterId: recruiterFilter/);
+  assert.match(source, /vendorId: vendorFilter/);
+  assert.match(source, /Filter candidates by recruiter/);
+  assert.match(source, /Filter candidates by vendor/);
+  assert.match(source, /setRecruiterFilter\(event\.target\.value\)/);
+  assert.match(source, /setVendorFilter\(event\.target\.value\)/);
+  assert.match(source, /\[search, statusFilter, recruiterFilter, vendorFilter, page, pageSize/);
+});
+
 test('ATS directory uses server-side filters and pagination rather than slicing the full candidate array', () => {
   const source = read('../src/Candidates.jsx');
   assert.match(source, /fetch\('\/api\/workspace\?' \+ params\.toString\(\)/);
