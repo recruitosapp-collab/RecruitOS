@@ -28,7 +28,12 @@ export function cashfreeSandboxReadiness(env = {}) {
     if (typeof env[name] !== 'string' || !env[name].trim()) missing.push(name);
   }
   if (!validHttpsUrl(env.CASHFREE_RETURN_URL)) invalid.push('CASHFREE_RETURN_URL');
-  return { ready: missing.length === 0 && invalid.length === 0, mode: 'sandbox', missing, invalid };
+  return {
+    ready: missing.length === 0 && invalid.length === 0,
+    webhookReady: String(env.CASHFREE_ENV || '').trim().toLowerCase() === 'sandbox'
+      && typeof env.CASHFREE_WEBHOOK_SECRET === 'string' && Boolean(env.CASHFREE_WEBHOOK_SECRET.trim()),
+    mode: 'sandbox', missing, invalid,
+  };
 }
 
 /** Cashfree adapter is sandbox-only. Production endpoints are intentionally not represented. */
@@ -51,10 +56,12 @@ export function createCashfreeSandboxProvider({
       return globalThis.AbortSignal.timeout(ms);
     };
   const timeoutReady = typeof timeoutSignal === 'function' || typeof globalThis.AbortSignal?.timeout === 'function';
+  const webhookReady = readiness.webhookReady && webhookSecret.length <= 4096
+    && !/[\r\n]/.test(webhookSecret) && Boolean(cryptoImpl?.subtle);
   const ready = readiness.ready && clientId.length <= 512 && clientSecret.length <= 4096
-    && webhookSecret.length <= 4096 && !/[\r\n]/.test(clientId + clientSecret + webhookSecret)
+    && webhookReady && !/[\r\n]/.test(clientId + clientSecret)
     && /^[0-9-]{4,32}$/.test(apiVersion) && typeof fetchImpl === 'function'
-    && Boolean(cryptoImpl?.subtle) && timeoutReady;
+    && timeoutReady;
 
   async function sign(timestamp, rawBody) {
     const key = await cryptoImpl.subtle.importKey(
@@ -76,6 +83,7 @@ export function createCashfreeSandboxProvider({
     provider: 'cashfree',
     mode: 'sandbox',
     ready,
+    webhookReady,
 
     async createOrder({ orderId, amountInr, customerId, customerName, customerEmail, customerPhone, idempotencyKey }) {
       if (!ready) throw Object.assign(new Error('Cashfree sandbox is not configured.'), { code: 'CASHFREE_SANDBOX_NOT_READY' });
@@ -126,7 +134,7 @@ export function createCashfreeSandboxProvider({
     },
 
     async verifyWebhook({ signature, timestamp, rawBody }) {
-      if (!ready || typeof rawBody !== 'string' || rawBody.length > 65_536
+      if (!webhookReady || typeof rawBody !== 'string' || rawBody.length > 65_536
         || !signature || !timestamp || String(timestamp).length > 32) return false;
       let expected;
       try { expected = await sign(timestamp, rawBody); } catch { return false; }
@@ -134,7 +142,7 @@ export function createCashfreeSandboxProvider({
     },
 
     async hashWebhook(rawBody) {
-      if (!ready || typeof rawBody !== 'string' || rawBody.length > 65_536) throw new TypeError('Cashfree webhook body is invalid.');
+      if (!webhookReady || typeof rawBody !== 'string' || rawBody.length > 65_536) throw new TypeError('Cashfree webhook body is invalid.');
       const digest = await cryptoImpl.subtle.digest('SHA-256', new TextEncoder().encode(rawBody));
       return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
     },
