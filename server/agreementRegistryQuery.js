@@ -252,6 +252,8 @@ export function normalizeAgreementRegistryExport(data, maxRows = MAX_AGREEMENT_E
 export function exportAgreementsFromWorkspace(workspace, query = {}) {
   const maxRows = Number(query.maxRows ?? MAX_AGREEMENT_EXPORT_ROWS);
   if (!Number.isInteger(maxRows) || maxRows < 1 || maxRows > MAX_AGREEMENT_EXPORT_ROWS) throw new Error('Agreement export size limit is invalid.');
+  if (!workspace || typeof workspace !== 'object' || !workspace.workspaceData || typeof workspace.workspaceData !== 'object'
+    || !Array.isArray(workspace.workspaceData.Agreements)) throw new Error('Agreement compatibility register is unavailable; refusing to export an unverified empty register.');
   const result = listAgreementsFromWorkspace(workspace, { ...query, page: 1, pageSize: maxRows + 1, offset: 0 });
   if (result.total > maxRows) return { rows: [], total: result.total, projectionReady: false, tooMany: true, source: 'workspace_compatibility' };
   return { rows: result.rows, total: result.total, projectionReady: false, tooMany: false, source: 'workspace_compatibility' };
