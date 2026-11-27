@@ -595,3 +595,102 @@ test('accepts valid leap-day candidate consent and retention dates', async () =>
   assert.equal(response.status, 200)
   assert.equal(h.data.workspace.candidates[0].retentionUntil, '2028-02-29')
 })
+
+
+function interviewReadRequest(search = '') {
+  const url = new URL('https://recruitos.test/api/workspace');
+  url.searchParams.set('view', 'interviews');
+  for (const [key, value] of new URLSearchParams(search)) url.searchParams.set(key, value);
+  return new Request(url, { headers: { Cookie: `recruitos_session=${token}` } });
+}
+
+const interviewReadRow = {
+  id: 'interview-1',
+  recordCode: 'INT-0001',
+  candidateId: 'candidate-1',
+  candidate: 'Candidate One',
+  candidateCode: 'CAN-001',
+  requirementId: 'job-1',
+  clientId: 'client-1',
+  client: 'Client One',
+  role: 'Sales Manager',
+  round: 'Round 1',
+  date: '2026-11-27',
+  time: '10:30',
+  timeZone: 'Asia/Kolkata',
+  durationMinutes: 60,
+  type: 'Video',
+  interviewer: 'Hiring Manager',
+  meetingLink: 'https://meet.example.test/room/1',
+  status: 'Scheduled',
+  outcome: '',
+  feedback: '',
+  followUpDate: null,
+  cancelReason: '',
+  createdAt: '2026-11-26T09:00:00.000Z',
+  createdBy: owner.id,
+  updatedAt: '2026-11-26T09:00:00.000Z',
+  updatedBy: owner.id,
+  history: [],
+};
+
+test('Worker interview registry read returns a tenant adapter page after module authorization', async () => {
+  const h = harness();
+  let captured;
+  h.stores.listInterviewRegistry = async (query) => {
+    captured = query;
+    return { rows: [interviewReadRow], total: 1, page: 1, pageSize: 25, projectionReady: true, source: 'relational' };
+  };
+  const response = await handleWorkspaceRoute(interviewReadRequest('status=Scheduled&pageSize=25'), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.rows[0].id, 'interview-1');
+  assert.equal(body.projectionReady, true);
+  assert.equal(captured.status, 'Scheduled');
+  assert.equal(captured.pageSize, 25);
+});
+
+test('Worker interview registry read denies roles without Interviews permission before persistence', async () => {
+  const recruiter = { ...owner, id: 'recruiter-read-1', roleId: 'recruiter', isOwner: false };
+  const h = harness({ actor: recruiter });
+  let called = false;
+  h.stores.listInterviewRegistry = async () => { called = true; throw new Error('must not read'); };
+  const response = await handleWorkspaceRoute(interviewReadRequest(), h);
+  assert.equal(response.status, 403);
+  assert.equal(called, false);
+});
+
+test('Worker interview registry read uses complete compatibility data until exact relational projection is ready', async () => {
+  const h = harness();
+  h.data.workspace.interviews = [{ ...interviewReadRow }];
+  h.stores.listInterviewRegistry = async () => ({
+    rows: [], total: 0, page: 1, pageSize: 25, projectionReady: false, source: 'workspace_compatibility',
+  });
+  const response = await handleWorkspaceRoute(interviewReadRequest(), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.source, 'workspace_compatibility');
+  assert.equal(body.rows[0].id, 'interview-1');
+});
+
+test('Worker interview registry read fails closed when its adapter is missing or unavailable', async () => {
+  const missing = harness();
+  const missingResponse = await handleWorkspaceRoute(interviewReadRequest(), missing);
+  assert.equal(missingResponse.status, 503);
+  assert.equal((await missingResponse.json()).code, 'INTERVIEW_REGISTRY_READ_UNAVAILABLE');
+
+  const unavailable = harness();
+  unavailable.stores.listInterviewRegistry = async () => { throw new Error('database details must not escape'); };
+  const unavailableResponse = await handleWorkspaceRoute(interviewReadRequest(), unavailable);
+  assert.equal(unavailableResponse.status, 503);
+  assert.equal((await unavailableResponse.json()).error, 'Interview registry could not be loaded. Apply the interview registry read migration and retry.');
+});
+
+test('Worker interview registry read validates filters before calling the database adapter', async () => {
+  const h = harness();
+  let called = false;
+  h.stores.listInterviewRegistry = async () => { called = true; return {}; };
+  const response = await handleWorkspaceRoute(interviewReadRequest('status=Booked'), h);
+  assert.equal(response.status, 400);
+  assert.equal(called, false);
+});

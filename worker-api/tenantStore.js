@@ -2,6 +2,7 @@ import { toInterviewPersistenceRows } from '../server/interviewPersistence.js';
 import { normalizeRequirementRegistryPage } from '../server/requirementRegistryQuery.js';
 import { buildCandidateWorkflowPayload } from '../server/candidateRegistryPersistence.js';
 import { normalizeCandidateRegistryPage } from '../server/candidateRegistryQuery.js';
+import { normalizeInterviewRegistryPage } from '../server/interviewRegistryQuery.js';
 
 const STORE_KEYS = new Set([
   'users',
@@ -447,6 +448,37 @@ export function createTenantStoreRepository({
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS requirement registry returned an invalid response.'); }
       return normalizeRequirementRegistryPage(result, query);
+    },
+
+    async listInterviewRegistry(query) {
+      if (!query || typeof query !== 'object'
+        || !Number.isInteger(query.page) || query.page < 1
+        || !Number.isInteger(query.pageSize) || query.pageSize < 1 || query.pageSize > 50
+        || !Number.isInteger(query.offset) || query.offset < 0 || query.offset > 500000
+        || String(query.query || '').length > 120) {
+        throw new Error('RecruitOS interview registry query is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_list_interview_registry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenant,
+          p_query: String(query.query || ''),
+          p_status: query.status || null,
+          p_outcome: query.outcome || null,
+          p_interview_type: query.type || null,
+          p_candidate_id: query.candidateId || null,
+          p_requirement_id: query.requirementId || null,
+          p_interviewer: query.interviewer || null,
+          p_date_from: query.dateFrom || null,
+          p_date_to: query.dateTo || null,
+          p_limit: query.pageSize,
+          p_offset: query.offset,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS interview registry returned an invalid response.'); }
+      return normalizeInterviewRegistryPage(result, query);
     },
 
     async writeStore(storeKey, payload) {

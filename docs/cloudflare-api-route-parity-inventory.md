@@ -116,3 +116,7 @@ Read-only Cloudflare API inspection found one Worker script, `recruitos`, served
 - Cloudflare inventory: no D1 databases, KV namespaces, Durable Object namespaces, Queues or custom Worker domains. R2 is not enabled on the account (the read-only list request returned Cloudflare error 10042). Supabase Storage remains the observed private-file bucket.
 
 These are configuration/source observations, not a production route smoke test. Do not enable route flags, change traffic or remove the fallback until Render tenant/filesystem inventory, encrypted backup/restore, isolated staging E2E and rollback gates pass.
+
+## Interview registry read-side — 2026-11-27
+
+The existing `GET /api/workspace` route now has a Worker-native `view=interviews` paginated read contract on the Core ATS/CRM child branch. It is guarded by the Interviews module permission and plan entitlement, uses the immutable request-tenant adapter, calls the service-role-only interview registry RPC, and falls back to the complete tenant workspace compatibility register when relational IDs do not exactly reconcile. This is source parity only; it does not enable a live route flag or prove staging/production behavior. See `docs/RecruitOS-Interview-Registry-Read-API.md`.

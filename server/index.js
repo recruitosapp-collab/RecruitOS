@@ -17,7 +17,7 @@ import { applyCandidateSubmissionLifecycle } from './candidateSubmissionLifecycl
 import { toPlacementPersistenceRows } from './placementPersistence.js'
 import { applyRecruiterIncentiveLifecycle } from './recruiterIncentiveLifecycle.js'
 import { toRecruiterIncentivePersistenceRows } from './recruiterIncentivePersistence.js'
-import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudCandidateRegistry, readCloudRequirementRegistry, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
+import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudCandidateRegistry, readCloudRequirementRegistry, readCloudInterviewRegistry, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
@@ -1224,6 +1224,23 @@ const server = createServer(async (request, response) => {
             return send(response, 200, listRequirementsFromWorkspace(await readStore(workspaceFile), parsed.value))
           } catch {
             return send(response, 503, { error: 'Requirement registry could not be loaded. Apply the requirement registry read migration and retry.', code: 'REQUIREMENT_REGISTRY_READ_UNAVAILABLE' })
+          }
+        }
+        if (url.searchParams.get('view') === 'interviews') {
+          if (!roleCan(actor, 'Interviews')) return send(response, 403, { error: 'Your role cannot read interview records.' })
+          if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Interviews')) {
+            return send(response, 403, { error: 'Interview records are not available on the current plan.' })
+          }
+          const parsed = parseInterviewListQuery(url.searchParams)
+          if (!parsed.ok) return send(response, 400, { error: parsed.error })
+          try {
+            if (cloudPersistenceEnabled) {
+              const registryPage = await readCloudInterviewRegistry(parsed.value)
+              if (registryPage.projectionReady) return send(response, 200, registryPage)
+            }
+            return send(response, 200, listInterviewsFromWorkspace(await readStore(workspaceFile), parsed.value))
+          } catch {
+            return send(response, 503, { error: 'Interview registry could not be loaded. Apply the interview registry read migration and retry.', code: 'INTERVIEW_REGISTRY_READ_UNAVAILABLE' })
           }
         }
         return send(response, 200, { workspace: workspaceVisibleTo(await readStore(workspaceFile), actor, planEnforcement) })

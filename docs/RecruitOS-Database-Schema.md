@@ -152,3 +152,7 @@ The P0-2 read-side source migration `20261127070000_recruitos_requirement_regist
 - Search uses GIN full-text indexes over candidate profile fields and normalized skill labels. Ordering is `created_at DESC NULLS LAST, candidate_record_id ASC`.
 - Candidate workflow/read functions are service-role-only SECURITY DEFINER RPCs with `search_path = pg_catalog, pg_temp`; trigger helpers are not directly executable by application roles.
 - Candidate consent fields remain evidence-workflow-owned. The profile editor cannot change consent status/date; vendor/source attribution is immutable after the first requirement submission.
+
+## Interview registry read projection — 2026-11-27
+
+The additive migration `20261127072000_recruitos_interview_registry_read_api.sql` adds the tenant-scoped `recruitos_list_interview_registry` read RPC and tenant-prefixed indexes for schedule ordering, local-date filtering, type, requirement and full-text search. The RPC compares the complete workspace interview ID set with relational interview IDs while holding the agency/workspace rows for share; incomplete projections return an explicit compatibility marker. It returns a bounded page and the latest 20 append-only events per interview. The function is SECURITY DEFINER with `search_path = pg_catalog, pg_temp`, fully tenant-filtered, and executable only by `service_role`. This is a draft source migration, not applied database state.

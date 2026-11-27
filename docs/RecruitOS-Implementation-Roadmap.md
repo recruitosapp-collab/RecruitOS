@@ -169,3 +169,13 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Complete remaining Worker route families and isolated staging E2E; keep route flags and Render fallback unchanged until every release gate passes.
 - [x] Compute point-in-time SHA-256 fingerprints for all seven current Supabase `workspace_stores` payloads; record that these do not replace the encrypted Render export or private-file checksums.
 - [ ] If the Render tenant UUID matches the RecruitOS-labeled agency, reconcile the five missing Supabase store rows (`users`, `workspace`, `documents`, `audit-events`, `settings`) against Render's local source before any initialization; never infer emptiness from absent rows.
+
+## 2026-11-27 Core ATS/CRM increment — Interview read-side
+
+- [x] Add a tenant-scoped interview list contract shared by Node and Worker APIs with validated status/outcome/type/candidate/requirement/interviewer/date filters and bounded pagination.
+- [x] Add relational interview read RPC, exact workspace-ID projection reconciliation, stable ordering, indexed search and latest-20 audit history.
+- [x] Add Worker and Node adapters, module/plan authorization and compatibility fallback.
+- [x] Add query, migration-contract, source-integration and Worker route regression tests plus a read-only postflight.
+- [ ] Execute focused Node tests, full repository tests/build/lint, PostgreSQL parser/runtime and migration replay/rollback in disposable staging.
+- [ ] Switch the Interviews UI to the paginated endpoint after signed-in multi-role and two-tenant staging acceptance.
+- [ ] Do not enable Worker route flags or cut over production until the tenant/data-source, encrypted backup, restore and rollback gates pass.

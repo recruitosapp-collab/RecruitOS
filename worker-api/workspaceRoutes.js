@@ -7,6 +7,7 @@ import { applyCandidateSubmissionLifecycle } from '../server/candidateSubmission
 import { listRequirementsFromWorkspace, parseRequirementListQuery } from '../server/requirementRegistryQuery.js';
 import { applyCandidateRegistryLifecycle } from '../server/candidateRegistryValidation.js';
 import { listCandidatesFromWorkspace, parseCandidateListQuery } from '../server/candidateRegistryQuery.js';
+import { listInterviewsFromWorkspace, parseInterviewListQuery } from '../server/interviewRegistryQuery.js';
 import { toPlacementPersistenceRows } from '../server/placementPersistence.js';
 import { applyRecruiterIncentiveLifecycle } from '../server/recruiterIncentiveLifecycle.js';
 import { toRecruiterIncentivePersistenceRows } from '../server/recruiterIncentivePersistence.js';
@@ -225,6 +226,25 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
           return json(listRequirementsFromWorkspace(compatibilityWorkspace, parsed.value));
         } catch {
           return json({ error: 'Requirement registry could not be loaded. Apply the requirement registry read migration and retry.', code: 'REQUIREMENT_REGISTRY_READ_UNAVAILABLE' }, 503);
+        }
+      }
+      if (url.searchParams.get('view') === 'interviews') {
+        if (!roleCan(actor, roles, 'Interviews')) return json({ error: 'Your role cannot read interview records.' }, 403);
+        if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Interviews')) {
+          return json({ error: 'Interview records are not available on the current plan.' }, 403);
+        }
+        const parsed = parseInterviewListQuery(url.searchParams);
+        if (!parsed.ok) return json({ error: parsed.error }, 400);
+        if (typeof stores.listInterviewRegistry !== 'function') {
+          return json({ error: 'Interview registry read persistence is not installed. Apply the interview registry read migration.', code: 'INTERVIEW_REGISTRY_READ_UNAVAILABLE' }, 503);
+        }
+        try {
+          const registryPage = await stores.listInterviewRegistry(parsed.value);
+          if (registryPage.projectionReady) return json(registryPage);
+          const compatibilityWorkspace = await stores.readStore('workspace');
+          return json(listInterviewsFromWorkspace(compatibilityWorkspace, parsed.value));
+        } catch {
+          return json({ error: 'Interview registry could not be loaded. Apply the interview registry read migration and retry.', code: 'INTERVIEW_REGISTRY_READ_UNAVAILABLE' }, 503);
         }
       }
       const workspace = await stores.readStore('workspace');
