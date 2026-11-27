@@ -32,7 +32,7 @@ Migration `20261121266000_recruitos_tenant_session_membership_guard.sql` replace
 
 - Session creation requires an active tenant and an active membership for the same `(tenant_id, app_user_id)`.
 - The tenant row is locked first, then the membership row, both with `FOR SHARE`, before inserting the session. This follows the tenant-then-membership lock order used by membership synchronization and prevents a status change from racing through the insert transaction.
-- Expiry must be in the future; the token digest must be a lowercase 64-character SHA-256 hex value.
+- Expiry must be finite and in the future; the token digest must be a lowercase 64-character SHA-256 hex value.
 - A digest conflict can refresh the same user's session but cannot rebind the digest to another user.
 - All three SECURITY DEFINER RPCs use `search_path = pg_catalog, pg_temp` and fully qualified table names. Execute remains restricted to `service_role`.
 - Revoke operations intentionally do not require active membership, so cleanup still works after a tenant/member is disabled.
