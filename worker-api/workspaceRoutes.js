@@ -10,6 +10,7 @@ import { listCandidatesFromWorkspace, parseCandidateListQuery } from '../server/
 import { listInterviewsFromWorkspace, parseInterviewListQuery } from '../server/interviewRegistryQuery.js';
 import { listPlacementsFromWorkspace, parsePlacementListQuery } from '../server/placementRegistryQuery.js';
 import { listFinanceRegistryFromWorkspace, parseFinanceRegistryQuery } from '../server/financeRegistryQuery.js';
+import { listAgreementsFromWorkspace, parseAgreementListQuery } from '../server/agreementRegistryQuery.js';
 import { toPlacementPersistenceRows } from '../server/placementPersistence.js';
 import { applyRecruiterIncentiveLifecycle } from '../server/recruiterIncentiveLifecycle.js';
 import { toRecruiterIncentivePersistenceRows } from '../server/recruiterIncentivePersistence.js';
@@ -268,6 +269,25 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
           return json(listPlacementsFromWorkspace(compatibilityWorkspace, parsed.value));
         } catch {
           return json({ error: 'Placement registry could not be loaded. Apply the placement registry read migration and retry.', code: 'PLACEMENT_REGISTRY_READ_UNAVAILABLE' }, 503);
+        }
+      }
+      if (url.searchParams.get('view') === 'agreements') {
+        if (!roleCan(actor, roles, 'Agreements')) return json({ error: 'Your role cannot read agreement records.' }, 403);
+        if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Agreements')) {
+          return json({ error: 'Agreement records are not available on the current plan.' }, 403);
+        }
+        const parsed = parseAgreementListQuery(url.searchParams);
+        if (!parsed.ok) return json({ error: parsed.error }, 400);
+        if (typeof stores.listAgreementRegistry !== 'function') {
+          return json({ error: 'Agreement registry read persistence is not installed. Apply the agreement registry read migration.', code: 'AGREEMENT_REGISTRY_READ_UNAVAILABLE' }, 503);
+        }
+        try {
+          const registryPage = await stores.listAgreementRegistry(parsed.value);
+          if (registryPage.projectionReady) return json(registryPage);
+          const compatibilityWorkspace = await stores.readStore('workspace');
+          return json(listAgreementsFromWorkspace(compatibilityWorkspace, parsed.value));
+        } catch {
+          return json({ error: 'Agreement registry could not be loaded. Apply the agreement registry read migration and reconcile legacy records before paging.', code: 'AGREEMENT_REGISTRY_READ_UNAVAILABLE' }, 503);
         }
       }
       for (const view of ['invoices', 'collections']) {
