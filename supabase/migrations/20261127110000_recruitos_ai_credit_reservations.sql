@@ -101,6 +101,7 @@ declare
   v_bucket text;
   v_existing public.ai_credit_reservations%rowtype;
   v_ledger_entry public.ai_credit_ledger%rowtype;
+  v_existing_grant public.ai_credit_ledger%rowtype;
   v_reservation public.ai_credit_reservations%rowtype;
 begin
   if p_tenant_id is null
@@ -165,6 +166,25 @@ begin
       (p_tenant_id, 'included_grant', 'included', p_included_credits, p_month,
        v_grant_key, 'Monthly plan included credits', v_grant_expires)
     on conflict (tenant_id, idempotency_key) do nothing;
+  end if;
+
+  -- The monthly grant is an entitlement snapshot. Until versioned plan-change
+  -- adjustments exist, fail closed if a retry observes a different amount or
+  -- if a zero-credit entitlement still has a grant under this month's key.
+  select * into v_existing_grant
+  from public.ai_credit_ledger
+  where tenant_id = p_tenant_id and idempotency_key = v_grant_key;
+
+  if found and p_included_credits is not null then
+    if p_included_credits = 0
+      or v_existing_grant.entry_type is distinct from 'included_grant'
+      or v_existing_grant.bucket is distinct from 'included'
+      or v_existing_grant.credits_delta is distinct from p_included_credits
+      or v_existing_grant.month is distinct from p_month
+      or v_existing_grant.expires_at is distinct from v_grant_expires then
+      raise exception 'Monthly AI credit grant conflicts with the current entitlement snapshot'
+        using errcode = '23514';
+    end if;
   end if;
 
   -- Preserve usage recorded by the legacy monthly meter on first ledger use.
