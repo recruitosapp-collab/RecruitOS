@@ -72,7 +72,7 @@ test('checkout fails closed before creating an order intent when sandbox provide
     billingInterval: 'monthly', customerPhone: '9876543210',
   }, { 'Idempotency-Key': 'checkout-001' }), {
     sessions, stores, billing, provider: { orderReady: false },
-    env: { RECRUITOS_BILLING_RETURN_URL: 'https://app.example.test/return', RECRUITOS_BILLING_WEBHOOK_URL: 'https://api.example.test/api/billing/cashfree/webhook' },
+    env: { RECRUITOS_BILLING_RETURN_URL: 'https://app.example.test/return?order_id={order_id}', RECRUITOS_BILLING_WEBHOOK_URL: 'https://api.example.test/api/billing/cashfree/webhook' },
   });
   assert.equal(response.status, 503);
   assert.equal(intentCalls, 0);
@@ -90,7 +90,7 @@ test('checkout amount comes only from durable order intent and attaches provider
     billingInterval: 'monthly', customerPhone: '9876543210', amountPaise: 1,
   }, { 'Idempotency-Key': 'checkout-002' }), {
     sessions, stores, billing, provider,
-    env: { RECRUITOS_BILLING_RETURN_URL: 'https://app.example.test/return', RECRUITOS_BILLING_WEBHOOK_URL: 'https://api.example.test/api/billing/cashfree/webhook' },
+    env: { RECRUITOS_BILLING_RETURN_URL: 'https://app.example.test/return?order_id={order_id}', RECRUITOS_BILLING_WEBHOOK_URL: 'https://api.example.test/api/billing/cashfree/webhook' },
   });
   assert.equal(response.status, 201);
   const result = await response.json();
@@ -284,4 +284,79 @@ test('webhook retries while durable provider order attachment is incomplete', as
   });
   assert.equal(response.status, 503);
   assert.equal(verified, 0);
+});
+
+
+test('Cashfree documented PAYMENT_SUCCESS_WEBHOOK event is normalized before durable settlement', async () => {
+  let applied;
+  let verifiedEventType;
+  const billing = baseBilling();
+  billing.applyPaymentEvent = async (input) => { applied = input; return { ok: true, outcome: 'applied' }; };
+  const event = { type: 'PAYMENT_SUCCESS_WEBHOOK', data: {
+    order: { order_id: 'rco_123e4567-e89b-42d3-a456-426614174000', cf_order_id: 778899, order_currency: 'INR' },
+    payment: { cf_payment_id: '98765', payment_amount: 1769, payment_currency: 'INR', payment_status: 'SUCCESS' },
+  } };
+  const response = await handleBillingLifecycleRoute(request('/api/billing/cashfree/webhook', 'POST', event, {
+    'x-webhook-signature': 'valid', 'x-webhook-timestamp': '1700000000',
+  }), {
+    billing,
+    provider: {
+      webhookReady: true, orderReady: true,
+      verifyWebhook: async () => true,
+      verifyPayment: async (input) => { verifiedEventType = input.eventType; return { ok: true, paid: true }; },
+    },
+    cryptoImpl: webcrypto,
+  });
+  assert.equal(response.status, 200);
+  assert.equal(verifiedEventType, 'PAYMENT_SUCCESS');
+  assert.equal(applied.eventType, 'PAYMENT_SUCCESS');
+});
+
+test('Cashfree documented failed and user-dropped webhook names map to durable terminal states', async () => {
+  for (const [wireType, paymentStatus, normalizedType] of [
+    ['PAYMENT_FAILED_WEBHOOK', 'FAILED', 'PAYMENT_FAILED'],
+    ['PAYMENT_USER_DROPPED_WEBHOOK', 'USER_DROPPED', 'PAYMENT_USER_DROPPED'],
+  ]) {
+    let applied;
+    let verifiedEventType;
+    const billing = baseBilling();
+    billing.applyPaymentEvent = async (input) => { applied = input; return { ok: true, outcome: 'applied' }; };
+    const event = { type: wireType, data: {
+      order: { order_id: 'rco_123e4567-e89b-42d3-a456-426614174000', cf_order_id: 778899, order_currency: 'INR' },
+      payment: { cf_payment_id: '98765', payment_amount: 1769, payment_currency: 'INR', payment_status: paymentStatus },
+    } };
+    const response = await handleBillingLifecycleRoute(request('/api/billing/cashfree/webhook', 'POST', event, {
+      'x-webhook-signature': 'valid', 'x-webhook-timestamp': '1700000000',
+    }), {
+      billing,
+      provider: {
+        webhookReady: true, orderReady: true,
+        verifyWebhook: async () => true,
+        verifyPayment: async (input) => { verifiedEventType = input.eventType; return { ok: true, terminalFailure: true }; },
+      },
+      cryptoImpl: webcrypto,
+    });
+    assert.equal(response.status, 200, wireType);
+    assert.equal(verifiedEventType, normalizedType);
+    assert.equal(applied.eventType, normalizedType);
+  }
+});
+
+test('checkout refuses a Cashfree return URL without the required order_id placeholder before creating an intent', async () => {
+  let intents = 0;
+  const billing = baseBilling();
+  billing.createOrderIntent = async () => { intents += 1; return {}; };
+  const response = await handleBillingLifecycleRoute(request('/api/billing/subscription', 'POST', {
+    action: 'checkout', planVersionId: '123e4567-e89b-42d3-a456-426614174000',
+    billingInterval: 'monthly', customerPhone: '9876543210',
+  }, { 'Idempotency-Key': 'checkout-return-1' }), {
+    sessions, stores, billing,
+    provider: { orderReady: true, createOrder: async () => ({}) },
+    env: {
+      RECRUITOS_BILLING_RETURN_URL: 'https://app.example.test/billing/return',
+      RECRUITOS_BILLING_WEBHOOK_URL: 'https://api.example.test/api/billing/cashfree/webhook',
+    },
+  });
+  assert.equal(response.status, 503);
+  assert.equal(intents, 0);
 });

@@ -34,7 +34,7 @@ test('Cashfree order uses fixed sandbox origin, server-supplied amount and idemp
   const result = await provider.createOrder({
     orderId, amountPaise: 176900, customerId: 'owner-user', customerName: 'Owner',
     customerEmail: 'owner@example.test', customerPhone: '+919876543210',
-    returnUrl: 'https://app.example.test/billing/return',
+    returnUrl: 'https://app.example.test/billing/return?order_id={order_id}',
     notifyUrl: 'https://api.example.test/api/billing/cashfree/webhook',
   });
   assert.equal(captured.url, cashfreeSandboxOrigin + '/orders');
@@ -52,7 +52,7 @@ test('Cashfree order uses fixed sandbox origin, server-supplied amount and idemp
 test('Cashfree order refuses invalid amount, phone and non-HTTPS return URL before fetch', async () => {
   let calls = 0;
   const provider = createCashfreeSandboxProvider({ env: baseEnv, cryptoImpl: webcrypto, fetchImpl: async () => { calls += 1; } });
-  const valid = { orderId, amountPaise: 100, customerId: 'owner', customerPhone: '9876543210', returnUrl: 'https://app.example.test/return' };
+  const valid = { orderId, amountPaise: 100, customerId: 'owner', customerPhone: '9876543210', returnUrl: 'https://app.example.test/return?order_id={order_id}' };
   await assert.rejects(provider.createOrder({ ...valid, amountPaise: 0 }), { code: 'CASHFREE_ORDER_INPUT_INVALID' });
   await assert.rejects(provider.createOrder({ ...valid, customerPhone: '123' }), { code: 'CASHFREE_ORDER_INPUT_INVALID' });
   await assert.rejects(provider.createOrder({ ...valid, returnUrl: 'http://app.example.test/return' }), /HTTPS URL/);
@@ -80,7 +80,7 @@ test('webhook verification fails closed without Cashfree client credentials', as
   });
   assert.equal(provider.webhookReady, false);
   assert.equal(provider.orderReady, false);
-  await assert.rejects(provider.createOrder({ orderId, amountPaise: 100, customerId: 'owner', customerPhone: '9876543210', returnUrl: 'https://app.example.test/return' }), { code: 'CASHFREE_SANDBOX_NOT_CONFIGURED' });
+  await assert.rejects(provider.createOrder({ orderId, amountPaise: 100, customerId: 'owner', customerPhone: '9876543210', returnUrl: 'https://app.example.test/return?order_id={order_id}' }), { code: 'CASHFREE_SANDBOX_NOT_CONFIGURED' });
   assert.equal(await provider.verifyWebhook({ signature: 'x', timestamp: '1', rawBody: '{}' }), false);
 });
 
@@ -169,4 +169,29 @@ test('provider accepts a matching order when optional cf_order_id is omitted by 
   });
   assert.equal(result.ok, true);
   assert.equal(result.paid, true);
+});
+
+
+test('Cashfree return URL preserves the literal order_id placeholder and rejects a missing placeholder before fetch', async () => {
+  let calls = 0;
+  let submitted;
+  const provider = createCashfreeSandboxProvider({
+    env: baseEnv,
+    cryptoImpl: webcrypto,
+    fetchImpl: async (url, init) => {
+      calls += 1;
+      submitted = JSON.parse(init.body).order_meta.return_url;
+      return new Response(JSON.stringify({ cf_order_id: 778899, payment_session_id: 'sandbox-session' }), { status: 200 });
+    },
+  });
+  const input = {
+    orderId, amountPaise: 100, customerId: 'owner',
+    customerPhone: '9876543210',
+    returnUrl: 'https://app.example.test/billing/return?order_id={order_id}',
+  };
+  await assert.rejects(provider.createOrder({ ...input, returnUrl: 'https://app.example.test/billing/return' }), /order_id placeholder/);
+  assert.equal(calls, 0);
+  await provider.createOrder(input);
+  assert.equal(calls, 1);
+  assert.equal(submitted, input.returnUrl);
 });

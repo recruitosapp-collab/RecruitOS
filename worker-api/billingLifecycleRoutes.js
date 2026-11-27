@@ -1,6 +1,13 @@
 const MAX_BODY_BYTES = 16384;
 const encoder = new TextEncoder();
-const EVENT_TYPES = new Set(['PAYMENT_SUCCESS', 'PAYMENT_FAILED', 'PAYMENT_USER_DROPPED']);
+const EVENT_TYPE_ALIASES = Object.freeze({
+  PAYMENT_SUCCESS: 'PAYMENT_SUCCESS',
+  PAYMENT_FAILED: 'PAYMENT_FAILED',
+  PAYMENT_USER_DROPPED: 'PAYMENT_USER_DROPPED',
+  PAYMENT_SUCCESS_WEBHOOK: 'PAYMENT_SUCCESS',
+  PAYMENT_FAILED_WEBHOOK: 'PAYMENT_FAILED',
+  PAYMENT_USER_DROPPED_WEBHOOK: 'PAYMENT_USER_DROPPED',
+});
 
 function json(body, status = 200) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -51,10 +58,12 @@ function originAllowed(request, url) {
   try { return new URL(origin).origin === url.origin; }
   catch { return false; }
 }
-function validHttpsUrl(value) {
+function validHttpsUrl(value, requireOrderId = false) {
+  const raw = typeof value === 'string' ? value.trim() : '';
   try {
-    const url = new URL(String(value || '').trim());
-    return url.protocol === 'https:' && !url.username && !url.password && !url.hash;
+    const url = new URL(raw);
+    return url.protocol === 'https:' && !url.username && !url.password && !url.hash
+      && (!requireOrderId || raw.includes('{order_id}'));
   } catch { return false; }
 }
 function idempotencyKey(request, body) {
@@ -158,8 +167,9 @@ export async function handleBillingLifecycleRoute(request, {
     let event;
     try { event = JSON.parse(rawBody); } catch { return json({ error: 'Invalid webhook JSON.' }, 400); }
     if (!event || typeof event !== 'object' || typeof event.type !== 'string') return json({ error: 'Invalid webhook event.' }, 400);
-    if (!EVENT_TYPES.has(event.type)) return json({ ok: true, ignored: true, reason: 'UNSUPPORTED_EVENT' }, 202);
-    const payment = webhookPayment(event);
+    const eventType = EVENT_TYPE_ALIASES[event.type];
+    if (!eventType) return json({ ok: true, ignored: true, reason: 'UNSUPPORTED_EVENT' }, 202);
+    const payment = webhookPayment({ ...event, type: eventType });
     if (!payment) return json({ error: 'Cashfree payment details are invalid.' }, 400);
 
     try {
@@ -175,23 +185,23 @@ export async function handleBillingLifecycleRoute(request, {
       const verified = await provider.verifyPayment({
         orderId: payment.orderId, expectedAmountPaise: order.amountPaise,
         expectedProviderOrderId: order.providerOrderId, expectedPaymentId: payment.paymentId,
-        eventType: event.type,
+        eventType: eventType,
       });
       if (!verified?.ok) return json({ error: 'Cashfree provider payment verification failed.', code: verified?.code || 'CASHFREE_PAYMENT_UNVERIFIED' }, 409);
       if (verified.pending === true) return json({ error: 'Cashfree order is not yet marked PAID; retry webhook delivery.' }, 503);
-      if (event.type === 'PAYMENT_SUCCESS' && verified.paid !== true) {
+      if (eventType === 'PAYMENT_SUCCESS' && verified.paid !== true) {
         return json({ error: 'Cashfree order is not PAID with exactly one verified successful payment.' }, 409);
       }
-      if (event.type !== 'PAYMENT_SUCCESS' && verified.terminalFailure !== true) {
+      if (eventType !== 'PAYMENT_SUCCESS' && verified.terminalFailure !== true) {
         return json({ error: 'Cashfree failure event does not match the verified provider payment state.' }, 409);
       }
       const payloadSha256 = await sha256Hex(cryptoImpl, rawBody);
-      const providerEventKey = payment.paymentId + ':' + event.type;
+      const providerEventKey = payment.paymentId + ':' + eventType;
       const result = await billing.applyPaymentEvent({
         tenantId: order.tenantId,
         orderId: payment.orderId,
         providerEventKey,
-        eventType: event.type,
+        eventType: eventType,
         paymentId: payment.paymentId,
         amountPaise: payment.amountPaise,
         currency: payment.currency,
@@ -245,7 +255,7 @@ export async function handleBillingLifecycleRoute(request, {
       if (!provider || provider.orderReady !== true || typeof provider.createOrder !== 'function') {
         return json({ error: 'Cashfree sandbox checkout is not configured.', code: 'CASHFREE_SANDBOX_NOT_CONFIGURED' }, 503);
       }
-      if (!validHttpsUrl(env.RECRUITOS_BILLING_RETURN_URL) || !validHttpsUrl(env.RECRUITOS_BILLING_WEBHOOK_URL)) {
+      if (!validHttpsUrl(env.RECRUITOS_BILLING_RETURN_URL, true) || !validHttpsUrl(env.RECRUITOS_BILLING_WEBHOOK_URL)) {
         return json({ error: 'RecruitOS billing return/webhook URLs are not configured safely.' }, 503);
       }
       if (typeof billing.createOrderIntent !== 'function' || typeof billing.attachProviderOrder !== 'function') {
