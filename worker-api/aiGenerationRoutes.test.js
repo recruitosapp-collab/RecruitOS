@@ -160,6 +160,12 @@ test('successful generation reserves before Gemini and commits before returning 
   assert.deepEqual(h.events.filter((item) => typeof item === 'string' && ['consent:authorize', 'reserve', 'provider:generate', 'settle:success'].includes(item)), [
     'reserve', 'consent:authorize', 'provider:generate', 'settle:success',
   ]);
+  const entitlementRead = h.events.find((item) => item?.entitlementInput)?.entitlementInput;
+  assert.equal(entitlementRead.actorId, owner.id);
+  assert.equal(entitlementRead.generationId, generationId);
+  assert.equal(entitlementRead.month, '2026-11');
+  assert.equal('prompt' in entitlementRead, false);
+  assert.equal(h.events.includes('read:settings'), false);
   const reserve = h.events.find((item) => item?.reservationInput)?.reservationInput;
   assert.equal(reserve.includedCredits, 50);
   assert.equal(reserve.priorUsageCredits, 2);
