@@ -210,7 +210,7 @@ test('AI API settles non-empty output and releases unsuccessful generations', ()
 })
 
 test('workspace backups include settled AI ledger history but not in-flight reservations', () => {
-  assert.match(backupRoutes, /readAiCreditLedger\(\)/)
+  assert.match(backupRoutes, /readAiCreditLedgerForBackup\(\)/)
   assert.match(backupRoutes, /ai_credit_ledger/)
   assert.doesNotMatch(backupRoutes, /ai_credit_reservations|aiCreditReservations/)
 })
