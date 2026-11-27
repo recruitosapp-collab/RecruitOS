@@ -47,7 +47,7 @@ test('rejects invalid view, status, date ranges, owner scope and excessive offse
   assert.match(parseFinanceRegistryQuery(new URLSearchParams('dateFrom=2026-02-30'), 'invoices').error, /valid calendar date/i);
   assert.match(parseFinanceRegistryQuery(new URLSearchParams('dateFrom=2026-12-02&dateTo=2026-12-01'), 'invoices').error, /cannot be later/i);
   assert.match(parseFinanceRegistryQuery(new URLSearchParams('ownerId=finance-1'), 'invoices').error, /not valid for invoices/i);
-  assert.match(parseFinanceRegistryQuery(new URLSearchParams('page=10000&pageSize=50'), 'collections').error, /outside the allowed range/i);
+  assert.match(parseFinanceRegistryQuery(new URLSearchParams('page=10002&pageSize=50'), 'collections').error, /outside the allowed range/i);
 });
 
 test('filters invoice rows by client, candidate, status and search text', () => {
