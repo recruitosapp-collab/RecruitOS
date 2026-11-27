@@ -21,6 +21,7 @@ create or replace function public.recruitos_list_finance_workspace_registry(
   p_agreement_id text,
   p_candidate_id text,
   p_owner_id text,
+  p_owner text,
   p_date_from date,
   p_date_to date,
   p_follow_up_from date,
@@ -52,11 +53,12 @@ begin
     or coalesce(char_length(p_agreement_id), 0) > 128
     or coalesce(char_length(p_candidate_id), 0) > 128
     or coalesce(char_length(p_owner_id), 0) > 128
+    or coalesce(char_length(p_owner), 0) > 128
     or (p_date_from is not null and p_date_to is not null and p_date_from > p_date_to)
     or (p_follow_up_from is not null and p_follow_up_to is not null and p_follow_up_from > p_follow_up_to)
     or (p_view = 'invoices' and p_status is not null and p_status not in ('Draft','Pending Approval','Approved','Sent','Partially Paid','Overdue','Paid','Credited'))
-    or (p_view = 'collections' and p_status is not null and p_status not in ('Pending','Partial','Collected','Overdue','Voided'))
-    or (p_view = 'invoices' and (p_owner_id is not null or p_follow_up_from is not null or p_follow_up_to is not null))
+    or (p_view = 'collections' and p_status is not null and p_status not in ('Pending','Partial','Collected','Overdue'))
+    or (p_view = 'invoices' and (p_owner_id is not null or p_owner is not null or p_follow_up_from is not null or p_follow_up_to is not null))
     or (p_view = 'collections' and (p_agreement_id is not null or p_candidate_id is not null))
     or p_limit is null or p_limit < 1 or p_limit > 50
     or p_offset is null or p_offset < 0 or p_offset > 500000 then
@@ -153,6 +155,7 @@ begin
         )
       )
       and (p_view <> 'collections' or p_owner_id is null or value->>'followUpOwnerId' = p_owner_id or value->>'ownerId' = p_owner_id)
+      and (p_view <> 'collections' or p_owner is null or lower(btrim(value->>'followUpOwner')) = lower(btrim(p_owner)))
       and (
         p_date_from is null
         or left(case when p_view = 'invoices'
@@ -208,7 +211,7 @@ begin
 end;
 $$;
 
-revoke all on function public.recruitos_list_finance_workspace_registry(uuid,text,text,text,text,text,text,text,text,date,date,date,date,integer,integer) from public, anon, authenticated;
-grant execute on function public.recruitos_list_finance_workspace_registry(uuid,text,text,text,text,text,text,text,text,date,date,date,date,integer,integer) to service_role;
-comment on function public.recruitos_list_finance_workspace_registry(uuid,text,text,text,text,text,text,text,text,date,date,date,date,integer,integer)
+revoke all on function public.recruitos_list_finance_workspace_registry(uuid,text,text,text,text,text,text,text,text,text,date,date,date,date,integer,integer) from public, anon, authenticated;
+grant execute on function public.recruitos_list_finance_workspace_registry(uuid,text,text,text,text,text,text,text,text,text,date,date,date,date,integer,integer) to service_role;
+comment on function public.recruitos_list_finance_workspace_registry(uuid,text,text,text,text,text,text,text,text,text,date,date,date,date,integer,integer)
   is 'Tenant-scoped indexed invoice and collections register read over the workspace compatibility source with bounded filters and stable pagination.';
