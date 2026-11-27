@@ -88,9 +88,11 @@ async function handleCashfreeWebhook(request, { billing, cashfree }) {
   const paymentStatus = String(payment.payment_status || '').trim().toUpperCase();
   if (!/^[A-Za-z0-9_-]{3,45}$/.test(orderId)) return json({ error: 'Cashfree order reference is invalid.' }, 400);
 
+  if (providerType.includes('REFUND') || providerType.includes('CHARGEBACK')) {
+    return json({ received: true, ignored: true, code: 'CASHFREE_REFUND_RECONCILIATION_REQUIRED' }, 202);
+  }
   let eventType;
-  if (providerType.includes('REFUND') || providerType.includes('CHARGEBACK')) eventType = 'REFUND';
-  else if (paymentStatus === 'SUCCESS' || providerType.includes('PAYMENT_SUCCESS')) eventType = 'PAYMENT_SUCCESS';
+  if (paymentStatus === 'SUCCESS' || providerType.includes('PAYMENT_SUCCESS')) eventType = 'PAYMENT_SUCCESS';
   else if (paymentStatus === 'FAILED' || paymentStatus === 'USER_DROPPED' || providerType.includes('PAYMENT_FAILED')) eventType = 'PAYMENT_FAILED';
   else return json({ received: true, ignored: true }, 202);
 
