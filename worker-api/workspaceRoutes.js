@@ -4,6 +4,7 @@ import { applyReplacementGuaranteeLifecycle } from '../server/replacementGuarant
 import { applyOfferDocumentLifecycle } from '../server/offerDocumentLifecycle.js';
 import { applyInterviewLifecycle } from '../server/interviewLifecycle.js';
 import { applyCandidateSubmissionLifecycle } from '../server/candidateSubmissionLifecycle.js';
+import { listRequirementsFromWorkspace, parseRequirementListQuery } from '../server/requirementRegistryQuery.js';
 import { toPlacementPersistenceRows } from '../server/placementPersistence.js';
 import { applyRecruiterIncentiveLifecycle } from '../server/recruiterIncentiveLifecycle.js';
 import { toRecruiterIncentivePersistenceRows } from '../server/recruiterIncentivePersistence.js';
@@ -187,6 +188,25 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       const billingSettings = await stores.readStore('settings') ?? {};
       const { entitlements } = resolveWorkspaceEntitlements(billingSettings, new Date(now()));
       const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements };
+      if (url.searchParams.get('view') === 'requirements') {
+        if (!roleCan(actor, roles, 'Requirements')) return json({ error: 'Your role cannot read requirement records.' }, 403);
+        if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Requirements')) {
+          return json({ error: 'Requirement records are not available on the current plan.' }, 403);
+        }
+        const parsed = parseRequirementListQuery(url.searchParams);
+        if (!parsed.ok) return json({ error: parsed.error }, 400);
+        if (typeof stores.listRequirementRegistry !== 'function') {
+          return json({ error: 'Requirement registry read persistence is not installed. Apply the requirement registry read migration.', code: 'REQUIREMENT_REGISTRY_READ_UNAVAILABLE' }, 503);
+        }
+        try {
+          const registryPage = await stores.listRequirementRegistry(parsed.value);
+          if (registryPage.projectionReady) return json(registryPage);
+          const compatibilityWorkspace = await stores.readStore('workspace');
+          return json(listRequirementsFromWorkspace(compatibilityWorkspace, parsed.value));
+        } catch {
+          return json({ error: 'Requirement registry could not be loaded. Apply the requirement registry read migration and retry.', code: 'REQUIREMENT_REGISTRY_READ_UNAVAILABLE' }, 503);
+        }
+      }
       const workspace = await stores.readStore('workspace');
       return json({ workspace: workspaceVisibleTo(workspace, actor, roles, planEnforcement) });
     } catch {

@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { toInterviewPersistenceRows } from './interviewPersistence.js'
+import { normalizeRequirementRegistryPage } from './requirementRegistryQuery.js'
 import { basename, resolve } from 'node:path'
 
 const defaultTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
@@ -204,6 +205,32 @@ export async function recordCloudPlacementWorkflow({
   if (error) throw new Error('Could not atomically save RecruitOS offer and placement changes.')
   if (!data || typeof data.saved !== 'boolean') throw new Error('RecruitOS placement workflow RPC returned an invalid result.')
   return { saved: data.saved, reason: data.reason || null, duplicate: data.duplicate === true }
+}
+
+export async function readCloudRequirementRegistry(query) {
+  if (!cloudPersistenceEnabled) throw new Error('RecruitOS requirement registry read is unavailable without cloud persistence.')
+  if (!query || typeof query !== 'object'
+    || !Number.isInteger(query.page) || query.page < 1
+    || !Number.isInteger(query.pageSize) || query.pageSize < 1 || query.pageSize > 50
+    || !Number.isInteger(query.offset) || query.offset < 0 || query.offset > 500000
+    || String(query.query || '').length > 120) {
+    throw new Error('RecruitOS requirement registry query is invalid.')
+  }
+  const { data, error } = await supabase.rpc('recruitos_list_requirement_registry', {
+    p_tenant_id: tenantId,
+    p_query: String(query.query || ''),
+    p_status: query.status || null,
+    p_priority: query.priority || null,
+    p_client_id: query.clientId || null,
+    p_recruiter_id: query.recruiterId || null,
+    p_account_manager_id: query.accountManagerId || null,
+    p_due_from: query.dueFrom || null,
+    p_due_to: query.dueTo || null,
+    p_limit: query.pageSize,
+    p_offset: query.offset,
+  })
+  if (error) throw new Error('Could not load the RecruitOS requirement registry.')
+  return normalizeRequirementRegistryPage(data, query)
 }
 
 export async function writeCloudStore(filePath, payload) {
