@@ -91,11 +91,25 @@ export function normalizeAiCreditSettlementResult(data) {
     || !SETTLEMENT_STATUSES.has(String(data.status))) {
     throw new TypeError('AI credit settlement RPC returned an invalid result.');
   }
+  const status = String(data.status);
+  const entry = data.entry == null ? null : data.entry;
+  if (entry !== null && !plainObject(entry)) {
+    throw new TypeError('AI credit settlement RPC returned an invalid ledger entry.');
+  }
+  if (data.allowed && status === 'expired') {
+    throw new TypeError('An expired AI credit reservation cannot be reported as successfully settled.');
+  }
+  if (data.allowed && status === 'committed' && !entry) {
+    throw new TypeError('A committed AI credit reservation must include its immutable ledger entry.');
+  }
+  if (status !== 'committed' && entry !== null) {
+    throw new TypeError('A non-committed AI credit reservation cannot include a ledger entry.');
+  }
   return {
     allowed: data.allowed,
     duplicate: data.duplicate === true,
-    status: String(data.status),
+    status,
     reason: typeof data.reason === 'string' ? data.reason.slice(0, 200) : null,
-    entry: plainObject(data.entry) ? data.entry : null,
+    entry,
   };
 }
