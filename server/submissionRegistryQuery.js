@@ -18,9 +18,9 @@ export function parseSubmissionListQuery(params){
 function historyRows(v){if(!Array.isArray(v))return[];return v.slice(-20).map(e=>({id:idOf(e?.id??e?.event_id),action:String(e?.action||''),fromStage:String(e?.fromStage??e?.from_stage??''),stage:String(e?.stage??e?.to_stage??''),actorId:idOf(e?.actorId??e?.actor_id),actorName:String(e?.actorName??e?.actor_name??''),at:e?.at??e?.occurred_at??null,notes:String(e?.notes||'')}));}
 function submissionRow(candidate,submission,requirement,clientName=''){return{
  id:idOf(submission?.id??submission?.submissionId??submission?.submission_id),candidateId:idOf(candidate?.id??submission?.candidateId??submission?.candidate_record_id),
- candidate:String(candidate?.name??submission?.candidate??submission?.candidateName??''),candidateCode:String(candidate?.recordCode??submission?.candidateCode??''),candidateStatus:String(candidate?.status||''),
+ candidate:String(candidate?.name??submission?.candidate??submission?.candidateName??''),candidateCode:String(candidate?.recordCode??submission?.candidateCode??''),candidateStatus:String(candidate?.status??submission?.candidateStatus??''),
  requirementId:idOf(requirement?.id??submission?.requirementId??submission?.requirement_record_id),requirement:String(requirement?.role??requirement?.title??submission?.requirement??''),
- requirementCode:String(requirement?.recordCode??requirement?.requirementCode??''),requirementStatus:String(requirement?.status||''),
+ requirementCode:String(requirement?.recordCode??requirement?.requirementCode??''),requirementStatus:String(requirement?.status??submission?.requirementStatus??''),
  clientId:idOf(submission?.clientId||submission?.clientRecordId||submission?.client_record_id||requirement?.clientId)||null,client:String(submission?.client||clientName||requirement?.client||''),
  recruiterId:idOf(submission?.recruiterId??submission?.recruiter_id)||null,vendorId:idOf(submission?.vendorId??submission?.vendor_id)||null,
  source:String(submission?.source||'Direct'),stage:String(submission?.stage||''),notes:String(submission?.notes||''),
@@ -59,7 +59,7 @@ export function listSubmissionsFromWorkspace(workspace,query){
 export function normalizeSubmissionRegistryPage(data,query){
  if(!data||typeof data!=='object'||Array.isArray(data)||!Array.isArray(data.rows)||!Number.isSafeInteger(data.total)||data.total<0||typeof data.projection_ready!=='boolean')throw new Error('RecruitOS submission registry returned an invalid page.');
  if(!data.projection_ready){if(data.rows.length||data.total)throw new Error('RecruitOS submission registry returned an inconsistent compatibility marker.');return{rows:[],total:0,page:query.page,pageSize:query.pageSize,projectionReady:false,source:'workspace_compatibility'};}
- if(data.rows.length>query.pageSize||(data.rows.length&&(data.total<query.offset+data.rows.length))||(!data.rows.length&&query.offset<data.total))throw new Error('RecruitOS submission registry returned an invalid page size.');
+ const expectedRows=Math.min(query.pageSize,Math.max(0,data.total-query.offset));if(data.rows.length!==expectedRows)throw new Error('RecruitOS submission registry returned an incomplete page.');
  const rows=data.rows.map(row=>{const r=submissionRow(null,row,null);if(!r.id||!r.candidateId||!r.requirementId||!r.candidate||!r.requirement||!ALLOWED_STAGES.has(r.stage)||!r.source||r.source.length>MAX_SOURCE_LENGTH||!Array.isArray(row.history))throw new Error('RecruitOS submission registry returned an invalid workflow row.');return r;});
  if(new Set(rows.map(r=>r.id)).size!==rows.length)throw new Error('RecruitOS submission registry returned duplicate submission IDs.');
  return{rows,total:data.total,page:query.page,pageSize:query.pageSize,projectionReady:true,source:'relational'};

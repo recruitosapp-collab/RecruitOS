@@ -17,6 +17,9 @@ create index if not exists submissions_tenant_updated_read_idx on public.submiss
 create index if not exists submissions_tenant_stage_updated_read_idx on public.submissions(tenant_id,stage,updated_at desc nulls last,submission_id asc);
 create index if not exists submissions_tenant_recruiter_updated_read_idx on public.submissions(tenant_id,recruiter_id,updated_at desc nulls last,submission_id asc) where recruiter_id is not null;
 create index if not exists submissions_tenant_vendor_updated_read_idx on public.submissions(tenant_id,vendor_id,updated_at desc nulls last,submission_id asc) where vendor_id is not null;
+create index if not exists submissions_tenant_client_updated_read_idx on public.submissions(tenant_id,client_record_id,updated_at desc nulls last,submission_id asc) where client_record_id is not null;
+create index if not exists submissions_tenant_source_updated_read_idx on public.submissions(tenant_id,lower(source),updated_at desc nulls last,submission_id asc);
+create index if not exists submissions_tenant_date_read_idx on public.submissions(tenant_id,(coalesce(submitted_at,created_at)),submission_id);
 create index if not exists submissions_tenant_search_read_gin_idx on public.submissions using gin(
  to_tsvector('simple'::regconfig,concat_ws(' ',submission_id,candidate_record_id,requirement_record_id,client_record_id,recruiter_id,vendor_id,source,stage,notes)));
 
@@ -108,9 +111,9 @@ begin
  join public.requirements r on r.tenant_id=s.tenant_id and r.requirement_id=s.requirement_record_id
  where s.tenant_id=p_tenant_id and(v_stage is null or s.stage=v_stage)and(v_source is null or lower(s.source)=lower(v_source))
  and(v_candidate_id is null or s.candidate_record_id=v_candidate_id)and(v_requirement_id is null or s.requirement_record_id=v_requirement_id)
- and(v_client_id is null or coalesce(s.client_record_id,r.client_id)=v_client_id)and(v_recruiter_id is null or s.recruiter_id=v_recruiter_id)
- and(v_vendor_id is null or s.vendor_id=v_vendor_id)and(p_date_from is null or coalesce(s.submitted_at,s.created_at)::date>=p_date_from)
- and(p_date_to is null or coalesce(s.submitted_at,s.created_at)::date<=p_date_to)
+ and(v_client_id is null or s.client_record_id=v_client_id or (s.client_record_id is null and r.client_id=v_client_id))and(v_recruiter_id is null or s.recruiter_id=v_recruiter_id)
+ and(v_vendor_id is null or s.vendor_id=v_vendor_id)and(p_date_from is null or coalesce(s.submitted_at,s.created_at)>=(p_date_from::timestamp at time zone 'UTC'))
+ and(p_date_to is null or coalesce(s.submitted_at,s.created_at)<((p_date_to+1)::timestamp at time zone 'UTC'))
  and(v_query='' or to_tsvector('simple'::regconfig,concat_ws(' ',s.submission_id,s.candidate_record_id,s.requirement_record_id,s.client_record_id,s.recruiter_id,s.vendor_id,s.source,s.stage,s.notes))@@v_tsquery
   or to_tsvector('simple'::regconfig,concat_ws(' ',c.candidate_record_id,c.record_code,c.full_name,c.role_title,c.location,c.experience_text,c.recruiter_name,c.vendor_name))@@v_tsquery
   or to_tsvector('simple'::regconfig,coalesce(r.requirement_id,'')||' '||coalesce(r.requirement_code,'')||' '||coalesce(r.title,'')||' '||coalesce(r.client_name_snapshot,'')||' '||coalesce(r.location,'')||' '||coalesce(r.description,'')||' '||coalesce(r.recruiter_name_snapshot,'')||' '||coalesce(r.account_manager_name_snapshot,'')||' '||coalesce(r.skills::text,''))@@v_tsquery);
@@ -130,9 +133,9 @@ begin
   join public.requirements r on r.tenant_id=s.tenant_id and r.requirement_id=s.requirement_record_id
   where s.tenant_id=p_tenant_id and(v_stage is null or s.stage=v_stage)and(v_source is null or lower(s.source)=lower(v_source))
   and(v_candidate_id is null or s.candidate_record_id=v_candidate_id)and(v_requirement_id is null or s.requirement_record_id=v_requirement_id)
-  and(v_client_id is null or coalesce(s.client_record_id,r.client_id)=v_client_id)and(v_recruiter_id is null or s.recruiter_id=v_recruiter_id)
-  and(v_vendor_id is null or s.vendor_id=v_vendor_id)and(p_date_from is null or coalesce(s.submitted_at,s.created_at)::date>=p_date_from)
-  and(p_date_to is null or coalesce(s.submitted_at,s.created_at)::date<=p_date_to)
+  and(v_client_id is null or s.client_record_id=v_client_id or (s.client_record_id is null and r.client_id=v_client_id))and(v_recruiter_id is null or s.recruiter_id=v_recruiter_id)
+  and(v_vendor_id is null or s.vendor_id=v_vendor_id)and(p_date_from is null or coalesce(s.submitted_at,s.created_at)>=(p_date_from::timestamp at time zone 'UTC'))
+  and(p_date_to is null or coalesce(s.submitted_at,s.created_at)<((p_date_to+1)::timestamp at time zone 'UTC'))
   and(v_query='' or to_tsvector('simple'::regconfig,concat_ws(' ',s.submission_id,s.candidate_record_id,s.requirement_record_id,s.client_record_id,s.recruiter_id,s.vendor_id,s.source,s.stage,s.notes))@@v_tsquery
    or to_tsvector('simple'::regconfig,concat_ws(' ',c.candidate_record_id,c.record_code,c.full_name,c.role_title,c.location,c.experience_text,c.recruiter_name,c.vendor_name))@@v_tsquery
    or to_tsvector('simple'::regconfig,coalesce(r.requirement_id,'')||' '||coalesce(r.requirement_code,'')||' '||coalesce(r.title,'')||' '||coalesce(r.client_name_snapshot,'')||' '||coalesce(r.location,'')||' '||coalesce(r.description,'')||' '||coalesce(r.recruiter_name_snapshot,'')||' '||coalesce(r.account_manager_name_snapshot,'')||' '||coalesce(r.skills::text,''))@@v_tsquery)
