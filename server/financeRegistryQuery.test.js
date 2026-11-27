@@ -14,7 +14,7 @@ const invoice = (overrides = {}) => ({
 const collection = (overrides = {}) => ({
   id: 'receipt-1', invoiceId: 'invoice-1', invoice: 'INV-001', clientId: 'client-1',
   client: 'Northstar', dueDate: '2026-11-30', received: 500, paymentReference: 'UTR-001',
-  followUpDate: '2026-11-28', followUpOwnerId: 'finance-1', status: 'Partial',
+  followUpDate: '2026-11-28', followUpOwnerId: 'finance-1', followUpOwner: 'Finance Team', status: 'Partial',
   updatedAt: '2026-11-27T10:00:00.000Z', ...overrides,
 });
 const workspace = (invoices = [invoice()], collections = [collection()]) => ({
@@ -26,17 +26,18 @@ test('parses bounded invoice filters and defaults to stable page size', () => {
   assert.equal(parsed.ok, true);
   assert.deepEqual(parsed.value, {
     view: 'invoices', query: 'Northstar', status: 'Sent', clientId: 'client-1',
-    invoiceId: null, agreementId: null, candidateId: null, ownerId: null,
+    invoiceId: null, agreementId: null, candidateId: null, ownerId: null, owner: null,
     dateFrom: null, dateTo: null, followUpFrom: null, followUpTo: null,
     page: 2, pageSize: 25, offset: 25,
   });
 });
 
 test('parses collection invoice and follow-up filters', () => {
-  const parsed = parseFinanceRegistryQuery(new URLSearchParams('invoiceId=invoice-1&ownerId=finance-1&followUpFrom=2026-11-28&followUpTo=2026-11-30'), 'collections');
+  const parsed = parseFinanceRegistryQuery(new URLSearchParams('invoiceId=invoice-1&ownerId=finance-1&owner=Finance%20Team&followUpFrom=2026-11-28&followUpTo=2026-11-30'), 'collections');
   assert.equal(parsed.ok, true);
   assert.equal(parsed.value.invoiceId, 'invoice-1');
   assert.equal(parsed.value.ownerId, 'finance-1');
+  assert.equal(parsed.value.owner, 'Finance Team');
   assert.equal(parsed.value.followUpFrom, '2026-11-28');
   assert.equal(parsed.value.followUpTo, '2026-11-30');
 });
@@ -69,7 +70,7 @@ test('matches multi-field invoice search terms across client and invoice number'
 });
 
 test('filters collections by invoice, owner, due date and follow-up date', () => {
-  const parsed = parseFinanceRegistryQuery(new URLSearchParams('invoiceId=invoice-1&ownerId=finance-1&dateFrom=2026-11-01&followUpFrom=2026-11-28'), 'collections');
+  const parsed = parseFinanceRegistryQuery(new URLSearchParams('invoiceId=invoice-1&ownerId=finance-1&owner=Finance%20Team&dateFrom=2026-11-01&followUpFrom=2026-11-28'), 'collections');
   const result = listFinanceRegistryFromWorkspace(workspace([], [collection(), collection({ id: 'receipt-2', followUpOwnerId: 'finance-2' })]), parsed.value);
   assert.equal(result.total, 1);
   assert.equal(result.rows[0].id, 'receipt-1');
