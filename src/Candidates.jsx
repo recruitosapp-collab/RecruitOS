@@ -30,7 +30,14 @@ const blankCandidate = {
 function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requirements = [], vendors = [], recruiters = [], documents = [], setDocuments }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
+  const [recruiterFilter, setRecruiterFilter] = useState('')
+  const [vendorFilter, setVendorFilter] = useState('')
   const [page, setPage] = useState(1)
+  const [pageRows, setPageRows] = useState([])
+  const [total, setTotal] = useState(0)
+  const [listLoading, setListLoading] = useState(false)
+  const [listError, setListError] = useState('')
+  const [listRevision, setListRevision] = useState(0)
   const [retentionToday] = useState(() => new Date().toISOString().slice(0, 10))
 
   const [editing, setEditing] = useState(null)
@@ -49,20 +56,50 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
     retentionDue: candidates.filter((person) => person.retentionUntil && person.retentionUntil <= retentionToday).length,
   }), [candidates, retentionToday])
 
-  const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase()
-    return candidates.filter((person) => {
-      const text = [person.name, person.role, person.email, person.location, person.skills, person.recruiter]
-        .some((value) => (value || '').toLowerCase().includes(query))
-      return (!query || text) && (statusFilter === 'All' || person.status === statusFilter)
-    })
-  }, [candidates, search, statusFilter])
   const pageSize = 25
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const pageCount = Math.max(1, Math.ceil(total / pageSize))
   const currentPage = Math.min(page, pageCount)
-  const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
-  const selected = candidates.find((person) => person.id === selectedId) || null
+  useEffect(() => {
+    const controller = new AbortController()
+    const params = new URLSearchParams({
+      view: 'candidates',
+      q: search.trim(),
+      status: statusFilter,
+      recruiterId: recruiterFilter,
+      vendorId: vendorFilter,
+      page: String(currentPage),
+      pageSize: String(pageSize),
+    })
+    setListLoading(true)
+    setListError('')
+    fetch('/api/workspace?' + params.toString(), {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    }).then(async (response) => {
+      let data
+      try { data = await response.json() } catch { throw new Error('Candidate list response was invalid.') }
+      if (!response.ok) throw new Error(data.error || 'Candidate records could not be loaded.')
+      if (!Array.isArray(data.rows) || !Number.isSafeInteger(data.total) || data.total < 0) {
+        throw new Error('Candidate list response was incomplete.')
+      }
+      setPageRows(data.rows)
+      setTotal(data.total)
+    }).catch((error) => {
+      if (controller.signal.aborted) return
+      setPageRows([])
+      setTotal(0)
+      setListError(error.message || 'Candidate records could not be loaded.')
+    }).finally(() => {
+      if (!controller.signal.aborted) setListLoading(false)
+    })
+    return () => controller.abort()
+  }, [search, statusFilter, recruiterFilter, vendorFilter, currentPage, pageSize, candidates, listRevision])
+
+  const selected = candidates.find((person) => String(person.id) === String(selectedId)) || null
   const normalizedEmail = (form.email || '').trim().toLowerCase()
   const normalizedPhone = (form.phone || '').replace(/\D/g, '')
   const potentialDuplicates = candidates.filter((person) => person.id !== editing?.id && ((normalizedEmail && (person.email || '').trim().toLowerCase() === normalizedEmail) || (normalizedPhone.length >= 7 && (person.phone || '').replace(/\D/g, '') === normalizedPhone)))
@@ -191,23 +228,36 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
             <select aria-label="Filter candidates by status" value={statusFilter} onChange={(event) => { setPage(1); setStatusFilter(event.target.value) }}>
               <option>All</option><option>Sourced</option><option>Screening</option><option>Interview</option><option>Offered</option><option>Placed</option><option>Rejected</option>
             </select>
+            <select aria-label="Filter candidates by recruiter" value={recruiterFilter} onChange={(event) => { setPage(1); setRecruiterFilter(event.target.value) }}>
+              <option value="">All recruiters</option>
+              {recruiters.filter((item) => item?.id != null).map((item) => <option key={item.id} value={item.id}>{item.name || 'Unnamed recruiter'}</option>)}
+            </select>
+            <select aria-label="Filter candidates by vendor" value={vendorFilter} onChange={(event) => { setPage(1); setVendorFilter(event.target.value) }}>
+              <option value="">All vendors</option>
+              {vendors.filter((item) => item?.id != null).map((item) => <option key={item.id} value={item.id}>{item.name || 'Unnamed vendor'}</option>)}
+            </select>
           </div>
-          {filtered.length ? (
+          {listError ? (
+            <div className="crm-empty" role="alert"><strong>Candidate list unavailable</strong><span>{listError}</span><button className="secondary-button" onClick={() => setListRevision((value) => value + 1)}>Retry</button></div>
+          ) : listLoading && !pageRows.length ? (
+            <div className="crm-empty" role="status"><strong>Loading candidates…</strong><span>Searching the tenant candidate register.</span></div>
+          ) : total ? (
             <div className="table-wrap">
               <table className="candidates-table">
                 <thead><tr><th>CANDIDATE</th><th>ROLE</th><th>LOCATION</th><th>EXPERIENCE</th><th>STATUS</th><th /></tr></thead>
                 <tbody>
                   {pageRows.map((person) => (
-                    <tr className={person.id === selectedId ? 'candidate-selected' : ''} key={person.id} onClick={() => setSelectedId(person.id)}>
+                    <tr className={String(person.id) === String(selectedId) ? 'candidate-selected' : ''} key={person.id} onClick={() => setSelectedId(person.id)}>
                       <td><strong>{person.name}</strong><small>{person.recordCode} · {person.email}</small></td>
                       <td>{person.role}</td><td>{person.location}</td><td>{person.experience || '—'}</td>
                       <td><span className={'candidate-status candidate-status-' + person.status.toLowerCase()}>{person.status}</span></td>
-                      <td><button className="text-button" onClick={(event) => { event.stopPropagation(); openForm(person) }}>Edit</button></td>
+                      <td><button className="text-button" onClick={(event) => { event.stopPropagation(); openForm(candidates.find((item) => String(item.id) === String(person.id)) || person) }}>Edit</button></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            {filtered.length > pageSize && <div className="workspace-pagination"><span>Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filtered.length)} of {filtered.length}</span><div><button className="secondary-button" disabled={currentPage === 1} onClick={() => setPage((value) => value - 1)}>Previous</button><span>Page {currentPage} of {pageCount}</span><button className="secondary-button" disabled={currentPage === pageCount} onClick={() => setPage((value) => value + 1)}>Next</button></div></div>}
+            {listLoading && <small role="status">Refreshing candidate results…</small>}
+            {total > pageSize && <div className="workspace-pagination"><span>Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, total)} of {total}</span><div><button className="secondary-button" disabled={currentPage === 1 || listLoading} onClick={() => setPage((value) => value - 1)}>Previous</button><span>Page {currentPage} of {pageCount}</span><button className="secondary-button" disabled={currentPage === pageCount || listLoading} onClick={() => setPage((value) => value + 1)}>Next</button></div></div>}
             </div>
           ) : <div className="crm-empty"><strong>No candidates found</strong><span>Try another search or add a candidate profile.</span></div>}
         </section>
