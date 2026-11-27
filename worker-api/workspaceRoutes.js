@@ -4,6 +4,8 @@ import { applyReplacementGuaranteeLifecycle } from '../server/replacementGuarant
 import { applyOfferDocumentLifecycle } from '../server/offerDocumentLifecycle.js';
 import { applyInterviewLifecycle } from '../server/interviewLifecycle.js';
 import { applyCandidateSubmissionLifecycle } from '../server/candidateSubmissionLifecycle.js';
+import { applyCandidateRegistryLifecycle } from '../server/candidateRegistryValidation.js';
+import { listCandidatesFromWorkspace, parseCandidateListQuery } from '../server/candidateRegistryQuery.js';
 import { listRequirementsFromWorkspace, parseRequirementListQuery } from '../server/requirementRegistryQuery.js';
 import { toPlacementPersistenceRows } from '../server/placementPersistence.js';
 import { applyRecruiterIncentiveLifecycle } from '../server/recruiterIncentiveLifecycle.js';
@@ -188,6 +190,21 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       const billingSettings = await stores.readStore('settings') ?? {};
       const { entitlements } = resolveWorkspaceEntitlements(billingSettings, new Date(now()));
       const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements };
+      if (url.searchParams.get('view') === 'candidates') {
+        if (!roleCan(actor, roles, 'Candidates')) return json({ error: 'Your role cannot read candidate records.' }, 403);
+        if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Candidates')) {
+          return json({ error: 'Candidate records are not available on the current plan.' }, 403);
+        }
+        const parsed = parseCandidateListQuery(url.searchParams);
+        if (!parsed.ok) return json({ error: parsed.error }, 400);
+        if (typeof stores.listCandidateRegistry !== 'function') {
+          return json({ error: 'Candidate registry read persistence is not installed. Apply the candidate registry read migration.', code: 'CANDIDATE_REGISTRY_READ_UNAVAILABLE' }, 503);
+        }
+        const registryPage = await stores.listCandidateRegistry(parsed.value);
+        if (registryPage.projectionReady) return json(registryPage);
+        const compatibilityWorkspace = await stores.readStore('workspace');
+        return json(listCandidatesFromWorkspace(compatibilityWorkspace, parsed.value));
+      }
       if (url.searchParams.get('view') === 'requirements') {
         if (!roleCan(actor, roles, 'Requirements')) return json({ error: 'Your role cannot read requirement records.' }, 403);
         if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Requirements')) {
@@ -275,7 +292,12 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
         idFactory: () => globalThis.crypto.randomUUID(),
       });
       if (!incentiveResult.ok) return { status: incentiveResult.status || 400, body: { error: incentiveResult.error } };
-      const validatedWorkspace = incentiveResult.workspace;
+      const candidateResult = applyCandidateRegistryLifecycle(incentiveResult.workspace, current, actor, {
+        at: new Date(now()).toISOString(),
+        idFactory: () => globalThis.crypto.randomUUID(),
+      });
+      if (!candidateResult.ok) return { status: candidateResult.status || 400, body: { error: candidateResult.error } };
+      const validatedWorkspace = candidateResult.workspace;
       const financeError = validateFinanceWorkspace(validatedWorkspace, current);
       if (financeError) return { status: 400, body: { error: financeError } };
       const auditEvents = workspaceAuditDiff(current, validatedWorkspace, actor);
