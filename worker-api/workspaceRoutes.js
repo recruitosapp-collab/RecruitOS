@@ -12,6 +12,8 @@ import { listPlacementsFromWorkspace, parsePlacementListQuery } from '../server/
 import { toPlacementPersistenceRows } from '../server/placementPersistence.js';
 import { applyRecruiterIncentiveLifecycle } from '../server/recruiterIncentiveLifecycle.js';
 import { toRecruiterIncentivePersistenceRows } from '../server/recruiterIncentivePersistence.js';
+import { applyVendorPayoutLifecycle } from '../server/vendorPayoutLifecycle.js';
+import { toVendorPayoutPersistenceRows } from '../server/vendorPayoutPersistence.js';
 import { validateCandidatePrivacyDates } from '../src/retentionDates.js';
 
 const MAX_BODY_BYTES = 10_000_000;
@@ -340,12 +342,20 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
         idFactory: () => globalThis.crypto.randomUUID(),
       });
       if (!incentiveResult.ok) return { status: incentiveResult.status || 400, body: { error: incentiveResult.error } };
-      const validatedWorkspace = incentiveResult.workspace;
+      const vendorPayoutResult = applyVendorPayoutLifecycle(incentiveResult.workspace, current, actor, {
+        at: instant.toISOString(),
+        today,
+        idFactory: () => globalThis.crypto.randomUUID(),
+        documents: [],
+      });
+      if (!vendorPayoutResult.ok) return { status: vendorPayoutResult.status || 400, body: { error: vendorPayoutResult.error, code: 'VENDOR_PAYOUT_INVALID' } };
+      const validatedWorkspace = vendorPayoutResult.workspace;
       const financeError = validateFinanceWorkspace(validatedWorkspace, current);
       if (financeError) return { status: 400, body: { error: financeError } };
       const auditEvents = workspaceAuditDiff(current, validatedWorkspace, actor);
       let placementProjection;
       let incentiveProjection = null;
+      let vendorPayoutProjection = null;
       try {
         placementProjection = toPlacementPersistenceRows({
           previousWorkspace: current,
@@ -354,15 +364,16 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
           at: instant.toISOString(),
         });
         if (incentiveResult.hasChanges) incentiveProjection = toRecruiterIncentivePersistenceRows(incentiveResult);
+        if (vendorPayoutResult.hasChanges) vendorPayoutProjection = toVendorPayoutPersistenceRows(vendorPayoutResult);
       } catch (error) {
-        return { status: 400, body: { error: error?.message || 'Placement or recruiter incentive persistence validation failed.' } };
+        return { status: 400, body: { error: error?.message || 'Placement, recruiter incentive or vendor payout persistence validation failed.' } };
       }
       if (candidateResult.candidateEvents.length
-        && (interviewResult.events.length || placementProjection.hasChanges || incentiveProjection?.hasChanges)) {
+        && (interviewResult.events.length || placementProjection.hasChanges || incentiveProjection?.hasChanges || vendorPayoutProjection?.hasChanges)) {
         return { status: 409, body: { error: 'Save candidate profile and pipeline changes separately from interview, placement or incentive changes so each relational transaction remains atomic.', code: 'CANDIDATE_WORKFLOW_COMBINATION_UNSUPPORTED' } };
       }
       if (!candidateResult.candidateEvents.length
-        && (interviewResult.events.length || placementProjection.hasChanges || incentiveProjection?.hasChanges)) {
+        && (interviewResult.events.length || placementProjection.hasChanges || incentiveProjection?.hasChanges || vendorPayoutProjection?.hasChanges)) {
         if (typeof stores.listCandidateRegistry !== 'function') {
           return { status: 503, body: { error: 'Candidate registry readiness cannot be verified. Apply the candidate registry read migration before recording interview or placement changes.', code: 'CANDIDATE_REGISTRY_READ_UNAVAILABLE' } };
         }
@@ -375,8 +386,11 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
           return { status: 503, body: { error: 'Candidate registry readiness could not be verified. Apply and verify the candidate registry read migration before recording interview or placement changes.', code: 'CANDIDATE_REGISTRY_READ_UNAVAILABLE' } };
         }
       }
-      if (placementProjection.hasChanges || incentiveProjection?.hasChanges) {
+      if (placementProjection.hasChanges || incentiveProjection?.hasChanges || vendorPayoutProjection?.hasChanges) {
         if (typeof stores.recordPlacementWorkflow !== 'function') {
+          if (vendorPayoutProjection?.hasChanges && !placementProjection.hasChanges && !incentiveProjection?.hasChanges) {
+            return { status: 503, body: { error: 'Vendor payout relational persistence is not installed. Apply the vendor payout ledger migration before changing payouts.', code: 'VENDOR_PAYOUT_PERSISTENCE_UNAVAILABLE' } };
+          }
           if (incentiveProjection?.hasChanges && !placementProjection.hasChanges) {
             return { status: 503, body: { error: 'Recruiter incentive relational persistence is not installed. Apply the recruiter incentive ledger migration before changing incentives.', code: 'RECRUITER_INCENTIVE_PERSISTENCE_UNAVAILABLE' } };
           }
@@ -400,13 +414,21 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
             deletedPlacementIds: placementProjection.deletedPlacementIds,
             incentiveRows: incentiveProjection?.incentiveRows || [],
             incentiveEvents: incentiveProjection?.incentiveEventRows || [],
+            vendorPayoutRows: vendorPayoutProjection?.payoutRows || [],
+            vendorPayoutEvents: vendorPayoutProjection?.eventRows || [],
+            vendorPayoutPayments: vendorPayoutProjection?.paymentRows || [],
           });
         } catch {
+          if (vendorPayoutProjection?.hasChanges && !placementProjection.hasChanges && !incentiveProjection?.hasChanges) {
+            return { status: 503, body: { error: 'Vendor payout relational persistence is unavailable. Apply and verify the vendor payout ledger migration.', code: 'VENDOR_PAYOUT_PERSISTENCE_UNAVAILABLE' } };
+          }
           if (incentiveProjection?.hasChanges && !placementProjection.hasChanges) {
             return { status: 503, body: { error: 'Recruiter incentive relational persistence is unavailable. Apply and verify the recruiter incentive ledger migration.', code: 'RECRUITER_INCENTIVE_PERSISTENCE_UNAVAILABLE' } };
           }
           return { status: 503, body: { error: 'Offer, placement and replacement guarantee changes could not be persisted atomically. Apply and verify the placement lifecycle migration.', code: 'PLACEMENT_PERSISTENCE_UNAVAILABLE' } };
         }
+        if (!persisted.saved && persisted.reason === 'vendor_payout_invalid') return { status: 400, body: { error: 'Vendor payout ledger rejected invalid terms, payment facts or event metadata.', code: 'VENDOR_PAYOUT_INVALID' } };
+        if (!persisted.saved && ['vendor_payout_conflict', 'vendor_payout_link_conflict'].includes(persisted.reason)) return { status: 409, body: { error: 'Vendor payout or payment changed concurrently or conflicts with its joined placement. Reload and resolve the conflict.', code: 'VENDOR_PAYOUT_CONFLICT' } };
         if (!persisted.saved && persisted.reason === 'incentive_invalid') {
           return { status: 400, body: { error: 'Recruiter incentive ledger rejected an invalid amount, status or event snapshot.', code: 'RECRUITER_INCENTIVE_INVALID' } };
         }
