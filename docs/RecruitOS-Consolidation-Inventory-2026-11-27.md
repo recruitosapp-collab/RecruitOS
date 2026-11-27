@@ -85,6 +85,30 @@ Important limitations:
 
 PR #20 remains open Draft; its changes were selectively ported and it was not merged or closed.
 
+## Core ATS and placement lifecycle integration completed after the initial inventory
+
+The following parent-first source PR increments have been selectively integrated into the main-based branch:
+
+- **PR #53:** audited replacement-guarantee lifecycle and server-stamped case history.
+- **PR #55:** candidate CV retention/document API guard.
+- **PR #58:** offer document completion workflow and required-document gate.
+- **PR #59:** audited interview scheduling and outcomes.
+- **PR #61:** candidate consent checks and interview double-booking prevention.
+- **PR #70:** transactional candidate submission/pipeline lifecycle and relational persistence.
+- **PR #73:** atomic interview persistence, UTC schedule projections and database schedule conflict handling.
+- **PR #75:** atomic placement, offer-document and replacement-guarantee persistence.
+- **PR #77:** recruiter incentive lifecycle and placement-linked incentive/event ledger.
+- **PR #112:** placement/incentive trigger and RPC search-path hardening plus read-only privilege postflight.
+
+The integration includes Node and Worker API lifecycle hooks, UI changes, relational migrations, persistence adapters, regression tests and documentation. Manual merges preserved the previously integrated resume extraction, tenant-store guards, Worker billing ledger reads and session membership RPC.
+
+Important limitations:
+- The candidate/interview/placement/incentive migrations are source files only and have not been applied.
+- Candidate/client/requirement/recruiter/vendor references in the early relational tables still use workspace record IDs as text; parent-table foreign keys and legacy backfill remain.
+- No combined Node test suite, Vite build, lint, PostgreSQL migration/concurrency run or signed-in multi-role E2E has been executed.
+- The read-only placement/incentive postflight must be run only after migrations are applied in disposable non-production staging.
+- PR #3's divergent `platform_tenants` schema remains unreconciled; the main-based `agencies/workspace_memberships/recruitos_sessions` model is retained.
+
 ## Roadmap-derived remaining release gates
 
 The current roadmap has 24 unchecked checklist entries. Its narrative explicitly says several underlying UI/workflow elements already exist, while production persistence, tenancy, runtime validation, compliance and operational readiness remain. Consolidation must preserve this distinction.
