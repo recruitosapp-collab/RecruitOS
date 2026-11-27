@@ -1,0 +1,51 @@
+# RecruitOS Worker-native AI generation and credit reservations
+
+Status: implementation module and provider-independent tests added; route registration and staging rollout remain gated. Scope: `recruitosapp-collab/RecruitOS` only.
+
+## Owner decision
+
+New AI/billing backend work targets Cloudflare Workers + Supabase. Do not add new AI or billing features to the Render Node API. Keep the existing Render fallback until route parity and rollback are proven; this change does not alter production routing or remove Render.
+
+## Implemented in this slice
+
+- `worker-api/aiCreditRepository.js` binds the Supabase project origin, service-role key and normalized tenant UUID in a server-only closure.
+- The repository calls only `recruitos_ai_credit_reserve` and `recruitos_ai_credit_settle_reservation`; tenant IDs in request bodies cannot override the bound tenant.
+- `worker-api/geminiProvider.js` reads the Gemini key from a Worker secret binding supplied by the route composition root. It sends the key only in the `x-goog-api-key` header to the fixed Google Generative Language origin.
+- `worker-api/aiGenerationRoutes.js` implements the review-first `POST /api/ai/generate` handler. It requires a durable session, active user, editable AI Assistant role, same-origin request, UUID idempotency key and server-derived entitlements.
+- The route reserves before calling Gemini, commits the usage ledger before returning content, and releases on provider failure/timeout/empty output. If settlement or release cannot be confirmed, it returns a fail-closed 503 and does not return generated content.
+- AI output is explicitly marked as a draft requiring human review. The route never sends email, updates candidate records, makes hiring decisions or triggers consequential workflows.
+- Credit ledger and reservation metadata retain task, actor and generation provenance without persisting the prompt or generated content.
+
+The provisional current reservation RPC meters one credit per successful generation. This is not an approved provider-cost rate card. Do not add automatic top-ups or paid overage.
+
+## Platform Foundation route-registration contract
+
+Route registration is intentionally not changed in this PR because `worker.js` and `worker-api/routeConfig.js` are owned by Platform Foundation. Integrate this module there as a separate, coordinated change:
+
+1. Add an `ai-generation` route group for `POST /api/ai/generate`, gated by `RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED=true`.
+2. Require `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, the already-resolved `runtimeTenantId`, and `GEMINI_API_KEY`. Validate binding presence without returning secret values.
+3. Compose `createTenantStoreRepository`, `createSessionRepository`, `createAiCreditReservationRepository`, and `createGeminiProvider` using the same resolved tenant. Pass those dependencies to `handleAiGenerationRoute`.
+4. Dispatch the native handler before the legacy proxy fallback. Once the feature flag is enabled, missing auth store, Gemini secret or RPC configuration must return a Worker 503; it must never fall through to Render.
+5. Keep the flag off until the reservation migrations have passed disposable PostgreSQL tests and the Worker route has passed signed-in staging tests.
+
+Do not put `GEMINI_API_KEY` in `wrangler.toml`, Git, frontend variables, build-time Vite variables, logs or browser requests. Configure it only as a Cloudflare Worker secret after owner-approved sandbox setup. The latest Cloudflare migration inventory PR #135 reported no Gemini secret binding at its inspection time; no secret was created or read in this slice.
+
+## Existing billing/subscription gates
+
+The current `billingReadRoutes.js` still contains isolate-local subscription serialization and JSON settings writes for trial/free-plan changes. That is not a cross-isolate durable lifecycle. Keep `RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED` and payment routes off until P0-3 adds durable plan-versioned subscription RPCs and concurrency/idempotency tests. This PR does not port Cashfree, checkout, refunds, subscription writes or top-up purchase.
+
+## Release blockers / unverified
+
+- Reservation migrations from PR #118 / PR #132 are draft and unapplied. The connected RecruitOS Supabase project is treated as shared/live; no disposable non-production PostgreSQL target is configured.
+- No PostgreSQL two-session concurrency, rollback, RLS/grant runtime, or signed-in Worker staging test has been run.
+- No `GEMINI_API_KEY` Worker secret was available/configured. Gemini tests use injected fake fetch and fake keys only; no Google API request was sent.
+- The handler is not yet registered in `worker.js` or `routeConfig.js`; this is deliberately coordinated with Platform Foundation.
+- PDF/DOCX binary extraction, candidate document ingestion, task-specific credit rates, provider cost metering, prompt/output persistence, AI audit UI, subscription lifecycle and purchased/admin credit buckets remain separate work.
+- Full repository `npm test`, `npm run build`, oxlint and Cloudflare runtime tests remain pending.
+
+## CI and safety
+
+- Every commit in this branch includes `[skip ci]`; CI is intentionally deferred.
+- No GitHub Actions dispatch, rerun, retry or manual trigger.
+- No migration applied to shared/production Supabase, no deployment, no Render deletion/routing change, no secret mutation and no real payment.
+- No Recruzant AI repository, code or PRD used.
