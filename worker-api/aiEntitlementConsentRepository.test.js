@@ -7,7 +7,7 @@ const secret = 'server-only-fake-key';
 const snapshot = {
   source: 'durable', snapshotId: '123e4567-e89b-42d3-a456-426614174000',
   planId: 'free', planVersion: '2026-11-v1', includedCredits: 50,
-  priorUsageCredits: 0, enforcementEnabled: false, effectiveAt: '2026-11-27T00:00:00Z',
+  priorUsageCredits: 0, enforcementEnabled: true, effectiveAt: '2026-11-27T00:00:00Z',
 };
 function setup(handler) {
   const calls = [];
