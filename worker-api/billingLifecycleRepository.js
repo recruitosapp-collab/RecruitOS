@@ -102,6 +102,27 @@ export function createBillingLifecycleRepository({ supabaseUrl, serviceRoleKey, 
       });
     },
 
+    async getAiCreditSnapshot(month) {
+      if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(String(month || ''))) throw new TypeError('AI entitlement month is invalid.');
+      const data = await rpc('recruitos_billing_get_ai_credit_snapshot', { p_tenant_id: tenant, p_month: month });
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('AI entitlement snapshot is invalid.');
+      if (data.ready !== true) return { ready: false, reason: typeof data.reason === 'string' ? data.reason : 'AI_ENTITLEMENT_UNAVAILABLE' };
+      if (!UUID.test(String(data.snapshotId || '')) || typeof data.planId !== 'string'
+        || !/^[a-z][a-z0-9_-]{1,31}$/.test(data.planId)
+        || !/^[1-9]\\d{0,8}$/.test(String(data.planVersion || ''))
+        || !(data.includedCredits === null || (Number.isSafeInteger(data.includedCredits) && data.includedCredits >= 0))
+        || !Number.isSafeInteger(data.priorUsageCredits) || data.priorUsageCredits < 0
+        || typeof data.enforcementEnabled !== 'boolean') {
+        throw new Error('AI entitlement snapshot is invalid.');
+      }
+      return {
+        ready: true, source: 'durable', snapshotId: data.snapshotId,
+        planId: data.planId, planVersion: Number(data.planVersion),
+        includedCredits: data.includedCredits, usedCredits: data.priorUsageCredits,
+        enforcementEnabled: data.enforcementEnabled,
+      };
+    },
+
     async listLedger(limit = 50) {
       const bounded = Number.isSafeInteger(limit) ? Math.max(1, Math.min(100, limit)) : 50;
       const url = new URL('/rest/v1/ai_credit_ledger', origin);
