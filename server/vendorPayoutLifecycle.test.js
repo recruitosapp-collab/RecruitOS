@@ -113,7 +113,19 @@ test('rejects overpayment', () => {
   const payout = first.workspace.workspaceData.Vendors[0].payouts[0];
   const approved = { ...payout, status: 'Approved' };
   const previous = { ...first.workspace, workspaceData: { ...first.workspace.workspaceData, Vendors: [{ ...first.workspace.workspaceData.Vendors[0], payouts: [approved] }] } };
-  const input = { ...previous, workspaceData: { ...previous.workspaceData, Vendors: [{ ...previous.workspaceData.Vendors[0], payouts: [{ ...approved, payments: [{ id: 'browser-payment', amount: 1000.01, paidDate: '2026-11-25', method: 'UPI', transactionReference: 'TXN-1' }] }] }] };
+  const input = {
+    ...previous,
+    workspaceData: {
+      ...previous.workspaceData,
+      Vendors: [{
+        ...previous.workspaceData.Vendors[0],
+        payouts: [{
+          ...approved,
+          payments: [{ id: 'browser-payment', amount: 1000.01, paidDate: '2026-11-25', method: 'UPI', transactionReference: 'TXN-1' }],
+        }],
+      }],
+    },
+  };
   assert.equal(apply(input, previous, actor).ok, false);
 });
 
@@ -168,7 +180,19 @@ test('rejects future-dated vendor payments', () => {
   const first = created();
   const payout = { ...first.workspace.workspaceData.Vendors[0].payouts[0], status: 'Approved' };
   const previous = { ...first.workspace, workspaceData: { ...first.workspace.workspaceData, Vendors: [{ ...first.workspace.workspaceData.Vendors[0], payouts: [payout] }] } };
-  const input = { ...previous, workspaceData: { ...previous.workspaceData, Vendors: [{ ...previous.workspaceData.Vendors[0], payouts: [{ ...payout, payments: [{ id: 'future', amount: 100, paidDate: '2026-11-27', method: 'UPI', transactionReference: 'TXN-FUTURE' }] }] }] };
+  const input = {
+    ...previous,
+    workspaceData: {
+      ...previous.workspaceData,
+      Vendors: [{
+        ...previous.workspaceData.Vendors[0],
+        payouts: [{
+          ...payout,
+          payments: [{ id: 'future', amount: 100, paidDate: '2026-11-27', method: 'UPI', transactionReference: 'TXN-FUTURE' }],
+        }],
+      }],
+    },
+  };
   assert.equal(apply(input, previous, actor).ok, false);
 });
 
