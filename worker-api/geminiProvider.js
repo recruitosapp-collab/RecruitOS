@@ -48,9 +48,18 @@ export function createGeminiProvider({
 } = {}) {
   const secret = typeof apiKey === 'string' ? apiKey.trim() : '';
   const selectedModel = String(model || '').trim();
-  const ready = Boolean(secret && secret.length <= 512 && !/[\r\n]/.test(secret)
+  const makeTimeoutSignal = typeof timeoutSignal === 'function'
+    ? timeoutSignal
+    : (milliseconds) => {
+      const factory = globalThis.AbortSignal?.timeout;
+      if (typeof factory !== 'function') throw new Error('Gemini request timeout is unavailable.');
+      return factory(milliseconds);
+    };
+  const timeoutReady = typeof timeoutSignal === 'function'
+    || typeof globalThis.AbortSignal?.timeout === 'function';
+  const ready = Boolean(secret && secret.length <= 512 && !/[\\r\\n]/.test(secret)
     && validModel(selectedModel) && typeof fetchImpl === 'function'
-    && typeof AbortSignal?.timeout === 'function'
+    && timeoutReady
     && Number.isSafeInteger(timeoutMs) && timeoutMs >= 1_000 && timeoutMs <= 120_000);
 
   return Object.freeze({
