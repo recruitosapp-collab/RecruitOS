@@ -226,3 +226,8 @@ The PR #163 branch `worker.js` blob is `aad698075f9f900bbea34a53b9a841001e48d0ef
 The new synthetic Worker harness is committed as `worker-api/platformAdminRuntimeSmokePreview.js` and `worker-api/platformAdminRuntimeSmokePreview.test.js`. Cloudflare deployed script `recruitos-platform-admin-runtime-smoke-20261128` with zero bindings/secrets (deployment `43012a8f-3e75-4d4f-8262-6609dd76429a`, version `8d3b89ee-7bee-4053-a688-ce7405cd60f7`). A temporary one-minute Cron trigger was removed and the schedules API returned an empty list. The available execution clients were blocked before HTTP reached the Worker; Observability returned zero events. **The script is deployed, but its 14-case edge smoke has not been observed executing.**
 
 The focused migration regression test `node --test worker-api/platformAdminControlsMigration.test.js` was run against the exact committed SQL/test blobs in Node 22.16 and passed 8/8. Full repository tests, build/lint, PostgreSQL compilation, disposable Supabase E2E and actual HTTP smoke remain pending.
+
+
+### Additional Node endpoint discovered in the PR #163 source chain
+
+The current #163-branch `server/index.js` adds `POST /api/ai/extract-resume` (local PDF/DOCX/TXT extraction) beyond the 24 concrete endpoint literals on main. It is not registered in the Worker route config and has no Worker-native handler yet; keep it fail-closed when the global fallback-disable binding is enabled and coordinate a Worker-compatible parser/privacy contract with AI Billing before implementing it. The strings `http://127.0.0.1:11434/api/tags` and `http://127.0.0.1:11434/api/chat` are local Ollama upstream paths inside the Node handler, not RecruitOS API endpoints and must not be counted in route parity.
