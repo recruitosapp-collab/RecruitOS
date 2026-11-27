@@ -1390,6 +1390,10 @@ const server = createServer(async (request, response) => {
           const workspace = await readStore(workspaceFile) || {}
           const candidates = Array.isArray(workspace.candidates) ? workspace.candidates : []
           const existingById = new Map(current.filter((document) => document?.id != null).map((document) => [String(document.id), document]))
+          if (input.documents.some((document) => existingById.has(String(document?.id)) && existingById.get(String(document.id)).type !== document.type)) {
+            persistenceError = { status: 409, error: 'Document type is immutable; create a new document ID for a different document type.' }
+            return
+          }
           if (input.documents.some((document) => existingById.get(String(document?.id))?.type === 'Candidate CV' && typeof document.fileData === 'string')) {
             persistenceError = { status: 409, error: 'Candidate CV file content is immutable; upload a new document ID for a replacement.' }
             return
@@ -1442,6 +1446,10 @@ const server = createServer(async (request, response) => {
           const currentStore = await readStore(documentsFile)
           const current = currentStore || []
           const existing = current.find((item) => String(item.id) === String(document.id))
+          if (existing && existing.type !== document.type) {
+            persistenceError = { status: 409, error: 'Document type is immutable; create a new document ID for a different document type.' }
+            return
+          }
           if (!existingPrivateReferenceAllowed(document, current)) {
             persistenceError = { status: 400, error: 'Private document references can only be retained from an existing document.' }
             return
