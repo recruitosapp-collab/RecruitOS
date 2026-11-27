@@ -90,8 +90,11 @@ test('team routes do not split user/role writes from audit persistence', () => {
   assert.match(routes, /replaceRolesWithAudit/);
 });
 
-test('role RPC uses optimistic comparison and verifies an active owner before mutation', () => {
+test('role RPC uses optimistic comparison, verifies an active owner and validates module allowlists', () => {
   assert.match(migration, /v_current_roles is distinct from p_expected_roles/);
   assert.match(migration, /coalesce\(member->>'isOwner', 'false'\) = 'true'/);
   assert.match(migration, /jsonb_build_object\('saved', false, 'reason', 'conflict'\)/);
+  assert.match(migration, /jsonb_array_elements\(role->'modules'\)/);
+  assert.match(migration, /'AI Assistant', 'Settings'/);
+  assert.match(migration, /canManageTeam/);
 });

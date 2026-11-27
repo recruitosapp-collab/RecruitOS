@@ -185,9 +185,23 @@ begin
     where jsonb_typeof(role) is distinct from 'object'
       or coalesce(role->>'id', '') = ''
       or length(role->>'id') > 128
-      or coalesce(role->>'name', '') = ''
+      or btrim(coalesce(role->>'name', '')) = ''
       or length(role->>'name') > 80
       or jsonb_typeof(role->'modules') is distinct from 'array'
+      or jsonb_array_length(role->'modules') > 15
+      or (role ? 'canEdit' and jsonb_typeof(role->'canEdit') is distinct from 'boolean')
+      or (role ? 'canManageTeam' and jsonb_typeof(role->'canManageTeam') is distinct from 'boolean')
+      or (role ? 'builtIn' and jsonb_typeof(role->'builtIn') is distinct from 'boolean')
+      or (role ? 'description' and (jsonb_typeof(role->'description') is distinct from 'string' or length(role->>'description') > 240))
+      or exists (
+        select 1 from jsonb_array_elements(role->'modules') as module(value)
+        where jsonb_typeof(module.value) is distinct from 'string'
+          or module.value #>> '{}' not in (
+            'Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Candidates',
+            'Interviews', 'Placements', 'Invoices', 'Documents', 'Collections',
+            'Recruiters', 'Vendors', 'Reports', 'AI Assistant', 'Settings'
+          )
+      )
   ) then
     raise exception using errcode = '22023', message = 'workspace role record is invalid';
   end if;
