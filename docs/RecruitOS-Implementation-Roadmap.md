@@ -155,3 +155,15 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Apply the ordered migrations and execute PostgreSQL concurrency/rollback tests in disposable staging. No such database branch is currently configured.
 - [ ] Complete purchased/admin credit FIFO/expiry and adjustment RPCs, SaaS subscription payment refunds, Cashfree provider refunds, recurring auto-renewal/cancellation, full usage metering and disposable PostgreSQL concurrency/rollback verification.
 - [ ] Verify Cloudflare Worker runtime and route parity before enabling the AI generation feature flag. RecruitOS-owned GEMINI_API_KEY presence remains unverified; no provider call was made.
+
+
+### Purchased/admin AI credit FIFO and owner adjustments — 28 Nov 2026
+
+- [x] Add tenant-scoped append-only reservation-to-grant allocations for purchased/admin credits.
+- [x] Extend the atomic reservation RPC to consume included credits first, then purchased lots, then admin lots; use earliest-expiry-first with stable FIFO tie-breaks.
+- [x] Expire reservations when either the processing TTL or the underlying credit lot expires.
+- [x] Add owner-approved, idempotent admin grant/revoke RPCs. Revocation is limited to the unspent balance of one grant lot and requires a reason and explicit expiry for new grants.
+- [x] Add Worker-compatible admin adjustment handler and tenant-bound repository adapter; route registration remains with Platform Foundation.
+- [x] Expose purchased/admin net balances in the durable billing read projection, net of active reservations.
+- [ ] Execute the new migration and Node tests in disposable non-production PostgreSQL/Worker staging. No disposable Supabase branch is currently configured; shared project remains untouched.
+- [ ] Add a verified Cashfree top-up order flow before purchased-credit grants can be created; subscription checkout does not create AI top-ups.
