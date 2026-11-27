@@ -571,3 +571,27 @@ test('candidate pipeline optimistic conflicts do not overwrite the latest worksp
 
 test('Worker fails closed when relational interview persistence is unavailable',async()=>{const h=harness();delete h.stores.recordRecruitmentWorkflow;const response=await handleWorkspaceRoute(request('PUT',interviewWorkspace()),{...h,now:()=>new Date('2026-11-26T09:00:00.000Z').getTime()});assert.equal(response.status,503);assert.equal((await response.json()).code,'INTERVIEW_PERSISTENCE_UNAVAILABLE');assert.equal(h.data.workspace.interviews.length,0);assert.equal(h.writes.length,0);});
 test('Worker maps database overlap violations to a readable schedule conflict',async()=>{const h=harness();h.stores.recordRecruitmentWorkflow=async()=>({saved:false,reason:'schedule_conflict'});const response=await handleWorkspaceRoute(request('PUT',interviewWorkspace()),{...h,now:()=>new Date('2026-11-26T09:00:00.000Z').getTime()});assert.equal(response.status,409);assert.equal((await response.json()).code,'INTERVIEW_SCHEDULE_CONFLICT');assert.equal(h.data.workspace.interviews.length,0);});
+
+
+test('rejects malformed candidate consent and retention dates before saving workspace', async () => {
+  for (const [field, value] of [['consentDate', '2026-02-30'], ['retentionUntil', '2026-13-01'], ['retentionUntil', 'not-a-date']]) {
+    const h = harness()
+    const input = baseWorkspace()
+    input.candidates[0][field] = value
+    const response = await handleWorkspaceRoute(request('PUT', input), h)
+    assert.equal(response.status, 400)
+    assert.match((await response.json()).error, /valid YYYY-MM-DD calendar date/i)
+    assert.deepEqual(h.data.workspace, baseWorkspace())
+    assert.equal(h.writes.length, 0)
+  }
+})
+
+test('accepts valid leap-day candidate consent and retention dates', async () => {
+  const h = harness()
+  const input = baseWorkspace()
+  input.candidates[0].consentDate = '2024-02-29'
+  input.candidates[0].retentionUntil = '2028-02-29'
+  const response = await handleWorkspaceRoute(request('PUT', input), h)
+  assert.equal(response.status, 200)
+  assert.equal(h.data.workspace.candidates[0].retentionUntil, '2028-02-29')
+})
