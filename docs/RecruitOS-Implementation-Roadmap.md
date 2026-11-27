@@ -194,3 +194,16 @@ Coordination comments were posted on #118, #132, #136, #110, #113, #71 and Platf
 - [ ] Compile and execute the PR #169 FIFO/admin-adjustment migration only in disposable PostgreSQL staging; verify grant/revoke idempotency, FIFO expiry and rollback.
 - [ ] Deploy the full application Worker to an isolated RecruitOS Cloudflare preview with synthetic bindings only and obtain real runtime smoke evidence before production cutover.
 - [ ] Keep production flags off and preserve the Render rollback origin until every required API route and staging gate passes.
+
+
+## Cloudflare migration checkpoint — 2026-11-28 22:50 UTC
+
+- [x] Register PR #169 owner-approved AI credit grant/revoke route in the AI/Billing Worker chain behind a separate default-off flag.
+- [x] Port exact-method-first plus known-path fallback and the global legacy-fallback-disable guard into the AI/Billing dependency chain.
+- [x] Deploy the full `worker.js` application entrypoint and its 39 local dependency modules to isolated RecruitOS Cloudflare preview `recruitos-app-migration-preview-20261128-r11b` with zero bindings and synthetic-only configuration.
+- [x] Verify real Cloudflare Worker Fetch runtime: 16/16 route/method/auth cases passed; outbound fetch interception recorded zero calls.
+- [x] Remove temporary Cron triggers and verify the schedule list is empty; delete the earlier temporary preview script after the replacement was verified.
+- [ ] Run repository Node tests, full `npm test`, Vite build and oxlint.
+- [ ] Compile and execute the PR #169 FIFO/admin-adjustment migration only in disposable PostgreSQL staging; test grant/revoke idempotency, same-key concurrency, expiry, FIFO allocation, refund restoration and rollback.
+- [ ] Verify authenticated Supabase CRUD/RPC, document upload/download, backup/restore, two-tenant isolation and frontend compatibility against an isolated staging tenant.
+- [ ] Only after all route families and staging gates pass, remove the production Render fallback and run production API smoke tests.
