@@ -398,8 +398,8 @@ begin
     v_event_key := 'system:trial-expired:' || v_subscription.trial_ends_at::text;
     update public.subscriptions set status = 'expired', updated_at = v_now
       where tenant_id = p_tenant_id;
-  elsif v_subscription.cancel_at_period_end and v_subscription.current_period_end is not null
-    and v_subscription.current_period_end <= v_now then
+  elsif v_subscription.status = 'active' and v_subscription.cancel_at_period_end
+    and v_subscription.current_period_end is not null and v_subscription.current_period_end <= v_now then
     v_event_type := 'cancelled_at_period_end';
     v_event_key := 'system:cancelled:' || v_subscription.current_period_end::text;
     update public.subscriptions set status = 'cancelled', cancel_at_period_end = false,
@@ -758,7 +758,9 @@ begin
   values (p_tenant_id, 'free', false)
   on conflict (tenant_id) do nothing;
   select * into v_subscription from public.subscriptions where tenant_id = p_tenant_id for update;
-  if v_subscription.trial_used or v_subscription.status not in ('free', 'expired', 'cancelled') then
+  if v_subscription.trial_used or v_subscription.status not in ('free', 'expired', 'cancelled')
+    or exists (select 1 from public.subscription_events e
+      where e.tenant_id = p_tenant_id and e.event_type = 'payment_succeeded') then
     return jsonb_build_object('created', false, 'duplicate', false, 'reason', 'TRIAL_NOT_AVAILABLE');
   end if;
 
@@ -816,6 +818,9 @@ begin
       cancelled_at = case when status = 'trialing' then v_now else cancelled_at end,
       cancel_at_period_end = false, updated_at = v_now
     where tenant_id = p_tenant_id returning * into v_subscription;
+  elsif v_subscription.status in ('past_due', 'grace_period') and v_subscription.grace_until > v_now then
+    update public.subscriptions set cancel_at_period_end = true, updated_at = v_now
+      where tenant_id = p_tenant_id returning * into v_subscription;
   elsif p_at_period_end and v_subscription.current_period_end > v_now then
     update public.subscriptions set cancel_at_period_end = true, updated_at = v_now
       where tenant_id = p_tenant_id returning * into v_subscription;
@@ -866,8 +871,12 @@ begin
   select * into v_subscription from public.subscriptions where tenant_id = p_tenant_id for update;
   if not found then
     insert into public.subscriptions (tenant_id, status) values (p_tenant_id, 'free') returning * into v_subscription;
-  elsif v_subscription.status in ('active', 'past_due', 'grace_period')
+  elsif v_subscription.status = 'active'
     and v_subscription.current_period_end is not null and v_subscription.current_period_end > v_now then
+    update public.subscriptions set cancel_at_period_end = true, updated_at = v_now
+      where tenant_id = p_tenant_id returning * into v_subscription;
+  elsif v_subscription.status in ('past_due', 'grace_period')
+    and v_subscription.grace_until is not null and v_subscription.grace_until > v_now then
     update public.subscriptions set cancel_at_period_end = true, updated_at = v_now
       where tenant_id = p_tenant_id returning * into v_subscription;
   else
