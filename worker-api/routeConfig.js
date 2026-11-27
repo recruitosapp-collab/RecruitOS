@@ -64,9 +64,8 @@ const ROUTES = [
     group: 'ai-billing',
     flag: 'RECRUITOS_WORKER_AI_BILLING_ROUTES_ENABLED',
     matches: (path, method) => (
-      ((path === '/api/billing/entitlements' || path === '/api/billing/ai-ledger' || path === '/api/ai/usage') && method === 'GET')
-      || (path === '/api/billing/ai-ledger' && method === 'POST')
-      || (path === '/api/billing/ai-ledger/refund' && method === 'POST')
+      (path === '/api/billing/entitlements' || path === '/api/billing/ai-ledger' || path === '/api/ai/usage'
+      || path === '/api/billing/ai-ledger/refund')
     ),
   },
   {
