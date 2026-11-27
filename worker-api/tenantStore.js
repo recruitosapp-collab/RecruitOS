@@ -227,6 +227,7 @@ export function createTenantStoreRepository({
 
     async importAiCreditLedger(entries) {
       if (!Array.isArray(entries) || entries.length > 10_000) throw new Error('RecruitOS AI credit ledger backup is invalid.');
+      const seenIds = new Set();
       const seenKeys = new Set();
       const rows = entries.map((entry) => {
         if (!entry || typeof entry !== 'object' || Array.isArray(entry)
@@ -237,6 +238,7 @@ export function createTenantStoreRepository({
           || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(entry.month || ''))
           || typeof entry.idempotencyKey !== 'string' || !entry.idempotencyKey.trim()
           || entry.idempotencyKey.length > 128
+          || seenIds.has(entry.id)
           || seenKeys.has(entry.idempotencyKey)
           || (entry.task !== undefined && typeof entry.task !== 'string')
           || (entry.referenceId !== undefined && typeof entry.referenceId !== 'string')
@@ -246,6 +248,7 @@ export function createTenantStoreRepository({
           || (entry.expiresAt !== undefined && entry.expiresAt !== null && !Number.isFinite(Date.parse(entry.expiresAt)))) {
           throw new Error('RecruitOS AI credit ledger backup is invalid.');
         }
+        seenIds.add(entry.id);
         seenKeys.add(entry.idempotencyKey);
         return {
           entry_type: entry.type,
