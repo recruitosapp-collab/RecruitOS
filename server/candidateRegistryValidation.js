@@ -213,6 +213,11 @@ export function applyCandidateRegistryLifecycle(nextWorkspace, previousWorkspace
         return fail('New candidate profiles cannot self-assert captured consent; use the server-mediated consent evidence workflow.', 409);
       }
       if (candidate.retentionUntil && !validDateOnly(candidate.retentionUntil)) return fail('Candidate retention date is invalid.');
+      const previousRetentionUntil = String(previous?.retentionUntil ?? '').trim();
+      const nextRetentionUntil = String(candidate.retentionUntil ?? '').trim();
+      if (actor?.isOwner !== true && previousRetentionUntil !== nextRetentionUntil) {
+        return fail('Only the workspace owner can set or change the candidate retention date.', 403);
+      }
       if (previous && (previous.submissions || []).length) {
         for (const key of ['source', 'vendorId', 'vendorName']) {
           if (JSON.stringify(profileValue(previous, key)) !== JSON.stringify(profileValue(candidate, key))) {
