@@ -124,3 +124,32 @@ These structures are a design target only; the current local JSON prototype does
 - Subscription, invoice, payment, credit, override and plan-change events are auditable.
 - Gateway webhooks require signature verification, idempotency and safe retry handling.
 - Plan deletion should be soft/deactivation only when subscriptions or historical invoices reference it.
+
+
+### Worker-native AI and plan-versioned billing additions
+
+The Worker AI integration adds the following durable target structures in migration 20261127200000_recruitos_worker_ai_entitlement_consent.sql:
+
+| Table | Purpose |
+| --- | --- |
+| plans / plan_versions | Immutable commercial and entitlement versions; no draft prices are seeded or published by the migration |
+| subscriptions | Tenant subscription status pinned to one plan version and monotonically increasing revision |
+| subscription_events | Append-only lifecycle audit with tenant-scoped idempotency |
+| tenant_entitlement_overrides | Effective-dated, reasoned, actor-attributed overrides |
+| usage_meters | Tenant/meter/period counters with immutable limit snapshots |
+| ai_credit_entitlement_snapshots | Immutable tenant/actor/month snapshot of plan version, included credits, legacy usage and enforcement state |
+| ai_credit_reservation_entitlement_links | Immutable binding from a durable generation reservation to the exact entitlement snapshot |
+| ai_credit_reservation_audit_events | Append-only reserved/committed/released/expired/refunded lifecycle audit |
+| ai_processing_consents | Tenant-scoped explicit consent state for external AI processing of opaque subject references |
+| ai_processing_audit_events | Metadata-only consent decisions; prompt and document content are excluded |
+
+Worker-only RPCs:
+- recruitos_get_ai_credit_snapshot
+- recruitos_authorize_ai_processing
+- recruitos_ai_credit_reserve_versioned
+- recruitos_ai_credit_settle_versioned
+- recruitos_ai_credit_refund
+
+All new tables use RLS and FORCE RLS with no browser-role grants. Worker service-role RPCs verify active tenant membership and take the same tenant AI-ledger advisory lock as reservation/settlement. Snapshot, linkage and audit records reject UPDATE/DELETE. The migration depends on PR #118 reservation and PR #132 ledger-semantics migrations and has not been applied to shared Supabase.
+
+Subscription mutation, Cashfree order/webhook and purchased-credit FIFO RPCs remain separate implementation work; the presence of the proposed tables does not mean those lifecycle handlers are complete.
