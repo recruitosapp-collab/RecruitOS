@@ -44,6 +44,9 @@ function harness({ actor = owner, workspace = baseWorkspace(), settings = {} } =
       data['audit-events'] = [...(data['audit-events'] || []), ...payload.auditEvents];
       return {saved:true,reason:null,duplicate:false};
     },
+    async listCandidateRegistry() {
+      return { rows: [], total: 0, page: 1, pageSize: 1, projectionReady: true, source: 'relational' };
+    },
   };
   const sessions = { async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {} };
   return { data, writes, stores, sessions, recruitmentCalls, placementCalls };
@@ -768,4 +771,63 @@ test('Worker placement registry converts persistence failures to a safe 503', as
   const response = await handleWorkspaceRoute(placementReadRequest('view=placements'), h);
   assert.equal(response.status, 503);
   assert.doesNotMatch(await response.text(), /sensitive database detail/);
+});
+
+
+test('Worker saves vendor payout drafts through the atomic tenant placement RPC', async () => {
+  const previous = baseWorkspace();
+  previous.requirements = [{ id: 'job-1', status: 'Filled', role: 'Engineer', clientId: 'client-1', client: 'Client One' }];
+  previous.workspaceData.Placements = [{
+    id: 'placement-1', candidateId: 'candidate-1', candidate: 'Candidate One',
+    clientId: 'client-1', client: 'Client One', requirementId: 'job-1', role: 'Engineer',
+    recruiterId: null, recruiter: '', vendorId: 'vendor-1', vendor: 'Vendor One',
+    status: 'Joined', joiningDate: '2026-11-01', fee: 10000, currency: 'INR',
+    guaranteeDays: 90, guaranteeUntil: '2027-01-30', replacementCaseStatus: 'Not applicable',
+    offerChecklist: [], offerChecklistHistory: [], replacementCaseHistory: [],
+  }];
+  previous.workspaceData.Vendors = [{ id: 'vendor-1', name: 'Vendor One', status: 'Active', commissionRate: 50, payouts: [] }];
+  const h = harness({ workspace: previous });
+  const input = structuredClone(previous);
+  input.workspaceData.Vendors[0].payouts = [{
+    id: 'browser-payout-id', placementId: 'placement-1', amount: 1000,
+    dueDate: '2026-12-10', vendorInvoice: 'VENDOR-INV-1',
+    note: 'Approved sourcing commission', status: 'Draft',
+  }];
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 200);
+  assert.equal(h.placementCalls.length, 1);
+  const payload = h.placementCalls[0];
+  assert.equal(payload.vendorPayoutRows.length, 1);
+  assert.equal(payload.vendorPayoutRows[0].vendorId, 'vendor-1');
+  assert.notEqual(payload.vendorPayoutRows[0].payoutId, 'browser-payout-id');
+  assert.equal(payload.vendorPayoutEvents.length, 1);
+  assert.equal(payload.vendorPayoutEvents[0].action, 'created');
+  assert.deepEqual(payload.vendorPayoutPayments, []);
+  assert.equal(h.data.workspace.workspaceData.Vendors[0].payouts[0].status, 'Draft');
+});
+
+test('Worker fails closed when vendor payout relational persistence is unavailable', async () => {
+  const previous = baseWorkspace();
+  previous.requirements = [{ id: 'job-1', status: 'Filled', role: 'Engineer', clientId: 'client-1', client: 'Client One' }];
+  previous.workspaceData.Placements = [{
+    id: 'placement-1', candidateId: 'candidate-1', candidate: 'Candidate One',
+    clientId: 'client-1', client: 'Client One', requirementId: 'job-1', role: 'Engineer',
+    vendorId: 'vendor-1', vendor: 'Vendor One', status: 'Joined',
+    joiningDate: '2026-11-01', fee: 10000, currency: 'INR',
+    guaranteeDays: 90, guaranteeUntil: '2027-01-30', replacementCaseStatus: 'Not applicable',
+    offerChecklist: [], offerChecklistHistory: [], replacementCaseHistory: [],
+  }];
+  previous.workspaceData.Vendors = [{ id: 'vendor-1', name: 'Vendor One', status: 'Active', commissionRate: 50, payouts: [] }];
+  const h = harness({ workspace: previous });
+  delete h.stores.recordPlacementWorkflow;
+  const input = structuredClone(previous);
+  input.workspaceData.Vendors[0].payouts = [{
+    id: 'browser-payout-id', placementId: 'placement-1', amount: 1000,
+    dueDate: '2026-12-10', vendorInvoice: 'VENDOR-INV-1',
+    note: 'Approved sourcing commission', status: 'Draft',
+  }];
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'VENDOR_PAYOUT_PERSISTENCE_UNAVAILABLE');
+  assert.deepEqual(h.data.workspace.workspaceData.Vendors[0].payouts, []);
 });
