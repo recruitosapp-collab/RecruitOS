@@ -105,3 +105,9 @@ These are source and provider-independent safeguards. They do not establish Post
 ## Disposable PostgreSQL availability check — 2026-11-27
 
 A read-only Supabase account inventory returned only the existing `RecruitOS` project in `ap-south-1` with status `ACTIVE_HEALTHY`; the project's development-branch list was empty. This project is treated as shared/live, not as a disposable test database. No staging project/branch is configured. No database credentials were read, no SQL connection was attempted and no migration was applied. Actual PostgreSQL concurrency, rollback and backup/restore tests therefore remain blocked until a separately provisioned disposable non-production target exists.
+
+## Monthly included-grant entitlement snapshot
+
+The reservation RPC now reads the deterministic `included-grant:YYYY-MM` event again under the shared tenant advisory lock after its idempotent insert. When the current entitlement is finite, the existing grant must still be an `included_grant` in the `included` bucket with the same amount, month and UTC expiry. A zero-credit entitlement cannot continue spending an existing positive monthly grant. The local JSON accounting helper enforces the same rule.
+
+Until P0-3 plan-versioned entitlement snapshots and explicit mid-cycle plan-change adjustments are implemented, a mid-month change that conflicts with the already-issued grant fails closed instead of silently over-granting or reusing a stale balance. Unlimited (`null`) entitlements retain their existing unmetered behaviour. This is a safety gate, not a subscription downgrade/proration implementation.
