@@ -262,6 +262,13 @@ begin
     and (old.status <> 'reserved' or new.status <> 'reserved' or new.plan_version_id is null) then
     raise exception 'AI credit reservation snapshot may only be bound once while reserved' using errcode = '23514';
   end if;
+  if old.status = 'reserved' and new.status = 'reserved' then
+    if old.plan_version_id is null and old.entitlement_snapshot_id is null
+      and new.plan_version_id is not null and new.entitlement_snapshot_id is not null then
+      return new;
+    end if;
+    raise exception 'AI credit reservation may only receive one immutable snapshot binding' using errcode = '23514';
+  end if;
   if old.status <> 'reserved' or new.status not in ('committed', 'released', 'expired') then
     raise exception 'AI credit reservation transition is invalid' using errcode = '23514';
   end if;
@@ -451,14 +458,19 @@ begin
   select * into v_subscription from public.subscriptions where tenant_id = p_tenant_id;
   if found and v_subscription.status in ('active', 'trialing', 'grace_period')
     and v_subscription.plan_version_id is not null then
-    select pv.*, p.plan_code, p.name into v_version, v_plan_code, v_plan_name
-    from public.plan_versions pv join public.plans p on p.id = pv.plan_id
-    where pv.id = v_subscription.plan_version_id and pv.status = 'published';
+    select pv.* into v_version
+    from public.plan_versions pv
+    where pv.id = v_subscription.plan_version_id and pv.status = 'published'
+      and pv.effective_at <= statement_timestamp();
+    select p.plan_code, p.name into v_plan_code, v_plan_name
+    from public.plans p where p.id = v_version.plan_id;
   else
-    select pv.*, p.plan_code, p.name into v_version, v_plan_code, v_plan_name
+    select pv.* into v_version
     from public.plan_versions pv join public.plans p on p.id = pv.plan_id
     where p.plan_code = 'free' and pv.status = 'published' and pv.effective_at <= statement_timestamp()
     order by pv.version desc limit 1;
+    select p.plan_code, p.name into v_plan_code, v_plan_name
+    from public.plans p where p.id = v_version.plan_id;
   end if;
 
   select coalesce(jsonb_object_agg(o.override_key, o.override_value), '{}'::jsonb)
@@ -527,15 +539,17 @@ begin
   select * into v_subscription from public.subscriptions where tenant_id = p_tenant_id;
   if found and v_subscription.status in ('active', 'trialing', 'grace_period')
     and v_subscription.plan_version_id is not null then
-    select pv.*, p.plan_code into v_version, v_plan_code
-    from public.plan_versions pv join public.plans p on p.id = pv.plan_id
+    select pv.* into v_version
+    from public.plan_versions pv
     where pv.id = v_subscription.plan_version_id and pv.status = 'published'
       and pv.effective_at <= v_now;
+    select p.plan_code into v_plan_code from public.plans p where p.id = v_version.plan_id;
   else
-    select pv.*, p.plan_code into v_version, v_plan_code
+    select pv.* into v_version
     from public.plan_versions pv join public.plans p on p.id = pv.plan_id
     where p.plan_code = 'free' and pv.status = 'published' and pv.effective_at <= v_now
     order by pv.version desc limit 1;
+    select p.plan_code into v_plan_code from public.plans p where p.id = v_version.plan_id;
   end if;
   if v_version.id is null then
     raise exception 'No published effective plan version is available' using errcode = 'P0002';
@@ -733,9 +747,9 @@ begin
     return jsonb_build_object('created', false, 'duplicate', true, 'subscription', to_jsonb(v_subscription));
   end if;
 
-  select pv.*, p.plan_code into v_version, v_plan_code
-  from public.plan_versions pv join public.plans p on p.id = pv.plan_id
+  select pv.* into v_version from public.plan_versions pv
   where pv.id = p_plan_version_id and pv.status = 'published' and pv.effective_at <= v_now;
+  select p.plan_code into v_plan_code from public.plans p where p.id = v_version.plan_id;
   if v_version.id is null or v_plan_code in ('free', 'enterprise') or v_version.trial_days < 1 then
     raise exception 'Selected plan version is not eligible for a trial' using errcode = '22023';
   end if;
@@ -915,9 +929,9 @@ begin
       'status', v_existing.status, 'paymentSessionId', v_existing.payment_session_id);
   end if;
 
-  select pv.*, p.plan_code into v_version, v_plan_code
-  from public.plan_versions pv join public.plans p on p.id = pv.plan_id
+  select pv.* into v_version from public.plan_versions pv
   where pv.id = p_plan_version_id and pv.status = 'published' and pv.effective_at <= v_now;
+  select p.plan_code into v_plan_code from public.plans p where p.id = v_version.plan_id;
   if v_version.id is null or v_plan_code in ('free', 'enterprise') then
     raise exception 'Selected plan version is not purchasable' using errcode = '22023';
   end if;
@@ -1055,7 +1069,7 @@ begin
 
   insert into public.billing_webhook_events
     (provider, event_key, tenant_id, order_id, event_type, payload_sha256, outcome)
-  values ('cashfree', p_event_key, v_tenant, v_order.order_id, p_event_type, p_payload_sha256, 'received')
+  values ('cashfree', p_event_key, v_tenant, v_order.order_id, p_event_type, p_payload_sha256, p_event_type)
   on conflict (provider, event_key) do nothing
   returning * into v_event;
   if v_event.id is null then
@@ -1071,7 +1085,6 @@ begin
       raise exception 'Successful Cashfree event requires a verified payment reference' using errcode = '22023';
     end if;
     if v_order.status = 'paid' then
-      update public.billing_webhook_events set outcome = 'already_paid' where id = v_event.id;
       return jsonb_build_object('applied', false, 'duplicate', true, 'outcome', 'already_paid');
     end if;
     if v_order.status <> 'created' or v_order.expires_at <= v_now then
@@ -1102,7 +1115,6 @@ begin
     values (v_tenant, 'payment_succeeded', 'subscription', v_tenant::text,
       array['status', 'plan_version_id', 'current_period_end'],
       jsonb_build_object('orderId', v_order.order_id, 'paymentReference', p_payment_reference));
-    update public.billing_webhook_events set outcome = 'applied' where id = v_event.id;
     return jsonb_build_object('applied', true, 'duplicate', false, 'outcome', 'payment_succeeded');
   elsif p_event_type = 'PAYMENT_FAILED' then
     if p_payment_status <> 'FAILED' then raise exception 'Failed event status is invalid' using errcode = '22023'; end if;
@@ -1115,7 +1127,6 @@ begin
     insert into public.subscription_events (tenant_id, idempotency_key, event_type, source, metadata)
     values (v_tenant, 'cashfree:' || p_event_key, 'payment_failed', 'cashfree',
       jsonb_build_object('orderId', v_order.order_id, 'paymentReference', p_payment_reference));
-    update public.billing_webhook_events set outcome = 'payment_failed' where id = v_event.id;
     return jsonb_build_object('applied', true, 'duplicate', false, 'outcome', 'payment_failed');
   else
     if p_payment_status <> 'REFUNDED' then raise exception 'Refund event status is invalid' using errcode = '22023'; end if;
@@ -1126,7 +1137,6 @@ begin
     insert into public.subscription_events (tenant_id, idempotency_key, event_type, source, metadata)
     values (v_tenant, 'cashfree:' || p_event_key, 'payment_refunded', 'cashfree',
       jsonb_build_object('orderId', v_order.order_id, 'paymentReference', p_payment_reference));
-    update public.billing_webhook_events set outcome = 'payment_refunded' where id = v_event.id;
     return jsonb_build_object('applied', true, 'duplicate', false, 'outcome', 'payment_refunded');
   end if;
 end;
