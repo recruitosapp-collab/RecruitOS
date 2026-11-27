@@ -166,9 +166,11 @@ export function applyCandidateRegistryLifecycle(nextWorkspace, previousWorkspace
     nextIds.add(candidateId);
     const previous = previousById.get(candidateId) || null;
     const fields = previous ? changedFields(previous, source) : PROFILE_FIELDS.filter((key) => hasOwn(source, key));
-    const isChanged = !previous || fields.length > 0;
+    const needsGeneratedRecordCode = !text(source.recordCode || previous?.recordCode || '', 64);
     const recordCode = text(source.recordCode || previous?.recordCode || '', 64)
-      || (!previous ? nextCandidateCode([...previousCandidates, ...outputCandidates]) : '');
+      || (needsGeneratedRecordCode ? nextCandidateCode([...previousCandidates, ...outputCandidates]) : '');
+    if (needsGeneratedRecordCode && recordCode && !fields.includes('recordCode')) fields.push('recordCode');
+    const isChanged = !previous || fields.length > 0;
     if (previous && previous.recordCode && recordCode !== previous.recordCode) return fail('Candidate record codes are immutable after creation.');
     if ((!previous || !previous.recordCode) && recordCode && !/^CND-[A-Z0-9-]{1,32}$/i.test(recordCode)) {
       return fail('Candidate record code must use the CND- prefix and contain only letters, numbers or hyphens.');
