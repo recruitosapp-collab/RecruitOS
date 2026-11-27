@@ -9,7 +9,8 @@
     "build": "vite build",
     "test": "node --test server/*.test.js worker.test.js src/*.test.js",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:worker-api": "node --test worker-api/*.test.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.0",

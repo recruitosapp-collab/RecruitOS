@@ -51,7 +51,7 @@ The reference-model cases cover:
 
 Four SQL source-contract tests verify lock-before-check ordering, active/unexpired reservation predicates, service-role-only grants, invoker security, fixed search paths and the read-only postflight contract. These are source checks, not PostgreSQL execution.
 
-Additional Worker wiring regression tests were added to the repository. They verify that ordinary billing reads remain separate from backup-only quiescence, backup export fails closed without the new adapter method, and restore performs the guarded empty-array preflight before workspace reads or private-file staging. The Worker test files have not been executed in a full repository checkout during this run.
+Additional Worker wiring regression tests were added to the repository. They verify that ordinary billing reads remain separate from backup-only quiescence, backup export fails closed without the new adapter method, and restore performs the guarded empty-array preflight before workspace reads or private-file staging. The Worker test files have not been executed in a full repository checkout during this run. They are available through `npm run test:worker-api` (added in PR #120); the main `npm test` suite also runs the server-side Worker wiring contract test.
 
 ## Not executed / release blockers
 

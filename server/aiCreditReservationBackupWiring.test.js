@@ -6,6 +6,7 @@ const migration = await readFile(new URL('../supabase/migrations/20261127114000_
 const tenantStore = await readFile(new URL('../worker-api/tenantStore.js', import.meta.url), 'utf8')
 const backupRoutes = await readFile(new URL('../worker-api/backupRoutes.js', import.meta.url), 'utf8')
 const backupRouteTests = await readFile(new URL('../worker-api/backupRoutes.test.js', import.meta.url), 'utf8')
+const tenantStoreTests = await readFile(new URL('../worker-api/tenantStore.test.js', import.meta.url), 'utf8')
 
 function body(name) {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -17,6 +18,8 @@ function body(name) {
 test('regular billing reads remain separate from reservation-aware backup snapshots', () => {
   assert.match(tenantStore, /async readAiCreditLedger\(limit = 10_000\)[\s\S]*?recruitos_export_ai_credit_ledger'/)
   assert.match(tenantStore, /async readAiCreditLedgerForBackup\(limit = 10_000\)[\s\S]*?recruitos_export_ai_credit_ledger_for_backup'/)
+  assert.match(tenantStoreTests, /reservation-aware backup snapshot RPC/)
+  assert.match(tenantStoreTests, /recruitos_import_ai_credit_ledger_for_restore/)
 })
 
 test('restore adapter uses the reservation-aware import wrapper', () => {
