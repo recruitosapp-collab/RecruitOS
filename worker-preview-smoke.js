@@ -13,6 +13,9 @@ function baseEnv() {
     RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.invalid',
     RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
     RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_AI_BILLING_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'true',
     SUPABASE_URL: 'https://supabase.invalid',
     SUPABASE_SECRET_KEY: 'synthetic-preview-placeholder',
   };
