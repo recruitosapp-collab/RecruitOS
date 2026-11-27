@@ -390,7 +390,7 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
         if(!persisted.saved&&persisted.reason==='interview_conflict') return {status:409,body:{error:'The interview reference or event already exists with different data. Reload and resolve the conflict.',code:'INTERVIEW_RECORD_CONFLICT'}};
         if(!persisted.saved) return {status:409,body:{error:'Workspace changed while interview or pipeline changes were being saved. Reload and retry.',code:'WORKSPACE_CONFLICT'}};
       } else if (candidateResult.candidateEvents.length || submissionResult.events.length) {
-        if(typeof stores.recordCandidatePipeline!=='function') return {status:503,body:{error:'Candidate pipeline relational persistence is not installed. Apply the candidate pipeline migration before recording submissions.',code:'CANDIDATE_PIPELINE_PERSISTENCE_UNAVAILABLE'}};
+        if(typeof stores.recordCandidatePipeline!=='function') return {status:503,body:{error:'Candidate profile and pipeline relational persistence is not installed. Apply the candidate registry and pipeline migrations before changing profiles or submissions.',code:'CANDIDATE_PIPELINE_PERSISTENCE_UNAVAILABLE'}};
         const persisted = await stores.recordCandidatePipeline({
           expectedWorkspace: current,
           workspace: validatedWorkspace,
