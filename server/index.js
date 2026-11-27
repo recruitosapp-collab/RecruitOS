@@ -243,9 +243,17 @@ async function backupSnapshot() {
   if (cloudPersistenceEnabled) delete backupSettings.billing.aiCreditLedger
   // Acquire the tenant reservation-safe ledger snapshot before document protection
   // writes anything, so an active generation makes backup a side-effect-free refusal.
-  const aiCreditLedger = cloudPersistenceEnabled
-    ? await readCloudAiCreditLedgerForBackup()
-    : normalizeAiCreditLedger(settings.billing?.aiCreditLedger || [])
+  let aiCreditLedger
+  if (cloudPersistenceEnabled) {
+    aiCreditLedger = await readCloudAiCreditLedgerForBackup()
+  } else {
+    const sourceLedger = settings.billing?.aiCreditLedger || []
+    const normalizedLedger = normalizeAiCreditLedger(sourceLedger)
+    if (!Array.isArray(sourceLedger) || normalizedLedger.length !== sourceLedger.length) {
+      throw new Error('AI credit ledger contains invalid history; refusing to create an incomplete backup.')
+    }
+    aiCreditLedger = normalizedLedger
+  }
   const currentDocuments = await readStore(documentsFile) || []
   const savedDocuments = await secureDocumentList(currentDocuments)
   if (currentDocuments.some((document) => typeof document.fileData === 'string')) await writeStore(documentsFile, savedDocuments)
@@ -283,8 +291,16 @@ function validBackupPayload(payload) {
       } catch {
         return false
       }
-    } else if (payload.aiCreditLedger.some((entry) => !entry || typeof entry.idempotencyKey !== 'string' || typeof entry.type !== 'string' || typeof entry.bucket !== 'string' || !Number.isInteger(entry.creditsDelta) || typeof entry.month !== 'string')) {
-      return false
+    } else {
+      const normalizedLedger = normalizeAiCreditLedger(payload.aiCreditLedger)
+      if (normalizedLedger.length !== payload.aiCreditLedger.length) return false
+      const ids = new Set()
+      const keys = new Set()
+      for (const entry of normalizedLedger) {
+        if (ids.has(entry.id) || keys.has(entry.idempotencyKey)) return false
+        ids.add(entry.id)
+        keys.add(entry.idempotencyKey)
+      }
     }
   }
   const roleIds = new Set()
