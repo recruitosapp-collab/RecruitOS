@@ -164,3 +164,12 @@ test('unsupported signed webhook events are acknowledged without database mutati
   assert.equal(response.status, 202);
   assert.equal(calls, 0);
 });
+
+test('cookie-authenticated billing routes reject cross-origin requests', async () => {
+  const response = await handleBillingLifecycleRoute(request('/api/billing/subscription', 'POST', {
+    action: 'cancel', cancelAtPeriodEnd: false,
+  }, { 'Idempotency-Key': 'cancel-evil1', origin: 'https://evil.example.test' }), {
+    sessions, stores, billing: baseBilling(),
+  });
+  assert.equal(response.status, 403);
+});
