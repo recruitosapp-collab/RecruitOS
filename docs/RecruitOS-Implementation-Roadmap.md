@@ -308,7 +308,7 @@ No database migration was applied and no production deployment was performed in 
 - [x] Revalidate the active platform-admin allowlist row inside the transaction; lock the target agency and controls row; serialize idempotency retries; update controls, settings entitlement projection and audit in one transaction.
 - [x] Add strict feature allowlists, canonical request hashing, mandatory `Idempotency-Key`, replay response and conflicting-payload HTTP 409.
 - [x] Bound request-body reads to 16 KiB, including declared Content-Length and streamed bytes.
-- [x] Execute 26 route/repository test functions in an isolated V8 harness; all 26 passed. This was not the Node test runner.
+- [x] Execute 27 route/repository test functions in an isolated V8 harness; all 26 passed. This was not the Node test runner.
 - [x] Execute 9 SQL source-contract assertions; all 9 passed.
 - [x] Deploy an isolated RecruitOS Cloudflare Worker script `recruitos-platform-admin-controls-smoke-20261128` with no bindings, secrets or Supabase access; deployment ID `558864aaf06c4cf1a9165d6d64d0efcf`.
 - [x] Enable the isolated workers.dev subdomain; remove the temporary Cron schedule and verify the schedule list is empty.
