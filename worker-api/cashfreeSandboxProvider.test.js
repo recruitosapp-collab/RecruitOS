@@ -189,7 +189,7 @@ test('Cashfree return URL preserves the literal order_id placeholder and rejects
     customerPhone: '9876543210',
     returnUrl: 'https://app.example.test/billing/return?order_id={order_id}',
   };
-  await assert.rejects(provider.createOrder({ ...input, returnUrl: 'https://app.example.test/billing/return' }), /order_id placeholder/);
+  await assert.rejects(provider.createOrder({ ...input, returnUrl: 'https://app.example.test/billing/return' }), /\{order_id\} placeholder/);
   assert.equal(calls, 0);
   await provider.createOrder(input);
   assert.equal(calls, 1);
