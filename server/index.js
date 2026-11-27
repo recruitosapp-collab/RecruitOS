@@ -334,7 +334,7 @@ async function cleanupNewDocumentFiles(previous, next) {
   await Promise.allSettled(newKeys.map((key) => deletePrivateFile(key, privateDocumentsDirectory)));
 }
 
-async function persistDocumentSnapshot({ expectedStore, previous, next, candidates, actor, at, auditEvents }) {
+async function persistDocumentSnapshot({ expectedStore, previous, next, candidates, actor, at, auditEvents, expectedWorkspace, workspace }) {
   let persisted = next;
   const candidateChanged = hasCandidateDocumentChanges(previous, next);
   if (candidateChanged) {
@@ -353,6 +353,8 @@ async function persistDocumentSnapshot({ expectedStore, previous, next, candidat
           actor,
           at,
           auditEvents,
+          expectedWorkspace,
+          workspace,
         });
         if (!result?.saved) throw Object.assign(new Error('Candidate documents changed in another request. Reload and retry.'), { status: 409 });
       } catch (error) {
