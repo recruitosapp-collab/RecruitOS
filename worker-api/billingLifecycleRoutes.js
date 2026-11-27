@@ -51,6 +51,9 @@ function originAllowed(request, url) {
   try { return new URL(origin).origin === url.origin; }
   catch { return false; }
 }
+function validPlanVersionId(value) {
+  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
 function validHttpsUrl(value) {
   try {
     const url = new URL(String(value || '').trim());
@@ -266,16 +269,24 @@ export async function handleBillingLifecycleRoute(request, {
   const parsed = await readJson(request);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const body = parsed.value;
+  if (body.action === 'verify_checkout') {
+    return json({ error: 'Payment verification is server-side; refresh subscription state after the signed Cashfree webhook is reconciled.', code: 'PAYMENT_VERIFICATION_SERVER_ONLY' }, 409);
+  }
+  if (body.action === 'change_plan' && body.planId !== 'free') {
+    return json({ error: 'Paid plan changes must use a new versioned sandbox checkout.', code: 'PAID_PLAN_CHANGE_REQUIRES_CHECKOUT' }, 409);
+  }
   const key = idempotencyKey(request, body);
   if (!key) return json({ error: 'A valid idempotency key is required.' }, 400);
 
   try {
     if (body.action === 'start_trial') {
+      if (!validPlanVersionId(body.planVersionId)) return json({ error: 'A published plan version ID is required.', code: 'PLAN_VERSION_REQUIRED' }, 400);
       if (typeof billing.startTrial !== 'function') return json({ error: 'Trial RPC is unavailable.' }, 503);
       const result = await billing.startTrial({ actorId: actor.id, planVersionId: body.planVersionId, idempotencyKey: key });
       return json(result, 200);
     }
-    if (body.action === 'switch_free') {
+    if (body.action === 'switch_free' || body.action === 'switch_to_free' || (body.action === 'change_plan' && body.planId === 'free')) {
+      if (!validPlanVersionId(body.planVersionId)) return json({ error: 'A published Free plan version ID is required.', code: 'FREE_PLAN_VERSION_REQUIRED' }, 400);
       if (typeof billing.switchFree !== 'function') return json({ error: 'Free-plan RPC is unavailable.' }, 503);
       const result = await billing.switchFree({ actorId: actor.id, planVersionId: body.planVersionId, idempotencyKey: key });
       return json(result, 200);
@@ -286,7 +297,8 @@ export async function handleBillingLifecycleRoute(request, {
       const result = await billing.cancel({ actorId: actor.id, cancelAtPeriodEnd: body.cancelAtPeriodEnd, idempotencyKey: key });
       return json(result, 200);
     }
-    if (body.action === 'checkout') {
+    if (body.action === 'checkout' || body.action === 'start_checkout') {
+      if (!validPlanVersionId(body.planVersionId)) return json({ error: 'A published plan version ID is required.', code: 'PLAN_VERSION_REQUIRED' }, 400);
       if (!provider || provider.orderReady !== true || typeof provider.createOrder !== 'function') {
         return json({ error: 'Cashfree sandbox checkout is not configured.', code: 'CASHFREE_SANDBOX_NOT_CONFIGURED' }, 503);
       }
