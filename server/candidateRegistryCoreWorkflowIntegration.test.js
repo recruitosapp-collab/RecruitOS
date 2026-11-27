@@ -36,3 +36,17 @@ test('Node and Worker candidate writes use the atomic candidate core workflow RP
   assert.match(cloud, /recruitos_record_candidate_core_workflow/)
   assert.match(store, /recruitos_record_candidate_core_workflow/)
 })
+
+test('recruiter/vendor candidate access fails closed until identity mapping exists', async () => {
+  const [node, worker, scope] = await Promise.all([
+    readFile(nodePath, 'utf8'),
+    readFile(workerPath, 'utf8'),
+    readFile(new URL('./candidateOwnerScope.js', import.meta.url), 'utf8'),
+  ])
+  assert.match(scope, /CANDIDATE_OWNER_SCOPE_UNAVAILABLE/)
+  assert.match(scope, /recruiter.*vendor/i)
+  for (const source of [node, worker]) {
+    assert.match(source, /candidateOwnerScopeStatus/)
+    assert.match(source, /candidateOwnerScopeStatus\\(\\{ \\.\\.\\.actor, role: roleFor/)
+  }
+})
