@@ -19,3 +19,18 @@ test('route-method smoke harness is GET-only', async () => {
   assert.equal(response.status, 405);
   assert.equal(response.headers.get('allow'), 'GET');
 });
+
+test('scheduled handler runs the same route-method smoke without upstream access', async () => {
+  const originalLog = console.log;
+  let logged = '';
+  console.log = (...values) => { logged = values.join(' '); };
+  try {
+    const result = await worker.scheduled({ cron: '* * * * *', scheduledTime: Date.now() }, {}, {});
+    assert.equal(result.passed, 8);
+    assert.equal(result.failed, 0);
+    assert.equal(result.upstreamCalls, 0);
+    assert.match(logged, /RECRUITOS_ROUTE_METHOD_SMOKE/);
+  } finally {
+    console.log = originalLog;
+  }
+});
