@@ -124,3 +124,17 @@ These structures are a design target only; the current local JSON prototype does
 - Subscription, invoice, payment, credit, override and plan-change events are auditable.
 - Gateway webhooks require signature verification, idempotency and safe retry handling.
 - Plan deletion should be soft/deactivation only when subscriptions or historical invoices reference it.
+
+## Core CRM and requirements relational overlay (2026-11-27)
+
+The consolidation branch adds these tenant-scoped write-side projections on the existing `agencies` tenant key and `workspace_stores` compatibility snapshot:
+
+- Bank statement imports, rows and append-only reconciliation events.
+- Payments, payment allocations and append-only payment events, with statement-to-payment linkage.
+- Clients, contacts, activities and append-only client events. Payment-to-client linkage is introduced as a NOT VALID composite foreign key until legacy invoice/payment client IDs are reconciled.
+- Agreements, immutable agreement versions and append-only agreement events, linked to stable tenant client IDs.
+- Requirements and append-only requirement events, linked to tenant client IDs and immutable agreement-version terms.
+
+The migration order is bank statement reconciliation → payment allocation → client registry → agreement registry → requirement registry → additive 23-function SECURITY DEFINER search-path hardening. The core chain intentionally uses the current `agencies` / `workspace_stores` model and does not import the separate `platform_tenants` model from the divergent source branch.
+
+Workspace JSON remains the compatibility read model for these registries. The requirement relational read/search/pagination API is a separate P0-2 task; candidate profile relational registry/read and submission foreign-key reconciliation are P0-3. Preflight, postflight, legacy mapping, migration replay/rollback, concurrency and two-tenant tests are required before any non-disposable rollout. No migration has been applied to a database by this overlay.
