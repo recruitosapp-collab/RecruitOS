@@ -8,7 +8,7 @@ create index if not exists placements_tenant_vendor_date_idx
   on public.placements(tenant_id, vendor_id, (coalesce(joining_date, offer_date)) desc nulls last, updated_at desc, placement_id asc);
 create index if not exists placements_tenant_search_gin_idx
   on public.placements using gin (
-    to_tsvector('simple'::regconfig, concat_ws(' ', record_code, candidate_name, client_name, requirement_role, recruiter_name, vendor_name))
+    to_tsvector('simple'::regconfig, concat_ws(' ', placement_id, record_code, candidate_record_id, candidate_name, client_record_id, client_name, requirement_record_id, requirement_role, recruiter_id, recruiter_name, vendor_id, vendor_name))
   );
 
 create or replace function public.recruitos_list_placement_registry(
@@ -181,7 +181,7 @@ begin
     and (p_date_from is null or coalesce(p.joining_date, p.offer_date) >= p_date_from)
     and (p_date_to is null or coalesce(p.joining_date, p.offer_date) <= p_date_to)
     and (coalesce(btrim(p_query), '') = '' or
-      to_tsvector('simple'::regconfig, concat_ws(' ', p.record_code, p.candidate_name, p.client_name, p.requirement_role, p.recruiter_name, p.vendor_name))
+      to_tsvector('simple'::regconfig, concat_ws(' ', p.placement_id, p.record_code, p.candidate_record_id, p.candidate_name, p.client_record_id, p.client_name, p.requirement_record_id, p.requirement_role, p.recruiter_id, p.recruiter_name, p.vendor_id, p.vendor_name))
       @@ plainto_tsquery('simple'::regconfig, btrim(p_query)));
 
   select coalesce(jsonb_agg(page.row_data order by page.sort_date desc nulls last, page.updated_at desc, page.placement_id asc), '[]'::jsonb)
@@ -250,7 +250,7 @@ begin
       and (p_date_from is null or coalesce(p.joining_date, p.offer_date) >= p_date_from)
       and (p_date_to is null or coalesce(p.joining_date, p.offer_date) <= p_date_to)
       and (coalesce(btrim(p_query), '') = '' or
-        to_tsvector('simple'::regconfig, concat_ws(' ', p.record_code, p.candidate_name, p.client_name, p.requirement_role, p.recruiter_name, p.vendor_name))
+        to_tsvector('simple'::regconfig, concat_ws(' ', p.placement_id, p.record_code, p.candidate_record_id, p.candidate_name, p.client_record_id, p.client_name, p.requirement_record_id, p.requirement_role, p.recruiter_id, p.recruiter_name, p.vendor_id, p.vendor_name))
         @@ plainto_tsquery('simple'::regconfig, btrim(p_query)))
     order by coalesce(p.joining_date, p.offer_date) desc nulls last, p.updated_at desc, p.placement_id asc
     limit p_limit offset p_offset
