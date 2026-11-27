@@ -1,4 +1,5 @@
 import { normalizeInterviewRegistryPage } from './interviewRegistryQuery.js';
+import { normalizePlacementRegistryPage } from './placementRegistryQuery.js';
 import { createClient } from '@supabase/supabase-js'
 import { toInterviewPersistenceRows } from './interviewPersistence.js'
 import { normalizeRequirementRegistryPage } from './requirementRegistryQuery.js'
@@ -246,6 +247,34 @@ export async function readCloudInterviewRegistry(query) {
   })
   if (error) throw new Error('Could not load the RecruitOS interview registry.')
   return normalizeInterviewRegistryPage(data, query)
+}
+
+export async function readCloudPlacementRegistry(query) {
+  if (!cloudPersistenceEnabled) throw new Error('RecruitOS placement registry read is unavailable without cloud persistence.')
+  if (!query || typeof query !== 'object'
+    || !Number.isInteger(query.page) || query.page < 1
+    || !Number.isInteger(query.pageSize) || query.pageSize < 1 || query.pageSize > 50
+    || !Number.isInteger(query.offset) || query.offset < 0 || query.offset > 500000
+    || String(query.query || '').length > 120) {
+    throw new Error('RecruitOS placement registry query is invalid.')
+  }
+  const { data, error } = await supabase.rpc('recruitos_list_placement_registry', {
+    p_tenant_id: tenantId,
+    p_query: String(query.query || ''),
+    p_status: query.status || null,
+    p_case_status: query.caseStatus || null,
+    p_candidate_id: query.candidateId || null,
+    p_client_id: query.clientId || null,
+    p_requirement_id: query.requirementId || null,
+    p_recruiter_id: query.recruiterId || null,
+    p_vendor_id: query.vendorId || null,
+    p_date_from: query.dateFrom || null,
+    p_date_to: query.dateTo || null,
+    p_limit: query.pageSize,
+    p_offset: query.offset,
+  })
+  if (error) throw new Error('Could not load the RecruitOS placement registry.')
+  return normalizePlacementRegistryPage(data, query)
 }
 
 export async function writeCloudStore(filePath, payload) {
