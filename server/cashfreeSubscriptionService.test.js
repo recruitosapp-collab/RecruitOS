@@ -38,6 +38,7 @@ test('successful payment amount must match exactly to the paise', () => {
   assert.equal(matchVerifiedCashfreePayment({ pendingPayment, order, payments: [{ ...payment, payment_amount: '1769.01' }] }).code, 'PAYMENT_AMOUNT_MISMATCH')
   assert.equal(matchVerifiedCashfreePayment({ pendingPayment, order, payments: [{ ...payment, payment_amount: '1769.001' }] }).code, 'PAYMENT_AMOUNT_INVALID')
   assert.equal(matchVerifiedCashfreePayment({ pendingPayment: { ...pendingPayment, totalInr: '1e3' }, order, payments: [payment] }).code, 'INVALID_AMOUNT')
+  assert.equal(matchVerifiedCashfreePayment({ pendingPayment: { ...pendingPayment, totalInr: '9'.repeat(100) }, order, payments: [payment] }).code, 'INVALID_AMOUNT')
 })
 
 test('a provider payment reference is mandatory; the order ID is not a payment reference', () => {
