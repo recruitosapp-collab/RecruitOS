@@ -533,3 +533,56 @@ test('candidate list RPC never accepts a tenant override and rejects malformed p
   await assert.rejects(repository.listCandidateRegistry({ page: 1, pageSize: 51, offset: 0, tenantId: 'foreign' }), /invalid/i);
   assert.equal(calls, 0);
 });
+
+
+test('composes candidate profile and interview writes in one tenant RPC', async () => {
+  let captured;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => { captured = { url: new URL(url), init }; return Response.json({ saved: true }); },
+  });
+  await repository.recordRecruitmentWorkflow({
+    expectedWorkspace: { candidates: [] },
+    workspace: { candidates: [{ id: 'candidate-1' }], interviews: [{ id: 'interview-1' }] },
+    auditEvents: [{ id: 'audit-1' }],
+    candidateRows: [{ candidateRecordId: 'candidate-1', fullName: 'Candidate One', profileSnapshot: {} }],
+    candidateSkills: [], candidateEmployments: [], candidateEducation: [],
+    candidateEvents: [{ eventId: 'event-1', candidateRecordId: 'candidate-1', changedFields: ['name'] }],
+    submissions: [], pipelineEvents: [],
+    interviews: [{ id: 'interview-1', candidateId: 'candidate-1', date: '2026-11-27', time: '10:30', durationMinutes: 30 }],
+    interviewEvents: [{ id: 'interview-event-1', interviewId: 'interview-1', action: 'scheduled', at: '2026-11-27T04:30:00.000Z' }],
+  });
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_record_candidate_recruitment_workflow');
+  const body = JSON.parse(captured.init.body);
+  assert.equal(body.p_tenant_id, config.tenantId);
+  assert.equal(body.p_candidate_events[0].candidate_record_id, 'candidate-1');
+  assert.equal(body.p_interview_events[0].event_id, 'interview-event-1');
+});
+
+test('composes candidate profile and placement writes atomically without replaying unchanged interviews', async () => {
+  let captured;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => { captured = { url: new URL(url), init }; return Response.json({ saved: true }); },
+  });
+  await repository.recordPlacementWorkflow({
+    expectedWorkspace: { candidates: [], interviews: [{ id: 'interview-1' }] },
+    workspace: { candidates: [{ id: 'candidate-1' }], interviews: [{ id: 'interview-1' }], Placements: [{ id: 'placement-1' }] },
+    auditEvents: [{ id: 'audit-1' }],
+    candidateRows: [{ candidateRecordId: 'candidate-1', fullName: 'Candidate One', profileSnapshot: {} }],
+    candidateSkills: [], candidateEmployments: [], candidateEducation: [],
+    candidateEvents: [{ eventId: 'event-1', candidateRecordId: 'candidate-1', changedFields: ['status'] }],
+    submissions: [], pipelineEvents: [],
+    interviews: [{ id: 'interview-1', candidateId: 'candidate-1', date: '2026-11-27', time: '10:30', durationMinutes: 30 }],
+    interviewEvents: [],
+    placementRows: [{ placement_id: 'placement-1', candidate_record_id: 'candidate-1' }],
+    offerDocumentRows: [], offerDocumentEvents: [], guaranteeRows: [], guaranteeEvents: [],
+    deletedPlacementIds: [], incentiveRows: [], incentiveEvents: [],
+  });
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_record_candidate_placement_workflow');
+  const body = JSON.parse(captured.init.body);
+  assert.equal(body.p_candidate_events[0].candidate_record_id, 'candidate-1');
+  assert.deepEqual(body.p_interviews, []);
+  assert.deepEqual(body.p_interview_events, []);
+  assert.equal(body.p_placements[0].placement_id, 'placement-1');
+});
