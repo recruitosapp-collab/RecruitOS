@@ -11,7 +11,7 @@ Required migration order:
 2. PR #125 Client CRM, Agreement, Requirement and registry security migrations.
 3. PR #128 Requirement Registry read migration.
 4. `20261127110000_recruitos_candidate_registry.sql`.
-5. `20261127111500_recruitos_candidate_registry_guardrails.sql`.
+5. `20261127110500_recruitos_candidate_registry_guardrails.sql`.
 6. `20261127111000_recruitos_candidate_registry_read_api.sql`.
 
 ## Write model
