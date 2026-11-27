@@ -22,7 +22,8 @@ Baseline counts: 1 agency; configured tenant UUID matches agency ID; 2 workspace
 1. `20261121200000_recruitos_saas_platform_foundation.sql` creates the canonical registry, membership, and plans schema.
 2. `20261121200500_recruitos_tenant_registry_reconciliation.sql` adds the compatibility `limits` field to plans, maps agencies preserving UUIDs, maps only UUID-shaped legacy memberships, and converts inactive legacy memberships to the foundation's supported `disabled` state. Email remains nullable for legacy mappings; no synthetic email is created.
 3. `20261121210000_atomic_owner_provisioning.sql` adds the provisioning state and owner RPCs.
-4. `20261121220000_recruitos_tenant_sessions.sql` adds durable session records and RPCs.\n5. `20261121266000_recruitos_tenant_session_membership_guard.sql` hardens session creation with active tenant/membership row locks, future-expiry and digest-binding checks, and a fixed SECURITY DEFINER search path.
+4. `20261121220000_recruitos_tenant_sessions.sql` adds durable session records and RPCs.
+5. `20261121266000_recruitos_tenant_session_membership_guard.sql` hardens session creation with active tenant/membership row locks, future-expiry and digest-binding checks, and a fixed SECURITY DEFINER search path.
 
 All migrations remain review artifacts. No staging database/branch is available; do not apply to production. The vendor invitation migration contained two literal escaped-newline sequences in SQL source; these have been corrected to actual line breaks in the branch. A Node test now guards migration files against this formatting defect.
 
