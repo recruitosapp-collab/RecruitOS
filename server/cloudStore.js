@@ -80,11 +80,11 @@ export async function recordCloudCandidatePipeline({
 }
 
 export async function recordCloudCandidateDocuments({
-  expectedDocuments = null, documents, candidates, actor, at, auditEvents = [],
+  expectedDocuments = null, documents, candidates, actor, at, expectedWorkspace, workspace, auditEvents = [],
 }) {
   if (!cloudPersistenceEnabled) throw new Error('RecruitOS candidate document transaction is unavailable.')
   const payload = buildCandidateDocumentWorkflowPayload({
-    tenantId, expectedDocuments, documents, candidates, actor, at, auditEvents,
+    tenantId, expectedDocuments, documents, candidates, actor, at, expectedWorkspace, workspace, auditEvents,
   })
   const { data, error } = await supabase.rpc('recruitos_record_candidate_documents', payload)
   if (error) throw new Error('Could not atomically save RecruitOS candidate document metadata and audit history.')
