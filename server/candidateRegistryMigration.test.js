@@ -40,7 +40,7 @@ test('workspace-store projection trigger keeps candidate profile and child rows 
 
 test('migration pins the existing PR #115 candidate pipeline RPC without rewriting its migration', () => {
   assert.match(migration, /alter function public\.recruitos_record_candidate_pipeline\(uuid, jsonb, jsonb, jsonb, jsonb, jsonb\)[\s\S]*?set search_path = pg_catalog, pg_temp/i);
-  assert.match(migration, /apply the PR #115 tenant workspace and candidate pipeline migrations first/i);
+  assert.match(migration, /apply the PR #115 tenant workspace and candidate pipeline migrations before/i);
 });
 
 test('preflight and postflight scripts are read-only and expose candidate FK reconciliation state', () => {
