@@ -234,3 +234,12 @@ The exporter local-file allowlist is restricted to the configured users file, th
 The exporter also pins the Supabase API host to the connected RecruitOS project ref `smabksaqfsnycavanyyv` and requires an explicit SHA-256 fingerprint copied from the independent tenant-binding check plus `RECRUITOS_BACKUP_PRODUCTION_TENANT_CONFIRMED=true`. This is an additional operator attestation that the matched Render tenant is the production tenant, not Preview. The fingerprint must equal the normalized `RECRUITOS_TENANT_ID` hash; the script refuses a different tenant or Supabase project before reading rows.
 
 The required production identity attestation is supplied as `RECRUITOS_BACKUP_PRODUCTION_TENANT_CONFIRMED=true` together with `RECRUITOS_BACKUP_EXPECTED_TENANT_SHA256` copied from the independent binding check. The exporter compares that fingerprint with the explicit Render tenant UUID and refuses any other value. It also refuses a Supabase URL whose host is not the verified RecruitOS project ref `smabksaqfsnycavanyyv`.
+
+
+## 2026-11-27 — local source completeness and private-reference verification
+
+The encrypted Render exporter now refuses a missing configured local data directory by default. If an operator inspects the exact service filesystem and confirms that no local JSON/private-file source exists, the run may explicitly set `RECRUITOS_BACKUP_LOCAL_DATA_ABSENT_CONFIRMED=true`; this does not replace the existing production-tenant, quiescence, local-scope, key and durable-destination gates. A missing directory is never silently treated as an empty source.
+
+The exporter also parses an existing local `documents.json` store and verifies every `privateFile` reference against either its hash-named local `.enc` file or the same tenant's verified Supabase Storage object. Missing references, invalid JSON and missing storage objects stop the backup before archive creation. The verified local private-reference count is included in the encrypted manifest and authenticated public manifest.
+
+New regression cases cover the missing-directory gate, local and remote private-object resolution, and manifest reference-count tampering. These are code/test artifacts only: no Render export, encrypted backup, restore, database mutation or production cutover was performed.
