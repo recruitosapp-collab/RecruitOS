@@ -90,7 +90,8 @@ export async function readCloudCandidateRegistry(query) {
     || !Number.isInteger(query.page) || query.page < 1
     || !Number.isInteger(query.pageSize) || query.pageSize < 1 || query.pageSize > 50
     || !Number.isInteger(query.offset) || query.offset < 0 || query.offset > 500000
-    || String(query.query || '').length > 120) {
+    || String(query.query || '').length > 120
+    || ['clientId', 'invoiceId', 'agreementId', 'candidateId', 'ownerId', 'owner'].some((key) => String(query[key] || '').length > 128)) {
     throw new Error('RecruitOS candidate registry query is invalid.')
   }
   const { data, error } = await supabase.rpc('recruitos_list_candidate_registry', {
