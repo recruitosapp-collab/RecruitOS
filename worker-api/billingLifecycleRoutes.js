@@ -202,16 +202,30 @@ export async function handleBillingLifecycleRoute(request, {
       }
       const payloadSha256 = await sha256Hex(cryptoImpl, rawBody);
       const providerEventKey = payment.paymentId + ':' + eventType;
-      const result = await billing.applyPaymentEvent({
+      const paymentInput = {
         tenantId: order.tenantId,
         orderId: payment.orderId,
         providerEventKey,
-        eventType: eventType,
+        eventType,
         paymentId: payment.paymentId,
         amountPaise: payment.amountPaise,
         currency: payment.currency,
         payloadSha256,
-      });
+      };
+      let result;
+      if (order.orderKind === 'ai_credit_topup') {
+        if (typeof billing.applyAiCreditTopupPaymentEvent !== 'function') {
+          return json({ error: 'Durable AI credit top-up settlement is unavailable.' }, 503);
+        }
+        result = await billing.applyAiCreditTopupPaymentEvent(paymentInput);
+      } else if (order.orderKind === 'subscription' || order.orderKind == null) {
+        if (typeof billing.applyPaymentEvent !== 'function') {
+          return json({ error: 'Durable subscription payment settlement is unavailable.' }, 503);
+        }
+        result = await billing.applyPaymentEvent(paymentInput);
+      } else {
+        return json({ error: 'Cashfree order type is unsupported.' }, 409);
+      }
       return json({ ok: true, duplicate: result.duplicate === true, outcome: result.outcome || 'applied' });
     } catch {
       return json({ error: 'Cashfree webhook could not be reconciled. Retry delivery safely.' }, 503);
@@ -306,6 +320,40 @@ export async function handleBillingLifecycleRoute(request, {
       if (typeof body.cancelAtPeriodEnd !== 'boolean') return json({ error: 'Cancellation mode is required.' }, 400);
       const result = await billing.cancel({ actorId: actor.id, cancelAtPeriodEnd: body.cancelAtPeriodEnd, idempotencyKey: key });
       return json(result, 200);
+    }
+    if (body.action === 'ai_credit_topup') {
+      if (!validPlanVersionId(body.packageVersionId)) {
+        return json({ error: 'A published AI credit package version ID is required.', code: 'AI_CREDIT_PACKAGE_REQUIRED' }, 400);
+      }
+      if (!provider || provider.orderReady !== true || typeof provider.createOrder !== 'function') {
+        return json({ error: 'Cashfree sandbox checkout is not configured.', code: 'CASHFREE_SANDBOX_NOT_CONFIGURED' }, 503);
+      }
+      if (!validHttpsUrl(env.RECRUITOS_BILLING_RETURN_URL, true) || !validHttpsUrl(env.RECRUITOS_BILLING_WEBHOOK_URL)) {
+        return json({ error: 'RecruitOS billing return/webhook URLs are not configured safely.' }, 503);
+      }
+      if (typeof billing.createAiCreditTopupIntent !== 'function'
+        || typeof billing.attachAiCreditTopupProviderOrder !== 'function') {
+        return json({ error: 'Durable AI credit top-up RPCs are unavailable.' }, 503);
+      }
+      const phone = typeof body.customerPhone === 'string' ? body.customerPhone.trim() : '';
+      if (!/^\+?[0-9]{10,15}$/.test(phone)) return json({ error: 'A valid customer phone is required for sandbox checkout.' }, 400);
+      const intent = await billing.createAiCreditTopupIntent({
+        actorId: actor.id, packageVersionId: body.packageVersionId, idempotencyKey: key,
+      });
+      const providerOrder = await provider.createOrder({
+        orderId: intent.orderId, amountPaise: intent.amountPaise,
+        customerId: actor.id, customerName: actor.name, customerEmail: actor.email,
+        customerPhone: phone, returnUrl: env.RECRUITOS_BILLING_RETURN_URL,
+        notifyUrl: env.RECRUITOS_BILLING_WEBHOOK_URL, orderPurpose: 'ai_credit_topup',
+      });
+      await billing.attachAiCreditTopupProviderOrder({
+        actorId: actor.id, orderId: intent.orderId, providerOrderId: providerOrder.providerOrderId,
+      });
+      return json({
+        ok: true, orderId: intent.orderId, paymentSessionId: providerOrder.paymentSessionId,
+        amountPaise: intent.amountPaise, currency: intent.currency, credits: intent.credits,
+        validityDays: intent.validityDays, mode: 'sandbox',
+      }, 201);
     }
     if (body.action === 'checkout' || body.action === 'start_checkout') {
       if (!validPlanVersionId(body.planVersionId)) return json({ error: 'A published plan version ID is required.', code: 'PLAN_VERSION_REQUIRED' }, 400);
