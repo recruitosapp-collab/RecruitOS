@@ -262,3 +262,64 @@ test('does not expose upstream response bodies or service credentials on candida
     return true
   })
 })
+
+
+test('serializes interview projections through the tenant-bound recruitment RPC', async () => {
+  let captured
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => { captured = { url: new URL(url), init }; return Response.json({ saved: true }) },
+  })
+  const row = {
+    id: 'interview-1', recordCode: 'INT-1', candidateId: 'candidate-1', candidate: 'Candidate',
+    role: 'Engineer', round: 'Technical', date: '2026-11-27', time: '10:30',
+    timeZone: 'Asia/Kolkata', durationMinutes: 60, startAtUtc: '2026-11-27T05:00:00.000Z',
+    endAtUtc: '2026-11-27T06:00:00.000Z', type: 'Video', interviewer: 'Panel',
+    status: 'Scheduled', outcome: '', feedback: '', followUpDate: '', cancelReason: '',
+    createdAt: '2026-11-26T09:00:00.000Z', createdBy: 'user-1',
+    updatedAt: '2026-11-26T09:00:00.000Z', updatedBy: 'user-1',
+  }
+  const event = {
+    id: '00000000-0000-4000-8000-000000000001', interviewId: 'interview-1',
+    recordCode: 'INT-1', candidateId: 'candidate-1', action: 'scheduled',
+    changes: ['created'], from: {}, to: { status: 'Scheduled' },
+    actorId: 'user-1', actorName: 'Coordinator', at: '2026-11-26T09:00:00.000Z',
+  }
+  const result = await repository.recordRecruitmentWorkflow({
+    expectedWorkspace: {}, workspace: { interviews: [row] }, auditEvents: [],
+    submissions: [], pipelineEvents: [], interviews: [row], interviewEvents: [event],
+  })
+  assert.equal(result.saved, true)
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_record_recruitment_workflow')
+  const body = JSON.parse(captured.init.body)
+  assert.equal(body.p_tenant_id, config.tenantId)
+  assert.equal(body.p_interviews[0].start_at_utc, '2026-11-27T05:00:00.000Z')
+  assert.equal(body.p_interview_events[0].event_id, event.id)
+})
+
+test('preserves database schedule conflict results from the recruitment RPC', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json({ saved: false, reason: 'schedule_conflict' }),
+  })
+  const row = {
+    id: 'interview-1', recordCode: 'INT-1', candidateId: 'candidate-1', candidate: 'Candidate',
+    role: 'Engineer', round: 'Technical', date: '2026-11-27', time: '10:30',
+    timeZone: 'Asia/Kolkata', durationMinutes: 60, startAtUtc: '2026-11-27T05:00:00.000Z',
+    endAtUtc: '2026-11-27T06:00:00.000Z', type: 'Video', interviewer: '',
+    status: 'Scheduled', outcome: '', feedback: '', followUpDate: '', cancelReason: '',
+    createdAt: '2026-11-26T09:00:00.000Z', createdBy: 'user-1',
+    updatedAt: '2026-11-26T09:00:00.000Z', updatedBy: 'user-1',
+  }
+  const event = {
+    id: '00000000-0000-4000-8000-000000000002', interviewId: 'interview-1',
+    recordCode: 'INT-1', candidateId: 'candidate-1', action: 'scheduled',
+    changes: ['created'], from: {}, to: { status: 'Scheduled' },
+    actorId: 'user-1', actorName: 'Coordinator', at: '2026-11-26T09:00:00.000Z',
+  }
+  const result = await repository.recordRecruitmentWorkflow({
+    expectedWorkspace: {}, workspace: { interviews: [row] }, auditEvents: [],
+    submissions: [], pipelineEvents: [], interviews: [row], interviewEvents: [event],
+  })
+  assert.deepEqual(result, { saved: false, reason: 'schedule_conflict', duplicate: false })
+})
