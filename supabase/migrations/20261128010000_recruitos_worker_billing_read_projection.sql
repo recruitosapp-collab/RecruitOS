@@ -34,6 +34,7 @@ declare
   v_has_plan boolean := false;
   v_included integer;
   v_used bigint := 0;
+  v_included_balance bigint := 0;
   v_remaining bigint;
   v_enforcement boolean := false;
   v_entitlement_active boolean := false;
@@ -94,26 +95,21 @@ begin
     and l.bucket = 'included'
     and l.entry_type in ('usage', 'refund');
 
-  select jsonb_build_object(
-    'included', coalesce(sum(l.credits_delta) filter (
-      where l.bucket = 'included'
-        and (l.entry_type in ('usage', 'refund', 'expiration') or l.expires_at is null or l.expires_at > v_now)
-    ), 0),
-    'purchased', coalesce(sum(l.credits_delta) filter (
-      where l.bucket = 'purchased'
-        and (l.entry_type in ('usage', 'refund', 'expiration') or l.expires_at is null or l.expires_at > v_now)
-    ), 0),
-    'admin', coalesce(sum(l.credits_delta) filter (
-      where l.bucket = 'admin'
-        and (l.entry_type in ('usage', 'refund', 'expiration') or l.expires_at is null or l.expires_at > v_now)
-    ), 0),
-    'unmetered', coalesce(sum(l.credits_delta) filter (
-      where l.bucket = 'unmetered'
-        and (l.entry_type in ('usage', 'refund', 'expiration') or l.expires_at is null or l.expires_at > v_now)
-    ), 0)
-  ) into v_bucket_balances
+  -- Included credits are month-scoped. Purchased/admin/unmetered spendable
+  -- balances stay null until the FIFO/expiry reconciliation RPC is shipped.
+  select greatest(0, coalesce(sum(l.credits_delta) filter (
+    where l.expires_at is null or l.expires_at > v_now
+  ), 0))::bigint
+  into v_included_balance
   from public.ai_credit_ledger l
-  where l.tenant_id = p_tenant_id;
+  where l.tenant_id = p_tenant_id and l.month = v_month and l.bucket = 'included';
+
+  v_bucket_balances := jsonb_build_object(
+    'included', v_included_balance,
+    'purchased', null,
+    'admin', null,
+    'unmetered', null
+  );
 
   select coalesce(jsonb_object_agg(t.task, t.credits), '{}'::jsonb)
   into v_by_task
@@ -170,7 +166,7 @@ begin
   if v_included is null then
     v_remaining := null;
   else
-    v_remaining := greatest(0, v_included::bigint - v_used);
+    v_remaining := greatest(0, least(v_included::bigint - v_used, v_included_balance));
   end if;
 
   return jsonb_build_object(
