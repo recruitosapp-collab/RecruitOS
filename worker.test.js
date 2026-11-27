@@ -334,3 +334,28 @@ test('serves Worker-native workspace API only behind its explicit feature flag',
     assert.deepEqual(body.workspace.candidates, [{ id: 'candidate-1' }]);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test('serves the production /api/health endpoint from Cloudflare without contacting Render', async () => {
+  const originalFetch = globalThis.fetch
+  let upstreamCalled = false
+  globalThis.fetch = async () => { upstreamCalled = true; throw new Error('health must not proxy to Render') }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/health'), {})
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    assert.deepEqual(await response.json(), {
+      service: 'recruitos-edge-api',
+      runtime: 'cloudflare-workers',
+      status: 'ok',
+    })
+    assert.equal(upstreamCalled, false)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('restricts /api/health to GET', async () => {
+  const response = await worker.fetch(new Request('https://' + productionHost + '/api/health', { method: 'POST' }), {})
+  assert.equal(response.status, 405)
+  assert.equal(response.headers.get('allow'), 'GET')
+  assert.deepEqual(await response.json(), { error: 'Method not allowed.' })
+})
