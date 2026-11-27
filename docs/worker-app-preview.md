@@ -1,6 +1,6 @@
-# RecruitOS full-application Cloudflare preview
+# RecruitOS full-application Cloudflare preview plan
 
-This preview is a separate Worker script in the RecruitOS Cloudflare account. It imports the actual `worker.js` application entrypoint and all of its local Worker modules.
+This checked-in preview entrypoint/config is intended for a separate Worker script in the RecruitOS Cloudflare account. It imports the actual `worker.js` application entrypoint and all of its local Worker modules. It has not yet been deployed.
 
 ## Isolation
 
@@ -21,4 +21,4 @@ This is a real Worker-runtime execution of the application entrypoint, but not a
 
 ## Deployment
 
-The preview can be recreated with `wrangler preview-app` using `wrangler.preview-app.jsonc`. Keep this config separate from production `wrangler.jsonc`. Never add production secrets or bind the production tenant to this preview.
+Not yet deployed. The currently deployed Cloudflare preview is the synthetic route-contract harness documented in `docs/worker-preview-smoke.md`; it is not this full application Worker. The full application preview can be deployed with `wrangler preview-app` using `wrangler.preview-app.jsonc`. Keep this config separate from production `wrangler.jsonc`. Never add production secrets or bind the production tenant to this preview.
