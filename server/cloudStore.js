@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { buildCandidateWorkflowPayload } from './candidateRegistryPersistence.js'
 import { toInterviewPersistenceRows } from './interviewPersistence.js'
 import { normalizeRequirementRegistryPage } from './requirementRegistryQuery.js'
 import { normalizeCandidateRegistryPage } from './candidateRegistryQuery.js'
