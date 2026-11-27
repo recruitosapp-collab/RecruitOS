@@ -201,6 +201,15 @@ export default {
       try {
         const upstreamRequest = new Request(upstreamUrl, request);
         const upstreamResponse = await fetch(upstreamRequest);
+        if (upstreamResponse.status === 429 || upstreamResponse.status >= 500) {
+          console.warn('[RecruitOS API upstream response]', {
+            status: upstreamResponse.status,
+            path: incomingUrl.pathname,
+            retryAfter: upstreamResponse.headers.get('retry-after') || null,
+            cfRay: request.headers.get('cf-ray') || null,
+            upstreamRequestId: upstreamResponse.headers.get('x-request-id') || null,
+          });
+        }
         if ([204, 205, 304].includes(upstreamResponse.status)) return upstreamResponse;
         const upstreamBody = await upstreamResponse.clone().text().catch(() => '');
         try { JSON.parse(upstreamBody); return upstreamResponse; } catch {}
