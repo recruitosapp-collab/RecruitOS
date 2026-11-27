@@ -44,6 +44,7 @@ export function createGeminiProvider({
   model = 'gemini-2.5-flash',
   fetchImpl = globalThis.fetch,
   timeoutMs = 45_000,
+  timeoutSignal,
 } = {}) {
   const secret = typeof apiKey === 'string' ? apiKey.trim() : '';
   const selectedModel = String(model || '').trim();
@@ -73,7 +74,7 @@ export function createGeminiProvider({
           'Content-Type': 'application/json',
           'x-goog-api-key': secret,
         },
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: makeTimeoutSignal(timeoutMs),
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: REVIEW_FIRST_INSTRUCTION + ' Task: ' + TASK_INSTRUCTIONS[task] }] },
           contents: [{
