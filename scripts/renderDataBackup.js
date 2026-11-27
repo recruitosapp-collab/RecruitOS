@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, randomUUID } from 'node:crypto'
-import { lstat, open, readFile, readdir, realpath, stat } from 'node:fs/promises'
+import { lstat, open, readFile, readdir, realpath, stat, link, unlink, rm } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
@@ -193,7 +193,7 @@ async function storageFiles(storage, bucket, tenantId, documentKey) {
       for (const item of data) {
         if (!item || typeof item.name !== 'string' || !item.name || item.name.includes('/') || item.name === '.' || item.name === '..') throw new Error('Unsafe private storage object name.')
         const objectPath = folder + '/' + item.name
-        if (!objectPath.startsWith(tenantId + '/') || paths.has(objectPath)) throw new Error('Private storage tenant prefix mismatch or duplicate.')
+        if (!safePath(objectPath) || !objectPath.startsWith(tenantId + '/') || paths.has(objectPath)) throw new Error('Private storage tenant prefix mismatch or duplicate.')
         if (item.id == null && item.metadata == null) { await visit(objectPath); continue }
         paths.add(objectPath)
         metadata.push({ path: objectPath.slice(tenantId.length + 1), id: item.id, created_at: item.created_at || null, updated_at: item.updated_at || null, metadata: item.metadata || null })
@@ -243,8 +243,18 @@ async function localFiles(dataRoot) {
 }
 
 async function writeNewFile(path, data) {
-  const handle = await open(path, 'wx', 0o600)
-  try { await handle.writeFile(data); await handle.sync() } finally { await handle.close() }
+  const temporary = path + '.' + randomUUID() + '.partial'
+  const handle = await open(temporary, 'wx', 0o600)
+  try { await handle.writeFile(data); await handle.sync() } catch (error) {
+    await handle.close().catch(() => {})
+    await rm(temporary, { force: true }).catch(() => {})
+    throw error
+  }
+  await handle.close()
+  try { await link(temporary, path); await unlink(temporary) } catch (error) {
+    await rm(temporary, { force: true }).catch(() => {})
+    throw error
+  }
 }
 
 export async function createRenderTenantBackup(env = process.env, now = new Date()) {
@@ -315,7 +325,9 @@ export async function createRenderTenantBackup(env = process.env, now = new Date
   const manifestPath = backupPath + '.manifest.json'
   await writeNewFile(manifestPath, Buffer.from(JSON.stringify(publicFile, null, 2) + '\n'))
   const written = await readFile(backupPath)
+  const writtenManifest = JSON.parse(await readFile(manifestPath, 'utf8'))
   if (sha(written) !== publicFile.backupSha256) throw new Error('Written backup checksum mismatch.')
+  verifyEncryptedBackup({ backup: written, key, expectedTenantId: tenantId, manifest: writtenManifest })
   return {
     backupFile: basename(backupPath), manifestFile: basename(manifestPath),
     tenantFingerprint: fingerprint, storeCounts: counts, missingStoreKeys,
