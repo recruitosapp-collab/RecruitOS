@@ -176,15 +176,21 @@ export function createCashfreeBillingRepository({ supabaseUrl, serviceRoleKey, t
         p_order_id: requiredText(orderId, 'Cashfree order ID', 128),
       });
       if (data.found !== true) return { found: false };
+      const orderKind = data.orderKind == null ? 'subscription' : String(data.orderKind);
+      const amountPaise = Number(data.amountPaise);
+      if (!['subscription', 'ai_credit_topup'].includes(orderKind)
+        || !Number.isSafeInteger(amountPaise) || amountPaise <= 0 || data.currency !== 'INR') {
+        throw new Error('Cashfree webhook order snapshot is invalid.');
+      }
       return {
         found: true,
         tenantId: requireUuid(data.tenantId, 'Webhook tenant ID'),
         orderId: requiredText(data.orderId, 'Order ID', 128),
-        amountPaise: Number(data.amountPaise),
+        amountPaise,
         currency: data.currency,
-        providerOrderId: data.providerOrderId == null ? null : String(data.providerOrderId),
+        providerOrderId: data.providerOrderId == null ? null : requiredText(String(data.providerOrderId), 'Provider order ID', 128),
         status: String(data.status || ''),
-        orderKind: data.orderKind == null ? 'subscription' : String(data.orderKind),
+        orderKind,
       };
     },
     async applyAiCreditTopupPaymentEvent({ tenantId, orderId, providerEventKey, eventType, paymentId, amountPaise, currency, payloadSha256 }) {
