@@ -93,7 +93,7 @@ export function hasCandidateDocumentChanges(before, after) {
     !== JSON.stringify(candidateCvRows(after).map(comparableDocument));
 }
 
-function projection(document, candidate, actorId, at, deleted = false) {
+function projection(document, candidate, actorId, at, deleted = false, legacy = false) {
   const fileKey = idOf(document.privateFileKey);
   if (fileKey && !UUID_PATTERN.test(fileKey)) fail('Candidate CV private storage reference is invalid.', 400);
   if (document.privateFile === true && !fileKey) fail('Private candidate CV metadata must include its storage reference.', 400);
@@ -139,8 +139,9 @@ function projection(document, candidate, actorId, at, deleted = false) {
     retention_review_at: retentionReviewAt,
     retention_review_by: retentionReviewBy,
     retention_reason: retentionReason,
-    needs_review: !fileKey || !rawHash || !retentionUntil || (Boolean(fileKey) && (!mimeType || fileSize === null)) || invalidRetentionSnapshot,
-    uploaded_by: actorId,
+    needs_review: legacy || !fileKey || !rawHash || !retentionUntil || (Boolean(fileKey) && (!mimeType || fileSize === null)) || invalidRetentionSnapshot,
+    upload_attribution_verified: !legacy,
+    uploaded_by: legacy ? 'legacy-import' : actorId,
     uploaded_at: at,
     updated_at: at,
     deleted_at: deleted ? at : null,
@@ -234,15 +235,15 @@ export function buildCandidateDocumentWorkflowPayload({
 
   for (const document of newRows.values()) {
     const candidate = resolveCandidate(document, candidates);
-    const row = projection(document, candidate, actorId, at, false);
     const previous = oldRows.get(idOf(document.id));
+    const row = projection(document, candidate, actorId, at, false, Boolean(previous));
     if (previous?.contentSha256 && !document.contentSha256) row.content_sha256 = null;
     candidateDocuments.push(row);
   }
   for (const [id, document] of oldRows) {
     if (newRows.has(id)) continue;
     const candidate = resolveCandidate(document, candidates);
-    candidateDocuments.push(projection(document, candidate, actorId, at, true));
+    candidateDocuments.push(projection(document, candidate, actorId, at, true, true));
   }
 
   return {
