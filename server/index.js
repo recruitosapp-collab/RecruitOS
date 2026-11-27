@@ -1378,6 +1378,11 @@ const server = createServer(async (request, response) => {
                 expectedWorkspace: current,
                 workspace: validatedWorkspace,
                 auditEvents,
+                candidateRows: candidateResult.candidateRows,
+                candidateSkills: candidateResult.candidateSkills,
+                candidateEmployments: candidateResult.candidateEmployments,
+                candidateEducation: candidateResult.candidateEducation,
+                candidateEvents: candidateResult.candidateEvents,
                 submissions: submissionResult.changedSubmissions,
                 pipelineEvents: submissionResult.events,
                 interviews: interviewResult.changedInterviews,
@@ -1395,6 +1400,11 @@ const server = createServer(async (request, response) => {
                 expectedWorkspace: current,
                 workspace: validatedWorkspace,
                 auditEvents,
+                candidateRows: candidateResult.candidateRows,
+                candidateSkills: candidateResult.candidateSkills,
+                candidateEmployments: candidateResult.candidateEmployments,
+                candidateEducation: candidateResult.candidateEducation,
+                candidateEvents: candidateResult.candidateEvents,
                 submissions: submissionResult.changedSubmissions,
                 pipelineEvents: submissionResult.events,
               })
@@ -1421,7 +1431,7 @@ const server = createServer(async (request, response) => {
         if (incentiveConflictReason) return send(response, 409, { error: 'Recruiter incentive changed concurrently or conflicts with its joined placement. Reload and resolve the conflict.', code: 'RECRUITER_INCENTIVE_CONFLICT' })
         if (financeError) return send(response, 400, { error: financeError })
         if (submissionConflict) return send(response, 409, { error: 'Workspace changed while the candidate pipeline was being saved. Reload and retry.', code: 'WORKSPACE_CONFLICT' })
-        if (submissionPersistenceError) return send(response, 503, { error: 'Candidate pipeline relational persistence is unavailable. Apply the candidate pipeline migration before recording submissions.', code: 'CANDIDATE_PIPELINE_PERSISTENCE_UNAVAILABLE' })
+        if (submissionPersistenceError) return send(response, 503, { error: 'Candidate profile and pipeline relational persistence is unavailable. Apply the candidate registry and pipeline migrations before changing candidate profiles or submissions.', code: 'CANDIDATE_WORKFLOW_PERSISTENCE_UNAVAILABLE' })
         if (recruitmentConflictReason === 'schedule_conflict') return send(response, 409, { error: 'The interview slot conflicts with another scheduled candidate or interviewer. Choose a different slot.', code: 'INTERVIEW_SCHEDULE_CONFLICT' })
         if (recruitmentConflictReason === 'interview_conflict') return send(response, 409, { error: 'The interview reference or event already exists with different data. Reload and resolve the conflict.', code: 'INTERVIEW_RECORD_CONFLICT' })
         if (recruitmentConflictReason) return send(response, 409, { error: 'Workspace changed while interview or pipeline changes were being saved. Reload and retry.', code: 'WORKSPACE_CONFLICT' })
