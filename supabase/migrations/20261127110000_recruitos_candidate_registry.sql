@@ -312,7 +312,201 @@ begin
         or nullif(btrim(v_candidate->>'recordCode'), '') is null
         or (v_email <> '' and v_email !~* '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$')
         or (coalesce(v_candidate->>'phone', '') <> '' and v_phone !~ '^[0-9]{7,15}$')
-        or (v_consent_status = 'Captured' and coalesce(v_candidate->>'consentDate', '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$')),
+        or (v_consent_status = 'Captured' and coalesce(v_candidate->>'consentDate', '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}
+      case when coalesce(v_candidate->>'createdAt', '') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' then (v_candidate->>'createdAt')::timestamptz else null end,
+      nullif(btrim(v_candidate->>'createdBy'), ''),
+      case when coalesce(v_candidate->>'updatedAt', '') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' then (v_candidate->>'updatedAt')::timestamptz else null end,
+      nullif(btrim(v_candidate->>'updatedBy'), '')
+    )
+    on conflict (tenant_id, candidate_record_id) do update set
+      record_code = coalesce(public.candidates.record_code, excluded.record_code),
+      full_name = excluded.full_name,
+      role_title = excluded.role_title,
+      email = excluded.email,
+      email_normalized = excluded.email_normalized,
+      phone = excluded.phone,
+      phone_normalized = excluded.phone_normalized,
+      location = excluded.location,
+      experience_text = excluded.experience_text,
+      source = excluded.source,
+      status = excluded.status,
+      recruiter_id = excluded.recruiter_id,
+      recruiter_name = excluded.recruiter_name,
+      vendor_id = excluded.vendor_id,
+      vendor_name = excluded.vendor_name,
+      consent_status = excluded.consent_status,
+      consent_date = excluded.consent_date,
+      consent_withdrawn_at = excluded.consent_withdrawn_at,
+      retention_until = excluded.retention_until,
+      profile_snapshot = excluded.profile_snapshot,
+      needs_review = excluded.needs_review,
+      created_at = coalesce(public.candidates.created_at, excluded.created_at),
+      created_by = coalesce(public.candidates.created_by, excluded.created_by),
+      updated_at = excluded.updated_at,
+      updated_by = excluded.updated_by;
+
+    insert into public.candidate_skills (tenant_id, candidate_record_id, skill_key, skill_label, position)
+    select p_tenant_id, v_candidate_id, skill_key, skill_label, position
+    from (
+      select distinct on (lower(btrim(skill.value)))
+        lower(btrim(skill.value)) as skill_key,
+        btrim(skill.value) as skill_label,
+        (skill.ordinality - 1)::integer as position
+      from jsonb_array_elements_text(v_skills) with ordinality as skill(value, ordinality)
+      where btrim(skill.value) <> ''
+      order by lower(btrim(skill.value)), skill.ordinality
+    ) normalized_skill
+    on conflict (tenant_id, candidate_record_id, skill_key) do update
+      set skill_label = excluded.skill_label, position = excluded.position;
+
+    delete from public.candidate_skills existing
+    where existing.tenant_id = p_tenant_id and existing.candidate_record_id = v_candidate_id
+      and not exists (
+        select 1 from jsonb_array_elements_text(v_skills) as skill(value)
+        where lower(btrim(skill.value)) = existing.skill_key
+      );
+
+    insert into public.candidate_employments (tenant_id, candidate_record_id, position, details)
+    select p_tenant_id, v_candidate_id, (entry.ordinality - 1)::integer, btrim(entry.value)
+    from jsonb_array_elements_text(v_work_history) with ordinality as entry(value, ordinality)
+    where btrim(entry.value) <> ''
+    on conflict (tenant_id, candidate_record_id, position) do update set details = excluded.details;
+
+    delete from public.candidate_employments existing
+    where existing.tenant_id = p_tenant_id and existing.candidate_record_id = v_candidate_id
+      and not exists (
+        select 1 from jsonb_array_elements_text(v_work_history) with ordinality as entry(value, ordinality)
+        where (entry.ordinality - 1)::integer = existing.position and btrim(entry.value) <> ''
+      );
+
+    insert into public.candidate_education (tenant_id, candidate_record_id, position, details)
+    select p_tenant_id, v_candidate_id, (entry.ordinality - 1)::integer, btrim(entry.value)
+    from jsonb_array_elements_text(v_education) with ordinality as entry(value, ordinality)
+    where btrim(entry.value) <> ''
+    on conflict (tenant_id, candidate_record_id, position) do update set details = excluded.details;
+
+    delete from public.candidate_education existing
+    where existing.tenant_id = p_tenant_id and existing.candidate_record_id = v_candidate_id
+      and not exists (
+        select 1 from jsonb_array_elements_text(v_education) with ordinality as entry(value, ordinality)
+        where (entry.ordinality - 1)::integer = existing.position and btrim(entry.value) <> ''
+      );
+
+    for v_activity in
+      select value
+      from jsonb_array_elements(case when jsonb_typeof(v_candidate->'activities') = 'array' then v_candidate->'activities' else '[]'::jsonb end) as activity(value)
+    loop
+      if v_activity->>'action' in ('Candidate profile created', 'Candidate profile updated', 'Candidate withdrew consent')
+         and coalesce(v_activity->>'id', '') ~* '^ACT-[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+         and nullif(btrim(v_activity->>'actorId'), '') is not null
+         and nullif(btrim(v_activity->>'actorName'), '') is not null
+         and nullif(btrim(v_activity->>'details'), '') is not null
+         and coalesce(v_activity->>'at', '') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' then
+        v_event_id := substring(v_activity->>'id' from 5)::uuid;
+        v_event_action := case when v_activity->>'action' = 'Candidate profile created' then 'created' else 'updated' end;
+        v_changed_fields := to_jsonb(array(
+          select btrim(field.value)
+          from unnest(string_to_array(v_activity->>'details', ',')) as field(value)
+          where btrim(field.value) <> ''
+        ));
+        if jsonb_array_length(v_changed_fields) > 0 then
+          insert into public.candidate_events (
+            tenant_id, event_id, candidate_record_id, action, changed_fields, actor_id, actor_name, occurred_at
+          ) values (
+            p_tenant_id, v_event_id, v_candidate_id, v_event_action, v_changed_fields,
+            btrim(v_activity->>'actorId'), left(btrim(v_activity->>'actorName'), 120), (v_activity->>'at')::timestamptz
+          ) on conflict (tenant_id, event_id) do nothing;
+
+          select * into v_existing
+          from public.candidate_events
+          where tenant_id = p_tenant_id and event_id = v_event_id;
+          if not found
+             or v_existing.candidate_record_id is distinct from v_candidate_id
+             or v_existing.action is distinct from v_event_action
+             or v_existing.changed_fields is distinct from v_changed_fields
+             or v_existing.actor_id is distinct from btrim(v_activity->>'actorId')
+             or v_existing.actor_name is distinct from left(btrim(v_activity->>'actorName'), 120)
+             or v_existing.occurred_at is distinct from (v_activity->>'at')::timestamptz then
+            raise exception 'RecruitOS candidate event ID collision' using errcode = '23505';
+          end if;
+        end if;
+      end if;
+    end loop;
+  end loop;
+end;
+$$;
+
+create or replace function public.recruitos_sync_candidate_registry_from_workspace()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, pg_temp
+as $$
+begin
+  if new.store_key = 'workspace' then
+    perform public.recruitos_sync_candidate_registry_payload(new.tenant_id, new.payload);
+  end if;
+  return new;
+end;
+$$;
+
+-- Backfill the normalized registry before adding the NOT VALID foreign keys.
+do $$
+declare
+  v_workspace record;
+begin
+  for v_workspace in
+    select tenant_id, payload
+    from public.workspace_stores
+    where store_key = 'workspace'
+    order by tenant_id
+  loop
+    perform public.recruitos_sync_candidate_registry_payload(v_workspace.tenant_id, v_workspace.payload);
+  end loop;
+end;
+$$;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.submissions'::regclass and conname = 'submissions_candidate_registry_fk'
+  ) then
+    alter table public.submissions add constraint submissions_candidate_registry_fk
+      foreign key (tenant_id, candidate_record_id)
+      references public.candidates (tenant_id, candidate_record_id) on delete restrict not valid;
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.pipeline_events'::regclass and conname = 'pipeline_events_candidate_registry_fk'
+  ) then
+    alter table public.pipeline_events add constraint pipeline_events_candidate_registry_fk
+      foreign key (tenant_id, candidate_record_id)
+      references public.candidates (tenant_id, candidate_record_id) on delete restrict not valid;
+  end if;
+end;
+$$;
+
+alter function public.recruitos_record_candidate_pipeline(uuid, jsonb, jsonb, jsonb, jsonb, jsonb)
+  set search_path = pg_catalog, pg_temp;
+
+drop trigger if exists workspace_candidate_registry_projection on public.workspace_stores;
+create trigger workspace_candidate_registry_projection
+after insert or update on public.workspace_stores
+for each row
+when (new.store_key = 'workspace')
+execute function public.recruitos_sync_candidate_registry_from_workspace();
+
+revoke all on function public.recruitos_sync_candidate_registry_payload(uuid, jsonb) from public, anon, authenticated, service_role;
+revoke all on function public.recruitos_sync_candidate_registry_from_workspace() from public, anon, authenticated, service_role;
+revoke all on function public.recruitos_guard_candidate_identity() from public, anon, authenticated, service_role;
+revoke all on function public.recruitos_reject_candidate_event_mutation() from public, anon, authenticated, service_role;
+
+comment on table public.candidates is 'Tenant-scoped normalized candidate profile projection; writes are synchronized transactionally from the workspace write boundary.';
+comment on table public.candidate_events is 'Append-only candidate profile activity with field-name-only changes and server-owned actor/time.';
+comment on function public.recruitos_sync_candidate_registry_payload(uuid, jsonb) is 'Synchronizes the candidate profile projection and append-only profile events for one tenant workspace snapshot.';
+)
+        or (v_consent_status = 'Withdrawn' and coalesce(v_candidate->>'consentWithdrawnAt', '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T')),
       case when coalesce(v_candidate->>'createdAt', '') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' then (v_candidate->>'createdAt')::timestamptz else null end,
       nullif(btrim(v_candidate->>'createdBy'), ''),
       case when coalesce(v_candidate->>'updatedAt', '') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' then (v_candidate->>'updatedAt')::timestamptz else null end,
