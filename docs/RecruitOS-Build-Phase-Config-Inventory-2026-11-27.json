@@ -384,6 +384,69 @@
       "forceRlsTables": 0,
       "publicRlsPolicies": 0,
       "serviceRoleBypassRls": true
+    },
+    "latestAggregateCheck": {
+      "checkedAt": "2026-11-27T22:06:37.008Z",
+      "projectRef": "smabksaqfsnycavanyyv",
+      "projectStatus": "ACTIVE_HEALTHY",
+      "region": "ap-south-1",
+      "postgresVersion": "17.12",
+      "agencyCount": 2,
+      "workspaceStoreRows": 7,
+      "stores": [
+        {
+          "storeKey": "audit-events",
+          "tenantRows": 1,
+          "payloadBytes": 2,
+          "entries": 0
+        },
+        {
+          "storeKey": "roles",
+          "tenantRows": 2,
+          "payloadBytes": 5812,
+          "entries": 18
+        },
+        {
+          "storeKey": "sessions",
+          "tenantRows": 1,
+          "payloadBytes": 2,
+          "entries": 0
+        },
+        {
+          "storeKey": "settings",
+          "tenantRows": 1,
+          "payloadBytes": 419,
+          "entries": "configuration-only"
+        },
+        {
+          "storeKey": "users",
+          "tenantRows": 1,
+          "payloadBytes": 2,
+          "entries": 0
+        },
+        {
+          "storeKey": "workspace",
+          "tenantRows": 1,
+          "payloadBytes": 2,
+          "coreBusinessEntries": 0
+        }
+      ],
+      "workspaceMembershipRows": 0,
+      "durableSessionRows": 0,
+      "platformAdminAllowlistRows": 1,
+      "platformAdminAuditRows": 0,
+      "aiCreditLedgerRows": 0,
+      "privateBucket": {
+        "name": "recruitos-private-documents",
+        "public": false,
+        "fileSizeLimitBytes": 15728640,
+        "objectCount": 0
+      },
+      "appliedMigrationCount": 10,
+      "disposableStagingBranches": 0,
+      "customerBusinessRecordsObserved": 0,
+      "previewDataCopied": false,
+      "secretsOrUserPayloadsExported": false
     }
   },
   "renderServiceReadOnly": {
