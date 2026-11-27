@@ -10,6 +10,7 @@ const baseEnv = {
   RECRUITOS_BACKUP_SIGNING_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
   CASHFREE_CLIENT_ID: 'test-cashfree-client',
   CASHFREE_CLIENT_SECRET: 'test-cashfree-secret',
+  CASHFREE_ENV: 'sandbox',
   GEMINI_API_KEY: 'test-gemini-secret',
 };
 
@@ -23,7 +24,10 @@ const routeCases = [
   { group: 'workspace', flag: 'RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED', path: '/api/workspace', method: 'GET' },
   { group: 'team', flag: 'RECRUITOS_WORKER_TEAM_ROUTES_ENABLED', path: '/api/roles', method: 'GET' },
   { group: 'settings', flag: 'RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED', path: '/api/settings', method: 'GET' },
-  { group: 'cashfree', flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED', path: '/api/billing/cashfree/webhook', method: 'POST' },
+  { group: 'billing-lifecycle', flag: 'RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED', path: '/api/billing/subscription', method: 'GET' },
+  { group: 'billing-lifecycle', flag: 'RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED', path: '/api/billing/subscription', method: 'POST' },
+  { group: 'cashfree-webhook', flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED', path: '/api/billing/cashfree/webhook', method: 'POST' },
+  { group: 'ai-credit-refund', flag: 'RECRUITOS_WORKER_AI_REFUND_ROUTES_ENABLED', path: '/api/billing/ai-credits/refund', method: 'POST' },
   { group: 'billing-read', flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED', path: '/api/billing/entitlements', method: 'GET' },
 ];
 
@@ -75,13 +79,23 @@ test('requires encryption and Cashfree credentials only for the route groups tha
   });
   assert.ok(backup.missingBindings.includes('RECRUITOS_DOCUMENT_ENCRYPTION_KEY'));
 
-  const cashfree = resolveEnabledRouteConfig({
+  const lifecycle = resolveEnabledRouteConfig({
     pathname: '/api/billing/subscription',
+    method: 'POST',
+    env: { ...baseEnv, RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED: 'true', CASHFREE_ENV: '', CASHFREE_CLIENT_ID: '', CASHFREE_CLIENT_SECRET: '' },
+    tenantId,
+  });
+  assert.equal(lifecycle.group, 'billing-lifecycle');
+  assert.equal(lifecycle.ready, true, 'trial/cancel/free actions must not require payment credentials');
+  assert.deepEqual(lifecycle.missingBindings, []);
+
+  const cashfree = resolveEnabledRouteConfig({
+    pathname: '/api/billing/cashfree/webhook',
     method: 'POST',
     env: { ...baseEnv, RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'true', CASHFREE_CLIENT_SECRET: '' },
     tenantId,
   });
-  assert.equal(cashfree.group, 'cashfree');
+  assert.equal(cashfree.group, 'cashfree-webhook');
   assert.ok(cashfree.missingBindings.includes('CASHFREE_CLIENT_SECRET'));
 });
 
@@ -132,6 +146,12 @@ test('does not validate disabled routes or similarly prefixed unrelated paths', 
       RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true',
     },
     tenantId,
+  }), null);
+  assert.equal(resolveEnabledRouteConfig({
+    pathname: '/api/billing/entitlements',
+    method: 'GET',
+    env: { ...baseEnv, RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true' },
+    tenantId,
   }).group, 'billing-read');
 });
 
@@ -177,4 +197,66 @@ test('requires the Gemini Worker secret only for the AI generation route', () =>
   assert.equal(missing.ready, false);
   assert.deepEqual(missing.missingBindings, ['GEMINI_API_KEY']);
   assert.equal(JSON.stringify(missing).includes('test-gemini-secret'), false);
+});
+
+
+test('subscription lifecycle does not require Cashfree credentials', () => {
+  const result = resolveEnabledRouteConfig({
+    pathname: '/api/billing/subscription',
+    method: 'POST',
+    env: {
+      SUPABASE_URL: baseEnv.SUPABASE_URL,
+      SUPABASE_SECRET_KEY: baseEnv.SUPABASE_SECRET_KEY,
+      RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED: 'true',
+      CASHFREE_ENV: '',
+      CASHFREE_CLIENT_ID: '',
+      CASHFREE_CLIENT_SECRET: '',
+    },
+    tenantId,
+  });
+  assert.equal(result.group, 'billing-lifecycle');
+  assert.equal(result.ready, true);
+  assert.deepEqual(result.missingBindings, []);
+});
+
+test('Cashfree webhook requires explicit sandbox mode and both provider bindings', () => {
+  const missing = resolveEnabledRouteConfig({
+    pathname: '/api/billing/cashfree/webhook',
+    method: 'POST',
+    env: {
+      SUPABASE_URL: baseEnv.SUPABASE_URL,
+      SUPABASE_SECRET_KEY: baseEnv.SUPABASE_SECRET_KEY,
+      RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'true',
+      CASHFREE_CLIENT_ID: 'test-client',
+      CASHFREE_CLIENT_SECRET: 'test-secret',
+    },
+    tenantId: '',
+  });
+  assert.equal(missing.group, 'cashfree-webhook');
+  assert.equal(missing.ready, false);
+  assert.deepEqual(missing.missingBindings, ['CASHFREE_ENV']);
+  assert.equal(missing.missingBindings.includes('RECRUITOS_TENANT_ID'), false);
+
+  const wrongMode = resolveEnabledRouteConfig({
+    pathname: '/api/billing/cashfree/webhook',
+    method: 'POST',
+    env: { ...baseEnv, RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'true', CASHFREE_ENV: 'production' },
+    tenantId: '',
+  });
+  assert.deepEqual(wrongMode.invalidBindings, ['CASHFREE_ENV']);
+});
+
+test('owner AI refund route requires tenant-bound Supabase but no payment-provider secret', () => {
+  const result = resolveEnabledRouteConfig({
+    pathname: '/api/billing/ai-credits/refund',
+    method: 'POST',
+    env: {
+      SUPABASE_URL: baseEnv.SUPABASE_URL,
+      SUPABASE_SECRET_KEY: baseEnv.SUPABASE_SECRET_KEY,
+      RECRUITOS_WORKER_AI_REFUND_ROUTES_ENABLED: 'true',
+    },
+    tenantId,
+  });
+  assert.equal(result.group, 'ai-credit-refund');
+  assert.equal(result.ready, true);
 });
