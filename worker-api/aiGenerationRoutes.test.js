@@ -78,7 +78,7 @@ function harness(overrides = {}) {
       return { text: 'Reviewable AI draft.', provider: 'gemini', model: 'gemini-test-model' };
     },
   };
-  return { events, data, stores, sessions, credits, provider };
+  return { events, data, stores, sessions, credits, provider, now: () => fixedNow };
 }
 
 test('unmatched paths are not handled by the AI route module', async () => {
