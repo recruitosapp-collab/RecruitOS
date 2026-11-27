@@ -10,6 +10,7 @@ test('AI credit ledger semantics migration is idempotent and adds an unvalidated
   assert.match(migration, /add constraint ai_credit_ledger_event_semantics_check[\s\S]*\) not valid/i)
   assert.match(migration, /entry_type = 'included_grant' and bucket = 'included' and credits_delta > 0/)
   assert.match(migration, /entry_type = 'purchase' and bucket = 'purchased' and credits_delta > 0/)
+  assert.match(migration, /credits_delta <> 0/)
   assert.match(migration, /entry_type = 'usage' and credits_delta < 0/)
   assert.match(migration, /entry_type = 'expiration' and bucket in \('included', 'purchased', 'admin'\) and credits_delta < 0/)
   assert.match(migration, /entry_type = 'admin_adjustment' and bucket = 'admin'/)
