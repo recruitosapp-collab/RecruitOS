@@ -40,6 +40,47 @@ function normalizeControlUpdate(input) {
   return { ok: true, value: { status: hasStatus ? input.status : null, featureOverrides, reason } };
 }
 
+async function readJsonBody(request, maxBytes) {
+  const declaredLength = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    return { ok: false, status: 413, error: 'Request is too large.' };
+  }
+  let raw;
+  if (request.body && typeof request.body.getReader === 'function') {
+    const reader = request.body.getReader();
+    const chunks = [];
+    let total = 0;
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      total += part.value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return { ok: false, status: 413, error: 'Request is too large.' };
+      }
+      chunks.push(part.value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    try { raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch {
+      return { ok: false, status: 400, error: 'Request body is not valid UTF-8.' };
+    }
+  } else {
+    raw = await request.text();
+    if (new TextEncoder().encode(raw).byteLength > maxBytes) {
+      return { ok: false, status: 413, error: 'Request is too large.' };
+    }
+  }
+  if (!raw) return { ok: true, value: {} };
+  try { return { ok: true, value: JSON.parse(raw) }; } catch {
+    return { ok: false, status: 400, error: 'Invalid JSON.' };
+  }
+}
+
 async function sha256Hex(value, cryptoImpl) {
   if (!cryptoImpl?.subtle || typeof cryptoImpl.subtle.digest !== 'function') {
     throw new Error('RecruitOS platform-admin idempotency hashing is unavailable.');
@@ -618,11 +659,9 @@ export async function handlePlatformAdminRoute(request, {
       if (!IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
         return json({ error: 'A valid Idempotency-Key header is required.' }, 400);
       }
-      const raw = await request.text();
-      if (new TextEncoder().encode(raw).byteLength > 16_384) return json({ error: 'Request is too large.' }, 413);
-      let input;
-      try { input = raw ? JSON.parse(raw) : {}; } catch { return json({ error: 'Invalid JSON.' }, 400); }
-      const normalized = normalizeControlUpdate(input);
+      const parsed = await readJsonBody(request, 16_384);
+      if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+      const normalized = normalizeControlUpdate(parsed.value);
       if (!normalized.ok) return json({ error: normalized.error }, 400);
       const result = await platformAdmin.updateWorkspaceControls(
         controlsMatch[1],
