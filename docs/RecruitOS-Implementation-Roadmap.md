@@ -213,3 +213,14 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add a bounded same-origin browser API client and regression tests for invoice/collections page requests, response metadata, duplicate IDs and safe 503 behavior.
 - [x] Wire the Invoices and Collections table to server pages, loading/retry/empty states and page-aware controls behind `VITE_FINANCE_REGISTRY_SERVER_PAGINATION` (disabled by default).
 - [ ] Enable the flag only after disposable PostgreSQL migration replay, read RPC postflight, signed-in Worker route tests and two-tenant staging verification. Invoice/collection forms and summaries continue to use the complete authorized workspace snapshot until normalized finance writes are reconciled.
+
+
+## Agreement Registry Worker read API (2026-11-28)
+
+- [x] Add `GET /api/workspace?view=agreements` to the existing Node compatibility route and Cloudflare Worker workspace route.
+- [x] Enforce Agreements module permission and plan entitlement before persistence access.
+- [x] Add tenant-bound Supabase RPC, GIN search index, tenant-prefixed status/type/client/date indexes and stable pagination.
+- [x] Fail closed until the full workspace Agreement ID set, relational rows and current immutable versions reconcile; otherwise use the complete validated compatibility register.
+- [x] Add query, Worker authorization, tenant RPC adapter, Node/Worker wiring and migration contract tests.
+- [ ] Apply/replay the migration in disposable staging and run PostgreSQL query-plan, two-tenant isolation and rollback tests.
+- [ ] Connect the Agreements UI and CSV/PDF exports to the paginated read contract; keep the UI on the existing snapshot until staging passes.
