@@ -218,3 +218,23 @@ test('Cashfree return URL preserves the literal order_id placeholder and rejects
   assert.equal(calls, 1);
   assert.equal(submitted, input.returnUrl);
 });
+
+
+test('Cashfree webhook HMAC uses exact raw UTF-8 bytes without decode/re-encode loss', async () => {
+  const provider = createCashfreeSandboxProvider({
+    env: baseEnv, fetchImpl: async () => { throw new Error('not used'); }, cryptoImpl: webcrypto,
+  });
+  const timestamp = '1700000000';
+  const rawBytes = new TextEncoder().encode('{"type":"PAYMENT_SUCCESS","note":"₹"}');
+  const timestampBytes = new TextEncoder().encode(timestamp);
+  const signedBytes = new Uint8Array(timestampBytes.length + rawBytes.length);
+  signedBytes.set(timestampBytes);
+  signedBytes.set(rawBytes, timestampBytes.length);
+  const key = await webcrypto.subtle.importKey('raw', new TextEncoder().encode(baseEnv.CASHFREE_CLIENT_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const digest = await webcrypto.subtle.sign('HMAC', key, signedBytes);
+  const signature = btoa(String.fromCharCode(...new Uint8Array(digest)));
+  assert.equal(await provider.verifyWebhook({ signature, timestamp, rawBody: rawBytes }), true);
+  const altered = rawBytes.slice();
+  altered[altered.length - 2] ^= 1;
+  assert.equal(await provider.verifyWebhook({ signature, timestamp, rawBody: altered }), false);
+});
