@@ -850,6 +850,8 @@ test('returns 501 for enabled Cashfree route without a Worker handler instead of
       SUPABASE_SECRET_KEY: 'server-only-test-secret',
       CASHFREE_CLIENT_ID: 'test-client',
       CASHFREE_CLIENT_SECRET: 'test-secret',
+      CASHFREE_WEBHOOK_SECRET: 'test-webhook-secret',
+      CASHFREE_ENV: 'sandbox',
       RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'true',
       RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
     })
