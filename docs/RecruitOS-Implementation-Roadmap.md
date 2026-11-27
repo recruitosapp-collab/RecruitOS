@@ -179,3 +179,16 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Execute focused Node tests, full repository tests/build/lint, PostgreSQL parser/runtime and migration replay/rollback in disposable staging.
 - [ ] Switch the Interviews UI to the paginated endpoint after signed-in multi-role and two-tenant staging acceptance.
 - [ ] Do not enable Worker route flags or cut over production until the tenant/data-source, encrypted backup, restore and rollback gates pass.
+
+
+## 2026-11-27 integration increment — production tenant backup preflight
+
+- [x] Add a fail-closed Node exporter for the exact Render service environment. It requires an explicit `RECRUITOS_TENANT_ID`, verifies that it matches an agency row, and never falls back to the code's default tenant.
+- [x] Export existing tenant workspace-store rows and tenant-filtered memberships, sessions, AI credit ledger, workspace controls and platform-admin audit rows. Missing workspace store keys are recorded; no empty store is created.
+- [x] Inventory the tenant-prefixed private Storage objects, verify their RFS1 AES-GCM payloads, include local data-directory files when present, and check private-document references before export.
+- [x] Add gzip + AES-256-GCM encrypted archive, per-entry SHA-256 checksums, tenant fingerprint, HMAC-authenticated public manifest, no-overwrite file creation and self-verification.
+- [x] Add provider-independent tests for tenant binding, encrypted round-trip, wrong-tenant restore rejection, tamper detection, private-file authentication, unsafe paths, missing-store preservation and key validation.
+- [ ] Execute the exporter from the exact Render service environment only after the tenant UUID is reconciled, the separate backup key is already available in the approved secret manager, and a durable off-service destination is verified.
+- [ ] Restore the encrypted export into a disposable isolated tenant and reconcile all row/store/object counts and checksums before production cutover.
+- [ ] Inventory Render disk mounts and any private-file source outside the configured data directory; the exporter does not claim coverage of arbitrary mount points or the global `platform_admins` table.
+- [ ] Resolve the current Supabase authorization release blocker: 8 public tables have RLS enabled but 0 policies and 0 FORCE RLS; `service_role` has BYPASSRLS. Keep explicit tenant filters and RPC authorization tests mandatory. Do not apply a broad policy or unreviewed production migration.
