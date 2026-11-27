@@ -84,7 +84,7 @@ export function createCashfreeSandboxProvider({
   function amountToPaise(value) {
     const raw = typeof value === 'number' && Number.isFinite(value) ? String(value)
       : typeof value === 'string' ? value.trim() : '';
-    const match = /^(0|[1-9]\\d{0,10})(?:\\.(\\d{1,2}))?$/.exec(raw);
+    const match = /^(0|[1-9]\d{0,10})(?:\.(\d{1,2}))?$/.exec(raw);
     if (!match) return null;
     const paise = BigInt(match[1]) * 100n + BigInt((match[2] || '').padEnd(2, '0') || '0');
     return paise <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(paise) : null;
