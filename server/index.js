@@ -5,6 +5,7 @@ import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
+import { prepareInterviewEvidenceInput, validateInterviewEvidenceSummary } from './interviewEvidenceSummary.js'
 import { applyReplacementGuaranteeLifecycle } from './replacementGuarantees.js'
 import { applyOfferDocumentLifecycle } from './offerDocumentLifecycle.js'
 import { applyInterviewLifecycle } from './interviewLifecycle.js'
@@ -1130,8 +1131,19 @@ const server = createServer(async (request, response) => {
       if (request.method === 'POST' && url.pathname === '/api/ai/generate') {
         const input = await bodyOf(request, 300_000)
         const model = typeof input.model === 'string' ? input.model : ''
-        const task = ['match', 'jd', 'cv', 'email'].includes(input.task) ? input.task : ''
-        const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
+        const task = ['match', 'jd', 'cv', 'email', 'interview'].includes(input.task) ? input.task : ''
+        let prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
+        let interviewSourceNotes = null
+        if (task === 'interview') {
+          if (!roleCan(actor, 'Interviews')) return send(response, 403, { error: 'Your role needs read access to Interviews to summarize feedback.' })
+          try {
+            const prepared = prepareInterviewEvidenceInput(input.interviewNotes)
+            prompt = prepared.prompt
+            interviewSourceNotes = prepared.notes
+          } catch (error) {
+            return send(response, 400, { error: error.message })
+          }
+        }
         if (!model || model.length > 200 || !task || !prompt || prompt.length > 250_000) return send(response, 400, { error: 'Choose a model and task, and provide a prompt within the size limit.' })
         const usageMonth = getAiUsageMonth()
         const reservation = await reserveAiCredit(usageMonth)
@@ -1151,12 +1163,25 @@ const server = createServer(async (request, response) => {
           })
           if (!generated.ok) return send(response, 502, { error: 'The local model could not generate a response.' })
           const result = await generated.json()
+          let content = String(result.message?.content || '')
+          let interviewSummary = null
+          if (task === 'interview') {
+            try {
+              interviewSummary = validateInterviewEvidenceSummary(content, interviewSourceNotes)
+              content = JSON.stringify(interviewSummary, null, 2)
+            } catch {
+              interviewSummary = null
+            }
+          }
           const usageCommit = await commitAiCreditUsage(usageMonth, task, String(input.idempotencyKey || randomUUID()).slice(0, 128))
           creditCommitted = true
           if (usageCommit.blocked) return send(response, 429, { error: 'Monthly AI credits exhausted for this plan.', code: 'AI_CREDITS_EXHAUSTED' })
           const generatedAt = new Date().toISOString()
-          await persistAuditEvents([auditEvent(actor, 'generated', 'AI draft', task, ['task', 'model', 'local_only', 'ai_credit'])]).catch(() => {})
-          return send(response, 200, { content: String(result.message?.content || ''), model, task, generatedAt, aiCredit: { charged: usageCommit.duplicate ? 0 : 1, duplicate: usageCommit.duplicate, month: usageMonth } })
+          const auditFields = ['task', 'model', 'local_only', 'ai_credit', ...(task === 'interview' ? ['evidence_validation'] : [])]
+          await persistAuditEvents([auditEvent(actor, 'generated', 'AI draft', task, auditFields)]).catch(() => {})
+          const aiCredit = { charged: usageCommit.duplicate ? 0 : 1, duplicate: usageCommit.duplicate, month: usageMonth }
+          if (task === 'interview' && !interviewSummary) return send(response, 422, { error: 'The local model response did not pass source-evidence checks. No summary was returned; review the notes or retry.', code: 'AI_INTERVIEW_EVIDENCE_INVALID', aiCredit })
+          return send(response, 200, { content, model, task, generatedAt, aiCredit })
         } catch (error) {
           return send(response, error.name === 'TimeoutError' ? 504 : 503, { error: error.name === 'TimeoutError' ? 'The local model took too long. Try a smaller model or shorter prompt.' : 'Local Ollama is unavailable. No remote AI service was contacted.' })
         } finally {

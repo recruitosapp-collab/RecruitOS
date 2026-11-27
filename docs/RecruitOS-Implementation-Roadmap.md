@@ -48,7 +48,7 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 ## Phase 4 — AI and workflow assistance
 
 - [ ] Resume parsing, JD generation, candidate matching and email drafting. A local-only Ollama module now offers pasted-text CV parsing, JD/email drafts and anonymized candidate matching; generation is editable, saved JDs include model/time provenance and AI task/model use is audited without storing prompt contents. Running a local model, extracting text from uploaded CV files and signed-in workflow verification remain.
-- [ ] Later: interview summary, agreement/invoice extraction, business assistant, forecasts and collection risk.
+- [ ] Later: interview summary, agreement/invoice extraction, business assistant, forecasts and collection risk. A local-only interview evidence-summary draft is now available in AI Assistant: source notes receive stable IDs, factual summary items must cite exact source quotations, invalid model output is withheld, and no score, ranking, hiring recommendation or record update is produced. Both AI Assistant and Interviews read permission are required; summaries are not written back to interview records. Agreement/invoice extraction and Phase 3 tools remain.
 - Acceptance: every result is traceable, editable and user-approved before consequential actions. No paid API or external provider is enabled without explicit approval.
 
 ## Phase 5 — Reliability, compliance and release
