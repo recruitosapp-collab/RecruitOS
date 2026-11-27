@@ -17,36 +17,50 @@ const baseWorkspace = () => ({
   interviews: [],
   workspaceData: { Agreements: [], Placements: [], Invoices: [], Collections: [], Recruiters: [], Vendors: [] },
 });
-function request(method = 'GET', workspace, headers = {}) {
-  return new Request('https://recruitos.test/api/workspace', {
+function request(method = 'GET', workspace, headers = {}, path = '/api/workspace') {
+  return new Request('https://recruitos.test' + path, {
     method,
     headers: { Cookie: `recruitos_session=${token}`, ...(workspace ? { 'Content-Type': 'application/json' } : {}), ...headers },
     body: workspace ? JSON.stringify({ workspace }) : undefined,
   });
 }
-function harness({ actor = owner, workspace = baseWorkspace(), settings = {} } = {}) {
+function harness({
+  actor = owner, workspace = baseWorkspace(), settings = {},
+  candidateRegistryPage = { rows: [{ id: 'candidate-1', name: 'Candidate One', status: 'Sourced' }],
+    total: 1, page: 1, pageSize: 25, projectionReady: true, source: 'relational' },
+} = {}) {
   const data = { users: [actor], roles, workspace, settings, 'audit-events': [] };
   const writes = [];
+  const reads = [];
+  const candidateCalls = [];
   const recruitmentCalls = [];
   const placementCalls = [];
   const stores = {
     async readStore(key) { return data[key] ?? null; },
     async writeStore(key, value) { data[key] = value; writes.push({ key, value }); },
+    async listCandidateRegistry(query) { reads.push(query); return candidateRegistryPage; },
+    async recordCandidatePipeline(payload) {
+      candidateCalls.push(payload);
+      data.workspace = payload.workspace;
+      data['audit-events'] = [...(data['audit-events'] || []), ...(payload.auditEvents || [])];
+      writes.push({ key: 'candidate-workflow', value: payload });
+      return { saved: true, reason: null, duplicate: false };
+    },
     async recordRecruitmentWorkflow(payload) {
       recruitmentCalls.push(payload);
       data.workspace = payload.workspace;
-      data['audit-events'] = [...(data['audit-events'] || []), ...payload.auditEvents];
-      return {saved:true,reason:null,duplicate:false};
+      data['audit-events'] = [...(data['audit-events'] || []), ...(payload.auditEvents || [])];
+      return { saved: true, reason: null, duplicate: false };
     },
     async recordPlacementWorkflow(payload) {
       placementCalls.push(payload);
       data.workspace = payload.workspace;
-      data['audit-events'] = [...(data['audit-events'] || []), ...payload.auditEvents];
-      return {saved:true,reason:null,duplicate:false};
+      data['audit-events'] = [...(data['audit-events'] || []), ...(payload.auditEvents || [])];
+      return { saved: true, reason: null, duplicate: false };
     },
   };
   const sessions = { async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {} };
-  return { data, writes, stores, sessions, recruitmentCalls, placementCalls };
+  return { data, writes, reads, candidateCalls, stores, sessions, recruitmentCalls, placementCalls };
 }
 
 test('GET returns workspace data filtered by role permissions and plan entitlements', async () => {
@@ -64,7 +78,9 @@ test('owner can initialize an empty workspace and records an audit event', async
   const input = baseWorkspace();
   const response = await handleWorkspaceRoute(request('PUT', input), h);
   assert.equal(response.status, 200);
-  assert.deepEqual(h.data.workspace, input);
+  assert.equal(h.data.workspace.candidates[0].recordCode, 'CND-00001');
+  assert.equal(h.candidateCalls.length, 1);
+  assert.equal(h.candidateCalls[0].candidateRows[0].candidateRecordId, 'candidate-1');
   assert.equal(h.data['audit-events'][0].action, 'initialized');
 });
 
@@ -73,7 +89,7 @@ test('recruiter writes only permitted candidate fields and cannot overwrite clie
   const h = harness({ actor: recruiter });
   const input = baseWorkspace();
   input.clients = [{ id: 'client-2', name: 'Injected Client' }];
-  input.candidates = [{ id: 'candidate-2', name: 'Updated Candidate' }];
+  input.candidates = [{ ...input.candidates[0], name: 'Updated Candidate' }];
   const response = await handleWorkspaceRoute(request('PUT', input), h);
   assert.equal(response.status, 200);
   assert.deepEqual(h.data.workspace.clients, [{ id: 'client-1', name: 'Client One' }]);
@@ -595,3 +611,38 @@ test('accepts valid leap-day candidate consent and retention dates', async () =>
   assert.equal(response.status, 200)
   assert.equal(h.data.workspace.candidates[0].retentionUntil, '2028-02-29')
 })
+
+
+test('candidate registry GET enforces module access and returns a tenant-scoped relational page', async () => {
+  const h = harness();
+  const response = await handleWorkspaceRoute(request('GET', undefined, {}, '/api/workspace?view=candidates&q=asha&page=1&pageSize=25&status=Sourced'), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.source, 'relational');
+  assert.equal(body.rows[0].id, 'candidate-1');
+  assert.equal(h.reads.length, 1);
+  assert.equal(h.reads[0].query, 'asha');
+  assert.equal(h.reads[0].status, 'Sourced');
+});
+
+test('candidate registry GET rejects unauthorized roles and malformed filters before storage access', async () => {
+  const placementManager = { ...owner, roleId: 'placement-manager', isOwner: false };
+  const denied = harness({ actor: placementManager });
+  const deniedResponse = await handleWorkspaceRoute(request('GET', undefined, {}, '/api/workspace?view=candidates'), denied);
+  assert.equal(deniedResponse.status, 403);
+  assert.equal(denied.reads.length, 0);
+
+  const invalid = harness();
+  const invalidResponse = await handleWorkspaceRoute(request('GET', undefined, {}, '/api/workspace?view=candidates&page=1.5'), invalid);
+  assert.equal(invalidResponse.status, 400);
+  assert.equal(invalid.reads.length, 0);
+});
+
+test('candidate registry GET falls back to the complete workspace compatibility list until projection reconciliation', async () => {
+  const h = harness({ candidateRegistryPage: { rows: [], total: 0, page: 1, pageSize: 25, projectionReady: false, source: 'workspace_compatibility' } });
+  const response = await handleWorkspaceRoute(request('GET', undefined, {}, '/api/workspace?view=candidates'), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.source, 'workspace_compatibility');
+  assert.equal(body.rows[0].id, 'candidate-1');
+});
