@@ -9,8 +9,8 @@ test('full application preview smoke runs inside the Worker runtime with synthet
   assert.equal(body.service, 'recruitos-full-app-preview');
   assert.equal(body.runtime, 'cloudflare-workers');
   assert.equal(body.status, 'passed');
-  assert.equal(body.passed, 8);
-  assert.equal(body.total, 8);
+  assert.equal(body.passed, 11);
+  assert.equal(body.total, 11);
   assert.equal(body.safety.productionSecretsBound, false);
   assert.equal(body.safety.productionSupabaseAccess, false);
   assert.equal(body.safety.legacyFallbackDisabled, true);
