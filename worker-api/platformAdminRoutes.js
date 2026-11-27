@@ -251,6 +251,67 @@ export function createPlatformAdminRepository({
       };
     },
 
+    async getWorkspaceDetails(targetTenantId) {
+      const target = String(targetTenantId || '').trim().toLowerCase();
+      if (!validUuid(target)) throw new Error('Invalid workspace ID.');
+      const agencies = await request('agencies', {
+        query: { select: 'id,name,created_at,updated_at', id: 'eq.' + target, limit: 2 },
+      });
+      if (!Array.isArray(agencies) || agencies.length > 1) {
+        throw new Error('RecruitOS target workspace lookup returned an unexpected result.');
+      }
+      if (!agencies[0]) return null;
+      if (String(agencies[0].id || '').toLowerCase() !== target) {
+        throw new Error('RecruitOS target workspace lookup returned a different tenant.');
+      }
+
+      // Details are metadata-only; billing and AI-credit summaries belong to AI Billing.
+      const [stores, memberships] = await Promise.all([
+        request('workspace_stores', {
+          query: { select: 'tenant_id,store_key,updated_at', tenant_id: 'eq.' + target, limit: 1001 },
+        }),
+        request('workspace_memberships', {
+          query: { select: 'tenant_id,role_key,status', tenant_id: 'eq.' + target, limit: 1001 },
+        }),
+      ]);
+      if (!Array.isArray(stores) || stores.length > 1000
+        || !Array.isArray(memberships) || memberships.length > 1000) {
+        throw new Error('RecruitOS workspace detail inventory exceeds the safe row limit.');
+      }
+
+      const storeKeys = new Set();
+      let lastUpdatedAt = null;
+      for (const row of stores) {
+        if (String(row?.tenant_id || '').toLowerCase() !== target
+          || typeof row.store_key !== 'string' || !row.store_key.trim()
+          || storeKeys.has(row.store_key)) {
+          throw new Error('RecruitOS workspace detail stores are invalid or outside the target tenant.');
+        }
+        storeKeys.add(row.store_key);
+        if (row.updated_at && (!lastUpdatedAt || row.updated_at > lastUpdatedAt)) lastUpdatedAt = row.updated_at;
+      }
+
+      const members = { active: 0, suspended: 0, other: 0, roleCounts: {} };
+      for (const row of memberships) {
+        if (String(row?.tenant_id || '').toLowerCase() !== target) {
+          throw new Error('RecruitOS workspace detail membership is outside the target tenant.');
+        }
+        if (row.status === 'active') {
+          members.active += 1;
+          const role = String(row.role_key || 'unknown');
+          members.roleCounts[role] = (members.roleCounts[role] || 0) + 1;
+        } else if (row.status === 'suspended') members.suspended += 1;
+        else members.other += 1;
+      }
+
+      return {
+        workspace: { id: target, name: agencies[0].name, createdAt: agencies[0].created_at, updatedAt: agencies[0].updated_at },
+        members,
+        usage: { stores: [...storeKeys].sort(), storeCount: storeKeys.size, lastUpdatedAt: lastUpdatedAt || agencies[0].updated_at || null },
+        capabilities: { billingDetails: false, planManagement: false, trialManagement: false, creditAdjustments: false, controlsMutation: false },
+      };
+    },
+
     async listWorkspaceAudit(targetTenantId, limit = 100) {
       const target = String(targetTenantId || '').trim().toLowerCase();
       if (!validUuid(target)) throw new Error('Invalid workspace ID.');
@@ -390,7 +451,7 @@ export async function handlePlatformAdminRoute(request, {
         email: auth.actor.email,
         capabilities: {
           workspaceRegistry: true,
-          workspaceDetails: false,
+          workspaceDetails: true,
           workspaceControls: false,
           workspaceControlsRead: true,
           workspaceAudit: true,
@@ -423,19 +484,32 @@ export async function handlePlatformAdminRoute(request, {
     }
   }
 
+  const detailsMatch = url.pathname.match(/^\/api\/platform-admin\/workspaces\/([0-9a-f-]+)\/details$/i);
+  if (request.method === 'GET' && detailsMatch) {
+    if (!validUuid(detailsMatch[1])) return json({ error: 'Invalid workspace ID.' }, 400);
+    try {
+      if (!actorEmail || !await platformAdmin.isActiveAdmin(actorEmail)) {
+        return json({ error: 'Platform administrator access is required.' }, 403);
+      }
+      const details = await platformAdmin.getWorkspaceDetails(detailsMatch[1]);
+      if (!details) return json({ error: 'Workspace not found.' }, 404);
+      await platformAdmin.writeAudit({ actorEmail, action: 'view_workspace_details', entityType: 'Workspace', entityId: detailsMatch[1], targetTenantId: detailsMatch[1] });
+      return json({ details });
+    } catch (error) {
+      return json({ error: 'Workspace details could not be loaded.' }, error?.status || 503);
+    }
+  }
+
   const controlsMatch = url.pathname.match(/^\/api\/platform-admin\/workspaces\/([0-9a-f-]+)\/controls$/i);
   if (request.method === 'GET' && controlsMatch) {
     if (!validUuid(controlsMatch[1])) return json({ error: 'Invalid workspace ID.' }, 400);
     try {
+      if (!actorEmail || !await platformAdmin.isActiveAdmin(actorEmail)) {
+        return json({ error: 'Platform administrator access is required.' }, 403);
+      }
       const controls = await platformAdmin.getWorkspaceControls(controlsMatch[1]);
       if (!controls) return json({ error: 'Workspace not found.' }, 404);
-      await platformAdmin.writeAudit({
-        actorEmail,
-        action: 'view_workspace_controls',
-        entityType: 'WorkspaceControls',
-        entityId: controlsMatch[1],
-        targetTenantId: controlsMatch[1],
-      });
+      await platformAdmin.writeAudit({ actorEmail, action: 'view_workspace_controls', entityType: 'WorkspaceControls', entityId: controlsMatch[1], targetTenantId: controlsMatch[1] });
       return json({ controls });
     } catch (error) {
       return json({ error: 'Workspace controls could not be loaded.' }, error?.status || 503);
@@ -446,6 +520,9 @@ export async function handlePlatformAdminRoute(request, {
   if (request.method === 'GET' && auditMatch) {
     if (!validUuid(auditMatch[1])) return json({ error: 'Invalid workspace ID.' }, 400);
     try {
+      if (!actorEmail || !await platformAdmin.isActiveAdmin(actorEmail)) {
+        return json({ error: 'Platform administrator access is required.' }, 403);
+      }
       const events = await platformAdmin.listWorkspaceAudit(auditMatch[1], url.searchParams.get('limit'));
       return json({ events });
     } catch (error) {
@@ -453,10 +530,8 @@ export async function handlePlatformAdminRoute(request, {
     }
   }
 
-  // Workspace details include billing/AI-credit summaries; plan, trial and credit
-  // mutations are owned by AI Billing and remain disabled until that contract is ready.
-  // Controls/details/audit and billing-owned plan/trial/credit mutations remain
-  // disabled until their tenant-scoped Worker contracts are ported and tested.
+  // Billing plan/trial/credit mutations and workspace-control writes remain disabled
+  // until their durable AI Billing and atomic controls contracts are ready.
   return json({
     error: 'This platform-admin route is not available on the Cloudflare Worker yet.',
     code: 'PLATFORM_ADMIN_ROUTE_NOT_IMPLEMENTED',
