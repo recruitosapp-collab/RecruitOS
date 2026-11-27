@@ -93,6 +93,15 @@ test('normalizes a relational page and rejects malformed or duplicate rows', () 
   }, query), /duplicate candidate IDs/i);
 });
 
+test('rejects a relational page whose rows extend beyond the reported total', () => {
+  const query = parseCandidateListQuery(new URLSearchParams('page=2&pageSize=10')).value;
+  assert.throws(() => normalizeCandidateRegistryPage({
+    projection_ready: true,
+    total: 1,
+    rows: [{ id: 'candidate-1', name: 'Asha', status: 'Sourced' }],
+  }, query), /invalid page size/i);
+});
+
 test('recognizes an incomplete relational projection without returning a partial register', () => {
   const query = parseCandidateListQuery(new URLSearchParams()).value;
   const normalized = normalizeCandidateRegistryPage({ projection_ready: false, total: 0, rows: [] }, query);
