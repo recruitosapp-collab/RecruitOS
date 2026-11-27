@@ -197,3 +197,14 @@ Migration `20261128100000_recruitos_platform_workspace_controls_atomic.sql` adds
 The RPC rechecks the active platform-admin allowlist entry inside the transaction, serializes retries with a tenant/actor/idempotency advisory lock, locks the target agency and controls row, and atomically updates `platform_workspace_controls`, the `settings.billing.platformEntitlementOverrides.features` projection (when supplied), and the append-only platform audit event. A repeated key with the same request hash returns the stored result; reuse with a different hash returns `IDEMPOTENCY_KEY_REUSED`.
 
 The migration is source-only and has not been applied to the shared RecruitOS Supabase project. Compile/runtime, transaction rollback, concurrent idempotency and cross-tenant tests must run against disposable staging before application.
+
+
+## Worker-native subscription lifecycle and Cashfree sandbox (draft migration)
+
+Migration `20261128120000_recruitos_worker_subscription_cashfree_lifecycle.sql` adds `plans`, immutable `plan_versions`, `subscriptions`, append-only `subscription_events`, `tenant_entitlement_overrides`, `usage_meters`, `cashfree_order_intents` and append-only `cashfree_webhook_events`. These tables use RLS with FORCE RLS; direct service-role writes are revoked and lifecycle changes are exposed through tenant-locked SECURITY DEFINER RPCs with pinned search paths.
+
+The migration deliberately reuses PR #154's `recruitos_ai_entitlement_snapshots` and `recruitos_create_ai_entitlement_snapshot`; it does not create the parallel `ai_credit_entitlement_snapshots` table from the alternate PR #157 branch. A subscription trigger writes an immutable monthly snapshot for each subscription revision, bounded by trial end, paid-period end or grace end. The AI snapshot getter reconciles subscription expiry before returning the latest valid snapshot, so reservation and subscription state share one entitlement source.
+
+Cashfree order intents derive amount/currency from a published immutable plan version, enforce one pending checkout per tenant, expire unattached intents after 30 minutes and reject plan changes while an active paid/grace period is in force. Webhook application requires the Worker to verify the signature and independently verify provider order/payment state before the atomic RPC applies the event. Order, subscription and webhook history is append-only or transition-guarded as appropriate.
+
+No plan or price is seeded. No automatic recurring Cashfree charge is implemented; the current flow is an explicit one-time sandbox order per billing period. Provider refunds, invoice/payment registry integration, plan-admin publishing RPCs and purchased/admin credit FIFO remain separate work. This migration is source-only and unapplied; compile, concurrency, rollback and tenant-isolation tests must pass in disposable PostgreSQL staging first.
