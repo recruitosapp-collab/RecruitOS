@@ -61,18 +61,17 @@ async function providerJson(fetchImpl, headers, path) {
 /**
  * Cashfree integration deliberately supports sandbox only.
  * Production mode is rejected even when production credentials are present.
- * Webhook verification requires its own secret; it never falls back to the
- * client secret.
+ * Webhook verification uses the Cashfree client secret as specified by the
+ * provider's signed-webhook contract; the value remains a Worker secret only.
  */
 export function createCashfreeSandboxProvider({ env = {}, fetchImpl = globalThis.fetch, cryptoImpl = globalThis.crypto } = {}) {
   const sandbox = env.CASHFREE_ENV === 'sandbox';
   const clientId = typeof env.CASHFREE_CLIENT_ID === 'string' ? env.CASHFREE_CLIENT_ID.trim() : '';
   const clientSecret = typeof env.CASHFREE_CLIENT_SECRET === 'string' ? env.CASHFREE_CLIENT_SECRET.trim() : '';
-  const webhookSecret = typeof env.CASHFREE_WEBHOOK_SECRET === 'string' ? env.CASHFREE_WEBHOOK_SECRET.trim() : '';
   const apiVersion = typeof env.CASHFREE_API_VERSION === 'string' && env.CASHFREE_API_VERSION.trim()
     ? env.CASHFREE_API_VERSION.trim() : DEFAULT_API_VERSION;
-  const orderReady = Boolean(sandbox && clientId && clientSecret && webhookSecret && typeof fetchImpl === 'function');
-  const webhookReady = Boolean(sandbox && webhookSecret && cryptoImpl?.subtle);
+  const orderReady = Boolean(sandbox && clientId && clientSecret && typeof fetchImpl === 'function');
+  const webhookReady = Boolean(sandbox && clientId && clientSecret && cryptoImpl?.subtle);
 
   return Object.freeze({
     orderReady,
@@ -191,7 +190,7 @@ export function createCashfreeSandboxProvider({ env = {}, fetchImpl = globalThis
         || typeof rawBody !== 'string' || rawBody.length > 131072) return false;
       try {
         const key = await cryptoImpl.subtle.importKey(
-          'raw', encoder.encode(webhookSecret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
+          'raw', encoder.encode(clientSecret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
         );
         const digest = await cryptoImpl.subtle.sign('HMAC', key, encoder.encode(timestamp + rawBody));
         return constantTimeTextEqual(signature.trim(), base64(digest));
