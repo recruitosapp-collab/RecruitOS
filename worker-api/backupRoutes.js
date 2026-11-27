@@ -110,6 +110,56 @@ async function restoreStore(stores, key, value) {
   await stores.writeStore(key, value);
 }
 
+async function stageRestoredDocuments(documents, files, stagedFiles, stageState) {
+  // allSettled is deliberate: Promise.all rejects on the first failed upload
+  // while sibling uploads may still finish after compensation has started.
+  const results = await Promise.allSettled(documents.map(async (doc) => {
+    if (typeof doc.fileData !== 'string') return doc;
+    let metadata;
+    try {
+      metadata = await files.write(doc.fileData);
+    } catch (error) {
+      // A transport failure can occur after Storage accepted the object. The
+      // adapter did not return its key, so require manual recovery rather than
+      // claiming that every staged object was removed.
+      stageState.unresolvedFileStages += 1;
+      throw error;
+    }
+    const privateFileKey = metadata?.privateFileKey;
+    if (typeof privateFileKey === 'string' && UUID_PATTERN.test(privateFileKey)) {
+      stagedFiles.push(privateFileKey);
+    } else {
+      stageState.unresolvedFileStages += 1;
+    }
+    if (!metadata || metadata.privateFile !== true || !UUID_PATTERN.test(String(privateFileKey || ''))) {
+      throw new Error('Private document staging returned invalid metadata.');
+    }
+    const safe = { ...doc, ...metadata };
+    delete safe.fileData;
+    return safe;
+  }));
+  const rejected = results.filter((result) => result.status === 'rejected');
+  if (rejected.length) throw new Error('One or more private documents could not be staged.');
+  return results.map((result) => result.value);
+}
+
+async function compensateRestore({ stores, previousValues, touchedStores, stagedFiles, files, unresolvedFileStages, unresolvedLedgerImport }) {
+  const storeKeys = [...touchedStores];
+  const storeResults = await Promise.allSettled(
+    storeKeys.map((key) => restoreStore(stores, key, previousValues[key])),
+  );
+  const fileResults = await Promise.allSettled(stagedFiles.map((id) => files.remove(id)));
+  const failedCompensations = storeResults.filter((result) => result.status === 'rejected').length
+    + fileResults.filter((result) => result.status === 'rejected').length
+    + unresolvedFileStages
+    + (unresolvedLedgerImport ? 1 : 0);
+  return {
+    complete: failedCompensations === 0,
+    failedCompensations,
+    ledgerImportOutcomeUncertain: unresolvedLedgerImport,
+  };
+}
+
 /** Owner-only backup export and validated restore, preserving user credentials and tenant isolation. */
 export async function handleBackupRoute(request, { sessions, stores, files, tenantId = '', backupIntegrity, now = () => Date.now() }) {
   const url = new URL(request.url);
@@ -212,62 +262,76 @@ export async function handleBackupRoute(request, { sessions, stores, files, tena
       }
     }
 
-    let previous;
-    let previousAudit;
-    let previousRoles;
-    let previousSettings;
+    let previousValues;
+    const touchedStores = new Set();
     const stagedFiles = [];
+    const stageState = { unresolvedFileStages: 0 };
+    let ledgerImportAttempted = false;
     try {
       const [workspace, documents, roles, settings, auditEvents] = await Promise.all([
         stores.readStore('workspace'), stores.readStore('documents'), stores.readStore('roles'),
         stores.readStore('settings'), stores.readStore('audit-events'),
       ]);
-      previous = { workspace, documents, roles, settings };
-      previousAudit = Array.isArray(auditEvents) ? auditEvents : [];
-      previousRoles = roles;
-      previousSettings = settings;
+      const previousAudit = Array.isArray(auditEvents) ? auditEvents : [];
+      previousValues = {
+        workspace,
+        documents,
+        roles,
+        settings,
+        'audit-events': previousAudit,
+      };
       const restoredRoles = backupData.roles.map((role) => role.id === 'owner'
         ? { ...role, modules: MODULES, canEdit: true, canManageTeam: true }
         : role);
-      const restoredDocuments = await Promise.all(backupData.documents.map(async (doc) => {
-        if (typeof doc.fileData !== 'string') return doc;
-        const metadata = await files.write(doc.fileData);
-        stagedFiles.push(metadata.privateFileKey);
-        const safe = { ...doc, ...metadata };
-        delete safe.fileData;
-        return safe;
-      }));
+      const restoredDocuments = await stageRestoredDocuments(backupData.documents, files, stagedFiles, stageState);
       const restoredSettings = { ...(backupData.settings || settings || {}) };
       restoredSettings.billing = { ...(restoredSettings.billing || {}) };
       if (Array.isArray(backupData.aiCreditLedger)) delete restoredSettings.billing.aiCreditLedger;
 
-      await restoreStore(stores, 'workspace', backupData.workspace);
-      await restoreStore(stores, 'documents', restoredDocuments);
-      await restoreStore(stores, 'roles', restoredRoles);
-      await restoreStore(stores, 'settings', restoredSettings);
-      await restoreStore(stores, 'audit-events', [...previousAudit, auditEvent(actor, 'restored', 'Workspace', 'main', ['workspace', 'documents', 'role_definitions', 'ai_credit_ledger'], now)]);
+      const persistRestoreStore = async (key, value) => {
+        // Track before the request: a network failure may happen after the
+        // remote write committed, so compensation must include this key.
+        touchedStores.add(key);
+        await restoreStore(stores, key, value);
+      };
+      await persistRestoreStore('workspace', backupData.workspace);
+      await persistRestoreStore('documents', restoredDocuments);
+      await persistRestoreStore('roles', restoredRoles);
+      await persistRestoreStore('settings', restoredSettings);
+      await persistRestoreStore('audit-events', [...previousValues['audit-events'], auditEvent(actor, 'restored', 'Workspace', 'main', ['workspace', 'documents', 'role_definitions', 'ai_credit_ledger'], now)]);
       if (Array.isArray(backupData.aiCreditLedger)) {
         if (typeof stores.importAiCreditLedger !== 'function') throw new Error('AI credit ledger restore is not available.');
+        // The RPC is atomic and append-only, but a lost HTTP response can make
+        // its commit outcome unknowable. Never report a full rollback then.
+        ledgerImportAttempted = true;
         await stores.importAiCreditLedger(backupData.aiCreditLedger);
       }
 
       const retained = new Set(restoredDocuments.filter((doc) => doc.privateFile).map((doc) => String(doc.privateFileKey || doc.id)));
-      await Promise.allSettled((Array.isArray(documents) ? documents : [])
-        .filter((doc) => doc.privateFile && !retained.has(String(doc.privateFileKey || doc.id)))
-        .map((doc) => files.remove(doc.privateFileKey || doc.id)));
-      return json({ ok: true, restoredAt: new Date(now()).toISOString() });
+      const supersededFiles = (Array.isArray(documents) ? documents : [])
+        .filter((doc) => doc.privateFile && !retained.has(String(doc.privateFileKey || doc.id)));
+      const cleanupResults = await Promise.allSettled(supersededFiles.map((doc) => files.remove(doc.privateFileKey || doc.id)));
+      const cleanupPending = cleanupResults.filter((result) => result.status === 'rejected').length;
+      return json({ ok: true, restoredAt: new Date(now()).toISOString(), cleanupPending });
     } catch {
-      if (previous) {
-        await Promise.allSettled([
-          restoreStore(stores, 'workspace', previous.workspace),
-          restoreStore(stores, 'documents', previous.documents),
-          restoreStore(stores, 'roles', previousRoles),
-          restoreStore(stores, 'settings', previousSettings),
-          stores.writeStore('audit-events', previousAudit),
-        ]);
-      }
-      await Promise.allSettled(stagedFiles.map((id) => files.remove(id)));
-      return json({ error: 'Workspace restore could not be completed. Existing workspace data was preserved where possible.' }, 503);
+      const compensation = await compensateRestore({
+        stores,
+        previousValues,
+        touchedStores,
+        stagedFiles,
+        files,
+        unresolvedFileStages: stageState.unresolvedFileStages,
+        unresolvedLedgerImport: ledgerImportAttempted,
+      });
+      return json({
+        error: compensation.complete
+          ? 'Workspace restore failed; all attempted changes were rolled back.'
+          : 'Workspace restore failed and compensating cleanup was incomplete; manual recovery is required.',
+        code: compensation.complete ? 'BACKUP_RESTORE_ROLLED_BACK' : 'BACKUP_RESTORE_ROLLBACK_INCOMPLETE',
+        recoveryRequired: !compensation.complete,
+        failedCompensations: compensation.failedCompensations,
+        ledgerImportOutcomeUncertain: compensation.ledgerImportOutcomeUncertain,
+      }, 503);
     }
   }
 
