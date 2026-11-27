@@ -1,6 +1,7 @@
 import { normalizeInterviewRegistryPage } from './interviewRegistryQuery.js';
 import { normalizePlacementRegistryPage } from './placementRegistryQuery.js';
-import { normalizeFinanceRegistryPage } from './financeRegistryQuery.js';
+import { normalizeFinanceRegistryPage } from './financeRegistryQuery.js'
+import { normalizeAgreementRegistryPage } from './agreementRegistryQuery.js';
 import { createClient } from '@supabase/supabase-js'
 import { toInterviewPersistenceRows } from './interviewPersistence.js'
 import { normalizeRequirementRegistryPage } from './requirementRegistryQuery.js'
@@ -309,6 +310,35 @@ export async function readCloudPlacementRegistry(query) {
   })
   if (error) throw new Error('Could not load the RecruitOS placement registry.')
   return normalizePlacementRegistryPage(data, query)
+}
+
+export async function readCloudAgreementRegistry(query) {
+  if (!cloudPersistenceEnabled) throw new Error('RecruitOS agreement registry read is unavailable without cloud persistence.');
+  const configuredTenantId = process.env.RECRUITOS_TENANT_ID?.trim();
+  if (!configuredTenantId || configuredTenantId !== tenantId) throw new Error('RecruitOS agreement registry read requires an explicit tenant binding.');
+  if (!query || typeof query !== 'object'
+    || !Number.isInteger(query.page) || query.page < 1
+    || !Number.isInteger(query.pageSize) || query.pageSize < 1 || query.pageSize > 50
+    || !Number.isInteger(query.offset) || query.offset < 0 || query.offset > 500000
+    || String(query.query || '').length > 120
+    || String(query.clientId || '').length > 128) {
+    throw new Error('RecruitOS agreement registry query is invalid.');
+  }
+  const { data, error } = await supabase.rpc('recruitos_list_agreement_registry', {
+    p_tenant_id: tenantId,
+    p_query: String(query.query || ''),
+    p_status: query.status || null,
+    p_type: query.type || null,
+    p_client_id: query.clientId || null,
+    p_effective_from: query.effectiveFrom || null,
+    p_effective_to: query.effectiveTo || null,
+    p_expiry_from: query.expiryFrom || null,
+    p_expiry_to: query.expiryTo || null,
+    p_limit: query.pageSize,
+    p_offset: query.offset,
+  });
+  if (error) throw new Error('Could not load the RecruitOS agreement registry.');
+  return normalizeAgreementRegistryPage(data, query);
 }
 
 export async function readCloudFinanceRegistry(query) {
