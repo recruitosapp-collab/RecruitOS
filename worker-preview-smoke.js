@@ -102,6 +102,50 @@ async function runSmoke() {
       status: 503,
       body: body => body.code === 'PREVIEW_TENANT_NOT_ISOLATED',
     },
+    {
+      name: 'legacy AI models endpoint is blocked until a native handler is registered',
+      request: new Request('https://' + productionHost + '/api/ai/models'),
+      status: 501,
+      body: body => body.code === 'WORKER_LEGACY_FALLBACK_DISABLED',
+    },
+    {
+      name: 'subscription read remains explicitly not implemented',
+      request: new Request('https://' + productionHost + '/api/billing/subscription'),
+      status: 501,
+      body: body => body.code === 'WORKER_ROUTE_NOT_IMPLEMENTED' && body.routeGroup === 'billing-read',
+    },
+    {
+      name: 'Cashfree webhook fails closed when sandbox bindings are missing',
+      request: new Request('https://' + productionHost + '/api/billing/cashfree/webhook', { method: 'POST' }),
+      status: 503,
+      body: body => body.code === 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE'
+        && body.routeGroup === 'cashfree'
+        && body.missingBindings.includes('CASHFREE_WEBHOOK_SECRET'),
+    },
+    {
+      name: 'Cashfree webhook is registered but has no native handler in this branch',
+      request: new Request('https://' + productionHost + '/api/billing/cashfree/webhook', { method: 'POST' }),
+      env: {
+        CASHFREE_ENV: 'sandbox',
+        CASHFREE_CLIENT_ID: 'synthetic-preview-only',
+        CASHFREE_CLIENT_SECRET: 'synthetic-preview-only',
+        CASHFREE_WEBHOOK_SECRET: 'synthetic-preview-only',
+      },
+      status: 501,
+      body: body => body.code === 'WORKER_ROUTE_NOT_IMPLEMENTED' && body.routeGroup === 'cashfree',
+    },
+    {
+      name: 'Cashfree subscription creation is registered but has no native handler in this branch',
+      request: new Request('https://' + productionHost + '/api/billing/subscription', { method: 'POST' }),
+      env: {
+        CASHFREE_ENV: 'sandbox',
+        CASHFREE_CLIENT_ID: 'synthetic-preview-only',
+        CASHFREE_CLIENT_SECRET: 'synthetic-preview-only',
+        CASHFREE_WEBHOOK_SECRET: 'synthetic-preview-only',
+      },
+      status: 501,
+      body: body => body.code === 'WORKER_ROUTE_NOT_IMPLEMENTED' && body.routeGroup === 'cashfree',
+    },
   ];
   const results = [];
   for (const item of cases) {
