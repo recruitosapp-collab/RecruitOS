@@ -354,3 +354,12 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Run `node --test server/workerApiParity.test.js` and full repository tests/build/lint.
 - [x] Confirm `POST /api/documents/retention/review-required` is already Worker-native in `worker-api/documentRoutes.js` and covered by `worker-api/documentRoutes.test.js`.
 - [ ] Coordinate `POST /api/ai/extract-resume` with AI Billing; it remains the only branch-only literal route without a Worker handler and must fail closed when the legacy fallback is disabled.
+
+
+## 2026-11-28 — Focused validation evidence
+
+- [x] Run the exact committed `platformAdminControlsMigration.test.js` and SQL migration blobs with `node --test` in Node 22.16: 8/8 passed.
+- [x] Run `node --check` on the exact committed `server/workerApiParity.test.js` and `platformAdminRuntimeSmokePreview.test.js`: both parse successfully.
+- [x] Execute source-contract assertions against exact GitHub blobs: route inventory/dynamic matcher/health coverage 8/8; document-retention authorization, input validation, pre-write validation, single store write and audit coverage 9/9.
+- [ ] Execute `node --test server/workerApiParity.test.js`, `node --test worker-api/documentRoutes.test.js` and `node --test worker-api/platformAdminRuntimeSmokePreview.test.js` in the repository checkout; these full tests have not yet run.
+- [ ] Obtain a direct Cloudflare HTTP invocation or Observability event for the deployed 14-case preview harness. Deployment metadata alone is not runtime execution evidence.
