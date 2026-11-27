@@ -14,6 +14,7 @@ import { applyInterviewLifecycle } from './interviewLifecycle.js'
 import { applyCandidateSubmissionLifecycle } from './candidateSubmissionLifecycle.js'
 import { applyCandidateRegistryLifecycle } from './candidateRegistryValidation.js'
 import { applyRequirementAudit, validateRequirementWorkspace } from './requirementRegistryValidation.js'
+import { applyAgreementAudit, applyRequirementAgreementSnapshots, validateAgreementWorkspace } from './agreementRegistryValidation.js'
 import { listCandidatesFromWorkspace, parseCandidateListQuery } from './candidateRegistryQuery.js'
 import { candidateOwnerScopeStatus } from './candidateOwnerScope.js'
 import { toPlacementPersistenceRows } from './placementPersistence.js'
@@ -1246,6 +1247,7 @@ const server = createServer(async (request, response) => {
         let submissionConflict = false
         let submissionPersistenceError = false
         let candidateRegistryError = null
+        let agreementRegistryError = null
         let candidateOwnershipError = null
         let candidatePersistenceError = false
         let candidateConflictReason = ''
@@ -1313,7 +1315,14 @@ const server = createServer(async (request, response) => {
             idFactory: randomUUID,
           })
           if (!incentiveResult.ok) { incentiveError = incentiveResult; return }
-          const requirementAuditedWorkspace = applyRequirementAudit(incentiveResult.workspace, current, actor, { at: now.toISOString() })
+          const agreementAuditedWorkspace = applyAgreementAudit(incentiveResult.workspace, current, actor, {
+            at: now.toISOString(),
+            createId: randomUUID,
+          })
+          const agreementValidationError = validateAgreementWorkspace(agreementAuditedWorkspace, current)
+          if (agreementValidationError) { agreementRegistryError = agreementValidationError; return }
+          const requirementSnapshotWorkspace = applyRequirementAgreementSnapshots(agreementAuditedWorkspace, current, actor, { at: now.toISOString() })
+          const requirementAuditedWorkspace = applyRequirementAudit(requirementSnapshotWorkspace, current, actor, { at: now.toISOString() })
           const requirementValidationError = validateRequirementWorkspace(requirementAuditedWorkspace, current)
           if (requirementValidationError) { candidateRegistryError = { error: requirementValidationError, status: 400 }; return }
           const candidateResult = applyCandidateRegistryLifecycle(requirementAuditedWorkspace, current, actor, {
@@ -1349,9 +1358,14 @@ const server = createServer(async (request, response) => {
             }
           }
           const candidateWorkflowChanged = candidateResult.candidateEvents.length > 0 || submissionResult.events.length > 0
+          const requirementProjectionChanged = JSON.stringify(validatedWorkspace.clients || []) !== JSON.stringify(current?.clients || [])
+            || JSON.stringify(validatedWorkspace.requirements || []) !== JSON.stringify(current?.requirements || [])
+            || JSON.stringify(validatedWorkspace.workspaceData?.Agreements || []) !== JSON.stringify(current?.workspaceData?.Agreements || [])
           if (candidateWorkflowChanged && cloudPersistenceEnabled) {
             try {
               const persisted = await recordCloudCandidateCoreWorkflow({
+                actorId: actor.id,
+                projectRequirements: requirementProjectionChanged,
                 expectedWorkspace: current,
                 workspace: validatedWorkspace,
                 auditEvents,
@@ -1464,6 +1478,7 @@ const server = createServer(async (request, response) => {
         if (offerError) return send(response, offerError.status || 400, { error: offerError.error })
         if (submissionError) return send(response, submissionError.status || 400, { error: submissionError.error })
         if (candidateOwnershipError) return send(response, 403, { error: candidateOwnershipError.error, code: candidateOwnershipError.code })
+        if (agreementRegistryError) return send(response, 400, { error: agreementRegistryError })
         if (candidateRegistryError) return send(response, candidateRegistryError.status || 400, { error: candidateRegistryError.error })
         if (candidateConflictReason) return send(response, 409, { error: 'Candidate profile, pipeline or related recruitment records changed concurrently. Reload and retry.', code: 'CANDIDATE_CORE_WORKFLOW_CONFLICT' })
         if (candidatePersistenceError) return send(response, 503, { error: 'Candidate profile and recruitment workflow could not be persisted atomically. Apply and verify the candidate registry integration migration.', code: 'CANDIDATE_CORE_WORKFLOW_UNAVAILABLE' })
