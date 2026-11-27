@@ -223,7 +223,7 @@ test('signed success webhook remains pending until Cashfree order status becomes
     provider: { webhookReady: true, orderReady: true, verifyWebhook: async () => true, verifyPayment: async () => ({ ok: true, paid: false, pending: true, paymentStatus: 'SUCCESS' }) },
     cryptoImpl: webcrypto,
   });
-  assert.equal(response.status, 202);
+  assert.equal(response.status, 503);
   assert.equal(applied, 0);
 });
 
@@ -265,4 +265,23 @@ test('billing and webhook bodies are bounded before JSON/HMAC processing', async
   });
   const subscriptionResponse = await handleBillingLifecycleRoute(hugeSubscription, { sessions, stores, billing: baseBilling() });
   assert.equal(subscriptionResponse.status, 413);
+});
+
+test('webhook retries while durable provider order attachment is incomplete', async () => {
+  let verified = 0;
+  const billing = baseBilling();
+  billing.resolveWebhookOrder = async () => ({ found: true, tenantId: '123e4567-e89b-42d3-a456-426614174000', orderId: 'rco_123e4567-e89b-42d3-a456-426614174000', amountPaise: 176900, currency: 'INR', providerOrderId: null, status: 'intent' });
+  const event = { type: 'PAYMENT_SUCCESS', data: {
+    order: { order_id: 'rco_123e4567-e89b-42d3-a456-426614174000', order_currency: 'INR' },
+    payment: { cf_payment_id: '98765', payment_amount: 1769, payment_currency: 'INR', payment_status: 'SUCCESS' },
+  } };
+  const response = await handleBillingLifecycleRoute(request('/api/billing/cashfree/webhook', 'POST', event, {
+    'x-webhook-signature': 'valid', 'x-webhook-timestamp': '1700000000',
+  }), {
+    billing,
+    provider: { webhookReady: true, orderReady: true, verifyWebhook: async () => true, verifyPayment: async () => { verified += 1; return { ok: true, paid: true }; } },
+    cryptoImpl: webcrypto,
+  });
+  assert.equal(response.status, 503);
+  assert.equal(verified, 0);
 });
