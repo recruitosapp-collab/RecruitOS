@@ -122,7 +122,10 @@ returns integer language sql security invoker set search_path = pg_catalog, pg_t
         where u.tenant_id = l.tenant_id and u.bucket = l.bucket and u.entry_type = 'usage'
           and not exists (
             select 1 from public.ai_credit_reservation_allocations a
+            join public.ai_credit_reservations r
+              on r.tenant_id = a.tenant_id and r.id = a.reservation_id
             where a.tenant_id = u.tenant_id and a.generation_id = u.reference_id
+              and r.bucket = u.bucket and r.status = 'committed'
           )
       )
   ), 0);
