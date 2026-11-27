@@ -53,6 +53,7 @@ test('durable tenant session RPCs require active tenant membership under a harde
 
   assert.ok(upsertStart >= 0 && revokeOneStart > upsertStart && revokeUserStart > revokeOneStart)
   assert.equal((source.match(/set search_path = pg_catalog, pg_temp/gi) || []).length, 3)
+  assert.match(upsert, /not isfinite\(p_expires_at\)/)
   assert.match(upsert, /p_expires_at <= statement_timestamp\(\)/)
   assert.match(upsert, /from public\.platform_tenants as t[\s\S]*?t\.status = 'active'[\s\S]*?for share;/)
   assert.match(upsert, /from public\.platform_tenant_memberships as m[\s\S]*?m\.status = 'active'[\s\S]*?for share;/)
