@@ -239,17 +239,25 @@ test('records candidate CV metadata and audit events through the tenant-bound at
 });
 
 test('returns candidate document compare-and-swap conflicts without writing a fallback store', async () => {
+  const candidate = { id: 'candidate-1', name: 'Candidate One' };
   const repository = createTenantStoreRepository({
     ...config,
     fetchImpl: async () => Response.json({ saved: false, reason: 'conflict' }),
   });
   const result = await repository.recordCandidateDocuments({
-    expectedDocuments: [], documents: [], candidates: [],
+    expectedDocuments: [],
+    documents: [{
+      id: 'cv-1', title: 'CV', type: 'Candidate CV', relatedRecordType: 'Candidates',
+      relatedRecordId: candidate.id, candidateId: candidate.id, candidateIds: [candidate.id],
+      privateFile: true, privateFileKey: 'a1c5e3d0-5b2a-4d4e-8f10-112233445566',
+      contentSha256: 'a'.repeat(64), mimeType: 'application/pdf', fileSize: 1024,
+    }],
+    candidates: [candidate],
     actor: { id: 'user-1', name: 'Recruiter' },
     at: '2026-11-27T00:00:00.000Z',
-    auditEvents: [],
-  }).catch((error) => ({ error: error.message }));
-  assert.match(result.error || '', /at least one candidate document event/i);
+    auditEvents: [{ id: 'audit-1' }],
+  });
+  assert.deepEqual(result, { saved: false, reason: 'conflict', duplicate: false });
 });
 
 test('does not leak upstream response bodies or service credentials on candidate document RPC failure', async () => {
