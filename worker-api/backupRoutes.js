@@ -6,6 +6,12 @@ const MODULES = ['Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Cand
 const DOCUMENT_TYPES = new Set(['Client Agreement', 'Vendor Agreement', 'Job Description', 'Candidate CV', 'Placement Offer Letter', 'Invoice']);
 const MAX_BACKUP_BYTES = 50_000_000;
 const MAX_FILE_DATA_URL_CHARS = 22_000_000;
+const TENANT_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function normalizeTenantId(value) {
+  const tenantId = String(value || '').trim();
+  return TENANT_UUID_PATTERN.test(tenantId) ? tenantId.toLowerCase() : '';
+}
 
 function json(body, status = 200) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -61,7 +67,7 @@ function validLedgerEntry(entry) {
 }
 
 function validateBackup(payload, users) {
-  if (!payload || payload.schemaVersion !== 'recruitos-backup-v1' || !payload.workspace || typeof payload.workspace !== 'object' || Array.isArray(payload.workspace)) return false;
+  if (!payload || payload.schemaVersion !== 'recruitos-backup-v2' || !normalizeTenantId(payload.tenantId) || !payload.workspace || typeof payload.workspace !== 'object' || Array.isArray(payload.workspace)) return false;
   if (!WORKSPACE_ARRAYS.every((key) => Array.isArray(payload.workspace[key]))) return false;
   if (!payload.workspace.workspaceData || typeof payload.workspace.workspaceData !== 'object' || Array.isArray(payload.workspace.workspaceData)) return false;
   if (!WORKSPACE_DATA.every((key) => Array.isArray(payload.workspace.workspaceData[key]))) return false;
@@ -105,9 +111,13 @@ async function restoreStore(stores, key, value) {
 }
 
 /** Owner-only backup export and validated restore, preserving user credentials and tenant isolation. */
-export async function handleBackupRoute(request, { sessions, stores, files, now = () => Date.now() }) {
+export async function handleBackupRoute(request, { sessions, stores, files, tenantId = '', backupIntegrity, now = () => Date.now() }) {
   const url = new URL(request.url);
   if (url.pathname !== '/api/backup' && url.pathname !== '/api/backup/restore') return null;
+  const currentTenantId = normalizeTenantId(tenantId);
+  if (!currentTenantId || typeof backupIntegrity?.sign !== 'function' || typeof backupIntegrity?.verify !== 'function') {
+    return json({ error: 'Tenant-bound backup integrity is not configured.', code: 'BACKUP_INTEGRITY_NOT_CONFIGURED' }, 503);
+  }
   const origin = request.headers.get('origin');
   if (origin) {
     try { if (new URL(origin).origin !== url.origin) return json({ error: 'Origin is not allowed.' }, 403); }
@@ -144,14 +154,16 @@ export async function handleBackupRoute(request, { sessions, stores, files, now 
           active: user.active, createdAt: user.createdAt,
         };
       });
-      const backup = {
-        schemaVersion: 'recruitos-backup-v1', exportedAt: new Date(now()).toISOString(),
+      const backupData = {
+        schemaVersion: 'recruitos-backup-v2', tenantId: currentTenantId,
+        exportedAt: new Date(now()).toISOString(),
         workspace, documents: hydrated, roles, settings: settings || {}, aiCreditLedger,
         auditEvents: Array.isArray(auditEvents) ? auditEvents : [], userDirectory: directory,
       };
+      const integrity = await backupIntegrity.sign(backupData);
       const audit = Array.isArray(auditEvents) ? auditEvents : [];
       await stores.writeStore('audit-events', [...audit, auditEvent(actor, 'exported', 'Workspace backup', 'main', ['workspace', 'documents', 'settings', 'roles', 'audit_history', 'user_directory', 'ai_credit_ledger'], now)]);
-      return json({ backup });
+      return json({ backup: { ...backupData, integrity } });
     } catch {
       return json({ error: 'Workspace backup could not be created. Try again.' }, 503);
     }
@@ -161,7 +173,22 @@ export async function handleBackupRoute(request, { sessions, stores, files, now 
     const parsed = await readJson(request);
     if (parsed.error) return json({ error: parsed.error }, parsed.status);
     const payload = parsed.value.backup;
-    if (!validateBackup(payload, users)) return json({ error: 'This backup is invalid, incomplete, or incompatible with the current workspace.' }, 400);
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return json({ error: 'Backup payload is invalid.', code: 'BACKUP_PAYLOAD_INVALID' }, 400);
+    }
+    if (payload.schemaVersion !== 'recruitos-backup-v2') {
+      return json({ error: 'This backup is not tenant-bound or uses an unsupported version. Export a new Worker backup before restoring.', code: 'BACKUP_VERSION_UNSUPPORTED' }, 400);
+    }
+    const sourceTenantId = normalizeTenantId(payload.tenantId);
+    if (!sourceTenantId) return json({ error: 'Backup tenant binding is missing or invalid.', code: 'BACKUP_TENANT_INVALID' }, 400);
+    if (sourceTenantId !== currentTenantId) {
+      return json({ error: 'This backup belongs to a different workspace.', code: 'BACKUP_TENANT_MISMATCH' }, 403);
+    }
+    const { integrity, ...backupData } = payload;
+    let integrityValid = false;
+    try { integrityValid = await backupIntegrity.verify(backupData, integrity); } catch { integrityValid = false; }
+    if (!integrityValid) return json({ error: 'Backup integrity verification failed; no workspace data was changed.', code: 'BACKUP_INTEGRITY_INVALID' }, 400);
+    if (!validateBackup(backupData, users)) return json({ error: 'This backup is invalid, incomplete, or incompatible with the current workspace.', code: 'BACKUP_PAYLOAD_INVALID' }, 400);
 
     let previous;
     let previousAudit;
@@ -177,10 +204,10 @@ export async function handleBackupRoute(request, { sessions, stores, files, now 
       previousAudit = Array.isArray(auditEvents) ? auditEvents : [];
       previousRoles = roles;
       previousSettings = settings;
-      const restoredRoles = payload.roles.map((role) => role.id === 'owner'
+      const restoredRoles = backupData.roles.map((role) => role.id === 'owner'
         ? { ...role, modules: MODULES, canEdit: true, canManageTeam: true }
         : role);
-      const restoredDocuments = await Promise.all(payload.documents.map(async (doc) => {
+      const restoredDocuments = await Promise.all(backupData.documents.map(async (doc) => {
         if (typeof doc.fileData !== 'string') return doc;
         const metadata = await files.write(doc.fileData);
         stagedFiles.push(metadata.privateFileKey);
@@ -188,18 +215,18 @@ export async function handleBackupRoute(request, { sessions, stores, files, now 
         delete safe.fileData;
         return safe;
       }));
-      const restoredSettings = { ...(payload.settings || settings || {}) };
+      const restoredSettings = { ...(backupData.settings || settings || {}) };
       restoredSettings.billing = { ...(restoredSettings.billing || {}) };
-      if (Array.isArray(payload.aiCreditLedger)) delete restoredSettings.billing.aiCreditLedger;
+      if (Array.isArray(backupData.aiCreditLedger)) delete restoredSettings.billing.aiCreditLedger;
 
-      await restoreStore(stores, 'workspace', payload.workspace);
+      await restoreStore(stores, 'workspace', backupData.workspace);
       await restoreStore(stores, 'documents', restoredDocuments);
       await restoreStore(stores, 'roles', restoredRoles);
       await restoreStore(stores, 'settings', restoredSettings);
       await restoreStore(stores, 'audit-events', [...previousAudit, auditEvent(actor, 'restored', 'Workspace', 'main', ['workspace', 'documents', 'role_definitions', 'ai_credit_ledger'], now)]);
-      if (Array.isArray(payload.aiCreditLedger)) {
+      if (Array.isArray(backupData.aiCreditLedger)) {
         if (typeof stores.importAiCreditLedger !== 'function') throw new Error('AI credit ledger restore is not available.');
-        await stores.importAiCreditLedger(payload.aiCreditLedger);
+        await stores.importAiCreditLedger(backupData.aiCreditLedger);
       }
 
       const retained = new Set(restoredDocuments.filter((doc) => doc.privateFile).map((doc) => String(doc.privateFileKey || doc.id)));
