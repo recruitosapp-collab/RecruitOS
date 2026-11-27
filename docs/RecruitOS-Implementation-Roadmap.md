@@ -179,3 +179,14 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Execute focused Node tests, full repository tests/build/lint, PostgreSQL parser/runtime and migration replay/rollback in disposable staging.
 - [ ] Switch the Interviews UI to the paginated endpoint after signed-in multi-role and two-tenant staging acceptance.
 - [ ] Do not enable Worker route flags or cut over production until the tenant/data-source, encrypted backup, restore and rollback gates pass.
+
+
+## Cloudflare-only build-phase update — 2026-11-27
+
+Owner confirmed RecruitOS is still in build phase and has no client/customer production data. A bounded read-only inventory was performed instead of continuing the heavyweight Render customer-data exporter workflow:
+
+- The live Cloudflare `RECRUITOS_TENANT_ID` binding matches the RecruitOS-labelled `agencies` row and does not match the separate RecruitOS Preview agency. No raw tenant UUID or secret value is recorded in the repository.
+- The RecruitOS tenant has nine default roles and an empty sessions store; no users, workspace or documents store rows exist. The Preview tenant's users store is empty. The private Supabase document bucket has zero objects. Preview data remains separate and is not copied.
+- The live Worker has no route feature flags or preview-tenant binding. Its legacy-fallback-disable binding is false. Secret values were not read. A safe binding-name/configuration snapshot is recorded in `docs/worker-runtime-config-snapshot.md`.
+- Platform Foundation now adds a source-level global legacy-proxy disable guard for isolated previews/cutover rehearsal and a feature-flagged `POST /api/ai/generate` route configuration contract. These changes are review-only until an isolated preview deployment and runtime checks pass.
+- Do not spend further runs on customer-data export polish absent newly discovered local configuration/test assets. Preserve the small configuration snapshot; continue Worker-native route parity, isolated preview deployment and runtime verification. Never copy Preview tenant data into the RecruitOS tenant.
