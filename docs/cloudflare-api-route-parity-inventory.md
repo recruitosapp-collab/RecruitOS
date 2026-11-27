@@ -1,6 +1,6 @@
 # RecruitOS Cloudflare API route parity inventory
 
-Verified against server/index.js and the Worker entry point on the platform consolidation branch, 2026-11-27. Scope: recruitosapp-collab/RecruitOS only.
+Verified against server/index.js and the Worker entry point on 2026-11-27. Current comparison anchors: main b714c7a6840ca05a1760b106e3437d2c2667beba; consolidation PR #115 d3fff523ef4f3a681fb0dfec975b230d3a94681f; backup child PR #119 4bc07569beb61ffac8ae2c5d8fa461dcab75243c. Scope: recruitosapp-collab/RecruitOS only.
 
 ## Runtime decision
 
@@ -15,7 +15,7 @@ The inventory below describes source-level parity, not proof that production fla
 | GET /api/health | GET /api/edge-health is Worker-native; /api/health alias is in separate PR #137, not this branch | Alias pending integration; health does not require Render |
 | GET /api/auth/setup-status, POST /api/auth/setup, POST /api/auth/login, GET /api/auth/session, POST /api/auth/logout | worker-api/authSessionRoutes.js | Implemented behind RECRUITOS_WORKER_AUTH_ROUTES_ENABLED; staging and membership/session lifecycle verification pending |
 | GET /api/audit | worker-api/teamReadRoutes.js | Implemented behind team flag |
-| GET /api/platform-admin/status, GET /api/platform-admin/workspaces | worker-api/platformAdminRoutes.js (added in this child) | Implemented behind RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED; membership is checked in the configured request tenant, admin identity is checked in platform_admins, registry reads are metadata-only and globally scoped only after admin authorization |
+| GET /api/platform-admin/status, GET /api/platform-admin/workspaces | worker-api/platformAdminRoutes.js (added in this child) | Implemented behind RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED; membership is checked in the configured request tenant, admin identity is checked in platform_admins, registry reads are metadata-only and globally scoped only after admin authorization. The Worker status response advertises read-only capabilities and PlatformAdmin.jsx disables Manage until detail/control routes exist |
 | GET /api/platform-admin/workspaces/:tenantId/controls, PATCH .../controls, GET .../audit, GET .../details | No complete Worker handler yet; unsupported paths return 501 PLATFORM_ADMIN_ROUTE_NOT_IMPLEMENTED when the platform-admin flag is enabled | Platform-owned follow-up; controls mutation needs atomic Supabase RPC and audit transaction |
 | PATCH /api/platform-admin/workspaces/:tenantId/plan, PATCH .../trial, POST .../credits | No handler in this child | AI Billing task owns plan/trial/credit behavior; do not duplicate or port here |
 | GET /api/roles, POST /api/roles, PATCH /api/roles/:id and role mutations | worker-api/teamReadRoutes.js | Implemented behind team flag; verify full role mutation parity in staging |
@@ -39,7 +39,7 @@ The inventory below describes source-level parity, not proof that production fla
 
 1. Keep each RECRUITOS_WORKER_*_ROUTES_ENABLED flag off until its own contract and isolated staging E2E pass.
 2. Platform Admin's global workspace registry is permitted only after active platform-admin authorization. Its membership lookup remains filtered by the immutable request tenant; global metadata reads select no workspace payloads.
-3. The platform-admin handler never returns null for an enabled /api/platform-admin/* path. Missing user store returns 503; unsupported subroutes return 501. This prevents enabled routes from silently falling through to Render.
+3. The platform-admin handler never returns null for an enabled /api/platform-admin/* path. Missing user store returns 503; unsupported subroutes return 501. PlatformAdmin.jsx waits for the Worker capability response and renders the registry read-only until detail/control parity exists. This prevents enabled routes from silently falling through to Render.
 4. The backup flag remains off until signed-in disposable-tenant export/restore, HMAC tamper rejection, cross-tenant rejection, AI-ledger snapshot consistency, private-file rollback and compensation all pass.
 5. Billing/Cashfree/AI-credit mutations remain with the AI Billing task; ATS/CRM and other core records remain with Core Modules.
 6. The release workflow preflight now checks Cloudflare Worker edge health, and post-deploy verification checks Worker health plus Supabase readiness. It no longer calls the Render API.
