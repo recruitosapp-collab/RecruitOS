@@ -79,3 +79,8 @@ The Vendor detail view should expose a Payouts section with a compact ledger tab
 The existing workspace route supports paginated reads through GET /api/workspace?view=invoices and GET /api/workspace?view=collections. Both support q, status, clientId, invoiceId, dateFrom, dateTo, page and pageSize; invoice reads additionally support agreementId and candidateId, while collections reads support ownerId, legacy followUpOwner name, followUpFrom and followUpTo. Invoice status filters match the current finance validation enum; collection statuses match the Collections tracker options. Page size is capped at 50 and ordering is deterministic.
 
 The API is available in Worker and Node compatibility source, but the UI still uses the full workspace snapshot. The current RPC reads the tenant-scoped workspace JSONB compatibility register; normalized finance persistence, UI pagination cutover and staging verification remain separate release gates.
+
+
+## Finance register UI server pagination
+
+The Invoices and Collections register can use the existing tenant-scoped workspace views with 25-row server pages. The browser sends only the view, bounded search/status filters and page metadata; it never supplies a tenant selector. The UI displays loading, retry and empty states and does not fall back to an unbounded local snapshot when the API returns an error. Enable with `VITE_FINANCE_REGISTRY_SERVER_PAGINATION=true` only after the finance read migration is applied and verified in a disposable staging database and signed-in Worker tests pass. The flag is off by default; the existing local workspace register remains the build-phase default until that gate is satisfied.
