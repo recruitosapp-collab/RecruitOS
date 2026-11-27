@@ -306,7 +306,13 @@ async function protectDocumentFile(document, existing = null) {
 }
 
 async function secureDocumentList(documents) {
-  return Promise.all(documents.map((document) => protectDocumentFile(document, document)))
+  return Promise.all(documents.map((document) => {
+    if (document.privateFile && typeof document.fileData === 'string') {
+      const { fileData, ...withoutInlineBytes } = document
+      return protectDocumentFile(withoutInlineBytes, document)
+    }
+    return protectDocumentFile(document, document)
+  }))
 }
 
 async function hydratePrivateDocuments(documents) {
