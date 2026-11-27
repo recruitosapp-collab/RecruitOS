@@ -52,7 +52,9 @@ export function normalizeCandidateDocumentLinks(documents, candidates) {
   if (!Array.isArray(documents) || !Array.isArray(candidates)) fail('Candidate document and candidate collections must be arrays.', 400);
   return documents.map((document) => {
     if (document?.type !== 'Candidate CV') return document;
-    if (document.id == null || !text(document.title, 200)) fail('Candidate CV ID and title are required.', 400);
+    const documentId = idOf(document.id);
+    const title = String(document.title ?? '').trim();
+    if (!documentId || documentId.length > 128 || !title || title.length > 200) fail('Candidate CV ID and title are required and must be within their length limits.', 400);
     const candidate = resolveCandidate(document, candidates);
     const candidateId = idOf(candidate.id);
     return {
