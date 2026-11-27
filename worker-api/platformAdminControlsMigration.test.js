@@ -9,7 +9,17 @@ const migration = await readFile(
 
 test('platform controls RPC is SECURITY DEFINER with a fixed safe search path', () => {
   assert.match(migration, /security definer/i);
-  assert.match(migration, /set search_path = pg_catalog, public, pg_temp/i);
+  assert.match(migration, /set search_path = pg_catalog, pg_temp/i);
+});
+
+test('SECURITY DEFINER RPC excludes application schemas from search_path and qualifies every table', () => {
+  assert.match(migration, /set search_path = pg_catalog, pg_temp/i);
+  assert.doesNotMatch(migration, /set search_path\\s*=\\s*pg_catalog\\s*,\\s*public\\b/i);
+  assert.match(migration, /from public\\.platform_admins/i);
+  assert.match(migration, /from public\\.agencies/i);
+  assert.match(migration, /insert into public\\.platform_workspace_controls/i);
+  assert.match(migration, /insert into public\\.workspace_stores/i);
+  assert.match(migration, /insert into public\\.platform_admin_audit_events/i);
 });
 
 test('platform controls RPC rechecks active platform-admin authorization inside the transaction', () => {
