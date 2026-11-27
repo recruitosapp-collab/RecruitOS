@@ -170,6 +170,11 @@ test('submission and provider outcome retries are idempotent', () => {
   assert.equal(duplicateOutcome.ledger.length, second.ledger.length)
 })
 
+test('empty credit-note references are rejected instead of silently ignored', () => {
+  const first = submitted(approved(requested().ledger).ledger)
+  assert.throws(() => outcome(first.ledger, { creditNoteReference: '' }), /Credit note reference is invalid/)
+})
+
 test('provider outcome must match the submitted provider refund reference', () => {
   const first = submitted(approved(requested().ledger).ledger)
   assert.throws(() => outcome(first.ledger, { providerRefundId: 'other-refund' }), /does not match/)
