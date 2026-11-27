@@ -25,6 +25,7 @@ select
   (select count(*) from public.candidate_documents where deleted_at is not null) as deleted_candidate_documents,
   (select count(*) from public.candidate_document_events) as candidate_document_events,
   (select count(*) from public.candidate_documents where needs_review) as documents_needing_review,
+  (select count(*) from public.candidate_documents where not upload_attribution_verified) as legacy_unverified_upload_attribution,
   (select count(*) from public.candidate_documents d
     left join public.candidates c
       on c.tenant_id = d.tenant_id and c.candidate_record_id = d.candidate_record_id
