@@ -61,6 +61,7 @@ test('admin revocations cannot exceed the unspent grant balance', () => {
   assert.match(sql, /recruitos_ai_credit_revoke_admin[\s\S]*recruitos_ai_credit_grant_available/);
   assert.match(sql, /p_credits > v_available/);
   assert.match(sql, /v_grant\.id::text/);
+  assert.match(sql, /v_existing\.expires_at is distinct from v_grant\.expires_at/);
 });
 test('billing read reuses the same per-lot availability helper as reservation spending', () => {
   assert.match(sql, /sum\(public\.recruitos_ai_credit_grant_available\(p_tenant_id, l\.id\)\)/);
