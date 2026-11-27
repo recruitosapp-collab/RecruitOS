@@ -49,3 +49,64 @@ test('RPC execution is revoked from public client roles and granted only to serv
   assert.match(migration, /revoke all on function public\.recruitos_update_platform_workspace_controls[\s\S]*?from public, anon, authenticated/i);
   assert.match(migration, /grant execute on function public\.recruitos_update_platform_workspace_controls[\s\S]*?to service_role/i);
 });
+
+
+function assertSqlLexicallyClosed(sql) {
+  let state = 'normal';
+  let dollarTag = '';
+  for (let index = 0; index < sql.length;) {
+    if (state === 'line-comment') {
+      if (sql[index] === '\n') state = 'normal';
+      index += 1;
+      continue;
+    }
+    if (state === 'block-comment') {
+      if (sql.startsWith('*/', index)) { state = 'normal'; index += 2; }
+      else index += 1;
+      continue;
+    }
+    if (state === 'single-quote') {
+      if (sql[index] === "'") {
+        if (sql[index + 1] === "'") { index += 2; continue; }
+        state = 'normal';
+      }
+      index += 1;
+      continue;
+    }
+    if (state === 'double-quote') {
+      if (sql[index] === '"') {
+        if (sql[index + 1] === '"') { index += 2; continue; }
+        state = 'normal';
+      }
+      index += 1;
+      continue;
+    }
+    if (state === 'dollar-quote') {
+      if (sql.startsWith(dollarTag, index)) {
+        index += dollarTag.length;
+        dollarTag = '';
+        state = 'normal';
+      } else index += 1;
+      continue;
+    }
+    if (sql.startsWith('--', index)) { state = 'line-comment'; index += 2; continue; }
+    if (sql.startsWith('/*', index)) { state = 'block-comment'; index += 2; continue; }
+    if (sql[index] === "'") { state = 'single-quote'; index += 1; continue; }
+    if (sql[index] === '"') { state = 'double-quote'; index += 1; continue; }
+    if (sql[index] === '$') {
+      const match = sql.slice(index).match(/^\$[A-Za-z_][A-Za-z0-9_]*\$|^\$\$/);
+      if (match) { dollarTag = match[0]; state = 'dollar-quote'; index += dollarTag.length; continue; }
+    }
+    index += 1;
+  }
+  assert.equal(state, 'normal', 'SQL contains an unterminated quote or comment');
+}
+
+test('migration contains one complete RPC and anchored idempotency/hash guards', () => {
+  assert.equal((migration.match(/create or replace function public\.recruitos_update_platform_workspace_controls/gi) || []).length, 1);
+  assert.equal((migration.match(/\$function\$/g) || []).length, 2);
+  assert.match(migration, /p_idempotency_key\s*!~\s*'\^\[-A-Za-z0-9._:\]\{16,128\}\$'/);
+  assert.match(migration, /p_request_hash\s*!~\s*'\^\[a-f0-9\]\{64\}\$'/);
+  assertSqlLexicallyClosed(migration);
+  assert.ok(migration.trimEnd().endsWith("in one transaction.';"), 'migration must end after the function comment');
+});
