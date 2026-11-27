@@ -307,7 +307,23 @@ begin
     retention_review_at = excluded.retention_review_at,
     retention_review_by = excluded.retention_review_by,
     retention_reason = excluded.retention_reason,
-    needs_review = excluded.needs_review,
+    needs_review = case
+      when exists (
+        select 1 from jsonb_array_elements(p_document_events) as review_event(value)
+        where review_event.value->>'document_id' = public.candidate_documents.document_id
+          and review_event.value->>'action' = 'retention_reviewed'
+      )
+      and excluded.retention_status = 'Reviewed'
+      and excluded.retention_until is not null
+      and excluded.retention_review_at is not null
+      and excluded.retention_review_by is not null
+      and excluded.private_file_key is not null
+      and excluded.content_sha256 is not null
+      and excluded.mime_type is not null
+      and excluded.file_size is not null
+      then false
+      else public.candidate_documents.needs_review or excluded.needs_review
+    end,
     updated_at = greatest(public.candidate_documents.updated_at, excluded.updated_at),
     deleted_at = coalesce(public.candidate_documents.deleted_at, excluded.deleted_at),
     deleted_by = coalesce(public.candidate_documents.deleted_by, excluded.deleted_by);
