@@ -163,7 +163,6 @@ export async function recordCloudPlacementWorkflow({
     notes: row.notes || '',
     occurred_at: row.at,
   }))
-  if (interviews.length && !interviewEvents.length) throw new Error('RecruitOS interview event payload is incomplete.')
   const { interviewRows, interviewEventRows } = interviewEvents.length ? toInterviewPersistenceRows({ interviews, events: interviewEvents }) : { interviewRows: [], interviewEventRows: [] }
   const candidateWorkflowNeeded = candidateEvents.length > 0 || pipelineEvents.length > 0;
   const candidatePayload = candidateWorkflowNeeded ? buildCandidateWorkflowPayload({
