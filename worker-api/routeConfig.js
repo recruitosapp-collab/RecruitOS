@@ -176,6 +176,8 @@ export function resolveEnabledRouteConfig({
     if (!hasText(env.CASHFREE_CLIENT_SECRET)) missingBindings.push('CASHFREE_CLIENT_SECRET');
     if (!hasText(env.CASHFREE_WEBHOOK_SECRET)) missingBindings.push('CASHFREE_WEBHOOK_SECRET');
     if (!hasText(env.CASHFREE_API_VERSION)) missingBindings.push('CASHFREE_API_VERSION');
+    if (!hasText(env.CASHFREE_RETURN_URL)) missingBindings.push('CASHFREE_RETURN_URL');
+    if (!hasText(env.CASHFREE_RETURN_ORIGIN)) missingBindings.push('CASHFREE_RETURN_ORIGIN');
     if (env.RECRUITOS_BILLING_SANDBOX_CHECKOUT_ENABLED !== 'true') missingBindings.push('RECRUITOS_BILLING_SANDBOX_CHECKOUT_ENABLED');
     if (env.RECRUITOS_BILLING_COMMERCIALS_APPROVED !== 'true') missingBindings.push('RECRUITOS_BILLING_COMMERCIALS_APPROVED');
   }
