@@ -380,3 +380,10 @@ No database migration was applied and no production deployment was performed in 
 - PR #84 base `66fcdfaddb07e4e03b657e6ea54ca29ebd90d225` is 14 commits ahead of PR #81 head and 0 behind; PR #84 adds 11 further commits. Its snapshot-export work is therefore a descendant of the atomic backup/ledger chain, not a divergent sibling.
 - PR #47 is based on older backup-restore commit `d5dc489c423470431946308530ed4d544936d5ab`, which is 34 commits behind PR #78 head. Keep #47 separate and do not integrate its unconditional no-fallback change until the newer chain and release gates are reconciled.
 - All six related PRs remain Open/Draft/Mergeable. No merge, rebase or force-push was performed.
+
+
+## 2026-11-28 — Worker-level resume extraction no-upstream regression
+
+- [x] Add a full Worker integration regression in `worker.test.js` for `POST /api/ai/extract-resume`: with `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`, the Worker returns HTTP 501 `WORKER_LEGACY_FALLBACK_DISABLED` and the mocked upstream fetch count remains zero.
+- [x] Source-contract check confirms the global fallback guard runs before the legacy `fetch(upstreamRequest)` call and covers every `/api` path; 5/5 assertions passed.
+- [ ] Run the full Worker test suite in the repository checkout. The focused fallback helper suite passed 6/6; the new Worker integration test is authored but not yet run by Node.
