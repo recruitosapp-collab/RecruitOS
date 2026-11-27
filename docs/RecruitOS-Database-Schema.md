@@ -159,3 +159,17 @@ The additive migration `20261127072000_recruitos_interview_registry_read_api.sql
 
 
 The additive placement read migration 20261127073000_recruitos_placement_registry_read_api.sql adds tenant-prefixed requirement/recruiter/vendor date indexes, a GIN search index and the service-role-only recruitos_list_placement_registry RPC. The RPC verifies exact workspace placement IDs and immutable snapshots plus exact offer-checklist, checklist-event and replacement-event child projections before returning relational data; incomplete projections use the complete workspace compatibility register. It returns offer checklist state, replacement guarantee state and bounded event history with stable pagination. The source migration is not applied; PostgreSQL runtime, query-plan, concurrency, rollback and two-tenant checks remain pending. See docs/RecruitOS-Placement-Registry-Read-API.md.
+
+
+## Vendor payout ledger — Worker-native atomic persistence (draft migration)
+
+The Worker and Node compatibility workspace writers now apply the same vendor payout lifecycle before saving a workspace snapshot. The tenant-bound placement workflow RPC has a 19-argument overload that extends the existing 16-argument placement/recruiter-incentive RPC with payout rows, payout events and payment rows.
+
+- vendor_payouts, vendor_payout_payments and vendor_payout_events are tenant-scoped to agencies and link payouts to joined placements.
+- Commission rates are owner-controlled; payout amounts are bounded by the placement fee and vendor commission rate.
+- Partial payments are immutable ledger entries; settlement status is derived from payment evidence and transaction references are unique.
+- Trigger functions and the RPC pin search_path to pg_catalog,pg_temp; the RPC is executable only by service_role.
+- The migration preflights the exact 16-argument parent RPC and refuses to install out of order.
+- Uploaded vendor invoice document IDs are rejected until the separate immutable document-lock migration is integrated; manual invoice references remain available.
+
+Migration: 20261127074000_recruitos_vendor_payout_ledger.sql. It is present in the draft branch only and has not been applied to Supabase. Run supabase/verification/vendor_payout_ledger_postflight.sql only after disposable-staging migration replay.
