@@ -136,7 +136,9 @@ export async function handleBillingLifecycleRoute(request, {
   const url = new URL(request.url);
   const webhookPath = url.pathname === '/api/billing/cashfree/webhook';
   const subscriptionPath = url.pathname === '/api/billing/subscription';
-  if (!webhookPath && !subscriptionPath) return null;
+  const entitlementsPath = url.pathname === '/api/billing/entitlements';
+  const aiLedgerPath = url.pathname === '/api/billing/ai-ledger';
+  if (!webhookPath && !subscriptionPath && !entitlementsPath && !aiLedgerPath) return null;
 
   if (webhookPath) {
     if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
@@ -205,17 +207,56 @@ export async function handleBillingLifecycleRoute(request, {
 
   if (!originAllowed(request, url)) return json({ error: 'Origin is not allowed.' }, 403);
   if (request.method !== 'GET' && request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+  if ((entitlementsPath || aiLedgerPath) && request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
   if (!billing) return json({ error: 'Durable billing repository is unavailable.' }, 503);
   const auth = await authenticateOwner(request, { sessions, stores, now });
   if (auth.response) return auth.response;
   const actor = auth.actor;
 
   if (request.method === 'GET') {
-    try {
-      if (typeof billing.reconcileExpiry === 'function') await billing.reconcileExpiry();
-      const result = await billing.readSubscription({ actorId: actor.id });
-      return json(result, result?.available === false ? 404 : 200);
-    } catch { return json({ error: 'Durable subscription state is unavailable.' }, 503); }
+    if (subscriptionPath) {
+      try {
+        if (typeof billing.reconcileExpiry === 'function') await billing.reconcileExpiry();
+        const result = await billing.readSubscription({ actorId: actor.id });
+        return json(result, result?.available === false ? 404 : 200);
+      } catch { return json({ error: 'Durable subscription state is unavailable.' }, 503); }
+    }
+    if (entitlementsPath || aiLedgerPath) {
+      if (typeof billing.readBillingSnapshot !== 'function') {
+        return json({ error: 'Durable billing read projection is unavailable.', code: 'BILLING_READ_RPC_NOT_READY' }, 503);
+      }
+      try {
+        const requested = Number(url.searchParams.get('limit')) || 50;
+        const limit = aiLedgerPath ? Math.max(1, Math.min(100, Math.trunc(requested))) : 1;
+        const snapshot = await billing.readBillingSnapshot({ actorId: actor.id, limit });
+        if (aiLedgerPath) {
+          return json({ entries: snapshot.entries, summary: snapshot.aiCredits, totalEntries: snapshot.totalEntries });
+        }
+        if (snapshot.subscriptionAvailable !== true || !snapshot.plan || !snapshot.subscription) {
+          return json({ error: 'A published plan version and subscription are not provisioned for this workspace.', code: 'SUBSCRIPTION_NOT_PROVISIONED' }, 503);
+        }
+        const plan = snapshot.plan;
+        const credits = snapshot.aiCredits;
+        return json({
+          plan: { id: plan.id, name: plan.name, status: plan.status, version: plan.version },
+          subscription: snapshot.subscription,
+          entitlements: plan.entitlements,
+          usage: { seats: null, activeJobs: null, storageBytes: null, aiCredits: credits.usedCredits },
+          aiCredits: {
+            month: credits.month, used: credits.usedCredits, limit: credits.includedCredits,
+            remaining: credits.remainingIncludedCredits, byTask: credits.byTask,
+            updatedAt: credits.updatedAt, unit: 'successful_generation', ledger: credits.bucketBalances,
+          },
+          enforcement: {
+            enabled: credits.enforcementEnabled,
+            activeJobs: false,
+            reason: credits.enforcementEnabled
+              ? 'Plan-versioned AI credit enforcement is enabled.'
+              : 'Plan-versioned entitlements are informational; no workspace limit is enforced by this read route.',
+          },
+        });
+      } catch { return json({ error: 'Durable billing read projection is unavailable.' }, 503); }
+    }
   }
 
   const parsed = await readJson(request);
