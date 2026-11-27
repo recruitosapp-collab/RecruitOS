@@ -154,3 +154,4 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Inventory the Render filesystem-backed JSON stores and private-document directory, then create a tenant-bound encrypted export and SHA-256 manifest. Supabase Storage's zero-object count does not prove the Render filesystem is empty.
 - [ ] Do not migrate, initialize or overwrite any target stores until production tenant identity, source inventory, encrypted backup and restore verification are evidenced.
 - [ ] Complete remaining Worker route families and isolated staging E2E; keep route flags and Render fallback unchanged until every release gate passes.
+- [x] Compute point-in-time SHA-256 fingerprints for all seven current Supabase `workspace_stores` payloads; record that these do not replace the encrypted Render export or private-file checksums.

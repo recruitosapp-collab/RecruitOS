@@ -51,10 +51,27 @@ The named `RecruitOS` agency is only a candidate. It has no membership rows, no 
 
 The Supabase private bucket currently contains zero objects. This does **not** prove the Render Node service has no local private files: `server/privateFileStorage.js` uses a filesystem-backed private-document directory, and the available Render connector cannot inspect the service filesystem or attached runtime data. No Render filesystem inventory or private-file checksum was created.
 
+
+### Supabase JSON-store SHA-256 inventory fingerprints
+
+Read-only fingerprints were computed on 2026-11-27 at approximately 12:32 UTC using PostgreSQL `pgcrypto.digest(convert_to(payload::text,'UTF8'),'sha256')`. These hashes cover the current `workspace_stores.payload` JSONB text representation only. They are not an encrypted backup, do not cover Render filesystem data, and cannot be used to restore a store.
+
+| Agency | Store | Payload bytes | Array records | SHA-256 |
+|---|---|---:|---:|---|
+| RecruitOS | roles | 2,906 | 9 | `edd682c12e2777f771f4c332a2cff1c6f588bae9a0ece7f3c5d8e1528bf03f27` |
+| RecruitOS | sessions | 2 | 0 | `4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945` |
+| RecruitOS Preview | audit-events | 22,646 | 73 | `80e06fffd80402d50c5f26d836edcba4f0199f4f94e9c6f3e475f6ea90badd4c` |
+| RecruitOS Preview | roles | 2,906 | 9 | `edd682c12e2777f771f4c332a2cff1c6f588bae9a0ece7f3c5d8e1528bf03f27` |
+| RecruitOS Preview | settings | 419 | 0 | `bee7260e2fb236518b7f21bfd969d21a6bdc682fe88146fa9c0b2e4715c619cd` |
+| RecruitOS Preview | users | 411 | 1 | `9f57ff1b022245b416e1f3d72c02fd0990be61d20ca58669e522e235a83167de` |
+| RecruitOS Preview | workspace | 9,305 | 5 array entries | `b0c39f4a897e9e575fba9fa516bcc9ba5c8031c5f420aec29489bc4696005` |
+
+The Preview workspace object also contains six `workspaceData` object keys; the array-record column does not count those object keys. These fingerprints are a point-in-time comparison aid only. Production identity remains unresolved until the Render tenant variable is matched.
+
 ## Backup and migration status
 
 - No production export was performed.
-- No encrypted backup or SHA-256 manifest was created.
+- No encrypted backup or export SHA-256 manifest was created. The Supabase JSON-store fingerprints above are inventory metadata only.
 - No source-store payload was copied or overwritten.
 - No Supabase migration was applied.
 - No Preview data was promoted.
