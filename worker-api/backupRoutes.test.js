@@ -31,6 +31,7 @@ function harness({
   failWrite = null,
   failRollbackWrite = null,
   failFileWriteAt = null,
+  invalidFileKeyAt = null,
   slowFileWriteAt = null,
   fileWriteDelayMs = 0,
   failRemove = null,
@@ -71,7 +72,9 @@ function harness({
         await new Promise((resolve) => setTimeout(resolve, fileWriteDelayMs));
       }
       if (failFileWriteAt === index) throw new Error('file staging failed');
-      const privateFileKey = 'new-file-' + index;
+      const privateFileKey = invalidFileKeyAt === index
+        ? 'invalid-file-' + index
+        : `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
       writtenFiles.push(privateFileKey);
       return { privateFile: true, privateFileKey, fileSize: 1, mimeType: 'application/pdf' };
     },
@@ -221,7 +224,40 @@ test('restore rolls back persisted stores and removes staged files after a write
   assert.equal(result.recoveryRequired, false);
   assert.deepEqual(h.data.workspace, workspace);
   assert.deepEqual(h.data.documents, []);
-  assert.deepEqual(h.removed, ['new-file-0']);
+  assert.deepEqual(h.removed, ['00000000-0000-4000-8000-000000000000']);
+});
+
+test('restores private files only when the storage adapter returns a UUID object key', async () => {
+  const h = harness();
+  const backup = await signedBackup({
+    documents: [{ id: 'restored-doc', title: 'Restored CV', type: 'Candidate CV', fileData: 'data:application/pdf;base64,QQ==' }],
+  });
+  const response = await handleBackupRoute(request('POST', { backup }), h);
+  const result = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(result.cleanupPending, 0);
+  assert.equal(h.data.documents.length, 1);
+  assert.equal(h.data.documents[0].privateFile, true);
+  assert.match(h.data.documents[0].privateFileKey, /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  assert.equal(Object.hasOwn(h.data.documents[0], 'fileData'), false);
+  assert.deepEqual(h.writtenFiles, [h.data.documents[0].privateFileKey]);
+  assert.deepEqual(h.removed, []);
+});
+
+test('requires manual recovery when private-file staging returns a non-UUID object key', async () => {
+  const h = harness({ invalidFileKeyAt: 0 });
+  const backup = await signedBackup({
+    documents: [{ id: 'restored-doc', title: 'Restored CV', type: 'Candidate CV', fileData: 'data:application/pdf;base64,QQ==' }],
+  });
+  const response = await handleBackupRoute(request('POST', { backup }), h);
+  const result = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(result.code, 'BACKUP_RESTORE_ROLLBACK_INCOMPLETE');
+  assert.equal(result.recoveryRequired, true);
+  assert.equal(result.failedCompensations, 1);
+  assert.deepEqual(h.writtenFiles, ['invalid-file-0']);
+  assert.deepEqual(h.removed, []);
+  assert.deepEqual(h.writes, []);
 });
 
 test('waits for a slow sibling file stage to settle before compensating after another stage fails', async () => {
@@ -239,8 +275,8 @@ test('waits for a slow sibling file stage to settle before compensating after an
   assert.equal(result.recoveryRequired, true);
   assert.equal(result.failedCompensations, 1);
   assert.equal(h.fileWriteAttempts.value, 2);
-  assert.deepEqual(h.writtenFiles, ['new-file-1']);
-  assert.deepEqual(h.removed, ['new-file-1']);
+  assert.deepEqual(h.writtenFiles, ['00000000-0000-4000-8000-000000000001']);
+  assert.deepEqual(h.removed, ['00000000-0000-4000-8000-000000000001']);
   assert.deepEqual(h.writes, []);
 });
 
@@ -329,8 +365,8 @@ test('rolls workspace stores and staged files back when the atomic AI ledger imp
   assert.deepEqual(h.data.roles, original.roles);
   assert.deepEqual(h.data.settings, original.settings);
   assert.deepEqual(h.data['audit-events'], original['audit-events']);
-  assert.deepEqual(h.writtenFiles, ['new-file-0']);
-  assert.deepEqual(h.removed, ['new-file-0']);
+  assert.deepEqual(h.writtenFiles, ['00000000-0000-4000-8000-000000000000']);
+  assert.deepEqual(h.removed, ['00000000-0000-4000-8000-000000000000']);
   assert.deepEqual(h.imported, []);
 });
 
