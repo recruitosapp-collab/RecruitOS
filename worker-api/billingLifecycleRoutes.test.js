@@ -595,3 +595,58 @@ test('checkout refuses a Cashfree return URL without the required order_id place
   assert.equal(response.status, 503);
   assert.equal(intents, 0);
 });
+
+
+test('Cashfree webhook verifies and hashes the exact original UTF-8 request bytes', async () => {
+  const event = { type: 'PAYMENT_SUCCESS_WEBHOOK', note: 'RecruitOS ₹', data: {
+    order: { order_id: 'rco_123e4567-e89b-42d3-a456-426614174000', order_currency: 'INR' },
+    payment: { cf_payment_id: 'raw-byte-payment', payment_amount: 1769, payment_currency: 'INR', payment_status: 'SUCCESS' },
+  } };
+  const rawText = JSON.stringify(event);
+  const rawBytes = new TextEncoder().encode(rawText);
+  let verifiedBytes;
+  let applied;
+  const billing = baseBilling();
+  billing.applyPaymentEvent = async (input) => { applied = input; return { ok: true, outcome: 'applied' }; };
+  const response = await handleBillingLifecycleRoute(new Request('https://api.example.test/api/billing/cashfree/webhook', {
+    method: 'POST',
+    headers: { 'x-webhook-signature': 'valid', 'x-webhook-timestamp': '1700000000' },
+    body: rawBytes,
+  }), {
+    billing,
+    provider: {
+      webhookReady: true, orderReady: true,
+      verifyWebhook: async ({ rawBody }) => { verifiedBytes = rawBody; return true; },
+      verifyPayment: async () => ({ ok: true, paid: true }),
+    },
+    cryptoImpl: webcrypto,
+  });
+  assert.equal(response.status, 200);
+  assert.ok(verifiedBytes instanceof Uint8Array);
+  assert.deepEqual(verifiedBytes, rawBytes);
+  const digest = await webcrypto.subtle.digest('SHA-256', rawBytes);
+  const expectedHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  assert.equal(applied.payloadSha256, expectedHash);
+});
+
+test('Cashfree webhook rejects invalid UTF-8 after raw-byte signature verification and before order lookup', async () => {
+  let verified = 0;
+  let lookups = 0;
+  const billing = baseBilling();
+  billing.resolveWebhookOrder = async () => { lookups += 1; return { found: false }; };
+  const response = await handleBillingLifecycleRoute(new Request('https://api.example.test/api/billing/cashfree/webhook', {
+    method: 'POST',
+    headers: { 'x-webhook-signature': 'valid', 'x-webhook-timestamp': '1700000000' },
+    body: new Uint8Array([0xff, 0xfe]),
+  }), {
+    billing,
+    provider: {
+      webhookReady: true, orderReady: true,
+      verifyWebhook: async ({ rawBody }) => { verified += 1; assert.deepEqual(rawBody, new Uint8Array([0xff, 0xfe])); return true; },
+      verifyPayment: async () => ({ ok: true, paid: true }),
+    },
+  });
+  assert.equal(response.status, 400);
+  assert.equal(verified, 1);
+  assert.equal(lookups, 0);
+});
