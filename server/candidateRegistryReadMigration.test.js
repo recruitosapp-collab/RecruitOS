@@ -26,6 +26,7 @@ test('candidate list RPC bounds search, filters and pagination', () => {
 
 test('candidate list RPC detects incomplete legacy projections instead of hiding profiles', () => {
   assert.match(migration, /v_workspace_count = v_registry_count/);
+  assert.match(migration, /candidate workspace snapshot is missing/);
   assert.match(migration, /v_projection_ready :=/);
   assert.match(migration, /'projection_ready', false/);
   assert.match(migration, /candidate_record_id = trim\(item\.candidate->>'id'\)/);
