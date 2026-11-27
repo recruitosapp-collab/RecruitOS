@@ -12,7 +12,7 @@ begin
     or to_regprocedure('public.recruitos_reject_interview_event_mutation()') is null
     or to_regprocedure('public.recruitos_record_recruitment_workflow(uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb)') is null
     or to_regprocedure('public.recruitos_record_candidate_workflow(uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb)') is null
-    or to_regprocedure('public.recruitos_record_placement_workflow(uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb)') is null then
+    or to_regprocedure('public.recruitos_record_placement_workflow(uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb)') is null then
     raise exception 'RecruitOS candidate workflow composition prerequisites are missing; apply the candidate, pipeline, interview and placement parent migrations first';
   end if;
 end;
@@ -205,8 +205,8 @@ $$;
 
 revoke all on function public.recruitos_record_candidate_recruitment_workflow(uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb) from public, anon, authenticated;
 grant execute on function public.recruitos_record_candidate_recruitment_workflow(uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb) to service_role;
-revoke all on function public.recruitos_record_candidate_placement_workflow(uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb) from public, anon, authenticated;
-grant execute on function public.recruitos_record_candidate_placement_workflow(uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb) to service_role;
+revoke all on function public.recruitos_record_candidate_placement_workflow(uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb) from public, anon, authenticated;
+grant execute on function public.recruitos_record_candidate_placement_workflow(uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb) to service_role;
 
 comment on function public.recruitos_record_candidate_recruitment_workflow(uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb) is
   'Atomically persists candidate profile and pipeline projections followed by interview changes under one tenant workspace snapshot.';
