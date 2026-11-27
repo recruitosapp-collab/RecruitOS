@@ -157,7 +157,7 @@ export async function handleBillingLifecycleRoute(request, {
     if (!provider || provider.webhookReady !== true || provider.orderReady !== true
       || typeof provider.verifyWebhook !== 'function' || typeof provider.verifyPayment !== 'function'
       || !billing || typeof billing.resolveWebhookOrder !== 'function'
-      || typeof billing.applyPaymentEvent !== 'function') {
+      || (typeof billing.applyPaymentEvent !== 'function' && typeof billing.applyAiCreditTopupPaymentEvent !== 'function')) {
       return json({ error: 'Cashfree sandbox webhook is not configured.', code: 'CASHFREE_WEBHOOK_NOT_CONFIGURED' }, 503);
     }
     const limitedBody = await readTextLimited(request, 131072);
