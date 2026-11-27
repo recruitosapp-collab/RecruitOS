@@ -113,6 +113,7 @@ test('event reads always filter by tenant, invoice and payment and order by sequ
   assert.deepEqual(fake.query.ordering, ['sequence_no', { ascending: true }])
   assert.equal(fake.query.pageLimit, 251)
   assert.equal(result.truncated, false)
+  await assert.rejects(repository.listEvents({ invoiceId: INVOICE, paymentReference: 'payment-1', limit: 1000 }), /between 1 and 999/)
 })
 
 test('event reads fail closed on cross-tenant rows and signal truncation', async () => {
@@ -142,7 +143,8 @@ test('SQL migration defines tenant-scoped immutable accounts and append-only eve
   assert.match(migration, /billing_refund_accounts[\s\S]*?references public\.agencies\(id\) on delete restrict/i)
   assert.match(migration, /billing_refund_events_account_fk[\s\S]*?references public\.billing_refund_accounts/i)
   assert.match(migration, /unique \(tenant_id, idempotency_key\)/i)
-  assert.match(migration, /unique \(tenant_id, invoice_id, payment_reference, refund_id, event_type\)/i)
+  assert.match(migration, /unique \(tenant_id, refund_id, event_type\)/i)
+  assert.match(migration, /unique \(tenant_id, refund_id, sequence_no\)/i)
   assert.match(migration, /billing_refund_accounts_append_only[\s\S]*?before update or delete/i)
   assert.match(migration, /billing_refund_events_append_only[\s\S]*?before update or delete/i)
 })
@@ -161,7 +163,7 @@ test('SQL migration forces RLS and grants only service-role read plus RPC execut
 test('SQL migration pins privileged function paths and serializes invoice payment transitions', () => {
   const migration = readFileSync(new URL('../supabase/migrations/20261127084500_recruitos_billing_refund_ledger.sql', import.meta.url), 'utf8')
   assert.equal((migration.match(/set search_path = pg_catalog, pg_temp/gi) || []).length, 3)
-  assert.match(migration, /pg_advisory_xact_lock[\s\S]*?billing-refund:/i)
+  assert.match(migration, /billing-refund-id:[\s\S]*?pg_advisory_xact_lock[\s\S]*?billing-refund:/i)
   assert.match(migration, /from public\.billing_refund_accounts[\s\S]*?for update/i)
   assert.match(migration, /sum\(a\.amount_paise\)[\s\S]*?refund_failed/i)
   assert.match(migration, /max\(sequence_no\)[\s\S]*?insert into public\.billing_refund_events/i)
