@@ -160,3 +160,19 @@ The draft Worker billing migration `20261127210000_recruitos_worker_subscription
 PR #160 also replaces the AI snapshot RPC to remove the legacy JSON usage fallback and keep `prior_usage_credits=0`, avoiding double-counting because the base reservation RPC computes current included usage from the append-only ledger. These migrations are draft and unapplied to shared Supabase. Coordinated child PR #164 registers the PR #160 Worker handlers in `worker.js` and `routeConfig.js`: subscription lifecycle has a separate flag without payment-credential gating, Cashfree webhook dispatch requires `CASHFREE_ENV=sandbox` and the existing client ID/client secret Worker bindings, and owner-only AI refund has its own flag. Signed Cashfree webhooks resolve tenant identity only from the verified durable order intent and are rejected on Preview Workers or with a tenant-selector header. All new route flags remain off. `GET /api/billing/entitlements` and `GET /api/billing/ai-ledger` are registered through `recruitos_billing_read`; an unprovisioned entitlement returns 503 rather than inventing a Free plan. `POST /api/billing/ai-ledger` admin adjustment remains blocked. All AI/billing routes without a registered native handler fail closed before the legacy Render fallback. The client secret signs webhooks per the current provider contract, and provider verification must confirm the sandbox order and payment list before settlement. No Cashfree credentials or payment requests have been used.
 
 Still separate: normalized `billing_invoices`/`billing_payments` registration from PR #113, SaaS payment refunds from PR #110, purchased/admin credit FIFO/expiry, Cashfree provider refund submission, and full recurring subscription auto-charge. The owner-approved AI-generation credit refund route is implemented in PR #160 and registered in coordinated child PR #164; its Worker flag remains off pending disposable staging and owner-approval verification.
+
+
+## Worker-native AI credit FIFO and admin adjustments — draft, unapplied
+
+The next billing migration, `20261128030000_recruitos_ai_credit_fifo_admin_adjustments.sql`, extends the durable reservation bucket set to `included`, `purchased`, `admin`, and `unmetered`.
+
+- Spending priority is included plan credits first, then purchased lots, then owner-adjusted admin lots.
+- Within purchased/admin buckets, expired lots are excluded; earliest expiry wins, with `created_at` and UUID as deterministic FIFO tie-breakers.
+- `ai_credit_reservation_allocations` links each purchased/admin reservation to one exact positive grant ledger row. The allocation table is tenant-scoped, RLS + FORCE RLS, and append-only.
+- Active reservations hold a lot allocation. Failed/released/expired reservations free it. Successful settlement keeps it consumed. An append-only refund for the same generation restores the allocation only until the original grant expiry.
+- A reservation also expires when its credit lot expires, even if its processing TTL has not elapsed.
+- Owner-approved admin grants require a positive bounded amount, reason, idempotency key and explicit future expiry. Revocation is tied to one grant lot and cannot exceed its unspent balance.
+- Legacy unlinked debits or usage in a purchased/admin bucket make that bucket fail closed until reconciled; they are never silently assigned to a lot.
+- The billing read projection reports net purchased/admin balances after active reservations. No plan prices, grants, purchases or tenant data are seeded.
+
+The Worker adjustment handler and tenant-bound RPC adapter are drafted in the AI/Billing child PR. Route registration must be coordinated with Platform Foundation; no UI integration is included. This migration has not been applied or runtime-tested. Purchased-credit grant creation still requires a verified Cashfree top-up flow; the current Cashfree checkout is for subscription plan versions only.
