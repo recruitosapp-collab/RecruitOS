@@ -17,7 +17,7 @@ test('candidate registry creates tenant-keyed profile and child tables with RLS 
 test('candidate and pipeline foreign keys are tenant-composite and NOT VALID for legacy reconciliation', () => {
   assert.match(migration, /submissions_candidate_registry_fk[\s\S]*?foreign key \(tenant_id, candidate_record_id\)[\s\S]*?not valid/i);
   assert.match(migration, /pipeline_events_candidate_registry_fk[\s\S]*?foreign key \(tenant_id, candidate_record_id\)[\s\S]*?not valid/i);
-  assert.match(migration, /references public\.candidates \(tenant_id, candidate_record_id\)/i);
+  assert.match(migration, /references public\.candidates \(tenant_id, candidate_record_id\)[\s\S]*?deferrable initially deferred not valid/i);
 });
 
 test('candidate identity and event history are protected by immutable and append-only triggers', () => {
