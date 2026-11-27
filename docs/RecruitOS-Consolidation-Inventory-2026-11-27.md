@@ -116,6 +116,10 @@ Important limitations:
 
 These are source-level changes. The combined test suite and Vite build have not been run. PR #62 and PR #5 remain open source PRs; they were selectively ported and not merged or closed.
 
+## Consolidation branch progress snapshot
+
+At the latest repository audit, the main-based consolidation PR is **86 commits ahead, 0 behind `main`**, with **88 changed files** (11,009 additions, 256 deletions). Twenty source PR workstreams have been selectively ported or manually reconciled into the branch; source PRs remain open and Draft. The roadmap currently has 25 checked and 29 unchecked checklist entries. These checklist counts are not a feature-completion percentage and do not replace runtime verification.
+
 ## Roadmap-derived remaining release gates
 
 The current roadmap has 24 unchecked checklist entries. Its narrative explicitly says several underlying UI/workflow elements already exist, while production persistence, tenancy, runtime validation, compliance and operational readiness remain. Consolidation must preserve this distinction.
