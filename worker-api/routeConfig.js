@@ -31,6 +31,12 @@ const ROUTES = [
     matches: (path) => path === '/api/ai/usage',
   },
   {
+    group: 'ai-generation',
+    flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED',
+    requiresGemini: true,
+    matches: (path, method) => path === '/api/ai/generate' && method === 'POST',
+  },
+  {
     group: 'platform-admin',
     flag: 'RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED',
     matches: (path) => path === '/api/platform-admin' || path.startsWith('/api/platform-admin/'),
@@ -144,6 +150,10 @@ export function resolveEnabledRouteConfig({
   if (route.requiresCashfree) {
     if (!hasText(env.CASHFREE_CLIENT_ID)) missingBindings.push('CASHFREE_CLIENT_ID');
     if (!hasText(env.CASHFREE_CLIENT_SECRET)) missingBindings.push('CASHFREE_CLIENT_SECRET');
+  }
+
+  if (route.requiresGemini && !hasText(env.GEMINI_API_KEY)) {
+    missingBindings.push('GEMINI_API_KEY');
   }
 
   return Object.freeze({
