@@ -48,6 +48,21 @@ create table if not exists public.subscriptions (
   created_at timestamptz not null default statement_timestamp(), updated_at timestamptz not null default statement_timestamp(),
   check ((status = 'trialing' and trial_ends_at is not null and trial_used) or status <> 'trialing')
 );
+create or replace function public.recruitos_bump_subscription_revision()
+returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $
+begin
+  if (to_jsonb(new) - 'revision' - 'updated_at') is distinct from (to_jsonb(old) - 'revision' - 'updated_at') then
+    new.revision := old.revision + 1;
+    new.updated_at := statement_timestamp();
+  end if;
+  return new;
+end;
+$;
+revoke all on function public.recruitos_bump_subscription_revision() from public, anon, authenticated;
+drop trigger if exists subscriptions_revision_guard on public.subscriptions;
+create trigger subscriptions_revision_guard before update on public.subscriptions
+for each row execute function public.recruitos_bump_subscription_revision();
+
 create table if not exists public.subscription_events (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references public.agencies(id) on delete restrict,
@@ -176,7 +191,7 @@ begin
   end if;
   select * into v_subscription from public.subscriptions s where s.tenant_id = p_tenant_id for share;
   if not found then return jsonb_build_object('available', false, 'reason', 'SUBSCRIPTION_NOT_PROVISIONED'); end if;
-  if v_subscription.status not in ('trialing','active','past_due','grace_period')
+  if v_subscription.status not in ('free','trialing','active','past_due','grace_period')
     or (v_subscription.status = 'trialing' and (v_subscription.trial_ends_at is null or v_subscription.trial_ends_at <= statement_timestamp()))
     or (v_subscription.status in ('past_due','grace_period') and (v_subscription.grace_ends_at is null or v_subscription.grace_ends_at <= statement_timestamp()))
     or (v_subscription.status = 'active' and v_subscription.current_period_end is not null and v_subscription.current_period_end <= statement_timestamp()) then
@@ -320,7 +335,7 @@ begin
   if not exists (select 1 from public.workspace_memberships m where m.tenant_id = p_tenant_id and m.user_id = p_actor_id and m.status = 'active') then
     raise exception 'Active tenant membership is required' using errcode = '42501';
   end if;
-  if not exists (select 1 from public.workspace_stores ws cross join lateral jsonb_array_elements(ws.payload) u
+  if not exists (select 1 from public.workspace_stores ws cross join lateral jsonb_array_elements(case when jsonb_typeof(ws.payload) = 'array' then ws.payload else '[]'::jsonb end) u
     where ws.tenant_id = p_tenant_id and ws.store_key = 'users' and u->>'id' = p_actor_id and u->>'isOwner' = 'true') then
     raise exception 'Workspace owner approval is required for AI refunds' using errcode = '42501';
   end if;
