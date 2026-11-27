@@ -1,4 +1,5 @@
 import { buildCandidateWorkflowPayload } from '../server/candidateRegistryPersistence.js'
+import { buildCandidateDocumentWorkflowPayload } from '../server/candidateDocumentPersistence.js'
 
 const STORE_KEYS = new Set([
   'users',
@@ -133,6 +134,21 @@ export function createTenantStoreRepository({
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS candidate workflow RPC returned an invalid response.'); }
       if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS candidate workflow RPC returned an unexpected result.');
+      return { saved: result.saved, reason: result.reason || null, duplicate: result.duplicate === true };
+    },
+
+    async recordCandidateDocuments({ expectedDocuments = null, documents, candidates, actor, at, auditEvents = [] }) {
+      const payload = buildCandidateDocumentWorkflowPayload({
+        tenantId, expectedDocuments, documents, candidates, actor, at, auditEvents,
+      });
+      const response = await request('/rest/v1/rpc/recruitos_record_candidate_documents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS candidate document RPC returned an invalid response.'); }
+      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS candidate document RPC returned an unexpected result.');
       return { saved: result.saved, reason: result.reason || null, duplicate: result.duplicate === true };
     },
 
