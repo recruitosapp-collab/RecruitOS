@@ -13,18 +13,20 @@ table_state as (
     has_table_privilege('anon', c.oid, 'SELECT') as anon_select,
     has_table_privilege('authenticated', c.oid, 'SELECT') as auth_select
   from expected_tables e
-  left join pg_catalog.pg_class c on c.relname = e.object_name
-  left join pg_catalog.pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
-  where c.oid is null or n.oid is not null
+  left join pg_catalog.pg_namespace n on n.nspname = 'public'
+  left join pg_catalog.pg_class c on c.relname = e.object_name and c.relnamespace = n.oid and c.relkind = 'r'
 ),
-expected_constraints(object_name) as (
-  values ('billing_payments_invoice_fk'::text),
-    ('billing_refund_accounts_invoice_fk'), ('billing_refund_accounts_payment_fk')
+expected_constraints(object_name, table_name) as (
+  values ('billing_payments_invoice_fk'::text, 'billing_payments'::text),
+    ('billing_refund_accounts_invoice_fk', 'billing_refund_accounts'),
+    ('billing_refund_accounts_payment_fk', 'billing_refund_accounts')
 ),
 constraint_state as (
   select e.object_name, c.oid is not null as object_exists, coalesce(c.convalidated, false) as validated
   from expected_constraints e
-  left join pg_catalog.pg_constraint c on c.conname = e.object_name
+  left join pg_catalog.pg_namespace n on n.nspname = 'public'
+  left join pg_catalog.pg_class r on r.relname = e.table_name and r.relnamespace = n.oid
+  left join pg_catalog.pg_constraint c on c.conname = e.object_name and c.conrelid = r.oid
 ),
 expected_functions(object_name) as (
   values ('recruitos_register_billing_invoice'::text), ('recruitos_register_billing_payment')
@@ -36,18 +38,21 @@ function_state as (
     has_function_privilege('anon', p.oid, 'EXECUTE') as anon_execute,
     has_function_privilege('authenticated', p.oid, 'EXECUTE') as auth_execute
   from expected_functions e
-  left join pg_catalog.pg_proc p on p.proname = e.object_name
-  left join pg_catalog.pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
-  where p.oid is null or n.oid is not null
+  left join pg_catalog.pg_namespace n on n.nspname = 'public'
+  left join pg_catalog.pg_proc p on p.proname = e.object_name and p.pronamespace = n.oid
 ),
-expected_triggers(object_name) as (
-  values ('billing_invoices_append_only'::text), ('billing_payments_append_only'), ('billing_refund_accounts_source_guard')
+expected_triggers(object_name, table_name) as (
+  values ('billing_invoices_append_only'::text, 'billing_invoices'::text),
+    ('billing_payments_append_only', 'billing_payments'),
+    ('billing_refund_accounts_source_guard', 'billing_refund_accounts')
 ),
 trigger_state as (
   select e.object_name, t.oid is not null as object_exists,
     case t.tgenabled when 'O' then 'enabled' when 'D' then 'disabled' else t.tgenabled::text end as trigger_status
   from expected_triggers e
-  left join pg_catalog.pg_trigger t on t.tgname = e.object_name and not t.tgisinternal
+  left join pg_catalog.pg_namespace n on n.nspname = 'public'
+  left join pg_catalog.pg_class c on c.relname = e.table_name and c.relnamespace = n.oid
+  left join pg_catalog.pg_trigger t on t.tgname = e.object_name and t.tgrelid = c.oid and not t.tgisinternal
 ),
 orphan_counts as (
   select

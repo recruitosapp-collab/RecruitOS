@@ -150,3 +150,9 @@ test('SQL requires GST allocation to reconcile when the invoice is fully paid', 
   const sql = readFileSync(new URL('../supabase/migrations/20261127093500_recruitos_billing_invoice_payment_registry.sql', import.meta.url), 'utf8')
   assert.match(sql, /v_paid_total = v_invoice\\.total_amount_paise[\\s\\S]*?v_gst_total <> v_invoice\\.gst_amount_paise/)
 })
+
+
+test('postflight explicitly reports missing tables, constraints, functions and triggers', () => {
+  const sql = readFileSync(new URL('../supabase/verification/billing_invoice_payment_registry_postflight.sql', import.meta.url), 'utf8')
+  for (const expected of ['expected_tables', 'expected_constraints', 'expected_functions', 'expected_triggers']) assert.ok(sql.includes(expected))
+})
