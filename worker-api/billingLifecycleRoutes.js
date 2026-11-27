@@ -11,11 +11,37 @@ function cookieValue(request, name) {
   if (!entry) return '';
   try { return decodeURIComponent(entry.slice(name.length + 1)); } catch { return ''; }
 }
-async function readJson(request) {
-  const raw = await request.text();
-  if (encoder.encode(raw).byteLength > MAX_BODY_BYTES) return { error: 'Request is too large.', status: 413 };
+async function readTextLimited(request, maxBytes) {
+  const declaredLength = Number(request.headers.get('content-length'));
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) return { error: 'Request body is too large.', status: 413 };
+  const reader = request.body?.getReader();
+  if (!reader) return { text: '' };
+  const decoder = new TextDecoder();
+  let total = 0;
+  let text = '';
   try {
-    const value = raw ? JSON.parse(raw) : {};
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      total += chunk.value?.byteLength || 0;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return { error: 'Request body is too large.', status: 413 };
+      }
+      text += decoder.decode(chunk.value, { stream: true });
+    }
+    text += decoder.decode();
+    return { text };
+  } catch {
+    try { await reader.cancel(); } catch { /* already closed */ }
+    return { error: 'Request body could not be read.', status: 400 };
+  }
+}
+async function readJson(request) {
+  const limited = await readTextLimited(request, MAX_BODY_BYTES);
+  if (limited.error) return limited;
+  try {
+    const value = limited.text ? JSON.parse(limited.text) : {};
     return value && typeof value === 'object' && !Array.isArray(value) ? { value } : { error: 'Request body must be a JSON object.', status: 400 };
   } catch { return { error: 'Invalid JSON.', status: 400 }; }
 }
@@ -120,9 +146,9 @@ export async function handleBillingLifecycleRoute(request, {
       || typeof billing.applyPaymentEvent !== 'function') {
       return json({ error: 'Cashfree sandbox webhook is not configured.', code: 'CASHFREE_WEBHOOK_NOT_CONFIGURED' }, 503);
     }
-    let rawBody;
-    try { rawBody = await request.text(); } catch { return json({ error: 'Webhook body could not be read.' }, 400); }
-    if (encoder.encode(rawBody).byteLength > 131072) return json({ error: 'Webhook body is too large.' }, 413);
+    const limitedBody = await readTextLimited(request, 131072);
+    if (limitedBody.error) return json({ error: limitedBody.error }, limitedBody.status);
+    const rawBody = limitedBody.text;
     const signature = request.headers.get('x-webhook-signature') || '';
     const timestamp = request.headers.get('x-webhook-timestamp') || '';
     let valid = false;
