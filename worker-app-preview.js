@@ -64,7 +64,7 @@ export async function runAppPreviewSmoke(env = APP_PREVIEW_ENV) {
 
   const productionTenant = String(env.RECRUITOS_TENANT_ID || '').trim().toLowerCase();
   const previewTenant = String(env.RECRUITOS_PREVIEW_TENANT_ID || '').trim().toLowerCase();
-  const secretBindings = ['SUPABASE_SECRET_KEY', 'RECRUITOS_DOCUMENT_ENCRYPTION_KEY', 'RECRUITOS_BACKUP_SIGNING_KEY', 'GEMINI_API_KEY', 'CASHFREE_CLIENT_SECRET', 'CASHFREE_WEBHOOK_SECRET'];
+  const secretBindings = ['SUPABASE_SECRET_KEY', 'RECRUITOS_SETUP_TOKEN', 'RECRUITOS_DOCUMENT_ENCRYPTION_KEY', 'RECRUITOS_BACKUP_SIGNING_KEY', 'GEMINI_API_KEY', 'CASHFREE_CLIENT_ID', 'CASHFREE_CLIENT_SECRET', 'CASHFREE_WEBHOOK_SECRET', 'CASHFREE_ENV'];
   const safety = {
     distinctSyntheticTenants: Boolean(productionTenant && previewTenant && productionTenant !== previewTenant),
     legacyFallbackDisabled: env.RECRUITOS_DISABLE_LEGACY_API_FALLBACK === 'true',
