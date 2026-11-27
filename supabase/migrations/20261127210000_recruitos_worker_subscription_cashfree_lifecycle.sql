@@ -31,6 +31,11 @@ create table if not exists public.cashfree_order_intents (
   updated_at timestamptz not null default statement_timestamp(),
   unique (tenant_id, idempotency_key)
 );
+alter table public.subscriptions add constraint subscriptions_active_period_check
+  check (status <> 'active' or (current_period_start is not null and current_period_end is not null and current_period_end > current_period_start)) not valid;
+alter table public.subscriptions add constraint subscriptions_grace_period_check
+  check (status not in ('past_due','grace_period') or grace_ends_at is not null) not valid;
+
 create index if not exists cashfree_order_intents_tenant_status_idx
   on public.cashfree_order_intents (tenant_id, status, created_at desc);
 
@@ -57,7 +62,7 @@ revoke all on public.cashfree_order_intents from public, anon, authenticated, se
 revoke all on public.cashfree_webhook_events from public, anon, authenticated, service_role;
 
 create or replace function public.recruitos_assert_subscription_owner(p_tenant_id uuid, p_actor_id text)
-returns void language plpgsql security invoker set search_path = pg_catalog, pg_temp as $$
+returns void language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 begin
   if p_tenant_id is null or p_actor_id is null or length(btrim(p_actor_id)) not between 1 and 128 then
     raise exception 'Invalid subscription actor' using errcode = '22023';
@@ -84,7 +89,7 @@ revoke all on function public.recruitos_assert_subscription_owner(uuid,text) fro
 grant execute on function public.recruitos_assert_subscription_owner(uuid,text) to service_role;
 
 create or replace function public.recruitos_subscription_read(p_tenant_id uuid, p_actor_id text)
-returns jsonb language plpgsql security invoker set search_path = pg_catalog, pg_temp as $$
+returns jsonb language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare v_subscription public.subscriptions%rowtype; v_plan public.plan_versions%rowtype;
 begin
   if p_tenant_id is null or p_actor_id is null then
@@ -116,7 +121,7 @@ $$;
 
 create or replace function public.recruitos_subscription_start_trial(
   p_tenant_id uuid, p_actor_id text, p_plan_version_id uuid, p_idempotency_key text
-) returns jsonb language plpgsql security invoker set search_path = pg_catalog, pg_temp as $$
+) returns jsonb language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare v_plan public.plan_versions%rowtype; v_subscription public.subscriptions%rowtype; v_event public.subscription_events%rowtype;
   v_existing boolean := false; v_start timestamptz := statement_timestamp(); v_end timestamptz; v_old_status text;
 begin
@@ -144,7 +149,8 @@ begin
   v_end := v_start + make_interval(days => v_plan.trial_days);
   select * into v_subscription from public.subscriptions s where s.tenant_id = p_tenant_id for update;
   v_existing := found;
-  if v_existing and (v_subscription.trial_used or v_subscription.status not in ('free','cancelled','expired')) then
+  if v_existing and (v_subscription.trial_used or v_subscription.status not in ('free','cancelled','expired')
+      or v_subscription.provider_subscription_id is not null) then
     raise exception 'Trial is already used or subscription is not eligible' using errcode = '23514';
   end if;
   v_old_status := case when v_existing then v_subscription.status else null end;
@@ -171,7 +177,7 @@ $$;
 
 create or replace function public.recruitos_subscription_cancel(
   p_tenant_id uuid, p_actor_id text, p_cancel_at_period_end boolean, p_idempotency_key text
-) returns jsonb language plpgsql security invoker set search_path = pg_catalog, pg_temp as $$
+) returns jsonb language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare v_subscription public.subscriptions%rowtype; v_event public.subscription_events%rowtype;
   v_new_status text; v_cancel_at_end boolean; v_key text; v_old_status text;
 begin
@@ -184,7 +190,8 @@ begin
   v_key := 'cancel:' || p_idempotency_key;
   select * into v_event from public.subscription_events e where e.tenant_id = p_tenant_id and e.idempotency_key = v_key;
   if found then
-    if v_event.event_type <> 'cancelled' or v_event.actor_id <> p_actor_id then
+    if v_event.event_type <> 'cancelled' or v_event.actor_id <> p_actor_id
+      or coalesce((v_event.metadata->>'requestedCancelAtPeriodEnd')::boolean,false) is distinct from p_cancel_at_period_end then
       raise exception 'Cancellation idempotency key conflict' using errcode = '23505';
     end if;
     select * into v_subscription from public.subscriptions s where s.tenant_id = p_tenant_id;
@@ -194,6 +201,9 @@ begin
   select * into v_subscription from public.subscriptions s where s.tenant_id = p_tenant_id for update;
   if not found then raise exception 'Subscription is not provisioned' using errcode = 'P0002'; end if;
   v_old_status := v_subscription.status;
+  if v_subscription.status = 'active' and v_subscription.current_period_end is null then
+    raise exception 'Active subscription period is incomplete; cancellation is blocked' using errcode = '23514';
+  end if;
   if v_subscription.provider_subscription_id is not null then
     raise exception 'Provider-managed recurring cancellation is not implemented' using errcode = '0A000';
   end if;
@@ -205,7 +215,7 @@ begin
   insert into public.subscription_events (tenant_id, actor_id, event_type, from_status, to_status, plan_version_id, idempotency_key, metadata)
   values (p_tenant_id, p_actor_id, 'cancelled', v_old_status, v_new_status,
     v_subscription.plan_version_id, v_key,
-    jsonb_build_object('cancelAtPeriodEnd', v_cancel_at_end, 'currentPeriodEnd', v_subscription.current_period_end));
+    jsonb_build_object('requestedCancelAtPeriodEnd', p_cancel_at_period_end, 'cancelAtPeriodEnd', v_cancel_at_end, 'currentPeriodEnd', v_subscription.current_period_end));
   return jsonb_build_object('ok', true, 'duplicate', false, 'status', v_subscription.status,
     'cancelAtPeriodEnd', v_subscription.cancel_at_period_end, 'revision', v_subscription.revision);
 end;
@@ -213,11 +223,11 @@ $$;
 
 create or replace function public.recruitos_cashfree_create_order_intent(
   p_tenant_id uuid, p_actor_id text, p_plan_version_id uuid, p_billing_interval text, p_idempotency_key text
-) returns jsonb language plpgsql security invoker set search_path = pg_catalog, pg_temp as $$
+) returns jsonb language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare v_plan public.plan_versions%rowtype; v_amount bigint; v_existing public.cashfree_order_intents%rowtype;
   v_order_id text; v_event_key text;
 begin
-  if p_tenant_id is null or p_plan_version_id is null or p_billing_interval not in ('monthly','annual')
+  if p_tenant_id is null or p_plan_version_id is null or p_billing_interval is null or p_billing_interval not in ('monthly','annual')
     or p_idempotency_key is null or p_idempotency_key !~ '^[A-Za-z0-9._:-]{8,128}$' then
     raise exception 'Invalid Cashfree order intent' using errcode = '22023';
   end if;
@@ -251,11 +261,11 @@ $$;
 
 create or replace function public.recruitos_cashfree_attach_provider_order(
   p_tenant_id uuid, p_actor_id text, p_order_id text, p_provider_order_id text
-) returns jsonb language plpgsql security invoker set search_path = pg_catalog, pg_temp as $$
+) returns jsonb language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare v_order public.cashfree_order_intents%rowtype;
 begin
   if p_tenant_id is null or p_order_id is null or p_provider_order_id is null
-    or length(btrim(p_provider_order_id)) not between 1 and 128 then
+    or length(btrim(p_provider_order_id)) not between 1 and 128 or p_provider_order_id <> btrim(p_provider_order_id) then
     raise exception 'Invalid Cashfree provider order reference' using errcode = '22023';
   end if;
   perform pg_advisory_xact_lock(hashtext('ai-credit-ledger:' || p_tenant_id::text));
@@ -278,7 +288,7 @@ end;
 $$;
 
 create or replace function public.recruitos_cashfree_resolve_webhook_order(p_order_id text)
-returns jsonb language plpgsql security invoker set search_path = pg_catalog, pg_temp as $$
+returns jsonb language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare v_order public.cashfree_order_intents%rowtype;
 begin
   if p_order_id is null or length(btrim(p_order_id)) not between 1 and 128 then
@@ -295,15 +305,15 @@ $$;
 create or replace function public.recruitos_cashfree_apply_payment_event(
   p_tenant_id uuid, p_order_id text, p_provider_event_key text, p_event_type text,
   p_payment_id text, p_amount_paise bigint, p_currency text, p_payload_sha256 text
-) returns jsonb language plpgsql security invoker set search_path = pg_catalog, pg_temp as $$
+) returns jsonb language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare v_order public.cashfree_order_intents%rowtype; v_existing public.cashfree_webhook_events%rowtype;
   v_subscription public.subscriptions%rowtype; v_had_subscription boolean := false;
   v_start timestamptz; v_end timestamptz; v_outcome text := 'applied'; v_sub_event text;
   v_old_plan_version_id uuid; v_old_status text;
 begin
   if p_tenant_id is null or p_order_id is null or p_provider_event_key is null
-    or length(btrim(p_provider_event_key)) not between 8 and 160
-    or p_event_type not in ('PAYMENT_SUCCESS','PAYMENT_FAILED','PAYMENT_USER_DROPPED')
+    or length(btrim(p_provider_event_key)) not between 8 and 160 or p_provider_event_key <> btrim(p_provider_event_key)
+    or p_event_type is null or p_event_type not in ('PAYMENT_SUCCESS','PAYMENT_FAILED','PAYMENT_USER_DROPPED')
     or p_payment_id is null or length(btrim(p_payment_id)) not between 1 and 128
     or p_amount_paise is null or p_amount_paise <= 0 or p_currency is distinct from 'INR'
     or p_payload_sha256 is null or p_payload_sha256 !~ '^[0-9a-f]{64}$' then
@@ -406,7 +416,7 @@ $$;
 
 create or replace function public.recruitos_subscription_switch_free(
   p_tenant_id uuid, p_actor_id text, p_free_plan_version_id uuid, p_idempotency_key text
-) returns jsonb language plpgsql security invoker set search_path = pg_catalog, pg_temp as $$
+) returns jsonb language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare v_plan public.plan_versions%rowtype; v_subscription public.subscriptions%rowtype;
   v_event public.subscription_events%rowtype; v_existing boolean := false; v_old_status text;
   v_key text;
@@ -436,11 +446,11 @@ begin
   if v_existing then
     v_old_status := v_subscription.status;
     if v_subscription.status in ('past_due','grace_period')
-      and v_subscription.grace_ends_at > statement_timestamp() then
+      and (v_subscription.grace_ends_at is null or v_subscription.grace_ends_at > statement_timestamp()) then
       raise exception 'Grace period has not ended; downgrade is not yet eligible' using errcode = '23514';
     end if;
     if v_subscription.status = 'active'
-      and v_subscription.current_period_end > statement_timestamp() then
+      and (v_subscription.current_period_end is null or v_subscription.current_period_end > statement_timestamp()) then
       raise exception 'Paid subscription period is still active' using errcode = '23514';
     end if;
     update public.subscriptions set plan_version_id = p_free_plan_version_id, status = 'free',
@@ -464,7 +474,7 @@ end;
 $$;
 
 create or replace function public.recruitos_subscription_reconcile_expiry(p_tenant_id uuid)
-returns jsonb language plpgsql security invoker set search_path = pg_catalog, pg_temp as $$
+returns jsonb language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare v_subscription public.subscriptions%rowtype; v_old_status text; v_event_type text; v_reason text; v_new_status text;
   v_key text;
 begin
@@ -475,9 +485,9 @@ begin
   v_old_status := v_subscription.status;
   if v_old_status = 'trialing' and v_subscription.trial_ends_at <= statement_timestamp() then
     v_event_type := 'trial_expired'; v_reason := 'trial_period_elapsed'; v_new_status := 'expired';
-  elsif v_old_status in ('past_due','grace_period') and v_subscription.grace_ends_at <= statement_timestamp() then
+  elsif v_old_status in ('past_due','grace_period') and (v_subscription.grace_ends_at is null or v_subscription.grace_ends_at <= statement_timestamp()) then
     v_event_type := 'downgraded'; v_reason := 'payment_grace_elapsed'; v_new_status := 'expired';
-  elsif v_subscription.cancel_at_period_end and v_subscription.current_period_end <= statement_timestamp() then
+  elsif v_subscription.cancel_at_period_end and (v_subscription.current_period_end is null or v_subscription.current_period_end <= statement_timestamp()) then
     v_event_type := 'cancelled'; v_reason := 'paid_period_elapsed'; v_new_status := 'cancelled';
   else
     return jsonb_build_object('ok', true, 'changed', false, 'status', v_old_status, 'revision', v_subscription.revision);
@@ -495,7 +505,7 @@ end;
 $$;
 
 create or replace function public.recruitos_reject_billing_history_mutation()
-returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $$
+returns trigger language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 begin
   raise exception 'Billing history is append-only' using errcode = '55000';
 end;
