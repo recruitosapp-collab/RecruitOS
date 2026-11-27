@@ -7,10 +7,10 @@ set local lock_timeout = '5s';
 
 do $test$
 declare
-  v_tenant_a uuid := gen_random_uuid();
-  v_tenant_b uuid := gen_random_uuid();
-  v_user_id uuid := gen_random_uuid();
-  v_email text := 'session-revocation-' || pg_catalog.substr(pg_catalog.replace(gen_random_uuid()::text, '-', ''), 1, 12) || '@example.invalid';
+  v_tenant_a uuid := pg_catalog.gen_random_uuid();
+  v_tenant_b uuid := pg_catalog.gen_random_uuid();
+  v_user_id uuid := pg_catalog.gen_random_uuid();
+  v_email text := 'session-revocation-' || pg_catalog.substr(pg_catalog.replace(pg_catalog.gen_random_uuid()::text, '-', ''), 1, 12) || '@example.invalid';
   v_digest_a text := pg_catalog.repeat('a', 64);
   v_digest_b text := pg_catalog.repeat('b', 64);
 begin
