@@ -1,12 +1,12 @@
 -- Tenant-scoped vendor payout and partial-payment ledger.
 -- Refuse to install the payout extension before the placement + recruiter-incentive atomic RPC exists.
-do $
+do $vendor_payout_preflight$
 begin
   if to_regprocedure('public.recruitos_record_placement_workflow(uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb)') is null then
     raise exception 'RecruitOS placement and recruiter incentive migrations must be applied before the vendor payout ledger';
   end if;
 end;
-$;
+$vendor_payout_preflight$;
 
 -- The workspace JSON snapshot remains the compatibility read model; this RPC writes
 -- the snapshot, payout rows, payment entries and audit events in one transaction.
