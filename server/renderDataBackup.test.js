@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createCipheriv, createHash, randomBytes } from 'node:crypto'
+import { createCipheriv, createHash, randomBytes, randomUUID } from 'node:crypto'
 import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -166,13 +166,14 @@ test('local export refuses unrelated top-level files instead of packaging them',
 
 test('local export rejects symlinked store files', async () => {
   const root = await mkdtemp(join(tmpdir(), 'recruitos-backup-'))
-  const outside = join(root, '..', 'outside-recruitos-users.json')
+  const outsideDir = await mkdtemp(join(tmpdir(), 'recruitos-outside-'))
+  const outside = join(outsideDir, randomUUID() + '.json')
   try {
     await writeFile(outside, '[]')
     await symlink(outside, join(root, 'users.json'))
     await assert.rejects(() => localFiles(join(root, 'users.json')), /symbolic|file type/i)
   } finally {
     await rm(root, { recursive: true, force: true })
-    await rm(outside, { force: true })
+    await rm(outsideDir, { recursive: true, force: true })
   }
 })
