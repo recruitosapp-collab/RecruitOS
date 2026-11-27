@@ -41,6 +41,13 @@ test('expired credit lots expire their in-flight reservations before settlement'
 test('refund restores a committed lot allocation only when the append-only refund exists', () => {
   assert.match(sql, /r\.status = 'committed' and not exists \([\s\S]*entry_type = 'refund'[\s\S]*reference_id = a\.generation_id/);
 });
+test('provider refund debits are attributed to the exact grant lot', () => {
+  assert.match(sql, /d\.entry_type in \('admin_adjustment','expiration','refund'\)/);
+  assert.match(sql, /d\.reference_id = l\.id::text/);
+});
+test('historical usage must reconcile to a committed reservation and exact ledger entry', () => {
+  assert.match(sql, /r\.bucket = u\.bucket and r\.status = 'committed' and r\.ledger_entry_id = u\.id/);
+});
 test('admin grants require owner approval, positive credits, expiry and idempotency', () => {
   assert.match(sql, /recruitos_ai_credit_grant_admin[\s\S]*p_credits < 1[\s\S]*p_expires_at is null[\s\S]*recruitos_assert_subscription_owner/);
   assert.match(sql, /Admin AI credit grant idempotency conflict/);
