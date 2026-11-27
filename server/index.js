@@ -10,7 +10,8 @@ import { applyOfferDocumentLifecycle } from './offerDocumentLifecycle.js'
 import { applyInterviewLifecycle } from './interviewLifecycle.js'
 import { applyCandidateSubmissionLifecycle } from './candidateSubmissionLifecycle.js'
 import { applyCandidateRegistryLifecycle } from './candidateRegistryValidation.js'
-import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, recordCloudCandidatePipeline, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
+import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, recordCloudCandidatePipeline, recordCloudCandidateDocuments, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
+import { hasCandidateDocumentChanges, normalizeCandidateDocumentLinks } from './candidateDocumentPersistence.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
@@ -306,6 +307,60 @@ async function hydratePrivateDocuments(documents) {
 async function deleteRemovedDocumentFiles(previous, next) {
   const retained = new Set(next.filter((document) => document.privateFile).map((document) => String(document.privateFileKey || document.id)))
   await Promise.all(previous.filter((document) => document.privateFile && !retained.has(String(document.privateFileKey || document.id))).map((document) => deletePrivateFile(document.privateFileKey || document.id, privateDocumentsDirectory)))
+}
+
+async function cleanupNewDocumentFiles(previous, next) {
+  const previousKeys = new Set(previous.filter((document) => document.privateFile).map((document) => String(document.privateFileKey || document.id)));
+  const newKeys = [...new Set(next
+    .filter((document) => document.privateFile && document.privateFileKey && !previousKeys.has(String(document.privateFileKey)))
+    .map((document) => String(document.privateFileKey)))];
+  await Promise.allSettled(newKeys.map((key) => deletePrivateFile(key, privateDocumentsDirectory)));
+}
+
+async function persistDocumentSnapshot({ expectedStore, previous, next, candidates, actor, at, auditEvents }) {
+  let persisted = next;
+  const candidateChanged = hasCandidateDocumentChanges(previous, next);
+  if (candidateChanged) {
+    try {
+      persisted = normalizeCandidateDocumentLinks(next, candidates);
+    } catch (error) {
+      await cleanupNewDocumentFiles(previous, next);
+      throw error;
+    }
+    if (cloudPersistenceEnabled) {
+      try {
+        const result = await recordCloudCandidateDocuments({
+          expectedDocuments: expectedStore,
+          documents: persisted,
+          candidates,
+          actor,
+          at,
+          auditEvents,
+        });
+        if (!result?.saved) {
+          await cleanupNewDocumentFiles(previous, persisted);
+          throw Object.assign(new Error('Candidate documents changed in another request. Reload and retry.'), { status: 409 });
+        }
+      } catch (error) {
+        await cleanupNewDocumentFiles(previous, persisted);
+        if (error.status === 409) throw error;
+        throw Object.assign(new Error('Candidate document relational persistence is unavailable. Apply the candidate document migration before changing candidate CVs.'), { status: 503 });
+      }
+    } else {
+      await writeStore(documentsFile, persisted);
+      await persistAuditEvents(auditEvents);
+    }
+  } else {
+    await writeStore(documentsFile, persisted);
+    await persistAuditEvents(auditEvents);
+  }
+
+  try {
+    await deleteRemovedDocumentFiles(previous, persisted);
+    return { documents: persisted, cleanupPending: false };
+  } catch {
+    return { documents: persisted, cleanupPending: true };
+  }
 }
 
 function userForRequest(request) {
