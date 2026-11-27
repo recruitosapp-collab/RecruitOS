@@ -205,7 +205,7 @@ function documentEventChanges(before, after, candidates, actorId, actorName, at,
     if (newRows.has(id)) continue;
     const candidate = resolveCandidate(document, candidates);
     events.push(makeEvent(document, candidate, 'deleted', ['deleted_at', 'deleted_by'], actorId, actorName, at, idFactory, {
-      storageCleanupPending: Boolean(document.privateFile && document.privateFileKey),
+      storageCleanupRequired: Boolean(document.privateFile && document.privateFileKey),
     }));
   }
   return events;
