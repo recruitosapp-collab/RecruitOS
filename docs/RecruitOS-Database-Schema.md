@@ -173,6 +173,6 @@ The next billing migration, `20261128030000_recruitos_ai_credit_fifo_admin_adjus
 - A reservation also expires when its credit lot expires, even if its processing TTL has not elapsed.
 - Owner-approved admin grants require a positive bounded amount, reason, idempotency key and explicit future expiry. Future Cashfree top-up grants must also persist an explicit package expiry before becoming spendable. Revocation is tied to one grant lot and cannot exceed its unspent balance.
 - Legacy unlinked debits or usage in a purchased/admin bucket make that bucket fail closed until reconciled; they are never silently assigned to a lot.
-- The billing read projection reports net purchased/admin balances after active reservations. No plan prices, grants, purchases or tenant data are seeded.
+- The billing read projection calls the same per-lot availability helper as reservation spending, so displayed purchased/admin balances include expiry, revocation, refund and active-reservation accounting without double subtraction. No plan prices, grants, purchases or tenant data are seeded.
 
 The Worker adjustment handler and tenant-bound RPC adapter are drafted in the AI/Billing child PR. Route registration must be coordinated with Platform Foundation; no UI integration is included. This migration has not been applied or runtime-tested. Purchased-credit grant creation still requires a verified Cashfree top-up flow; the current Cashfree checkout is for subscription plan versions only.
