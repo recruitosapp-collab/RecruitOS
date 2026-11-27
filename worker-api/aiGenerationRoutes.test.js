@@ -80,6 +80,18 @@ function harness(overrides = {}) {
       return { allowed: true, auditReference: 'opaque-audit-reference' };
     },
   };
+  const entitlements = {
+    async getAiCreditSnapshot(input) {
+      events.push('entitlements:read');
+      events.push({ entitlementInput: input });
+      if (overrides.entitlements) return overrides.entitlements(input);
+      return {
+        source: 'durable', snapshotId: 'opaque-plan-snapshot-v1',
+        planId: 'free', planVersion: '2026-11-free-v1',
+        includedCredits: 50, priorUsageCredits: 2, enforcementEnabled: true,
+      };
+    },
+  };
   const provider = {
     ready: overrides.providerReady === undefined ? true : overrides.providerReady,
     model: 'gemini-test-model',
@@ -89,7 +101,7 @@ function harness(overrides = {}) {
       return { text: 'Reviewable AI draft.', provider: 'gemini', model: 'gemini-test-model' };
     },
   };
-  return { events, data, stores, sessions, credits, consent, provider, now: () => fixedNow };
+  return { events, data, stores, sessions, credits, consent, entitlements, provider, now: () => fixedNow };
 }
 
 test('unmatched paths are not handled by the AI route module', async () => {
@@ -223,10 +235,14 @@ test('unsupported task, empty prompt and oversized prompt are rejected', async (
   assert.equal(h.events.includes('reserve'), false);
 });
 
-test('invalid legacy usage meter fails closed before reservation', async () => {
-  const h = harness({ settings: { billing: { planId: 'free', enforcementEnabled: true, aiUsageMonthly: { '2026-11': { creditsUsed: 1.5 } } } } });
-  const response = await handleAiGenerationRoute(request({ task: 'cv', prompt: 'Resume.' }), { ...h, now: () => fixedNow });
+test('non-durable or unversioned entitlement snapshots fail closed before reservation', async () => {
+  const h = harness({ entitlements: async () => ({
+    source: 'json-settings', snapshotId: 'snapshot', planId: 'free',
+    planVersion: '', includedCredits: 50, priorUsageCredits: 2, enforcementEnabled: true,
+  }) });
+  const response = await handleAiGenerationRoute(request({ task: 'cv', prompt: 'Resume.' }), h);
   assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'AI_ENTITLEMENT_SNAPSHOT_UNAVAILABLE');
   assert.equal(h.events.includes('reserve'), false);
 });
 
@@ -305,4 +321,20 @@ test('consent audit RPC failure releases the reservation and fails closed', asyn
   assert.equal(response.status, 503);
   assert.equal((await response.json()).code, 'AI_CONSENT_AUDIT_UNAVAILABLE');
   assert.equal(h.events.includes('provider:generate'), false);
+});
+
+test('missing durable entitlement snapshot adapter blocks before reservation', async () => {
+  const h = harness();
+  delete h.entitlements;
+  const response = await handleAiGenerationRoute(request({ task: 'jd', prompt: 'Role brief.' }), h);
+  assert.equal(response.status, 503);
+  assert.equal(h.events.includes('reserve'), false);
+});
+
+test('durable entitlement snapshot failure blocks before reservation', async () => {
+  const h = harness({ entitlements: async () => { throw new Error('snapshot RPC unavailable'); } });
+  const response = await handleAiGenerationRoute(request({ task: 'jd', prompt: 'Role brief.' }), h);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'AI_ENTITLEMENT_SNAPSHOT_UNAVAILABLE');
+  assert.equal(h.events.includes('reserve'), false);
 });
