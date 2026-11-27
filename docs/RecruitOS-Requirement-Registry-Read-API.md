@@ -59,7 +59,7 @@ The read RPC does not mutate workspace, requirement or audit records. Requiremen
 ## Explicit limitations
 
 - The read migration is source-only and has not been applied to any database.
-- No disposable PostgreSQL/Supabase environment is available in the connected account at this time; do not use the shared/live RecruitOS project for validation.
+- No disposable PostgreSQL/Supabase environment was used or verified in this run; do not use the shared/live RecruitOS project for validation.
 - PostgreSQL parser/runtime, query plans, RLS/grant runtime, concurrency and signed-in multi-tenant E2E remain unverified.
 - The requirements UI has not yet been switched to this endpoint; the API and compatibility behavior are implemented first.
 - Candidate Profile/Registry and Submission/Pipeline FK reconciliation remains P0-3. Existing consent, duplicate/conflict and ownership protections in PRs #61/#70/#100/#106 must be preserved.
