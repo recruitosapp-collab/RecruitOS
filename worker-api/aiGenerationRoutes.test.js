@@ -225,3 +225,21 @@ test('invalid provider output releases the reservation instead of charging it', 
   assert.equal(response.status, 502);
   assert.equal((await response.json()).creditReservation, 'released');
 });
+
+test('provider timeout releases the reservation and returns a timeout response', async () => {
+  const h = harness({ generate: async () => { const error = new Error('timeout'); error.name = 'TimeoutError'; throw error; } });
+  const response = await handleAiGenerationRoute(request({ task: 'cv', prompt: 'Resume.' }), h);
+  assert.equal(response.status, 504);
+  assert.equal((await response.json()).creditReservation, 'released');
+  assert.ok(h.events.includes('settle:failure'));
+});
+
+test('an expired reservation after provider failure is terminal and not reported as pending', async () => {
+  const h = harness({
+    generate: async () => { throw new Error('provider failed'); },
+    settle: async () => ({ allowed: false, duplicate: false, status: 'expired', reason: 'lease expired' }),
+  });
+  const response = await handleAiGenerationRoute(request({ task: 'cv', prompt: 'Resume.' }), h);
+  assert.equal(response.status, 502);
+  assert.equal((await response.json()).creditReservation, 'expired');
+});
