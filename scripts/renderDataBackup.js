@@ -80,6 +80,8 @@ export function encryptArchive(tenantId, entries, key, metadata = {}) {
     if (sourceBytes > MAX_SOURCE_BYTES) throw new Error('Tenant export exceeds the 128 MiB safety limit; no partial backup was written.')
     return { ...entry, bytes: entry.data.length, sha256: sha(entry.data) }
   })
+  const localPrivateReferenceCount = metadata.localPrivateReferenceCount ?? 0
+  if (!Number.isSafeInteger(localPrivateReferenceCount) || localPrivateReferenceCount < 0) throw new Error('Local private reference count is invalid.')
   const manifest = {
     format: FORMAT, createdAt: metadata.createdAt || new Date().toISOString(),
     tenantId, tenantFingerprint: sha(tenantId), sourceBytes,
@@ -93,6 +95,7 @@ export function encryptArchive(tenantId, entries, key, metadata = {}) {
     relationCounts: metadata.relationCounts || {},
     privateObjectCount: metadata.privateObjectCount || 0,
     localFileCount: metadata.localFileCount || 0,
+    localPrivateReferenceCount,
   }
   const manifestBytes = Buffer.from(canonical(manifest))
   if (manifestBytes.length > 4 * 1024 * 1024) throw new Error('Backup manifest exceeds 4 MiB.')
@@ -125,6 +128,7 @@ export function createPublicBackupManifest(manifest, backupName, backup, key) {
     entryCount: manifest.entries.length, storeCounts: manifest.storeCounts,
     missingStoreKeys: manifest.missingStoreKeys, relationCounts: manifest.relationCounts,
     privateObjectCount: manifest.privateObjectCount, localFileCount: manifest.localFileCount,
+    localPrivateReferenceCount: manifest.localPrivateReferenceCount ?? 0,
     entries: manifest.entries.map((entry) => ({
       pathFingerprint: sha(entry.path), kind: entry.kind, bytes: entry.bytes, sha256: entry.sha256,
       ...(entry.storeKey ? { storeKey: entry.storeKey } : {}),
@@ -190,7 +194,7 @@ export function verifyEncryptedBackup({ backup, key, expectedTenantId, manifest:
     const expected = Buffer.from(createHmac('sha256', derive(key, 'public-manifest-hmac')).update(canonical(safe)).digest('hex'), 'hex')
     const supplied = typeof hmacSha256 === 'string' && /^[a-f0-9]{64}$/i.test(hmacSha256) ? Buffer.from(hmacSha256, 'hex') : Buffer.alloc(0)
     const hmacMatches = supplied.length === expected.length && timingSafeEqual(supplied, expected)
-    if (!hmacMatches || safe.backupSha256 !== sha(backup) || safe.tenantFingerprint !== internal.tenantFingerprint || safe.sourceBytes !== internal.sourceBytes || safe.entryCount !== internal.entries.length || !Array.isArray(safe.entries) || safe.entries.length !== internal.entries.length) throw new Error('Public backup manifest authentication failed.')
+    if (!hmacMatches || safe.backupSha256 !== sha(backup) || safe.tenantFingerprint !== internal.tenantFingerprint || safe.sourceBytes !== internal.sourceBytes || safe.entryCount !== internal.entries.length || ('localPrivateReferenceCount' in internal && safe.localPrivateReferenceCount !== internal.localPrivateReferenceCount) || !Array.isArray(safe.entries) || safe.entries.length !== internal.entries.length) throw new Error('Public backup manifest authentication failed.')
     for (let index = 0; index < internal.entries.length; index += 1) {
       const source = internal.entries[index]
       const exposed = safe.entries[index]
@@ -241,11 +245,15 @@ async function storageFiles(storage, bucket, tenantId, documentKey) {
   return { files, paths, metadata }
 }
 
-export async function localFiles(dataFile) {
+export async function localFiles(dataFile, { allowMissingRoot = false } = {}) {
   const resolvedDataFile = resolve(dataFile)
   const dataRoot = dirname(resolvedDataFile)
   let root
-  try { root = await realpath(dataRoot) } catch (error) { if (error.code === 'ENOENT') return []; throw error }
+  try { root = await realpath(dataRoot) } catch (error) {
+    if (error.code === 'ENOENT' && allowMissingRoot) return []
+    if (error.code === 'ENOENT') throw new Error('Configured Render data directory is missing; confirm that no local source data exists before setting RECRUITOS_BACKUP_LOCAL_DATA_ABSENT_CONFIRMED=true.')
+    throw error
+  }
   if (!Number.isInteger(fsConstants.O_NOFOLLOW)) throw new Error('The runtime does not support no-follow local file reads.')
   const files = []
   let totalBytes = 0
@@ -334,6 +342,30 @@ export async function localFiles(dataFile) {
   return files
 }
 
+export function assertLocalPrivateDocumentReferences(entries, { tenantId = null, remotePaths = new Set() } = {}) {
+  if (!Array.isArray(entries) || !(remotePaths instanceof Set)) throw new Error('Local private document inventory is invalid.')
+  const documentsEntry = entries.find((entry) => entry?.path === 'render-local/documents.json')
+  if (!documentsEntry) return 0
+  let documents
+  try { documents = JSON.parse(documentsEntry.data.toString('utf8')) } catch { throw new Error('Local documents store is invalid JSON.') }
+  if (!Array.isArray(documents)) throw new Error('Local documents store must contain an array.')
+  const localPrivatePaths = new Set(entries.filter((entry) => entry?.kind === 'local-private-file').map((entry) => entry.path))
+  let referenceCount = 0
+  for (const document of documents) {
+    if (!document || !document.privateFile) continue
+    const id = String(document.privateFileKey || document.id || '').trim()
+    if (!id) throw new Error('Local private document reference has no storage identity.')
+    const digest = sha(id)
+    const localPath = 'render-local/private-documents/' + digest + '.enc'
+    const remotePath = tenantId ? tenantId + '/' + digest + '.enc' : null
+    if (!localPrivatePaths.has(localPath) && !(remotePath && remotePaths.has(remotePath))) {
+      throw new Error('Local private document reference has no matching encrypted object (' + digest.slice(0, 12) + ').')
+    }
+    referenceCount += 1
+  }
+  return referenceCount
+}
+
 async function writeNewFile(path, data) {
   const temporary = path + '.' + randomUUID() + '.partial'
   const handle = await open(temporary, 'wx', 0o600)
@@ -380,7 +412,10 @@ export async function createRenderTenantBackup(env = process.env, now = new Date
   const documentKey = decodeKey(env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY, 'RECRUITOS_DOCUMENT_ENCRYPTION_KEY')
   const bucket = env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET || BUCKET
   const storage = await storageFiles(client.storage, bucket, tenantId, documentKey)
-  const local = await localFiles(env.RECRUITOS_DATA_FILE || 'data/users.json')
+  const local = await localFiles(env.RECRUITOS_DATA_FILE || 'data/users.json', {
+    allowMissingRoot: env.RECRUITOS_BACKUP_LOCAL_DATA_ABSENT_CONFIRMED === 'true',
+  })
+  const localPrivateReferenceCount = assertLocalPrivateDocumentReferences(local, { tenantId, remotePaths: storage.paths })
   const documentStore = stores.find((row) => row.store_key === 'documents')
   const documents = Array.isArray(documentStore && documentStore.payload) ? documentStore.payload : []
   for (const document of documents.filter((row) => row && row.privateFile)) {
@@ -408,7 +443,7 @@ export async function createRenderTenantBackup(env = process.env, now = new Date
   const { backup, manifest } = encryptArchive(tenantId, entries, key, {
     createdAt: now.toISOString(), storeCounts: counts, missingStoreKeys,
     relationCounts: Object.fromEntries(Object.entries(relations).map(([table, rows]) => [table, rows.length])),
-    privateObjectCount: storage.files.length, localFileCount: local.length,
+    privateObjectCount: storage.files.length, localFileCount: local.length, localPrivateReferenceCount,
   })
   const verified = verifyEncryptedBackup({ backup, key, expectedTenantId: tenantId })
   if (verified.entries.length !== entries.length || verified.manifest.tenantFingerprint !== fingerprint) throw new Error('Encrypted backup self-verification failed.')
@@ -425,7 +460,7 @@ export async function createRenderTenantBackup(env = process.env, now = new Date
     backupFile: basename(backupPath), manifestFile: basename(manifestPath),
     tenantFingerprint: fingerprint, storeCounts: counts, missingStoreKeys,
     relationCounts: publicFile.relationCounts, privateObjectCount: storage.files.length,
-    localFileCount: local.length, sourceEntryCount: entries.length, sourceBytes,
+    localFileCount: local.length, localPrivateReferenceCount, sourceEntryCount: entries.length, sourceBytes,
     encryptedBackupBytes: written.length, backupSha256: sha(written), verified: true,
   }
 }
