@@ -97,7 +97,8 @@ These structures are a design target only; the current local JSON prototype does
 | `usage_meters` | tenant, meter key, period start/end, used amount, limit snapshot, last updated; supports seats, active jobs, storage and AI usage |
 | `ai_credit_ledger` | tenant, user, job/idempotency key, event type (grant/purchase/deduction/refund/adjustment/expiry), credits (+/-), balance snapshot, source plan/top-up, reason, timestamp; append-only |
 | `ai_credit_purchases` | tenant, package, credits, amount, currency, gateway payment reference, status, purchased/remaining credits, expiry policy, invoice reference |
-| `billing_invoices` / `billing_payments` | subscription invoice/receipt, gateway refs, amount/tax/status/due/paid dates, payment attempts and refund linkage |
+| `billing_invoices` | tenant-scoped immutable issued SaaS invoice facts: invoice number, plan/version snapshot, billing period, INR subtotal/GST/total paise, issue/due dates and bill-to/line-item snapshot |
+| `billing_payments` | tenant/invoice-scoped verified captured payment facts: provider/order/payment references, INR paid/GST paise, paid timestamp and verification attribution; partial payments are bounded transactionally |
 | `billing_refund_accounts` | immutable server-attested tenant/invoice/payment snapshot with INR paid and GST paise; references agencies, with billing invoice/payment FKs deferred until those source tables exist |
 | `billing_refund_events` | append-only tenant/invoice/payment/refund transition sequence, actor, idempotency key, provider refs and tax-review disposition; written only through atomic service-role RPCs |
 | `plan_change_events` | tenant, from/to plan, requested/effective date, proration snapshot, confirmation, actor and audit trail |
@@ -112,3 +113,8 @@ These structures are a design target only; the current local JSON prototype does
 - Gateway webhooks require signature verification, idempotency and safe retry handling.
 - Refund approval reserves paid balance transactionally per tenant/invoice/payment; provider failure releases the reservation, success consumes it, and GST refunds require an explicit finance tax disposition. Refund UUID identity and invoice/payment balance use separate advisory locks acquired in a fixed order. Prepared refund account/event tables are not usable until source billing invoices/payments, authenticated authorization and provider verification are integrated.
 - Plan deletion should be soft/deactivation only when subscriptions or historical invoices reference it.
+
+
+### SaaS invoice/payment registry follow-up
+
+The prepared registry migration adds composite tenant-aware foreign keys from refund accounts to issued invoices and verified payments. Both refund foreign keys start NOT VALID pending aggregate orphan reconciliation; new inserts remain enforced and an insert trigger verifies exact payment amount/tax snapshot equality. The registry does not yet model payment attempts, TDS withholding, statutory tax allocation, subscription lifecycle or provider webhooks.

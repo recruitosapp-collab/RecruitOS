@@ -60,3 +60,9 @@ This repository adapter is not wired to a route yet. Before enabling it:
 - PostgreSQL parsing/execution, RLS runtime tests, rollback/concurrency tests and full repository test/build/lint have not been run.
 - Migration and postflight are prepared only. No shared/production database was changed.
 - No Cashfree credentials were read and no checkout, refund, webhook, deployment or production operation was performed.
+
+## Normalized invoice/payment source follow-up
+
+A child migration prepares immutable tenant-scoped SaaS invoice and verified-payment tables. Refund accounts gain composite tenant-aware invoice/payment foreign keys (initially NOT VALID) and a BEFORE INSERT guard that requires exact currency, paid amount and GST equality with the registered payment. See docs/RecruitOS-Billing-Invoice-Payment-Registry.md for the source contract and rollout gates.
+
+The registry is not applied or connected to an authenticated API. Payment registration accepts only a server-attested verified capture; it does not call Cashfree or verify a webhook. Existing refund rows must be reconciled with the read-only postflight before FK validation in a separately reviewed disposable-database step.
