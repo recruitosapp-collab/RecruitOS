@@ -32,6 +32,13 @@ test('atomic workflow RPC composes profile and pipeline writes under one workspa
   assert.match(migration, /service-role only/i);
 });
 
+test('candidate profile functions pin SECURITY DEFINER search paths', () => {
+  for (const name of ['recruitos_guard_candidate_identity', 'recruitos_reject_candidate_event_mutation', 'recruitos_record_candidate_workflow']) {
+    assert.match(migration, new RegExp('create or replace function public\\\\.' + name + '[\\\\s\\\\S]*?set search_path = pg_catalog, pg_temp', 'i'));
+  }
+  assert.doesNotMatch(migration, /set search_path = public, pg_temp/i);
+});
+
 test('rollout scripts are read-only and preserve legacy reconciliation gate', () => {
   assert.match(preflight, /READ ONLY/i);
   assert.match(preflight, /duplicate_record_code_groups/i);
