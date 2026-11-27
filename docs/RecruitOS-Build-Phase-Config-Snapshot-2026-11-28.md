@@ -1,0 +1,60 @@
+# RecruitOS build-phase configuration snapshot — 2026-11-28
+
+Read-only operational snapshot. This is not a customer-data export, encrypted backup, or restore point. No secret values or tenant UUIDs are recorded.
+
+## Supabase project
+
+- Project: `RecruitOS` (`smabksaqfsnycavanyyv`)
+- Status: `ACTIVE_HEALTHY`
+- Region: `ap-south-1`
+- PostgreSQL: `17.12.0.000`
+
+Project-wide counts:
+- Agencies: 2
+- Workspace-store rows: 7
+- Memberships: 0
+- Durable sessions: 0
+- Platform-admin records: 1
+- Objects in `recruitos-private-documents`: 0
+
+Production agency store inventory (selected by the exact agency name `RecruitOS`; Preview was not selected or copied):
+- `roles`: 9 entries, 2,906 serialized bytes
+- `sessions`: 0 entries, 2 serialized bytes
+- No production-agency rows for `users`, `workspace`, `documents`, `audit-events`, or `settings`.
+
+The Preview agency remains separate. No Preview tenant payload was read or migrated into the production agency.
+
+## Render legacy service
+
+- Service: `recruitos-api`
+- Service ID: `srv-dbuut5jl550s73bocf9g`
+- Workspace: `tea-dbuj5hdg1s2s73c16n20`
+- Repository: `recruitosapp-collab/RecruitOS`
+- Runtime: Node
+- Branch: `main`
+- Build: `npm ci`
+- Start: `npm run api`
+- Auto-deploy: off
+- Maintenance mode: disabled
+- Suspended: no
+- Service remains active and unchanged.
+
+## Cloudflare RecruitOS account
+
+- Account ID: `580d769765b42c5eded0b415a5e7ea02`
+- Production Worker `recruitos` was not modified by this run.
+- Isolated Worker: `recruitos-team-atomic-runtime-smoke-20261128-r11`
+- Deployment: `5d24687207f742ce89b655e2e244004a`
+- Version: `5d246872-07f7-42ce-89b6-55e2e244004a`
+- workers.dev enabled; Preview URLs disabled
+- Zero bindings; synthetic in-memory repository only; no Supabase, production secrets, or Render upstream.
+- Direct HTTP smoke was blocked before Worker execution; Cloudflare Observability showed zero request/invocation events in the inspected window.
+
+## Safety and scope
+
+- No secret values read, printed, or changed.
+- No SQL migration applied; applied schema unchanged.
+- No customer-data export, bulk backup, restore, or import.
+- No Preview data copied into production.
+- No production Worker deployment or routing change.
+- Exact Render service retained; no Render resource deleted.
