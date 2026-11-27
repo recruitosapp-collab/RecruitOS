@@ -979,6 +979,7 @@ test('Worker billing entitlement and AI-ledger reads use the tenant-scoped durab
   const snapshot = {
     available: true,
     subscriptionAvailable: true,
+    entitlementActive: true,
     subscription: { status: 'trialing', planVersionId: '123e4567-e89b-42d3-a456-426614174001', revision: 1 },
     plan: { id: '123e4567-e89b-42d3-a456-426614174000', name: 'Growth', status: 'active', version: 1, entitlements: { aiAssistant: true } },
     aiCredits: {
