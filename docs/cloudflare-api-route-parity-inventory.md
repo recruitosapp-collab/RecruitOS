@@ -22,14 +22,14 @@ The inventory below describes source-level parity, not proof that production fla
 | GET /api/users, POST /api/users, PATCH /api/users/:id, DELETE /api/users/:id | worker-api/teamReadRoutes.js | Implemented behind team flag; membership/session revocation runtime tests pending |
 | GET /api/backup, POST /api/backup/restore | worker-api/backupRoutes.js + worker-api/backupIntegrity.js | Signed tenant-bound Worker implementation exists; keep RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED off until isolated signed-in two-tenant restore/rollback passes |
 | POST /api/billing/cashfree/webhook | No dispatch handler on this branch; enabled route groups return 501 before legacy proxy fallback | AI Billing task owns payment/webhook parity; existing route-config declaration is not proof of implementation |
-| GET /api/billing/subscription, GET /api/billing/entitlements, GET /api/billing/ai-ledger | worker-api/billingReadRoutes.js | Implemented behind billing-read flag; sibling AI Billing owns write/payment/ledger behavior |
+| GET /api/billing/entitlements, GET /api/billing/ai-ledger | worker-api/aiBillingRoutes.js | Durable plan-version snapshot and tenant-scoped ledger RPC behind AI Billing flag; subscription GET remains 501 |
 | POST /api/billing/subscription | Explicit Worker gate returns 501 SUBSCRIPTION_MUTATIONS_NOT_READY before the isolate-local billingReadRoutes queue can run | All Worker subscription writes remain disabled until AI Billing supplies a durable tenant-scoped contract; no billing mutation logic was changed here |
 | POST /api/billing/ai-ledger | No Worker write handler; the billing-read route gate now matches all methods and returns 501 for this unsupported write when enabled | AI Billing task owns ledger mutations; no write logic was changed here |
 | GET /api/settings, PUT /api/settings | worker-api/settingsRoutes.js | Implemented behind settings flag |
 | POST /api/ai/extract-resume, GET /api/ai/models, POST /api/ai/generate | No Worker handler in this branch | AI provider/runtime ownership; do not add Gemini or credit logic in this platform child |
 | GET /api/workspace, PUT /api/workspace | worker-api/workspaceRoutes.js | Implemented behind workspace flag; full data parity and concurrency staging remain |
 | GET /api/documents, PUT /api/documents, POST /api/documents, retention and document-id subroutes | worker-api/documentRoutes.js + worker-api/privateFileStorage.js | Implemented behind document flag; private-file staging/key recovery E2E remains |
-| GET /api/ai/usage (Worker route-config entry) | No dispatch handler in this branch; enabled route group returns 501 before legacy proxy fallback | AI Billing task owns usage/credit contract; route-config declaration alone is not parity |
+| GET /api/ai/usage (Worker route-config entry) | worker-api/aiBillingRoutes.js; durable entitlement snapshot + tenant-scoped ledger usage RPC, behind AI Usage or AI Billing flag | AI Billing; live secret/consent and disposable staging verification pending |
 
 ## Worker-only readiness endpoints
 
@@ -41,7 +41,7 @@ The inventory below describes source-level parity, not proof that production fla
 1. Keep each RECRUITOS_WORKER_*_ROUTES_ENABLED flag off until its own contract and isolated staging E2E pass.
 2. Platform Admin's global workspace registry is permitted only after active platform-admin authorization. Its membership lookup remains filtered by the immutable request tenant; global metadata reads select no workspace payloads.
 3. A divergent earlier Worker Platform Admin implementation in PR #21 was reviewed but not copied: its missing-user-store path returned null and could fall through to the legacy proxy. This child instead returns 503 and keeps the enabled route inside the Worker. The platform-admin handler never returns null for an enabled /api/platform-admin/* path. PlatformAdmin.jsx waits for the Worker capability response and renders the registry read-only until detail/control parity exists.
-4. Team, settings, workspace, document and billing-read handlers return 503 when the request tenant's users store is missing; backup and platform-admin handlers retain their dedicated 503 codes. No auth-store failure returns null.
+4. Team, settings, workspace, document and AI billing handlers return 503 when the request tenant's users store is missing; backup and platform-admin handlers retain their dedicated 503 codes. No auth-store failure returns null.
 5. After native dispatch, any request matched by an enabled routeConfig but not handled by a Worker module returns 501 WORKER_ROUTE_NOT_IMPLEMENTED before the Render proxy. Cashfree and subscription lifecycle remain unwired; AI usage now dispatches through the durable AI billing handler.
 6. Keep the backup flag off until signed-in disposable-tenant export/restore, HMAC tamper rejection, cross-tenant rejection, AI-ledger snapshot consistency, private-file rollback and compensation all pass.
 7. Billing/Cashfree/AI-credit mutations remain with the AI Billing task; ATS/CRM and other core records remain with Core Modules.
