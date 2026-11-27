@@ -63,6 +63,8 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 
 **AI credit concurrency increment (draft):** Cloud AI generation now has a prepared tenant-scoped reservation/settlement migration and API adapter. Reservations are acquired before local Ollama generation, share the ledger advisory lock, expire abandoned work, reject duplicate generation keys and commit or release atomically. The migration is not applied; PostgreSQL runtime/concurrency verification remains a release gate. Purchased-credit spending remains inactive.
 
+**AI credit safety validation (draft, PR #119):** A provider-independent reference model and source-contract tests now cover concurrent reservation caps, same-key idempotency, expiry, failure release, successful settlement, duplicate generation, tenant isolation, simulated transaction rollback, and backup/restore boundaries. Backup-only Worker adapters use reservation-quiescent export/restore RPC wrappers under the same tenant advisory lock; ordinary billing reads keep the existing snapshot RPC. These are reviewable source changes only. PostgreSQL runtime/concurrency, Worker E2E and full repository tests remain release gates.
+
 - [ ] Validate proposed Free/Starter/Growth/Professional/Enterprise pricing, included seats/jobs/storage/AI credits and feature packaging with customer interviews and cost modelling.
 - [ ] Build editable plan catalogue and versioning; Super Admin can create, edit, deactivate, publish/private and configure signup eligibility.
 - [ ] Implement tenant subscriptions, trial lifecycle (proposed 14 days; no card; no automatic charge), renewal/cancellation, payment-failure grace period and downgrade-to-Free behaviour. Feature-flagged Worker GET/read routes and draft trial/switch-to-Free handlers exist; the write path is not production-safe until converted to durable cross-isolate atomic RPCs and concurrency-tested.
@@ -118,3 +120,12 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Apply import, append-only and snapshot-export migrations in disposable non-production PostgreSQL/Supabase; run postflight and verify lock-order behavior under concurrent usage/import/export.
 - [ ] Run signed backup export/restore/rollback drill with private documents, AI ledger, malformed/tampered/cross-tenant backups and forced mid-restore failures.
 
+
+
+## 2026-11-27 AI credit reservation safety follow-up
+
+- [x] Add provider-independent reference-model tests for concurrent reservation, idempotency, expiry, failure release, successful settlement, duplicate generation, tenant isolation and rollback.
+- [x] Block AI credit backup export and restore while an unexpired generation reservation is active, using the shared tenant advisory transaction lock.
+- [x] Keep ordinary Worker billing ledger reads separate from the backup-only quiescence RPC.
+- [ ] Apply reservation and backup-quiescence migrations only in disposable non-production PostgreSQL/Supabase; run postflight and two-session lock/concurrency tests.
+- [ ] Run signed-in Worker backup/restore rollback E2E and full repository test/build/lint validation.
