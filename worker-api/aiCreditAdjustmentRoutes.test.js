@@ -36,7 +36,8 @@ test('only adjustment routes are handled and legacy GET remains with billing rea
   assert.equal(await handleAiCreditAdjustmentRoute(new Request('https://recruitos.test/api/other'), {}), null);
   assert.equal(await handleAiCreditAdjustmentRoute(new Request('https://recruitos.test/api/billing/ai-ledger'), {}), null);
   const response = await handleAiCreditAdjustmentRoute(new Request('https://recruitos.test/api/billing/ai-ledger', { method: 'POST' }), {});
-  assert.equal(response.status, 503);
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).code, 'AI_CREDIT_ADJUSTMENT_CONTRACT_MIGRATION_REQUIRED');
 });
 test('requires an authenticated owner before any adjustment RPC', async () => {
   const deps = dependencies({ owner: false });
