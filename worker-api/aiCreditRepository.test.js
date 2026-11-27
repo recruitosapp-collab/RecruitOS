@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createAiCreditReservationRepository } from './aiCreditRepository.js';
+const tenant = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
+const actor = tenant;
+const generation = '123e4567-e89b-42d3-a456-426614174000';
+const snapshot = '323e4567-e89b-42d3-a456-426614174000';
+const reservation = 'a7f4c8d1-2e3b-4a5c-8d9e-0123456789ab';
+const secret = 'fake-service-role-secret-not-real';
+function create(fetchImpl) { return createAiCreditReservationRepository({ supabaseUrl: 'https://example.supabase.co', serviceRoleKey: secret, tenantId: tenant, fetchImpl }); }
+
+test('reads a durable plan-versioned AI snapshot with tenant and actor bound in the repository', async () => {
+  let call;
+  const repository = create(async (url, init) => { call = { url: String(url), init }; return Response.json({ available: true, snapshotId: snapshot, planId: 'free', planVersion: 'free:1', includedCredits: 50, priorUsageCredits: 2, enforcementEnabled: false }); });
+  const result = await repository.getAiCreditSnapshot({ actorId: actor, generationId: generation, month: '2026-11' });
+  assert.equal(result.source, 'durable'); assert.equal(result.snapshotId, snapshot);
+  assert.equal(call.url, 'https://example.supabase.co/rest/v1/rpc/recruitos_get_ai_credit_snapshot');
+  const body = JSON.parse(call.init.body); assert.equal(body.p_tenant_id, tenant); assert.equal(body.p_actor_id, actor); assert.equal(body.p_generation_id, generation); assert.equal('tenantId' in body, false);
+});
+test('an unavailable plan snapshot fails closed', async () => {
+  const repository = create(async () => Response.json({ available: false, reason: 'SUBSCRIPTION_NOT_PROVISIONED' }));
+  await assert.rejects(repository.getAiCreditSnapshot({ actorId: actor, generationId: generation, month: '2026-11' }));
+});
+test('consent authorization sends only opaque references and metadata to its RPC', async () => {
+  let call;
+  const repository = create(async (url, init) => { call = { url: String(url), init }; return Response.json({ allowed: true, auditReference: reservation }); });
+  const result = await repository.authorizeAndAudit({ actorId: actor, generationId: generation, task: 'cv', provider: 'gemini', purpose: 'external_ai_processing', subjectRefs: [snapshot] });
+  assert.equal(result.allowed, true); const body = JSON.parse(call.init.body); assert.deepEqual(body.p_subject_refs, [snapshot]); assert.equal('prompt' in body, false); assert.equal('content' in body, false);
+});
+test('reservation uses only the immutable snapshot identifier, not caller-supplied credit amounts', async () => {
+  let call;
+  const repository = create(async (url, init) => { call = { url: String(url), init }; return Response.json({ allowed: true, duplicate: false, status: 'reserved', reservationId: reservation, bucket: 'included', check: { limit: 50, used: 2, remaining: 47 } }); });
+  const result = await repository.reserve({ month: '2026-11', task: 'cv', generationId: generation, snapshotId: snapshot, planId: 'free', planVersion: 'free:1', includedCredits: 50, priorUsageCredits: 2, enforcementEnabled: true, actorId: actor });
+  assert.equal(result.allowed, true); assert.equal(call.url, 'https://example.supabase.co/rest/v1/rpc/recruitos_ai_credit_reserve_versioned');
+  const body = JSON.parse(call.init.body); assert.equal(body.p_tenant_id, tenant); assert.equal(body.p_snapshot_id, snapshot); assert.equal(body.p_generation_id, generation);
+  assert.equal('p_included_credits' in body, false); assert.equal('p_enforcement_enabled' in body, false);
+});
+test('settlement calls the versioned atomic RPC', async () => {
+  let call; const repository = create(async (url, init) => { call = { url: String(url), init }; return Response.json({ allowed: true, duplicate: false, status: 'committed', entry: { id: reservation } }); });
+  const result = await repository.settle({ generationId: generation, outcome: 'success' }); assert.equal(result.status, 'committed');
+  assert.equal(call.url, 'https://example.supabase.co/rest/v1/rpc/recruitos_ai_credit_settle_versioned'); assert.equal(JSON.parse(call.init.body).p_tenant_id, tenant);
+});
+test('refund is tenant-bound and idempotency metadata is validated before RPC', async () => {
+  let call; const repository = create(async (url, init) => { call = { url: String(url), init }; return Response.json({ allowed: true, duplicate: false, status: 'refunded', entry: { id: reservation } }); });
+  const result = await repository.refund({ generationId: generation, actorId: actor, reason: 'Provider response was unusable.', idempotencyKey: 'refund:123e4567-e89b-42d3-a456-426614174000' });
+  assert.equal(result.status, 'refunded'); assert.equal(call.url, 'https://example.supabase.co/rest/v1/rpc/recruitos_ai_credit_refund'); assert.equal(JSON.parse(call.init.body).p_tenant_id, tenant);
+});
+test('RPC failures never echo response bodies or the service key', async () => {
+  const repository = create(async () => new Response('sensitive-provider-body', { status: 500 }));
+  await assert.rejects(repository.getAiCreditSnapshot({ actorId: actor, generationId: generation, month: '2026-11' }), (error) => { assert.doesNotMatch(error.message, /sensitive-provider-body|fake-service-role-secret/); return true; });
+});
+test('repository rejects invalid origins, tenant IDs and missing secrets', () => {
+  const base = { serviceRoleKey: secret, tenantId: tenant, fetchImpl: async () => Response.json({}) };
+  assert.throws(() => createAiCreditReservationRepository({ ...base, supabaseUrl: 'http://example.supabase.co' }));
+  assert.throws(() => createAiCreditReservationRepository({ ...base, supabaseUrl: 'https://user:pass@example.supabase.co' }));
+  assert.throws(() => createAiCreditReservationRepository({ ...base, supabaseUrl: 'https://example.supabase.co', tenantId: 'bad' }));
+  assert.throws(() => createAiCreditReservationRepository({ ...base, supabaseUrl: 'https://example.supabase.co', serviceRoleKey: '' }));
+});
