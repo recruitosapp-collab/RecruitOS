@@ -24,18 +24,32 @@ function request(method = 'GET', body, headers = {}) {
   });
 }
 
-function harness({ actor = owner, users = [owner], initial = {}, failWrite = null, tenantId = TENANT_A } = {}) {
+function harness({
+  actor = owner,
+  users = [owner],
+  initial = {},
+  failWrite = null,
+  failRollbackWrite = null,
+  failFileWriteAt = null,
+  failRemove = null,
+  tenantId = TENANT_A,
+} = {}) {
   const data = { users, workspace, documents: [], roles, settings: {}, 'audit-events': [], ...initial };
   const imported = [];
   const removed = [];
   const writtenFiles = [];
   const readCalls = [];
   const writes = [];
+  const writeAttempts = new Map();
   const stores = {
     async readStore(key) { readCalls.push(key); return data[key] ?? null; },
     async writeStore(key, value) {
       writes.push(key);
-      if (failWrite === key) throw new Error('write failed');
+      const attempt = (writeAttempts.get(key) || 0) + 1;
+      writeAttempts.set(key, attempt);
+      if ((failWrite === key && attempt === 1) || (failRollbackWrite === key && attempt > 1)) {
+        throw new Error('write failed');
+      }
       data[key] = value;
     },
     async deleteStore(key) { delete data[key]; },
@@ -48,8 +62,17 @@ function harness({ actor = owner, users = [owner], initial = {}, failWrite = nul
   const sessions = { async get() { return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {} };
   const files = {
     async read(id) { return 'data:application/pdf;base64,QQ=='; },
-    async write(dataUrl) { const privateFileKey = 'new-file-' + writtenFiles.length; writtenFiles.push(privateFileKey); return { privateFile: true, privateFileKey, fileSize: 1, mimeType: 'application/pdf' }; },
-    async remove(id) { removed.push(id); },
+    async write(dataUrl) {
+      const index = writtenFiles.length;
+      if (failFileWriteAt === index) throw new Error('file staging failed');
+      const privateFileKey = 'new-file-' + index;
+      writtenFiles.push(privateFileKey);
+      return { privateFile: true, privateFileKey, fileSize: 1, mimeType: 'application/pdf' };
+    },
+    async remove(id) {
+      if (failRemove === id) throw new Error('file cleanup failed');
+      removed.push(id);
+    },
   };
   return { data, stores, sessions, files, imported, removed, writtenFiles, readCalls, writes, tenantId, backupIntegrity };
 }
@@ -187,10 +210,59 @@ test('restore rolls back persisted stores and removes staged files after a write
     documents: [{ id: 'doc-1', title: 'New CV', type: 'Candidate CV', fileData: 'data:application/pdf;base64,QQ==' }],
   }) }), h);
   assert.equal(response.status, 503);
+  const result = await response.json();
+  assert.equal(result.code, 'BACKUP_RESTORE_ROLLED_BACK');
+  assert.equal(result.recoveryRequired, false);
   assert.deepEqual(h.data.workspace, workspace);
   assert.deepEqual(h.data.documents, []);
   assert.deepEqual(h.removed, ['new-file-0']);
 });
+
+test('waits for every private-file staging attempt before compensating known staged objects', async () => {
+  const h = harness({ failFileWriteAt: 1 });
+  const backup = await signedBackup({
+    documents: [
+      { id: 'doc-1', title: 'First CV', type: 'Candidate CV', fileData: 'data:application/pdf;base64,QQ==' },
+      { id: 'doc-2', title: 'Second CV', type: 'Candidate CV', fileData: 'data:application/pdf;base64,Qg==' },
+    ],
+  });
+  const response = await handleBackupRoute(request('POST', { backup }), h);
+  const result = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(result.code, 'BACKUP_RESTORE_ROLLBACK_INCOMPLETE');
+  assert.equal(result.recoveryRequired, true);
+  assert.equal(result.failedCompensations, 1);
+  assert.deepEqual(h.writtenFiles, ['new-file-0']);
+  assert.deepEqual(h.removed, ['new-file-0']);
+  assert.deepEqual(h.writes, []);
+});
+
+test('reports incomplete recovery when a workspace-store compensation fails', async () => {
+  const h = harness({ failWrite: 'settings', failRollbackWrite: 'workspace' });
+  const response = await handleBackupRoute(request('POST', { backup: await signedBackup() }), h);
+  const result = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(result.code, 'BACKUP_RESTORE_ROLLBACK_INCOMPLETE');
+  assert.equal(result.recoveryRequired, true);
+  assert.equal(result.failedCompensations, 1);
+});
+
+test('reports pending superseded-file cleanup after a successful restore', async () => {
+  const oldFileKey = 'f1c5e3d0-5b2a-4d4e-8f10-112233445588';
+  const h = harness({
+    initial: {
+      documents: [{ id: 'old-doc', title: 'Old JD', type: 'Job Description', privateFile: true, privateFileKey: oldFileKey }],
+    },
+    failRemove: oldFileKey,
+  });
+  const response = await handleBackupRoute(request('POST', { backup: await signedBackup({ documents: [] }) }), h);
+  const result = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(result.ok, true);
+  assert.equal(result.cleanupPending, 1);
+  assert.deepEqual(h.data.documents, []);
+});
+
 
 test('backup export initializes the default role catalogue when migrating an older workspace', async () => {
   const h = harness({ initial: { roles: null } });
