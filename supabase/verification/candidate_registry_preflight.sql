@@ -56,4 +56,8 @@ from public.pipeline_events e
 where not exists (
   select 1 from workspace_candidates wc
   where wc.tenant_id = e.tenant_id and wc.candidate->>'id' = e.candidate_record_id
-);
+)
+union all
+select 'invalid_consent_status', count(*)
+from normalized
+where consent_status is not null and consent_status not in ('Not captured', 'Captured', 'Withdrawn');
