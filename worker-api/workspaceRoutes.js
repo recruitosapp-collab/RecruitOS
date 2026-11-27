@@ -66,7 +66,7 @@ function workspaceVisibleTo(workspace, user, roles, planEnforcement = null) {
   return {
     clients: roleCan(user, roles, workspaceModuleForField.clients) && planAllows(workspaceModuleForField.clients) ? workspace.clients || [] : [],
     requirements: roleCan(user, roles, workspaceModuleForField.requirements) && planAllows(workspaceModuleForField.requirements) ? workspace.requirements || [] : [],
-    candidates: roleCan(user, roles, workspaceModuleForField.candidates) && planAllows(workspaceModuleForField.candidates) && candidateOwnerScopeStatus(user).ok ? workspace.candidates || [] : [],
+    candidates: roleCan(user, roles, workspaceModuleForField.candidates) && planAllows(workspaceModuleForField.candidates) && candidateOwnerScopeStatus({ ...user, role: roleFor(user, roles)?.name || user.role }).ok ? workspace.candidates || [] : [],
     interviews: roleCan(user, roles, workspaceModuleForField.interviews) && planAllows(workspaceModuleForField.interviews) ? workspace.interviews || [] : [],
     workspaceData: Object.fromEntries(workspaceDataFields.map((key) => [
       key,
@@ -95,7 +95,7 @@ function mergeWorkspaceForRole(input, current, user, roles, planEnforcement = nu
     return merged;
   }
   const merged = { ...current };
-  const candidateScope = candidateOwnerScopeStatus(user);
+  const candidateScope = candidateOwnerScopeStatus({ ...user, role: roleFor(user, roles)?.name || user.role });
   for (const [key, module] of Object.entries(workspaceModuleForField)) {
     if (key === 'candidates' && !candidateScope.ok) continue;
     if (roleCan(user, roles, module, 'write') && planAllows(module) && Array.isArray(input[key])) merged[key] = input[key];
@@ -196,7 +196,7 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements };
       if (url.searchParams.get('view') === 'candidates') {
         if (!roleCan(actor, roles, 'Candidates')) return json({ error: 'Your role cannot read candidate records.' }, 403);
-        const candidateScope = candidateOwnerScopeStatus(actor);
+        const candidateScope = candidateOwnerScopeStatus({ ...actor, role: roleFor(actor, roles)?.name || actor.role });
         if (!candidateScope.ok) return json({ error: candidateScope.error, code: candidateScope.code }, 403);
         if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Candidates')) {
           return json({ error: 'Candidate records are not available on the current plan.' }, 403);
@@ -254,7 +254,7 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       const { entitlements } = resolveWorkspaceEntitlements(billingSettings, new Date(now()));
       const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements };
       const merged = mergeWorkspaceForRole(parsed.value.workspace, current, actor, roles, planEnforcement);
-      const candidateScope = candidateOwnerScopeStatus(actor);
+      const candidateScope = candidateOwnerScopeStatus({ ...actor, role: roleFor(actor, roles)?.name || actor.role });
       if (!candidateScope.ok && Array.isArray(parsed.value.workspace?.candidates) && JSON.stringify(parsed.value.workspace.candidates) !== JSON.stringify(current?.candidates || [])) {
         return { status: 403, body: { error: candidateScope.error, code: candidateScope.code } };
       }
