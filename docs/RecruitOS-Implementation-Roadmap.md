@@ -190,3 +190,12 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add Worker authorization, plan entitlement, fail-closed persistence handling, compatibility fallback and focused regression tests.
 - [ ] Apply the placement read migration only in a disposable staging database; run PostgreSQL parser/runtime, query-plan, rollback, concurrency and two-tenant isolation tests.
 - [ ] Switch the Placements UI to the paginated read endpoint after staging confirms exact projection reconciliation.
+
+
+### Vendor payout Worker parity increment (draft)
+
+- Implemented applyVendorPayoutLifecycle with owner-only commission changes, owner approval/payment capture, partial-payment derivation, duplicate transaction protection and immutable payout history.
+- Added Worker and Node compatibility integration through the existing PUT /api/workspace route; no new Render-dependent route or platform route registration was added.
+- Added tenant-bound atomic persistence for payout, event and payment rows through the 19-argument placement workflow RPC overload.
+- Added migration preflight/postflight and regression tests. Uploaded vendor invoice document links intentionally fail closed until document-lock persistence is integrated.
+- Remaining: vendor payout UI/editor, document-lock migration, full Node test runner, PostgreSQL runtime/replay, staging two-tenant E2E and production release gates.
