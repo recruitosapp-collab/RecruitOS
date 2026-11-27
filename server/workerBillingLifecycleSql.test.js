@@ -4,8 +4,10 @@ import { readFile } from 'node:fs/promises';
 
 const migrationUrl = new URL('../supabase/migrations/20261127210000_recruitos_worker_subscription_cashfree_lifecycle.sql', import.meta.url);
 const aiEntitlementUrl = new URL('../supabase/migrations/20261127200000_recruitos_worker_ai_entitlement_consent.sql', import.meta.url);
+const reservationUrl = new URL('../supabase/migrations/20261127110000_recruitos_ai_credit_reservations.sql', import.meta.url);
 let migration;
 let aiEntitlement;
+let reservationMigration;
 test('load Worker billing lifecycle SQL source', async () => {
   migration = await readFile(migrationUrl, 'utf8');
   aiEntitlement = await readFile(aiEntitlementUrl, 'utf8');
@@ -77,4 +79,17 @@ test('Cashfree payment intent amount comes from published plan version, not requ
   assert.match(fn, /v_amount := case when p_billing_interval/);
   assert.match(fn, /amount_paise/);
   assert.doesNotMatch(fn, /p_amount_paise|p_total_amount/);
+});
+
+test('base reservation derives included usage from ledger when snapshot legacy usage is zero', async () => {
+  migration ||= await readFile(migrationUrl, 'utf8');
+  reservationMigration ||= await readFile(reservationUrl, 'utf8');
+  const start = reservationMigration.indexOf('create or replace function public.recruitos_ai_credit_reserve(');
+  const end = reservationMigration.indexOf('create or replace function public.recruitos_ai_credit_settle_reservation', start);
+  const reserve = reservationMigration.slice(start, end);
+  assert.match(reserve, /select coalesce\(sum\(credits_delta\), 0\)::integer[\s\S]{0,180}from public\.ai_credit_ledger/);
+  const snapshotStart = migration.indexOf('create or replace function public.recruitos_get_ai_credit_snapshot');
+  const snapshotEnd = migration.indexOf('create or replace function public.recruitos_subscription_read', snapshotStart);
+  const snapshot = migration.slice(snapshotStart, snapshotEnd);
+  assert.match(snapshot, /v_prior_usage := 0/);
 });
