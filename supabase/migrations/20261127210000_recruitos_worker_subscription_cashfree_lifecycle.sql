@@ -534,7 +534,7 @@ begin
   select * into v_subscription from public.subscriptions s where s.tenant_id = p_tenant_id for update;
   if not found then return jsonb_build_object('ok', true, 'changed', false, 'reason', 'SUBSCRIPTION_NOT_PROVISIONED'); end if;
   v_old_status := v_subscription.status;
-  if v_old_status = 'trialing' and v_subscription.trial_ends_at <= statement_timestamp() then
+  if v_old_status = 'trialing' and (v_subscription.trial_ends_at is null or v_subscription.trial_ends_at <= statement_timestamp()) then
     v_event_type := 'trial_expired'; v_reason := 'trial_period_elapsed'; v_new_status := 'expired';
   elsif v_old_status in ('past_due','grace_period') and (v_subscription.grace_ends_at is null or v_subscription.grace_ends_at <= statement_timestamp()) then
     v_event_type := 'downgraded'; v_reason := 'payment_grace_elapsed'; v_new_status := 'expired';
