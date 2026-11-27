@@ -57,7 +57,8 @@ export default {
     const isCashfreeWebhook = incomingUrl.pathname === '/api/billing/cashfree/webhook';
     const isBillingSubscription = incomingUrl.pathname === '/api/billing/subscription';
     const isAiCreditRefund = incomingUrl.pathname === '/api/billing/ai-credits/refund';
-    const isBillingSensitiveRoute = isCashfreeWebhook || isBillingSubscription || isAiCreditRefund;
+    const isAiBillingRoute = incomingUrl.pathname === '/api/ai' || incomingUrl.pathname.startsWith('/api/ai/')
+      || incomingUrl.pathname === '/api/billing' || incomingUrl.pathname.startsWith('/api/billing/');
 
     if (isCashfreeWebhook && isPreviewHost) {
       return Response.json({ error: 'Cashfree webhooks are not accepted on Preview Workers.', code: 'CASHFREE_WEBHOOK_PREVIEW_DISABLED' }, {
@@ -472,8 +473,8 @@ async function platformReadiness(env, tenantId) {
 
     // Billing lifecycle, Cashfree webhooks and owner-approved AI refunds must
     // never fall through to the legacy Render API, even while their flags are off.
-    if (isBillingSensitiveRoute && !routeConfig) {
-      return Response.json({ error: 'Worker-native billing route is not enabled.', code: 'WORKER_BILLING_ROUTE_DISABLED' }, {
+    if (isAiBillingRoute && !routeConfig) {
+      return Response.json({ error: 'Worker-native AI/billing route is not enabled.', code: 'WORKER_AI_BILLING_ROUTE_DISABLED' }, {
         status: 503, headers: { 'Cache-Control': 'no-store' },
       });
     }
