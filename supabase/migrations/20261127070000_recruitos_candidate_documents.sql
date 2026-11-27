@@ -141,7 +141,8 @@ create or replace function public.recruitos_record_candidate_documents(
   p_documents jsonb,
   p_candidate_documents jsonb,
   p_document_events jsonb,
-  p_audit_events jsonb
+  p_audit_events jsonb,
+  p_candidate_workflow jsonb
 )
 returns jsonb
 language plpgsql
@@ -156,6 +157,7 @@ declare
   v_existing public.candidate_document_events%rowtype;
   v_active_count integer;
   v_active_projection_count integer;
+  v_candidate_result jsonb;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then
     raise exception 'RecruitOS candidate document RPC is service-role only' using errcode = '42501';
@@ -166,6 +168,9 @@ begin
      or jsonb_typeof(p_candidate_documents) is distinct from 'array'
      or jsonb_typeof(p_document_events) is distinct from 'array'
      or jsonb_typeof(p_audit_events) is distinct from 'array'
+     or jsonb_typeof(p_candidate_workflow) is distinct from 'object'
+     or p_candidate_workflow->>'p_tenant_id' is distinct from p_tenant_id::text
+     or p_candidate_workflow->>'p_projection_only' is distinct from 'true'
      or jsonb_array_length(p_document_events) = 0 then
     raise exception 'RecruitOS candidate document workflow payload is invalid' using errcode = '22023';
   end if;
@@ -202,6 +207,24 @@ begin
     return jsonb_build_object('saved', false, 'reason', 'conflict');
   end if;
 
+  v_candidate_result := public.recruitos_record_candidate_workflow(
+    (p_candidate_workflow->>'p_tenant_id')::uuid,
+    p_candidate_workflow->'p_expected_workspace',
+    p_candidate_workflow->'p_workspace',
+    p_candidate_workflow->'p_audit_events',
+    p_candidate_workflow->'p_candidates',
+    p_candidate_workflow->'p_candidate_skills',
+    p_candidate_workflow->'p_candidate_employments',
+    p_candidate_workflow->'p_candidate_education',
+    p_candidate_workflow->'p_candidate_events',
+    p_candidate_workflow->'p_submissions',
+    p_candidate_workflow->'p_pipeline_events',
+    (p_candidate_workflow->>'p_projection_only')::boolean
+  );
+  if not coalesce((v_candidate_result->>'saved')::boolean, false) then
+    return jsonb_build_object('saved', false, 'reason', coalesce(v_candidate_result->>'reason', 'candidate_registry_conflict'));
+  end if;
+
   select count(*) into v_active_count
   from jsonb_array_elements(p_documents) as item(document)
   where item.document->>'type' = 'Candidate CV';
@@ -222,7 +245,6 @@ begin
        or nullif(trim(row.candidate_record_id), '') is null
        or nullif(trim(row.title), '') is null
        or (row.content_sha256 is not null and row.content_sha256 !~ '^[0-9a-f]{64}$')
-       or (row.private_file_key is not null and (row.mime_type is null or row.file_size is null))
        or not exists (
          select 1 from public.candidates candidate
          where candidate.tenant_id = p_tenant_id
@@ -409,9 +431,9 @@ begin
 end;
 $$;
 
-revoke all on function public.recruitos_record_candidate_documents(uuid, jsonb, jsonb, jsonb, jsonb, jsonb) from public, anon, authenticated;
-grant execute on function public.recruitos_record_candidate_documents(uuid, jsonb, jsonb, jsonb, jsonb, jsonb) to service_role;
+revoke all on function public.recruitos_record_candidate_documents(uuid, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb) from public, anon, authenticated;
+grant execute on function public.recruitos_record_candidate_documents(uuid, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb) to service_role;
 
 comment on table public.candidate_documents is 'Tenant-scoped private candidate CV metadata and retention state; file bytes remain in private encrypted object storage.';
 comment on table public.candidate_document_events is 'Append-only candidate CV upload, metadata, retention and deletion evidence.';
-comment on function public.recruitos_record_candidate_documents(uuid, jsonb, jsonb, jsonb, jsonb, jsonb) is 'Atomically compare-and-swap the document compatibility store, project candidate CV metadata, append immutable document events and workspace audit events. Service-role only.';
+comment on function public.recruitos_record_candidate_documents(uuid, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb) is 'Atomically compare-and-swap the document compatibility store, project candidate CV metadata, append immutable document events and workspace audit events. Service-role only.';
