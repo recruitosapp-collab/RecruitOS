@@ -188,3 +188,41 @@ test('Cashfree webhook rejects fractional-paise amounts and missing provider ord
   assert.equal(response.status, 400);
   assert.equal(calls, 0);
 });
+
+test('signed webhook is not settled until provider order/payment API verification passes', async () => {
+  let applied = 0;
+  const billing = baseBilling();
+  billing.applyPaymentEvent = async () => { applied += 1; return { ok: true }; };
+  const event = { type: 'PAYMENT_SUCCESS', data: {
+    order: { order_id: 'rco_123e4567-e89b-42d3-a456-426614174000', cf_order_id: 778899, order_currency: 'INR' },
+    payment: { cf_payment_id: '98765', payment_amount: 1769, payment_currency: 'INR', payment_status: 'SUCCESS' },
+  } };
+  const response = await handleBillingLifecycleRoute(request('/api/billing/cashfree/webhook', 'POST', event, {
+    'x-webhook-signature': 'valid', 'x-webhook-timestamp': '1700000000',
+  }), {
+    billing,
+    provider: { webhookReady: true, orderReady: true, verifyWebhook: async () => true, verifyPayment: async () => ({ ok: false, code: 'MULTIPLE_SUCCESS_PAYMENTS' }) },
+    cryptoImpl: webcrypto,
+  });
+  assert.equal(response.status, 409);
+  assert.equal(applied, 0);
+});
+
+test('signed success webhook remains pending until Cashfree order status becomes PAID', async () => {
+  let applied = 0;
+  const billing = baseBilling();
+  billing.applyPaymentEvent = async () => { applied += 1; return { ok: true }; };
+  const event = { type: 'PAYMENT_SUCCESS', data: {
+    order: { order_id: 'rco_123e4567-e89b-42d3-a456-426614174000', cf_order_id: 778899, order_currency: 'INR' },
+    payment: { cf_payment_id: '98765', payment_amount: 1769, payment_currency: 'INR', payment_status: 'SUCCESS' },
+  } };
+  const response = await handleBillingLifecycleRoute(request('/api/billing/cashfree/webhook', 'POST', event, {
+    'x-webhook-signature': 'valid', 'x-webhook-timestamp': '1700000000',
+  }), {
+    billing,
+    provider: { webhookReady: true, orderReady: true, verifyWebhook: async () => true, verifyPayment: async () => ({ ok: true, paid: false, pending: true, paymentStatus: 'SUCCESS' }) },
+    cryptoImpl: webcrypto,
+  });
+  assert.equal(response.status, 202);
+  assert.equal(applied, 0);
+});
