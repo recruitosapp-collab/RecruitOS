@@ -29,9 +29,17 @@ function harness({ actor = owner, workspace = baseWorkspace(), settings = {} } =
   const writes = [];
   const recruitmentCalls = [];
   const placementCalls = [];
+  const candidateCalls = [];
   const stores = {
     async readStore(key) { return data[key] ?? null; },
     async writeStore(key, value) { data[key] = value; writes.push({ key, value }); },
+    async listCandidateRegistry() { return { projectionReady: false }; },
+    async recordCandidateCoreWorkflow(payload) {
+      candidateCalls.push(payload);
+      data.workspace = payload.workspace;
+      data['audit-events'] = [...(data['audit-events'] || []), ...payload.auditEvents];
+      return { saved: true, reason: null, duplicate: false };
+    },
     async recordRecruitmentWorkflow(payload) {
       recruitmentCalls.push(payload);
       data.workspace = payload.workspace;
@@ -46,8 +54,49 @@ function harness({ actor = owner, workspace = baseWorkspace(), settings = {} } =
     },
   };
   const sessions = { async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {} };
-  return { data, writes, stores, sessions, recruitmentCalls, placementCalls };
+  return { data, writes, stores, sessions, recruitmentCalls, placementCalls, candidateCalls };
 }
+
+
+test('candidate read route uses the tenant-scoped registry and safe workspace fallback', async () => {
+  const h = harness();
+  const response = await handleWorkspaceRoute(new Request('https://recruitos.test/api/workspace?view=candidates', {
+    headers: { Cookie: \`recruitos_session=\${token}\` },
+  }), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.projectionReady, false);
+  assert.equal(body.total, 1);
+  assert.equal(body.rows[0].id, 'candidate-1');
+});
+
+test('candidate profile and submission changes use one atomic core workflow adapter', async () => {
+  const h = harness();
+  h.data.workspace.clients = [{ id: 'client-1', company: 'Client One', name: 'Client One' }];
+  h.data.workspace.requirements = [{ id: 'job-1', status: 'Open', role: 'Sales Manager', clientId: 'client-1', client: 'Client One' }];
+  h.data.workspace.candidates[0].consentStatus = 'Captured';
+  h.data.workspace.candidates[0].consentDate = '2026-11-20';
+  const input = structuredClone(h.data.workspace);
+  input.candidates[0].name = 'Updated Candidate';
+  input.candidates[0].submissions = [{ id: 'SUB-1', requirementId: 'job-1', stage: 'Submitted' }];
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 200);
+  assert.equal(h.candidateCalls.length, 1);
+  assert.equal(h.candidateCalls[0].candidateEvents.length, 1);
+  assert.equal(h.candidateCalls[0].pipelineEvents.length, 1);
+  assert.equal(h.candidateCalls[0].candidateRows.length, 1);
+});
+
+test('candidate profile writes fail closed when the relational workflow adapter is missing', async () => {
+  const h = harness();
+  delete h.stores.recordCandidateCoreWorkflow;
+  const input = baseWorkspace();
+  input.candidates[0].name = 'Updated Candidate';
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'CANDIDATE_CORE_WORKFLOW_UNAVAILABLE');
+  assert.deepEqual(h.writes, []);
+});
 
 test('GET returns workspace data filtered by role permissions and plan entitlements', async () => {
   const recruiter = { ...owner, roleId: 'recruiter', isOwner: false };
@@ -515,7 +564,7 @@ test('candidate submissions are server-stamped and atomically projected to the t
   const input = structuredClone(h.data.workspace);
   input.candidates[0].submissions = [{ id: 'SUB-1', requirementId: 'job-1', stage: 'Submitted', notes: 'Relevant profile' }];
   let captured;
-  h.stores.recordCandidatePipeline = async (payload) => {
+  h.stores.recordCandidateCoreWorkflow = async (payload) => {
     captured = payload;
     h.data.workspace = payload.workspace;
     h.data['audit-events'] = [...h.data['audit-events'], ...payload.auditEvents];
@@ -561,10 +610,10 @@ test('candidate pipeline optimistic conflicts do not overwrite the latest worksp
   h.data.workspace.candidates[0].consentDate = '2026-11-20';
   const input = structuredClone(h.data.workspace);
   input.candidates[0].submissions = [{ id: 'SUB-1', requirementId: 'job-1', stage: 'Submitted' }];
-  h.stores.recordCandidatePipeline = async () => ({ saved: false, reason: 'conflict' });
+  h.stores.recordCandidateCoreWorkflow = async () => ({ saved: false, reason: 'conflict' });
   const response = await handleWorkspaceRoute(request('PUT', input), h);
   assert.equal(response.status, 409);
-  assert.equal((await response.json()).code, 'WORKSPACE_CONFLICT');
+  assert.equal((await response.json()).code, 'CANDIDATE_CORE_WORKFLOW_CONFLICT');
   assert.equal((h.data.workspace.candidates[0].submissions || []).length, 0);
 });
 
