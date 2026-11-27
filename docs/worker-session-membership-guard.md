@@ -14,7 +14,7 @@ It deliberately does not use the divergent feature branch's `platform_tenants`, 
 
 Migration `20261127100000_recruitos_worker_session_membership_guard.sql` introduces `recruitos_create_worker_session`.
 
-The RPC validates the tenant, user, lowercase SHA-256 digest and finite future expiry. It locks the agency row first, then the active membership row, and only then inserts the durable session. A digest conflict can refresh the same user's session but cannot rebind the digest to another user. The RPC uses a pinned SECURITY DEFINER search path and is executable only by `service_role`.
+The migration also pins the existing SECURITY DEFINER owner-bootstrap and user-replacement RPC search paths to `pg_catalog, public, pg_temp`. The new session RPC validates the tenant, user, lowercase SHA-256 digest and finite future expiry. It locks the agency row first, then the active membership row, and only then inserts the durable session. A digest conflict can refresh the same user's session but cannot rebind the digest to another user. The RPC uses a pinned SECURITY DEFINER search path and is executable only by `service_role`.
 
 The Worker session repository now calls this RPC rather than inserting directly into `recruitos_sessions`. A failed membership check therefore fails closed before the browser receives a session cookie.
 
