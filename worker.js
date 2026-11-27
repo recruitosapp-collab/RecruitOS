@@ -401,11 +401,18 @@ async function platformReadiness(env, tenantId) {
     }
 
     if (routeConfig?.group === 'billing-read') {
+      if (incomingUrl.pathname === '/api/billing/subscription') {
+        return Response.json({
+          error: request.method === 'POST'
+            ? 'Subscription mutations require the durable Worker billing lifecycle.'
+            : 'Subscription reads require the durable Worker billing lifecycle.',
+          code: request.method === 'POST' ? 'SUBSCRIPTION_MUTATIONS_NOT_READY' : 'SUBSCRIPTION_READ_NOT_READY',
+        }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
+      }
       return Response.json({
-        error: request.method === 'POST'
-          ? 'Subscription mutations require the durable Worker billing lifecycle.'
-          : 'Subscription reads require the durable Worker billing lifecycle.',
-        code: request.method === 'POST' ? 'SUBSCRIPTION_MUTATIONS_NOT_READY' : 'SUBSCRIPTION_READ_NOT_READY',
+        error: 'This billing route has no Worker-native handler yet.',
+        code: 'WORKER_ROUTE_NOT_IMPLEMENTED',
+        routeGroup: routeConfig.group,
       }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
     }
 
