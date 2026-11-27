@@ -320,6 +320,10 @@ test('rolls workspace stores and staged files back when the atomic AI ledger imp
   const response = await handleBackupRoute(request('POST', { backup }), h);
 
   assert.equal(response.status, 503);
+  const result = await response.json();
+  assert.equal(result.code, 'BACKUP_RESTORE_ROLLBACK_INCOMPLETE');
+  assert.equal(result.recoveryRequired, true);
+  assert.equal(result.ledgerImportOutcomeUncertain, true);
   assert.deepEqual(h.data.workspace, original.workspace);
   assert.deepEqual(h.data.documents, original.documents);
   assert.deepEqual(h.data.roles, original.roles);
@@ -330,6 +334,27 @@ test('rolls workspace stores and staged files back when the atomic AI ledger imp
   assert.deepEqual(h.imported, []);
 });
 
+
+test('does not claim full rollback when the append-only ledger import response is lost after a possible commit', async () => {
+  const originalWorkspace = structuredClone(workspace);
+  const h = harness({ initial: { workspace: { ...structuredClone(workspace), clients: [{ id: 'before' }] } } });
+  h.stores.importAiCreditLedger = async (entries) => {
+    if (entries.length === 0) return { imported: 0, skipped: 0 };
+    h.imported.push(...entries);
+    throw new Error('connection lost after the database may have committed');
+  };
+  const response = await handleBackupRoute(request('POST', { backup: await signedBackup({
+    workspace: { ...structuredClone(workspace), clients: [{ id: 'after' }] },
+  }) }), h);
+  const result = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(result.code, 'BACKUP_RESTORE_ROLLBACK_INCOMPLETE');
+  assert.equal(result.recoveryRequired, true);
+  assert.equal(result.ledgerImportOutcomeUncertain, true);
+  assert.equal(result.failedCompensations, 1);
+  assert.equal(h.imported.length, 1);
+  assert.deepEqual(h.data.workspace, { ...originalWorkspace, clients: [{ id: 'before' }] });
+});
 
 test('fails before reading or staging restore state when the atomic ledger RPC is unavailable', async () => {
   const h = harness();
