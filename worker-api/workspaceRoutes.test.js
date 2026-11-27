@@ -533,3 +533,18 @@ test('candidate pipeline optimistic conflicts do not overwrite the latest worksp
   assert.equal((await response.json()).code, 'WORKSPACE_CONFLICT');
   assert.equal((h.data.workspace.candidates[0].submissions || []).length, 0);
 });
+
+
+test('Worker recruiters cannot set or change candidate retention dates', async () => {
+  const recruiter = { ...owner, roleId: 'recruiter', isOwner: false };
+  const previous = baseWorkspace();
+  previous.candidates[0] = { ...previous.candidates[0], role: 'Engineer', status: 'Sourced', source: 'Referral', consentStatus: 'Not captured', retentionUntil: '2027-01-31' };
+  const h = harness({ actor: recruiter, workspace: previous });
+  const input = structuredClone(previous);
+  input.candidates[0].retentionUntil = '2027-02-28';
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 403);
+  assert.match((await response.json()).error, /Only the workspace owner/i);
+  assert.equal(h.data.workspace.candidates[0].retentionUntil, '2027-01-31');
+  assert.equal(h.writes.length, 0);
+});
