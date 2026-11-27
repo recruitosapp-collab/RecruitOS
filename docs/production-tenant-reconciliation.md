@@ -109,3 +109,26 @@ The Worker `SUPABASE_URL` binding matched the connected RecruitOS Supabase proje
 - Cloudflare has no D1 database, KV namespace, Durable Object namespace, Queue or custom Worker domain. R2 is not enabled (read-only list returned error 10042). The `recruitos-app.workers.dev` subdomain is present.
 
 This independent Worker binding match is **not** confirmation of Render's `RECRUITOS_TENANT_ID`. Render environment-variable reads and Render filesystem/private-file inspection remain unavailable through the connected tool surface. Do not migrate or initialize any missing RecruitOS stores, do not copy Preview data, and do not create an encrypted backup until the exact Render tenant and all source files are reconciled.
+
+## Supabase store manifest — read-only, 2026-11-27
+
+The following point-in-time manifest uses agency labels and SHA-256 fingerprints rather than raw tenant UUIDs. Payload values were not read into the report.
+
+| Agency label | Tenant fingerprint (SHA-256) | Store key | Text bytes | Payload SHA-256 |
+|---|---|---|---:|---|
+| RecruitOS | `2691318abcbec94c94189c0502df57a0413250e2a468ac3789b554dde3f9981e` | `roles` | 2,906 | `edd682c12e2777f771f4c332a2cff1c6f588bae9a0ece7f3c5d8e1528bf03f27` |
+| RecruitOS | same | `sessions` | 2 | `4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945` |
+| RecruitOS Preview | `a96e7d2f0473a61f2f066e5f8cfbec451416e96a93a44f86183f7ac0f72eda73` | `audit-events` | 22,646 | `80e06fffd80402d50c5f26d836edcba4f0199f4f94e9c6f3e475f6ea90badd4c` |
+| RecruitOS Preview | same | `roles` | 2,906 | `edd682c12e2777f771f4c332a2cff1c6f588bae9a0ece7f3c5d8e1528bf03f27` |
+| RecruitOS Preview | same | `settings` | 419 | `bee7260e2fb236518b7f21bfd969d21a6bdc682fe88146fa9c0b2e4715c619cd` |
+| RecruitOS Preview | same | `users` | 411 | `9f57ff1b022245b416e1f3d72c02fd0990be61d20ca58669e522e235a83167de` |
+| RecruitOS Preview | same | `workspace` | 9,305 | `b0c39f4a897e9e575fba9fa516bcc9ba5c8031c5f420aec29459289bc4696005` |
+
+**Tenant-level interpretation:**
+
+- The RecruitOS-labeled agency currently has only `roles` and `sessions` workspace-store rows (2 rows, 2,908 text bytes), zero active memberships, zero durable `recruitos_sessions` rows and zero AI-credit ledger entries.
+- The Preview agency has `audit-events`, `roles`, `settings`, `users` and `workspace` (5 rows, 35,687 text bytes), one active membership, seven durable sessions and zero AI-credit ledger entries. These are Preview records and must not be copied into production.
+- Neither tenant has a `documents` workspace-store row in this inventory. The private Supabase bucket `recruitos-private-documents` is non-public and currently has zero objects/zero metadata bytes.
+- The Worker tenant binding matches the RecruitOS fingerprint above. The Render service tenant is still unknown; if it also resolves to RecruitOS, the missing users/workspace/settings/audit/documents stores must be reconciled from the Render source before any initialization. Do not assume they are empty.
+- This manifest and the read-only SQL inventory are checksums/counts, **not an encrypted or restorable backup**. Render JSON files and local private documents remain uninspected.
+
