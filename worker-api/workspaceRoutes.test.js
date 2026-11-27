@@ -61,7 +61,7 @@ function harness({ actor = owner, workspace = baseWorkspace(), settings = {} } =
 test('candidate read route uses the tenant-scoped registry and safe workspace fallback', async () => {
   const h = harness();
   const response = await handleWorkspaceRoute(new Request('https://recruitos.test/api/workspace?view=candidates', {
-    headers: { Cookie: \`recruitos_session=\${token}\` },
+    headers: { Cookie: `recruitos_session=${token}` },
   }), h);
   assert.equal(response.status, 200);
   const body = await response.json();
