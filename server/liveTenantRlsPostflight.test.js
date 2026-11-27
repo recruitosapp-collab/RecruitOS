@@ -42,7 +42,11 @@ test('live tenant RLS postflight is one read-only catalog query', () => {
 });
 
 test('postflight covers exactly the seven tables recorded in the live checklist', () => {
-  const actualTables = [...executableSql.matchAll(/\('([a-z_]+)'\)/g)].map((match) => match[1]);
+  const tableBlock = executableSql.match(
+    /expected_tables\s*\(\s*table_name\s*\)\s+as\s*\(\s*values([\s\S]*?)\s*\),\s*role_state/i,
+  )?.[1];
+  assert.ok(tableBlock, 'Expected table inventory CTE is missing.');
+  const actualTables = [...tableBlock.matchAll(/\('([a-z_]+)'\)/g)].map((match) => match[1]);
   assert.deepEqual(actualTables, expectedTables);
 });
 
