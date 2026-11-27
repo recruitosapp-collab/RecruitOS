@@ -67,7 +67,7 @@ export function createAiUsageLedgerEntries({ ledger = [], month, task, generatio
   const balance = getAiCreditLedgerBalances(nextLedger, { month, at }).balanceByBucket.included
   const bucket = balance >= 1 ? 'included' : 'unmetered'
   const grant = nextLedger.find((entry) => entry.idempotencyKey === grantKey)
-  const entry = { id: idFactory(), type: 'usage', bucket, creditsDelta: -1, month, task, idempotencyKey: usageKey, referenceId: generationId, reason: 'Successful local AI generation', createdAt: at.toISOString(), ...(bucket === 'included' && grant?.expiresAt ? { expiresAt: grant.expiresAt } : {}) }
+  const entry = { id: idFactory(), type: 'usage', bucket, creditsDelta: -1, month, task, idempotencyKey: usageKey, referenceId: generationId, reason: 'Successful AI generation', createdAt: at.toISOString(), ...(bucket === 'included' && grant?.expiresAt ? { expiresAt: grant.expiresAt } : {}) }
   const appended = appendAiCreditLedgerEntry(nextLedger, entry)
   return { ledger: appended.ledger, usageEntry: appended.entry, duplicate: appended.duplicate }
 }
