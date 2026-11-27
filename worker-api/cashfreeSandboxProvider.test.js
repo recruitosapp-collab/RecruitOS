@@ -82,3 +82,80 @@ test('webhook verification fails closed without a dedicated webhook secret', asy
   assert.equal(provider.webhookReady, false);
   assert.equal(await provider.verifyWebhook({ signature: 'x', timestamp: '1', rawBody: '{}' }), false);
 });
+
+const providerOrder = {
+  order_id: orderId, cf_order_id: 778899, order_currency: 'INR',
+  order_amount: '1769.00', order_status: 'PAID',
+};
+const successfulPayment = {
+  order_id: orderId, cf_payment_id: '98765', payment_status: 'SUCCESS',
+  payment_currency: 'INR', payment_amount: '1769.00', payment_time: '2026-11-27T00:00:00Z',
+};
+function verificationProvider({ order = providerOrder, payments = [successfulPayment] } = {}) {
+  const calls = [];
+  const provider = createCashfreeSandboxProvider({
+    env: baseEnv, cryptoImpl: webcrypto,
+    fetchImpl: async (url, init) => {
+      calls.push({ url: String(url), method: init.method });
+      return new Response(JSON.stringify(String(url).endsWith('/payments') ? payments : order), { status: 200 });
+    },
+  });
+  return { provider, calls };
+}
+
+test('provider verifies exact PAID order and exactly one matching successful payment', async () => {
+  const { provider, calls } = verificationProvider();
+  const result = await provider.verifyPayment({
+    orderId, expectedAmountPaise: 176900, expectedProviderOrderId: '778899',
+    expectedPaymentId: '98765', eventType: 'PAYMENT_SUCCESS',
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.paid, true);
+  assert.equal(result.paymentId, '98765');
+  assert.deepEqual(calls.map((call) => call.url), [
+    cashfreeSandboxOrigin + '/orders/' + orderId,
+    cashfreeSandboxOrigin + '/orders/' + orderId + '/payments',
+  ]);
+});
+
+test('provider rejects order, amount, currency and provider-order mismatches', async () => {
+  const wrongOrder = verificationProvider({ order: { ...providerOrder, order_id: 'other' } });
+  assert.equal((await wrongOrder.provider.verifyPayment({ orderId, expectedAmountPaise: 176900, expectedProviderOrderId: '778899', expectedPaymentId: '98765', eventType: 'PAYMENT_SUCCESS' })).code, 'ORDER_ID_MISMATCH');
+  const wrongAmount = verificationProvider({ order: { ...providerOrder, order_amount: '1769.01' } });
+  assert.equal((await wrongAmount.provider.verifyPayment({ orderId, expectedAmountPaise: 176900, expectedProviderOrderId: '778899', expectedPaymentId: '98765', eventType: 'PAYMENT_SUCCESS' })).code, 'ORDER_AMOUNT_MISMATCH');
+  const wrongCurrency = verificationProvider({ order: { ...providerOrder, order_currency: 'USD' } });
+  assert.equal((await wrongCurrency.provider.verifyPayment({ orderId, expectedAmountPaise: 176900, expectedProviderOrderId: '778899', expectedPaymentId: '98765', eventType: 'PAYMENT_SUCCESS' })).code, 'ORDER_CURRENCY_MISMATCH');
+  const wrongProvider = verificationProvider({ order: { ...providerOrder, cf_order_id: 1 } });
+  assert.equal((await wrongProvider.provider.verifyPayment({ orderId, expectedAmountPaise: 176900, expectedProviderOrderId: '778899', expectedPaymentId: '98765', eventType: 'PAYMENT_SUCCESS' })).code, 'PROVIDER_ORDER_ID_MISMATCH');
+});
+
+test('provider rejects multiple successes, payment identity mismatch and amount mismatch', async () => {
+  const multiple = verificationProvider({ payments: [successfulPayment, { ...successfulPayment, cf_payment_id: '98766' }] });
+  assert.equal((await multiple.provider.verifyPayment({ orderId, expectedAmountPaise: 176900, expectedProviderOrderId: '778899', expectedPaymentId: '98765', eventType: 'PAYMENT_SUCCESS' })).code, 'MULTIPLE_SUCCESS_PAYMENTS');
+  const wrongPayment = verificationProvider({ payments: [{ ...successfulPayment, cf_payment_id: 'other' }] });
+  assert.equal((await wrongPayment.provider.verifyPayment({ orderId, expectedAmountPaise: 176900, expectedProviderOrderId: '778899', expectedPaymentId: '98765', eventType: 'PAYMENT_SUCCESS' })).code, 'PAYMENT_REFERENCE_NOT_FOUND');
+  const wrongAmount = verificationProvider({ payments: [{ ...successfulPayment, payment_amount: '1769.01' }] });
+  assert.equal((await wrongAmount.provider.verifyPayment({ orderId, expectedAmountPaise: 176900, expectedProviderOrderId: '778899', expectedPaymentId: '98765', eventType: 'PAYMENT_SUCCESS' })).code, 'PAYMENT_AMOUNT_MISMATCH');
+});
+
+test('provider leaves a success pending until order is PAID and verifies terminal failures', async () => {
+  const pending = verificationProvider({ order: { ...providerOrder, order_status: 'ACTIVE' } });
+  const pendingResult = await pending.provider.verifyPayment({ orderId, expectedAmountPaise: 176900, expectedProviderOrderId: '778899', expectedPaymentId: '98765', eventType: 'PAYMENT_SUCCESS' });
+  assert.equal(pendingResult.ok, true);
+  assert.equal(pendingResult.pending, true);
+  const failedPayment = { ...successfulPayment, payment_status: 'FAILED' };
+  const failed = verificationProvider({ order: { ...providerOrder, order_status: 'ACTIVE' }, payments: [failedPayment] });
+  const failedResult = await failed.provider.verifyPayment({ orderId, expectedAmountPaise: 176900, expectedProviderOrderId: '778899', expectedPaymentId: '98765', eventType: 'PAYMENT_FAILED' });
+  assert.equal(failedResult.ok, true);
+  assert.equal(failedResult.terminalFailure, true);
+});
+
+test('provider refuses a failure webhook when provider records a successful payment', async () => {
+  const { provider } = verificationProvider();
+  const result = await provider.verifyPayment({
+    orderId, expectedAmountPaise: 176900, expectedProviderOrderId: '778899',
+    expectedPaymentId: '98765', eventType: 'PAYMENT_FAILED',
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'PAYMENT_EVENT_STATUS_MISMATCH');
+});
