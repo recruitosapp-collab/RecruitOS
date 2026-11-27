@@ -97,14 +97,30 @@ test('rejects malformed contact details and invalid captured consent dates', () 
   assert.match(applyCandidateRegistryLifecycle(badConsent, previous, actor, fixed).error, /consent/i);
 });
 
-test('blocks profile-editor consent changes until evidence-ledger workflow is integrated', () => {
+test('allows only server-stamped withdrawal while blocking profile-editor consent capture', () => {
   const previous = baseWorkspace();
   const existing = structuredClone(previous);
   existing.candidates[0].consentStatus = 'Captured';
   existing.candidates[0].consentDate = '2026-11-20';
+
   const update = structuredClone(existing);
   update.candidates[0].consentStatus = 'Withdrawn';
-  assert.match(applyCandidateRegistryLifecycle(update, existing, actor, fixed).error, /server-mediated consent evidence/i);
+  update.candidates[0].consentWithdrawnAt = fixed.at;
+  assert.match(applyCandidateRegistryLifecycle(update, existing, actor, fixed).error, /server-stamped consent workflow/i);
+
+  const forged = structuredClone(update);
+  assert.match(applyCandidateRegistryLifecycle(forged, existing, actor, { ...fixed, allowConsentWithdrawal: true, at: '2026-11-27T00:00:01.000Z' }).error, /server-stamped consent workflow/i);
+
+  const withdrawn = applyCandidateRegistryLifecycle(update, existing, actor, { ...fixed, allowConsentWithdrawal: true });
+  assert.equal(withdrawn.ok, true);
+  assert.equal(withdrawn.candidateRows[0].consentStatus, 'Withdrawn');
+  assert.equal(withdrawn.candidateRows[0].consentWithdrawnAt, fixed.at);
+
+  const capture = structuredClone(previous);
+  capture.candidates[0].consentStatus = 'Captured';
+  capture.candidates[0].consentDate = '2026-11-20';
+  assert.match(applyCandidateRegistryLifecycle(capture, previous, actor, { ...fixed, allowConsentWithdrawal: true }).error, /verified evidence/i);
+
   const create = addCandidate(structuredClone(previous), { consentStatus: 'Captured', consentDate: '2026-11-20' });
   assert.match(applyCandidateRegistryLifecycle(create, previous, actor, fixed).error, /cannot self-assert captured consent/i);
 });
