@@ -199,3 +199,58 @@ test('does not expose upstream response bodies or service credentials on candida
     return true
   })
 })
+
+
+test('reads a bounded candidate page through the configured tenant RPC', async () => {
+  let captured;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return Response.json({
+        projection_ready: true,
+        total: 15,
+        rows: [{ id: 'candidate-1', name: 'Asha', status: 'Sourced', skills: ['React'] }],
+      });
+    },
+  });
+  const query = { query: 'react', status: 'Sourced', recruiterId: 'recruiter-1', vendorId: null, page: 2, pageSize: 10, offset: 10 };
+  const result = await repository.listCandidateRegistry(query);
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_list_candidate_registry');
+  assert.equal(captured.init.method, 'POST');
+  assert.equal(captured.init.headers.Authorization, `Bearer ${config.serviceRoleKey}`);
+  assert.deepEqual(JSON.parse(captured.init.body), {
+    p_tenant_id: config.tenantId,
+    p_query: 'react',
+    p_status: 'Sourced',
+    p_recruiter_id: 'recruiter-1',
+    p_vendor_id: null,
+    p_limit: 10,
+    p_offset: 10,
+  });
+  assert.equal(result.source, 'relational');
+  assert.equal(result.page, 2);
+  assert.equal(result.rows[0].id, 'candidate-1');
+});
+
+test('rejects invalid candidate list parameters before making an RPC request', async () => {
+  let called = false;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => { called = true; return Response.json({ projection_ready: true, total: 0, rows: [] }); },
+  });
+  await assert.rejects(repository.listCandidateRegistry({ page: 1, pageSize: 100, offset: 0 }), /query is invalid/i);
+  assert.equal(called, false);
+});
+
+test('does not leak service credentials or upstream details on candidate registry read failure', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => new Response('private database details', { status: 500 }),
+  });
+  await assert.rejects(repository.listCandidateRegistry({ query: '', status: null, page: 1, pageSize: 25, offset: 0 }), (error) => {
+    assert.match(error.message, /HTTP 500/);
+    assert.doesNotMatch(error.message, /private database details|server-only-test-secret/);
+    return true;
+  });
+});

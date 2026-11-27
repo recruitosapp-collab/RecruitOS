@@ -17,19 +17,28 @@ const baseWorkspace = () => ({
   interviews: [],
   workspaceData: { Agreements: [], Placements: [], Invoices: [], Collections: [], Recruiters: [], Vendors: [] },
 });
-function request(method = 'GET', workspace, headers = {}) {
-  return new Request('https://recruitos.test/api/workspace', {
+function request(method = 'GET', workspace, headers = {}, path = '/api/workspace') {
+  return new Request('https://recruitos.test' + path, {
     method,
     headers: { Cookie: `recruitos_session=${token}`, ...(workspace ? { 'Content-Type': 'application/json' } : {}), ...headers },
     body: workspace ? JSON.stringify({ workspace }) : undefined,
   });
 }
-function harness({ actor = owner, workspace = baseWorkspace(), settings = {} } = {}) {
+function harness({ actor = owner, workspace = baseWorkspace(), settings = {}, candidateRegistryPage = {
+  rows: [{ id: 'candidate-1', name: 'Candidate One', status: 'Sourced' }],
+  total: 1,
+  page: 1,
+  pageSize: 25,
+  projectionReady: true,
+  source: 'relational',
+} } = {}) {
   const data = { users: [actor], roles, workspace, settings, 'audit-events': [] };
   const writes = [];
+  const reads = [];
   const stores = {
     async readStore(key) { return data[key] ?? null; },
     async writeStore(key, value) { data[key] = value; writes.push({ key, value }); },
+    async listCandidateRegistry(query) { reads.push(query); return candidateRegistryPage; },
     async recordCandidatePipeline(payload) {
       data.workspace = payload.workspace;
       data['audit-events'] = [...(data['audit-events'] || []), ...(payload.auditEvents || [])];
@@ -38,7 +47,7 @@ function harness({ actor = owner, workspace = baseWorkspace(), settings = {} } =
     },
   };
   const sessions = { async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {} };
-  return { data, writes, stores, sessions };
+  return { data, writes, reads, stores, sessions };
 }
 
 test('GET returns workspace data filtered by role permissions and plan entitlements', async () => {
@@ -532,4 +541,45 @@ test('candidate pipeline optimistic conflicts do not overwrite the latest worksp
   assert.equal(response.status, 409);
   assert.equal((await response.json()).code, 'WORKSPACE_CONFLICT');
   assert.equal((h.data.workspace.candidates[0].submissions || []).length, 0);
+});
+
+
+test('candidate list view returns a bounded relational page for a role with Candidates read access', async () => {
+  const recruiter = { ...owner, roleId: 'recruiter', isOwner: false };
+  const h = harness({ actor: recruiter });
+  const response = await handleWorkspaceRoute(request('GET', undefined, {}, '/api/workspace?view=candidates&q=Candidate&page=1&pageSize=25'), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.source, 'relational');
+  assert.equal(body.rows[0].id, 'candidate-1');
+  assert.equal(h.reads.length, 1);
+  assert.equal(h.reads[0].query, 'Candidate');
+  assert.equal(h.reads[0].pageSize, 25);
+});
+
+test('candidate list view denies roles without Candidates read permission', async () => {
+  const manager = { ...owner, roleId: 'placement-manager', isOwner: false };
+  const h = harness({ actor: manager });
+  const response = await handleWorkspaceRoute(request('GET', undefined, {}, '/api/workspace?view=candidates'), h);
+  assert.equal(response.status, 403);
+  assert.equal(h.reads.length, 0);
+});
+
+test('candidate list view falls back to the complete workspace register until relational projection is complete', async () => {
+  const h = harness({
+    candidateRegistryPage: { rows: [], total: 0, page: 1, pageSize: 1, projectionReady: false, source: 'workspace_compatibility' },
+  });
+  const response = await handleWorkspaceRoute(request('GET', undefined, {}, '/api/workspace?view=candidates&q=Candidate&page=1&pageSize=1'), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.source, 'workspace_compatibility');
+  assert.equal(body.total, 1);
+  assert.equal(body.rows[0].id, 'candidate-1');
+});
+
+test('candidate list view rejects invalid filters before reading the registry', async () => {
+  const h = harness();
+  const response = await handleWorkspaceRoute(request('GET', undefined, {}, '/api/workspace?view=candidates&status=Hired'), h);
+  assert.equal(response.status, 400);
+  assert.equal(h.reads.length, 0);
 });
