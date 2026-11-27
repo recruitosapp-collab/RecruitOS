@@ -488,3 +488,69 @@ test('rejects an inconsistent atomic ledger import RPC result', async () => {
   }
   await assert.rejects(repository.importAiCreditLedger([entry]), /result is invalid/i)
 })
+
+test('lists candidate registry using the configured tenant and normalized server page', async () => {
+  let captured
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init }
+      return Response.json({
+        projection_ready: true,
+        total: 1,
+        rows: [{ id: 'candidate-1', name: 'Candidate One', status: 'Screening', recruiterId: 'recruiter-1', vendorId: 'vendor-1' }],
+      })
+    },
+  })
+  const page = await repository.listCandidateRegistry({
+    page: 1, pageSize: 25, offset: 0, query: 'Candidate', status: 'Screening',
+    recruiterId: 'recruiter-1', vendorId: 'vendor-1',
+  })
+  const body = JSON.parse(captured.init.body)
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_list_candidate_registry')
+  assert.equal(body.p_tenant_id, config.tenantId)
+  assert.equal(body.p_query, 'Candidate')
+  assert.equal(body.p_status, 'Screening')
+  assert.equal(body.p_recruiter_id, 'recruiter-1')
+  assert.equal(body.p_vendor_id, 'vendor-1')
+  assert.equal(page.projectionReady, true)
+  assert.equal(page.rows[0].id, 'candidate-1')
+})
+
+test('candidate core workflow always uses configured tenant and maps transactional conflicts safely', async () => {
+  let captured
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init, body: JSON.parse(init.body) }
+      return Response.json({ code: '40001', message: 'workspace changed' }, { status: 409 })
+    },
+  })
+  const result = await repository.recordCandidateCoreWorkflow({
+    tenantId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    expectedWorkspace: { candidates: [] },
+    workspace: { candidates: [] },
+    auditEvents: [],
+    candidateRows: [],
+    candidateSkills: [],
+    candidateEmployments: [],
+    candidateEducation: [],
+    candidateEvents: [{ id: 'event-1', candidateId: 'candidate-1', action: 'updated', changedFields: ['status'], actorId: 'owner-1', actorName: 'Owner', at: '2026-11-27T10:00:00.000Z' }],
+    submissions: [],
+    pipelineEvents: [],
+    interviews: [],
+    interviewEvents: [],
+    placementRows: [],
+    offerDocumentRows: [],
+    offerDocumentEvents: [],
+    guaranteeRows: [],
+    guaranteeEvents: [],
+    deletedPlacementIds: [],
+    incentiveRows: [],
+    incentiveEvents: [],
+  })
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_record_candidate_core_workflow')
+  assert.equal(captured.body.p_tenant_id, config.tenantId)
+  assert.equal(result.saved, false)
+  assert.equal(result.reason, 'conflict')
+})
