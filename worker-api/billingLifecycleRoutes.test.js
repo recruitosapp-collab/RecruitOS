@@ -226,3 +226,22 @@ test('signed success webhook remains pending until Cashfree order status becomes
   assert.equal(response.status, 202);
   assert.equal(applied, 0);
 });
+
+test('verified webhook remains compatible when Cashfree omits cf_order_id from webhook payload', async () => {
+  let applied = 0;
+  const billing = baseBilling();
+  billing.applyPaymentEvent = async () => { applied += 1; return { ok: true, outcome: 'applied' }; };
+  const event = { type: 'PAYMENT_SUCCESS', data: {
+    order: { order_id: 'rco_123e4567-e89b-42d3-a456-426614174000', order_currency: 'INR' },
+    payment: { cf_payment_id: '98765', payment_amount: 1769, payment_currency: 'INR', payment_status: 'SUCCESS' },
+  } };
+  const response = await handleBillingLifecycleRoute(request('/api/billing/cashfree/webhook', 'POST', event, {
+    'x-webhook-signature': 'valid', 'x-webhook-timestamp': '1700000000',
+  }), {
+    billing,
+    provider: { webhookReady: true, orderReady: true, verifyWebhook: async () => true, verifyPayment: async () => ({ ok: true, paid: true }) },
+    cryptoImpl: webcrypto,
+  });
+  assert.equal(response.status, 200);
+  assert.equal(applied, 1);
+});
