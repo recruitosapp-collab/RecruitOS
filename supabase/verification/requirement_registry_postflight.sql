@@ -16,10 +16,10 @@ select e.tenant_id,e.expected_count,coalesce(a.actual_count,0) actual_count,
   has_function_privilege('service_role','public.recruitos_record_requirement_registry(uuid,jsonb,jsonb,text)','EXECUTE')
     and not has_function_privilege('anon','public.recruitos_record_requirement_registry(uuid,jsonb,jsonb,text)','EXECUTE')
     and not has_function_privilege('authenticated','public.recruitos_record_requirement_registry(uuid,jsonb,jsonb,text)','EXECUTE') rpc_service_role_only,
-  coalesce((select p.prosecdef from pg_proc p where p.oid=to_regprocedure('public.recruitos_record_requirement_registry(uuid,jsonb,jsonb,text)')),false) rpc_security_definer
+  coalesce((select p.prosecdef from pg_proc p where p.oid=to_regprocedure('public.recruitos_record_requirement_registry(uuid,jsonb,jsonb,text)')),false) rpc_security_definer,
   coalesce((select 'search_path=pg_catalog, pg_temp'=any(coalesce(p.proconfig,array[]::text[]))
-      from pg_proc p where p.oid=to_regprocedure('public.recruitos_record_requirement_registry(uuid,jsonb,jsonb,text)')),false) rpc_search_path_pinned
-  ,coalesce((select count(*)=2 and bool_and('search_path=pg_catalog, pg_temp'=any(coalesce(p.proconfig,array[]::text[])))
+      from pg_proc p where p.oid=to_regprocedure('public.recruitos_record_requirement_registry(uuid,jsonb,jsonb,text)')),false) rpc_search_path_pinned,
+  coalesce((select count(*)=2 and bool_and('search_path=pg_catalog, pg_temp'=any(coalesce(p.proconfig,array[]::text[])))
       from pg_proc p where p.oid in (
         to_regprocedure('public.recruitos_guard_requirement_row()'),
         to_regprocedure('public.recruitos_reject_requirement_event_mutation()')
