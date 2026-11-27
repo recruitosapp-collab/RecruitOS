@@ -25,7 +25,7 @@ async function bodyOf(request) {
       if (chunk.done) break;
       total += chunk.value?.byteLength || 0;
       if (total > 8192) {
-        await reader.cancel();
+        try { await reader.cancel(); } catch { /* stream already closed */ }
         return { error: 'Request is too large.', status: 413 };
       }
       raw += decoder.decode(chunk.value, { stream: true });
