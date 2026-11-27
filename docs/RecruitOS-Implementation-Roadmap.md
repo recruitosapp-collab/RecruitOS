@@ -253,3 +253,5 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Add reviewed, tenant-scoped bootstrap for missing production stores only after route handlers and tests are ready; preserve existing roles and sessions payloads.
 
 - [x] Add wrangler.preview.jsonc and docs/worker-preview-smoke.md so the isolated contract preview can be redeployed reproducibly without production bindings or secrets.
+
+- [x] Add a scheduled smoke handler and local test. A temporary every-minute Cron Trigger on the isolated preview was confirmed in configuration but produced no Observability invocation events; the trigger was removed and verified empty. Scheduled Cloudflare runtime execution remains unverified.
