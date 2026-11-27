@@ -94,3 +94,13 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - [ ] Backfill unchanged legacy placements and checklist/guarantee history in a bounded, audited migration job after stable candidate/client/requirement parent tables are available.
 - [ ] Normalize candidate, client, requirement, recruiter and vendor parent tables; current relational placement references retain workspace record IDs as text until those parent tables exist.
 - Acceptance: an offer extension, checklist completion, joining confirmation, replacement claim and any simultaneous pipeline/interview change either commit together with their relational projections and audit events, or leave the prior workspace snapshot unchanged.
+
+
+## 2026-11-27 implementation increment — placement and recruiter-incentive SQL boundary
+
+- [x] Correct the malformed dollar-quote around the placement/recruiter-incentive link guard so the recruiter-incentive migration is validly delimited.
+- [x] Pin all four placement RPC/trigger function paths and all four recruiter-incentive RPC/trigger function paths to `pg_catalog, pg_temp`; application tables and `auth.role()` remain schema-qualified.
+- [x] Revoke direct EXECUTE on the three recruiter-incentive trigger helpers; retain service-role-only EXECUTE on the placement workflow RPC overloads.
+- [x] Add a read-only catalog postflight for all seven trigger functions and both placement workflow RPC overloads, plus source-contract regression assertions.
+- [ ] Apply and execute the migrations/postflight only in a disposable non-production PostgreSQL/Supabase environment; no database migration was applied in this increment.
+- [ ] Verify rollback, idempotent replay, concurrent placement/incentive updates and cross-tenant denial before any release.
