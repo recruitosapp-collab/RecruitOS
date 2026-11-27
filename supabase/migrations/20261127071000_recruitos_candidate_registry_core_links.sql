@@ -6,6 +6,17 @@ begin;
 do $$
 declare
   v_names text[] := array[
+    'recruitos_guard_client_registry_row',
+    'recruitos_guard_client_contact',
+    'recruitos_reject_client_history_mutation',
+    'recruitos_record_client_registry',
+    'recruitos_agreement_minor_units',
+    'recruitos_guard_agreement_row',
+    'recruitos_reject_agreement_history_mutation',
+    'recruitos_record_agreement_registry',
+    'recruitos_guard_requirement_row',
+    'recruitos_reject_requirement_event_mutation',
+    'recruitos_record_requirement_registry',
     'recruitos_guard_candidate_identity',
     'recruitos_reject_candidate_event_mutation',
     'recruitos_record_candidate_workflow',
