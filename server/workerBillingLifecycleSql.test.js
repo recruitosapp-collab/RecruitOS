@@ -61,8 +61,9 @@ test('AI entitlement snapshots no longer read legacy JSON usage', async () => {
   const snapshotEnd = migration.indexOf('create or replace function public.recruitos_subscription_read', snapshotStart);
   assert.ok(snapshotStart >= 0 && snapshotEnd > snapshotStart);
   const snapshot = migration.slice(snapshotStart, snapshotEnd);
-  assert.match(snapshot, /from public\.ai_credit_ledger/);
-  assert.doesNotMatch(snapshot, /aiUsageMonthly|workspace_stores/);
+  assert.match(snapshot, /v_prior_usage integer := 0/);
+  assert.match(snapshot, /v_prior_usage := 0/);
+  assert.doesNotMatch(snapshot, /aiUsageMonthly|workspace_stores|ai_credit_ledger/);
   assert.match(snapshot, /v_subscription\.current_period_end is null/);
   assert.match(aiEntitlement, /ai_credit_entitlement_snapshots/);
 });
