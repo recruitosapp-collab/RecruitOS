@@ -11,7 +11,7 @@ This branch is based on the current `main` snapshot. It is an integration worksp
 
 - Current main base observed during audit: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
 - Open pull requests returned by GitHub at initial inventory time: **96** (11 directly targeting `main`, 85 stacked on feature branches).
-- This consolidation work then created PR #115, so the current open-PR count is **97**: 12 directly targeting `main` (including this consolidation PR) and 85 stacked feature PRs.
+- This consolidation work then created PR #115; the latest snapshot is **98 open PRs**: 12 directly targeting `main` (including this consolidation PR) and 86 stacked feature PRs.
 - The sampled open PRs are Draft and unmerged; no PR was merged as part of this inventory.
 - Roadmap checklist at `main`: **16 checked items**, **24 unchecked items**. These are checklist entries, not a feature-completion percentage.
 - Keyword grouping of open PR titles (overlapping workstream classification, not unique feature counts): Platform/Tenant/Cloudflare 40; Core ATS/CRM 30; Billing/Finance 19; Privacy/Document 4; Other 3.
