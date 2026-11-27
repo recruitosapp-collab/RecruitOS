@@ -207,3 +207,10 @@ Coordination comments were posted on #118, #132, #136, #110, #113, #71 and Platf
 - [ ] Compile and execute the PR #169 FIFO/admin-adjustment migration only in disposable PostgreSQL staging; test grant/revoke idempotency, same-key concurrency, expiry, FIFO allocation, refund restoration and rollback.
 - [ ] Verify authenticated Supabase CRUD/RPC, document upload/download, backup/restore, two-tenant isolation and frontend compatibility against an isolated staging tenant.
 - [ ] Only after all route families and staging gates pass, remove the production Render fallback and run production API smoke tests.
+
+
+## AI credit UI compatibility blocker — 2026-11-28
+
+- [ ] Migrate `src/WorkspaceModules.jsx` owner credit-adjustment form from legacy `POST /api/billing/ai-ledger` (`creditsDelta`) to the explicit FIFO grant/revoke contract. Include grant expiry, selected grant lot for revocation, explicit confirmation and idempotency header; add frontend/API contract tests.
+- [ ] Keep `RECRUITOS_WORKER_AI_CREDIT_ADJUSTMENT_ROUTES_ENABLED` off until the UI contract migration is reviewed and staging passes. The Worker intentionally returns 409 for legacy arbitrary-delta POST; this is not yet compatible with the current UI.
+- [ ] Implement Worker-native `GET /api/ai/models` and `POST /api/ai/extract-resume` under AI Billing ownership; Node's models route calls local Ollama and requires a Worker-compatible provider contract.
