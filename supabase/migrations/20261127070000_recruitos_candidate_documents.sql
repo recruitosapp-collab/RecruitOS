@@ -180,25 +180,7 @@ begin
 
   if v_current_documents is distinct from v_expected_documents then
     if v_current_documents is not distinct from p_documents then
-      insert into public.candidate_document_events (
-    tenant_id, event_id, document_id, candidate_record_id, action, changed_fields,
-    actor_id, actor_name, occurred_at, metadata
-  )
-  select
-    p_tenant_id, gen_random_uuid(), document.document_id, document.candidate_record_id, 'registered',
-    '["legacy_projection"]'::jsonb, 'legacy-import', 'Legacy import', now(),
-    jsonb_build_object('uploadAttributionVerified', false, 'needsReview', true)
-  from public.candidate_documents document
-  where document.tenant_id = p_tenant_id
-    and not document.upload_attribution_verified
-    and not exists (
-      select 1 from public.candidate_document_events event
-      where event.tenant_id = document.tenant_id
-        and event.document_id = document.document_id
-        and event.action = 'registered'
-    );
-
-  for v_event in select value from jsonb_array_elements(p_document_events) as item(value) loop
+      for v_event in select value from jsonb_array_elements(p_document_events) as item(value) loop
         select * into v_existing
         from public.candidate_document_events
         where tenant_id = p_tenant_id and event_id = (v_event->>'event_id')::uuid;
@@ -328,6 +310,24 @@ begin
     updated_at = greatest(public.candidate_documents.updated_at, excluded.updated_at),
     deleted_at = coalesce(public.candidate_documents.deleted_at, excluded.deleted_at),
     deleted_by = coalesce(public.candidate_documents.deleted_by, excluded.deleted_by);
+
+  insert into public.candidate_document_events (
+    tenant_id, event_id, document_id, candidate_record_id, action, changed_fields,
+    actor_id, actor_name, occurred_at, metadata
+  )
+  select
+    p_tenant_id, gen_random_uuid(), document.document_id, document.candidate_record_id, 'registered',
+    '["legacy_projection"]'::jsonb, 'legacy-import', 'Legacy import', now(),
+    jsonb_build_object('uploadAttributionVerified', false, 'needsReview', true)
+  from public.candidate_documents document
+  where document.tenant_id = p_tenant_id
+    and not document.upload_attribution_verified
+    and not exists (
+      select 1 from public.candidate_document_events event
+      where event.tenant_id = document.tenant_id
+        and event.document_id = document.document_id
+        and event.action = 'registered'
+    );
 
   for v_event in select value from jsonb_array_elements(p_document_events) as item(value) loop
     if nullif(trim(v_event->>'event_id'), '') is null
