@@ -48,11 +48,18 @@ async function authenticate(request, sessions, stores, now) {
 /** Tenant-bound AI billing reads and owner-only compensating refunds. */
 export async function handleAiBillingRoute(request, { sessions, stores, billing, now = () => Date.now() } = {}) {
   const url = new URL(request.url);
+  const knownPath = url.pathname === '/api/billing/entitlements'
+    || url.pathname === '/api/billing/ai-ledger'
+    || url.pathname === '/api/ai/usage'
+    || url.pathname === '/api/billing/ai-ledger/refund';
+  if (!knownPath) return null;
   const isEntitlements = url.pathname === '/api/billing/entitlements' && request.method === 'GET';
   const isLedger = url.pathname === '/api/billing/ai-ledger';
   const isUsage = url.pathname === '/api/ai/usage' && request.method === 'GET';
   const isRefund = url.pathname === '/api/billing/ai-ledger/refund' && request.method === 'POST';
-  if (!isEntitlements && !isLedger && !isUsage && !isRefund) return null;
+  if (!isEntitlements && !isLedger && !isUsage && !isRefund) {
+    return json({ error: 'Method not allowed for this Worker AI billing route.', code: 'METHOD_NOT_ALLOWED' }, 405);
+  }
   if (!originAllowed(request, url)) return json({ error: 'Origin is not allowed.' }, 403);
   if (!sessions || !stores || !billing || typeof billing.getAiCreditSnapshot !== 'function'
     || typeof billing.listLedger !== 'function' || typeof billing.refundGeneration !== 'function') {
