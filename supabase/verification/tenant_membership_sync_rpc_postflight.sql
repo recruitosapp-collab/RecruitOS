@@ -2,10 +2,16 @@
 -- Run after 20261127080000_recruitos_membership_sync_search_path_hardening.sql
 -- in a disposable non-production Supabase database. This query is read-only.
 
-with function_state as (
+with expected as (
+  select to_regprocedure(
+    'public.recruitos_sync_tenant_membership(uuid,uuid,text,text,text)'
+  ) as function_oid
+),
+function_state as (
   select
     p.oid,
     p.proowner,
+    p.proacl,
     p.prosecdef,
     p.proconfig,
     lower(p.prosrc) as source,
@@ -15,11 +21,11 @@ with function_state as (
     position('from public.platform_tenants as t' in lower(p.prosrc)) as tenant_read_position,
     position('from public.platform_tenant_memberships as m' in lower(p.prosrc)) as membership_read_position,
     position('insert into public.platform_tenant_memberships as current_membership' in lower(p.prosrc)) as membership_insert_position
-  from pg_proc as p
+  from expected as e
+  left join pg_proc as p on p.oid = e.function_oid
   left join pg_roles as anon_role on anon_role.rolname = 'anon'
   left join pg_roles as authenticated_role on authenticated_role.rolname = 'authenticated'
   left join pg_roles as service_role on service_role.rolname = 'service_role'
-  where p.oid = to_regprocedure('public.recruitos_sync_tenant_membership(uuid,uuid,text,text,text)')
 ),
 positions as (
   select
@@ -49,9 +55,7 @@ select
   case when oid is null then false
     else not exists (
       select 1
-      from aclexplode(coalesce((
-        select p.proacl from pg_proc as p where p.oid = positions.oid
-      ), acldefault('f', proowner))) as acl
+      from aclexplode(coalesce(proacl, acldefault('f', proowner))) as acl
       where acl.grantee = 0 and acl.privilege_type = 'EXECUTE'
     )
   end as public_execute_denied,
@@ -68,7 +72,8 @@ select
     and position('v_tenant.status <> ''active''' in source) > 0
     and position('m.tenant_id = p_tenant_id' in source) > 0
     and position('m.app_user_id = p_app_user_id' in source) > 0
-    and position('m.status = ''active''' in source) = 0
+    and position('p_status not in (''active'', ''disabled'')' in source) > 0
+    and position('p_role_code not in (''owner'', ''admin'', ''recruiter'', ''viewer'')' in source) > 0
     and position('v_plan.seat_limit' in source) > 0
     and position('v_pending_invites' in source) > 0
   ) as tenant_first_lock_and_seat_guard_present
