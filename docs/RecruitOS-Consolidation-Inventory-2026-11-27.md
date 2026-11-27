@@ -109,6 +109,13 @@ Important limitations:
 - The read-only placement/incentive postflight must be run only after migrations are applied in disposable non-production staging.
 - PR #3's divergent `platform_tenants` schema remains unreconciled; the main-based `agencies/workspace_memberships/recruitos_sessions` model is retained.
 
+## Privacy retention and transient API recovery increments
+
+- **PR #62 — Candidate privacy dates and CV review batching:** integrated the canonical `YYYY-MM-DD` parser across browser, local Node API and Worker API; validates consent/retention dates before workspace writes; adds a bounded 1–100 unique-ID consent-withdrawal CV batch endpoint that validates all documents before one document-store write; records privacy-safe deletion audit field names; adds malformed-date, invalid-clock and all-or-nothing batch tests.
+- **PR #5 — Transient API recovery:** integrated a bounded retry helper for 429/502/503/504 with capped `Retry-After`, improved setup/session offline error handling, and safe Worker upstream diagnostics that log only the path/status/request identifiers (never query parameters or tokens). The test script now includes `src/*.test.js`.
+
+These are source-level changes. The combined test suite and Vite build have not been run. PR #62 and PR #5 remain open source PRs; they were selectively ported and not merged or closed.
+
 ## Roadmap-derived remaining release gates
 
 The current roadmap has 24 unchecked checklist entries. Its narrative explicitly says several underlying UI/workflow elements already exist, while production persistence, tenancy, runtime validation, compliance and operational readiness remain. Consolidation must preserve this distinction.
