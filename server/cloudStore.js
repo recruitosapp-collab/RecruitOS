@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { basename, resolve } from 'node:path'
 import { buildCandidateWorkflowPayload } from './candidateRegistryPersistence.js'
+import { buildCandidateDocumentWorkflowPayload } from './candidateDocumentPersistence.js'
 
 const defaultTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
 const storeKeyByFileName = new Map([
@@ -75,6 +76,19 @@ export async function recordCloudCandidatePipeline({
   const { data, error } = await supabase.rpc('recruitos_record_candidate_workflow', payload)
   if (error) throw new Error('Could not atomically save RecruitOS candidate profile and pipeline changes.')
   if (!data || typeof data.saved !== 'boolean') throw new Error('RecruitOS candidate workflow RPC returned an invalid result.')
+  return { saved: data.saved, reason: data.reason || null, duplicate: data.duplicate === true }
+}
+
+export async function recordCloudCandidateDocuments({
+  expectedDocuments = null, documents, candidates, actor, at, auditEvents = [],
+}) {
+  if (!cloudPersistenceEnabled) throw new Error('RecruitOS candidate document transaction is unavailable.')
+  const payload = buildCandidateDocumentWorkflowPayload({
+    tenantId, expectedDocuments, documents, candidates, actor, at, auditEvents,
+  })
+  const { data, error } = await supabase.rpc('recruitos_record_candidate_documents', payload)
+  if (error) throw new Error('Could not atomically save RecruitOS candidate document metadata and audit history.')
+  if (!data || typeof data.saved !== 'boolean') throw new Error('RecruitOS candidate document RPC returned an invalid result.')
   return { saved: data.saved, reason: data.reason || null, duplicate: data.duplicate === true }
 }
 
