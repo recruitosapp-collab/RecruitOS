@@ -44,6 +44,7 @@ function harness(overrides = {}) {
   };
   const cashfree = overrides.cashfree || {
     ready: true,
+    webhookReady: true,
     async createOrder(input) { calls.push(['cashfree-create', input]); return { orderId: input.orderId, paymentSessionId: 'sandbox-session' }; },
     async verifyWebhook() { calls.push('verify-webhook'); return overrides.signatureValid !== false; },
     async hashWebhook() { return 'a'.repeat(64); },
