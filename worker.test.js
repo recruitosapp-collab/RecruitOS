@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import worker from './worker.js'
 
 const productionHost = 'recruitos.recruitos-app.workers.dev'
@@ -986,5 +986,221 @@ test('enabled Worker billing reads do not use legacy JSON settings or Render pro
     assert.equal(response.status, 503);
     assert.equal((await response.json()).code, 'BILLING_DURABLE_RPC_NOT_READY');
     assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test('routes Worker-native trial lifecycle through tenant-scoped RPC without Cashfree credentials or Render proxy', async () => {
+  const originalFetch = globalThis.fetch;
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const userId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
+  const token = 'billing-session-token-abcdefghijklmnopqrstuvwxyz';
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  const calls = [];
+  let trialPayload;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    calls.push({ url, init });
+    if (url.hostname === 'recruitos-staging.supabase.co' && url.pathname === '/rest/v1/recruitos_sessions') {
+      return Response.json([{ tenant_id: tenantId, user_id: userId, token_hash: tokenHash, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    }
+    if (url.hostname === 'recruitos-staging.supabase.co' && url.pathname === '/rest/v1/workspace_stores') {
+      assert.equal(url.searchParams.get('tenant_id'), 'eq.' + tenantId);
+      assert.equal(url.searchParams.get('store_key'), 'eq.users');
+      return Response.json([{ tenant_id: tenantId, store_key: 'users', payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', isOwner: true, active: true }] }]);
+    }
+    if (url.hostname === 'recruitos-staging.supabase.co' && url.pathname === '/rest/v1/rpc/recruitos_subscription_start_trial') {
+      trialPayload = JSON.parse(init.body);
+      return Response.json({ ok: true, status: 'trialing' });
+    }
+    if (url.hostname === 'legacy-api.example.test' || url.hostname === 'recruitos-api.onrender.com') {
+      throw new Error('billing must never fall through to Render');
+    }
+    throw new Error('unexpected Worker billing test request: ' + url.origin + url.pathname);
+  };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/billing/subscription', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Cookie': 'recruitos_session=' + token,
+        'Idempotency-Key': 'trial-worker-20261128-01',
+      },
+      body: JSON.stringify({ action: 'start_trial', planVersionId: '123e4567-e89b-42d3-a456-426614174001' }),
+    }), {
+      RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED: 'true',
+      RECRUITOS_TENANT_ID: tenantId,
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).status, 'trialing');
+    assert.equal(trialPayload.p_tenant_id, tenantId);
+    assert.equal(trialPayload.p_actor_id, userId);
+    assert.equal(trialPayload.p_idempotency_key, 'trial-worker-20261128-01');
+    assert.equal(calls.some(({ url }) => url.hostname.includes('onrender.com') || url.hostname === 'legacy-api.example.test'), false);
+    assert.equal(calls.filter(({ url }) => url.pathname.endsWith('/recruitos_subscription_start_trial')).length, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('Cashfree webhook resolves its tenant from the signed durable order without a default tenant binding', async () => {
+  const originalFetch = globalThis.fetch;
+  const rawBody = JSON.stringify({
+    type: 'PAYMENT_SUCCESS',
+    data: {
+      order: { order_id: 'rco_123e4567-e89b-42d3-a456-426614174002', cf_order_id: 'cf-778899', order_currency: 'INR' },
+      payment: { cf_payment_id: '98765', payment_amount: 1769, payment_currency: 'INR', payment_status: 'SUCCESS' },
+    },
+  });
+  const timestamp = '1795820000';
+  const signature = createHmac('sha256', 'test-cashfree-secret').update(timestamp + rawBody).digest('base64');
+  const calls = [];
+  let appliedPayload;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    calls.push({ url, init });
+    if (url.origin === 'https://sandbox.cashfree.com' && url.pathname === '/pg/orders/rco_123e4567-e89b-42d3-a456-426614174002') {
+      return Response.json({ order_id: 'rco_123e4567-e89b-42d3-a456-426614174002', cf_order_id: 'cf-778899', order_amount: 1769, order_currency: 'INR', order_status: 'PAID' });
+    }
+    if (url.origin === 'https://sandbox.cashfree.com' && url.pathname === '/pg/orders/rco_123e4567-e89b-42d3-a456-426614174002/payments') {
+      return Response.json([{ cf_payment_id: '98765', order_id: 'rco_123e4567-e89b-42d3-a456-426614174002', cf_order_id: 'cf-778899', payment_amount: 1769, payment_currency: 'INR', payment_status: 'SUCCESS' }]);
+    }
+    if (url.hostname === 'recruitos-staging.supabase.co' && url.pathname === '/rest/v1/rpc/recruitos_cashfree_resolve_webhook_order') {
+      assert.deepEqual(JSON.parse(init.body), { p_order_id: 'rco_123e4567-e89b-42d3-a456-426614174002' });
+      return Response.json({ found: true, tenantId: '123e4567-e89b-42d3-a456-426614174000', orderId: 'rco_123e4567-e89b-42d3-a456-426614174002', amountPaise: 176900, currency: 'INR', providerOrderId: 'cf-778899', status: 'provider_created' });
+    }
+    if (url.hostname === 'recruitos-staging.supabase.co' && url.pathname === '/rest/v1/rpc/recruitos_cashfree_apply_payment_event') {
+      appliedPayload = JSON.parse(init.body);
+      return Response.json({ ok: true, duplicate: false, outcome: 'applied' });
+    }
+    if (url.hostname === 'recruitos-api.onrender.com' || url.hostname === 'legacy-api.example.test') {
+      throw new Error('Cashfree webhook must never proxy to Render');
+    }
+    throw new Error('unexpected webhook test request: ' + url.origin + url.pathname);
+  };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/billing/cashfree/webhook', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-webhook-signature': signature,
+        'x-webhook-timestamp': timestamp,
+      },
+      body: rawBody,
+    }), {
+      RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'true',
+      CASHFREE_ENV: 'sandbox',
+      CASHFREE_CLIENT_ID: 'test-cashfree-client',
+      CASHFREE_CLIENT_SECRET: 'test-cashfree-secret',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).ok, true);
+    assert.equal(appliedPayload.p_tenant_id, '123e4567-e89b-42d3-a456-426614174000');
+    assert.equal(appliedPayload.p_amount_paise, 176900);
+    assert.equal(calls.some(({ url }) => url.hostname.includes('onrender.com') || url.hostname === 'legacy-api.example.test'), false);
+    assert.equal(calls.some(({ url }) => url.hostname === 'sandbox.cashfree.com'), true);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('sensitive billing mutations fail closed instead of falling through to Render while Worker flags are disabled', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input) => {
+    calls.push(new URL(input));
+    return Response.json({ ok: true });
+  };
+  try {
+    const cases = [
+      { path: '/api/billing/subscription', method: 'POST', env: { RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218' } },
+      { path: '/api/billing/cashfree/webhook', method: 'POST', env: {} },
+      { path: '/api/billing/ai-credits/refund', method: 'POST', env: { RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218' } },
+    ];
+    for (const item of cases) {
+      const response = await worker.fetch(new Request('https://' + productionHost + item.path, {
+        method: item.method, headers: { 'Content-Type': 'application/json' }, body: '{}',
+      }), {
+        ...item.env,
+        RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+      });
+      assert.equal(response.status, 503, item.path);
+      assert.equal((await response.json()).code, 'WORKER_BILLING_ROUTE_DISABLED', item.path);
+    }
+    assert.equal(calls.length, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('Cashfree webhook rejects tenant-selector headers and Preview hosts before any upstream call', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; throw new Error('must not call any upstream'); };
+  try {
+    const headerOverride = await worker.fetch(new Request('https://' + productionHost + '/api/billing/cashfree/webhook', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-recruitos-tenant-id': '123e4567-e89b-42d3-a456-426614174000' }, body: '{}',
+    }), {});
+    assert.equal(headerOverride.status, 400);
+    assert.equal((await headerOverride.json()).code, 'TENANT_SELECTOR_NOT_ALLOWED');
+
+    const preview = await worker.fetch(new Request('https://' + previewHost + '/api/billing/cashfree/webhook', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    }), {});
+    assert.equal(preview.status, 503);
+    assert.equal((await preview.json()).code, 'CASHFREE_WEBHOOK_PREVIEW_DISABLED');
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('checkout remains fail-closed before order-intent creation when Cashfree sandbox bindings are absent', async () => {
+  const originalFetch = globalThis.fetch;
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const userId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
+  const token = 'checkout-session-token-abcdefghijklmnopqrstuvwxyz';
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    calls.push({ url, init });
+    if (url.hostname === 'recruitos-staging.supabase.co' && url.pathname === '/rest/v1/recruitos_sessions') {
+      return Response.json([{ tenant_id: tenantId, user_id: userId, token_hash: tokenHash, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    }
+    if (url.hostname === 'recruitos-staging.supabase.co' && url.pathname === '/rest/v1/workspace_stores') {
+      return Response.json([{ tenant_id: tenantId, store_key: 'users', payload: [{ id: userId, isOwner: true, active: true }] }]);
+    }
+    if (url.hostname === 'recruitos-staging.supabase.co' && url.pathname === '/rest/v1/rpc/recruitos_cashfree_create_order_intent') {
+      throw new Error('order intent must not be created before sandbox readiness');
+    }
+    if (url.hostname === 'legacy-api.example.test' || url.hostname === 'recruitos-api.onrender.com') {
+      throw new Error('checkout must never fall through to Render');
+    }
+    throw new Error('unexpected checkout request: ' + url.pathname);
+  };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/billing/subscription', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Cookie': 'recruitos_session=' + token,
+        'Idempotency-Key': 'checkout-worker-20261128-01',
+      },
+      body: JSON.stringify({
+        action: 'checkout',
+        planVersionId: '123e4567-e89b-42d3-a456-426614174001',
+        billingInterval: 'monthly',
+        customerPhone: '9876543210',
+      }),
+    }), {
+      RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED: 'true',
+      RECRUITOS_TENANT_ID: tenantId,
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'CASHFREE_SANDBOX_NOT_CONFIGURED');
+    assert.equal(calls.some(({ url }) => url.pathname.endsWith('/recruitos_cashfree_create_order_intent')), false);
+    assert.equal(calls.some(({ url }) => url.hostname === 'legacy-api.example.test' || url.hostname.includes('onrender.com')), false);
   } finally { globalThis.fetch = originalFetch; }
 });
