@@ -10,7 +10,8 @@ import { listCandidatesFromWorkspace, parseCandidateListQuery } from '../server/
 import { listInterviewsFromWorkspace, parseInterviewListQuery } from '../server/interviewRegistryQuery.js';
 import { listPlacementsFromWorkspace, parsePlacementListQuery } from '../server/placementRegistryQuery.js';
 import { listFinanceRegistryFromWorkspace, parseFinanceRegistryQuery } from '../server/financeRegistryQuery.js';
-import { listAgreementsFromWorkspace, parseAgreementListQuery } from '../server/agreementRegistryQuery.js';
+import { exportAgreementsFromWorkspace, listAgreementsFromWorkspace, parseAgreementExportQuery, parseAgreementListQuery } from '../server/agreementRegistryQuery.js';
+import { agreementRegistryCsvFilename, buildAgreementRegistryCsv } from '../server/agreementRegistryExport.js';
 import { toPlacementPersistenceRows } from '../server/placementPersistence.js';
 import { applyRecruiterIncentiveLifecycle } from '../server/recruiterIncentiveLifecycle.js';
 import { toRecruiterIncentivePersistenceRows } from '../server/recruiterIncentivePersistence.js';
@@ -38,6 +39,14 @@ let writeQueue = Promise.resolve();
 
 function json(body, status = 200) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+}
+
+function agreementCsvResponse(rows) {
+  return new Response(buildAgreementRegistryCsv(rows), { status: 200, headers: {
+    'Content-Type': 'text/csv; charset=utf-8',
+    'Content-Disposition': 'attachment; filename="' + agreementRegistryCsvFilename() + '"',
+    'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+  } });
 }
 
 function cookieValue(request, name) {
@@ -273,14 +282,31 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       }
       if (url.searchParams.get('view') === 'agreements') {
         if (!roleCan(actor, roles, 'Agreements')) return json({ error: 'Your role cannot read agreement records.' }, 403);
-        if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Agreements')) {
-          return json({ error: 'Agreement records are not available on the current plan.' }, 403);
+        if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Agreements')) return json({ error: 'Agreement records are not available on the current plan.' }, 403);
+        if (url.searchParams.has('export')) {
+          if (url.searchParams.get('export') !== 'csv') return json({ error: 'Agreement export format is invalid.' }, 400);
+          if (!roleCan(actor, roles, 'Agreements', 'export')) return json({ error: 'Your role cannot export agreement records.' }, 403);
+          const parsedExport = parseAgreementExportQuery(url.searchParams);
+          if (!parsedExport.ok) return json({ error: parsedExport.error }, 400);
+          if (typeof stores.exportAgreementRegistry !== 'function') return json({ error: 'Agreement export persistence is not installed. Apply the agreement export migration.', code: 'AGREEMENT_EXPORT_UNAVAILABLE' }, 503);
+          try {
+            const exportResult = await stores.exportAgreementRegistry(parsedExport.value);
+            if (exportResult.tooMany) return json({ error: 'Agreement export exceeds the 5000-record limit. Narrow the filters and retry.', code: 'AGREEMENT_EXPORT_LIMIT_EXCEEDED', maxRows: 5000 }, 413);
+            let exportRows = exportResult.rows;
+            if (!exportResult.projectionReady) {
+              const compatibility = exportAgreementsFromWorkspace(await stores.readStore('workspace'), parsedExport.value);
+              if (compatibility.tooMany) return json({ error: 'Agreement export exceeds the 5000-record limit. Narrow the filters and retry.', code: 'AGREEMENT_EXPORT_LIMIT_EXCEEDED', maxRows: 5000 }, 413);
+              exportRows = compatibility.rows;
+            }
+            await persistAudit(stores, [auditEvent(actor, 'exported', 'Agreement Registry', 'agreements', ['csv', 'records:' + exportRows.length])]);
+            return agreementCsvResponse(exportRows);
+          } catch {
+            return json({ error: 'Agreement CSV export could not be generated. Verify the export migration and audit store, then retry.', code: 'AGREEMENT_EXPORT_UNAVAILABLE' }, 503);
+          }
         }
         const parsed = parseAgreementListQuery(url.searchParams);
         if (!parsed.ok) return json({ error: parsed.error }, 400);
-        if (typeof stores.listAgreementRegistry !== 'function') {
-          return json({ error: 'Agreement registry read persistence is not installed. Apply the agreement registry read migration.', code: 'AGREEMENT_REGISTRY_READ_UNAVAILABLE' }, 503);
-        }
+        if (typeof stores.listAgreementRegistry !== 'function') return json({ error: 'Agreement registry read persistence is not installed. Apply the agreement registry read migration.', code: 'AGREEMENT_REGISTRY_READ_UNAVAILABLE' }, 503);
         try {
           const registryPage = await stores.listAgreementRegistry(parsed.value);
           if (registryPage.projectionReady) return json(registryPage);
