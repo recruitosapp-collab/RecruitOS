@@ -1,4 +1,4 @@
-import { readJsonObject, readRawBody } from './readJsonBody.js';
+import { readRawBody } from './readBillingBody.js';
 const MAX_BODY_BYTES = 16384;
 const encoder = new TextEncoder();
 const EVENT_TYPE_ALIASES = Object.freeze({
@@ -19,6 +19,21 @@ function cookieValue(request, name) {
   if (!entry) return '';
   try { return decodeURIComponent(entry.slice(name.length + 1)); } catch { return ''; }
 }
+async function readJson(request) {
+  const limited = await readRawBody(request, MAX_BODY_BYTES);
+  if (limited.error) return limited;
+  if (limited.bytes.byteLength === 0) return { value: {} };
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(limited.bytes); }
+  catch { return { error: 'Invalid JSON.', status: 400 }; }
+  let value;
+  try { value = JSON.parse(text); }
+  catch { return { error: 'Invalid JSON.', status: 400 }; }
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? { value }
+    : { error: 'Request body must be a JSON object.', status: 400 };
+}
+
 function originAllowed(request, url) {
   const origin = request.headers.get('origin');
   if (!origin) return true;
@@ -261,7 +276,7 @@ export async function handleBillingLifecycleRoute(request, {
     }
   }
 
-  const parsed = await readJsonObject(request, MAX_BODY_BYTES);
+  const parsed = await readJson(request);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const body = parsed.value;
   if (body.action === 'verify_checkout') {
