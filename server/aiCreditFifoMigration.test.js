@@ -42,7 +42,7 @@ test('refund restores a committed lot allocation only when the append-only refun
   assert.match(sql, /r\.status = 'committed' and not exists \([\s\S]*entry_type = 'refund'[\s\S]*reference_id = a\.generation_id/);
 });
 test('provider refund debits are attributed to the exact grant lot', () => {
-  assert.match(sql, /d\.entry_type in \('admin_adjustment','expiration','refund'\)/);
+  assert.match(sql, /d\.entry_type in \('admin_adjustment','expiration','refund','purchase'\)/);
   assert.match(sql, /d\.reference_id = l\.id::text/);
 });
 test('historical usage must reconcile to a committed reservation and exact ledger entry', () => {
