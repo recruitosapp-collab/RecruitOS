@@ -108,8 +108,12 @@ export function listCandidatesFromWorkspace(workspace, query) {
     return idOf(left?.id).localeCompare(idOf(right?.id));
   });
 
+  const rows = filtered.slice(query.offset, query.offset + query.pageSize).map(candidateListRow);
+  if (rows.some((row) => !row.id)) {
+    throw new Error('Candidate compatibility register contains a record without an ID; reconcile the legacy record before paging.');
+  }
   return {
-    rows: filtered.slice(query.offset, query.offset + query.pageSize).map(candidateListRow),
+    rows,
     total: filtered.length,
     page: query.page,
     pageSize: query.pageSize,
