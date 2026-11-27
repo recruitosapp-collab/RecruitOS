@@ -156,3 +156,11 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - Durable session creation requires an active tenant and active membership under tenant-first row locks in migration `20261121266000_recruitos_tenant_session_membership_guard.sql`.
 - Membership synchronization now uses a pinned SECURITY DEFINER search path and retains tenant-first row locking in migration `20261127080000_recruitos_membership_sync_search_path_hardening.sql`.
 - Both migrations are review artifacts only. PostgreSQL execution, cross-tenant runtime authorization, seat-limit race tests, and two-session membership-disable versus session-creation tests remain pending because isolated Supabase staging is unavailable.
+
+
+## Vendor-partner session security follow-up (2026-11-27; draft only)
+
+- Workspace vendor status changes now use the tenant-scoped recruitos_sync_vendor_partner_access RPC instead of separate partner/member/membership writes and per-user session revocation calls.
+- The additive RPC locks tenant then partner, synchronizes vendor-member and tenant-membership status, verifies the membership mapping, and deletes only sessions for the same tenant and affected vendor users when suspended or removed.
+- The Worker/Node route verifies the RPC response tenant, vendor record, and status before writing the audit event.
+- The migration, rollback-only two-tenant SQL test, read-only postflight, and source-contract tests are review artifacts only. PostgreSQL execution, live RLS, and the two-session concurrency drill remain pending because isolated Supabase staging is unavailable.
