@@ -57,3 +57,22 @@ test('admin adjustment validates amount and reason', () => {
   assert.throws(() => createAiCreditAdjustment({ creditsDelta: 0, reason: 'No-op', id: 'x', idempotencyKey: 'x' }))
   assert.throws(() => createAiCreditAdjustment({ creditsDelta: 2, reason: 'x', id: 'x', idempotencyKey: 'x' }))
 })
+
+test('ledger normalization and append enforce event signs and bucket semantics', () => {
+  const invalid = [
+    makeEntry({ type: 'included_grant', bucket: 'included', creditsDelta: -1 }),
+    makeEntry({ type: 'included_grant', bucket: 'purchased', creditsDelta: 1 }),
+    makeEntry({ type: 'purchase', bucket: 'purchased', creditsDelta: -1 }),
+    makeEntry({ type: 'purchase', bucket: 'included', creditsDelta: 1 }),
+    makeEntry({ type: 'usage', bucket: 'included', creditsDelta: 1 }),
+    makeEntry({ type: 'expiration', bucket: 'included', creditsDelta: 1 }),
+    makeEntry({ type: 'expiration', bucket: 'unmetered', creditsDelta: -1 }),
+    makeEntry({ type: 'admin_adjustment', bucket: 'purchased', creditsDelta: 1 }),
+  ]
+  assert.deepEqual(normalizeAiCreditLedger(invalid), [])
+  for (const entry of invalid) assert.throws(() => appendAiCreditLedgerEntry([], entry), /Invalid AI credit ledger entry/)
+  assert.equal(normalizeAiCreditLedger([
+    makeEntry({ type: 'refund', bucket: 'purchased', creditsDelta: 2 }),
+    makeEntry({ type: 'refund', bucket: 'purchased', creditsDelta: -2, id: 'entry-2', idempotencyKey: 'refund-2' }),
+  ]).length, 2)
+})

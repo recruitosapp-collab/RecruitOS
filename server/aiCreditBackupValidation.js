@@ -3,6 +3,16 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const ENTRY_TYPES = new Set(['included_grant', 'usage', 'refund', 'purchase', 'admin_adjustment', 'expiration']);
 const BUCKETS = new Set(['included', 'purchased', 'admin', 'unmetered']);
 
+function validLedgerSemantics(type, bucket, creditsDelta) {
+  if (type === 'included_grant') return bucket === 'included' && creditsDelta > 0;
+  if (type === 'purchase') return bucket === 'purchased' && creditsDelta > 0;
+  if (type === 'usage') return creditsDelta < 0;
+  if (type === 'expiration') return bucket !== 'unmetered' && creditsDelta < 0;
+  if (type === 'admin_adjustment') return bucket === 'admin';
+  if (type === 'refund') return true;
+  return false;
+}
+
 function validDate(value) {
   return typeof value === 'string' && value.length <= 64 && Number.isFinite(Date.parse(value));
 }
@@ -20,6 +30,12 @@ function validateCommon(entry, { requireId = true } = {}) {
     || !(entry.idempotencyKey ?? entry.idempotency_key).trim()
     || (entry.idempotencyKey ?? entry.idempotency_key).length > 128) {
     throw new TypeError('AI credit ledger backup contains an invalid entry.');
+  }
+  const type = entry.type ?? entry.entry_type;
+  const bucket = entry.bucket;
+  const creditsDelta = entry.creditsDelta ?? entry.credits_delta;
+  if (!validLedgerSemantics(type, bucket, creditsDelta)) {
+    throw new TypeError('AI credit ledger backup contains an invalid event sign or bucket.');
   }
   const task = entry.task;
   const referenceId = entry.referenceId ?? entry.reference_id;

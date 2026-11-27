@@ -125,3 +125,15 @@ These structures are a design target only; the current local JSON prototype does
 - Subscription, invoice, payment, credit, override and plan-change events are auditable.
 - Gateway webhooks require signature verification, idempotency and safe retry handling.
 - Plan deletion should be soft/deactivation only when subscriptions or historical invoices reference it.
+
+## AI credit ledger integrity constraints (draft migration)
+
+The append-only `ai_credit_ledger` event contract uses non-zero integer signed credits and tenant-scoped idempotency keys. New writes must satisfy:
+- `included_grant`: positive credits in `included`.
+- `purchase`: positive credits in `purchased`.
+- `usage`: negative credits in the consumed bucket.
+- `expiration`: negative credits in `included`, `purchased` or `admin`; never `unmetered`.
+- `admin_adjustment`: `admin` bucket with an explicit positive or negative amount.
+- `refund`: explicit signed amount; direction is not inferred from the label.
+
+Migration `20261127133000_recruitos_ai_credit_ledger_semantics.sql` adds this as a `NOT VALID` check constraint so new inserts/imports are guarded without rewriting historical append-only rows. The read-only postflight at `supabase/verification/ai_credit_ledger_semantics_postflight.sql` reports any pre-existing violations. Do not validate the constraint until the count is zero and any legacy discrepancy has an approved accounting resolution. This migration is draft only and has not been applied to any database.

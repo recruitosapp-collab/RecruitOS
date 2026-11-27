@@ -1,11 +1,24 @@
 const ledgerEntryTypes = new Set(['included_grant', 'usage', 'refund', 'purchase', 'admin_adjustment', 'expiration'])
 const ledgerBuckets = new Set(['included', 'purchased', 'admin', 'unmetered'])
 
+function validLedgerSemantics(type, bucket, creditsDelta) {
+  if (type === 'included_grant') return bucket === 'included' && creditsDelta > 0
+  if (type === 'purchase') return bucket === 'purchased' && creditsDelta > 0
+  if (type === 'usage') return creditsDelta < 0
+  if (type === 'expiration') return bucket !== 'unmetered' && creditsDelta < 0
+  if (type === 'admin_adjustment') return bucket === 'admin'
+  // A refund may restore credits or reverse an unused purchase; preserve its
+  // signed direction while still requiring a non-zero integer amount.
+  if (type === 'refund') return true
+  return false
+}
+
 export function normalizeAiCreditLedger(ledger = []) {
   if (!Array.isArray(ledger)) return []
   return ledger.filter((entry) => entry && typeof entry === 'object'
     && ledgerEntryTypes.has(entry.type) && ledgerBuckets.has(entry.bucket)
     && Number.isInteger(entry.creditsDelta) && entry.creditsDelta !== 0
+    && validLedgerSemantics(entry.type, entry.bucket, entry.creditsDelta)
     && typeof entry.id === 'string' && typeof entry.idempotencyKey === 'string')
 }
 
@@ -13,6 +26,7 @@ export function appendAiCreditLedgerEntry(ledger = [], entry) {
   const normalized = normalizeAiCreditLedger(ledger)
   if (!entry || !ledgerEntryTypes.has(entry.type) || !ledgerBuckets.has(entry.bucket)
     || !Number.isInteger(entry.creditsDelta) || entry.creditsDelta === 0
+    || !validLedgerSemantics(entry.type, entry.bucket, entry.creditsDelta)
     || !entry.id || !entry.idempotencyKey) throw new TypeError('Invalid AI credit ledger entry.')
   const duplicate = normalized.find((item) => item.idempotencyKey === entry.idempotencyKey)
   if (duplicate) return { ledger: normalized, entry: duplicate, duplicate: true }
