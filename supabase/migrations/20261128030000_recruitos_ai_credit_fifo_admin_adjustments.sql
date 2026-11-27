@@ -143,7 +143,8 @@ declare v_existing public.ai_credit_ledger%rowtype; v_entry public.ai_credit_led
 begin
   if p_tenant_id is null or p_credits is null or p_credits < 1 or p_credits > 1000000
     or p_reason is null or length(btrim(p_reason)) not between 3 and 500
-    or p_idempotency_key is null or p_idempotency_key !~ '^[A-Za-z0-9._:-]{8,128}
+    or p_idempotency_key is null or p_idempotency_key !~ '^[A-Za-z0-9._:-]{8,128}$'
+    or p_expires_at is null then
     raise exception 'Invalid admin AI credit grant' using errcode = '22023';
   end if;
   perform pg_advisory_xact_lock(hashtext('ai-credit-ledger:' || p_tenant_id::text));
