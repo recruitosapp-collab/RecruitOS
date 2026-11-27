@@ -22,7 +22,9 @@ select
   indexes.*,
   function_state.oid is not null as rpc_exists,
   coalesce(function_state.proconfig @> array['search_path=pg_catalog, pg_temp'], false) as fixed_search_path,
-  has_function_privilege('service_role', 'public.recruitos_list_agreement_registry(uuid,text,text,text,text,date,date,date,date,integer,integer)', 'EXECUTE')
-    and not has_function_privilege('anon', 'public.recruitos_list_agreement_registry(uuid,text,text,text,text,date,date,date,date,integer,integer)', 'EXECUTE')
-    and not has_function_privilege('authenticated', 'public.recruitos_list_agreement_registry(uuid,text,text,text,text,date,date,date,date,integer,integer)', 'EXECUTE') as service_role_only
+  case when function_state.oid is not null then
+    has_function_privilege('service_role', 'public.recruitos_list_agreement_registry(uuid,text,text,text,text,date,date,date,date,integer,integer)', 'EXECUTE')
+      and not has_function_privilege('anon', 'public.recruitos_list_agreement_registry(uuid,text,text,text,text,date,date,date,date,integer,integer)', 'EXECUTE')
+      and not has_function_privilege('authenticated', 'public.recruitos_list_agreement_registry(uuid,text,text,text,text,date,date,date,date,integer,integer)', 'EXECUTE')
+    else false end as service_role_only
 from indexes left join function_state on true;
