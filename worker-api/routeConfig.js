@@ -58,7 +58,7 @@ const ROUTES = [
     group: 'ai-generation',
     flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED',
     requiresGemini: true,
-    matches: (path, method) => path === '/api/ai/generate' && method === 'POST',
+    matches: (path) => path === '/api/ai/generate',
   },
   {
     group: 'ai-billing',
@@ -69,13 +69,15 @@ const ROUTES = [
     ),
   },
   {
+    group: 'billing-lifecycle',
+    flag: 'RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED',
+    matches: (path) => path === '/api/billing/subscription',
+  },
+  {
     group: 'cashfree',
     flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED',
     requiresCashfree: true,
-    matches: (path, method) => (
-      path === '/api/billing/cashfree/webhook'
-      || (path === '/api/billing/subscription' && method === 'POST')
-    ),
+    matches: (path) => path === '/api/billing/cashfree/webhook',
   },
   {
     group: 'billing-read',
@@ -158,13 +160,12 @@ export function resolveEnabledRouteConfig({
   if (route.requiresGemini && !hasText(env.GEMINI_API_KEY)) missingBindings.push('GEMINI_API_KEY');
 
   if (route.requiresCashfree) {
-    if (String(env.CASHFREE_ENV || '').trim().toLowerCase() !== 'sandbox') {
+    if (env.CASHFREE_ENV !== 'sandbox') {
       if (!hasText(env.CASHFREE_ENV)) missingBindings.push('CASHFREE_ENV');
       else invalidBindings.push('CASHFREE_ENV');
     }
     if (!hasText(env.CASHFREE_CLIENT_ID)) missingBindings.push('CASHFREE_CLIENT_ID');
     if (!hasText(env.CASHFREE_CLIENT_SECRET)) missingBindings.push('CASHFREE_CLIENT_SECRET');
-    if (!hasText(env.CASHFREE_WEBHOOK_SECRET)) missingBindings.push('CASHFREE_WEBHOOK_SECRET');
   }
 
   return Object.freeze({
