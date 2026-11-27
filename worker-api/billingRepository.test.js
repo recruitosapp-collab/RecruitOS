@@ -90,3 +90,25 @@ test('repository rejects invalid tenant, origin and unbounded inputs before netw
   await assert.rejects(repository.authorizeAndAudit({ actorId, generationId: 'g', task: 'cv', provider: 'gemini', purpose: 'external_ai_processing', subjectRefs: ['bad'] }));
   assert.equal(calls, 0);
 });
+
+
+test('tenantless webhook repository can apply verified events but refuses tenant-scoped reads', async () => {
+  const calls = [];
+  const repository = createBillingRepository({
+    supabaseUrl: 'https://example.supabase.co',
+    serviceRoleKey: secret,
+    fetchImpl: async (url, init) => {
+      calls.push({ url: String(url), body: JSON.parse(init.body) });
+      return Response.json({ applied: true });
+    },
+  });
+  await repository.applyCashfreeWebhook({
+    eventKey: 'event-tenantless', eventType: 'PAYMENT_SUCCESS',
+    orderId: 'rc_0123456789abcdef0123456789abcdef', paymentStatus: 'SUCCESS',
+    paymentReference: 'payment-1', amountPaise: 176900, currency: 'INR',
+    payloadSha256: 'b'.repeat(64), signatureVerified: true,
+  });
+  await assert.rejects(repository.getSnapshot({ actorId }));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].body.p_tenant_id, undefined);
+});
