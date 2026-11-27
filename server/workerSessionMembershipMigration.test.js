@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 const migration = await readFile(new URL('../supabase/migrations/20261127100000_recruitos_worker_session_membership_guard.sql', import.meta.url), 'utf8')
 
 test('Worker session creation locks the configured tenant and requires active membership before insert', () => {
+  assert.match(migration, /insert into public\.workspace_memberships[\s\S]*?from public\.workspace_stores as stores[\s\S]*?jsonb_array_elements[\s\S]*?on conflict \(tenant_id, user_id\) do nothing/)
   const start = migration.indexOf('create or replace function public.recruitos_create_worker_session')
   const end = migration.indexOf('$function$;', start)
   assert.ok(start >= 0 && end > start)
