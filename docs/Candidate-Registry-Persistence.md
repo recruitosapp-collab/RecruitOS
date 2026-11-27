@@ -33,7 +33,7 @@ The authenticated API exposes `GET /api/workspace?view=candidates&q=...&status=.
 - Recruiter/vendor filters are bounded tenant-local IDs.
 - Page size is 1–50; offset is bounded; order is `created_at DESC NULLS LAST, candidate_record_id ASC`.
 - The response contains summary fields only; profile detail and workflow writes continue through the existing authenticated workspace lifecycle.
-- The RPC checks exact candidate ID-set coverage against the workspace snapshot. If incomplete, it returns a compatibility marker and the API filters/paginates the workspace snapshot instead of serving a partial relational register.
+- The RPC checks exact candidate ID-set coverage against the workspace snapshot. If incomplete, it returns a compatibility marker and the API filters/paginates the workspace snapshot instead of serving a partial relational register. The SECURITY DEFINER function uses `search_path = pg_catalog, pg_temp` and fully qualified application objects.
 - The ATS directory consumes this API with search plus status, recruiter and vendor selectors; changing any filter resets pagination to page one and requests a fresh server page. It shows loading, retry and empty states. The broader workspace compatibility payload remains for other modules until their read-side cutovers.
 
 ## Validation and audit rules
