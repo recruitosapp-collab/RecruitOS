@@ -97,14 +97,30 @@ test('rejects malformed contact details and invalid captured consent dates', () 
   assert.match(applyCandidateRegistryLifecycle(badConsent, previous, actor, fixed).error, /consent/i);
 });
 
-test('blocks profile-editor consent changes until evidence-ledger workflow is integrated', () => {
+test('allows server-stamped one-way consent withdrawal but blocks consent capture or reactivation in the profile editor', () => {
   const previous = baseWorkspace();
   const existing = structuredClone(previous);
   existing.candidates[0].consentStatus = 'Captured';
   existing.candidates[0].consentDate = '2026-11-20';
   const update = structuredClone(existing);
   update.candidates[0].consentStatus = 'Withdrawn';
-  assert.match(applyCandidateRegistryLifecycle(update, existing, actor, fixed).error, /server-mediated consent evidence/i);
+  update.candidates[0].consentWithdrawnAt = '2000-01-01T00:00:00.000Z';
+  update.candidates[0].activities = [{ id: 'client-forged', action: 'Candidate withdrew consent', actorId: 'attacker', at: '2000-01-01T00:00:00.000Z' }];
+  const withdrawn = applyCandidateRegistryLifecycle(update, existing, actor, fixed);
+  assert.equal(withdrawn.ok, true);
+  assert.equal(withdrawn.workspace.candidates[0].consentWithdrawnAt, fixed.at);
+  assert.equal(withdrawn.workspace.candidates[0].activities[0].action, 'Candidate withdrew consent');
+  assert.equal(withdrawn.workspace.candidates[0].activities[0].actorId, actor.id);
+  assert.equal(withdrawn.workspace.candidates[0].activities[0].at, fixed.at);
+
+  const reenable = structuredClone(withdrawn.workspace);
+  reenable.candidates[0].consentStatus = 'Captured';
+  assert.match(applyCandidateRegistryLifecycle(reenable, withdrawn.workspace, actor, fixed).error, /cannot be re-enabled/i);
+
+  const changeEvidence = structuredClone(existing);
+  changeEvidence.candidates[0].consentDate = '2026-11-21';
+  assert.match(applyCandidateRegistryLifecycle(changeEvidence, existing, actor, fixed).error, /Captured consent evidence/i);
+
   const create = addCandidate(structuredClone(previous), { consentStatus: 'Captured', consentDate: '2026-11-20' });
   assert.match(applyCandidateRegistryLifecycle(create, previous, actor, fixed).error, /cannot self-assert captured consent/i);
 });
