@@ -158,3 +158,55 @@ test('returns optimistic conflict without overwriting newer user data', async ()
   });
   assert.deepEqual(await repository.replaceUsers([], []), { saved: false, reason: 'conflict' });
 });
+
+
+test('reads and validates AI credit ledger rows within the configured tenant', async () => {
+  let captured
+  const row = {
+    tenant_id: config.tenantId, id: 'ledger-1', entry_type: 'usage', bucket: 'included',
+    credits_delta: -1, month: '2026-11', task: 'candidate_summary',
+    idempotency_key: 'usage-1', reference_id: 'generation-1', reason: 'Successful generation',
+    actor_id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566',
+    created_at: '2026-11-24T12:00:00.000Z', expires_at: '2026-12-01T00:00:00.000Z',
+  }
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => { captured = { url: new URL(url), init }; return Response.json([row]) },
+  })
+  const ledger = await repository.readAiCreditLedger()
+  assert.equal(captured.url.pathname, '/rest/v1/ai_credit_ledger')
+  assert.equal(captured.url.searchParams.get('tenant_id'), `eq.${config.tenantId}`)
+  assert.equal(captured.url.searchParams.get('limit'), '10000')
+  assert.match(captured.url.searchParams.get('select'), /tenant_id/)
+  assert.deepEqual(ledger[0], {
+    id: 'ledger-1', type: 'usage', bucket: 'included', creditsDelta: -1,
+    month: '2026-11', task: 'candidate_summary', idempotencyKey: 'usage-1',
+    referenceId: 'generation-1', reason: 'Successful generation',
+    actorId: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566',
+    createdAt: '2026-11-24T12:00:00.000Z', expiresAt: '2026-12-01T00:00:00.000Z',
+  })
+})
+
+test('fails closed when the AI credit ledger returns a foreign tenant row', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json([{
+      tenant_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      id: 'foreign-ledger', entry_type: 'usage', bucket: 'included',
+      credits_delta: -1, month: '2026-11', idempotency_key: 'foreign',
+      created_at: '2026-11-24T12:00:00.000Z',
+    }]),
+  })
+  await assert.rejects(repository.readAiCreditLedger(), /outside the requested tenant scope/)
+})
+
+test('rejects invalid AI credit ledger limits before making a request', async () => {
+  let called = false
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => { called = true; return Response.json([]) },
+  })
+  await assert.rejects(repository.readAiCreditLedger(0), /limit is invalid/)
+  await assert.rejects(repository.readAiCreditLedger(10_001), /limit is invalid/)
+  assert.equal(called, false)
+})
