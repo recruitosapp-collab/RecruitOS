@@ -1335,14 +1335,32 @@ const server = createServer(async (request, response) => {
       }
       if (url.pathname === '/api/documents' && request.method === 'GET') {
         let documents = null
+        let persistenceError = null
         await queueWrite('documents', async () => {
-          documents = await readStore(documentsFile)
-          if (documents !== null) {
-            const secured = await secureDocumentList(documents)
-            if (documents.some((document) => typeof document.fileData === 'string')) await writeStore(documentsFile, secured)
-            documents = await hydratePrivateDocuments(secured)
+          const currentStore = await readStore(documentsFile)
+          documents = currentStore
+          if (currentStore !== null) {
+            const secured = await secureDocumentList(currentStore)
+            if (currentStore.some((document) => typeof document.fileData === 'string')) {
+              const workspace = await readStore(workspaceFile) || {}
+              const candidates = Array.isArray(workspace.candidates) ? workspace.candidates : []
+              const auditEvents = documentAuditDiff(currentStore, secured, actor)
+              try {
+                const saved = await persistDocumentSnapshot({
+                  expectedStore: currentStore, previous: currentStore, next: secured, candidates,
+                  actor, at: new Date().toISOString(), auditEvents,
+                })
+                documents = saved.documents
+              } catch (error) {
+                persistenceError = { status: error.status || 503, error: error.message || 'Document migration could not be completed.' }
+              }
+            } else {
+              documents = secured
+            }
+            if (!persistenceError) documents = await hydratePrivateDocuments(documents)
           }
         })
+        if (persistenceError) return send(response, persistenceError.status, { error: persistenceError.error })
         return send(response, 200, { documents: (documents || []).filter((document) => documentAllowed(document, actor)), initialized: documents !== null })
       }
       if (url.pathname === '/api/documents' && request.method === 'PUT') {
