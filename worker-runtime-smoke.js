@@ -19,7 +19,7 @@ const CASES = [
   { name: 'edge health', path: '/api/edge-health', method: 'GET', status: 200 },
   { name: 'edge health method guard', path: '/api/edge-health', method: 'POST', status: 405 },
   { name: 'auth unsupported method stays native', path: '/api/auth/login', method: 'GET', status: 501, code: 'WORKER_ROUTE_NOT_IMPLEMENTED' },
-  { name: 'team audit unsupported method stays native', path: '/api/audit', method: 'POST', status: 405 },
+  { name: 'team audit unsupported method stays native', path: '/api/audit', method: 'POST', status: 501, code: 'WORKER_ROUTE_NOT_IMPLEMENTED' },
   { name: 'settings requires a session', path: '/api/settings', method: 'GET', status: 401 },
   { name: 'platform admin requires a session', path: '/api/platform-admin/workspaces', method: 'GET', status: 401 },
   { name: 'AI adjustment unsupported method', path: '/api/billing/ai-credits/admin-adjustment', method: 'GET', status: 405 },
