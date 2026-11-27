@@ -71,3 +71,9 @@ The connected Supabase project documented by the current launch checklist is the
 - No reservation rows are added to backup payloads; backups are blocked while a non-expired generation is active.
 - No Worker routing/session foundation or ATS/CRM workflow is changed.
 - No Recruzant AI repository, code or PRD is accessed.
+
+## Restore payload validation before mutation
+
+The cloud Node restore path now runs `normalizeAiCreditLedgerRestoreEntries` from the backup validator inside `validBackupPayload`. Malformed IDs, duplicate ledger IDs/idempotency keys, unsupported buckets/event types, invalid amounts/months, oversized batches and invalid optional metadata are rejected before the reservation-aware empty-array preflight and before workspace/document writes. Local JSON restore retains its existing compatibility validation. The server-supplied tenant remains authoritative; restore rows do not accept a client tenant ID.
+
+This is a source-level ordering safeguard. It does not replace the atomic database import RPC or a disposable PostgreSQL rollback drill.
