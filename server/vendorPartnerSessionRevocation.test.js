@@ -56,6 +56,7 @@ test('workspace vendor status route uses the request tenant and one atomic RPC',
   assert.match(route, /String\(sync\.tenant_id \|\| ''\)\.toLowerCase\(\)/)
   assert.match(route, /sync\.vendor_record_id/)
   assert.match(route, /sync\.status !== nextPartnerStatus/)
+  assert.match(route, /Number\(sync\.vendor_member_count\) !== Number\(sync\.tenant_membership_count\)/)
   assert.match(route, /if \(syncRows\.length === 0\) continue/)
   assert.doesNotMatch(route, /supabase\.from\(/)
   assert.doesNotMatch(route, /recruitos_revoke_tenant_user_sessions/)

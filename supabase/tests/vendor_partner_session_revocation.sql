@@ -52,7 +52,7 @@ begin
   into v_revoked
   from public.recruitos_sync_vendor_partner_access(v_tenant_a, 'vendor-shared-record', 'suspended') as sync;
 
-  if v_revoked <> 1 then
+  if v_revoked is distinct from 1 then
     raise exception 'Expected exactly one Tenant A durable session to be revoked, got %', v_revoked;
   end if;
 

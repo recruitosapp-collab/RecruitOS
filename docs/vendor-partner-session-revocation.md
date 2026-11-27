@@ -22,7 +22,7 @@ The service-role-only public.recruitos_sync_vendor_partner_access(uuid, text, te
 
 The lock order is tenant first, then partner, then membership/session writes. Session upsert already locks tenant then membership with FOR SHARE, so suspension's tenant FOR UPDATE serializes against new session creation. Reactivation restores membership state but does not recreate deleted sessions; users must authenticate again.
 
-A vendor record without a cloud partner row returns no result, preserving the previous API behavior. The route verifies the returned tenant, vendor record, status, and revocation count before recording the vendor audit event.
+A vendor record without a cloud partner row returns no result, preserving the previous API behavior. The route verifies the returned tenant, vendor record, status, equal vendor-member/tenant-membership counts, and non-negative revocation count before recording the vendor audit event.
 
 ## Files
 

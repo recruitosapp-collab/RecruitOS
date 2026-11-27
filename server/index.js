@@ -2328,6 +2328,10 @@ const coreRequestHandler = async (request, response) => {
               String(sync.tenant_id || '').toLowerCase() !== String(tenantId).toLowerCase()
               || String(sync.vendor_record_id || '') !== vendorRecordId
               || sync.status !== nextPartnerStatus
+              || !Number.isInteger(Number(sync.vendor_member_count))
+              || !Number.isInteger(Number(sync.tenant_membership_count))
+              || Number(sync.vendor_member_count) < 0
+              || Number(sync.vendor_member_count) !== Number(sync.tenant_membership_count)
               || !Number.isInteger(Number(sync.revoked_session_count))
               || Number(sync.revoked_session_count) < 0
             ) return send(response, 503, { error: 'Vendor access synchronization returned an invalid tenant-scoped result.' })
