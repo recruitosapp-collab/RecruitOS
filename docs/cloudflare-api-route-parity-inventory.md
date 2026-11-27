@@ -249,3 +249,54 @@ The current #163-branch `server/index.js` adds `POST /api/ai/extract-resume` (lo
 
 
 The PR #163 branch also adds a full Worker integration regression in `worker.test.js` for `POST /api/ai/extract-resume`: with `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`, the Worker returns HTTP 501 `WORKER_LEGACY_FALLBACK_DISABLED` and the mocked upstream fetch count stays zero. The global guard is source-verified to run before the legacy proxy call (5/5 source assertions). This prevents a Render call after the cutover guard is enabled, but the AI resume-extraction handler itself remains unimplemented and must be resolved before the final fallback is removed.
+
+
+## 2026-11-28 — Enabled route-family method mismatch guard
+
+A source review found that some route-config matchers were method-specific (auth, audit, AI generation and Cashfree subscription). When a feature flag was enabled but a caller used an unsupported method on a known endpoint, the matcher returned null and the Worker could continue to the legacy proxy if the global fallback-disable binding was not yet enabled.
+
+The route resolver now prefers an exact method match across all enabled route groups, then falls back to a path-family match only when no exact match exists. This preserves overlapping billing semantics: GET /api/billing/subscription selects the billing-read group, while POST selects the Cashfree lifecycle group when both flags are enabled. Unsupported methods for known auth, audit, AI-generation and Cashfree subscription paths remain inside the Worker and receive a native 501/no-upstream response. Unknown auth paths remain unmatched.
+
+Regression coverage in `worker-api/routeMethodFailClosed.test.js` covers the four method-mismatch families, exact billing-group precedence, unknown auth-path rejection, and three Worker-level zero-upstream assertions. These tests are authored in this PR; repository Node execution is still pending.
+
+
+## 2026-11-28 — Route-method smoke preview evidence
+
+See `docs/worker-route-method-smoke-2026-11-28.md` for the isolated Cloudflare script deployment and validation limits. The new preview contains only `routeConfig.js` and `legacyFallback.js`, uses synthetic values and no bindings, and is not the full application Worker. Node 22.16 focused tests passed 10/10 in an isolated workspace. Direct HTTPS invocation was blocked before reaching Cloudflare and Observability returned zero events; no live edge smoke pass is claimed.
+
+
+## 2026-11-28 — Source-to-Worker integration audit
+
+The current branch source scan found 27 distinct literal /api path strings and 10 dynamic path matchers in server/index.js. The Worker route registry contains 12 groups. Core ATS/CRM registry reads for candidates, requirements and interviews are served through /api/workspace query views (view=candidates, view=requirements, view=interviews) by worker-api/workspaceRoutes.js; that handler is imported and dispatched by worker.js, so these are not separate top-level API paths.
+
+### Current PR #163 / #170 platform branch
+
+- Auth/session, workspace, team/users/roles/audit, settings, documents/private storage, backup/restore, platform-admin read/controls, AI generation and AI billing reads have Worker handlers or explicit fail-closed guards.
+- The global fallback guard remains available for cutover, but production flags are not enabled.
+- /api/ai/models and /api/ai/extract-resume are not yet registered in this platform branch; AI Billing owns their implementation.
+- /api/billing/cashfree/webhook and /api/billing/subscription have route definitions in the separate AI Billing branch but the #163 platform branch does not yet import/dispatch handleBillingLifecycleRoute.
+- Platform Admin plan/trial/credit mutations remain unimplemented/fail-closed; AI Billing owns plan/trial/credit lifecycle semantics.
+- PR #170 adds exact-method-first, path-family fallback matching for method-specific route groups. This guard is not yet present in the separate AI Billing routeConfig branch and must be preserved during integration.
+
+### AI Billing sibling chain — integration findings
+
+- PR #164/#167 add Worker-native billingLifecycleRoutes, Cashfree sandbox provider/repository and Worker dispatch for billing-lifecycle, cashfree-webhook and billing-read groups.
+- The #167 routeConfig currently has method-specific matchers without the #170 path-family fallback. Port the #170 behavior when the chains are consolidated, preserving GET subscription -> billing-read and POST subscription -> Cashfree precedence.
+- PR #169 adds worker-api/aiCreditAdjustmentRoutes.js and tests, but its changed-file list does not include worker.js or routeConfig.js; the new handler is not yet registered in the #167 Worker entrypoint. A follow-up must add the feature flag, route matcher, dispatch and zero-upstream tests.
+- Do not merge or cherry-pick these overlapping Worker/routeConfig branches blindly. Keep the billing owner responsible for its business logic and reconcile exact file diffs before consolidation.
+
+### Remaining route parity gates
+
+1. Integrate the #164/#167 Cashfree lifecycle dispatch with the platform #163/#170 security base.
+2. Register and test the #169 AI credit adjustment route after owner review.
+3. Implement or explicitly fail-closed /api/ai/models and /api/ai/extract-resume on Worker; AI Billing owns these.
+4. Run the full repository test/build/lint suite and disposable Supabase + Cloudflare staging.
+5. Only after all route families pass staging and production smoke, remove the Render fallback.
+
+
+### AI route compatibility detail
+
+A targeted source read of server/index.js confirms:
+- GET /api/ai/models currently queries the Node-local Ollama endpoint at 127.0.0.1:11434/api/tags. That implementation cannot be copied literally into a Cloudflare Worker; AI Billing must define a Worker-native model-discovery contract or keep the path explicitly fail-closed.
+- POST /api/ai/extract-resume is a separate Node route. The current #163 and #167 Worker aiGenerationRoutes.js only handles POST /api/ai/generate; it does not cover resume extraction.
+- This exact gap and the #170 method-guard dependency were sent to the AI Billing owner on PR #167. No AI implementation was duplicated in the platform branch.

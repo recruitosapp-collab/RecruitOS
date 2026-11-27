@@ -387,3 +387,35 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add a full Worker integration regression in `worker.test.js` for `POST /api/ai/extract-resume`: with `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`, the Worker returns HTTP 501 `WORKER_LEGACY_FALLBACK_DISABLED` and the mocked upstream fetch count remains zero.
 - [x] Source-contract check confirms the global fallback guard runs before the legacy `fetch(upstreamRequest)` call and covers every `/api` path; 5/5 assertions passed.
 - [ ] Run the full Worker test suite in the repository checkout. The focused fallback helper suite passed 6/6; the new Worker integration test is authored but not yet run by Node.
+
+
+## 2026-11-28 — Worker enabled-route method mismatch hardening
+
+- [x] Preserve route ownership when a known enabled endpoint is called with an unsupported HTTP method; method-specific route groups now fall back to a path-family match only after exact method matching fails.
+- [x] Preserve billing dispatch precedence: GET subscription resolves to billing-read; POST subscription resolves to Cashfree when both flags are enabled.
+- [x] Add regression coverage for auth login, audit, AI generation and Cashfree subscription method mismatches, unknown auth paths, and Worker zero-upstream behavior.
+- [ ] Run `node --test worker-api/routeMethodFailClosed.test.js` and the full repository test/build/lint suite in the repository checkout.
+- [ ] Continue Cashfree, AI models/resume extraction and Core ATS route integration with their owning sibling tasks; do not remove Render fallback until all route families and staging E2E pass.
+
+
+## 2026-11-28 — Route-method smoke preview and validation
+
+- [x] Deploy an isolated RecruitOS-account Worker using the exact branch routeConfig and legacy-fallback modules; zero bindings/secrets and synthetic tenant only.
+- [x] Verify Cloudflare accepted the script and deployment metadata; temporary Cron schedule was removed and the schedules API confirmed empty.
+- [x] Run ten focused Node 22.16 tests in an isolated workspace against exact committed routeConfig, fallback, smoke-harness and smoke-test contents: 10/10 passed.
+- [ ] Obtain a direct HTTP invocation or Cloudflare Observability event for the deployed smoke script. Current execution egress returns HTTP 403 before reaching workers.dev; telemetry query returned zero events.
+- [ ] Deploy the full application Worker with isolated Supabase staging bindings and run real route-family E2E; the smoke harness is not full application parity.
+
+
+## 2026-11-28 — Route ownership and sibling integration gates
+
+- [x] Confirm Core ATS/CRM candidate, requirement and interview registry reads are routed through Worker-native /api/workspace query views (candidates, requirements, interviews), with tenant-scoped persistence and role/plan checks in workspaceRoutes.js.
+- [x] Identify AI Billing split: #164/#167 contains Cashfree lifecycle Worker dispatch; #169 contains AI credit adjustment modules but does not yet register them in worker.js/routeConfig.js.
+- [x] Identify that #167 routeConfig does not yet include the #170 exact-method-first/path-family fail-closed matcher; preserve it when consolidating branches.
+- [ ] Reconcile #164/#167 Worker/routeConfig diffs with #163/#170 platform security base without blind merge/cherry-pick.
+- [ ] Register #169 AI credit adjustment route, feature flag and Worker dispatch with zero-upstream tests after AI Billing owner review.
+- [ ] Add Worker-native or explicit fail-closed route handling for /api/ai/models and /api/ai/extract-resume with AI Billing owner.
+- [ ] Run full repository tests, build/lint and disposable Cloudflare/Supabase staging before production fallback removal.
+
+
+- [ ] Replace the Node-local /api/ai/models call to 127.0.0.1:11434/api/tags with a Worker-native provider/model discovery contract or an explicit fail-closed response; register /api/ai/extract-resume separately from /api/ai/generate.
