@@ -44,7 +44,7 @@ declare v_grant_bucket text; v_reservation_bucket text;
 begin
   select l.bucket into v_grant_bucket from public.ai_credit_ledger l
   where l.tenant_id = new.tenant_id and l.id = new.grant_ledger_entry_id
-    and l.credits_delta > 0 and (l.expires_at is null or l.expires_at > statement_timestamp())
+    and l.credits_delta > 0 and l.expires_at is not null and l.expires_at > statement_timestamp()
     and ((l.bucket = 'purchased' and l.entry_type = 'purchase')
       or (l.bucket = 'admin' and l.entry_type = 'admin_adjustment'));
   if not found then raise exception 'AI credit allocation grant is invalid or expired' using errcode = '23514'; end if;
@@ -108,7 +108,7 @@ returns integer language sql security invoker set search_path = pg_catalog, pg_t
     )::integer
     from public.ai_credit_ledger l
     where l.tenant_id = p_tenant_id and l.id = p_grant_entry_id
-      and l.credits_delta > 0 and (l.expires_at is null or l.expires_at > statement_timestamp())
+      and l.credits_delta > 0 and l.expires_at is not null and l.expires_at > statement_timestamp()
       and ((l.bucket = 'purchased' and l.entry_type = 'purchase')
         or (l.bucket = 'admin' and l.entry_type = 'admin_adjustment'))
       -- Legacy unlinked debits or usage cannot be safely assigned to a lot;
@@ -431,7 +431,7 @@ begin
         and l.bucket = v_candidate_bucket
         and l.credits_delta > 0
         and public.recruitos_ai_credit_grant_available(p_tenant_id, l.id) > 0
-        and (l.expires_at is null or l.expires_at > v_now)
+        and l.expires_at is not null and l.expires_at > v_now
         and (
           (v_candidate_bucket = 'purchased' and l.entry_type = 'purchase')
           or (v_candidate_bucket = 'admin' and l.entry_type = 'admin_adjustment')
@@ -702,7 +702,7 @@ begin
     and (r.credit_expires_at is null or r.credit_expires_at > v_now);
 
   select greatest(0, coalesce(sum(l.credits_delta) filter (
-    where l.expires_at is null or l.expires_at > v_now
+    where l.expires_at > v_now
   ), 0) - coalesce((
     select sum(r.credits)::bigint from public.ai_credit_reservations r
     where r.tenant_id = p_tenant_id and r.bucket = 'purchased'
@@ -714,7 +714,7 @@ begin
   where l.tenant_id = p_tenant_id and l.bucket = 'purchased';
 
   select greatest(0, coalesce(sum(l.credits_delta) filter (
-    where l.expires_at is null or l.expires_at > v_now
+    where l.expires_at > v_now
   ), 0) - coalesce((
     select sum(r.credits)::bigint from public.ai_credit_reservations r
     where r.tenant_id = p_tenant_id and r.bucket = 'admin'
