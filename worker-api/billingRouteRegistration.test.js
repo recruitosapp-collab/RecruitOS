@@ -95,8 +95,6 @@ test('enabled AI generation with a configured key remains Worker-native when aut
 
 test('Cashfree webhook is tenantless, signature-verified and dispatched to global order RPC', async () => {
   const originalFetch = globalThis.fetch;
-  const originalCrypto = globalThis.crypto;
-  globalThis.crypto = webcrypto;
   const calls = [];
   globalThis.fetch = async (url, init) => {
     calls.push({ url: String(url), init });
@@ -132,6 +130,5 @@ test('Cashfree webhook is tenantless, signature-verified and dispatched to globa
     assert.equal(calls.some((call) => call.url.includes('onrender.com')), false);
   } finally {
     globalThis.fetch = originalFetch;
-    globalThis.crypto = originalCrypto;
   }
 });
