@@ -1,3 +1,4 @@
+import { constants as fsConstants } from 'node:fs'
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { lstat, open, readFile, readdir, realpath, stat, link, unlink, rm } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
@@ -223,24 +224,83 @@ async function storageFiles(storage, bucket, tenantId, documentKey) {
   return { files, paths, metadata }
 }
 
-async function localFiles(dataRoot) {
+export async function localFiles(dataFile) {
+  const resolvedDataFile = resolve(dataFile)
+  const dataRoot = dirname(resolvedDataFile)
   let root
   try { root = await realpath(dataRoot) } catch (error) { if (error.code === 'ENOENT') return []; throw error }
+  if (!Number.isInteger(fsConstants.O_NOFOLLOW)) throw new Error('The runtime does not support no-follow local file reads.')
   const files = []
+  let totalBytes = 0
+  const storeNames = [...new Set([basename(resolvedDataFile), 'workspace.json', 'documents.json', 'roles.json', 'sessions.json', 'audit-events.json', 'settings.json'])]
+  const allowedTopLevel = new Set([...storeNames, 'private-documents'])
+  const rootEntries = await readdir(root, { withFileTypes: true })
+  for (const item of rootEntries) {
+    if (!allowedTopLevel.has(item.name)) throw new Error('Unexpected entry in RecruitOS data directory; review it before export.')
+  }
+
+  async function readStable(full, info) {
+    if (!info.isFile() || info.isSymbolicLink()) throw new Error('Unsupported or symbolic local data file.')
+    if (!Number.isSafeInteger(info.size) || info.size < 0 || totalBytes + info.size > MAX_SOURCE_BYTES) {
+      throw new Error('Local data files exceed the 128 MiB safety limit.')
+    }
+    const handle = await open(full, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW)
+    try {
+      const before = await handle.stat()
+      if (!before.isFile() || before.dev !== info.dev || before.ino !== info.ino
+        || before.size !== info.size || before.mtimeMs !== info.mtimeMs || before.ctimeMs !== info.ctimeMs) {
+        throw new Error('Local data file changed during backup inventory.')
+      }
+      const data = await handle.readFile()
+      const after = await handle.stat()
+      if (after.dev !== before.dev || after.ino !== before.ino || after.size !== before.size
+        || after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs || data.length !== after.size) {
+        throw new Error('Local data file changed while being read.')
+      }
+      totalBytes += data.length
+      return data
+    } finally {
+      await handle.close()
+    }
+  }
+
+  for (const name of storeNames) {
+    const full = resolve(root, name)
+    let info
+    try { info = await lstat(full) } catch (error) { if (error.code === 'ENOENT') continue; throw error }
+    if (info.isSymbolicLink() || !info.isFile()) throw new Error('Unexpected local store file type.')
+    const data = await readStable(full, info)
+    files.push({ path: 'render-local/' + name, kind: 'local-runtime-store', data })
+  }
+
   const privateDir = resolve(root, 'private-documents')
+  let privateInfo
+  try { privateInfo = await lstat(privateDir) } catch (error) { if (error.code === 'ENOENT') return files; throw error }
+  if (privateInfo.isSymbolicLink() || !privateInfo.isDirectory()) throw new Error('Private document directory is not a real directory.')
+  const realPrivateDir = await realpath(privateDir)
+  if (realPrivateDir !== root && !realPrivateDir.startsWith(root + sep)) throw new Error('Private document directory escapes the data root.')
   let localKey = null
-  try { localKey = await readFile(resolve(privateDir, '.document-key')) } catch (error) { if (error.code !== 'ENOENT') throw error }
+  try {
+    const keyPath = resolve(privateDir, '.document-key')
+    const keyInfo = await lstat(keyPath)
+    if (keyInfo.isSymbolicLink() || !keyInfo.isFile()) throw new Error('Local private document key has an unsafe file type.')
+    localKey = await readStable(keyPath, keyInfo)
+  } catch (error) { if (error.code !== 'ENOENT') throw error }
+
   async function walk(dir) {
+    const realDir = await realpath(dir)
+    if (realDir !== realPrivateDir && !realDir.startsWith(realPrivateDir + sep)) throw new Error('Private document directory traversal escaped its root.')
     for (const item of await readdir(dir, { withFileTypes: true })) {
       const full = resolve(dir, item.name)
       const info = await lstat(full)
-      if (info.isSymbolicLink()) throw new Error('Symlink found in Render data directory.')
-      if (info.isDirectory()) await walk(full)
-      else if (info.isFile()) {
+      if (info.isSymbolicLink()) throw new Error('Symlink found in Render private-document directory.')
+      if (info.isDirectory()) {
+        await walk(full)
+      } else if (info.isFile()) {
         if (item.name.endsWith('.tmp') || item.name.includes('.partial')) throw new Error('Incomplete temporary file found in Render data directory.')
         const path = relative(root, full).split(sep).join('/')
         if (!safePath(path)) throw new Error('Unsafe local data path.')
-        const data = await readFile(full)
+        const data = await readStable(full, info)
         if (path.startsWith('private-documents/') && path.endsWith('.enc')) {
           if (!localKey || localKey.length !== 32) throw new Error('Local private document key is missing or invalid.')
           const verified = verifyPrivateDocument(data, localKey)
@@ -250,7 +310,7 @@ async function localFiles(dataRoot) {
       if (files.length > 10000) throw new Error('Too many local files.')
     }
   }
-  await walk(root)
+  await walk(privateDir)
   return files
 }
 
@@ -300,7 +360,7 @@ export async function createRenderTenantBackup(env = process.env, now = new Date
   const documentKey = decodeKey(env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY, 'RECRUITOS_DOCUMENT_ENCRYPTION_KEY')
   const bucket = env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET || BUCKET
   const storage = await storageFiles(client.storage, bucket, tenantId, documentKey)
-  const local = await localFiles(dataRoot)
+  const local = await localFiles(env.RECRUITOS_DATA_FILE || 'data/users.json')
   const documentStore = stores.find((row) => row.store_key === 'documents')
   const documents = Array.isArray(documentStore && documentStore.payload) ? documentStore.payload : []
   for (const document of documents.filter((row) => row && row.privateFile)) {
