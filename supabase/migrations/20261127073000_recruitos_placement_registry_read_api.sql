@@ -75,8 +75,41 @@ begin
       )
     )
     or exists (
-      select 1 from public.placements p where p.tenant_id = p_tenant_id
-        and not exists (select 1 from jsonb_array_elements(v_placements) as entry(value) where entry.value->>'id' = p.placement_id)
+      select 1 from public.placements p
+      where p.tenant_id = p_tenant_id and (
+        (select count(*) from public.placement_offer_documents d where d.tenant_id = p_tenant_id and d.placement_id = p.placement_id)
+          <> jsonb_array_length(coalesce(p.snapshot->'offerChecklist','[]'::jsonb))
+        or exists (
+          select 1 from jsonb_array_elements(coalesce(p.snapshot->'offerChecklist','[]'::jsonb)) item(value)
+          where not exists (select 1 from public.placement_offer_documents d
+            where d.tenant_id = p_tenant_id and d.placement_id = p.placement_id and d.document_id = item.value->>'id')
+        )
+        or (select count(*) from public.placement_offer_document_events e where e.tenant_id = p_tenant_id and e.placement_id = p.placement_id)
+          <> jsonb_array_length(coalesce(p.snapshot->'offerChecklistHistory','[]'::jsonb))
+        or exists (
+          select 1 from jsonb_array_elements(coalesce(p.snapshot->'offerChecklistHistory','[]'::jsonb)) item(value)
+          where not exists (select 1 from public.placement_offer_document_events e
+            where e.tenant_id = p_tenant_id and e.placement_id = p.placement_id and e.event_id::text = item.value->>'id')
+        )
+        or (select count(*) from public.replacement_guarantee_events e where e.tenant_id = p_tenant_id and e.placement_id = p.placement_id)
+          <> jsonb_array_length(coalesce(p.snapshot->'replacementCaseHistory','[]'::jsonb))
+        or exists (
+          select 1 from jsonb_array_elements(coalesce(p.snapshot->'replacementCaseHistory','[]'::jsonb)) item(value)
+          where not exists (select 1 from public.replacement_guarantee_events e
+            where e.tenant_id = p_tenant_id and e.placement_id = p.placement_id and e.event_id::text = item.value->>'id')
+        )
+        or (
+          (p.status in ('Joined','Replacement') or coalesce(p.snapshot->>'replacementCaseStatus','Not applicable') <> 'Not applicable')
+          and not exists (select 1 from public.replacement_guarantees g
+            where g.tenant_id = p_tenant_id and g.placement_id = p.placement_id)
+        )
+      )
+    )
+    or exists (
+      select 1 from public.replacement_guarantees g
+      where g.tenant_id = p_tenant_id and not exists (
+        select 1 from public.placements p where p.tenant_id = p_tenant_id and p.placement_id = g.placement_id
+      )
     ) then
     return jsonb_build_object('projection_ready', false, 'rows', '[]'::jsonb, 'total', 0);
   end if;
