@@ -53,3 +53,12 @@ The inventory below describes source-level parity, not proof that production fla
 ## Verification limits
 
 The route-registration tests in PR #164 are authored contract/integration tests with mocked Supabase and Cashfree responses. They do not prove production Worker flags, live Supabase grants/RLS, Cashfree, private Storage, real backup restore, or zero Render traffic. No deployment or workflow run is authorized by this change.
+
+
+## AI credit admin-adjustment Worker registration — 2026-11-28
+
+- PR #169 supplies the tenant-bound grant/revoke repository and owner-confirmed handler for `POST /api/billing/ai-credits/admin-adjustment`; its legacy arbitrary-delta `POST /api/billing/ai-ledger` contract remains explicitly closed with HTTP 409.
+- This integration child registers the handler in `worker.js` and `routeConfig.js` behind the default-off `RECRUITOS_WORKER_AI_CREDIT_ADJUSTMENT_ROUTES_ENABLED` flag. The repository tenant is taken only from the immutable request-scoped Worker tenant; the client cannot select a tenant.
+- The route resolver now prefers exact method matches, then uses a known-path fallback for enabled method-specific families. This keeps unsupported methods inside the Worker. Exact `GET /api/billing/ai-ledger` still resolves to billing-read; the legacy POST resolves to the adjustment handler only when its flag is enabled.
+- The global `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true` guard is now present in this AI/Billing dependency chain too. It runs after native dispatch and before any configured or hard-coded upstream origin is used.
+- Staging verification remains required. No production flag, secret, Supabase migration, Cloudflare production Worker or Render service was changed.
