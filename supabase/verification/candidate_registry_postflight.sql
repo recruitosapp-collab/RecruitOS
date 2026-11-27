@@ -49,3 +49,13 @@ select conname, convalidated
 from pg_constraint
 where conname in ('submissions_candidate_registry_fk', 'pipeline_events_candidate_registry_fk')
 order by conname;
+
+select
+  p.prosecdef as candidate_guard_security_definer,
+  coalesce(array_to_string(p.proconfig, ','), '') as candidate_guard_config
+from pg_proc p
+where p.oid = to_regprocedure('public.recruitos_guard_candidate_consent_and_ownership()');
+
+select tgname, tgenabled, tgrelid::regclass as table_name
+from pg_trigger
+where not tgisinternal and tgname = 'candidates_consent_ownership_guard';
