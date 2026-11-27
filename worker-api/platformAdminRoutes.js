@@ -291,7 +291,8 @@ export function createPlatformAdminRepository({
         if (row.updated_at && (!lastUpdatedAt || row.updated_at > lastUpdatedAt)) lastUpdatedAt = row.updated_at;
       }
 
-      const members = { active: 0, suspended: 0, other: 0, roleCounts: {} };
+      const members = { active: 0, suspended: 0, other: 0 };
+      const roleCounts = new Map();
       for (const row of memberships) {
         if (String(row?.tenant_id || '').toLowerCase() !== target) {
           throw new Error('RecruitOS workspace detail membership is outside the target tenant.');
@@ -299,14 +300,14 @@ export function createPlatformAdminRepository({
         if (row.status === 'active') {
           members.active += 1;
           const role = String(row.role_key || 'unknown');
-          members.roleCounts[role] = (members.roleCounts[role] || 0) + 1;
+          roleCounts.set(role, (roleCounts.get(role) || 0) + 1);
         } else if (row.status === 'suspended') members.suspended += 1;
         else members.other += 1;
       }
 
       return {
         workspace: { id: target, name: agencies[0].name, createdAt: agencies[0].created_at, updatedAt: agencies[0].updated_at },
-        members,
+        members: { ...members, roleCounts: Object.fromEntries(roleCounts) },
         usage: { stores: [...storeKeys].sort(), storeCount: storeKeys.size, lastUpdatedAt: lastUpdatedAt || agencies[0].updated_at || null },
         capabilities: { billingDetails: false, planManagement: false, trialManagement: false, creditAdjustments: false, controlsMutation: false },
       };
