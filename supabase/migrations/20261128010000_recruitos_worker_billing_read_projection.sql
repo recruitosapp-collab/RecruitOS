@@ -78,8 +78,10 @@ begin
     end if;
     v_included := v_plan.included_ai_credits;
     v_entitlement_active := v_subscription.status = 'free'
-      or (v_subscription.status = 'trialing' and v_subscription.trial_ends_at > v_now)
-      or (v_subscription.status = 'active' and v_subscription.current_period_end > v_now)
+      or (v_subscription.status = 'trialing'
+        and v_subscription.trial_started_at <= v_now and v_subscription.trial_ends_at > v_now)
+      or (v_subscription.status = 'active'
+        and v_subscription.current_period_start <= v_now and v_subscription.current_period_end > v_now)
       or (v_subscription.status in ('past_due', 'grace_period') and v_subscription.grace_ends_at > v_now);
     v_enforcement := v_plan.enforcement_enabled and v_entitlement_active;
   end if;
