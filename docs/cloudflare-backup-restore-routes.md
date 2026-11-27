@@ -65,3 +65,7 @@ This procedure is prepared for an isolated staging project; it was not run as pa
 ## Validation and safety
 
 The routes enforce same-origin requests, durable Worker sessions, active-user checks, and owner-only access. The backup signing secret is an additional integrity boundary, not a substitute for tenant authorization or Supabase RLS. The feature flag remains disabled in checked-in environments. Before enabling it, perform a signed-in restore/rollback drill on a disposable tenant and verify that a signed backup from tenant A is rejected by tenant B without file or database writes. Do not remove Render until auth/session compatibility, backup/restore parity, and production rollback have passed end-to-end validation.
+
+## Reservation-aware AI credit ledger boundary
+
+Worker backup export must use `readAiCreditLedgerForBackup()`, which calls the service-role-only `recruitos_export_ai_credit_ledger_for_backup` RPC. Restore preflight and final import must use `recruitos_import_ai_credit_ledger_for_restore`. Both wrappers take the same tenant advisory transaction lock as reservation/settlement and reject an unexpired active generation. Ordinary billing ledger reads remain on the non-quiescent snapshot RPC. Keep the backup feature flag disabled until disposable PostgreSQL concurrency, rollback, and signed-in restore drills pass.
