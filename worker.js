@@ -12,6 +12,7 @@ import { createBackupIntegrityService } from './worker-api/backupIntegrity.js'
 import { createPlatformAdminRepository, handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
 import { normalizeTenantId, resolveRequestTenant } from './worker-api/requestTenant.js'
 import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
+import { isApiRequestPath, legacyApiFallbackDisabledResponse } from './worker-api/legacyFallback.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -424,19 +425,9 @@ async function platformReadiness(env, tenantId) {
       });
     }
 
-    // A preview/cutover can explicitly disable every legacy API proxy. Keep the
-    // default unchanged until route parity and staging are proven, but never let
-    // an unhandled API request reach an upstream when this binding is true.
-    const isApiRequest = incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/');
-    if (isApiRequest && env.RECRUITOS_DISABLE_LEGACY_API_FALLBACK === 'true') {
-      return Response.json({
-        error: 'This API route is not available on the Worker yet.',
-        code: 'WORKER_LEGACY_FALLBACK_DISABLED',
-      }, {
-        status: 501,
-        headers: { 'Cache-Control': 'no-store' },
-      });
-    }
+    const isApiRequest = isApiRequestPath(incomingUrl.pathname);
+    const fallbackDisabledResponse = legacyApiFallbackDisabledResponse(request, env);
+    if (fallbackDisabledResponse) return fallbackDisabledResponse;
 
     if (isApiRequest && configuredApiOrigin && !validApiOrigin(configuredApiOrigin)) {
       return Response.json({ error: 'RecruitOS API origin is misconfigured.' }, {
