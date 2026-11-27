@@ -116,7 +116,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
     reviewWithdrawnCandidateDocuments(person, at)
   }
 
-  const reviewWithdrawnCandidateDocuments = async (person, at) => {
+  const reviewWithdrawnCandidateDocuments = async (person) => {
     const linked = documents.filter((document) => document.type === 'Candidate CV' && String(linkedCandidateForDocument(document, candidates)?.id || '') === String(person.id))
     const pending = linked.filter((document) => document.retentionStatus !== 'Review Required' || document.retentionReason !== 'Candidate consent withdrawn' || document.retentionReviewBy != null)
     if (!pending.length || !setDocuments) return
@@ -152,7 +152,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
     delete record.educationText
     if (editing) {
       setCandidates((items) => items.map((person) => person.id === editing.id ? { ...person, ...record } : person))
-      if (record.consentStatus === 'Withdrawn' && editing.consentStatus !== 'Withdrawn') reviewWithdrawnCandidateDocuments(record, at)
+      if (record.consentStatus === 'Withdrawn' && editing.consentStatus !== 'Withdrawn') reviewWithdrawnCandidateDocuments(record)
     } else {
       const id = timestampNow()
       setCandidates((items) => [{ ...record, id, recordCode: record.recordCode || nextRecordCode(items, 'CND'), createdAt: record.createdAt || isoNow() }, ...items])
