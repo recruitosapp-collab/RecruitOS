@@ -91,3 +91,13 @@ The follow-up now:
 - Preserves signed `refund` entries because a refund may restore credits or reverse an unused purchase.
 
 The server normalizer, strict backup validator and a new database check constraint enforce the same rules for new writes/imports; zero-value events are rejected. The constraint is deliberately `NOT VALID`: existing append-only history is not rewritten or silently discarded. Run `supabase/verification/ai_credit_ledger_semantics_postflight.sql` in disposable staging, reconcile any reported legacy rows with compensating entries and an explicit accounting decision, and validate the constraint only after the existing-row count is zero. No migration has been applied.
+
+## Local AI credit accounting integrity
+
+The local ledger normalizer remains available for diagnostics, but balance calculation, appends and local AI usage generation now call `assertAiCreditLedgerIntegrity` first. An accounting operation fails closed if any historical row is malformed, has a duplicate ID or idempotency key, has an invalid month/timestamp/metadata, or has an unsafe/out-of-range credit delta. This prevents a corrupt row from being silently filtered and producing an understated balance.
+
+Idempotent local appends now compare immutable event fields (type, bucket, signed amount, month, task, reference, reason, actor, creation time and expiry). A repeated key with different metadata is a conflict, not a successful duplicate. Generation replay also verifies the original task, month, reference, one-credit debit, bucket and included-credit expiry before returning the existing usage entry. Monthly included-grant replay verifies the grant identity and expiry. Zero-credit grants are rejected.
+
+The local and cloud ledger contracts now share a maximum absolute event delta of 1,000,000 credits. Migration `20261127133000_recruitos_ai_credit_ledger_semantics.sql` and its read-only postflight enforce/report the same bound for new writes and historical reconciliation. The check remains `NOT VALID` until an isolated-staging postflight confirms no legacy violations; no existing history is rewritten.
+
+These are source and provider-independent safeguards. They do not establish PostgreSQL transaction/concurrency correctness; the disposable-database release gates above remain open.
