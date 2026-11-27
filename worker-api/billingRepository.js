@@ -137,6 +137,7 @@ export function createBillingRepository({ supabaseUrl, serviceRoleKey, tenantId,
     },
 
     async applyCashfreeWebhook(input) {
+      if (!['PAYMENT_SUCCESS', 'PAYMENT_FAILED'].includes(input?.eventType)) throw new TypeError('Cashfree webhook event type is not supported.');
       if (!HASH_PATTERN.test(String(input?.payloadSha256 || ''))) throw new TypeError('Webhook payload digest is invalid.');
       if (input?.signatureVerified !== true) throw new TypeError('A verified Cashfree signature is required.');
       return rpc('recruitos_cashfree_webhook_apply_v1', {
