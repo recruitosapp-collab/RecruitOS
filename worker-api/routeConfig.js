@@ -4,6 +4,13 @@ const ROUTES = [
   {
     group: 'auth',
     flag: 'RECRUITOS_WORKER_AUTH_ROUTES_ENABLED',
+    matchesPath: (path) => [
+      '/api/auth/setup',
+      '/api/auth/login',
+      '/api/auth/setup-status',
+      '/api/auth/session',
+      '/api/auth/logout',
+    ].includes(path),
     matches: (path, method) => (
       (path === '/api/auth/setup' && method === 'POST')
       || (path === '/api/auth/login' && method === 'POST')
@@ -49,6 +56,7 @@ const ROUTES = [
   {
     group: 'team',
     flag: 'RECRUITOS_WORKER_TEAM_ROUTES_ENABLED',
+    matchesPath: (path) => path === '/api/audit',
     matches: (path, method) => (
       path === '/api/roles' || path.startsWith('/api/roles/')
       || path === '/api/users' || path.startsWith('/api/users/')
@@ -63,6 +71,7 @@ const ROUTES = [
   {
     group: 'billing-lifecycle',
     flag: 'RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED',
+    matchesPath: (path) => path === '/api/billing/subscription',
     matches: (path, method) => path === '/api/billing/subscription' && ['GET', 'POST'].includes(method),
   },
   {
@@ -70,16 +79,26 @@ const ROUTES = [
     flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED',
     requiresCashfreeSandbox: true,
     requiresTenant: false,
+    matchesPath: (path) => path === '/api/billing/cashfree/webhook',
     matches: (path, method) => path === '/api/billing/cashfree/webhook' && method === 'POST',
   },
   {
     group: 'ai-credit-refund',
     flag: 'RECRUITOS_WORKER_AI_REFUND_ROUTES_ENABLED',
+    matchesPath: (path) => path === '/api/billing/ai-credits/refund',
     matches: (path, method) => path === '/api/billing/ai-credits/refund' && method === 'POST',
+  },
+  {
+    group: 'ai-credit-adjustment',
+    flag: 'RECRUITOS_WORKER_AI_CREDIT_ADJUSTMENT_ROUTES_ENABLED',
+    matchesPath: (path) => path === '/api/billing/ai-credits/admin-adjustment' || path === '/api/billing/ai-ledger',
+    matches: (path, method) => method === 'POST'
+      && (path === '/api/billing/ai-credits/admin-adjustment' || path === '/api/billing/ai-ledger'),
   },
   {
     group: 'billing-read',
     flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED',
+    matchesPath: (path) => path === '/api/billing/entitlements' || path === '/api/billing/ai-ledger',
     matches: (path, method) => method === 'GET' && (
       path === '/api/billing/entitlements'
       || path === '/api/billing/ai-ledger'
@@ -128,9 +147,11 @@ export function resolveEnabledRouteConfig({
   tenantId = '',
   isPreview = false,
 } = {}) {
-  const route = ROUTES.find((candidate) => (
-    env[candidate.flag] === 'true' && candidate.matches(pathname, method)
-  ));
+  const enabledRoutes = ROUTES.filter((candidate) => env[candidate.flag] === 'true');
+  // Exact method matches preserve read/write dispatch; a known path-family
+  // fallback keeps unsupported methods inside the Worker instead of proxying.
+  const route = enabledRoutes.find((candidate) => candidate.matches(pathname, method))
+    || enabledRoutes.find((candidate) => candidate.matchesPath?.(pathname));
   if (!route) return null;
 
   const missingBindings = [];
