@@ -27,6 +27,7 @@ test('writes an encrypted RFS1 object under the configured tenant and returns sa
     privateFileKey: config.randomUUID(),
     fileSize: 5,
     mimeType: 'text/plain',
+    contentSha256: createHash('sha256').update('hello').digest('hex'),
   })
   assert.equal(captured.url.pathname.startsWith('/storage/v1/object/recruitos-private-documents/'), true)
   assert.equal(captured.url.pathname.includes(config.tenantId), true)
