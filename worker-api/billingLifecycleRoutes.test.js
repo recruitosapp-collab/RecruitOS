@@ -650,3 +650,36 @@ test('Cashfree webhook rejects invalid UTF-8 after raw-byte signature verificati
   assert.equal(verified, 1);
   assert.equal(lookups, 0);
 });
+
+
+test('subscription mutations reject invalid UTF-8 and malformed Content-Length before billing writes', async () => {
+  let mutations = 0;
+  const billing = baseBilling();
+  billing.startTrial = async () => { mutations += 1; return { ok: true }; };
+  const invalidUtf8 = await handleBillingLifecycleRoute(new Request('https://api.example.test/api/billing/subscription', {
+    method: 'POST',
+    headers: { cookie: 'recruitos_session=valid', 'Content-Type': 'application/json' },
+    body: new Uint8Array([0xff, 0xfe]),
+  }), { sessions, stores, billing });
+  assert.equal(invalidUtf8.status, 400);
+
+  let readerCalls = 0;
+  let cancelled = false;
+  const malformedLength = await handleBillingLifecycleRoute({
+    url: 'https://api.example.test/api/billing/subscription',
+    method: 'POST',
+    headers: new Headers({
+      cookie: 'recruitos_session=valid',
+      'Content-Type': 'application/json',
+      'Content-Length': '1e6',
+    }),
+    body: {
+      getReader() { readerCalls += 1; throw new Error('must not read'); },
+      cancel: async () => { cancelled = true; },
+    },
+  }, { sessions, stores, billing });
+  assert.equal(malformedLength.status, 400);
+  assert.equal(readerCalls, 0);
+  assert.equal(cancelled, true);
+  assert.equal(mutations, 0);
+});
