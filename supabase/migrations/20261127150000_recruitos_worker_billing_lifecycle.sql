@@ -1138,6 +1138,9 @@ begin
     return jsonb_build_object('applied', true, 'duplicate', false, 'outcome', 'payment_succeeded');
   elsif p_event_type = 'PAYMENT_FAILED' then
     if p_payment_status <> 'FAILED' then raise exception 'Failed event status is invalid' using errcode = '22023'; end if;
+    if v_order.status in ('paid', 'refunded', 'failed', 'expired') then
+      return jsonb_build_object('applied', false, 'duplicate', true, 'outcome', 'order_already_settled');
+    end if;
     update public.billing_orders set status = 'failed', failure_reason = 'Cashfree reported payment failure'
       where id = v_order.id and status in ('created', 'prepared');
     update public.subscriptions set status = case when status = 'active' then 'grace_period' else status end,
