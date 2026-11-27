@@ -14,7 +14,7 @@ function createRpcClient({ supabaseUrl, serviceRoleKey, tenantId, fetchImpl = gl
   const origin = projectOrigin(supabaseUrl);
   const secret = String(serviceRoleKey || '').trim();
   const tenant = String(tenantId || '').trim().toLowerCase();
-  if (!secret || secret.length > 4096 || /[\\r\\n]/.test(secret)) throw new Error('RecruitOS Supabase service key is invalid.');
+  if (!secret || secret.length > 4096 || /[\r\n]/.test(secret)) throw new Error('RecruitOS Supabase service key is invalid.');
   if (!UUID_PATTERN.test(tenant)) throw new Error('RecruitOS tenant ID must be a valid UUID.');
   if (typeof fetchImpl !== 'function') throw new Error('RecruitOS billing fetch implementation is unavailable.');
 
@@ -35,7 +35,7 @@ export function createAiEntitlementRepository(config) {
   const { rpc } = createRpcClient(config);
   return Object.freeze({
     async getAiCreditSnapshot({ month }) {
-      if (typeof month !== 'string' || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new TypeError('AI entitlement month is invalid.');
+      if (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new TypeError('AI entitlement month is invalid.');
       const data = await rpc('recruitos_get_ai_entitlement_snapshot', { p_month: month });
       if (data == null) return null;
       if (typeof data !== 'object' || Array.isArray(data)) throw new Error('AI entitlement RPC returned an invalid snapshot.');
@@ -78,7 +78,7 @@ export function createAiBillingRepository(config) {
   const { rpc } = createRpcClient(config);
   return Object.freeze({
     async getAiCreditSnapshot({ month }) {
-      if (typeof month !== 'string' || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new TypeError('AI entitlement month is invalid.');
+      if (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new TypeError('AI entitlement month is invalid.');
       return rpc('recruitos_get_ai_entitlement_snapshot', { p_month: month });
     },
     async listLedger({ limit = 50 } = {}) {
