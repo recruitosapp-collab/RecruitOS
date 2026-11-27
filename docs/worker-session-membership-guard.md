@@ -5,7 +5,7 @@
 This implementation targets the schema already present on `main`. Before enabling the guard, the migration backfills missing membership rows from each tenant's existing `users` store, while preserving any membership rows already present:
 
 - `agencies(id)` is the tenant registry for the current pilot.
-- `workspace_memberships(tenant_id, user_id, status)` is the membership authority. Existing UUID-backed users are backfilled as active or suspended from their current user record; existing membership rows are not overwritten.
+- `workspace_memberships(tenant_id, user_id, status)` is the membership authority. Existing UUID-backed users are backfilled as active or suspended from their current user record; existing membership rows are not overwritten. Durable sessions for any non-active membership are removed during the migration.
 - `recruitos_sessions(tenant_id, token_hash, user_id, expires_at)` stores only SHA-256 token digests.
 
 It deliberately does not use the divergent feature branch's `platform_tenants`, `platform_tenant_memberships`, or `platform_tenant_sessions` tables. Those require a separate full schema reconciliation before they can become the shared application model.
