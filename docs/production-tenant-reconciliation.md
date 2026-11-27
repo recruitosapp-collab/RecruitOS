@@ -232,3 +232,5 @@ The exporter local-file allowlist is restricted to the configured users file, th
 
 
 The exporter also pins the Supabase API host to the connected RecruitOS project ref `smabksaqfsnycavanyyv` and requires an explicit SHA-256 fingerprint copied from the independent tenant-binding check plus `RECRUITOS_BACKUP_PRODUCTION_TENANT_CONFIRMED=true`. This is an additional operator attestation that the matched Render tenant is the production tenant, not Preview. The fingerprint must equal the normalized `RECRUITOS_TENANT_ID` hash; the script refuses a different tenant or Supabase project before reading rows.
+
+The required production identity attestation is supplied as `RECRUITOS_BACKUP_PRODUCTION_TENANT_CONFIRMED=true` together with `RECRUITOS_BACKUP_EXPECTED_TENANT_SHA256` copied from the independent binding check. The exporter compares that fingerprint with the explicit Render tenant UUID and refuses any other value. It also refuses a Supabase URL whose host is not the verified RecruitOS project ref `smabksaqfsnycavanyyv`.
