@@ -8,9 +8,10 @@ const workerSource = await readFile(new URL('../worker.js', import.meta.url), 'u
 const workerTests = await readFile(new URL('../worker.test.js', import.meta.url), 'utf8')
 
 const structuralPrefixes = new Set(['/api/', '/api/ai/', '/api/auth', '/api/platform-admin'])
+const localOllamaUpstreamPaths = new Set(['/api/tags', '/api/chat'])
 const literalPaths = [...new Set(
-  [...serverSource.matchAll(/['"`](\/api\/[^'"`\s]*)['"`]/g)].map((match) => match[1]),
-)].filter((path) => !structuralPrefixes.has(path)).sort()
+  [...serverSource.matchAll(/['"\x60](\\/api\\/[^'"\x60\\s]*)['"\x60]/g)].map((match) => match[1]),
+)].filter((path) => !structuralPrefixes.has(path) && !localOllamaUpstreamPaths.has(path)).sort()
 
 const dynamicMatcherNames = [...serverSource.matchAll(/const\s+(\w+)\s*=\s*url\.pathname\.match\(/g)]
   .map((match) => match[1])
@@ -50,6 +51,18 @@ test('every dynamic route matcher in server/index.js is enumerated and documente
   assert.deepEqual(dynamicMatcherNames, expectedDynamicMatcherNames)
   const missing = dynamicTemplates.filter((path) => !inventory.includes(path))
   assert.deepEqual(missing, [], `Undocumented dynamic Node API path(s): ${missing.join(', ')}`)
+})
+
+test('local Ollama upstream paths are not treated as RecruitOS API endpoints', () => {
+  assert.match(serverSource, /127\\.0\\.0\\.1:11434\\/api\\/tags/)
+  assert.match(serverSource, /127\\.0\\.0\\.1:11434\\/api\\/chat/)
+  assert.ok(!literalPaths.includes('/api/tags'))
+  assert.ok(!literalPaths.includes('/api/chat'))
+})
+
+test('new resume extraction and document retention endpoints are included in the parity inventory', () => {
+  assert.ok(literalPaths.includes('/api/ai/extract-resume'))
+  assert.ok(literalPaths.includes('/api/documents/retention/review-required'))
 })
 
 test('the production /api/health alias is Worker-native and has no-upstream regression coverage', () => {
