@@ -6,12 +6,16 @@ import { handleDocumentRoute } from './worker-api/documentRoutes.js'
 import { handleWorkspaceRoute } from './worker-api/workspaceRoutes.js'
 import { handleTeamReadRoute } from './worker-api/teamReadRoutes.js'
 import { handleSettingsRoute } from './worker-api/settingsRoutes.js'
-import { handleBillingReadRoute } from './worker-api/billingReadRoutes.js'
 import { handleBackupRoute } from './worker-api/backupRoutes.js'
 import { createBackupIntegrityService } from './worker-api/backupIntegrity.js'
 import { createPlatformAdminRepository, handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
 import { normalizeTenantId, resolveRequestTenant } from './worker-api/requestTenant.js'
 import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
+import { createAiCreditReservationRepository } from './worker-api/aiCreditRepository.js'
+import { createAiEntitlementRepository, createAiConsentRepository, createAiBillingRepository } from './worker-api/aiEntitlementConsentRepository.js'
+import { handleAiGenerationRoute } from './worker-api/aiGenerationRoutes.js'
+import { createGeminiProvider } from './worker-api/geminiProvider.js'
+import { handleAiBillingRoute } from './worker-api/aiBillingRoutes.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -349,18 +353,7 @@ async function platformReadiness(env, tenantId) {
       }
     }
 
-    if (incomingUrl.pathname === '/api/billing/subscription'
-      && request.method === 'POST'
-      && env.RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED === 'true') {
-      return Response.json({
-        error: 'Worker subscription mutations remain disabled until the durable AI Billing contract is available.',
-        code: 'SUBSCRIPTION_MUTATIONS_NOT_READY',
-      }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
-    }
-
-    if ((incomingUrl.pathname === '/api/billing/entitlements' || incomingUrl.pathname === '/api/billing/subscription' || (incomingUrl.pathname === '/api/billing/ai-ledger' && request.method === 'GET'))
-      && env.RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED === 'true'
-      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && runtimeTenantId) {
+    if (routeConfig?.group === 'ai-generation') {
       try {
         const repositoryConfig = {
           supabaseUrl: env.SUPABASE_URL,
@@ -369,14 +362,51 @@ async function platformReadiness(env, tenantId) {
         };
         const stores = createTenantStoreRepository(repositoryConfig);
         const sessions = createSessionRepository(repositoryConfig);
-        const nativeResponse = await handleBillingReadRoute(request, { sessions, stores });
+        const credits = createAiCreditReservationRepository(repositoryConfig);
+        const entitlements = createAiEntitlementRepository(repositoryConfig);
+        const consent = createAiConsentRepository(repositoryConfig);
+        const provider = createGeminiProvider({ apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL || 'gemini-2.5-flash' });
+        const nativeResponse = await handleAiGenerationRoute(request, { sessions, stores, credits, entitlements, consent, provider });
         if (nativeResponse) return nativeResponse;
+        return Response.json({ error: 'AI generation route did not produce a Worker response.', code: 'AI_GENERATION_ROUTE_UNHANDLED' }, {
+          status: 503, headers: { 'Cache-Control': 'no-store' },
+        });
       } catch {
-        return Response.json({ error: 'RecruitOS billing service is not configured correctly.' }, {
-          status: 503,
-          headers: { 'Cache-Control': 'no-store' },
+        return Response.json({ error: 'RecruitOS Worker AI generation is not configured correctly.' }, {
+          status: 503, headers: { 'Cache-Control': 'no-store' },
         });
       }
+    }
+
+    if (routeConfig?.group === 'ai-billing') {
+      try {
+        const repositoryConfig = {
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+          tenantId: runtimeTenantId,
+        };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        const billing = createAiBillingRepository(repositoryConfig);
+        const nativeResponse = await handleAiBillingRoute(request, { sessions, stores, billing });
+        if (nativeResponse) return nativeResponse;
+        return Response.json({ error: 'AI billing route did not produce a Worker response.', code: 'AI_BILLING_ROUTE_UNHANDLED' }, {
+          status: 503, headers: { 'Cache-Control': 'no-store' },
+        });
+      } catch {
+        return Response.json({ error: 'RecruitOS Worker AI billing is not configured correctly.' }, {
+          status: 503, headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
+
+    if (routeConfig?.group === 'billing-read') {
+      return Response.json({
+        error: request.method === 'POST'
+          ? 'Subscription mutations require the durable Worker billing lifecycle.'
+          : 'Subscription reads require the durable Worker billing lifecycle.',
+        code: request.method === 'POST' ? 'SUBSCRIPTION_MUTATIONS_NOT_READY' : 'SUBSCRIPTION_READ_NOT_READY',
+      }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
     }
 
     if ((incomingUrl.pathname === '/api/backup' || incomingUrl.pathname === '/api/backup/restore')
