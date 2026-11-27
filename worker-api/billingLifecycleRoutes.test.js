@@ -63,6 +63,101 @@ test('trial and cancellation actions use durable RPC adapters and idempotency ke
   assert.equal((await cancel.json()).cancelAtPeriodEnd, true);
 });
 
+test('AI credit top-up checkout uses a durable package snapshot and never accepts a browser amount', async () => {
+  const order = [];
+  const billing = baseBilling();
+  billing.createAiCreditTopupIntent = async (input) => {
+    order.push(['intent', input]);
+    return {
+      orderId: 'rco_123e4567-e89b-42d3-a456-426614174000',
+      amountPaise: 12345, currency: 'INR', credits: 250, validityDays: 90,
+    };
+  };
+  billing.attachAiCreditTopupProviderOrder = async (input) => { order.push(['attach', input]); return { ok: true }; };
+  let providerInput;
+  const provider = {
+    orderReady: true,
+    createOrder: async (input) => {
+      providerInput = input;
+      return { providerOrderId: '778899', paymentSessionId: 'sandbox-topup-session' };
+    },
+  };
+  const response = await handleBillingLifecycleRoute(request('/api/billing/subscription', 'POST', {
+    action: 'ai_credit_topup', packageVersionId: '123e4567-e89b-42d3-a456-426614174000',
+    customerPhone: '9876543210', amountPaise: 1, credits: 1,
+  }, { 'Idempotency-Key': 'topup-route-001' }), {
+    sessions, stores, billing, provider,
+    env: {
+      RECRUITOS_BILLING_RETURN_URL: 'https://app.example.test/return?order_id={order_id}',
+      RECRUITOS_BILLING_WEBHOOK_URL: 'https://api.example.test/api/billing/cashfree/webhook',
+    },
+  });
+  assert.equal(response.status, 201);
+  const result = await response.json();
+  assert.equal(result.amountPaise, 12345);
+  assert.equal(result.credits, 250);
+  assert.equal(result.validityDays, 90);
+  assert.equal(providerInput.amountPaise, 12345);
+  assert.equal(providerInput.orderPurpose, 'ai_credit_topup');
+  assert.equal(order[0][0], 'intent');
+  assert.equal(order[1][0], 'attach');
+});
+
+test('AI credit top-up fails closed before creating an intent without Cashfree sandbox readiness', async () => {
+  let intentCalls = 0;
+  const billing = baseBilling();
+  billing.createAiCreditTopupIntent = async () => { intentCalls += 1; return {}; };
+  const response = await handleBillingLifecycleRoute(request('/api/billing/subscription', 'POST', {
+    action: 'ai_credit_topup', packageVersionId: '123e4567-e89b-42d3-a456-426614174000',
+    customerPhone: '9876543210',
+  }, { 'Idempotency-Key': 'topup-route-002' }), {
+    sessions, stores, billing, provider: { orderReady: false },
+    env: {
+      RECRUITOS_BILLING_RETURN_URL: 'https://app.example.test/return?order_id={order_id}',
+      RECRUITOS_BILLING_WEBHOOK_URL: 'https://api.example.test/api/billing/cashfree/webhook',
+    },
+  });
+  assert.equal(response.status, 503);
+  assert.equal(intentCalls, 0);
+});
+
+test('verified Cashfree top-up webhook uses the top-up settlement RPC, not subscription mutation', async () => {
+  const billing = baseBilling();
+  let topupApplied = null;
+  let subscriptionApplied = 0;
+  billing.resolveWebhookOrder = async () => ({
+    found: true, orderKind: 'ai_credit_topup',
+    tenantId: '123e4567-e89b-42d3-a456-426614174000',
+    orderId: 'rco_123e4567-e89b-42d3-a456-426614174000',
+    amountPaise: 12345, currency: 'INR', providerOrderId: '778899', status: 'provider_created',
+  });
+  billing.applyPaymentEvent = async () => { subscriptionApplied += 1; return {}; };
+  billing.applyAiCreditTopupPaymentEvent = async (input) => {
+    topupApplied = input;
+    return { ok: true, duplicate: false, outcome: 'ai_credits_granted' };
+  };
+  const event = { type: 'PAYMENT_SUCCESS_WEBHOOK', data: {
+    order: { order_id: 'rco_123e4567-e89b-42d3-a456-426614174000', cf_order_id: '778899', order_currency: 'INR' },
+    payment: { cf_payment_id: 'topup-payment-1', payment_amount: 123.45, payment_currency: 'INR', payment_status: 'SUCCESS' },
+  } };
+  const response = await handleBillingLifecycleRoute(request('/api/billing/cashfree/webhook', 'POST', event, {
+    'x-webhook-signature': 'valid', 'x-webhook-timestamp': '1700000000',
+  }), {
+    billing,
+    provider: {
+      webhookReady: true, orderReady: true,
+      verifyWebhook: async () => true,
+      verifyPayment: async () => ({ ok: true, paid: true }),
+    },
+    cryptoImpl: webcrypto,
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).outcome, 'ai_credits_granted');
+  assert.equal(topupApplied.tenantId, '123e4567-e89b-42d3-a456-426614174000');
+  assert.equal(topupApplied.amountPaise, 12345);
+  assert.equal(subscriptionApplied, 0);
+});
+
 test('checkout fails closed before creating an order intent when sandbox provider is unavailable', async () => {
   let intentCalls = 0;
   const billing = baseBilling();
