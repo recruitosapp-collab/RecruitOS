@@ -36,6 +36,7 @@ Last verified: 2026-11-24. Scope: RecruitOS only. This checklist reflects the co
 - [ ] Verify secrets and bindings in the correct RecruitOS Cloudflare account; never commit secrets.
 - [ ] Add production health/readiness checks and structured error logging.
 - [ ] Run end-to-end tests for login, roles, client/requirement/candidate workflows, vendor portal, finance, exports and AI boundaries.
+- [ ] Validate gated Worker billing entitlements/subscription/AI-ledger routes in isolated staging. Keep `RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED` off until trial/subscription writes use durable cross-isolate atomic RPCs and Cashfree checkout/webhook parity is proven.
 - [ ] Demonstrate backup and restore; retain rollback path.
 - [ ] Remove Render services/secrets/configuration only after no production request or scheduled job depends on them.
 - [ ] Run final production smoke tests and verify there are no Render API requests in browser/network or Worker logs.
