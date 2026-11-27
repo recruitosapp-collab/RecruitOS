@@ -985,7 +985,7 @@ test('Worker billing entitlement and AI-ledger reads use the tenant-scoped durab
     aiCredits: {
       month: '2026-11', includedCredits: 100, usedCredits: 4, remainingIncludedCredits: 96,
       byTask: { jd: 4 }, updatedAt: '2026-11-28T00:00:00Z',
-      bucketBalances: { included: 96, purchased: 0, admin: 0, unmetered: 0 }, enforcementEnabled: true,
+      bucketBalances: { included: 96, purchased: null, admin: null, unmetered: null }, enforcementEnabled: true,
     },
     entries: [{ id: 'entry-1', entryType: 'usage', bucket: 'included', creditsDelta: -4 }],
     totalEntries: 1,
