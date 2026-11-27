@@ -358,6 +358,9 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       if (parsed.value.documents.some((document) => typeof document?.fileData === 'string' && document.fileData.length > MAX_FILE_DATA_URL_CHARS)) return json({ error: 'Uploaded file exceeds the 15 MB limit.' }, 413);
       if (parsed.value.documents.some((document) => !existingPrivateReferenceAllowed(document, documents))) return json({ error: 'Private document references can only be retained from an existing document.' }, 400);
       const existingById = new Map(documents.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
+      if (parsed.value.documents.some((document) => existingById.has(String(document?.id)) && existingById.get(String(document.id)).type !== document.type)) {
+        return json({ error: 'Document type is immutable; create a new document ID for a different document type.' }, 409);
+      }
       let candidates = [];
       const writableCandidateDocuments = parsed.value.documents.filter((document) => document?.type === 'Candidate CV' && documentAllowed(document, actor, roles, 'write'));
       if (writableCandidateDocuments.length || (actor.isOwner && documents.some((document) => document?.type === 'Candidate CV'))) {
@@ -410,6 +413,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       if (typeof document.fileData === 'string' && document.fileData.length > MAX_FILE_DATA_URL_CHARS) return json({ error: 'Uploaded file exceeds the 15 MB limit.' }, 413);
       if (!existingPrivateReferenceAllowed(document, documents)) return json({ error: 'Private document references can only be retained from an existing document.' }, 400);
       const existing = documents.find((item) => String(item.id) === String(document.id));
+      if (existing && existing.type !== document.type) return json({ error: 'Document type is immutable; create a new document ID for a different document type.' }, 409);
       let candidates = [];
       if (document.type === 'Candidate CV') {
         if (existing?.type === 'Candidate CV' && typeof document.fileData === 'string') {
