@@ -128,7 +128,7 @@ These structures are a design target only; the current local JSON prototype does
 
 ## AI credit ledger integrity constraints (draft migration)
 
-The append-only `ai_credit_ledger` event contract uses integer signed credits and tenant-scoped idempotency keys. New writes must satisfy:
+The append-only `ai_credit_ledger` event contract uses non-zero integer signed credits and tenant-scoped idempotency keys. New writes must satisfy:
 - `included_grant`: positive credits in `included`.
 - `purchase`: positive credits in `purchased`.
 - `usage`: negative credits in the consumed bucket.
