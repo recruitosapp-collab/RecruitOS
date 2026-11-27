@@ -45,9 +45,9 @@ create table if not exists public.billing_refund_events (
     on delete restrict,
   constraint billing_refund_events_idempotency_uq unique (tenant_id, idempotency_key),
   constraint billing_refund_events_transition_uq
-    unique (tenant_id, invoice_id, payment_reference, refund_id, event_type),
+    unique (tenant_id, refund_id, event_type),
   constraint billing_refund_events_sequence_uq
-    unique (tenant_id, invoice_id, payment_reference, refund_id, sequence_no),
+    unique (tenant_id, refund_id, sequence_no),
   constraint billing_refund_events_reason_ck
     check (reason is null or length(trim(reason)) between 3 and 300),
   constraint billing_refund_events_approval_ck
@@ -240,6 +240,11 @@ begin
     raise exception 'Invalid refund tax disposition';
   end if;
 
+  -- Serialize a refund ID across every payment in the tenant before taking the
+  -- invoice/payment balance lock. Every transition uses this lock order.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    'billing-refund-id:' || p_tenant_id::text || ':' || p_refund_id::text, 0
+  ));
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
     'billing-refund:' || p_tenant_id::text || ':' || p_invoice_id::text || ':' || trim(p_payment_reference), 0
   ));
