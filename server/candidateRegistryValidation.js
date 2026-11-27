@@ -324,6 +324,7 @@ export function applyCandidateRegistryLifecycle(nextWorkspace, previousWorkspace
       || (candidate.consentDate && !validDateOnly(candidate.consentDate))
       || (candidate.recruiterId && !recruiters.some((row) => idOf(row.id) === idOf(candidate.recruiterId)))
       || (candidate.vendorId && !vendors.some((row) => idOf(row.id) === idOf(candidate.vendorId))));
+    candidate.needsReview = needsReview;
     const projection = candidateProjection(candidate, needsReview);
     if (email === null || duplicateEmail) projection.emailNormalized = null;
     // Shared phone numbers can be legitimate (for example, family contact
