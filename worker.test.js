@@ -966,3 +966,25 @@ test('registered Worker Gemini route fails closed on missing tenant users store 
     assert.equal(calls.some(({ url }) => url.hostname === 'legacy-api.example.test'), false);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test('enabled Worker billing reads do not use legacy JSON settings or Render proxy', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; throw new Error('legacy billing read must not run'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/billing/subscription', {
+      method: 'GET',
+      headers: { Cookie: 'recruitos_session=session-token-abcdefghijklmnopqrstuvwxyz' },
+    }), {
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'BILLING_DURABLE_RPC_NOT_READY');
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
