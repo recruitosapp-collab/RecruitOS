@@ -58,3 +58,15 @@ The focused source contract checks verify migration order, current tenancy prere
 ## CI and safety
 
 CI is intentionally deferred under the runner-quota hold. All commits in this child branch use `[skip ci]`; no workflow was dispatched, rerun or retried. No migration was applied, no shared/production Supabase or migration ledger was touched, and no production deployment or data mutation occurred.
+
+
+## Candidate Registry consolidation follow-up (2026-11-27)
+
+PR #128 adds the Requirements Registry read API. Candidate profile work from PRs #100/#106 is being selectively integrated on top of that branch because PR #115 already contains the candidate submission/interview/placement foundations but not the normalized candidate profile registry.
+
+- `20261127060000`: normalized candidate profile and composite submission/pipeline candidate FKs (NOT VALID).
+- `20261127065000`: tenant-scoped candidate registry list RPC.
+- `20261127070000`: existing Requirements Registry read RPC from PR #128.
+- `20261127072000`: pinned pipeline/interview function search paths and atomic candidate+interview / candidate+placement composition wrappers.
+
+Do not merge or apply this child until the parent PR #115 consolidation, PR #125 core CRM chain and PR #128 Requirements read branch are reviewed together. Historical FK validation remains blocked until preflight reports zero orphan references.
