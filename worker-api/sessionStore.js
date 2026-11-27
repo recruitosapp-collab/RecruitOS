@@ -13,7 +13,7 @@ function projectOrigin(value) {
 function validUuid(value, label) {
   const id = String(value || '').trim();
   if (!UUID_PATTERN.test(id)) throw new Error(`RecruitOS ${label} must be a valid UUID.`);
-  return id;
+  return id.toLowerCase();
 }
 
 function base64Url(bytes) {
@@ -86,7 +86,7 @@ export function createSessionRepository({
       if (typeof token !== 'string' || token.length < 32 || token.length > 128) return null;
       const tokenHash = await digestToken(token);
       const url = sessionUrl();
-      url.searchParams.set('select', 'user_id,expires_at');
+      url.searchParams.set('select', 'tenant_id,user_id,expires_at');
       url.searchParams.set('tenant_id', `eq.${tenant}`);
       url.searchParams.set('token_hash', `eq.${tokenHash}`);
       url.searchParams.set('expires_at', `gt.${now().toISOString()}`);
@@ -95,7 +95,16 @@ export function createSessionRepository({
       try { rows = await response.json(); } catch { throw new Error('RecruitOS session store returned an invalid response.'); }
       if (!Array.isArray(rows) || rows.length > 1) throw new Error('RecruitOS session store returned an unexpected result.');
       const row = rows[0];
-      return row ? { userId: row.user_id, expiresAt: Date.parse(row.expires_at) } : null;
+      if (!row) return null;
+      if (String(row.tenant_id || '').trim().toLowerCase() !== tenant) {
+        throw new Error('RecruitOS session store returned a row outside the requested tenant scope.');
+      }
+      const userId = String(row.user_id || '').trim().toLowerCase();
+      const expiresAt = Date.parse(row.expires_at);
+      if (!UUID_PATTERN.test(userId) || !Number.isFinite(expiresAt)) {
+        throw new Error('RecruitOS session store returned an unexpected result.');
+      }
+      return { userId, expiresAt };
     },
 
     async revoke(token) {

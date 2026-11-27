@@ -14,7 +14,7 @@ test('reads only the configured tenant and returns the stored payload', async ()
     ...config,
     fetchImpl: async (url, init) => {
       captured = { url: new URL(url), init }
-      return Response.json([{ payload: { candidates: [{ id: 'candidate-1' }] } }])
+      return Response.json([{ tenant_id: config.tenantId, store_key: 'workspace', payload: { candidates: [{ id: 'candidate-1' }] } }])
     },
   })
 
@@ -23,7 +23,7 @@ test('reads only the configured tenant and returns the stored payload', async ()
   assert.equal(captured.url.pathname, '/rest/v1/workspace_stores')
   assert.equal(captured.url.searchParams.get('tenant_id'), `eq.${config.tenantId}`)
   assert.equal(captured.url.searchParams.get('store_key'), 'eq.workspace')
-  assert.equal(captured.url.searchParams.get('select'), 'payload')
+  assert.equal(captured.url.searchParams.get('select'), 'tenant_id,store_key,payload')
   assert.equal(captured.init.method, 'GET')
   assert.equal(captured.init.headers.Authorization, `Bearer ${config.serviceRoleKey}`)
 })
@@ -35,6 +35,20 @@ test('returns null when a tenant store has not been initialized', async () => {
   })
   assert.equal(await repository.readStore('documents'), null)
 })
+
+test('fails closed when Supabase returns a row outside the requested tenant or store scope', async () => {
+  const mismatchedRows = [
+    { tenant_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', store_key: 'workspace', payload: { candidates: [{ id: 'foreign' }] } },
+    { tenant_id: config.tenantId, store_key: 'settings', payload: { timezone: 'Asia/Kolkata' } },
+  ];
+  for (const row of mismatchedRows) {
+    const repository = createTenantStoreRepository({
+      ...config,
+      fetchImpl: async () => Response.json([row]),
+    });
+    await assert.rejects(repository.readStore('workspace'), /outside the requested tenant scope/);
+  }
+});
 
 test('upserts tenant-scoped store payloads without returning stored data', async () => {
   let captured
