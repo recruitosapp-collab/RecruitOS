@@ -1,6 +1,6 @@
 const TASKS = new Set(['match', 'jd', 'cv', 'email']);
 const STATUSES = new Set(['reserved', 'committed', 'released', 'expired']);
-const BUCKETS = new Set(['included', 'unmetered']);
+const BUCKETS = new Set(['included', 'purchased', 'admin', 'unmetered']);
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const AI_CREDIT_RESERVATION_TTL_SECONDS = 900;

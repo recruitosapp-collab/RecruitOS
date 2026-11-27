@@ -153,5 +153,32 @@ No database migration was applied and no production deployment was performed in 
 - [x] Port PR #118 and PR #132 reservation/ledger migrations into the Platform Foundation child branch without importing their conflicting Node API changes.
 - [x] Fail closed on legacy JSON-backed Worker billing reads while the durable billing repository is incomplete.
 - [ ] Apply the ordered migrations and execute PostgreSQL concurrency/rollback tests in disposable staging. No such database branch is currently configured.
-- [ ] Complete purchased/admin credit FIFO/expiry and adjustment RPCs, SaaS subscription payment refunds, Cashfree provider refunds, recurring auto-renewal/cancellation, full usage metering and disposable PostgreSQL concurrency/rollback verification.
+- [x] Draft purchased/admin credit FIFO/expiry and owner adjustment RPCs plus a Worker-compatible admin handler in the AI/Billing child chain; migration is unapplied and route registration/runtime verification remain.
+- [ ] Complete SaaS subscription payment refunds, Cashfree provider refunds, recurring auto-renewal/cancellation, full usage metering and disposable PostgreSQL concurrency/rollback verification.
 - [ ] Verify Cloudflare Worker runtime and route parity before enabling the AI generation feature flag. RecruitOS-owned GEMINI_API_KEY presence remains unverified; no provider call was made.
+
+
+### Purchased/admin AI credit FIFO and owner adjustments — 28 Nov 2026
+
+- [x] Add tenant-scoped append-only reservation-to-grant allocations for purchased/admin credits.
+- [x] Extend the atomic reservation RPC to consume included credits first, then purchased lots, then admin lots; require explicit lot expiry and use earliest-expiry-first with stable FIFO tie-breaks.
+- [x] Expire reservations when either the processing TTL or the underlying credit lot expires.
+- [x] Add owner-approved, idempotent admin grant/revoke RPCs. Revocation is limited to the unspent balance of one grant lot and requires a reason and explicit expiry for new grants.
+- [x] Add Worker-compatible `POST /api/billing/ai-credits/admin-adjustment` handler and tenant-bound repository adapter; route registration remains with Platform Foundation. Legacy arbitrary-delta `POST /api/billing/ai-ledger` remains 409 until UI migration.
+- [x] Expose purchased/admin net balances through the same per-lot availability helper used by the reservation RPC, including expiry, revocation, refund and active-reservation accounting.
+- [ ] Execute the new migration and Node tests in disposable non-production PostgreSQL/Worker staging. No disposable Supabase branch is currently configured; shared project remains untouched.
+- [ ] Add a verified Cashfree top-up order flow before purchased-credit grants can be created; subscription checkout does not create AI top-ups.
+
+
+### AI/Billing dependency ancestry check — 28 Nov 2026
+
+The current Worker-native chain is stacked as PR #115 → PR #139 → PR #157 → PR #160 → PR #164 → PR #167 → PR #169. GitHub commit comparisons show the current child chain contains the exact current heads of #115, #139, #160, #164 and #167 (zero commits behind each parent branch). PR #169 is a direct child of PR #167 and remains Draft; the full branch is ahead of main because its parent dependency chain is not merged. Do not merge this stacked child directly to main.
+
+The older sibling branches are not safe to merge wholesale:
+- PR #118 diverges with 14 commits not in the current chain.
+- PR #132 diverges with 86 commits not in the current chain.
+- PR #136 diverges with 112 commits not in the current chain; Gemini code was selectively ported through PR #157.
+- PR #110 (subscription-payment refunds) and PR #113 (invoice/payment registry) remain separate, with 29 and 32 unique commits respectively.
+- DPDP PRs #66/#68/#71/#74 remain separate, with 3/29/45/48 unique commits respectively. AI external-processing consent remains fail-closed until its grant/withdrawal/audit lifecycle is integrated.
+
+Coordination comments were posted on #118, #132, #136, #110, #113, #71 and Platform Foundation PR #164. Do not blind-merge these diverged branches; compare changed paths and port only reviewed compatible work.
