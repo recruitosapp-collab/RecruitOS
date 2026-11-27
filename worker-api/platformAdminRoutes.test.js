@@ -325,13 +325,14 @@ test('rejects workspace metadata whose tenant is absent from the agency registry
 });
 
 const controlPath = '/api/platform-admin/workspaces/' + tenantB + '/controls';
-function patchControls(body, { idempotencyKey = 'platform-admin-test-key-001', path = controlPath } = {}) {
+function patchControls(body, { idempotencyKey = 'platform-admin-test-key-001', path = controlPath, contentLength = null } = {}) {
   return new Request('https://recruitos.test' + path, {
     method: 'PATCH',
     headers: {
       Cookie: 'recruitos_session=' + token,
       'Content-Type': 'application/json',
       ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+      ...(contentLength == null ? {} : { 'Content-Length': String(contentLength) }),
     },
     body: JSON.stringify(body),
   });
@@ -355,6 +356,19 @@ test('requires an idempotency key before workspace-control mutation', async () =
     currentTenantId: tenantA,
   });
   assert.equal(response.status, 400);
+  assert.equal(h.calls.some(([name]) => name === 'updateControls'), false);
+});
+
+test('rejects an oversized declared body before parsing or invoking the RPC', async () => {
+  const h = routeHarness();
+  const response = await handlePlatformAdminRoute(patchControls({
+    status: 'suspended',
+    reason: 'Owner requested suspension',
+  }, { contentLength: 20_000 }), {
+    ...h,
+    currentTenantId: tenantA,
+  });
+  assert.equal(response.status, 413);
   assert.equal(h.calls.some(([name]) => name === 'updateControls'), false);
 });
 
