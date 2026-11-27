@@ -11,6 +11,7 @@ import { createBackupIntegrityService } from './worker-api/backupIntegrity.js'
 import { createPlatformAdminRepository, handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
 import { normalizeTenantId, resolveRequestTenant } from './worker-api/requestTenant.js'
 import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
+import { legacyApiFallbackDisabledResponse } from './worker-api/legacyFallback.js'
 import { createAiCreditReservationRepository } from './worker-api/aiCreditRepository.js'
 import { createAiEntitlementRepository, createAiConsentRepository, createAiBillingRepository } from './worker-api/aiEntitlementConsentRepository.js'
 import { handleAiGenerationRoute } from './worker-api/aiGenerationRoutes.js'
@@ -460,6 +461,9 @@ async function platformReadiness(env, tenantId) {
         headers: { 'Cache-Control': 'no-store' },
       });
     }
+
+    const fallbackDisabled = legacyApiFallbackDisabledResponse(request, env);
+    if (fallbackDisabled) return fallbackDisabled;
 
     if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && configuredApiOrigin && !validApiOrigin(configuredApiOrigin)) {
       return Response.json({ error: 'RecruitOS API origin is misconfigured.' }, {

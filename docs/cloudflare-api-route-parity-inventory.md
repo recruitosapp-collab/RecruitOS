@@ -132,3 +132,33 @@ The existing `GET /api/workspace` route now has a Worker-native `view=interviews
 POST /api/ai/usage, unsupported entitlement methods and unsupported ledger mutations are intercepted and return 405/501; they do not silently use JSON settings. GET /api/billing/subscription and POST /api/billing/subscription remain 501. Cashfree webhook/order handlers are not yet registered. The Cashfree route configuration now requires an explicit sandbox environment and all three credential binding names; it still has no handler and cannot create an order or payment.
 
 The new AI generation and AI Billing route groups are source-registered through the Platform Foundation branch but remain disabled by default. GEMINI_API_KEY is a Worker secret binding only; its value is never returned or logged. The last recorded live Cloudflare configuration snapshot states the binding was absent; this run did not access or change Cloudflare secrets. See docs/RecruitOS-Worker-AI-Billing.md.
+
+
+### Worker fallback guard and route-contract preview — 2026-11-27
+
+- The AI-enabled Worker chain now imports `worker-api/legacyFallback.js` and evaluates it immediately before the legacy proxy. With `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`, unhandled `/api` and `/api/*` paths return HTTP 501 `WORKER_LEGACY_FALLBACK_DISABLED`; no upstream request is made. The binding is opt-in, so leaving it unset preserves the temporary rollback proxy.
+- `GET /api/health` and `GET /api/edge-health` are Worker-native and return the edge runtime contract. Other methods return 405 with `Allow: GET`. This is the narrow PR #137 health slice, not full API migration.
+- `worker-preview-smoke.js` imports `worker-preview.js`, which exercises the real `requestTenant.js`, `routeConfig.js` and `legacyFallback.js` helpers. It runs 11 synthetic contract checks at `/__smoke`; application route handlers are deliberately not attached.
+- Cloudflare deployed `recruitos-platform-preview-smoke-20261127` with workers.dev enabled and synthetic-only fixtures. Direct HTTPS invocation was blocked by tool egress policy and telemetry showed no invocation events; deployment is verified, live HTTP execution is not.
+
+
+## Fresh source-to-Worker parity audit — 2026-11-27
+
+### Node API source on main
+
+The current `server/index.js` contains 24 distinct literal API endpoint paths (excluding the `/api/ai/` prefix matcher) and 10 dynamic route patterns. The inventory includes auth/setup/login/session/logout, health, audit, roles/users and their ID routes, six Platform Admin workspace subroutes, backup/restore, Cashfree webhook, subscription, AI ledger/entitlements, AI models/generation, workspace, documents/retention and settings.
+
+### Current main Worker
+
+Main `worker.js` imports eight platform modules and currently covers auth/session, team/roles/users/audit, workspace, documents/private files, settings and the edge-health path. It still has the hard-coded Render origin and does not yet contain the platform-admin, backup, billing or AI route integrations. The legacy fallback-disable guard is not on main.
+
+### AI-enabled Worker child chain (PR #154 → #156)
+
+The newer child chain has 19 Worker modules and 12 route-config groups. It adds platform-admin, signed backup/restore, Gemini AI generation and AI Billing handlers. The following API parity gaps were confirmed by source inspection:
+
+- `GET /api/ai/models` exists in `server/index.js` but is not registered in the Worker route config and has no Worker handler. With the opt-in fallback guard enabled it returns 501 rather than reaching Render; native model-list parity remains pending with AI Billing.
+- `GET /api/billing/subscription` is route-registered but the current Worker dispatch returns `SUBSCRIPTION_READ_NOT_READY` (501).
+- `POST /api/billing/subscription` and `POST /api/billing/cashfree/webhook` are route-registered under the Cashfree group, but no native Cashfree handler is attached in this chain; after configuration checks they return 501. AI Billing owns this integration and has been notified on PR #154.
+- The route-contract preview deliberately tests these gaps (AI models no-fallback, subscription read 501, Cashfree missing-binding 503 and configured-handler 501). It does not attach application handlers and is not API E2E.
+
+The source inventory is now 16 synthetic checks. Full application route parity, Cashfree/Gemini lifecycle E2E, Supabase staging and frontend compatibility remain release gates. Do not remove the Render fallback until they pass.

@@ -222,3 +222,45 @@ No database migration was applied and no production deployment was performed in 
 - [x] Preserve a small non-secret configuration/checksum snapshot in docs/RecruitOS-Build-Phase-Config-Snapshot-2026-11-27.md; no raw UUIDs, emails, setting values or customer records copied.
 - [ ] Provision disposable isolated staging with test users and tenant data before signed-in Worker E2E; current database has zero memberships, zero sessions and zero users in the users store.
 - [ ] Reconcile Render RECRUITOS_TENANT_ID only when production cutover is approached; no tenant is assumed to be production or Preview and no data is migrated.
+
+
+## Worker route-contract preview and fallback gate — 2026-11-27
+
+- [x] Integrate the opt-in `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true` guard into the AI-enabled Worker chain. The guard runs after native route dispatch but before the legacy proxy; unhandled API paths return HTTP 501 without contacting an upstream. When the binding is absent, the existing proxy remains available as a temporary rollback path.
+- [x] Confirm the existing `GET /api/health` alias is Worker-native and GET-only; this is the limited PR #137 health change, not full API parity.
+- [x] Add focused helper and Worker integration regression tests for production/preview no-fallback, AI configuration failure, unsupported method handling, health and rollback behavior.
+- [x] Add `worker-preview.js` and `worker-preview-smoke.js` as a route-contract harness around the real `requestTenant.js`, `routeConfig.js` and `legacyFallback.js` modules. It runs 11 synthetic checks; it does not import or execute the full application `worker.js` handlers.
+- [x] Deploy the isolated `recruitos-platform-preview-smoke-20261127` script in the RecruitOS Cloudflare account. Cloudflare confirms the upload, 100% deployment and workers.dev subdomain enablement. The execution environment blocks outbound requests to `workers.dev`, so the `/__smoke` HTTPS response and invocation logs remain unverified; do not mark this as a completed live HTTP smoke test.
+- [ ] Run disposable Supabase two-tenant CRUD/session/role/document and AI lifecycle E2E after a staging database with synthetic test users is available. Do not enable production route flags or remove the production Render fallback until those tests pass.
+
+
+### Preview deployment evidence — 2026-11-27
+
+- Isolated Worker script: `recruitos-platform-preview-smoke-20261127` in the RecruitOS Cloudflare account only.
+- Deployment ID: `71439b98-0cb5-484b-aef0-5fbee2ec3b2a`; version ID: `9da775a9-951c-451c-b689-316f9d76a77d`; workers.dev and preview URLs enabled.
+- The deployed main module is `worker-preview-smoke.js`, which imports the route-contract preview entrypoint and only three platform helpers. Bindings are synthetic in code; no production secret or Supabase connection is configured.
+- Attempted HTTPS invocation through the available web and Cloudflare execution clients was blocked by their outbound-access policy (403 before reaching the Worker). Cloudflare telemetry query returned zero invocation events. Therefore deployment is verified, but live Worker HTTP smoke execution is not claimed.
+- The existing `recruitos-platform-preview` contract script and production `recruitos` Worker were not modified by this deployment.
+
+
+## Build-phase configuration inventory — 2026-11-27
+
+- [x] Owner-confirmed build phase; limited read-only inventory only, no customer-data export.
+- [x] Cloudflare production RECRUITOS_TENANT_ID fingerprint matches one Supabase agency (2691318abcbe); production Worker has no preview tenant binding. Render-side tenant environment value remains unreadable through the available connector.
+- [x] Production tenant currently has only roles and sessions workspace-store rows; no users/workspace/documents/settings/audit rows, memberships, durable sessions, AI-ledger entries, auth users or private bucket objects. Existing role payload preserved; no empty-store initialization performed.
+- [x] Separate Preview agency has its own audit-events, roles, settings, users and workspace store rows. No Preview data copied to production.
+- [x] Snapshot recorded in docs/build-phase-config-snapshot.md; no secrets, emails, raw tenant UUIDs or store payloads included.
+- [ ] Add reviewed, tenant-scoped bootstrap for missing production stores only after route handlers and tests are ready; preserve existing roles and sessions payloads.
+
+- [x] Add wrangler.preview.jsonc and docs/worker-preview-smoke.md so the isolated contract preview can be redeployed reproducibly without production bindings or secrets.
+
+- [x] Add a scheduled smoke handler and local test. A temporary every-minute Cron Trigger on the isolated preview was confirmed in configuration but produced no Observability invocation events; the trigger was removed and verified empty. Scheduled Cloudflare runtime execution remains unverified.
+
+
+## Current Node-to-Worker API parity gaps — 2026-11-27
+
+- [x] Re-audit main server/index.js versus main worker.js: 24 literal endpoint paths plus 10 dynamic route patterns; main Worker currently covers auth/session, team, workspace, documents, settings and edge health only.
+- [x] Re-audit AI-enabled PR #154/#156 child chain: platform-admin, backup/restore, Gemini generation and AI Billing groups/handlers are present, but Cashfree has no handler, subscription reads are 501, and GET /api/ai/models is not registered.
+- [x] Add 5 route-contract smoke cases for AI models and Cashfree/subscription gaps; total synthetic preview cases now 16.
+- [ ] AI Billing owner to complete Worker-native GET /api/ai/models, Cashfree webhook and subscription lifecycle parity; Platform Foundation will integrate the reviewed child without duplicating business logic.
+- [ ] Full application Worker route-family E2E and live HTTPS smoke remain pending; do not remove the Render fallback.
