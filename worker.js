@@ -12,8 +12,6 @@ import { createAiCreditReservationRepository } from './worker-api/aiCreditReposi
 import { createAiGovernanceRepository } from './worker-api/aiGovernanceRepository.js'
 import { handleAiGenerationRoute } from './worker-api/aiGenerationRoutes.js'
 import { createGeminiProvider } from './worker-api/geminiProvider.js'
-import { createBillingLifecycleRepository } from './worker-api/billingLifecycleRepository.js'
-import { handleBillingLifecycleRoute } from './worker-api/billingLifecycleRoutes.js'
 import { handleBackupRoute } from './worker-api/backupRoutes.js'
 import { createBackupIntegrityService } from './worker-api/backupIntegrity.js'
 import { createPlatformAdminRepository, handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
@@ -386,33 +384,6 @@ async function platformReadiness(env, tenantId) {
         });
       } catch {
         return Response.json({ error: 'RecruitOS Worker AI service is not configured correctly.' }, {
-          status: 503,
-          headers: { 'Cache-Control': 'no-store' },
-        });
-      }
-    }
-
-    if ((incomingUrl.pathname === '/api/billing/entitlements'
-      || incomingUrl.pathname === '/api/billing/subscription'
-      || incomingUrl.pathname === '/api/billing/ai-ledger')
-      && env.RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED === 'true') {
-      try {
-        const repositoryConfig = {
-          supabaseUrl: env.SUPABASE_URL,
-          serviceRoleKey: env.SUPABASE_SECRET_KEY,
-          tenantId: runtimeTenantId,
-        };
-        const stores = createTenantStoreRepository(repositoryConfig);
-        const sessions = createSessionRepository(repositoryConfig);
-        const billing = createBillingLifecycleRepository(repositoryConfig);
-        const nativeResponse = await handleBillingLifecycleRoute(request, { sessions, stores, billing });
-        if (nativeResponse) return nativeResponse;
-        return Response.json({ error: 'Billing lifecycle route did not produce a Worker response.', code: 'BILLING_WORKER_ROUTE_UNHANDLED' }, {
-          status: 503,
-          headers: { 'Cache-Control': 'no-store' },
-        });
-      } catch {
-        return Response.json({ error: 'RecruitOS durable billing service is not configured correctly.' }, {
           status: 503,
           headers: { 'Cache-Control': 'no-store' },
         });
