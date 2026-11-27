@@ -229,3 +229,6 @@ Backup verification now also requires an explicit expected restore tenant UUID; 
 
 
 The exporter local-file allowlist is restricted to the configured users file, the six sibling JSON stores used by server/index.js, and the private-documents directory. Unexpected top-level files (including dotenv files, source code, node_modules or unrelated app data) stop the export instead of being packaged. Local file reads use no-follow opens and compare file identity/size/timestamps before and after reading; symlinks, concurrent file changes and oversized local inventories fail closed.
+
+
+The exporter also pins the Supabase API host to the connected RecruitOS project ref `smabksaqfsnycavanyyv` and requires an explicit SHA-256 fingerprint copied from the independent tenant-binding check plus `RECRUITOS_BACKUP_PRODUCTION_TENANT_CONFIRMED=true`. This is an additional operator attestation that the matched Render tenant is the production tenant, not Preview. The fingerprint must equal the normalized `RECRUITOS_TENANT_ID` hash; the script refuses a different tenant or Supabase project before reading rows.
