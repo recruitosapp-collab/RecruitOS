@@ -1349,30 +1349,53 @@ const server = createServer(async (request, response) => {
         if (!publicUser(actor).permissions.canEdit) return send(response, 403, { error: 'This role has read-only access.' })
         const input = await bodyOf(request, 24_000_000)
         if (!Array.isArray(input.documents)) return send(response, 400, { error: 'Document list is invalid.' })
-        let auditEvents = []
+        if (input.documents.some((document) => typeof document?.fileData === 'string' && document.fileData.length > 22_000_000)) return send(response, 413, { error: 'Uploaded file exceeds the 15 MB limit.' })
+        let persistenceError = null
+        let cleanupPending = false
         await queueWrite('documents', async () => {
-          const current = await readStore(documentsFile)
-          if (current === null) {
-            const allowed = await Promise.all(input.documents.filter((document) => documentAllowed(document, actor, 'write')).map(async (document) => protectDocumentFile(preserveCandidateRetentionFields(document, null, actor))))
-            await writeStore(documentsFile, allowed)
-            auditEvents = documentAuditDiff([], allowed, actor)
+          const currentStore = await readStore(documentsFile)
+          const current = currentStore || []
+          const workspace = await readStore(workspaceFile) || {}
+          const candidates = Array.isArray(workspace.candidates) ? workspace.candidates : []
+          const existingById = new Map(current.filter((document) => document?.id != null).map((document) => [String(document.id), document]))
+          if (input.documents.some((document) => existingById.get(String(document?.id))?.type === 'Candidate CV' && typeof document.fileData === 'string')) {
+            persistenceError = { status: 409, error: 'Candidate CV file content is immutable; upload a new document ID for a replacement.' }
+            return
+          }
+          if (input.documents.some((document) => !existingPrivateReferenceAllowed(document, current))) {
+            persistenceError = { status: 400, error: 'Private document references can only be retained from an existing document.' }
+            return
+          }
+          let nextDocuments
+          if (currentStore === null) {
+            nextDocuments = await Promise.all(input.documents
+              .filter((document) => documentAllowed(document, actor, 'write'))
+              .map((document) => protectDocumentFile(preserveCandidateRetentionFields(document, null, actor))))
           } else {
             const preserved = current.filter((document) => !documentAllowed(document, actor, 'write') || (document.type === 'Candidate CV' && !actor.isOwner))
-            const existingById = new Map(current.filter((document) => document?.id != null).map((document) => [String(document.id), document]))
-            const allowed = await Promise.all(input.documents.filter((document) => documentAllowed(document, actor, 'write')).map(async (document) => {
-              const existing = existingById.get(String(document.id))
-              return protectDocumentFile(preserveCandidateRetentionFields(document, existing, actor), existing)
-            }))
+            const allowed = await Promise.all(input.documents
+              .filter((document) => documentAllowed(document, actor, 'write'))
+              .map(async (document) => {
+                const existing = existingById.get(String(document.id))
+                return protectDocumentFile(preserveCandidateRetentionFields(document, existing, actor), existing)
+              }))
             const allowedIds = new Set(allowed.filter((document) => document?.id != null).map((document) => String(document.id)))
             const retained = preserved.filter((document) => !documentAllowed(document, actor, 'write') || !allowedIds.has(String(document.id)))
-            const nextDocuments = [...allowed, ...retained]
-            await writeStore(documentsFile, nextDocuments)
-            await deleteRemovedDocumentFiles(current, nextDocuments)
-            auditEvents = documentAuditDiff(current, nextDocuments, actor)
+            nextDocuments = [...allowed, ...retained]
+          }
+          const auditEvents = documentAuditDiff(current, nextDocuments, actor)
+          try {
+            const saved = await persistDocumentSnapshot({
+              expectedStore: currentStore, previous: current, next: nextDocuments,
+              candidates, actor, at: new Date().toISOString(), auditEvents,
+            })
+            cleanupPending = saved.cleanupPending === true
+          } catch (error) {
+            persistenceError = { status: error.status || 503, error: error.message || 'Document operation could not be completed.' }
           }
         })
-        await persistAuditEvents(auditEvents)
-        return send(response, 200, { ok: true })
+        if (persistenceError) return send(response, persistenceError.status, { error: persistenceError.error })
+        return send(response, 200, { ok: true, cleanupPending })
       }
       if (url.pathname === '/api/documents' && request.method === 'POST') {
         if (!publicUser(actor).permissions.canEdit) return send(response, 403, { error: 'This role has read-only access.' })
