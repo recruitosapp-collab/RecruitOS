@@ -550,7 +550,7 @@ export function createTenantStoreRepository({
         || !Number.isInteger(query.pageSize) || query.pageSize < 1 || query.pageSize > 50
         || !Number.isInteger(query.offset) || query.offset < 0 || query.offset > 500000
         || String(query.query || '').length > 120
-        || ['clientId', 'invoiceId', 'agreementId', 'candidateId', 'ownerId'].some((key) => String(query[key] || '').length > 128)) {
+        || ['clientId', 'invoiceId', 'agreementId', 'candidateId', 'ownerId', 'owner'].some((key) => String(query[key] || '').length > 128)) {
         throw new Error('RecruitOS finance registry query is invalid.');
       }
       const response = await request('/rest/v1/rpc/recruitos_list_finance_workspace_registry', {
@@ -566,6 +566,7 @@ export function createTenantStoreRepository({
           p_agreement_id: query.agreementId || null,
           p_candidate_id: query.candidateId || null,
           p_owner_id: query.ownerId || null,
+          p_owner: query.owner || null,
           p_date_from: query.dateFrom || null,
           p_date_to: query.dateTo || null,
           p_follow_up_from: query.followUpFrom || null,
