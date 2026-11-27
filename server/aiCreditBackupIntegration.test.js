@@ -99,9 +99,7 @@ test('local backup refuses invalid ledger rows instead of silently omitting hist
 
 test('local restore uses strict ledger integrity validation before mutation', () => {
   assert.match(backupValidationBlock, /assertAiCreditLedgerIntegrity\(payload\.aiCreditLedger\)/)
-  assert.match(backupValidationBlock, /const ids = new Set\(\)/)
-  assert.match(backupValidationBlock, /const keys = new Set\(\)/)
-  assert.match(backupValidationBlock, /ids\.has\(entry\.id\) \|\| keys\.has\(entry\.idempotencyKey\)/)
+  assert.match(backupValidationBlock, /catch \{[\s\S]*return false/)
   assert.ok(restoreRoute.indexOf('validBackupPayload(input.backup)') < restoreRoute.indexOf('writeStore(workspaceFile, input.backup.workspace)'))
 })
 
