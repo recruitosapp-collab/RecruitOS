@@ -59,6 +59,29 @@ test('Cashfree order refuses invalid amount, phone and non-HTTPS return URL befo
   assert.equal(calls, 0);
 });
 
+test('Cashfree AI credit top-up uses a fixed order note and rejects unknown order purpose', async () => {
+  let calls = 0;
+  let note = '';
+  const provider = createCashfreeSandboxProvider({
+    env: baseEnv,
+    cryptoImpl: webcrypto,
+    fetchImpl: async (_url, init) => {
+      calls += 1;
+      note = JSON.parse(init.body).order_note;
+      return new Response(JSON.stringify({ cf_order_id: 778899, payment_session_id: 'sandbox-session' }), { status: 200 });
+    },
+  });
+  const input = {
+    orderId, amountPaise: 12345, customerId: 'owner', customerPhone: '9876543210',
+    returnUrl: 'https://app.example.test/return?order_id={order_id}',
+  };
+  await assert.rejects(provider.createOrder({ ...input, orderPurpose: 'arbitrary-note' }), { code: 'CASHFREE_ORDER_INPUT_INVALID' });
+  assert.equal(calls, 0);
+  await provider.createOrder({ ...input, orderPurpose: 'ai_credit_topup' });
+  assert.equal(calls, 1);
+  assert.equal(note, 'RecruitOS AI credit top-up');
+});
+
 test('Cashfree webhook HMAC uses exact timestamp plus raw body and dedicated secret', async () => {
   const provider = createCashfreeSandboxProvider({ env: baseEnv, fetchImpl: async () => { throw new Error('not used'); }, cryptoImpl: webcrypto });
   const timestamp = '1700000000';

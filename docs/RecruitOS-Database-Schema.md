@@ -176,3 +176,19 @@ The next billing migration, `20261128030000_recruitos_ai_credit_fifo_admin_adjus
 - The billing read projection calls the same per-lot availability helper as reservation spending, so displayed purchased/admin balances include expiry, revocation, refund and active-reservation accounting without double subtraction. No plan prices, grants, purchases or tenant data are seeded.
 
 The Worker adjustment handler and tenant-bound RPC adapter are drafted in the AI/Billing child PR. Route registration must be coordinated with Platform Foundation; no UI integration is included. This migration has not been applied or runtime-tested. Purchased-credit grant creation still requires a verified Cashfree top-up flow; the current Cashfree checkout is for subscription plan versions only.
+
+
+## Cashfree AI credit top-ups — draft Worker implementation
+
+Migration `20261128040000_recruitos_cashfree_ai_credit_topups.sql` adds a separate tenant-scoped Cashfree top-up order/purchase lifecycle. It deliberately does not alter subscription order columns or subscription settlement semantics.
+
+- `ai_credit_topup_package_versions` stores immutable versioned credit quantity, INR price and validity-day snapshots. No package rows, prices or credit quantities are seeded; commercial approval and a reviewed package publication path are still required.
+- `cashfree_ai_credit_topup_order_intents` binds a tenant owner, package version, server-derived amount, credit quantity, validity and idempotency key to a Cashfree order.
+- `ai_credit_purchases` records pending/failed/paid purchase state, an optional invoice reference for the later invoice integration, and (after verified payment only) links the purchase to one positive `purchase` / `purchased` AI ledger grant. Remaining credits are derived from the immutable grant plus append-only usage/refund/revocation/allocation records; no mutable balance counter is maintained.
+- `ai_credit_purchase_events` is append-only metadata-only audit. Raw webhook payloads and secrets are not retained.
+- The existing signed webhook resolver identifies the order kind from the durable order ID only. Top-up events use a separate tenant-locked settlement RPC; subscription events continue through the existing subscription RPC.
+- Credit expiry begins at verified payment time, not checkout-intent creation. The resulting ledger grant is spendable by the FIFO allocation migration only until that expiry.
+- The Worker reuses `POST /api/billing/subscription` with action `ai_credit_topup`; it accepts only a published package-version ID. Price, credit quantity and validity are never accepted from the browser.
+- Cashfree remains sandbox-only and requires the existing Worker credential bindings, safe return/webhook URLs and successful provider order/payment verification. No real payments or provider calls are performed by this migration.
+
+The package catalogue has no published rows by default. Checkout therefore fails closed until commercially approved package versions are published through a separately reviewed administrative migration/workflow. The migration is draft and unapplied; verify in disposable PostgreSQL staging before enabling any route flag.

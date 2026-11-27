@@ -81,14 +81,15 @@ export function createCashfreeSandboxProvider({ env = {}, fetchImpl = globalThis
     webhookReady,
     mode: sandbox ? 'sandbox' : 'disabled',
 
-    async createOrder({ orderId, amountPaise, customerId, customerName, customerEmail, customerPhone, returnUrl, notifyUrl } = {}) {
+    async createOrder({ orderId, amountPaise, customerId, customerName, customerEmail, customerPhone, returnUrl, notifyUrl, orderPurpose = 'subscription' } = {}) {
       if (!orderReady) throw Object.assign(new Error('Cashfree sandbox is not configured.'), { code: 'CASHFREE_SANDBOX_NOT_CONFIGURED', status: 503 });
       if (typeof orderId !== 'string' || !/^rco_[0-9a-f-]{36}$/.test(orderId)
         || !Number.isSafeInteger(amountPaise) || amountPaise <= 0
         || typeof customerId !== 'string' || !customerId.trim() || customerId.length > 50
         || typeof customerPhone !== 'string' || !/^\+?[0-9]{10,15}$/.test(customerPhone)
         || (customerEmail && (typeof customerEmail !== 'string' || customerEmail.length > 254))
-        || (customerName && (typeof customerName !== 'string' || customerName.length > 100))) {
+        || (customerName && (typeof customerName !== 'string' || customerName.length > 100))
+        || !['subscription', 'ai_credit_topup'].includes(orderPurpose)) {
         throw Object.assign(new Error('Cashfree order details are invalid.'), { code: 'CASHFREE_ORDER_INPUT_INVALID', status: 400 });
       }
       const safeReturnUrl = httpsUrl(returnUrl, 'Billing return URL', true);
@@ -107,7 +108,7 @@ export function createCashfreeSandboxProvider({ env = {}, fetchImpl = globalThis
           return_url: safeReturnUrl,
           ...(safeNotifyUrl ? { notify_url: safeNotifyUrl } : {}),
         },
-        order_note: 'RecruitOS subscription checkout',
+        order_note: orderPurpose === 'ai_credit_topup' ? 'RecruitOS AI credit top-up' : 'RecruitOS subscription checkout',
       };
       let response;
       try {

@@ -139,6 +139,31 @@ export function createCashfreeBillingRepository({ supabaseUrl, serviceRoleKey, t
       }
       return { orderId: data.orderId, amountPaise: data.amountPaise, currency: data.currency, duplicate: data.duplicate === true, status: data.status };
     },
+    async createAiCreditTopupIntent({ actorId, packageVersionId, idempotencyKey }) {
+      const data = await rpc('recruitos_cashfree_create_ai_credit_topup_intent', {
+        p_tenant_id: scoped(), p_actor_id: requiredText(actorId, 'Actor ID'),
+        p_package_version_id: requireUuid(packageVersionId, 'AI credit package version ID'),
+        p_idempotency_key: requireIdempotency(idempotencyKey),
+      });
+      if (data.ok !== true || typeof data.orderId !== 'string' || !/^rco_[0-9a-f-]{36}$/.test(data.orderId)
+        || !Number.isSafeInteger(data.amountPaise) || data.amountPaise <= 0 || data.currency !== 'INR'
+        || !Number.isSafeInteger(data.credits) || data.credits < 1 || data.credits > 1000000
+        || !Number.isSafeInteger(data.validityDays) || data.validityDays < 1 || data.validityDays > 3650) {
+        throw new Error('Cashfree AI credit top-up intent is invalid.');
+      }
+      return {
+        orderId: data.orderId, amountPaise: data.amountPaise, currency: data.currency,
+        credits: data.credits, validityDays: data.validityDays,
+        duplicate: data.duplicate === true, status: data.status,
+      };
+    },
+    async attachAiCreditTopupProviderOrder({ actorId, orderId, providerOrderId }) {
+      return rpc('recruitos_cashfree_attach_ai_credit_topup_provider_order', {
+        p_tenant_id: scoped(), p_actor_id: requiredText(actorId, 'Actor ID'),
+        p_order_id: requiredText(orderId, 'Order ID', 128),
+        p_provider_order_id: requiredText(providerOrderId, 'Cashfree provider order ID', 128),
+      });
+    },
     async attachProviderOrder({ actorId, orderId, providerOrderId }) {
       return rpc('recruitos_cashfree_attach_provider_order', {
         p_tenant_id: scoped(), p_actor_id: requiredText(actorId, 'Actor ID'),
@@ -151,15 +176,34 @@ export function createCashfreeBillingRepository({ supabaseUrl, serviceRoleKey, t
         p_order_id: requiredText(orderId, 'Cashfree order ID', 128),
       });
       if (data.found !== true) return { found: false };
+      const orderKind = data.orderKind == null ? 'subscription' : String(data.orderKind);
+      const amountPaise = Number(data.amountPaise);
+      if (!['subscription', 'ai_credit_topup'].includes(orderKind)
+        || !Number.isSafeInteger(amountPaise) || amountPaise <= 0 || data.currency !== 'INR') {
+        throw new Error('Cashfree webhook order snapshot is invalid.');
+      }
       return {
         found: true,
         tenantId: requireUuid(data.tenantId, 'Webhook tenant ID'),
         orderId: requiredText(data.orderId, 'Order ID', 128),
-        amountPaise: Number(data.amountPaise),
+        amountPaise,
         currency: data.currency,
-        providerOrderId: data.providerOrderId == null ? null : String(data.providerOrderId),
+        providerOrderId: data.providerOrderId == null ? null : requiredText(String(data.providerOrderId), 'Provider order ID', 128),
         status: String(data.status || ''),
+        orderKind,
       };
+    },
+    async applyAiCreditTopupPaymentEvent({ tenantId, orderId, providerEventKey, eventType, paymentId, amountPaise, currency, payloadSha256 }) {
+      return rpc('recruitos_cashfree_apply_ai_credit_topup_payment_event', {
+        p_tenant_id: requireUuid(tenantId, 'Webhook tenant ID'),
+        p_order_id: requiredText(orderId, 'Order ID', 128),
+        p_provider_event_key: requiredText(providerEventKey, 'Provider event key', 160),
+        p_event_type: eventType,
+        p_payment_id: requiredText(paymentId, 'Payment ID', 128),
+        p_amount_paise: amountPaise,
+        p_currency: currency,
+        p_payload_sha256: payloadSha256,
+      });
     },
     async applyPaymentEvent({ tenantId, orderId, providerEventKey, eventType, paymentId, amountPaise, currency, payloadSha256 }) {
       return rpc('recruitos_cashfree_apply_payment_event', {

@@ -182,3 +182,16 @@ The older sibling branches are not safe to merge wholesale:
 - DPDP PRs #66/#68/#71/#74 remain separate, with 3/29/45/48 unique commits respectively. AI external-processing consent remains fail-closed until its grant/withdrawal/audit lifecycle is integrated.
 
 Coordination comments were posted on #118, #132, #136, #110, #113, #71 and Platform Foundation PR #164. Do not blind-merge these diverged branches; compare changed paths and port only reviewed compatible work.
+
+
+### Worker-native Cashfree AI credit top-ups — draft, unapplied
+
+- [x] Add tenant-scoped top-up order/purchase tables and append-only purchase audit.
+- [x] Add immutable package-version snapshots; do not seed unapproved prices or credit quantities.
+- [x] Reuse the registered subscription POST route with a dedicated `ai_credit_topup` action and a separate top-up settlement RPC.
+- [x] Grant purchased-bucket ledger credits only after signed webhook verification and a successful Cashfree sandbox order/payment lookup.
+- [ ] Approve commercial top-up packages and provide a reviewed package publication/admin workflow.
+- [ ] Run Node regression tests, disposable PostgreSQL migration/concurrency/rollback tests and Cloudflare Worker staging E2E.
+- [ ] Add owner-visible package selection and purchase-history UI after the server contract is verified.
+
+The top-up migration is draft and unapplied. No package prices, credit quantities, secrets or payments are provisioned.
