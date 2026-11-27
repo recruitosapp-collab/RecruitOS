@@ -32,8 +32,11 @@ function dependencies({ owner = true, session = true, grantAdmin, revokeAdmin } 
 }
 const base = { confirm: 'ADJUST_AI_CREDITS', idempotencyKey: 'admin-credit-0001', reason: 'Approved onboarding allowance', credits: 25 };
 
-test('only the explicit route is handled', async () => {
+test('only adjustment routes are handled and legacy GET remains with billing reads', async () => {
   assert.equal(await handleAiCreditAdjustmentRoute(new Request('https://recruitos.test/api/other'), {}), null);
+  assert.equal(await handleAiCreditAdjustmentRoute(new Request('https://recruitos.test/api/billing/ai-ledger'), {}), null);
+  const response = await handleAiCreditAdjustmentRoute(new Request('https://recruitos.test/api/billing/ai-ledger', { method: 'POST' }), {});
+  assert.equal(response.status, 503);
 });
 test('requires an authenticated owner before any adjustment RPC', async () => {
   const deps = dependencies({ owner: false });
