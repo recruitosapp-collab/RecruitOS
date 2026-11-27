@@ -70,3 +70,6 @@ The routes enforce same-origin requests, durable Worker sessions, active-user ch
 ## Render source-export preconditions
 
 Before running `node scripts/renderDataBackup.js`, place the exact service and all tenant writers in a verified maintenance/read-only window and set `RECRUITOS_BACKUP_SOURCE_QUIESCED=true` only after that is confirmed. Inspect the full `RECRUITOS_DATA_FILE` parent directory and confirm it is tenant-exclusive before setting `RECRUITOS_BACKUP_LOCAL_SCOPE_CONFIRMED=true`. The exporter reads multiple PostgREST pages and Storage objects; it is not a database-wide repeatable-read transaction. These two flags are operator attestations, not automatic proofs. If either condition cannot be established, stop without creating a backup.
+
+
+The local filesystem exporter is allowlisted: only the configured users JSON file, workspace/documents/roles/sessions/audit-events/settings JSON files and the private-documents directory may be included. Any unexpected top-level data-directory entry stops the export; do not broaden the allowlist without reviewing its tenant ownership. File reads reject symlinks and detect file mutation during reads.
