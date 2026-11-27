@@ -80,7 +80,7 @@ const ROUTES = [
   {
     group: 'billing-read',
     flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED',
-    matches: (path, method) => (
+    matches: (path, method) => method === 'GET' && (
       path === '/api/billing/entitlements'
       || path === '/api/billing/ai-ledger'
     ),
