@@ -2,7 +2,7 @@ const TASKS = new Set(['match', 'jd', 'cv', 'email']);
 const RESERVATION_STATUSES = new Set(['reserved', 'committed', 'released', 'expired']);
 const SETTLEMENT_STATUSES = new Set(['committed', 'released', 'expired']);
 const BUCKETS = new Set(['included', 'unmetered']);
-const MONTH = /^\\d{4}-(0[1-9]|1[0-2])$/;
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function safeCount(value, name, { nullable = false, max = 1_000_000 } = {}) {
