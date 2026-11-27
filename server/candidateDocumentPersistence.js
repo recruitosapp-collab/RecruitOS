@@ -1,3 +1,6 @@
+import { applyCandidateRegistryLifecycle } from './candidateRegistryValidation.js';
+import { buildCandidateWorkflowPayload } from './candidateRegistryPersistence.js';
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/i;
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
@@ -214,7 +217,7 @@ function documentEventChanges(before, after, candidates, actorId, actorName, at,
 
 export function buildCandidateDocumentWorkflowPayload({
   tenantId, expectedDocuments = null, documents, candidates, actor, at = new Date().toISOString(),
-  auditEvents = [], idFactory = () => globalThis.crypto.randomUUID(),
+  expectedWorkspace, workspace, auditEvents = [], idFactory = () => globalThis.crypto.randomUUID(),
 }) {
   if (!UUID_PATTERN.test(idOf(tenantId))) fail('Candidate document tenant ID must be a valid UUID.', 400);
   if (expectedDocuments !== null && !Array.isArray(expectedDocuments)) fail('Expected document snapshot must be an array or null.', 400);
@@ -247,8 +250,25 @@ export function buildCandidateDocumentWorkflowPayload({
     candidateDocuments.push(projection(document, candidate, actorId, at, true, true));
   }
 
+  if (!expectedWorkspace || typeof expectedWorkspace !== 'object' || Array.isArray(expectedWorkspace)
+    || !workspace || typeof workspace !== 'object' || Array.isArray(workspace)) {
+    fail('Candidate document persistence requires the current tenant workspace snapshot.', 409);
+  }
+  const candidateResult = applyCandidateRegistryLifecycle(workspace, expectedWorkspace, actor, { at, idFactory });
+  if (!candidateResult.ok) fail(candidateResult.error, candidateResult.status || 400);
+  if (candidateResult.candidateEvents.length) fail('Candidate document writes cannot mutate candidate profiles; save profile changes first.', 409);
+  const candidateWorkflow = buildCandidateWorkflowPayload({
+    tenantId, expectedWorkspace, workspace, auditEvents: [],
+    candidateRows: candidateResult.candidateRows,
+    candidateSkills: candidateResult.candidateSkills,
+    candidateEmployments: candidateResult.candidateEmployments,
+    candidateEducation: candidateResult.candidateEducation,
+    candidateEvents: [], submissions: [], pipelineEvents: [], projectionOnly: true,
+  });
+
   return {
     p_tenant_id: tenantId,
+    p_candidate_workflow: candidateWorkflow,
     p_expected_documents: expectedDocuments,
     p_documents: normalizedDocuments,
     p_candidate_documents: candidateDocuments,
