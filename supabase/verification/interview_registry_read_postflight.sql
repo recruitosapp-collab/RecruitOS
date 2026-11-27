@@ -18,6 +18,8 @@ checks as (
     exists(select 1 from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname='interviews' and c.relrowsecurity) as interview_rls_enabled,
     pg_catalog.to_regclass('public.interviews_tenant_search_gin_idx') is not null as search_index_exists,
     pg_catalog.to_regclass('public.interviews_tenant_schedule_order_idx') is not null as stable_order_index_exists,
-    pg_catalog.to_regclass('public.interviews_tenant_local_date_idx') is not null as local_date_index_exists
+    pg_catalog.to_regclass('public.interviews_tenant_local_date_idx') is not null as local_date_index_exists,
+    pg_catalog.to_regclass('public.interviews_tenant_type_start_idx') is not null as type_index_exists,
+    pg_catalog.to_regclass('public.interviews_tenant_requirement_start_idx') is not null as requirement_index_exists
 )
 select * from checks;
