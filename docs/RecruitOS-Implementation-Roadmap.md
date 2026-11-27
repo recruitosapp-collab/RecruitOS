@@ -224,3 +224,12 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add query, Worker authorization, tenant RPC adapter, Node/Worker wiring and migration contract tests.
 - [ ] Apply/replay the migration in disposable staging and run PostgreSQL query-plan, two-tenant isolation and rollback tests.
 - [ ] Connect the Agreements UI and CSV/PDF exports to the paginated read contract; keep the UI on the existing snapshot until staging passes.
+
+
+## Agreement register UI and export — 2026-11-28
+
+- [x] Add gated Agreements UI server pagination using the existing tenant-scoped `GET /api/workspace?view=agreements` route; search, status and type filters reset to page one, use server totals, and expose loading/error/retry/empty states.
+- [x] Add an authorized server-side CSV export on the same route using `view=agreements&export=csv`. Export is capped at 5,000 rows, rejects partial/truncated output, audits successful exports, and uses a fixed commercial-field allowlist with spreadsheet-formula neutralization.
+- [x] Add a transaction-consistent service-role export RPC that holds tenant/workspace read locks while paging the existing agreement read RPC; it returns an explicit over-limit marker instead of partial rows.
+- [ ] Keep `VITE_AGREEMENT_REGISTRY_SERVER_PAGINATION` off by default until the export/read migrations are replayed in disposable staging and signed-in Worker two-tenant tests pass.
+- [ ] Execute the full Node test suite, PostgreSQL migration replay/rollback and browser export download test in disposable staging before enabling the flag.
