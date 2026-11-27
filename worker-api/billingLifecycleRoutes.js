@@ -57,9 +57,14 @@ async function authenticateOwner(request, { sessions, stores, now }) {
   return { actor };
 }
 function inrToPaise(value) {
-  if (typeof value !== 'number' && typeof value !== 'string') return null;
-  const text = typeof value === 'number' && Number.isFinite(value) ? value.toFixed(2) : String(value).trim();
-  const match = /^(0|[1-9][0-9]{0,8})(?:\.([0-9]{1,2}))?$/.exec(text);
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    const scaled = value * 100;
+    const rounded = Math.round(scaled);
+    return Number.isSafeInteger(rounded) && rounded > 0 && Math.abs(scaled - rounded) < 1e-7 ? rounded : null;
+  }
+  if (typeof value !== 'string') return null;
+  const match = /^(0|[1-9][0-9]{0,8})(?:\\.([0-9]{1,2}))?$/.exec(value.trim());
   if (!match) return null;
   const paise = Number(match[1]) * 100 + Number((match[2] || '').padEnd(2, '0') || 0);
   return Number.isSafeInteger(paise) && paise > 0 ? paise : null;
