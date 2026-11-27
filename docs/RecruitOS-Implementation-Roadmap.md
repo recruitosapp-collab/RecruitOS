@@ -270,7 +270,7 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add metadata-only `GET /api/platform-admin/workspaces/:tenantId/details` using agency, workspace-store metadata and tenant-filtered membership rows; do not select workspace payloads or AI-credit ledger rows.
 - [x] Require an active `platform_admins` record before cross-tenant controls, audit or detail reads, after the current tenant's durable session and membership checks.
 - [x] Add regression coverage for non-admin 403 responses before any target-tenant read, plus tenant-filter and metadata-only repository contracts.
-- [x] Keep Platform Admin details and controls read-only in the UI; plan, trial, credit and control mutations remain disabled until their durable RPC contracts are ready.
+- [x] Keep Platform Admin details and controls read-only in the UI; the controls handler/RPC source exists, but mutation remains disabled until its corrected migration compiles and passes disposable-staging concurrency/rollback tests. Plan, trial and credit mutations remain AI Billing-owned.
 - [ ] Execute two-tenant platform-admin authorization and detail/audit reads against disposable Supabase staging; live runtime verification remains pending.
 
 ## Cloudflare preview runtime evidence — 2026-11-27
@@ -316,3 +316,12 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Apply/compile the atomic controls migration only in disposable Supabase staging; verify concurrent idempotency, conflicting payload, transaction rollback, admin revocation and cross-tenant target rejection.
 - [ ] Keep Platform Admin UI mutation controls disabled until staging verification passes.
 - [ ] Full application Worker deployment, all-route HTTP smoke and complete Supabase staging E2E remain release gates.
+
+
+## 2026-11-28 — Platform Admin controls migration integrity correction (PR #163)
+
+- [x] Review the PR #161 migration before staging; detect an unterminated idempotency-key regex literal, missing request-hash validation in the function guard, and duplicated PL/pgSQL fragments after the function comment.
+- [x] Replace the malformed/duplicated draft with one complete recruitos_update_platform_workspace_controls function; add anchored idempotency-key and SHA-256 request-hash checks.
+- [x] Add regression assertions for one function definition, one matching dollar-quote pair, both regex guards, and SQL lexical quote/comment closure.
+- [ ] Run node --test worker-api/platformAdminControlsMigration.test.js and the full repository test/build/lint checks.
+- [ ] Compile and exercise the corrected migration only in disposable Supabase staging; verify concurrent same-key replay, different-payload conflict, rollback atomicity, admin revocation and cross-tenant denial. Do not apply to the shared RecruitOS project.
