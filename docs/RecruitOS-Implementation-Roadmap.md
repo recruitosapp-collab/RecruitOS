@@ -125,3 +125,10 @@ No database migration was applied and no production deployment was performed in 
 - [x] Refresh the launch checklist from read-only Supabase inventory: ten migrations are applied, eight public tables have RLS enabled, the Security Advisor reports eight rls_enabled_no_policy findings, and the connected account has no Supabase development branches or separate disposable RecruitOS project.
 - [ ] Keep the backup route disabled until the full signed-in two-tenant restore/rollback drill passes in an isolated project. The only connected RecruitOS Supabase project is not a disposable target.
 - [ ] Execute the complete Node test suite, PostgreSQL migration/RLS tests, real Storage compensation drill, and Cloudflare runtime tests; none were run in this increment.
+
+## 2026-11-27 platform foundation follow-up — preserve private files on document rollback failure
+
+- [x] Make restore compensation delete staged private objects only after the `documents` store rollback succeeds. When the document rollback fails or is ambiguous, retain staged objects and return `deferredFileCleanup` so a possibly committed documents store cannot be left with dangling file references.
+- [x] Add a regression where private-file staging and the documents write succeed, a later settings write fails, and the documents rollback fails; assert the staged object remains available for manual recovery and the response is explicitly incomplete.
+- [x] Extend the disposable restore runbook to cover this failure ordering and the complementary case where documents rollback succeeds but another store rollback fails.
+- [ ] Execute the Node regression suite and the full signed-in restore/rollback drill in a disposable non-production Supabase/Storage environment.

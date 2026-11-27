@@ -290,6 +290,31 @@ test('reports incomplete recovery when a workspace-store compensation fails', as
   assert.equal(result.failedCompensations, 1);
 });
 
+test('preserves staged private files when the documents-store rollback fails', async () => {
+  const h = harness({ failWrite: 'settings', failRollbackWrite: 'documents' });
+  const backup = await signedBackup({
+    documents: [{
+      id: 'restored-doc',
+      title: 'Restored CV',
+      type: 'Candidate CV',
+      fileData: 'data:application/pdf;base64,QQ==',
+    }],
+  });
+
+  const response = await handleBackupRoute(request('POST', { backup }), h);
+  const result = await response.json();
+
+  assert.equal(response.status, 503);
+  assert.equal(result.code, 'BACKUP_RESTORE_ROLLBACK_INCOMPLETE');
+  assert.equal(result.recoveryRequired, true);
+  assert.equal(result.failedCompensations, 1);
+  assert.equal(result.deferredFileCleanup, 1);
+  assert.deepEqual(h.removed, []);
+  assert.deepEqual(h.writtenFiles, ['00000000-0000-4000-8000-000000000000']);
+  assert.equal(h.data.documents[0].title, 'Restored CV');
+  assert.equal(h.data.documents[0].privateFileKey, '00000000-0000-4000-8000-000000000000');
+});
+
 test('reports pending superseded-file cleanup after a successful restore', async () => {
   const oldFileKey = 'f1c5e3d0-5b2a-4d4e-8f10-112233445588';
   const h = harness({

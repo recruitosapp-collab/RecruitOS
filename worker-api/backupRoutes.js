@@ -148,7 +148,16 @@ async function compensateRestore({ stores, previousValues, touchedStores, staged
   const storeResults = await Promise.allSettled(
     storeKeys.map((key) => restoreStore(stores, key, previousValues[key])),
   );
-  const fileResults = await Promise.allSettled(stagedFiles.map((id) => files.remove(id)));
+  const documentsIndex = storeKeys.indexOf('documents');
+  const documentsRollbackFailed = documentsIndex >= 0 && storeResults[documentsIndex]?.status === 'rejected';
+
+  // Keep staged files if the documents store could still reference them. A
+  // failed/ambiguous documents rollback must not turn a recoverable reference
+  // into a dangling pointer by deleting its object.
+  const deferredFileCleanup = documentsRollbackFailed ? stagedFiles.length : 0;
+  const fileResults = documentsRollbackFailed
+    ? []
+    : await Promise.allSettled(stagedFiles.map((id) => files.remove(id)));
   const failedCompensations = storeResults.filter((result) => result.status === 'rejected').length
     + fileResults.filter((result) => result.status === 'rejected').length
     + unresolvedFileStages
@@ -156,6 +165,7 @@ async function compensateRestore({ stores, previousValues, touchedStores, staged
   return {
     complete: failedCompensations === 0,
     failedCompensations,
+    deferredFileCleanup,
     ledgerImportOutcomeUncertain: unresolvedLedgerImport,
   };
 }
@@ -330,6 +340,7 @@ export async function handleBackupRoute(request, { sessions, stores, files, tena
         code: compensation.complete ? 'BACKUP_RESTORE_ROLLED_BACK' : 'BACKUP_RESTORE_ROLLBACK_INCOMPLETE',
         recoveryRequired: !compensation.complete,
         failedCompensations: compensation.failedCompensations,
+        deferredFileCleanup: compensation.deferredFileCleanup,
         ledgerImportOutcomeUncertain: compensation.ledgerImportOutcomeUncertain,
       }, 503);
     }
