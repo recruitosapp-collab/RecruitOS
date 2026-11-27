@@ -110,9 +110,9 @@ begin
   select * into v_subscription from public.subscriptions s where s.tenant_id = p_tenant_id for share;
   if not found then return jsonb_build_object('available', false, 'reason', 'SUBSCRIPTION_NOT_PROVISIONED'); end if;
   if v_subscription.status not in ('free','trialing','active','past_due','grace_period')
-    or (v_subscription.status = 'trialing' and (v_subscription.trial_started_at is null or v_subscription.trial_ends_at is null or v_subscription.trial_ends_at <= statement_timestamp()))
+    or (v_subscription.status = 'trialing' and (v_subscription.trial_started_at is null or v_subscription.trial_started_at > statement_timestamp() or v_subscription.trial_ends_at is null or v_subscription.trial_ends_at <= statement_timestamp()))
     or (v_subscription.status in ('past_due','grace_period') and (v_subscription.grace_ends_at is null or v_subscription.grace_ends_at <= statement_timestamp()))
-    or (v_subscription.status = 'active' and (v_subscription.current_period_start is null or v_subscription.current_period_end is null or v_subscription.current_period_end <= statement_timestamp())) then
+    or (v_subscription.status = 'active' and (v_subscription.current_period_start is null or v_subscription.current_period_start > statement_timestamp() or v_subscription.current_period_end is null or v_subscription.current_period_end <= statement_timestamp())) then
     return jsonb_build_object('available', false, 'reason', 'SUBSCRIPTION_NOT_ENTITLED');
   end if;
   select * into v_plan from public.plan_versions pv where pv.id = v_subscription.plan_version_id
