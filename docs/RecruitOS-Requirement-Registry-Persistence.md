@@ -31,3 +31,8 @@ Adds a normalized tenant-scoped write-side projection for client requirements. W
 
 ## SECURITY DEFINER search-path boundary
 The requirement row guard and registry RPC pin their execution path to `pg_catalog, pg_temp`; the event mutation guard uses the same fixed path. Application tables and the `auth.role()` check are schema-qualified, so an object added to `public` cannot shadow a name used by these functions. The read-only postflight reports the RPC's SECURITY DEFINER flag and verifies the pinned configuration on all three functions.
+
+
+## Migration syntax integrity follow-up (2026-11-27)
+
+The pinned-search-path follow-up must retain PostgreSQL's empty-tag dollar-quote delimiter ($$) on every PL/pgSQL function body. This follow-up restores the opening $$ delimiter on recruitos_guard_requirement_row and recruitos_record_requirement_registry; the previous single-dollar opening tokens were invalid SQL and prevented the migration from parsing. A regression test now checks every function header, rejects single-dollar AS $ tokens, and verifies paired $$ delimiters. This is source-level validation only; PostgreSQL parsing and migration execution remain release gates.

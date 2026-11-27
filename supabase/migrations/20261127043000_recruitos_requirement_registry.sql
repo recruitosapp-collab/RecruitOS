@@ -85,7 +85,7 @@ revoke all on table public.requirements from public, anon, authenticated, servic
 revoke all on table public.requirement_events from public, anon, authenticated, service_role;
 
 create or replace function public.recruitos_guard_requirement_row()
-returns trigger language plpgsql set search_path = pg_catalog, pg_temp as $
+returns trigger language plpgsql set search_path = pg_catalog, pg_temp as $$
 begin
   if tg_op = 'DELETE' then raise exception using errcode = '55000', message = 'Requirement records cannot be deleted; close or cancel instead.'; end if;
   if tg_op = 'INSERT' then return new; end if;
@@ -144,7 +144,7 @@ for each row execute function public.recruitos_reject_requirement_event_mutation
 create or replace function public.recruitos_record_requirement_registry(
   p_tenant_id uuid, p_expected_workspace jsonb, p_next_workspace jsonb, p_actor_id text
 )
-returns jsonb language plpgsql security definer set search_path = pg_catalog, pg_temp as $
+returns jsonb language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare
   v_agreement_result jsonb;
   v_rows jsonb;
