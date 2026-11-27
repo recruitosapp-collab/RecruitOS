@@ -92,7 +92,7 @@ export function createPlatformAdminRepository({
 
   async function readAll(table, select, order = undefined) {
     const result = [];
-    for (let offset = 0; offset < MAX_ROWS; offset += PAGE_SIZE) {
+    for (let offset = 0; offset <= MAX_ROWS; offset += PAGE_SIZE) {
       const rows = await request(table, {
         query: {
           select,
@@ -103,6 +103,9 @@ export function createPlatformAdminRepository({
       });
       if (!Array.isArray(rows) || rows.length > PAGE_SIZE) {
         throw new Error('RecruitOS platform-admin registry returned an invalid page.');
+      }
+      if (offset === MAX_ROWS && rows.length) {
+        throw new Error('RecruitOS platform-admin registry exceeds the safe 10,000-row page limit.');
       }
       result.push(...rows);
       if (rows.length < PAGE_SIZE) return result;
