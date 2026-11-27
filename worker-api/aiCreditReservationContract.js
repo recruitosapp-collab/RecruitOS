@@ -37,8 +37,10 @@ export function normalizeAiCreditReservationInput(input) {
   if (!UUID.test(entitlementSnapshotId) || !planId || planId.length > 64 || !planVersion || planVersion.length > 128) {
     throw new TypeError('AI entitlement snapshot identity is invalid.');
   }
-  if (typeof input.enforcementEnabled !== 'boolean') {
-    throw new TypeError('AI credit enforcement flag must be boolean.');
+  if (typeof input.enforcementEnabled !== 'boolean'
+    || (includedCredits !== null && input.enforcementEnabled !== true)
+    || (includedCredits === null && input.enforcementEnabled !== false)) {
+    throw new TypeError('AI credit enforcement must match the finite or unmetered entitlement snapshot.');
   }
   if (ttlSeconds < 60) throw new TypeError('AI credit reservation TTL must be between 60 and 1800 seconds.');
   if (actorId !== null && actorId.length > 128) throw new TypeError('AI credit actor reference is too long.');
