@@ -266,6 +266,9 @@ begin
   if v_paid_total > v_invoice.total_amount_paise or v_gst_total > v_invoice.gst_amount_paise then
     raise exception 'Verified payments exceed the issued invoice or GST balance';
   end if;
+  if v_paid_total = v_invoice.total_amount_paise and v_gst_total <> v_invoice.gst_amount_paise then
+    raise exception 'Fully paid invoice GST allocation must equal issued invoice GST';
+  end if;
   return pg_catalog.jsonb_build_object('duplicate', v_inserted = 0, 'payment', pg_catalog.to_jsonb(v_payment));
 end;
 $$;

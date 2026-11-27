@@ -144,3 +144,9 @@ test('postflight is read-only and reports RLS, grants, FK validation and orphan 
   assert.match(sql, /refund_accounts_missing_invoice/i)
   assert.match(sql, /refund_accounts_missing_payment/i)
 })
+
+
+test('SQL requires GST allocation to reconcile when the invoice is fully paid', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/20261127093500_recruitos_billing_invoice_payment_registry.sql', import.meta.url), 'utf8')
+  assert.match(sql, /v_paid_total = v_invoice\\.total_amount_paise[\\s\\S]*?v_gst_total <> v_invoice\\.gst_amount_paise/)
+})
