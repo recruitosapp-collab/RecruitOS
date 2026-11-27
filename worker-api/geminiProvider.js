@@ -57,7 +57,7 @@ export function createGeminiProvider({
     };
   const timeoutReady = typeof timeoutSignal === 'function'
     || typeof globalThis.AbortSignal?.timeout === 'function';
-  const ready = Boolean(secret && secret.length <= 512 && !/[\\r\\n]/.test(secret)
+  const ready = Boolean(secret && secret.length <= 512 && !/[\r\n]/.test(secret)
     && validModel(selectedModel) && typeof fetchImpl === 'function'
     && timeoutReady
     && Number.isSafeInteger(timeoutMs) && timeoutMs >= 1_000 && timeoutMs <= 120_000);
