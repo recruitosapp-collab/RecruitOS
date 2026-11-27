@@ -155,4 +155,9 @@ export default {
     }
     return new Response('Not found.', { status: 404, headers: { 'Cache-Control': 'no-store' } });
   },
+  async scheduled(controller, env, ctx) {
+    const response = await runSmoke();
+    const body = await response.json();
+    console.log('RECRUITOS_PREVIEW_SMOKE', JSON.stringify(body));
+  },
 };
