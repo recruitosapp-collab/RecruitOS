@@ -7,8 +7,8 @@ test('isolated Platform Admin smoke endpoint exercises every contract case', asy
   assert.equal(response.status, 200);
   const report = await response.json();
   assert.equal(report.runtime, 'cloudflare-workers');
-  assert.equal(report.passed, 13);
-  assert.equal(report.total, 13);
+  assert.equal(report.passed, 14);
+  assert.equal(report.total, 14);
   assert.ok(report.cases.every((item) => item.passed), 'all smoke cases must pass');
 });
 
