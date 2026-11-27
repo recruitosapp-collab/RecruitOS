@@ -13,7 +13,7 @@ const invoice = (overrides = {}) => ({
 });
 const collection = (overrides = {}) => ({
   id: 'receipt-1', invoiceId: 'invoice-1', invoice: 'INV-001', clientId: 'client-1',
-  client: 'Northstar', received: 500, paymentReference: 'UTR-001',
+  client: 'Northstar', dueDate: '2026-11-30', received: 500, paymentReference: 'UTR-001',
   followUpDate: '2026-11-28', followUpOwnerId: 'finance-1', status: 'Partial',
   updatedAt: '2026-11-27T10:00:00.000Z', ...overrides,
 });
