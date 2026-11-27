@@ -1,3 +1,5 @@
+import { isValidRetentionDate } from './retentionDates.js'
+
 export function linkedCandidateForDocument(document, candidates = []) {
   const linkedIds = [
     document.relatedRecordType === 'Candidates' ? document.relatedRecordId : null,
@@ -16,8 +18,8 @@ export function candidateCvDeletionBlock(document, candidates, user, today = new
   if (!user?.isOwner) return 'Only the workspace owner can delete candidate CVs.'
   const candidate = linkedCandidateForDocument(document, candidates)
   if (!candidate) return 'Link this CV to one candidate before deletion.'
-  if (!candidate.retentionUntil) return 'Set the candidate retention review date before deletion.'
-  if (candidate.retentionUntil > today) return 'The candidate retention review date has not been reached.'
+  if (!isValidRetentionDate(candidate.retentionUntil)) return 'Set a valid candidate retention review date before deletion.'
+  if (!isValidRetentionDate(today) || candidate.retentionUntil > today) return 'The candidate retention review date has not been reached.'
   if (document.retentionStatus !== 'Reviewed' || !document.retentionReviewBy) return 'An active workspace owner must review this CV before deletion.'
   return ''
 }
