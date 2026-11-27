@@ -4,6 +4,26 @@ function json(body, status = 200, headers = {}) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 }
 
+function publicSubscription(snapshot) {
+  const value = snapshot?.subscription;
+  if (!value || typeof value !== 'object') return null;
+  return {
+    planCode: value.planCode,
+    planVersion: value.planVersion,
+    status: value.status,
+    billingInterval: value.billingInterval,
+    trialUsed: value.trialUsed,
+    trialStartedAt: value.trialStartedAt,
+    trialEndsAt: value.trialEndsAt,
+    currentPeriodStart: value.currentPeriodStart,
+    currentPeriodEnd: value.currentPeriodEnd,
+    cancelAtPeriodEnd: value.cancelAtPeriodEnd,
+    cancelledAt: value.cancelledAt,
+    graceUntil: value.graceUntil,
+    version: value.version,
+  };
+}
+
 function cookieValue(request, name) {
   const item = String(request.headers.get('cookie') || '').split(';').map((part) => part.trim()).find((part) => part.startsWith(name + '='));
   if (!item) return '';
@@ -121,7 +141,21 @@ export async function handleBillingLifecycleRoute(request, { sessions, stores, b
       if (!result?.ok) return json({ error: 'Subscription transition was not approved.', code: result?.code || 'SUBSCRIPTION_TRANSITION_REJECTED' }, 409);
       let snapshot = null;
       try { snapshot = await billing.getSnapshot(); } catch {}
-      return json({ ok: true, duplicate: result.duplicate === true, result, snapshot: snapshot?.ready ? snapshot : null }, result.duplicate ? 200 : 202);
+      return json({
+        ok: true,
+        action,
+        duplicate: result.duplicate === true,
+        subscription: snapshot?.ready ? publicSubscription(snapshot) : null,
+        entitlementSnapshot: snapshot?.ready ? {
+          id: snapshot.snapshot.id,
+          planCode: snapshot.snapshot.planCode,
+          planVersion: snapshot.snapshot.planVersion,
+          includedAiCredits: snapshot.snapshot.includedAiCredits,
+          enforcementEnabled: snapshot.snapshot.enforcementEnabled,
+          effectiveAt: snapshot.snapshot.effectiveAt,
+        } : null,
+        source: 'durable',
+      }, result.duplicate ? 200 : 202);
     } catch { return json({ error: 'Durable subscription transition could not be confirmed. Try again with the same idempotency key.' }, 503); }
   }
 
