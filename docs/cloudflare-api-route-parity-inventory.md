@@ -125,3 +125,10 @@ The existing `GET /api/workspace` route now has a Worker-native `view=interviews
 ## 2026-11-27 Core ATS/CRM placement read-side
 
 GET /api/workspace?view=placements is implemented in the Node compatibility API and Worker workspace handler on the Core child branch. It requires Placements role permission and plan entitlement, derives tenant identity from server context, calls the service-role-only recruitos_list_placement_registry RPC, and falls back only to the complete same-tenant workspace compatibility register when the full placement snapshot and child-table projections do not reconcile. Search, status/replacement-case filters, relationship filters, date bounds and stable pagination are implemented. The read migration is source-only; Worker route flags, UI cutover, PostgreSQL runtime, two-tenant staging and production behavior remain unverified. See docs/RecruitOS-Placement-Registry-Read-API.md.
+
+
+## Vendor payout lifecycle on the existing workspace route
+
+PUT /api/workspace remains the registered Worker route. Vendor payout drafts, approvals, cancellations and partial payments are validated by applyVendorPayoutLifecycle in both Worker and Node compatibility code, then persisted atomically with the workspace/placement/incentive transaction using the 19-argument recruitos_record_placement_workflow overload. The Worker tenant-store adapter sends payout, event and payment arrays to the RPC; missing relational persistence returns 503 VENDOR_PAYOUT_PERSISTENCE_UNAVAILABLE.
+
+No new route registration or Render upstream dependency was introduced. Uploaded vendor invoice document IDs are disabled until document-lock persistence is integrated.
