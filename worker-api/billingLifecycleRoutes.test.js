@@ -296,7 +296,7 @@ const billingReadSnapshot = (overrides = {}) => ({
   aiCredits: {
     month: '2026-11', includedCredits: 100, usedCredits: 12, remainingIncludedCredits: 88,
     byTask: { jd: 8, email: 4 }, updatedAt: '2026-11-28T00:00:00Z',
-    bucketBalances: { included: 88, purchased: 0, admin: 0, unmetered: 0 }, enforcementEnabled: true,
+    bucketBalances: { included: 88, purchased: null, admin: null, unmetered: null }, enforcementEnabled: true,
   },
   entries: [{ id: 'entry-1', entryType: 'usage', bucket: 'included', creditsDelta: -12 }],
   totalEntries: 1,
