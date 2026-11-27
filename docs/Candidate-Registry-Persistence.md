@@ -63,3 +63,31 @@ Run \`supabase/verification/candidate_registry_preflight.sql\` in a disposable n
 - Full repository Node tests, Vite build, oxlint and signed-in multi-role E2E remain release gates.
 
 No production database, customer data, deployment or CI workflow is touched by this implementation.
+
+
+## Cross-module ATS integration — 2026-11-27
+
+The child integration adds 20261127071000_recruitos_candidate_registry_core_links.sql after the candidate read migration and Requirements Registry read migration. It adds tenant-composite foreign keys from submissions/pipeline events, interviews/interview events, placements/replacement guarantees and recruiter incentives to the canonical candidate, requirement and client registries. These constraints are NOT VALID for legacy compatibility; do not run VALIDATE CONSTRAINT until the relationship preflight returns zero orphans.
+
+The service-role recruitos_record_candidate_core_workflow RPC composes, in one transaction:
+1. Optional client/agreement/requirement registry projection (only when the validated workspace changes those records).
+2. Candidate profile/skill/employment/education and submission/pipeline persistence.
+3. Interview, offer/placement, replacement guarantee and recruiter incentive persistence.
+
+The wrapper advances the expected workspace snapshot between nested RPCs. Any nested conflict raises a SQLSTATE and rolls the complete transaction back. The Worker and Node adapters map only known conflict SQLSTATEs to safe application errors; other database errors remain unavailable/503 responses.
+
+A workspace_stores trigger mirrors server-stamped requirement status changes into the relational requirement row and appends a status_changed event. The Node and Worker workspace write paths run agreement audit/versioning, requirement snapshot/audit validation and candidate ownership validation before calling the composite RPC.
+
+Recruiter/Vendor role access is intentionally blocked until the workspace recruiter/vendor record has an explicit authenticated-user link. Current workspace records and the actor schema do not expose that mapping, and the platform role_permissions.scope foundation is not yet enforced. This is a documented prerequisite, not a guessed mapping.
+
+### Disposable PostgreSQL validation sequence
+
+1. Create a disposable database with the same Supabase auth roles/extensions and apply the PR #115 parent migrations through the complete client/agreement/requirement chain.
+2. Apply candidate migrations 20261127060000_recruitos_candidate_registry.sql and 20261127065000_recruitos_candidate_registry_read_api.sql, then Requirements read migration 20261127070000_recruitos_requirement_registry_read_api.sql.
+3. Run supabase/verification/candidate_registry_preflight.sql and candidate_registry_relations_preflight.sql; reconcile orphaned IDs before constraint validation.
+4. Apply 20261127071000_recruitos_candidate_registry_core_links.sql with psql -v ON_ERROR_STOP=1.
+5. Run candidate_registry_relations_postflight.sql and candidate_registry_read_postflight.sql.
+6. Validate each NOT VALID foreign key only after the corresponding preflight count is zero. Do not mutate schema_migrations or rewrite earlier migration files.
+7. Exercise the composite RPC with two tenants, including candidate create/update, submission, interview reschedule conflict, placement, replacement and incentive conflict. Confirm a failure leaves every table and workspace snapshot unchanged.
+
+No shared or production Supabase migration was applied for this implementation. PostgreSQL parser/runtime, rollback and two-tenant E2E remain unverified.
