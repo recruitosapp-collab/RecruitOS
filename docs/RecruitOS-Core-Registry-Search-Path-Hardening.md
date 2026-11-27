@@ -26,6 +26,12 @@ The requirement registry functions in PR #109/#116 already pin their execution p
 
 The client/agreement trigger guards and payment/bank-statement trigger helpers also used `public` in their configured paths. Their application relations and the `auth.role()` checks are explicitly schema-qualified, so the writable `public` schema is not required for name resolution.
 
+## Additional parent migration blocker found and corrected
+
+The bank-statement migration `20261126230000_recruitos_bank_statement_reconciliation.sql` contained a complete reconciliation RPC ending at line 539, followed by a detached duplicate tail beginning with `or v_imported_at is null` after the RPC grants/comments. That orphaned SQL was outside any function body and left an unmatched `$;`, so the migration could not parse. The child branch removes only that duplicated trailing fragment from the still-unapplied draft migration source. A regression test now requires exactly one reconciliation RPC/grant/revoke set, eight balanced `$` tokens for its four function bodies, and no detached tail.
+
+No database migration ledger or shared/production database was changed. If any separate environment has already recorded this migration as applied, do not rewrite that environment's migration history; verify its ledger and use a separately reviewed repair plan there.
+
 ## Implementation
 
 Migration `20261127044000_recruitos_core_registry_search_path_hardening.sql`:
