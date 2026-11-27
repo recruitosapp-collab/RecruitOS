@@ -331,7 +331,6 @@ export function createTenantStoreRepository({
         from_stage: row.fromStage || null, to_stage: row.stage, action: row.action,
         actor_id: row.actorId, actor_name: row.actorName, notes: row.notes || '', occurred_at: row.at,
       }));
-      if (interviews.length && !interviewEvents.length) throw new Error('RecruitOS interview event payload is incomplete.');
       if (incentiveRows.length !== incentiveEvents.length) throw new Error('RecruitOS recruiter incentive event payload is incomplete.');
       const { interviewRows, interviewEventRows } = interviewEvents.length
         ? toInterviewPersistenceRows({ interviews, events: interviewEvents })
