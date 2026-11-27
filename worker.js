@@ -48,7 +48,7 @@ export default {
 
     const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev') && incomingUrl.hostname !== PRODUCTION_HOST;
     const rawPreviewTenantId = String(env.RECRUITOS_PREVIEW_TENANT_ID || '').trim();
-    const rawProductionTenantId = String(runtimeTenantId || '').trim();
+    const rawProductionTenantId = String(env.RECRUITOS_TENANT_ID || '').trim();
     const normalizedPreviewTenantId = normalizeTenantId(rawPreviewTenantId);
     const normalizedProductionTenantId = normalizeTenantId(rawProductionTenantId);
     const previewTenantStatus = !rawProductionTenantId
