@@ -10,7 +10,7 @@ import { applyReplacementGuaranteeLifecycle } from './replacementGuarantees.js'
 import { applyOfferDocumentLifecycle } from './offerDocumentLifecycle.js'
 import { applyInterviewLifecycle } from './interviewLifecycle.js'
 import { applyCandidateSubmissionLifecycle } from './candidateSubmissionLifecycle.js'
-import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, recordCloudCandidatePipeline, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
+import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
@@ -1195,6 +1195,8 @@ const server = createServer(async (request, response) => {
         let submissionError = null
         let submissionConflict = false
         let submissionPersistenceError = false
+        let interviewPersistenceError = false
+        let recruitmentConflictReason = ''
         let auditPersistedAtomically = false
         let activeJobLimitError = null
         let auditEvents = []
@@ -1244,7 +1246,24 @@ const server = createServer(async (request, response) => {
           financeError = validateFinanceWorkspace(validatedWorkspace, current)
           if (financeError) return
           auditEvents = workspaceAuditDiff(current, validatedWorkspace, actor)
-          if (submissionResult.events.length && cloudPersistenceEnabled) {
+          if (interviewResult.events.length && cloudPersistenceEnabled) {
+            try {
+              const persisted = await recordCloudRecruitmentWorkflow({
+                expectedWorkspace: current,
+                workspace: validatedWorkspace,
+                auditEvents,
+                submissions: submissionResult.changedSubmissions,
+                pipelineEvents: submissionResult.events,
+                interviews: interviewResult.changedInterviews,
+                interviewEvents: interviewResult.events,
+              })
+              if (!persisted.saved) { recruitmentConflictReason = persisted.reason || 'conflict'; return }
+              auditPersistedAtomically = true
+            } catch {
+              interviewPersistenceError = true
+              return
+            }
+          } else if (submissionResult.events.length && cloudPersistenceEnabled) {
             try {
               const persisted = await recordCloudCandidatePipeline({
                 expectedWorkspace: current,
@@ -1273,6 +1292,10 @@ const server = createServer(async (request, response) => {
         if (financeError) return send(response, 400, { error: financeError })
         if (submissionConflict) return send(response, 409, { error: 'Workspace changed while the candidate pipeline was being saved. Reload and retry.', code: 'WORKSPACE_CONFLICT' })
         if (submissionPersistenceError) return send(response, 503, { error: 'Candidate pipeline relational persistence is unavailable. Apply the candidate pipeline migration before recording submissions.', code: 'CANDIDATE_PIPELINE_PERSISTENCE_UNAVAILABLE' })
+        if (recruitmentConflictReason === 'schedule_conflict') return send(response, 409, { error: 'The interview slot conflicts with another scheduled candidate or interviewer. Choose a different slot.', code: 'INTERVIEW_SCHEDULE_CONFLICT' })
+        if (recruitmentConflictReason === 'interview_conflict') return send(response, 409, { error: 'The interview reference or event already exists with different data. Reload and resolve the conflict.', code: 'INTERVIEW_RECORD_CONFLICT' })
+        if (recruitmentConflictReason) return send(response, 409, { error: 'Workspace changed while interview or pipeline changes were being saved. Reload and retry.', code: 'WORKSPACE_CONFLICT' })
+        if (interviewPersistenceError) return send(response, 503, { error: 'Interview relational persistence is unavailable. Apply and verify the interview lifecycle migration before changing interviews.', code: 'INTERVIEW_PERSISTENCE_UNAVAILABLE' })
         if (!auditPersistedAtomically) await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true, workspace: savedWorkspace })
       }
