@@ -140,7 +140,8 @@ The Worker AI integration adds the following durable target structures in migrat
 | ai_credit_entitlement_snapshots | Immutable tenant/actor/month snapshot of plan version, included credits, legacy usage and enforcement state |
 | ai_credit_reservation_entitlement_links | Immutable binding from a durable generation reservation to the exact entitlement snapshot |
 | ai_credit_reservation_audit_events | Append-only reserved/committed/released/expired/refunded lifecycle audit |
-| ai_processing_consents | Tenant-scoped explicit consent state for external AI processing of opaque subject references |
+| tenant_ai_processing_consents | Tenant-level approval for external AI processing, including non-candidate drafts |
+| ai_processing_consents | Per-subject consent state for external AI processing of opaque candidate references |
 | ai_processing_audit_events | Metadata-only consent decisions; prompt and document content are excluded |
 
 Worker-only RPCs:
