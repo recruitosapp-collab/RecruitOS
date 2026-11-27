@@ -363,16 +363,50 @@ declare
   v_subscription public.recruitos_tenant_subscriptions%rowtype;
   v_used integer := 0;
 begin
-  if p_tenant_id is null or p_month !~ '^[0-9]{4}-(0[1-9]|1[0-2])
+  if p_tenant_id is null or p_month is null
+    or p_month !~ '^[0-9]{4}-(0[1-9]|1[0-2])$'
+    or p_month <> to_char(statement_timestamp() at time zone 'UTC', 'YYYY-MM') then
+    raise exception 'Invalid AI entitlement snapshot request' using errcode = '22023';
+  end if;
+
+  perform public.recruitos_billing_reconcile_lifecycle(p_tenant_id);
+
+  select * into v_subscription
+  from public.recruitos_tenant_subscriptions
+  where tenant_id = p_tenant_id;
+  if not found or v_subscription.status not in ('active', 'trialing', 'grace_period')
+    or (v_subscription.status = 'trialing' and v_subscription.trial_ends_at <= statement_timestamp())
+    or (v_subscription.cancel_at_period_end and v_subscription.current_period_end <= statement_timestamp())
+    or (v_subscription.status = 'grace_period' and v_subscription.grace_until <= statement_timestamp()) then
+    return jsonb_build_object('ready', false, 'reason', 'SUBSCRIPTION_NOT_ACTIVE');
+  end if;
+
+  select * into v_snapshot
+  from public.recruitos_entitlement_snapshots
+  where tenant_id = p_tenant_id
+    and plan_code = v_subscription.plan_code
+    and plan_version = v_subscription.plan_version
+    and effective_at <= statement_timestamp()
+  order by effective_at desc, created_at desc
+  limit 1;
+  if not found then
+    return jsonb_build_object('ready', false, 'reason', 'ENTITLEMENT_SNAPSHOT_MISSING');
+  end if;
+
   select coalesce(sum(-credits_delta), 0)::integer into v_used
   from public.ai_credit_ledger
-  where tenant_id = p_tenant_id and month = p_month and entry_type = 'usage'
-    and bucket = 'included' and credits_delta < 0;
+  where tenant_id = p_tenant_id and month = p_month
+    and entry_type = 'usage' and bucket = 'included' and credits_delta < 0;
+
   return jsonb_build_object(
-    'ready', true, 'source', 'durable', 'snapshotId', v_snapshot.id,
-    'planId', v_snapshot.plan_code, 'planVersion', v_snapshot.plan_version::text,
+    'ready', true,
+    'source', 'durable',
+    'snapshotId', v_snapshot.id,
+    'planId', v_snapshot.plan_code,
+    'planVersion', v_snapshot.plan_version::text,
     'includedCredits', v_snapshot.included_ai_credits,
-    'priorUsageCredits', v_used, 'enforcementEnabled', v_snapshot.enforcement_enabled
+    'priorUsageCredits', v_used,
+    'enforcementEnabled', v_snapshot.enforcement_enabled
   );
 end;
 $function$;
