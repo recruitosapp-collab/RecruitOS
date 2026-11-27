@@ -46,3 +46,8 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 ## Accessibility and responsive behavior
 
 Keyboard-operable menus/dialogs, visible focus, labels and validation messages; do not encode status by color alone. On narrow screens, turn wide registers into compact cards or horizontally scrollable tables without hiding key actions.
+
+
+## Candidate Registry API integration (2026-11-27)
+
+The Candidates workspace remains the edit surface. The server exposes `GET /api/workspace?view=candidates` with bounded `q`, `status`, `recruiterId`, `vendorId`, `page` and `pageSize` parameters. Node and Worker routes enforce Candidates read permission and plan entitlement before calling the tenant-scoped registry RPC. Until the relational projection exactly matches the tenant workspace candidate IDs, the API returns a compatibility page; it never returns a partial relational register. UI cutover is deferred until disposable PostgreSQL and signed-in multi-tenant verification pass.
