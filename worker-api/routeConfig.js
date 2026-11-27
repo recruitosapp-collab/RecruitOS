@@ -69,7 +69,7 @@ const ROUTES = [
     matches: (path, method) => (
       path === '/api/billing/entitlements'
       || path === '/api/billing/subscription'
-      || (path === '/api/billing/ai-ledger' && method === 'GET')
+      || path === '/api/billing/ai-ledger'
     ),
   },
 ];

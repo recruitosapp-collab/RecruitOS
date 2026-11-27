@@ -17,6 +17,8 @@ const features = [
 
 export default function PlatformAdmin() {
   const [workspaces, setWorkspaces] = useState([])
+  const [capabilities, setCapabilities] = useState(null)
+  const [capabilitiesLoaded, setCapabilitiesLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [selectedDetails, setSelectedDetails] = useState(null)
@@ -46,6 +48,14 @@ export default function PlatformAdmin() {
 
   useEffect(() => {
     let active = true
+    fetch('/api/platform-admin/status', { credentials: 'same-origin' }).then(async (response) => {
+      if (!response.ok) return
+      const result = await response.json()
+      if (active) {
+        setCapabilities(result.capabilities || null)
+        setCapabilitiesLoaded(true)
+      }
+    }).catch(() => {})
     fetch('/api/platform-admin/workspaces', { credentials: 'same-origin' }).then(async (response) => {
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not load platform workspaces.')
@@ -68,6 +78,11 @@ export default function PlatformAdmin() {
   }
 
   const loadDetails = async (workspace) => {
+    if (!capabilitiesLoaded) return
+    if (capabilities?.workspaceDetails === false) {
+      setDetailsError('Workspace management details are not yet available on the Cloudflare Worker. The registry is currently read-only.')
+      return
+    }
     setSelectedDetails(null); setControls(null); setAuditEvents([])
     setDetailsError(''); setActionMessage(''); setDetailsLoading(true)
     try {
@@ -130,7 +145,11 @@ export default function PlatformAdmin() {
               <td><strong>{workspace.name || 'Unnamed workspace'}</strong>{workspace.isCurrentTenant && <span className="platform-admin-current">Current</span>}</td>
               <td><code>{workspace.id}</code></td><td>{workspace.activeMembers}</td><td>{workspace.stores.length}</td>
               <td>{dateLabel(workspace.lastUpdatedAt)}</td><td>{dateLabel(workspace.createdAt)}</td>
-              <td><button className="secondary-button" onClick={() => loadDetails(workspace)}>Manage</button></td>
+              <td>{!capabilitiesLoaded
+                ? <button className="secondary-button" disabled>Checking…</button>
+                : capabilities?.workspaceDetails === false
+                  ? <button className="secondary-button" disabled title="Cloudflare workspace management is not yet enabled">Read-only</button>
+                  : <button className="secondary-button" onClick={() => loadDetails(workspace)}>Manage</button>}</td>
             </tr>)}
             {!loading && !error && !workspaces.length && <tr><td colSpan="7" className="platform-admin-empty">No workspaces found in the platform registry.</td></tr>}
           </tbody>

@@ -132,3 +132,13 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add a regression where private-file staging and the documents write succeed, a later settings write fails, and the documents rollback fails; assert the staged object remains available for manual recovery and the response is explicitly incomplete.
 - [x] Extend the disposable restore runbook to cover this failure ordering and the complementary case where documents rollback succeeds but another store rollback fails.
 - [ ] Execute the Node regression suite and the full signed-in restore/rollback drill in a disposable non-production Supabase/Storage environment.
+
+## 2026-11-27 platform foundation follow-up — Worker platform-admin and readiness
+
+- [x] Add gated Worker-native GET /api/platform-admin/status and GET /api/platform-admin/workspaces. The handler verifies the durable session and active membership in the immutable request tenant, then checks the separate platform_admins allowlist; global registry reads are metadata-only and audited.
+- [x] Fail closed for an unavailable tenant user store and for unsupported platform-admin subroutes when the Worker route flag is enabled; do not silently proxy those requests to Render. The status response advertises route capabilities, and the Platform Admin UI disables Manage until detail/control parity exists.
+- [x] Add read-only GET /api/platform-readiness for the configured tenant, workspace stores, memberships, durable sessions, platform-admin allowlist and platform-admin audit table; reject untrusted tenant-selector headers.
+- [x] Replace the release workflow's Render API preflight/postflight with Cloudflare Worker edge-health and post-deploy Supabase readiness checks. The workflow was edited but not dispatched or deployed.
+- [x] Add a server/Worker route parity inventory. Platform-admin controls/details/audit remain incomplete; plan/trial/credit, Cashfree and AI-credit mutations remain with the AI Billing task; ATS/CRM routes remain with Core Modules.
+- [x] Fail closed across enabled Worker route groups: missing request-tenant user stores return 503 in team/settings/workspace/documents/billing-read handlers; any enabled routeConfig without a native handler returns 501 before the Render proxy. Worker subscription writes are explicitly blocked with 501 until AI Billing provides a durable tenant-scoped contract. Billing/Cashfree/AI usage behavior remains with AI Billing and is not enabled as complete parity.
+- [ ] Keep the Render fallback as a temporary rollback path until all route families, isolated staging E2E, signed backup/restore, tenant isolation and rollback are proven; then remove the hard-coded Render origin and verify zero Render traffic.

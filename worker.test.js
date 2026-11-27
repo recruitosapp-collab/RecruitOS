@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import worker from './worker.js'
 
 const productionHost = 'recruitos.recruitos-app.workers.dev'
@@ -682,3 +683,225 @@ test('fails closed instead of proxying an enabled Worker backup route when the t
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('serves Supabase platform readiness from the Worker without contacting the legacy API', async () => {
+  const originalFetch = globalThis.fetch
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
+  const calls = []
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input)
+    calls.push({ url, init })
+    assert.equal(url.hostname, 'recruitos-staging.supabase.co')
+    if (url.pathname.endsWith('/agencies')) return Response.json([{ id: tenantId }])
+    return Response.json([])
+  }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/platform-readiness'), {
+      RECRUITOS_TENANT_ID: tenantId,
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    const body = await response.json()
+    assert.equal(body.runtime, 'cloudflare-workers')
+    assert.equal(body.status, 'ready')
+    assert.ok(Object.values(body.checks).every(Boolean))
+    assert.equal(calls.length, 6)
+    assert.equal(calls.some(({ url }) => url.hostname.includes('onrender.com')), false)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('fails Worker platform readiness when a required Supabase table is unavailable', async () => {
+  const originalFetch = globalThis.fetch
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
+  globalThis.fetch = async (input) => {
+    const url = new URL(input)
+    if (url.pathname.endsWith('/agencies')) return Response.json([{ id: tenantId }])
+    if (url.pathname.endsWith('/recruitos_sessions')) return Response.json({ message: 'missing relation' }, { status: 404 })
+    return Response.json([])
+  }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/platform-readiness'), {
+      RECRUITOS_TENANT_ID: tenantId,
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+    })
+    assert.equal(response.status, 503)
+    const body = await response.json()
+    assert.equal(body.code, 'PLATFORM_READINESS_NOT_READY')
+    assert.equal(body.checks.sessions, false)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('restricts platform readiness to GET without contacting Supabase', async () => {
+  const originalFetch = globalThis.fetch
+  let called = false
+  globalThis.fetch = async () => { called = true; throw new Error('must not query Supabase') }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/platform-readiness', { method: 'POST' }), {
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+    })
+    assert.equal(response.status, 405)
+    assert.equal(response.headers.get('allow'), 'GET')
+    assert.equal(called, false)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('serves Worker-native platform-admin workspace registry without Render fallback', async () => {
+  const originalFetch = globalThis.fetch
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
+  const userId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566'
+  const token = 'session-token-abcdefghijklmnopqrstuvwxyz'
+  const tokenHash = createHash('sha256').update(token).digest('hex')
+  const calls = []
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input)
+    calls.push({ url, init })
+    assert.equal(url.hostname, 'recruitos-staging.supabase.co')
+    if (url.pathname.endsWith('/workspace_stores')) {
+      if (url.searchParams.has('store_key')) {
+        return Response.json([{ tenant_id: tenantId, store_key: 'users', payload: [{
+          id: userId, name: 'Platform Admin', email: 'admin@example.com', active: true,
+        }] }])
+      }
+      return Response.json([{ tenant_id: tenantId, store_key: 'users', updated_at: '2026-11-27T00:00:00Z' }])
+    }
+    if (url.pathname.endsWith('/recruitos_sessions')) {
+      return Response.json([{
+        tenant_id: tenantId,
+        user_id: userId,
+        token_hash: tokenHash,
+        expires_at: new Date(Date.now() + 60_000).toISOString(),
+      }])
+    }
+    if (url.pathname.endsWith('/workspace_memberships')) {
+      return Response.json([{ tenant_id: tenantId, user_id: userId, status: 'active' }])
+    }
+    if (url.pathname.endsWith('/platform_admins')) {
+      if (init.method === 'POST') return new Response(null, { status: 204 })
+      return Response.json([{ email: 'admin@example.com', status: 'active' }])
+    }
+    if (url.pathname.endsWith('/agencies')) {
+      return Response.json([{
+        id: tenantId, name: 'Current workspace',
+        created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z',
+      }])
+    }
+    if (url.pathname.endsWith('/platform_admin_audit_events')) return new Response(null, { status: 204 })
+    throw new Error('Unexpected Supabase request: ' + url.pathname)
+  }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/platform-admin/workspaces', {
+      headers: { Cookie: 'recruitos_session=' + token },
+    }), {
+      RECRUITOS_TENANT_ID: tenantId,
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      RECRUITOS_PLATFORM_ADMIN_EMAILS: 'admin@example.com',
+      RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED: 'true',
+    })
+    assert.equal(response.status, 200)
+    const body = await response.json()
+    assert.equal(body.workspaces.length, 1)
+    assert.equal(body.workspaces[0].isCurrentTenant, true)
+    assert.equal(body.workspaces[0].activeMembers, 1)
+    assert.equal(calls.some(({ url }) => url.hostname.includes('onrender.com')), false)
+    assert.ok(calls.every(({ init }) => init.headers?.Authorization === 'Bearer server-only-test-secret'))
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('fails closed on a missing platform-admin auth store instead of proxying to Render', async () => {
+  const originalFetch = globalThis.fetch
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
+  let calls = 0
+  globalThis.fetch = async () => { calls += 1; return Response.json([]) }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/platform-admin/workspaces', {
+      headers: { Cookie: 'recruitos_session=session-token-abcdefghijklmnopqrstuvwxyz' },
+    }), {
+      RECRUITOS_TENANT_ID: tenantId,
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED: 'true',
+    })
+    assert.equal(response.status, 503)
+    assert.equal((await response.json()).code, 'PLATFORM_ADMIN_AUTH_STORE_UNAVAILABLE')
+    assert.equal(calls, 1)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+
+test('returns 501 for enabled Cashfree route without a Worker handler instead of proxying to Render', async () => {
+  const originalFetch = globalThis.fetch
+  let calls = 0
+  globalThis.fetch = async () => { calls += 1; throw new Error('legacy proxy must not run') }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/billing/cashfree/webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    }), {
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      CASHFREE_CLIENT_ID: 'test-client',
+      CASHFREE_CLIENT_SECRET: 'test-secret',
+      RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'true',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+    })
+    assert.equal(response.status, 501)
+    assert.equal((await response.json()).code, 'WORKER_ROUTE_NOT_IMPLEMENTED')
+    assert.equal(calls, 0)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('routes unsupported AI-ledger write through the Worker fail-closed gate', async () => {
+  const originalFetch = globalThis.fetch
+  let calls = 0
+  globalThis.fetch = async () => { calls += 1; throw new Error('legacy proxy must not run') }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/billing/ai-ledger', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    }), {
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+    })
+    assert.equal(response.status, 501)
+    const body = await response.json()
+    assert.equal(body.code, 'WORKER_ROUTE_NOT_IMPLEMENTED')
+    assert.equal(body.routeGroup, 'billing-read')
+    assert.equal(calls, 0)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+
+test('blocks isolate-local Worker subscription mutations until the durable AI Billing contract exists', async () => {
+  const originalFetch = globalThis.fetch
+  let calls = 0
+  globalThis.fetch = async () => { calls += 1; throw new Error('neither Supabase mutation nor legacy proxy is allowed') }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/billing/subscription', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'start_trial' }),
+    }), {
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+    })
+    assert.equal(response.status, 501)
+    assert.equal((await response.json()).code, 'SUBSCRIPTION_MUTATIONS_NOT_READY')
+    assert.equal(calls, 0)
+  } finally { globalThis.fetch = originalFetch }
+})

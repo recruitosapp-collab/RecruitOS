@@ -9,6 +9,7 @@ import { handleSettingsRoute } from './worker-api/settingsRoutes.js'
 import { handleBillingReadRoute } from './worker-api/billingReadRoutes.js'
 import { handleBackupRoute } from './worker-api/backupRoutes.js'
 import { createBackupIntegrityService } from './worker-api/backupIntegrity.js'
+import { createPlatformAdminRepository, handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
 import { normalizeTenantId, resolveRequestTenant } from './worker-api/requestTenant.js'
 import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
 
@@ -92,7 +93,79 @@ export default {
       ? env.RECRUITOS_PREVIEW_API_ORIGIN
       : (env.RECRUITOS_API_ORIGIN || PRODUCTION_API_ORIGIN);
 
-    const routeConfig = resolveEnabledRouteConfig({
+  
+async function platformReadiness(env, tenantId) {
+  const checks = {
+    worker: true,
+    supabase: false,
+    tenant: false,
+    workspaceStores: false,
+    memberships: false,
+    sessions: false,
+    platformAdmins: false,
+    platformAdminAudit: false,
+  };
+  let origin;
+  try { origin = new URL(String(env.SUPABASE_URL || '').trim()); } catch {
+    return { ready: false, checks };
+  }
+  const secret = String(env.SUPABASE_SECRET_KEY || '').trim();
+  if (origin.protocol !== 'https:' || origin.username || origin.password
+    || origin.pathname !== '/' || origin.search || origin.hash
+    || !secret || !normalizeTenantId(tenantId)) {
+    return { ready: false, checks };
+  }
+
+  const headers = {
+    apikey: secret,
+    Authorization: 'Bearer ' + secret,
+    Accept: 'application/json',
+  };
+  async function checkTable(table, select, scoped = true) {
+    const url = new URL('/rest/v1/' + table, origin);
+    url.searchParams.set('select', select);
+    if (scoped) url.searchParams.set('tenant_id', 'eq.' + tenantId);
+    url.searchParams.set('limit', '0');
+    const response = await fetch(url, { method: 'GET', headers });
+    if (!response.ok) return false;
+    const rows = await response.json().catch(() => null);
+    return Array.isArray(rows);
+  }
+
+  try {
+    const agencyUrl = new URL('/rest/v1/agencies', origin);
+    agencyUrl.searchParams.set('select', 'id');
+    agencyUrl.searchParams.set('id', 'eq.' + tenantId);
+    agencyUrl.searchParams.set('limit', '2');
+    const agencyResponse = await fetch(agencyUrl, { method: 'GET', headers });
+    if (!agencyResponse.ok) return { ready: false, checks };
+    const agencies = await agencyResponse.json();
+    if (!Array.isArray(agencies) || agencies.length !== 1
+      || String(agencies[0]?.id || '').toLowerCase() !== String(tenantId).toLowerCase()) {
+      return { ready: false, checks };
+    }
+    checks.supabase = true;
+    checks.tenant = true;
+
+    const [workspaceStores, memberships, sessions, platformAdmins, platformAdminAudit] = await Promise.all([
+      checkTable('workspace_stores', 'tenant_id'),
+      checkTable('workspace_memberships', 'tenant_id'),
+      checkTable('recruitos_sessions', 'tenant_id'),
+      checkTable('platform_admins', 'email', false),
+      checkTable('platform_admin_audit_events', 'id', false),
+    ]);
+    checks.workspaceStores = workspaceStores;
+    checks.memberships = memberships;
+    checks.sessions = sessions;
+    checks.platformAdmins = platformAdmins;
+    checks.platformAdminAudit = platformAdminAudit;
+    return { ready: Object.values(checks).every(Boolean), checks };
+  } catch {
+    return { ready: false, checks };
+  }
+}
+
+  const routeConfig = resolveEnabledRouteConfig({
       pathname: incomingUrl.pathname,
       method: request.method,
       env,
@@ -107,6 +180,26 @@ export default {
         missingBindings: routeConfig.missingBindings,
         invalidBindings: routeConfig.invalidBindings,
       }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
+
+    if (incomingUrl.pathname === '/api/platform-readiness') {
+      if (request.method !== 'GET') {
+        return Response.json({ error: 'Method not allowed.' }, {
+          status: 405,
+          headers: { 'Allow': 'GET', 'Cache-Control': 'no-store' },
+        });
+      }
+      const readiness = await platformReadiness(env, runtimeTenantId);
+      return Response.json({
+        service: 'recruitos-platform-api',
+        runtime: 'cloudflare-workers',
+        status: readiness.ready ? 'ready' : 'not-ready',
+        checks: readiness.checks,
+        ...(readiness.ready ? {} : { code: 'PLATFORM_READINESS_NOT_READY' }),
+      }, {
+        status: readiness.ready ? 200 : 503,
+        headers: { 'Cache-Control': 'no-store' },
+      });
     }
 
     const isNativeSessionRoute = (incomingUrl.pathname === '/api/auth/setup' && request.method === 'POST')
@@ -202,6 +295,39 @@ export default {
       }
     }
 
+    if ((incomingUrl.pathname === '/api/platform-admin' || incomingUrl.pathname.startsWith('/api/platform-admin/'))
+      && env.RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED === 'true') {
+      try {
+        const repositoryConfig = {
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+          tenantId: runtimeTenantId,
+        };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        const platformAdmin = createPlatformAdminRepository({
+          ...repositoryConfig,
+          adminEmails: env.RECRUITOS_PLATFORM_ADMIN_EMAILS || '',
+        });
+        const nativeResponse = await handlePlatformAdminRoute(request, {
+          sessions,
+          stores,
+          platformAdmin,
+          currentTenantId: runtimeTenantId,
+        });
+        if (nativeResponse) return nativeResponse;
+        return Response.json({
+          error: 'Platform-admin route did not produce a Worker response.',
+          code: 'PLATFORM_ADMIN_ROUTE_UNHANDLED',
+        }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      } catch {
+        return Response.json({ error: 'RecruitOS platform-admin service is not configured correctly.' }, {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
+
     if (incomingUrl.pathname === '/api/settings'
       && env.RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED === 'true'
       && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && runtimeTenantId) {
@@ -221,6 +347,15 @@ export default {
           headers: { 'Cache-Control': 'no-store' },
         });
       }
+    }
+
+    if (incomingUrl.pathname === '/api/billing/subscription'
+      && request.method === 'POST'
+      && env.RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED === 'true') {
+      return Response.json({
+        error: 'Worker subscription mutations remain disabled until the durable AI Billing contract is available.',
+        code: 'SUBSCRIPTION_MUTATIONS_NOT_READY',
+      }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
     }
 
     if ((incomingUrl.pathname === '/api/billing/entitlements' || incomingUrl.pathname === '/api/billing/subscription' || (incomingUrl.pathname === '/api/billing/ai-ledger' && request.method === 'GET'))
@@ -276,6 +411,17 @@ export default {
           headers: { 'Cache-Control': 'no-store' },
         });
       }
+    }
+
+    if (routeConfig) {
+      return Response.json({
+        error: 'This API route is enabled for the Worker but has no matching native handler.',
+        code: 'WORKER_ROUTE_NOT_IMPLEMENTED',
+        routeGroup: routeConfig.group,
+      }, {
+        status: 501,
+        headers: { 'Cache-Control': 'no-store' },
+      });
     }
 
     if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && configuredApiOrigin && !validApiOrigin(configuredApiOrigin)) {
