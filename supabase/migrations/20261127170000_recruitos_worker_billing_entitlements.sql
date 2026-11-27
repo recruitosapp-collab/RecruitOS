@@ -289,6 +289,9 @@ begin
 end;
 $function$;
 
+revoke all on function public.recruitos_billing_publish_snapshot(uuid, text, integer, bigint, text)
+  from public, anon, authenticated, service_role;
+
 create or replace function public.recruitos_billing_get_snapshot(p_tenant_id uuid)
 returns jsonb
 language plpgsql
@@ -304,6 +307,12 @@ begin
   select * into v_subscription from public.recruitos_tenant_subscriptions where tenant_id = p_tenant_id;
   if not found then
     return jsonb_build_object('ready', false, 'reason', 'SUBSCRIPTION_NOT_INITIALIZED');
+  end if;
+  if v_subscription.status not in ('active', 'trialing', 'grace_period')
+    or (v_subscription.status = 'trialing' and v_subscription.trial_ends_at <= statement_timestamp())
+    or (v_subscription.cancel_at_period_end and v_subscription.current_period_end <= statement_timestamp())
+    or (v_subscription.status = 'grace_period' and v_subscription.grace_until <= statement_timestamp()) then
+    return jsonb_build_object('ready', false, 'reason', 'SUBSCRIPTION_NOT_ACTIVE');
   end if;
   select * into v_snapshot
   from public.recruitos_entitlement_snapshots
@@ -462,12 +471,22 @@ begin
     raise exception 'Invalid external AI consent authorization request' using errcode = '22023';
   end if;
   if cardinality(v_refs) = 0 then
+    perform 1 from public.recruitos_subject_consents
+    where tenant_id = p_tenant_id and subject_type = 'workspace'
+      and subject_id = p_tenant_id and purpose = p_purpose and status = 'granted'
+      and withdrawn_at is null and (expires_at is null or expires_at > statement_timestamp())
+    for share;
     select array_agg(id) into v_consent_refs
     from public.recruitos_subject_consents
     where tenant_id = p_tenant_id and subject_type = 'workspace'
       and subject_id = p_tenant_id and purpose = p_purpose and status = 'granted'
       and withdrawn_at is null and (expires_at is null or expires_at > statement_timestamp());
   else
+    perform 1 from public.recruitos_subject_consents
+    where tenant_id = p_tenant_id and subject_type = 'candidate'
+      and subject_id = any(v_refs) and purpose = p_purpose and status = 'granted'
+      and withdrawn_at is null and (expires_at is null or expires_at > statement_timestamp())
+    for share;
     select array_agg(c.id order by c.subject_id) into v_consent_refs
     from public.recruitos_subject_consents c
     where c.tenant_id = p_tenant_id and c.subject_type = 'candidate'
@@ -528,7 +547,13 @@ begin
   perform pg_advisory_xact_lock(hashtext('billing-subscription:' || p_tenant_id::text));
   select * into v_event from public.recruitos_subscription_events
   where tenant_id = p_tenant_id and idempotency_key = p_idempotency_key;
-  if found then return jsonb_build_object('ok', true, 'duplicate', true, 'eventId', v_event.id); end if;
+  if found then
+    if v_event.event_type <> 'trial_started' or v_event.to_plan_code <> p_plan_code
+      or v_event.to_plan_version <> p_plan_version then
+      raise exception 'Trial idempotency key conflicts with original plan transition' using errcode = '23514';
+    end if;
+    return jsonb_build_object('ok', true, 'duplicate', true, 'eventId', v_event.id);
+  end if;
   select * into v_plan from public.recruitos_plan_versions
   where plan_code = p_plan_code and version = p_plan_version and status = 'active';
   if not found or v_plan.trial_days < 1 then
@@ -599,7 +624,12 @@ begin
   perform pg_advisory_xact_lock(hashtext('billing-subscription:' || p_tenant_id::text));
   select * into v_event from public.recruitos_subscription_events
   where tenant_id = p_tenant_id and idempotency_key = p_idempotency_key;
-  if found then return jsonb_build_object('ok', true, 'duplicate', true, 'eventId', v_event.id); end if;
+  if found then
+    if v_event.event_type <> 'switched_to_free' or v_event.to_plan_code <> 'free' then
+      raise exception 'Free-plan idempotency key conflicts with original transition' using errcode = '23514';
+    end if;
+    return jsonb_build_object('ok', true, 'duplicate', true, 'eventId', v_event.id);
+  end if;
   select * into v_plan from public.recruitos_plan_versions
   where plan_code = 'free' and status = 'active'
   order by version desc limit 1;
@@ -658,7 +688,12 @@ begin
   perform pg_advisory_xact_lock(hashtext('billing-subscription:' || p_tenant_id::text));
   select * into v_event from public.recruitos_subscription_events
   where tenant_id = p_tenant_id and idempotency_key = p_idempotency_key;
-  if found then return jsonb_build_object('ok', true, 'duplicate', true, 'eventId', v_event.id); end if;
+  if found then
+    if v_event.event_type <> 'cancel_scheduled' then
+      raise exception 'Cancellation idempotency key conflicts with original transition' using errcode = '23514';
+    end if;
+    return jsonb_build_object('ok', true, 'duplicate', true, 'eventId', v_event.id);
+  end if;
   select * into v_subscription from public.recruitos_tenant_subscriptions
   where tenant_id = p_tenant_id for update;
   if not found or v_subscription.status not in ('active', 'trialing')
