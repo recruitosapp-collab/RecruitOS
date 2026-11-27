@@ -102,13 +102,28 @@ test('backup verification requires an explicit expected tenant', () => {
   assert.throws(() => verifyEncryptedBackup({ backup: source.backup, key, expectedTenantId: 'invalid' }), /explicit valid expected restore tenant/)
 })
 
-test('backup source must be quiesced and the local directory tenant scope confirmed', () => {
-  assert.throws(() => assertBackupSourceAttestation({}), /SOURCE_QUIESCED/)
-  assert.throws(() => assertBackupSourceAttestation({ RECRUITOS_BACKUP_SOURCE_QUIESCED: 'true' }), /tenant-exclusive/)
-  assert.doesNotThrow(() => assertBackupSourceAttestation({
+test('backup source, production tenant fingerprint and Supabase project must be independently attested', () => {
+  const valid = {
     RECRUITOS_BACKUP_SOURCE_QUIESCED: 'true',
     RECRUITOS_BACKUP_LOCAL_SCOPE_CONFIRMED: 'true',
-  }))
+    RECRUITOS_BACKUP_PRODUCTION_TENANT_CONFIRMED: 'true',
+    RECRUITOS_BACKUP_EXPECTED_TENANT_SHA256: sha(tenantA),
+    SUPABASE_URL: 'https://smabksaqfsnycavanyyv.supabase.co',
+  }
+  assert.throws(() => assertBackupSourceAttestation({}, tenantA), /SOURCE_QUIESCED/)
+  assert.throws(() => assertBackupSourceAttestation({
+    RECRUITOS_BACKUP_SOURCE_QUIESCED: 'true',
+  }, tenantA), /tenant-exclusive/)
+  assert.throws(() => assertBackupSourceAttestation({
+    ...valid, RECRUITOS_BACKUP_PRODUCTION_TENANT_CONFIRMED: 'false',
+  }, tenantA), /production tenant/)
+  assert.throws(() => assertBackupSourceAttestation({
+    ...valid, RECRUITOS_BACKUP_EXPECTED_TENANT_SHA256: sha(tenantB),
+  }, tenantA), /fingerprint/)
+  assert.throws(() => assertBackupSourceAttestation({
+    ...valid, SUPABASE_URL: 'https://preview-project.supabase.co',
+  }, tenantA), /verified RecruitOS Supabase project/)
+  assert.doesNotThrow(() => assertBackupSourceAttestation(valid, tenantA))
 })
 
 test('malformed public manifest HMAC is rejected without a length exception', () => {
