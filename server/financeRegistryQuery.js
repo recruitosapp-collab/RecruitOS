@@ -131,8 +131,8 @@ function recordMatches(record, query) {
     if (query.followUpTo && (!followUpDate || followUpDate > query.followUpTo)) return false;
   }
   if (query.query) {
-    const haystack = valuesForSearch(record, query.view).map((value) => normalized(value).replace(/[^\\p{L}\\p{N}]+/gu, ' ')).join(' ');
-    const terms = normalized(query.query).replace(/[^\\p{L}\\p{N}]+/gu, ' ').split(/\\s+/).filter(Boolean);
+    const haystack = valuesForSearch(record, query.view).map((value) => normalized(value).replace(/[^\p{L}\p{N}]+/gu, ' ')).join(' ');
+    const terms = normalized(query.query).replace(/[^\p{L}\p{N}]+/gu, ' ').split(/\s+/).filter(Boolean);
     if (!terms.length || !terms.every((term) => haystack.includes(term))) return false;
   }
   return true;
