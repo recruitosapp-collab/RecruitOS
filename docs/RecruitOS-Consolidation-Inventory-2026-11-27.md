@@ -67,6 +67,24 @@ A schema-compatible Worker session security increment has been added directly to
 
 This is source-level integration only. The migration is unapplied, PostgreSQL concurrency tests have not run, and signed-in multi-tenant E2E is still required. The PR #3 schema/migration chain remains unreconciled and has not been merged wholesale.
 
+## Worker billing integration completed after the initial inventory
+
+PR #20's non-conflicting Worker billing implementation has now been selectively integrated:
+
+- Added `worker-api/billingReadRoutes.js` and its route tests.
+- Added a Cloudflare Worker dispatch path for `/api/billing/entitlements`, `/api/billing/subscription`, and GET `/api/billing/ai-ledger`, guarded by `RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED=true`.
+- Added tenant-validated `readAiCreditLedger` support to the current guarded `tenantStore` repository. Every returned ledger row is checked against the configured tenant.
+- Added Worker routing tests for enabled/disabled feature-flag behavior.
+- Added docs and launch gates.
+
+Important limitations:
+- The feature flag remains off by default; no Worker deployment or environment setting was changed.
+- Cashfree checkout, verification and webhooks remain on the existing API.
+- Trial/free-plan writes currently use an isolate-local queue and JSON settings, not a cross-isolate atomic database transaction. Keep the feature disabled until durable RPCs and concurrency tests exist.
+- The general Worker API fallback still points to the legacy Render API; this integration does not remove Render.
+
+PR #20 remains open Draft; its changes were selectively ported and it was not merged or closed.
+
 ## Roadmap-derived remaining release gates
 
 The current roadmap has 24 unchecked checklist entries. Its narrative explicitly says several underlying UI/workflow elements already exist, while production persistence, tenancy, runtime validation, compliance and operational readiness remain. Consolidation must preserve this distinction.
