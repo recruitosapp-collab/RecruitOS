@@ -1,4 +1,5 @@
 import { hashPassword, verifyPassword } from './passwordAuth.js';
+import { readJsonObject } from './readJsonBody.js';
 import { createDefaultRoles } from './defaultRoles.js';
 import { normalizeTenantId } from './requestTenant.js';
 
@@ -61,9 +62,7 @@ function publicUser(user, roles) {
 }
 
 async function readJson(request, maxBytes = 16_384) {
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > maxBytes) return { error: 'Request is too large.', status: 413 };
-  try { return { value: raw ? JSON.parse(raw) : {} }; } catch { return { error: 'Invalid JSON.', status: 400 }; }
+  return readJsonObject(request, maxBytes);
 }
 
 
