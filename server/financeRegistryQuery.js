@@ -1,5 +1,5 @@
 const INVOICE_STATUSES = new Set(['Draft', 'Pending Approval', 'Approved', 'Sent', 'Partially Paid', 'Overdue', 'Paid', 'Credited']);
-const COLLECTION_STATUSES = new Set(['Pending', 'Partial', 'Collected', 'Overdue', 'Voided']);
+const COLLECTION_STATUSES = new Set(['Pending', 'Partial', 'Collected', 'Overdue']);
 const MAX_QUERY_LENGTH = 120;
 const MAX_ID_LENGTH = 128;
 const MAX_PAGE_SIZE = 50;
@@ -49,14 +49,15 @@ export function parseFinanceRegistryQuery(searchParams, view) {
     ['invoiceId', 'Invoice'],
     ['agreementId', 'Agreement'],
     ['candidateId', 'Candidate'],
-    ['ownerId', 'Collection owner'],
+    ['ownerId', 'Collection owner ID'],
+    ['owner', 'Collection owner'],
   ];
   for (const [key, label] of fields) {
     const value = text(searchParams?.get?.(key));
     if (value.length > MAX_ID_LENGTH) return { ok: false, error: label + ' filter is invalid.' };
     filters[key] = value || null;
   }
-  if (view === 'invoices' && filters.ownerId) return { ok: false, error: 'Collection owner filter is not valid for invoices.' };
+  if (view === 'invoices' && (filters.ownerId || filters.owner)) return { ok: false, error: 'Collection owner filter is not valid for invoices.' };
   if (view === 'collections' && (filters.agreementId || filters.candidateId)) return { ok: false, error: 'Agreement and candidate filters are not valid for collections.' };
 
   const dateFrom = dateParam(searchParams?.get?.('dateFrom'), 'Finance date-from');
@@ -123,6 +124,7 @@ function recordMatches(record, query) {
   } else {
     if (query.invoiceId && text(record.invoiceId) !== query.invoiceId && text(record.invoice) !== query.invoiceId) return false;
     if (query.ownerId && text(record.followUpOwnerId || record.ownerId) !== query.ownerId) return false;
+    if (query.owner && normalized(record.followUpOwner) !== normalized(query.owner)) return false;
     const date = text(record.dueDate || record.receivedAt || record.createdAt).slice(0, 10);
     if (query.dateFrom && (!date || date < query.dateFrom)) return false;
     if (query.dateTo && (!date || date > query.dateTo)) return false;
