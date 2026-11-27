@@ -35,18 +35,7 @@ create index if not exists requirements_tenant_search_read_idx
   on public.requirements using gin (
     to_tsvector(
       'simple'::regconfig,
-      concat_ws(
-        ' ',
-        requirement_id,
-        requirement_code,
-        title,
-        client_name_snapshot,
-        location,
-        description,
-        recruiter_name_snapshot,
-        account_manager_name_snapshot,
-        skills::text
-      )
+      coalesce(requirement_id, '') || ' ' || coalesce(requirement_code, '') || ' ' || coalesce(title, '') || ' ' || coalesce(client_name_snapshot, '') || ' ' || coalesce(location, '') || ' ' || coalesce(description, '') || ' ' || coalesce(recruiter_name_snapshot, '') || ' ' || coalesce(account_manager_name_snapshot, '') || ' ' || coalesce(skills::text, '')
     )
   );
 create index if not exists interviews_tenant_requirement_read_idx
@@ -181,18 +170,7 @@ begin
       v_query = ''
       or to_tsvector(
         'simple'::regconfig,
-        concat_ws(
-          ' ',
-          r.requirement_id,
-          r.requirement_code,
-          r.title,
-          r.client_name_snapshot,
-          r.location,
-          r.description,
-          r.recruiter_name_snapshot,
-          r.account_manager_name_snapshot,
-          r.skills::text
-        )
+        coalesce(r.requirement_id, '') || ' ' || coalesce(r.requirement_code, '') || ' ' || coalesce(r.title, '') || ' ' || coalesce(r.client_name_snapshot, '') || ' ' || coalesce(r.location, '') || ' ' || coalesce(r.description, '') || ' ' || coalesce(r.recruiter_name_snapshot, '') || ' ' || coalesce(r.account_manager_name_snapshot, '') || ' ' || coalesce(r.skills::text, '')
       ) @@ v_tsquery
     );
 
@@ -260,18 +238,7 @@ begin
         v_query = ''
         or to_tsvector(
           'simple'::regconfig,
-          concat_ws(
-            ' ',
-            r.requirement_id,
-            r.requirement_code,
-            r.title,
-            r.client_name_snapshot,
-            r.location,
-            r.description,
-            r.recruiter_name_snapshot,
-            r.account_manager_name_snapshot,
-            r.skills::text
-          )
+          coalesce(r.requirement_id, '') || ' ' || coalesce(r.requirement_code, '') || ' ' || coalesce(r.title, '') || ' ' || coalesce(r.client_name_snapshot, '') || ' ' || coalesce(r.location, '') || ' ' || coalesce(r.description, '') || ' ' || coalesce(r.recruiter_name_snapshot, '') || ' ' || coalesce(r.account_manager_name_snapshot, '') || ' ' || coalesce(r.skills::text, '')
         ) @@ v_tsquery
       )
     order by r.updated_at desc nulls last, r.requirement_id asc
