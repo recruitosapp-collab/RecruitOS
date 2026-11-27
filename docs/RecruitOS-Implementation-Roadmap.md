@@ -84,3 +84,8 @@ Paid services or subscriptions, external account changes, WhatsApp/email/calenda
 ## Working rule
 
 Continue through the roadmap without asking for another “next” prompt. Stop only for a decision that cannot safely be inferred, a needed credential/permission, an external/paid action, or a genuine blocker. Consolidate related edits and run existing build/lint checks at useful milestones to conserve usage.
+
+
+### SaaS billing source-of-truth follow-up
+
+- [ ] Normalized SaaS billing invoices/payments and refund linkage. A child draft prepares immutable tenant-scoped issued-invoice and verified-capture registries, integer-paise and line/header reconciliation, partial-payment aggregate bounds, and composite refund-account foreign keys. The refund FKs start NOT VALID pending read-only orphan reconciliation. Authenticated owner/finance routes, provider verification/webhook replay, PostgreSQL runtime/rollback/concurrency tests, statutory GST/TDS handling, subscription lifecycle and production rollout remain incomplete.
