@@ -165,3 +165,31 @@ test('AI credit refund and admin adjustment are owner-only and idempotency-bound
   assert.ok(h.calls.some((item) => Array.isArray(item) && item[0] === 'refund'));
   assert.ok(h.calls.some((item) => Array.isArray(item) && item[0] === 'adjust'));
 });
+
+
+test('Cashfree refund and chargeback webhooks are acknowledged but not applied without full-refund reconciliation', async () => {
+  const h = harness();
+  const payload = { event_id: 'cf-refund-1', type: 'REFUND_STATUS_WEBHOOK', data: {
+    order: { order_id: 'rc_0123456789abcdef0123456789abcdef', order_amount: '1769.00', order_currency: 'INR' },
+    refund: { refund_amount: '100.00', refund_status: 'SUCCESS' },
+  } };
+  const response = await handleBillingRoute(new Request('https://recruitos.test/api/billing/cashfree/webhook', {
+    method: 'POST', headers: { 'x-webhook-signature': 'valid', 'x-webhook-timestamp': '1' }, body: JSON.stringify(payload),
+  }), h);
+  assert.equal(response.status, 202);
+  assert.equal((await response.json()).code, 'CASHFREE_REFUND_RECONCILIATION_REQUIRED');
+  assert.equal(h.calls.some((item) => Array.isArray(item) && item[0] === 'webhook'), false);
+});
+
+test('successful Cashfree webhook requires provider-reported amount and currency, not order fallback', async () => {
+  const h = harness();
+  const payload = { event_id: 'cf-event-no-payment-amount', type: 'PAYMENT_SUCCESS_WEBHOOK', data: {
+    order: { order_id: 'rc_0123456789abcdef0123456789abcdef', order_amount: '1769.00', order_currency: 'INR' },
+    payment: { payment_status: 'SUCCESS', cf_payment_id: 'payment-1' },
+  } };
+  const response = await handleBillingRoute(new Request('https://recruitos.test/api/billing/cashfree/webhook', {
+    method: 'POST', headers: { 'x-webhook-signature': 'valid', 'x-webhook-timestamp': '1' }, body: JSON.stringify(payload),
+  }), h);
+  assert.equal(response.status, 400);
+  assert.equal(h.calls.some((item) => Array.isArray(item) && item[0] === 'webhook'), false);
+});
