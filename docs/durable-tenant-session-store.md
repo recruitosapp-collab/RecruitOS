@@ -25,3 +25,18 @@ Migration `20261121220000_recruitos_tenant_sessions.sql` adds a dedicated row pe
 - The tenant ID is always derived from the authenticated request context, not from an untrusted RPC caller's cookie/header alone.
 - Session digests are opaque, tenant-bound, and must not be logged.
 - The migration is ordered after the registry reconciliation migration and is intentionally not applied.
+
+## Database-side active-membership guard (draft)
+
+Migration `20261121266000_recruitos_tenant_session_membership_guard.sql` replaces the three durable-session RPC bodies after the base session migration:
+
+- Session creation requires an active tenant and an active membership for the same `(tenant_id, app_user_id)`.
+- The tenant row is locked first, then the membership row, both with `FOR SHARE`, before inserting the session. This follows the tenant-then-membership lock order used by membership synchronization and prevents a status change from racing through the insert transaction.
+- Expiry must be finite and in the future; the token digest must be a lowercase 64-character SHA-256 hex value.
+- A digest conflict can refresh the same user's session but cannot rebind the digest to another user.
+- All three SECURITY DEFINER RPCs use `search_path = pg_catalog, pg_temp` and fully qualified table names. Execute remains restricted to `service_role`.
+- Revoke operations intentionally do not require active membership, so cleanup still works after a tenant/member is disabled.
+
+`supabase/verification/tenant_session_rpc_postflight.sql` checks the function definitions, fixed search path, active tenant/membership guards, tenant-scoped revocation predicates and role execution privileges using PostgreSQL catalogs only.
+
+The migration is a review artifact and has **not** been applied. Run it only after the full registry/session chain has been reviewed and applied to a disposable non-production Supabase project. Validate concurrent membership disable versus session creation, cross-tenant digest replay, expired-session rejection and revoke-one/revoke-user behavior before production consideration. The application must continue checking active membership on every authenticated request; this RPC guard is defense in depth, not a replacement for request authorization.

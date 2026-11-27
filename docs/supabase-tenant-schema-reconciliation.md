@@ -23,6 +23,7 @@ Baseline counts: 1 agency; configured tenant UUID matches agency ID; 2 workspace
 2. `20261121200500_recruitos_tenant_registry_reconciliation.sql` adds the compatibility `limits` field to plans, maps agencies preserving UUIDs, maps only UUID-shaped legacy memberships, and converts inactive legacy memberships to the foundation's supported `disabled` state. Email remains nullable for legacy mappings; no synthetic email is created.
 3. `20261121210000_atomic_owner_provisioning.sql` adds the provisioning state and owner RPCs.
 4. `20261121220000_recruitos_tenant_sessions.sql` adds durable session records and RPCs.
+5. `20261121266000_recruitos_tenant_session_membership_guard.sql` hardens session creation with active tenant/membership row locks, future-expiry and digest-binding checks, and a fixed SECURITY DEFINER search path.
 
 All migrations remain review artifacts. No staging database/branch is available; do not apply to production. The vendor invitation migration contained two literal escaped-newline sequences in SQL source; these have been corrected to actual line breaks in the branch. A Node test now guards migration files against this formatting defect.
 
@@ -36,3 +37,11 @@ Run `supabase/verification/tenant_registry_reconciliation.sql` after migrations 
 
 ## Required before production
 Review exact live migration history/source, test in staging, preserve agency IDs and workspace payloads, test owner provisioning concurrency and rollback, test cross-tenant auth/session isolation, verify backups/restore, reconcile Platform Admin allowlist, and separately approve any production migration.
+
+## Durable session RPC hardening (draft)
+
+The follow-up migration `20261121266000_recruitos_tenant_session_membership_guard.sql` is ordered after the current session/vendor migration chain. It does not create or alter tenant registry data. It replaces only the three session RPC definitions and their execution grants.
+
+The upsert RPC now locks the active tenant row and active membership row before creating a session. Revocation remains tenant-scoped and available even after membership is disabled. A catalog-only postflight is provided at `supabase/verification/tenant_session_rpc_postflight.sql`.
+
+This migration remains unapplied. There is no isolated Supabase branch available; do not apply it to the connected shared/production project. The next validation gate is a disposable database concurrency test for membership disable versus session upsert, plus digest-rebinding and cross-tenant revocation checks.
