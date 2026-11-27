@@ -23,7 +23,7 @@ export function normalizeAiCreditReservationInput(input) {
   if (!plainObject(input)) throw new TypeError('AI credit reservation input is invalid.');
   const month = typeof input.month === 'string' ? input.month : '';
   const task = typeof input.task === 'string' ? input.task : '';
-  const generationId = typeof input.generationId === 'string' ? input.generationId.trim() : '';
+  const generationId = typeof input.generationId === 'string' ? input.generationId.trim().toLowerCase() : '';
   const includedCredits = safeCount(input.includedCredits, 'Included credits', { nullable: true });
   const priorUsageCredits = safeCount(input.priorUsageCredits ?? 0, 'Prior usage credits');
   const ttlSeconds = safeCount(input.ttlSeconds ?? AI_CREDIT_RESERVATION_TTL_SECONDS, 'Reservation TTL', { max: 1800 });
