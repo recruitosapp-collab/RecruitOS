@@ -91,7 +91,7 @@ function valuesForSearch(record, view) {
   if (view === 'invoices') {
     return [
       record.id, record.invoice, record.client, record.clientId, record.candidate, record.candidateId,
-      record.agreementId, record.status, record.issued, record.dueDate,
+      record.agreementId, record.status, record.issued, record.dueDate, record.role,
       ...(Array.isArray(record.candidateIds) ? record.candidateIds : []),
       ...(Array.isArray(record.lineItems) ? record.lineItems.flatMap((line) => [line.candidateId, line.candidate, line.description]) : []),
     ];
@@ -130,7 +130,11 @@ function recordMatches(record, query) {
     if (query.followUpFrom && (!followUpDate || followUpDate < query.followUpFrom)) return false;
     if (query.followUpTo && (!followUpDate || followUpDate > query.followUpTo)) return false;
   }
-  if (query.query && !valuesForSearch(record, query.view).some((value) => normalized(value).includes(normalized(query.query)))) return false;
+  if (query.query) {
+    const haystack = valuesForSearch(record, query.view).map((value) => normalized(value).replace(/[^\\p{L}\\p{N}]+/gu, ' ')).join(' ');
+    const terms = normalized(query.query).replace(/[^\\p{L}\\p{N}]+/gu, ' ').split(/\\s+/).filter(Boolean);
+    if (!terms.length || !terms.every((term) => haystack.includes(term))) return false;
+  }
   return true;
 }
 
