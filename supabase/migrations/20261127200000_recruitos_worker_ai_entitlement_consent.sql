@@ -275,6 +275,14 @@ begin
   if not found then raise exception 'Durable AI entitlement snapshot is unavailable' using errcode = 'P0002'; end if;
   v_result := public.recruitos_ai_credit_reserve(p_tenant_id, v_snapshot.month, p_task, p_generation_id,
     v_snapshot.included_credits, v_snapshot.prior_usage_credits, v_snapshot.enforcement_enabled, p_actor_id, p_ttl_seconds);
+  -- Reconcile reservations expired by the base RPC while it held the same tenant lock.
+  insert into public.ai_credit_reservation_audit_events
+    (tenant_id, generation_id, reservation_id, snapshot_id, event_type, actor_id)
+  select l.tenant_id, l.generation_id, l.reservation_id, l.snapshot_id, 'expired', l.actor_id
+  from public.ai_credit_reservation_entitlement_links l
+  join public.ai_credit_reservations r on r.tenant_id = l.tenant_id and r.id = l.reservation_id
+  where l.tenant_id = p_tenant_id and r.status = 'expired'
+  on conflict (tenant_id, generation_id, event_type) do nothing;
   if coalesce((v_result->>'allowed')::boolean, false) then
     v_reservation_id := nullif(v_result->>'reservationId', '')::uuid;
     if v_reservation_id is null then raise exception 'Reservation ID missing from base RPC' using errcode = '23514'; end if;
