@@ -1,0 +1,89 @@
+# RecruitOS Consolidation Inventory — 2026-11-27
+
+## Purpose and scope
+
+This inventory establishes a safe consolidation baseline for ONLY `recruitosapp-collab/RecruitOS`.
+Authoritative product sources: `docs/RecruitOS-PRD-v1.0.txt`, `docs/RecruitOS-Implementation-Roadmap.md`, `docs/RecruitOS-Database-Schema.md`, and `docs/RecruitOS-UI-UX-Blueprint.md`.
+
+This branch is based on the current `main` snapshot. It is an integration workspace and inventory, not a claim that all feature branches have been merged or that production is ready.
+
+## Repository snapshot
+
+- Current main base observed during audit: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Open pull requests returned by GitHub: **96**.
+- Open PRs directly targeting `main`: **11**.
+- Remaining open PRs target other feature branches and form stacked dependency chains: **85**.
+- The sampled open PRs are Draft and unmerged; no PR was merged as part of this inventory.
+- Roadmap checklist at `main`: **16 checked items**, **24 unchecked items**. These are checklist entries, not a feature-completion percentage.
+- Keyword grouping of open PR titles (overlapping workstream classification, not unique feature counts): Platform/Tenant/Cloudflare 40; Core ATS/CRM 30; Billing/Finance 19; Privacy/Document 4; Other 3.
+
+## Direct-to-main roots requiring independent review
+
+| PR | Workstream | Review status |
+|---|---|---|
+| #104 | Cashfree payment verification fail-closed | Independent source review and tests; sandbox/webhook runtime still pending |
+| #102 | Read-only live tenant RLS/grants postflight | SQL is catalog-only; runtime staging and actual row-isolation proof pending |
+| #93 | Review-first PDF/DOCX resume extraction | Focused parser checks reported; full repository tests/build/browser verification pending |
+| #76 | Fail-closed plan entitlement guards | Must reconcile with subscription/entitlement dependency chain |
+| #69 | Cross-tenant Supabase store response guards | Must reconcile with tenant foundation and Worker request context |
+| #66 | DPDP privacy request workflow foundation | Must reconcile with persistence/API/UI child PR chain |
+| #62 | CV retention date validation | Must reconcile with consent, CV lifecycle and audit chain |
+| #52 | Demo E2E findings | Review findings against current main and feature branches |
+| #20 | Worker billing/subscription read APIs | Depends on platform/tenant and billing architecture review |
+| #5 | API rate-limit recovery | Low-risk candidate for isolated review |
+| #3 | Tenant isolation foundation | **Do not merge directly**: compare against main reports diverged, 804 commits ahead and 190 behind; 96 files in compare snapshot |
+
+## Major stacked implementation chains visible in open PR metadata
+
+These are examples of dependency chains, not an exhaustive merge order:
+
+- Tenant/session security: #3 → #105 → #108 → #111 → #114, with additional Worker context, session and cross-tenant test branches.
+- Core ATS/CRM: #70 → #73 → #75 and client/agreement/requirement/candidate relational registries (#92, #96, #98, #100, #106), with placement/incentive follow-ups (#77, #112).
+- Billing/finance: #104 → #107 → #110 → #113 plus invoice, payment, allocation, credit-note, tax and payout chains.
+- Backup/restore and AI credit durability: Worker backup/restore base with signed tenant backups, atomic AI-ledger export/import and snapshot consistency follow-ups.
+- Privacy/DPDP: #62/#66 foundations with consent, retention, authenticated privacy API, persistence and owner UI follow-ups.
+- AI workflows: PDF/DOCX extraction (#93), evidence validation, review-first candidate import, interview summaries and credit reservation/refund work.
+
+Before integrating any chain, compare exact head/base SHAs, inspect patches and migrations, detect duplicate/conflicting schema objects, and validate route/API compatibility. PR numbers alone do not establish merge safety.
+
+## Latest scheduled-task increments verified
+
+- PR #112: placement/incentive migration quoting correction and RPC search-path/ACL hardening; Draft; PostgreSQL runtime and full tests pending.
+- PR #113: normalized SaaS invoice and verified-payment source registry linked to refund ledger; Draft; authenticated finance route and PostgreSQL runtime pending.
+- PR #114: atomic vendor suspension/member/membership/session revocation; Draft; PostgreSQL, RLS and concurrency runtime pending.
+
+All three remain stacked on parent PRs and must not be merged independently of their dependency chains.
+
+## Roadmap-derived remaining release gates
+
+The current roadmap has 24 unchecked checklist entries. Its narrative explicitly says several underlying UI/workflow elements already exist, while production persistence, tenancy, runtime validation, compliance and operational readiness remain. Consolidation must preserve this distinction.
+
+Highest-priority release gates:
+1. Reconcile tenant registry and migration chain; prove tenant isolation and active-membership session enforcement in disposable PostgreSQL/Supabase.
+2. Rebase/port the tenant foundation selectively; do not merge the 804-ahead/190-behind branch wholesale.
+3. Complete Worker-native routing/configuration and remove the Render origin/fallback only after Cloudflare parity and rollback checks.
+4. Complete relational read/write parity for CRM, requirements, candidates, interviews, placements, finance, recruiters and vendors; reconcile legacy workspace snapshots before cutover.
+5. Complete DPDP consent/retention/privacy request lifecycle and private-file storage/key management.
+6. Complete SaaS plan/subscription/entitlement/AI-credit lifecycle and authenticated billing/payment/refund APIs.
+7. Validate backup/restore, encrypted document recovery, auditability, accessibility/performance and signed-in multi-role end-to-end journeys.
+8. Run full Node tests, Vite build, lint, PostgreSQL migration/rollback/concurrency tests and browser E2E when the CI hold is lifted or an approved isolated local/staging environment is available.
+
+## Safety constraints
+
+- No production/shared Supabase migration or data mutation.
+- No production deployment or Render service mutation.
+- No real payment credentials, payment capture, refund, or external customer messaging.
+- No GitHub Actions dispatch/rerun/retry while CI hold is active; commits on this branch must use `[skip ci]` if they could trigger workflows.
+- Keep all work within RecruitOS. Do not use Recruzant AI code, repository or PRD.
+
+## Consolidation acceptance criteria
+
+A workstream is considered integrated only when:
+- Its required parent changes are present in the integration branch in dependency order.
+- Conflicting migrations and duplicate tables/functions/policies are reconciled.
+- Tenant scope and authorization are enforced at the API, database and file-storage boundaries.
+- Tests execute successfully in an isolated environment; source assertions alone are not runtime proof.
+- Roadmap status is updated from verified evidence.
+- A single draft integration PR documents included PRs, deferred PRs, conflicts, migration order and release blockers.
+
+Until those criteria are met, this inventory branch is not a production release candidate.
