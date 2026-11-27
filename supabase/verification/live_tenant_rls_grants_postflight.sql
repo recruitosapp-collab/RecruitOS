@@ -12,7 +12,8 @@ with expected_tables(table_name) as (
     ('workspace_memberships'),
     ('platform_admins'),
     ('platform_admin_audit_events'),
-    ('platform_workspace_controls')
+    ('platform_workspace_controls'),
+    ('recruitos_sessions')
 ),
 role_state as (
   select
