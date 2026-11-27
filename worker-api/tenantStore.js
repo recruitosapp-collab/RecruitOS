@@ -135,7 +135,7 @@ export function createTenantStoreRepository({
           || !['included_grant', 'usage', 'refund', 'purchase', 'admin_adjustment', 'expiration'].includes(row.entry_type)
           || !['included', 'purchased', 'admin', 'unmetered'].includes(row.bucket)
           || !Number.isSafeInteger(row.credits_delta) || row.credits_delta === 0
-          || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(String(row.month || ''))
+          || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(row.month || ''))
           || typeof row.idempotency_key !== 'string' || !row.idempotency_key.trim()
           || row.idempotency_key.length > 128
           || !Number.isFinite(Date.parse(row.created_at))
@@ -176,7 +176,7 @@ export function createTenantStoreRepository({
           || !['included_grant', 'usage', 'refund', 'purchase', 'admin_adjustment', 'expiration'].includes(entry.type)
           || !['included', 'purchased', 'admin', 'unmetered'].includes(entry.bucket)
           || !Number.isInteger(entry.creditsDelta) || entry.creditsDelta === 0
-          || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(String(entry.month || ''))
+          || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(entry.month || ''))
           || typeof entry.idempotencyKey !== 'string' || !entry.idempotencyKey.trim()
           || entry.idempotencyKey.length > 128
           || seenKeys.has(entry.idempotencyKey)
