@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createCipheriv, createHash, randomBytes, randomUUID } from 'node:crypto'
-import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, symlink, rm, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -10,6 +10,7 @@ import {
   verifyEncryptedBackup,
   verifyPrivateDocument,
   assertBackupSourceAttestation,
+  createSourceReadBudget,
   localFiles,
 } from '../scripts/renderDataBackup.js'
 
@@ -176,4 +177,46 @@ test('local export rejects symlinked store files', async () => {
     await rm(root, { recursive: true, force: true })
     await rm(outsideDir, { recursive: true, force: true })
   }
+})
+
+
+test('source read budget accounts across source families and never exceeds its cap', () => {
+  const budget = createSourceReadBudget(8)
+  assert.equal(budget.add(5, 'workspace stores'), 5)
+  assert.equal(budget.remaining, 3)
+  assert.equal(budget.check(3, 'private object'), true)
+  assert.throws(() => budget.check(4, 'private object'), /source-read budget/)
+  assert.throws(() => budget.add(4, 'private object'), /source-read budget/)
+  assert.equal(budget.used, 5)
+})
+
+test('source read budget rejects invalid limits and byte counts', () => {
+  assert.throws(() => createSourceReadBudget(0), /limit is invalid/)
+  assert.throws(() => createSourceReadBudget(Number.MAX_SAFE_INTEGER), /limit is invalid/)
+  const budget = createSourceReadBudget(8)
+  assert.throws(() => budget.add(-1, 'fixture'), /byte count is invalid/)
+  assert.throws(() => budget.add(Number.NaN, 'fixture'), /byte count is invalid/)
+  assert.equal(budget.used, 0)
+})
+
+test('local file export checks the shared budget before opening the next file', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'recruitos-backup-budget-'))
+  try {
+    await writeFile(join(root, 'users.json'), 'abc')
+    await writeFile(join(root, 'workspace.json'), 'def')
+    const budget = createSourceReadBudget(5)
+    await assert.rejects(() => localFiles(join(root, 'users.json'), budget), /source-read budget/)
+    assert.equal(budget.used, 3)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('the Render exporter shares one source budget across database, Storage and local files', async () => {
+  const source = await readFile(new URL('../scripts/renderDataBackup.js', import.meta.url), 'utf8')
+  assert.match(source, /const sourceBudget = createSourceReadBudget\(\)/)
+  assert.match(source, /selectRows\(client, 'workspace_stores',[^\n]*sourceBudget\)/)
+  assert.match(source, /storageFiles\(client\.storage, bucket, tenantId, documentKey, sourceBudget\)/)
+  assert.match(source, /localFiles\(env\.RECRUITOS_DATA_FILE \|\| 'data\/users\.json', sourceBudget\)/)
+  assert.match(source, /sourceReadBytes: sourceBudget\.used/)
 })

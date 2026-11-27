@@ -11,7 +11,8 @@ const BUCKET = 'recruitos-private-documents'
 const EXPECTED_SUPABASE_REF = 'smabksaqfsnycavanyyv'
 const MAX_SOURCE_BYTES = 128 * 1024 * 1024
 const MAX_BACKUP_BYTES = 160 * 1024 * 1024
-const PAGE = 500
+const MAX_PAGE_BYTES = 32 * 1024 * 1024
+const PAGE = 100
 const STORE_KEYS = ['users', 'workspace', 'documents', 'roles', 'sessions', 'audit-events', 'settings']
 const TABLES = [
   ['workspace_memberships', 'tenant_id', [['id', true]]],
@@ -35,6 +36,32 @@ function decodeKey(value, name) {
   const key = Buffer.from(value.trim(), 'base64')
   if (key.length !== 32 || key.toString('base64').replace(/=+$/, '') !== value.trim().replace(/=+$/, '')) throw new Error(name + ' must be canonical base64 for exactly 32 random bytes.')
   return key
+}
+
+export function createSourceReadBudget(limit = MAX_SOURCE_BYTES) {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_SOURCE_BYTES) {
+    throw new Error('Source read budget limit is invalid.')
+  }
+  let used = 0
+  const assertCanRead = (bytes, source = 'source') => {
+    if (!Number.isSafeInteger(bytes) || bytes < 0) throw new Error('Source read byte count is invalid.')
+    if (bytes > limit - used) {
+      throw new Error('Tenant export exceeds the source-read budget while reading ' + source + '.')
+    }
+  }
+  return {
+    get used() { return used },
+    get remaining() { return limit - used },
+    check(bytes, source) {
+      assertCanRead(bytes, source)
+      return true
+    },
+    add(bytes, source) {
+      assertCanRead(bytes, source)
+      used += bytes
+      return used
+    },
+  }
 }
 
 export function assertBackupSourceAttestation(env, tenantId) {
@@ -200,19 +227,22 @@ export function verifyEncryptedBackup({ backup, key, expectedTenantId, manifest:
   return { manifest: internal, entries }
 }
 
-async function selectRows(client, table, column, tenantId, order) {
+async function selectRows(client, table, column, tenantId, order, sourceBudget = null) {
   const rows = []
   for (let offset = 0; ; offset += PAGE) {
     let query = client.from(table).select('*').eq(column, tenantId)
     for (const [field, ascending] of order) query = query.order(field, { ascending })
     const { data, error } = await query.range(offset, offset + PAGE - 1)
     if (error || !Array.isArray(data)) throw new Error('Tenant-scoped export failed for ' + table + '.')
+    const pageBytes = Buffer.byteLength(canonical(data))
+    if (pageBytes > MAX_PAGE_BYTES) throw new Error('Tenant-scoped export page exceeds the 32 MiB read limit.')
+    sourceBudget?.add(pageBytes, 'Supabase ' + table)
     rows.push(...data)
     if (data.length < PAGE) return rows
   }
 }
 
-async function storageFiles(storage, bucket, tenantId, documentKey) {
+async function storageFiles(storage, bucket, tenantId, documentKey, sourceBudget = null) {
   const files = []
   const paths = new Set()
   const metadata = []
@@ -224,13 +254,20 @@ async function storageFiles(storage, bucket, tenantId, documentKey) {
         if (!item || typeof item.name !== 'string' || !item.name || item.name.includes('/') || item.name === '.' || item.name === '..') throw new Error('Unsafe private storage object name.')
         const objectPath = folder + '/' + item.name
         if (!safePath(objectPath) || !objectPath.startsWith(tenantId + '/') || paths.has(objectPath)) throw new Error('Private storage tenant prefix mismatch or duplicate.')
-        if (item.id == null && item.metadata == null) { await visit(objectPath); continue }
+        if (item.id == null && item.metadata == null) {
+          sourceBudget?.add(Buffer.byteLength(objectPath), 'private storage folder')
+          await visit(objectPath)
+          continue
+        }
         paths.add(objectPath)
-        metadata.push({ path: objectPath.slice(tenantId.length + 1), id: item.id, created_at: item.created_at || null, updated_at: item.updated_at || null, metadata: item.metadata || null })
+        const metadataRow = { path: objectPath.slice(tenantId.length + 1), id: item.id, created_at: item.created_at || null, updated_at: item.updated_at || null, metadata: item.metadata || null }
+        sourceBudget?.add(Buffer.byteLength(canonical(metadataRow)), 'private storage metadata')
+        metadata.push(metadataRow)
         const { data: blob, error: downloadError } = await storage.from(bucket).download(objectPath)
         if (downloadError || !blob) throw new Error('Private object download failed (' + sha(objectPath).slice(0, 12) + ').')
         const bytes = Buffer.from(await blob.arrayBuffer())
         if (bytes.length > 15 * 1024 * 1024 + 32) throw new Error('Private object exceeds 15 MiB.')
+        sourceBudget?.add(bytes.length, 'private storage object')
         const verified = verifyPrivateDocument(bytes, documentKey)
         files.push({ path: 'supabase-storage/' + objectPath.slice(tenantId.length + 1), kind: 'private-object', data: bytes, plaintextSha256: verified.plaintextSha256 })
       }
@@ -241,7 +278,7 @@ async function storageFiles(storage, bucket, tenantId, documentKey) {
   return { files, paths, metadata }
 }
 
-export async function localFiles(dataFile) {
+export async function localFiles(dataFile, sourceBudget = null) {
   const resolvedDataFile = resolve(dataFile)
   const dataRoot = dirname(resolvedDataFile)
   let root
@@ -261,6 +298,7 @@ export async function localFiles(dataFile) {
     if (!Number.isSafeInteger(info.size) || info.size < 0 || totalBytes + info.size > MAX_SOURCE_BYTES) {
       throw new Error('Local data files exceed the 128 MiB safety limit.')
     }
+    sourceBudget?.check(info.size, 'local data file')
     const handle = await open(full, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW)
     try {
       const before = await handle.stat()
@@ -274,6 +312,7 @@ export async function localFiles(dataFile) {
         || after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs || data.length !== after.size) {
         throw new Error('Local data file changed while being read.')
       }
+      sourceBudget?.add(data.length, 'local data file')
       totalBytes += data.length
       return data
     } finally {
@@ -354,6 +393,7 @@ export async function createRenderTenantBackup(env = process.env, now = new Date
   if (!validTenant(tenantId)) throw new Error('RECRUITOS_TENANT_ID must be explicitly set; no default tenant is used.')
   if (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY) throw new Error('Supabase cloud credentials are required in the service environment.')
   assertBackupSourceAttestation(env, tenantId)
+  const sourceBudget = createSourceReadBudget()
   if (env.RECRUITOS_BACKUP_DURABLE_TARGET_CONFIRMED !== 'true') throw new Error('Durable backup destination has not been operator-confirmed.')
   const key = decodeKey(env.RECRUITOS_BACKUP_ENCRYPTION_KEY, 'RECRUITOS_BACKUP_ENCRYPTION_KEY')
   const outputDir = env.RECRUITOS_BACKUP_OUTPUT_DIR
@@ -368,7 +408,8 @@ export async function createRenderTenantBackup(env = process.env, now = new Date
   const client = createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, { auth: { autoRefreshToken: false, persistSession: false } })
   const { data: agency, error: agencyError } = await client.from('agencies').select('*').eq('id', tenantId).maybeSingle()
   if (agencyError || !agency) throw new Error('RECRUITOS_TENANT_ID did not match exactly one public.agencies row.')
-  const stores = await selectRows(client, 'workspace_stores', 'tenant_id', tenantId, [['store_key', true]])
+  sourceBudget.add(Buffer.byteLength(canonical(agency)), 'Supabase agency')
+  const stores = await selectRows(client, 'workspace_stores', 'tenant_id', tenantId, [['store_key', true]], sourceBudget)
   const seen = new Set()
   for (const row of stores) {
     if (!STORE_KEYS.includes(row.store_key) || seen.has(row.store_key)) throw new Error('Workspace store inventory has an unsupported or duplicate key.')
@@ -376,11 +417,11 @@ export async function createRenderTenantBackup(env = process.env, now = new Date
   }
   const missingStoreKeys = STORE_KEYS.filter((value) => !seen.has(value))
   const relations = {}
-  for (const [table, column, order] of TABLES) relations[table] = await selectRows(client, table, column, tenantId, order)
+  for (const [table, column, order] of TABLES) relations[table] = await selectRows(client, table, column, tenantId, order, sourceBudget)
   const documentKey = decodeKey(env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY, 'RECRUITOS_DOCUMENT_ENCRYPTION_KEY')
   const bucket = env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET || BUCKET
-  const storage = await storageFiles(client.storage, bucket, tenantId, documentKey)
-  const local = await localFiles(env.RECRUITOS_DATA_FILE || 'data/users.json')
+  const storage = await storageFiles(client.storage, bucket, tenantId, documentKey, sourceBudget)
+  const local = await localFiles(env.RECRUITOS_DATA_FILE || 'data/users.json', sourceBudget)
   const documentStore = stores.find((row) => row.store_key === 'documents')
   const documents = Array.isArray(documentStore && documentStore.payload) ? documentStore.payload : []
   for (const document of documents.filter((row) => row && row.privateFile)) {
@@ -426,6 +467,7 @@ export async function createRenderTenantBackup(env = process.env, now = new Date
     tenantFingerprint: fingerprint, storeCounts: counts, missingStoreKeys,
     relationCounts: publicFile.relationCounts, privateObjectCount: storage.files.length,
     localFileCount: local.length, sourceEntryCount: entries.length, sourceBytes,
+    sourceReadBytes: sourceBudget.used,
     encryptedBackupBytes: written.length, backupSha256: sha(written), verified: true,
   }
 }

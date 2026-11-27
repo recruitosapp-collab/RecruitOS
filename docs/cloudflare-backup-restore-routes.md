@@ -76,3 +76,16 @@ The local filesystem exporter is allowlisted: only the configured users JSON fil
 
 
 The Render exporter additionally requires `RECRUITOS_BACKUP_PRODUCTION_TENANT_CONFIRMED=true` and `RECRUITOS_BACKUP_EXPECTED_TENANT_SHA256` equal to the fingerprint returned by the independent psql binding check. It pins `SUPABASE_URL` to the verified RecruitOS project ref `smabksaqfsnycavanyyv`. If the Render tenant resolves to Preview, the fingerprint differs, or the Supabase URL points elsewhere, export stops before reading tenant data. These are safeguards, not permission to promote Preview data.
+
+
+## Aggregate source-read limit and schema-scope preflight
+
+The encrypted exporter now applies one conservative 128 MiB read budget across paginated Supabase rows, Storage object metadata and encrypted bytes, and local JSON/private files. Supabase table pages are limited to 100 rows and 32 MiB each; an oversized page stops the export before it is appended to the in-memory snapshot. Local files are checked against the remaining shared budget before they are opened. The exporter reports `sourceReadBytes` separately from the exact archived `sourceBytes`; both the 128 MiB source cap and 160 MiB encrypted-archive cap remain enforced. A single PostgREST page is necessarily received before its serialized size can be checked, so the page cap is a fail-closed post-response bound, not a database snapshot or a hard network allocation limit.
+
+Before running the exporter, execute the schema-only scope check:
+
+```bash
+psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/verification/render_backup_scope_postflight.sql
+```
+
+The query classifies every public base table as tenant row/store/relation or an explicit global exclusion. The current global `platform_admins` allowlist is excluded from the tenant archive and requires a separate global-control-plane backup review. Any `blocks_tenant_backup=true` row means the schema and exporter scope have diverged; stop and update the reviewed allowlist/tests before export. This query reads information-schema metadata only and returns no tenant identifiers or row payloads.

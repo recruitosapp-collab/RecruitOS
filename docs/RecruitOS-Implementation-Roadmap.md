@@ -192,3 +192,12 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Restore the encrypted export into a disposable isolated tenant and reconcile all row/store/object counts and checksums before production cutover.
 - [ ] Inventory Render disk mounts and any private-file source outside the configured data directory; the exporter does not claim coverage of arbitrary mount points or the global `platform_admins` table.
 - [ ] Resolve the current Supabase authorization release blocker: 8 public tables have RLS enabled but 0 policies and 0 FORCE RLS; `service_role` has BYPASSRLS. Keep explicit tenant filters and RPC authorization tests mandatory. Do not apply a broad policy or unreviewed production migration.
+
+
+## 2026-11-27 backup-read safety and schema-scope increment
+
+- [x] Apply one aggregate source-read budget across Supabase tenant rows, Storage metadata/objects and local stores/private documents; cap table pages and stop before accumulating additional pages/files when the shared budget is exhausted.
+- [x] Report conservative `sourceReadBytes` separately from exact archived `sourceBytes`; retain the existing 128 MiB source and 160 MiB encrypted archive limits.
+- [x] Add a read-only schema-scope postflight that classifies every public base table, detects missing expected tables and blocks unclassified tenant/global tables before export.
+- [x] Add regression contracts for aggregate budget enforcement, local-file pre-read checks and backup-scope parity.
+- [ ] Execute the schema-scope postflight against the exact Render-bound production tenant and execute the encrypted export only after source identity, writer quiescence, local-directory scope, keys and durable destination are independently verified.
