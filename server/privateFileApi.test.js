@@ -74,6 +74,7 @@ test('API stores uploads privately and includes them in authorized reads and bac
     const storedUpload = store.find((item) => item.id === 'private-storage-test')
     assert.equal(Object.hasOwn(storedUpload, 'fileData'), false)
     assert.equal(storedUpload.privateFile, true)
+    assert.equal(storedUpload.contentSha256, createHash('sha256').update(text).digest('hex'))
     const privateDirectory = join(dataDirectory, 'private-documents')
     const encryptedFile = createHash('sha256').update(storedUpload.privateFileKey).digest('hex') + '.enc'
     const encryptedBytes = await readFile(join(privateDirectory, encryptedFile))
