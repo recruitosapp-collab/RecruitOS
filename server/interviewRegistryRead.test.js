@@ -147,6 +147,8 @@ test('interview read migration is tenant-scoped, service-role-only and indexed',
   assert.match(sql, /interviews_tenant_search_gin_idx/i);
   assert.match(sql, /interviews_tenant_schedule_order_idx/i);
   assert.match(sql, /interviews_tenant_local_date_idx/i);
+  assert.match(sql, /interviews_tenant_type_start_idx/i);
+  assert.match(sql, /interviews_tenant_requirement_start_idx/i);
   assert.match(sql, /grant execute on function public\.recruitos_list_interview_registry[\s\S]*to service_role/i);
   assert.doesNotMatch(sql, /grant execute on function public\.recruitos_list_interview_registry[^;]*to (public|anon|authenticated)/i);
 });
