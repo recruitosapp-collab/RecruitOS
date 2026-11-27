@@ -287,15 +287,26 @@ async function protectDocumentFile(document, existing = null) {
     const fileMetadata = await writePrivateFile(protectedDocument.fileData, privateDocumentsDirectory)
     delete protectedDocument.fileData
     Object.assign(protectedDocument, fileMetadata)
-  } else if (existing?.privateFile || protectedDocument.privateFile) {
+  } else if (existing?.privateFile) {
     protectedDocument.privateFile = true
-    protectedDocument.privateFileKey = existing?.privateFileKey || protectedDocument.privateFileKey
+    protectedDocument.privateFileKey = existing.privateFileKey || existing.id
+    protectedDocument.fileSize = existing.fileSize ?? null
+    protectedDocument.mimeType = existing.mimeType ?? null
+    if (existing.contentSha256) protectedDocument.contentSha256 = existing.contentSha256
+    else delete protectedDocument.contentSha256
+  } else {
+    if (protectedDocument.privateFile || protectedDocument.privateFileKey) {
+      throw new Error('Private document references can only be retained from an existing document.')
+    }
+    delete protectedDocument.contentSha256
+    delete protectedDocument.fileSize
+    delete protectedDocument.mimeType
   }
   return protectedDocument
 }
 
 async function secureDocumentList(documents) {
-  return Promise.all(documents.map((document) => protectDocumentFile(document)))
+  return Promise.all(documents.map((document) => protectDocumentFile(document, document)))
 }
 
 async function hydratePrivateDocuments(documents) {
