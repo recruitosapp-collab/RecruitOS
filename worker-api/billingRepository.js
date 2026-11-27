@@ -21,9 +21,13 @@ function requiredText(value, label, max = 128) {
 export function createBillingRepository({ supabaseUrl, serviceRoleKey, tenantId, fetchImpl = globalThis.fetch }) {
   const origin = projectOrigin(supabaseUrl);
   const secret = requiredText(serviceRoleKey, 'Supabase service key', 4096);
-  const tenant = requiredText(tenantId, 'Tenant ID', 64).toLowerCase();
-  if (!UUID_PATTERN.test(tenant)) throw new TypeError('RecruitOS tenant ID must be a UUID.');
+  const tenant = typeof tenantId === 'string' ? tenantId.trim().toLowerCase() : '';
+  if (tenant && !UUID_PATTERN.test(tenant)) throw new TypeError('RecruitOS tenant ID must be a UUID.');
   if (typeof fetchImpl !== 'function') throw new TypeError('RecruitOS billing fetch implementation is unavailable.');
+  const requireTenant = () => {
+    if (!tenant) throw new Error('A request-scoped RecruitOS tenant is required for this billing operation.');
+    return tenant;
+  };
 
   async function rpc(name, payload) {
     const response = await fetchImpl(new URL('/rest/v1/rpc/' + name, origin), {
@@ -44,7 +48,7 @@ export function createBillingRepository({ supabaseUrl, serviceRoleKey, tenantId,
   return Object.freeze({
     async getSnapshot({ actorId }) {
       return rpc('recruitos_get_billing_snapshot_v1', {
-        p_tenant_id: tenant,
+        p_tenant_id: requireTenant(),
         p_actor_id: requiredText(actorId, 'Actor ID'),
       });
     },
