@@ -222,3 +222,13 @@ No database migration was applied and no production deployment was performed in 
 - [x] Preserve a small non-secret configuration/checksum snapshot in docs/RecruitOS-Build-Phase-Config-Snapshot-2026-11-27.md; no raw UUIDs, emails, setting values or customer records copied.
 - [ ] Provision disposable isolated staging with test users and tenant data before signed-in Worker E2E; current database has zero memberships, zero sessions and zero users in the users store.
 - [ ] Reconcile Render RECRUITOS_TENANT_ID only when production cutover is approached; no tenant is assumed to be production or Preview and no data is migrated.
+
+
+## Full application Worker preview and fallback gate — 2026-11-27
+
+- [x] Integrate the opt-in `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true` guard into the AI-enabled Worker chain. The guard runs after native route dispatch but before the legacy proxy; unhandled API paths return HTTP 501 without contacting an upstream. When the binding is absent, the existing proxy remains available as a temporary rollback path.
+- [x] Confirm the existing `GET /api/health` alias is Worker-native and GET-only; this is the limited PR #137 health change, not full API parity.
+- [x] Add focused helper and Worker integration regression tests for production/preview no-fallback, AI configuration failure, unsupported method handling, health and rollback behavior.
+- [x] Add `worker-preview-smoke.js`, which imports the exact application `worker.js` and executes eight synthetic route checks inside the Cloudflare Worker runtime. It binds only synthetic tenant identifiers, an invalid `.invalid` upstream origin, placeholder Supabase configuration and no production secrets; all route flags remain off except the AI missing-Gemini configuration gate. The harness performs no Supabase request and cannot reach Render.
+- [ ] Deploy the full application Worker preview script in the RecruitOS Cloudflare account and invoke `/__smoke` over HTTPS; retain the existing route-contract preview separately.
+- [ ] Run disposable Supabase two-tenant CRUD/session/role/document and AI lifecycle E2E after a staging database with synthetic test users is available. Do not enable production route flags or remove the production Render fallback until those tests pass.
