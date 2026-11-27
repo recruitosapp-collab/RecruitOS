@@ -65,7 +65,7 @@ export default {
               : 'preview';
     const previewTenantIsolated = previewTenantStatus === 'preview';
     if (isPreviewHost && !previewTenantIsolated
-      && (incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/'))) {
+      && isApiRequest) {
       return Response.json({
         error: 'Preview tenant configuration is missing, invalid, or not isolated from production.',
         code: 'PREVIEW_TENANT_NOT_ISOLATED',
@@ -424,20 +424,34 @@ async function platformReadiness(env, tenantId) {
       });
     }
 
-    if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && configuredApiOrigin && !validApiOrigin(configuredApiOrigin)) {
+    // A preview/cutover can explicitly disable every legacy API proxy. Keep the
+    // default unchanged until route parity and staging are proven, but never let
+    // an unhandled API request reach an upstream when this binding is true.
+    const isApiRequest = incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/');
+    if (isApiRequest && env.RECRUITOS_DISABLE_LEGACY_API_FALLBACK === 'true') {
+      return Response.json({
+        error: 'This API route is not available on the Worker yet.',
+        code: 'WORKER_LEGACY_FALLBACK_DISABLED',
+      }, {
+        status: 501,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    }
+
+    if (isApiRequest && configuredApiOrigin && !validApiOrigin(configuredApiOrigin)) {
       return Response.json({ error: 'RecruitOS API origin is misconfigured.' }, {
         status: 503,
         headers: { 'Cache-Control': 'no-store' },
       });
     }
 
-    if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && !configuredApiOrigin) {
+    if (isApiRequest && !configuredApiOrigin) {
       return Response.json({
         error: 'This RecruitOS preview is not connected to an isolated test API yet. Production API access is intentionally blocked.',
       }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
 
-    if (incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) {
+    if isApiRequest {
       const upstreamUrl = new URL(incomingUrl.pathname + incomingUrl.search, configuredApiOrigin);
 
       try {
