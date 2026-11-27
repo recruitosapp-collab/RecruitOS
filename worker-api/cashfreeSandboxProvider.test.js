@@ -159,3 +159,13 @@ test('provider refuses a failure webhook when provider records a successful paym
   assert.equal(result.ok, false);
   assert.equal(result.code, 'PAYMENT_EVENT_STATUS_MISMATCH');
 });
+
+test('provider accepts a matching order when optional cf_order_id is omitted by the API response', async () => {
+  const { provider } = verificationProvider({ order: { order_id: orderId, order_currency: 'INR', order_amount: '1769.00', order_status: 'PAID' } });
+  const result = await provider.verifyPayment({
+    orderId, expectedAmountPaise: 176900, expectedProviderOrderId: '778899',
+    expectedPaymentId: '98765', eventType: 'PAYMENT_SUCCESS',
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.paid, true);
+});
