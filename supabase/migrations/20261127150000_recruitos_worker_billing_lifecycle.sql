@@ -754,7 +754,10 @@ begin
   select * into v_existing from public.subscription_events
     where tenant_id = p_tenant_id and idempotency_key = p_idempotency_key;
   if found then
-    if v_existing.event_type <> 'trial_started' then raise exception 'Trial idempotency conflict' using errcode = '23514'; end if;
+    if v_existing.event_type <> 'trial_started'
+      or v_existing.metadata->>'planVersionId' is distinct from p_plan_version_id::text then
+      raise exception 'Trial idempotency conflict' using errcode = '23514';
+    end if;
     select * into v_subscription from public.subscriptions where tenant_id = p_tenant_id;
     return jsonb_build_object('created', false, 'duplicate', true, 'subscription', to_jsonb(v_subscription));
   end if;
@@ -818,7 +821,10 @@ begin
   perform pg_advisory_xact_lock(hashtext('billing:' || p_tenant_id::text));
   select * into v_existing from public.subscription_events where tenant_id = p_tenant_id and idempotency_key = p_idempotency_key;
   if found then
-    if v_existing.event_type <> 'subscription_cancelled' then raise exception 'Cancellation idempotency conflict' using errcode = '23514'; end if;
+    if v_existing.event_type <> 'subscription_cancelled'
+      or coalesce((v_existing.metadata->>'atPeriodEnd')::boolean, false) is distinct from p_at_period_end then
+      raise exception 'Cancellation idempotency conflict' using errcode = '23514';
+    end if;
     select * into v_subscription from public.subscriptions where tenant_id = p_tenant_id;
     return jsonb_build_object('duplicate', true, 'subscription', to_jsonb(v_subscription));
   end if;
