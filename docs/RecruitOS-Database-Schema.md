@@ -156,3 +156,46 @@ The P0-2 read-side source migration `20261127070000_recruitos_requirement_regist
 ## Interview registry read projection — 2026-11-27
 
 The additive migration `20261127072000_recruitos_interview_registry_read_api.sql` adds the tenant-scoped `recruitos_list_interview_registry` read RPC and tenant-prefixed indexes for schedule ordering, local-date filtering, type, requirement and full-text search. The RPC compares the complete workspace interview ID set with relational interview IDs while holding the agency/workspace rows for share; incomplete projections return an explicit compatibility marker. It returns a bounded page and the latest 20 append-only events per interview. The function is SECURITY DEFINER with `search_path = pg_catalog, pg_temp`, fully tenant-filtered, and executable only by `service_role`. This is a draft source migration, not applied database state.
+
+
+## Worker-native billing, entitlements and AI consent — 2026-11-27
+
+Draft migration: \`20261127150000_recruitos_worker_billing_lifecycle.sql\`.
+
+The migration adds:
+
+- \`plans\` and immutable \`plan_versions\`. Plan identities are seeded, but no prices or plan versions are published. Draft versions cannot authorize AI generation or checkout.
+- \`subscriptions\` and append-only \`subscription_events\`, with durable one-trial tracking, paid-through cancellation, grace expiry, downgrade scheduling and Cashfree renewal/payment reconciliation.
+- \`tenant_entitlement_overrides\` and \`usage_meters\` for durable entitlement overrides and metering.
+- \`billing_orders\` and append-only \`billing_webhook_events\`. Webhook rows store only event identity, order reference and SHA-256 digest; raw webhook bodies and payment credentials are not stored.
+- \`ai_credit_entitlement_snapshots\`, binding monthly included-credit/usage/enforcement values to one immutable plan version.
+- \`ai_processing_consents\` and append-only \`ai_processing_audit_events\`. Consent is checked before Gemini is called; prompts, resume text and generated content are not stored in audit rows.
+- \`billing_audit_events\`, append-only for subscription, payment and AI-credit adjustments.
+- Nullable \`plan_version_id\` and \`entitlement_snapshot_id\` on legacy reservations. The Worker-only versioned reservation RPC requires and binds both fields once before provider execution.
+
+Worker RPC contracts:
+
+- \`recruitos_get_billing_snapshot_v1\`
+- \`recruitos_get_ai_credit_entitlement_snapshot_v1\`
+- \`recruitos_authorize_ai_processing_v1\`
+- \`recruitos_ai_credit_reserve_versioned_v1\`
+- \`recruitos_subscription_start_trial_v1\`
+- \`recruitos_subscription_cancel_v1\`
+- \`recruitos_subscription_switch_free_v1\`
+- \`recruitos_billing_prepare_cashfree_order_v1\`
+- \`recruitos_billing_attach_cashfree_order_v1\`
+- \`recruitos_billing_fail_cashfree_order_v1\`
+- \`recruitos_cashfree_webhook_apply_v1\`
+- \`recruitos_ai_credit_refund_v1\`
+- \`recruitos_ai_credit_adjust_v1\`
+
+Every RPC is SECURITY INVOKER with \`search_path = pg_catalog, pg_temp\`, explicit tenant checks, and service-role-only execution. Subscription and AI ledger mutations use tenant-scoped transaction advisory locks. Cashfree webhooks do not accept a tenant ID; the RPC resolves the tenant from the durable order ID after Worker HMAC verification. Cashfree checkout is restricted to the sandbox host and \`CASHFREE_ENV=sandbox\`; production Cashfree mode is rejected.
+
+Current deliberate gates/limitations:
+
+- No published plan version is seeded. Billing snapshots report unavailable and AI generation/checkout fail closed until an approved version is published.
+- No external-AI consent records are seeded. Gemini generation fails closed until the DPDP consent evidence workflow records an active consent.
+- Cashfree refund/chargeback webhooks are not applied yet; full-refund amount and order reconciliation must be implemented before changing subscription state.
+- AI refunds can only return credits against a committed usage ledger entry and cannot exceed its original charge. Failed-generation reservations are released, not refunded.
+- Purchased/admin credit FIFO lot allocation and expiry-aware spending remain pending; the current reservation lifecycle supports included and unmetered buckets only.
+- The migration is draft code and has not been applied to the shared/live Supabase project. Validate on disposable PostgreSQL first.
