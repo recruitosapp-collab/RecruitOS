@@ -1,7 +1,7 @@
 const SANDBOX_BASE = 'https://sandbox.cashfree.com/pg';
 const ORDER_ID = /^[A-Za-z0-9_-]{3,45}$/;
 const IDEMPOTENCY = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const EMAIL = /^[^@\\s]{1,128}@[^@\\s.]{1,128}(?:\\.[^@\\s.]{1,63})+$/;
+const EMAIL = /^[^@\s]{1,128}@[^@\s.]{1,128}(?:\.[^@\s.]{1,63})+$/;
 
 function safeOrigin(value) {
   try {
@@ -29,7 +29,7 @@ function constantTimeEqual(left, right) {
 }
 
 function validApiVersion(value) {
-  return typeof value === 'string' && /^20\\d{2}-\\d{2}-\\d{2}$/.test(value);
+  return typeof value === 'string' && /^20\d{2}-\d{2}-\d{2}$/.test(value);
 }
 
 /** Cashfree adapter is deliberately sandbox-only; production API origin is not represented. */
@@ -47,9 +47,9 @@ export function createCashfreeSandboxProvider({
   const returnUrl = safeOrigin(env.CASHFREE_RETURN_URL);
   const allowedReturnOrigin = safeOrigin(env.CASHFREE_RETURN_ORIGIN);
   const ready = mode === 'sandbox'
-    && Boolean(clientId && clientId.length <= 512 && !/[\\r\\n]/.test(clientId))
-    && Boolean(clientSecret && clientSecret.length <= 4096 && !/[\\r\\n]/.test(clientSecret))
-    && Boolean(webhookSecret && webhookSecret.length <= 4096 && !/[\\r\\n]/.test(webhookSecret))
+    && Boolean(clientId && clientId.length <= 512 && !/[\r\n]/.test(clientId))
+    && Boolean(clientSecret && clientSecret.length <= 4096 && !/[\r\n]/.test(clientSecret))
+    && Boolean(webhookSecret && webhookSecret.length <= 4096 && !/[\r\n]/.test(webhookSecret))
     && validApiVersion(apiVersion)
     && Boolean(returnUrl && allowedReturnOrigin && returnUrl.origin === allowedReturnOrigin.origin)
     && typeof fetchImpl === 'function'
@@ -86,7 +86,7 @@ export function createCashfreeSandboxProvider({
       if (!ORDER_ID.test(String(orderId || '')) || !paiseAmount(amountPaise)
         || !IDEMPOTENCY.test(String(idempotencyKey || ''))
         || !customer || customer.length > 128 || !EMAIL.test(email)
-        || !/^\\d{10,15}$/.test(phone)) {
+        || !/^\d{10,15}$/.test(phone)) {
         throw new TypeError('Cashfree sandbox order input is invalid.');
       }
       const data = await request('/orders', {
@@ -119,7 +119,7 @@ export function createCashfreeSandboxProvider({
 
     async verifyWebhookSignature({ rawBody, timestamp, signature }) {
       if (!ready || typeof rawBody !== 'string' || rawBody.length > 65_536
-        || typeof timestamp !== 'string' || !/^\\d{13}$/.test(timestamp)
+        || typeof timestamp !== 'string' || !/^\d{13}$/.test(timestamp)
         || typeof signature !== 'string' || signature.length > 256) return false;
       const timestampMs = Number(timestamp);
       if (!Number.isSafeInteger(timestampMs) || Math.abs(now() - timestampMs) > 300_000) return false;
