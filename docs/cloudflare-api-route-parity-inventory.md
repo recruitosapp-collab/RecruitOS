@@ -132,3 +132,11 @@ The existing `GET /api/workspace` route now has a Worker-native `view=interviews
 POST /api/ai/usage, unsupported entitlement methods and unsupported ledger mutations are intercepted and return 405/501; they do not silently use JSON settings. GET /api/billing/subscription and POST /api/billing/subscription remain 501. Cashfree webhook/order handlers are not yet registered. The Cashfree route configuration now requires an explicit sandbox environment and all three credential binding names; it still has no handler and cannot create an order or payment.
 
 The new AI generation and AI Billing route groups are source-registered through the Platform Foundation branch but remain disabled by default. GEMINI_API_KEY is a Worker secret binding only; its value is never returned or logged. The last recorded live Cloudflare configuration snapshot states the binding was absent; this run did not access or change Cloudflare secrets. See docs/RecruitOS-Worker-AI-Billing.md.
+
+
+### Worker fallback guard and full-runtime preview — 2026-11-27
+
+- The AI-enabled Worker chain now imports `worker-api/legacyFallback.js` and evaluates it immediately before the legacy proxy. With `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`, unhandled `/api` and `/api/*` paths return HTTP 501 `WORKER_LEGACY_FALLBACK_DISABLED`; no upstream request is made. The binding is opt-in, so leaving it unset preserves the temporary rollback proxy.
+- `GET /api/health` and `GET /api/edge-health` are Worker-native and return the edge runtime contract. Other methods return 405 with `Allow: GET`. This is the narrow PR #137 health slice, not full API migration.
+- `worker-preview-smoke.js` imports the application `worker.js` and runs eight synthetic checks inside the Cloudflare runtime at `/__smoke`: edge health, health alias, GET-only enforcement, unknown-path no-fallback, missing-Gemini fail-closed, unsupported AI method, request tenant-selector rejection and preview tenant isolation/no-fallback.
+- The preview uses fake tenant UUID fixtures, `.invalid` API/Supabase origins, a placeholder Supabase key, no Gemini key and no production secret bindings. It does not call Supabase and must never be treated as signed-in application E2E.
