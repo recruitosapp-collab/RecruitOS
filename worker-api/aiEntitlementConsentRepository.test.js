@@ -64,3 +64,19 @@ test('AI ledger repository exposes only tenant-bound RPC reads', async () => {
   const result = await repo.listLedger({ limit: 25 });
   assert.equal(result.entries.length, 0);
 });
+
+test('AI generation refund uses a tenant-bound compensating RPC with a deterministic key', async () => {
+  const generationId = '123e4567-e89b-42d3-a456-426614174000';
+  const h = setup((url, init) => {
+    const body = JSON.parse(init.body);
+    assert.equal(url.pathname, '/rest/v1/rpc/recruitos_ai_credit_refund_generation');
+    assert.equal(body.p_tenant_id, tenantId);
+    assert.equal(body.p_generation_id, generationId);
+    assert.equal(body.p_idempotency_key, 'ai-generation-refund:' + generationId);
+    return { allowed: true, duplicate: false, entry: { id: 'refund-entry', entry_type: 'refund', credits_delta: 1 } };
+  });
+  const repo = createAiBillingRepository({ supabaseUrl: 'https://example.supabase.co', serviceRoleKey: secret, tenantId, fetchImpl: h.fetchImpl });
+  const result = await repo.refundGeneration({ generationId, actorId: 'owner-1', reason: 'Approved credit correction' });
+  assert.equal(result.allowed, true);
+  assert.equal(result.entry.entry_type, 'refund');
+});
