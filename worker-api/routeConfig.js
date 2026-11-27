@@ -4,6 +4,13 @@ const ROUTES = [
   {
     group: 'auth',
     flag: 'RECRUITOS_WORKER_AUTH_ROUTES_ENABLED',
+    matchesPath: (path) => [
+      '/api/auth/setup',
+      '/api/auth/login',
+      '/api/auth/setup-status',
+      '/api/auth/session',
+      '/api/auth/logout',
+    ].includes(path),
     matches: (path, method) => (
       (path === '/api/auth/setup' && method === 'POST')
       || (path === '/api/auth/login' && method === 'POST')
@@ -43,6 +50,7 @@ const ROUTES = [
   {
     group: 'team',
     flag: 'RECRUITOS_WORKER_TEAM_ROUTES_ENABLED',
+    matchesPath: (path) => path === '/api/audit',
     matches: (path, method) => (
       path === '/api/roles' || path.startsWith('/api/roles/')
       || path === '/api/users' || path.startsWith('/api/users/')
@@ -58,6 +66,7 @@ const ROUTES = [
     group: 'ai-generation',
     flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED',
     requiresGemini: true,
+    matchesPath: (path) => path === '/api/ai/generate',
     matches: (path, method) => path === '/api/ai/generate' && method === 'POST',
   },
   {
@@ -72,6 +81,7 @@ const ROUTES = [
     group: 'cashfree',
     flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED',
     requiresCashfree: true,
+    matchesPath: (path) => path === '/api/billing/cashfree/webhook' || path === '/api/billing/subscription',
     matches: (path, method) => (
       path === '/api/billing/cashfree/webhook'
       || (path === '/api/billing/subscription' && method === 'POST')
@@ -129,9 +139,12 @@ export function resolveEnabledRouteConfig({
   tenantId = '',
   isPreview = false,
 } = {}) {
-  const route = ROUTES.find((candidate) => (
-    env[candidate.flag] === 'true' && candidate.matches(pathname, method)
-  ));
+  const enabledRoutes = ROUTES.filter((candidate) => env[candidate.flag] === 'true');
+  // Prefer an exact method match so overlapping billing read/write groups keep
+  // their intended dispatch. If the method is unsupported, retain the route
+  // family match so the Worker returns a native 405/501 instead of proxying it.
+  const route = enabledRoutes.find((candidate) => candidate.matches(pathname, method))
+    || enabledRoutes.find((candidate) => candidate.matchesPath?.(pathname));
   if (!route) return null;
 
   const missingBindings = [];
