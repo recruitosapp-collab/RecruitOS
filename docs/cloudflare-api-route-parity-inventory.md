@@ -178,3 +178,19 @@ The source inventory is now 16 synthetic checks. Full application route parity, 
 Source review of PR #161 found that the draft migration had an unterminated idempotency-key regex literal, omitted the request-hash regex from the function's initial validation block, and contained duplicated trailing PL/pgSQL function fragments after the function comment. The migration must not be applied from PR #161 as-is.
 
 PR #163 replaces it with one complete function body, validates both the 16–128 character idempotency key and 64-character lowercase SHA-256 request hash, and adds regression checks for quote closure, one function definition and one dollar-quote pair. The corrected migration remains source-only until PostgreSQL compilation and runtime tests pass in disposable staging.
+
+
+## Live Cloudflare and Render runtime recheck — 2026-11-28
+
+Read-only inspection used the RecruitOS Cloudflare connection only. The live production Worker script is \`recruitos\`; its script metadata was modified at 2026-11-25T09:06:10Z and its latest listed deployment is \`4146ca2d-2405-4c8d-a228-719352364bbf\` at 2026-11-25T08:04:02Z.
+
+- No \`RECRUITOS_WORKER_*_ROUTES_ENABLED\` bindings are present on the live Worker.
+- \`RECRUITOS_DISABLE_LEGACY_API_FALLBACK\` is present and false.
+- Neither \`RECRUITOS_API_ORIGIN\` nor \`RECRUITOS_PREVIEW_API_ORIGIN\` is bound; the current source's hard-coded Render default remains the effective legacy origin.
+- Only secret binding names were inspected; secret values were not read. Present secret binding names are \`RECRUITOS_DOCUMENT_ENCRYPTION_KEY\`, \`RECRUITOS_SETUP_TOKEN\` and \`SUPABASE_SECRET_KEY\`.
+- The isolated \`recruitos-platform-admin-controls-smoke-20261128\` script has zero bindings; its latest listed deployment is \`f061a51f-bd60-4158-a0ec-f116458dcc5d\`. It is a synthetic smoke harness, not the full application Worker or a Supabase-backed staging deployment.
+- No direct live HTTP response was verified in this run. A deployed script/version is not a route smoke-test pass.
+
+The exact Render service \`recruitos-api\` (\`srv-dbuut5jl550s73bocf9g\`) remains active, unsuspended, on \`main\`, with auto-deploy off. No service or routing change was made.
+
+**Release consequence:** do not enable production route flags, remove the fallback, or delete the Render service until the full application Worker is deployed to isolated staging and its real route-family smoke/E2E tests pass.
