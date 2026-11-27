@@ -1,4 +1,4 @@
-import worker from './worker.js';
+import preview from './worker-preview.js';
 
 const productionTenantId = '11111111-1111-4111-8111-111111111111';
 const previewTenantId = '22222222-2222-4222-8222-222222222222';
@@ -57,6 +57,17 @@ async function runSmoke() {
         && body.missingBindings.includes('GEMINI_API_KEY'),
     },
     {
+      name: 'configured AI generation route is registered but handler is not attached to this contract harness',
+      request: new Request('https://' + productionHost + '/api/ai/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      }),
+      env: { GEMINI_API_KEY: 'synthetic-preview-only' },
+      status: 501,
+      body: body => body.code === 'WORKER_ROUTE_NOT_IMPLEMENTED' && body.routeGroup === 'ai-generation',
+    },
+    {
       name: 'unsupported AI generation method fails closed',
       request: new Request('https://' + productionHost + '/api/ai/generate', { method: 'GET' }),
       status: 501,
@@ -71,16 +82,31 @@ async function runSmoke() {
       body: body => body.code === 'TENANT_SELECTION_DISABLED',
     },
     {
+      name: 'preview tenant selector is rejected',
+      request: new Request('https://' + previewHost + '/api/workspace', {
+        headers: { 'x-recruitos-tenant-id': productionTenantId },
+      }),
+      status: 403,
+      body: body => body.code === 'PREVIEW_TENANT_SELECTOR_FORBIDDEN',
+    },
+    {
       name: 'preview tenant uses a separate binding and no legacy upstream',
       request: new Request('https://' + previewHost + '/api/not-yet-native'),
       status: 501,
       body: body => body.code === 'WORKER_LEGACY_FALLBACK_DISABLED',
     },
+    {
+      name: 'preview rejects a tenant binding collision',
+      request: new Request('https://' + previewHost + '/api/workspace'),
+      env: { RECRUITOS_PREVIEW_TENANT_ID: productionTenantId },
+      status: 503,
+      body: body => body.code === 'PREVIEW_TENANT_NOT_ISOLATED',
+    },
   ];
   const results = [];
   for (const item of cases) {
     try {
-      const response = await worker.fetch(item.request, env);
+      const response = await preview.fetch(item.request, { ...env, ...(item.env || {}) });
       const body = await response.json();
       results.push({
         name: item.name,
@@ -93,7 +119,7 @@ async function runSmoke() {
   }
   const passed = results.filter(item => item.passed).length;
   return Response.json({
-    service: 'recruitos-full-app-preview',
+    service: 'recruitos-platform-preview-smoke',
     runtime: 'cloudflare-workers',
     status: passed === results.length ? 'passed' : 'failed',
     passed,
@@ -104,6 +130,7 @@ async function runSmoke() {
       productionSupabaseAccess: false,
       legacyFallbackDisabled: true,
       upstreamOrigin: 'synthetic.invalid',
+      applicationHandlersAttached: false,
     },
   }, {
     status: passed === results.length ? 200 : 500,
@@ -112,7 +139,7 @@ async function runSmoke() {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === '/__smoke') {
       if (request.method !== 'GET') {
@@ -124,7 +151,7 @@ export default {
       return runSmoke();
     }
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
-      return worker.fetch(request, env);
+      return preview.fetch(request, baseEnv());
     }
     return new Response('Not found.', { status: 404, headers: { 'Cache-Control': 'no-store' } });
   },
