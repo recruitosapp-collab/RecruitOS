@@ -39,8 +39,9 @@ The wrapper logs one structured `RECRUITOS_APP_RUNTIME_SMOKE` event with per-cas
 
 - RecruitOS Cloudflare account: `580d769765b42c5eded0b415a5e7ea02`.
 - Script: `recruitos-app-migration-preview-20261128-r11b`.
-- Deployment ID: `005844d626714f94a6867669ba668918`.
+- Deployment ID: `cfe7b66c-2b2a-46d1-9a31-ec6400541f72`.
 - Version ID: `005844d6-2671-4f94-a686-7669ba668918`.
+- Observed runtime event: `2026-11-27T22:49:36.173Z` (`GET /` returned HTTP 200).
 - Main module: `worker-runtime-smoke.js`; 40 JavaScript modules uploaded.
 - Compatibility: `2026-11-19`, `nodejs_compat`.
 - Bindings: zero. No Supabase, R2, KV, D1, Cashfree, Gemini or production secret bindings.
