@@ -208,3 +208,7 @@ The RPC pins search_path to pg_catalog, pg_temp, serializes with candidate workf
 ## Submission/Pipeline browser read contract — 2026-11-28
 
 The Submission Pipeline register consumes the existing tenant-scoped `recruitos_list_submission_registry` read projection through `GET /api/workspace?view=submissions`. No additional table or RPC is introduced by the UI integration. The browser displays only the bounded server page and latest 20 append-only pipeline events, does not send a tenant selector, and does not use candidate email/phone in search or output. The UI flag remains disabled until the existing read migration and its candidate/requirement/submission/event reconciliation pass in disposable staging.
+
+## Candidate duplicate review contract — 2026-11-28
+
+Candidate email remains unique within a tenant: a changed/new profile that introduces a duplicate normalized email is rejected with a conflict. Shared phone numbers are not a hard uniqueness violation because household or alternate contact numbers can legitimately be shared. The candidate workflow normalizes phone digits, marks every profile sharing the same normalized phone as `needs_review`, and clears the ambiguous `phone_normalized` projection key so downstream matching cannot treat it as a unique contact. Candidate Registry pages expose the review flag; the UI requires confirmation before adding another profile with a shared phone. This does not replace the separate server-mediated consent evidence workflow.
