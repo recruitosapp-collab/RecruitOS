@@ -17,6 +17,7 @@ from pg_catalog.pg_proc p
 join pg_catalog.pg_namespace n on n.oid=p.pronamespace
 where n.nspname='public'
   and p.proname in (
+    'recruitos_record_client_registry','recruitos_record_agreement_registry','recruitos_record_requirement_registry',
     'recruitos_record_candidate_workflow','recruitos_record_candidate_pipeline',
     'recruitos_record_recruitment_workflow','recruitos_record_placement_workflow',
     'recruitos_record_candidate_core_workflow','recruitos_sync_requirement_status_from_workspace_store'
