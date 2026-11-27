@@ -39,7 +39,7 @@ test('backup route requires a quiescent snapshot before signing or auditing', ()
 test('restore reservation preflight runs before workspace reads and private-file staging', () => {
   const route = backupRoutes.slice(backupRoutes.indexOf("if (request.method === 'POST' && url.pathname === '/api/backup/restore')"))
   assert.ok(route.indexOf('stores.importAiCreditLedger([])') < route.indexOf("stores.readStore('workspace')"))
-  assert.ok(route.indexOf('stores.importAiCreditLedger([])') < route.indexOf('files.write('))
+  assert.ok(route.indexOf('stores.importAiCreditLedger([])') < route.indexOf('stageRestoredDocuments('))
   assert.match(backupRouteTests, /restore preflight rejects an active reservation/)
 })
 
