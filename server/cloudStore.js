@@ -246,6 +246,7 @@ export async function readCloudAiCreditLedger(limit = 10_000) {
 
 export async function readCloudAiCreditLedgerForBackup(limit = 10_000) {
   if (!cloudPersistenceEnabled || !supabase) throw new Error('Reservation-safe AI credit backup requires cloud persistence.')
+  if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) throw new Error('RecruitOS AI credit backup limit is invalid.')
   const { data, error } = await supabase.rpc('recruitos_export_ai_credit_ledger_for_backup', {
     p_tenant_id: tenantId,
     p_limit: limit,
