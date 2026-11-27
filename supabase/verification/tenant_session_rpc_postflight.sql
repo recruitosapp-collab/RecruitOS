@@ -41,6 +41,7 @@ select
       and position('public.platform_tenant_memberships' in lower(p.prosrc)) > 0
       and position('m.status = ''active''' in lower(p.prosrc)) > 0
       and length(lower(p.prosrc)) - length(replace(lower(p.prosrc), 'for share', '')) >= 2 * length('for share')
+      and position('isfinite(p_expires_at)' in lower(p.prosrc)) > 0
       and position('statement_timestamp()' in lower(p.prosrc)) > 0
       and position('existing.app_user_id = excluded.app_user_id' in lower(p.prosrc)) > 0
     when e.function_name = 'revoke_one' then
