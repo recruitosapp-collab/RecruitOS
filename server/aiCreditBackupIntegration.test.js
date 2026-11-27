@@ -107,8 +107,8 @@ test('local restore uses strict ledger integrity validation before mutation', ()
 
 test('local AI-credit accounting never normalizes away corrupt rows before use', () => {
   assert.match(serverIndex, /assertAiCreditLedgerIntegrity/)
-  assert.doesNotMatch(serverIndex, /normalizeAiCreditLedger\\(/)
-  assert.match(serverIndex, /const ledger = assertAiCreditLedgerIntegrity\\(billing\\.aiCreditLedger \\|\\| \\[\\]\\)/)
-  assert.match(serverIndex, /const freshLedger = assertAiCreditLedgerIntegrity\\(freshSettings\\.billing\\?\\.aiCreditLedger \\|\\| \\[\\]\\)/)
-  assert.match(serverIndex, /assertAiCreditLedgerIntegrity\\(savedSettings\\.billing\\?\\.aiCreditLedger \\|\\| \\[\\]\\)/)
+  assert.doesNotMatch(serverIndex, /normalizeAiCreditLedger\(/)
+  assert.match(serverIndex, /const ledger = assertAiCreditLedgerIntegrity\(billing\.aiCreditLedger \|\| \[\]\)/)
+  assert.match(serverIndex, /const freshLedger = assertAiCreditLedgerIntegrity\(freshSettings\.billing\?\.aiCreditLedger \|\| \[\]\)/)
+  assert.match(serverIndex, /assertAiCreditLedgerIntegrity\(savedSettings\.billing\?\.aiCreditLedger \|\| \[\]\)/)
 })
