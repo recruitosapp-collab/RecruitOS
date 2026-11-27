@@ -644,3 +644,27 @@ test('accepts valid leap-day candidate consent and retention dates', async () =>
   assert.equal(response.status, 200)
   assert.equal(h.data.workspace.candidates[0].retentionUntil, '2028-02-29')
 })
+
+test('recruiter candidate reads fail closed until recruiter record mapping exists', async () => {
+  const recruiter = { ...owner, id: 'recruiter-user-1', roleId: 'recruiter', isOwner: false }
+  const h = harness({ actor: recruiter })
+  const response = await handleWorkspaceRoute(new Request('https://recruitos.test/api/workspace?view=candidates', {
+    headers: { Cookie: `recruitos_session=${token}` },
+  }), h)
+  assert.equal(response.status, 403)
+  assert.equal((await response.json()).code, 'CANDIDATE_OWNER_SCOPE_UNAVAILABLE')
+})
+
+test('recruiter cannot read or replace the full agency candidate list through workspace fallback', async () => {
+  const recruiter = { ...owner, id: 'recruiter-user-1', roleId: 'recruiter', isOwner: false }
+  const h = harness({ actor: recruiter })
+  const read = await handleWorkspaceRoute(request('GET'), h)
+  const readBody = await read.json()
+  assert.deepEqual(readBody.candidates, [])
+  const input = baseWorkspace()
+  input.candidates[0].name = 'Attempted foreign edit'
+  const write = await handleWorkspaceRoute(request('PUT', input), h)
+  assert.equal(write.status, 403)
+  assert.equal((await write.json()).code, 'CANDIDATE_OWNER_SCOPE_UNAVAILABLE')
+  assert.equal(h.data.workspace.candidates[0].name, 'Candidate One')
+})
