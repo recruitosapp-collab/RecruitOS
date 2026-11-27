@@ -99,6 +99,7 @@ test('membership sync SECURITY DEFINER RPC uses a pinned search path and tenant-
   assert.ok(membershipInsert > membershipLock)
   assert.match(source, /p_tenant_id is null[\s\S]*?p_app_user_id is null/)
   assert.match(source, /p_status not in \('active', 'disabled'\)/)
+  assert.ok(source.includes(String.raw`p_email !~ '^\S+@\S+\.\S+$'`))
   assert.match(source, /p_role_code not in \('owner', 'admin', 'recruiter', 'viewer'\)/)
   assert.match(source, /v_active_count \+ v_pending_invites >= v_plan\.seat_limit/)
   assert.match(source, /public\.platform_tenant_invitations/)
