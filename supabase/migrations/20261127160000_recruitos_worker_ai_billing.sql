@@ -26,7 +26,9 @@ create table if not exists public.recruitos_ai_entitlement_snapshots (
   created_at timestamptz not null default statement_timestamp(),
   unique (tenant_id, id),
   unique (tenant_id, idempotency_key),
-  check (expires_at is null or expires_at > effective_at)
+  check (expires_at is null or expires_at > effective_at),
+  check ((included_credits is null and enforcement_enabled = false)
+    or (included_credits is not null and enforcement_enabled = true))
 );
 create index if not exists recruitos_ai_entitlement_snapshot_current_idx
   on public.recruitos_ai_entitlement_snapshots (tenant_id, month, effective_at desc, created_at desc);
@@ -255,7 +257,10 @@ begin
      or p_plan_version is null or length(btrim(p_plan_version)) not between 1 and 128
      or (p_included_credits is not null and p_included_credits not between 0 and 1000000)
      or p_prior_usage_credits is null or p_prior_usage_credits not between 0 and 1000000
-     or p_enforcement_enabled is null or p_effective_at is null
+     or p_enforcement_enabled is null
+     or (p_included_credits is not null and p_enforcement_enabled is not true)
+     or (p_included_credits is null and p_enforcement_enabled is not false)
+     or p_effective_at is null
      or (p_expires_at is not null and p_expires_at <= p_effective_at)
      or p_actor_id is null or length(btrim(p_actor_id)) not between 1 and 128
      or p_idempotency_key is null or length(btrim(p_idempotency_key)) not between 1 and 160 then
