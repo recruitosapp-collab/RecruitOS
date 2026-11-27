@@ -332,6 +332,7 @@ export async function readCloudFinanceRegistry(query) {
     p_agreement_id: query.agreementId || null,
     p_candidate_id: query.candidateId || null,
     p_owner_id: query.ownerId || null,
+    p_owner: query.owner || null,
     p_date_from: query.dateFrom || null,
     p_date_to: query.dateTo || null,
     p_follow_up_from: query.followUpFrom || null,
