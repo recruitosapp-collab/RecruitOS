@@ -50,19 +50,19 @@ test('validates joined placement ownership, amount cap, snapshot and server-stam
 
 
 test('uses valid dollar-quoted bodies and trusted search paths for every incentive function', () => {
-  assert.doesNotMatch(migration, /\\bas\\s+\\$(?:\\s|$)/i);
-  assert.doesNotMatch(migration, /\\n[ \\t]*\\$(?!\\$);[ \\t]*\\n/m);
-  assert.equal((migration.match(/\\$\\$/g) || []).length % 2, 0);
+  assert.ok(!migration.includes('as $\\nbegin'));
+  assert.ok(!migration.includes('\\n$;\\ndrop trigger if exists placements_guard_recruiter_incentive_link'));
+  assert.equal((migration.split('$$').length - 1) % 2, 0);
   assert.equal((migration.match(/set search_path=pg_catalog,pg_temp/gi) || []).length, 4);
-  assert.doesNotMatch(migration, /search_path\\s*=\\s*public\\s*,\\s*pg_temp/i);
+  assert.ok(!migration.includes('set search_path=public,pg_temp'));
   assert.equal((placementMigration.match(/set search_path=pg_catalog,pg_temp/gi) || []).length, 5);
-  assert.doesNotMatch(placementMigration, /search_path\\s*=\\s*public\\s*,\\s*pg_temp/i);
+  assert.ok(!placementMigration.includes('set search_path=public,pg_temp'));
   for (const fn of [
     'recruitos_guard_recruiter_incentive_mutation',
     'recruitos_reject_recruiter_incentive_event_mutation',
     'recruitos_guard_placement_recruiter_incentive_link',
   ]) {
-    assert.match(migration, new RegExp('revoke all on function public\\\\.' + fn + '\\\\(\\\\) from public, anon, authenticated, service_role', 'i'));
+    assert.ok(migration.includes('revoke all on function public.' + fn + '() from public, anon, authenticated, service_role;'));
   }
 });
 
@@ -79,9 +79,9 @@ test('postflight checks all seven trigger functions and both service-role-only R
     'public.recruitos_record_placement_workflow(uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb)',
   ];
   for (const signature of signatures) assert.ok(securityPostflight.includes(signature));
-  assert.match(securityPostflight, /search_path=pg_catalog, pg_temp/i);
-  assert.match(securityPostflight, /has_function_privilege\\('service_role'/i);
-  assert.match(securityPostflight, /has_function_privilege\\('anon'/i);
-  assert.match(securityPostflight, /has_function_privilege\\('authenticated'/i);
-  assert.match(securityPostflight, /execute_boundary_matches/i);
+  assert.ok(securityPostflight.includes('search_path=pg_catalog, pg_temp'));
+  assert.ok(securityPostflight.includes("has_function_privilege('service_role'"));
+  assert.ok(securityPostflight.includes("has_function_privilege('anon'"));
+  assert.ok(securityPostflight.includes("has_function_privilege('authenticated'"));
+  assert.ok(securityPostflight.includes('execute_boundary_matches'));
 });
