@@ -1,3 +1,5 @@
+import { hasCandidateDocumentChanges, normalizeCandidateDocumentLinks } from '../server/candidateDocumentPersistence.js';
+
 const MAX_FILE_DATA_URL_CHARS = 22_000_000;
 const MAX_DOCUMENT_BODY_BYTES = 24_000_000;
 const candidateRetentionFields = ['retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason'];
@@ -214,6 +216,61 @@ async function deleteRemovedFiles(previous, next, files) {
     .map((document) => files.remove(document.privateFileKey || document.id)));
 }
 
+async function cleanupNewPrivateFiles(previous, next, files) {
+  const previousKeys = new Set(previous.filter((document) => document.privateFile).map((document) => String(document.privateFileKey || document.id)));
+  const newKeys = [...new Set(next
+    .filter((document) => document.privateFile && document.privateFileKey && !previousKeys.has(String(document.privateFileKey)))
+    .map((document) => String(document.privateFileKey)))];
+  await Promise.allSettled(newKeys.map((key) => files.remove(key)));
+}
+
+async function persistDocumentSnapshot({
+  stores, expectedDocuments, previousDocuments, nextDocuments, candidates, actor, at, files, auditEvents,
+}) {
+  let persistedDocuments = nextDocuments;
+  const candidateChanged = hasCandidateDocumentChanges(previousDocuments, nextDocuments);
+  if (candidateChanged) {
+    try {
+      persistedDocuments = normalizeCandidateDocumentLinks(nextDocuments, candidates);
+    } catch (error) {
+      await cleanupNewPrivateFiles(previousDocuments, nextDocuments, files);
+      return { error: error.message || 'Candidate CV link is invalid.', status: error.status || 409 };
+    }
+    if (typeof stores.recordCandidateDocuments !== 'function') {
+      await cleanupNewPrivateFiles(previousDocuments, persistedDocuments, files);
+      return {
+        error: 'Candidate document relational persistence is not installed. Apply the candidate document migration before changing candidate CVs.',
+        status: 503,
+      };
+    }
+    try {
+      const result = await stores.recordCandidateDocuments({
+        expectedDocuments, documents: persistedDocuments, candidates, actor, at, auditEvents,
+      });
+      if (!result?.saved) {
+        await cleanupNewPrivateFiles(previousDocuments, persistedDocuments, files);
+        return { error: 'Candidate documents changed in another request. Reload and retry.', status: 409 };
+      }
+    } catch {
+      await cleanupNewPrivateFiles(previousDocuments, persistedDocuments, files);
+      return {
+        error: 'Candidate document relational persistence is unavailable. Apply the candidate document migration before changing candidate CVs.',
+        status: 503,
+      };
+    }
+  } else {
+    await stores.writeStore('documents', persistedDocuments);
+    await persistAudit(stores, auditEvents);
+  }
+
+  try {
+    await deleteRemovedFiles(previousDocuments, persistedDocuments, files);
+    return { ok: true, documents: persistedDocuments, cleanupPending: false };
+  } catch {
+    return { ok: true, documents: persistedDocuments, cleanupPending: true };
+  }
+}
+
 async function authenticate(request, sessions, stores, now) {
   const token = cookieValue(request, 'recruitos_session');
   if (!token) return { response: json({ error: 'Sign in required.' }, 401) };
@@ -282,6 +339,9 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
         candidates = workspace.candidates || [];
         for (const document of writableCandidateDocuments) {
           const existing = existingById.get(String(document.id));
+          if (existing?.type === 'Candidate CV' && typeof document.fileData === 'string') {
+            return json({ error: 'Candidate CV file content is immutable; upload a new document ID for a replacement.' }, 409);
+          }
           const linkError = candidateCvLinkError(document, existing, candidates);
           if (linkError) return json({ error: linkError }, 409);
           if (candidateRetentionMetadataChanged(document, existing)) {
@@ -304,10 +364,13 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
         const retained = preserved.filter((document) => !documentAllowed(document, actor, roles, 'write') || !allowedIds.has(String(document.id)));
         next = [...allowed, ...retained];
       }
-      await stores.writeStore('documents', next);
-      await deleteRemovedFiles(documents, next, files);
-      await persistAudit(stores, documentAuditDiff(documents, next, actor));
-      return json({ ok: true });
+      const auditEvents = documentAuditDiff(documents, next, actor);
+      const saved = await persistDocumentSnapshot({
+        stores, expectedDocuments: current, previousDocuments: documents, nextDocuments: next,
+        candidates, actor, at: new Date(now()).toISOString(), files, auditEvents,
+      });
+      if (saved.error) return json({ error: saved.error }, saved.status);
+      return json({ ok: true, cleanupPending: saved.cleanupPending === true });
     }
 
     if (url.pathname === '/api/documents' && request.method === 'POST') {
@@ -320,10 +383,15 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       if (typeof document.fileData === 'string' && document.fileData.length > MAX_FILE_DATA_URL_CHARS) return json({ error: 'Uploaded file exceeds the 15 MB limit.' }, 413);
       if (!existingPrivateReferenceAllowed(document, documents)) return json({ error: 'Private document references can only be retained from an existing document.' }, 400);
       const existing = documents.find((item) => String(item.id) === String(document.id));
+      let candidates = [];
       if (document.type === 'Candidate CV') {
+        if (existing?.type === 'Candidate CV' && typeof document.fileData === 'string') {
+          return json({ error: 'Candidate CV file content is immutable; upload a new document ID for a replacement.' }, 409);
+        }
         const workspace = await stores.readStore('workspace') ?? {};
         if (!Array.isArray(workspace.candidates ?? [])) return json({ error: 'Workspace candidate records are unavailable.' }, 503);
-        const linkError = candidateCvLinkError(document, existing, workspace.candidates || []);
+        candidates = workspace.candidates || [];
+        const linkError = candidateCvLinkError(document, existing, candidates);
         if (linkError) return json({ error: linkError }, 409);
         if (candidateRetentionMetadataChanged(document, existing)) {
           return json({ error: 'Candidate CV retention metadata can only be changed through the retention review action.' }, 400);
@@ -331,10 +399,13 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       }
       const safe = await protectDocumentFile(preserveCandidateRetentionFields(document, existing), existing, files);
       const next = [safe, ...documents.filter((item) => String(item.id) !== String(document.id))];
-      await stores.writeStore('documents', next);
-      await deleteRemovedFiles(documents, next, files);
-      await persistAudit(stores, documentAuditDiff(documents, next, actor));
-      return json({ ok: true });
+      const auditEvents = documentAuditDiff(documents, next, actor);
+      const saved = await persistDocumentSnapshot({
+        stores, expectedDocuments: current, previousDocuments: documents, nextDocuments: next,
+        candidates, actor, at: new Date(now()).toISOString(), files, auditEvents,
+      });
+      if (saved.error) return json({ error: saved.error }, saved.status);
+      return json({ ok: true, cleanupPending: saved.cleanupPending === true });
     }
 
     const retentionMatch = url.pathname.match(/^\/api\/documents\/([^/]+)\/retention$/);
@@ -370,9 +441,12 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
         ['retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason'],
         at,
       ));
-      await stores.writeStore('documents', next);
-      await persistAudit(stores, events);
-      return json({ document: updated });
+      const saved = await persistDocumentSnapshot({
+        stores, expectedDocuments: current, previousDocuments: documents, nextDocuments: next,
+        candidates: workspace.candidates || [], actor, at, files, auditEvents: events,
+      });
+      if (saved.error) return json({ error: saved.error }, saved.status);
+      return json({ document: updated, cleanupPending: saved.cleanupPending === true });
     }
 
     const documentMatch = url.pathname.match(/^\/api\/documents\/([^/]+)$/);
@@ -405,10 +479,15 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
         }
       }
       const next = documents.filter((item) => String(item.id) !== id);
-      await stores.writeStore('documents', next);
-      await deleteRemovedFiles(documents, next, files);
-      await persistAudit(stores, documentAuditDiff(documents, next, actor));
-      return json({ ok: true });
+      const workspace = target.type === 'Candidate CV' ? await stores.readStore('workspace') ?? {} : {};
+      const candidates = Array.isArray(workspace.candidates) ? workspace.candidates : [];
+      const auditEvents = documentAuditDiff(documents, next, actor);
+      const saved = await persistDocumentSnapshot({
+        stores, expectedDocuments: current, previousDocuments: documents, nextDocuments: next,
+        candidates, actor, at: new Date(now()).toISOString(), files, auditEvents,
+      });
+      if (saved.error) return json({ error: saved.error }, saved.status);
+      return json({ ok: true, cleanupPending: saved.cleanupPending === true });
     }
 
     return json({ error: 'Not found.' }, 404);
