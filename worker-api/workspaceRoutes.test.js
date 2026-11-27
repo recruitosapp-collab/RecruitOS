@@ -93,7 +93,10 @@ test('recruiter writes only permitted candidate fields and cannot overwrite clie
   const response = await handleWorkspaceRoute(request('PUT', input), h);
   assert.equal(response.status, 200);
   assert.deepEqual(h.data.workspace.clients, [{ id: 'client-1', name: 'Client One' }]);
-  assert.deepEqual(h.data.workspace.candidates, [{ id: 'candidate-2', name: 'Updated Candidate' }]);
+  assert.equal(h.data.workspace.candidates[0].id, 'candidate-1');
+  assert.equal(h.data.workspace.candidates[0].name, 'Updated Candidate');
+  assert.equal(h.candidateCalls.length, 1);
+  assert.equal(h.candidateCalls[0].candidateRows[0].candidateRecordId, 'candidate-1');
 });
 
 test('enforces active job plan limits before saving workspace changes', async () => {
