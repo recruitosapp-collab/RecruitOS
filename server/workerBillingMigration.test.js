@@ -79,7 +79,7 @@ test('trial/free/cancel lifecycle uses tenant row locks, advisory locks and idem
     const end = sql.indexOf('$function$;', start);
     const block = sql.slice(start, end);
     assert.ok(block.includes('from public.agencies where id = p_tenant_id for update'), name + ' locks tenant row');
-    assert.ok(block.includes("pg_advisory_xact_lock(hashtext('billing-subscription:'), name + ' locks subscription lifecycle');
+    assert.ok(block.includes("pg_advisory_xact_lock(hashtext('billing-subscription:'")), name + ' locks subscription lifecycle');
     assert.ok(block.includes('p_idempotency_key'), name + ' requires idempotency');
   }
   assert.ok(sql.includes('cancel_at_period_end = true'));
@@ -99,5 +99,5 @@ test('postflight is read-only and reports RLS, grants and row counts', () => {
   assert.ok(executable.includes('relforcerowsecurity'));
   assert.ok(executable.includes('has_function_privilege'));
   assert.ok(executable.includes('recruitos_entitlement_snapshots'));
-  assert.equal(/^\\s*(insert|update|delete|alter|drop|create|grant|revoke)\\b/im.test(executable), false);
+  assert.equal(/^\s*(insert|update|delete|alter|drop|create|grant|revoke)\b/im.test(executable), false);
 });
