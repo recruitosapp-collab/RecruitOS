@@ -65,7 +65,7 @@ export function createAiCreditReservationRepository({
       if (!UUID_PATTERN.test(planVersionId) || !UUID_PATTERN.test(entitlementSnapshotId)) {
         throw new TypeError('A durable plan-versioned entitlement snapshot is required.');
       }
-      const data = await rpc('recruitos_ai_credit_reserve_versioned', {
+      const data = await rpc('recruitos_ai_credit_reserve_versioned_v1', {
         p_tenant_id: tenant,
         p_month: normalized.month,
         p_task: normalized.task,
