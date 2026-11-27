@@ -60,7 +60,14 @@ export function createAiCreditReservationRepository({
   return Object.freeze({
     async reserve(input) {
       const normalized = normalizeAiCreditReservationInput(input);
-      const data = await rpc('recruitos_ai_credit_reserve', {
+      const snapshotId = String(input?.entitlementSnapshotId || '').trim();
+      const planCode = String(input?.planId || '').trim();
+      const planVersion = Number(input?.planVersion);
+      if (!UUID_PATTERN.test(snapshotId) || !/^[a-z][a-z0-9_-]{1,31}$/.test(planCode)
+        || !Number.isSafeInteger(planVersion) || planVersion < 1) {
+        throw new TypeError('A durable plan-versioned AI entitlement snapshot is required.');
+      }
+      const data = await rpc('recruitos_ai_credit_reserve_with_snapshot', {
         p_tenant_id: tenant,
         p_month: normalized.month,
         p_task: normalized.task,
@@ -70,6 +77,9 @@ export function createAiCreditReservationRepository({
         p_enforcement_enabled: normalized.enforcementEnabled,
         p_actor_id: normalized.actorId,
         p_ttl_seconds: normalized.ttlSeconds,
+        p_entitlement_snapshot_id: snapshotId,
+        p_plan_code: planCode,
+        p_plan_version: planVersion,
       });
       return normalizeAiCreditReservationResult(data);
     },
