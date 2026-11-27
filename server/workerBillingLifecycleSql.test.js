@@ -112,6 +112,9 @@ test('billing read projection is owner-only, tenant-locked and read-only', async
   assert.match(fn, /p_limit < 1 or p_limit > 100/);
   assert.match(fn, /where l\.tenant_id = p_tenant_id/);
   assert.match(fn, /subscriptionAvailable/);
+  assert.match(fn, /entitlementActive/);
+  assert.match(fn, /trial_started_at <= v_now/);
+  assert.match(fn, /current_period_start <= v_now/);
   assert.match(fn, /bucketBalances/);
   assert.match(fn, /totalEntries/);
   assert.doesNotMatch(fn, /\b(insert|update|delete)\b/i);
