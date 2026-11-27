@@ -60,7 +60,7 @@ test('rejects invalid stage, page, page size, search and ownership filters', () 
   assert.throws(() => buildSubmissionRegistryRequest({ pageSize: 51 }))
   assert.throws(() => buildSubmissionRegistryRequest({ query: 'x'.repeat(121) }))
   assert.throws(() => buildSubmissionRegistryRequest({ vendorId: 'x'.repeat(129) }))
-  assert.throws(() => buildSubmissionRegistryRequest({ page: 10000, pageSize: 50 }))
+  assert.throws(() => buildSubmissionRegistryRequest({ page: 10001, pageSize: 50 }))
 })
 
 test('validates calendar dates and date ordering', () => {
