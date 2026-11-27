@@ -29,6 +29,7 @@ const routeCases = [
   { group: 'cashfree-webhook', flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED', path: '/api/billing/cashfree/webhook', method: 'POST' },
   { group: 'ai-credit-refund', flag: 'RECRUITOS_WORKER_AI_REFUND_ROUTES_ENABLED', path: '/api/billing/ai-credits/refund', method: 'POST' },
   { group: 'billing-read', flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED', path: '/api/billing/entitlements', method: 'GET' },
+  { group: 'billing-read', flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED', path: '/api/billing/ai-ledger', method: 'GET' },
 ];
 
 test('recognizes every enabled Worker-native route group and accepts complete configuration', () => {
@@ -153,6 +154,18 @@ test('does not validate disabled routes or similarly prefixed unrelated paths', 
     env: { ...baseEnv, RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true' },
     tenantId,
   }).group, 'billing-read');
+  assert.equal(resolveEnabledRouteConfig({
+    pathname: '/api/billing/ai-ledger',
+    method: 'GET',
+    env: { ...baseEnv, RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true' },
+    tenantId,
+  }).group, 'billing-read');
+  assert.equal(resolveEnabledRouteConfig({
+    pathname: '/api/billing/ai-ledger',
+    method: 'POST',
+    env: { ...baseEnv, RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true' },
+    tenantId,
+  }), null);
 });
 
 
