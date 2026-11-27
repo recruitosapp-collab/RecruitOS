@@ -14,6 +14,7 @@ import { applyCandidateSubmissionLifecycle } from './candidateSubmissionLifecycl
 import { toPlacementPersistenceRows } from './placementPersistence.js'
 import { applyRecruiterIncentiveLifecycle } from './recruiterIncentiveLifecycle.js'
 import { toRecruiterIncentivePersistenceRows } from './recruiterIncentivePersistence.js'
+import { normalizeAiCreditLedgerRestoreEntries } from './aiCreditBackupValidation.js'
 import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, readCloudAiCreditLedgerForBackup, reserveCloudAiCredit, settleCloudAiCreditReservation, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
@@ -272,7 +273,20 @@ function validBackupPayload(payload) {
   if (payload.documents.some((document) => typeof document.fileData === 'string' && document.fileData.length > 22_000_000)) return false
   if (!Array.isArray(payload.roles) || !payload.roles.some((role) => role?.id === 'owner')) return false
   if (payload.settings !== undefined && (!payload.settings || typeof payload.settings !== 'object' || Array.isArray(payload.settings))) return false
-  if (payload.aiCreditLedger !== undefined && (!Array.isArray(payload.aiCreditLedger) || payload.aiCreditLedger.some((entry) => !entry || typeof entry.idempotencyKey !== 'string' || typeof entry.type !== 'string' || typeof entry.bucket !== 'string' || !Number.isInteger(entry.creditsDelta) || typeof entry.month !== 'string'))) return false
+  if (payload.aiCreditLedger !== undefined) {
+    if (!Array.isArray(payload.aiCreditLedger)) return false
+    if (cloudPersistenceEnabled) {
+      // Reject malformed durable ledger history before restore preflight or any
+      // workspace/document mutation. The tenant is supplied only by the server RPC.
+      try {
+        normalizeAiCreditLedgerRestoreEntries(payload.aiCreditLedger)
+      } catch {
+        return false
+      }
+    } else if (payload.aiCreditLedger.some((entry) => !entry || typeof entry.idempotencyKey !== 'string' || typeof entry.type !== 'string' || typeof entry.bucket !== 'string' || !Number.isInteger(entry.creditsDelta) || typeof entry.month !== 'string')) {
+      return false
+    }
+  }
   const roleIds = new Set()
   const roleNames = new Set()
   for (const role of payload.roles) {
