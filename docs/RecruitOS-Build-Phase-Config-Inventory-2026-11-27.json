@@ -1,0 +1,242 @@
+{
+  "capturedOn": "2026-11-27",
+  "scope": "Read-only Supabase build-phase configuration inventory",
+  "project": {
+    "id": "smabksaqfsnycavanyyv",
+    "region": "ap-south-1",
+    "postgresMajor": 17
+  },
+  "tenantLabelsAreUnmapped": true,
+  "tenants": [
+    {
+      "label": "tenant-A-unmapped",
+      "stores": {
+        "audit-events": {
+          "count": 0
+        },
+        "roles": {
+          "count": 9
+        },
+        "settings": {
+          "topLevelKeys": [
+            "billing"
+          ],
+          "planId": "free",
+          "timezone": null,
+          "billingEnforcementEnabled": null
+        },
+        "users": {
+          "count": 0
+        },
+        "workspace": {
+          "clients": 0,
+          "candidates": 0,
+          "requirements": 0,
+          "interviews": 0,
+          "invoices": 0,
+          "collections": 0
+        }
+      }
+    },
+    {
+      "label": "tenant-B-unmapped",
+      "stores": {
+        "roles": {
+          "count": 9
+        },
+        "sessions": {
+          "count": 0
+        }
+      },
+      "workspaceStorePresent": false,
+      "usersStorePresent": false
+    }
+  ],
+  "sharedRoleConfiguration": [
+    {
+      "id": "account-manager",
+      "name": "Account Manager",
+      "canEdit": true,
+      "canManageTeam": false,
+      "modules": [
+        "Dashboard",
+        "Leads & CRM",
+        "Agreements",
+        "Requirements",
+        "Candidates",
+        "Interviews",
+        "Placements",
+        "Invoices",
+        "Documents"
+      ]
+    },
+    {
+      "id": "business-development-manager",
+      "name": "Business Development Manager",
+      "canEdit": true,
+      "canManageTeam": false,
+      "modules": [
+        "Dashboard",
+        "Leads & CRM",
+        "Agreements",
+        "Reports"
+      ]
+    },
+    {
+      "id": "finance-manager",
+      "name": "Finance Manager",
+      "canEdit": true,
+      "canManageTeam": false,
+      "modules": [
+        "Dashboard",
+        "Leads & CRM",
+        "Agreements",
+        "Invoices",
+        "Documents",
+        "Collections",
+        "Reports"
+      ]
+    },
+    {
+      "id": "operations-executive",
+      "name": "Operations Executive",
+      "canEdit": true,
+      "canManageTeam": false,
+      "modules": [
+        "Dashboard",
+        "Leads & CRM",
+        "Requirements",
+        "Candidates",
+        "Interviews",
+        "Placements",
+        "Invoices",
+        "Documents",
+        "Collections",
+        "Vendors"
+      ]
+    },
+    {
+      "id": "owner",
+      "name": "Agency Owner",
+      "canEdit": true,
+      "canManageTeam": true,
+      "modules": [
+        "Dashboard",
+        "Leads & CRM",
+        "Agreements",
+        "Requirements",
+        "Candidates",
+        "Interviews",
+        "Placements",
+        "Invoices",
+        "Documents",
+        "Collections",
+        "Recruiters",
+        "Vendors",
+        "Reports",
+        "AI Assistant",
+        "Settings"
+      ]
+    },
+    {
+      "id": "recruiter",
+      "name": "Recruiter",
+      "canEdit": true,
+      "canManageTeam": false,
+      "modules": [
+        "Dashboard",
+        "Leads & CRM",
+        "Requirements",
+        "Candidates",
+        "Interviews",
+        "Placements",
+        "Documents"
+      ]
+    },
+    {
+      "id": "recruitment-manager",
+      "name": "Recruitment Manager",
+      "canEdit": true,
+      "canManageTeam": true,
+      "modules": [
+        "Dashboard",
+        "Leads & CRM",
+        "Requirements",
+        "Candidates",
+        "Interviews",
+        "Placements",
+        "Documents",
+        "Recruiters",
+        "Reports"
+      ]
+    },
+    {
+      "id": "super-admin",
+      "name": "Super Admin",
+      "canEdit": true,
+      "canManageTeam": true,
+      "modules": [
+        "Dashboard",
+        "Leads & CRM",
+        "Agreements",
+        "Requirements",
+        "Candidates",
+        "Interviews",
+        "Placements",
+        "Invoices",
+        "Documents",
+        "Collections",
+        "Recruiters",
+        "Vendors",
+        "Reports",
+        "AI Assistant",
+        "Settings"
+      ]
+    },
+    {
+      "id": "viewer",
+      "name": "Viewer",
+      "canEdit": false,
+      "canManageTeam": false,
+      "modules": [
+        "Dashboard",
+        "Leads & CRM",
+        "Agreements",
+        "Requirements",
+        "Candidates",
+        "Interviews",
+        "Placements",
+        "Invoices",
+        "Documents",
+        "Collections",
+        "Recruiters",
+        "Vendors",
+        "Reports",
+        "AI Assistant"
+      ]
+    }
+  ],
+  "privateStorage": {
+    "bucket": "recruitos-private-documents",
+    "public": false,
+    "objects": 0,
+    "bytes": 0
+  },
+  "customerDataCheck": {
+    "supabaseWorkspaceRecordsObserved": 0,
+    "source": "workspace_stores aggregate read-only query",
+    "renderLocalFilesystemInspected": false
+  },
+  "safety": {
+    "secretsExported": false,
+    "userPiiExported": false,
+    "previewDataCopied": false,
+    "tenantIdentityMappedToRenderProduction": false,
+    "productionDataMutated": false
+  },
+  "limitations": [
+    "Tenant labels are query-order labels only and are not mapped to Render production or Preview.",
+    "Render local JSON stores and private-document filesystem were not accessible in this read-only inventory.",
+    "This is a configuration/count snapshot, not a data backup or restore artifact."
+  ]
+}
