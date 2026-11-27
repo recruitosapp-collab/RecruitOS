@@ -390,7 +390,8 @@ async function platformReadiness(env, tenantId) {
       }
     }
 
-    if ((incomingUrl.pathname === '/api/billing/entitlements'
+    if ((incomingUrl.pathname === '/api/ai/usage'
+      || incomingUrl.pathname === '/api/billing/entitlements'
       || incomingUrl.pathname === '/api/billing/subscription'
       || incomingUrl.pathname === '/api/billing/ai-ledger')
       && env.RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED === 'true') {
