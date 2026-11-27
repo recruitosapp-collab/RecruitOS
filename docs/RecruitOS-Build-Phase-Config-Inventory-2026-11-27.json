@@ -354,14 +354,12 @@
       {
         "storeKey": "roles",
         "rows": 2,
-        "records": 18,
-        "payloadBytes": null
+        "records": 18
       },
       {
         "storeKey": "sessions",
         "rows": 1,
-        "records": 0,
-        "payloadBytes": null
+        "records": 0
       },
       {
         "storeKey": "settings",
@@ -372,8 +370,7 @@
       {
         "storeKey": "users",
         "rows": 1,
-        "records": 0,
-        "payloadBytes": null
+        "records": 0
       },
       {
         "storeKey": "workspace",
