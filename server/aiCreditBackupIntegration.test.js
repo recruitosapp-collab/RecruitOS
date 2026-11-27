@@ -27,25 +27,31 @@ const restoreRoute = restoreStart >= 0 && restoreEnd > restoreStart
   ? serverIndex.slice(restoreStart, restoreEnd)
   : ''
 
-test('Node cloud backup uses the reservation-quiescent export RPC', () => {
+test('Node cloud backup uses the reservation-quiescent export RPC and strict snapshot validator', () => {
   assert.ok(safeReaderStart >= 0 && safeReaderEnd > safeReaderStart)
   assert.match(safeReader, /rpc\('recruitos_export_ai_credit_ledger_for_backup'/)
   assert.doesNotMatch(safeReader, /\.from\('ai_credit_ledger'\)/)
-  assert.match(safeReader, /snapshot\.entries\.length !== snapshot\.total/)
-  assert.match(safeReader, /validateAiCreditLedgerBackupSnapshot\\(data, tenantId, limit\\)/)
+  assert.match(safeReader, /validateAiCreditLedgerBackupSnapshot\(data, tenantId, limit\)/)
+  assert.match(safeReader, /limit < 1 \|\| limit > 10_000/)
 })
 
-test('Node cloud restore uses one atomic reservation-aware import RPC', () => {
+test('Node cloud restore uses one atomic reservation-aware import RPC and strict input validation', () => {
   assert.ok(importStart >= 0 && importEnd > importStart)
   assert.match(safeImporter, /rpc\('recruitos_import_ai_credit_ledger_for_restore'/)
   assert.doesNotMatch(safeImporter, /\.upsert\(/)
-  assert.match(safeImporter, /normalizeAiCreditLedgerRestoreEntries\\(entries\\)/)\n  assert.match(safeImporter, /data\\.imported \\+ data\\.skipped !== rows\\.length/)
+  assert.match(safeImporter, /normalizeAiCreditLedgerRestoreEntries\(entries\)/)
+  assert.match(safeImporter, /data\.imported \+ data\.skipped !== rows\.length/)
 })
 
 test('Node backup takes the guarded ledger snapshot before private-document writes', () => {
   assert.ok(backupSnapshot.includes('readCloudAiCreditLedgerForBackup()'))
   assert.ok(backupSnapshot.indexOf('readCloudAiCreditLedgerForBackup()') < backupSnapshot.indexOf('secureDocumentList(currentDocuments)'))
   assert.ok(backupSnapshot.indexOf('readCloudAiCreditLedgerForBackup()') < backupSnapshot.indexOf('writeStore(documentsFile, savedDocuments)'))
+})
+
+test('Node backup removes the stale JSON ledger copy when the durable ledger snapshot is included', () => {
+  assert.match(backupSnapshot, /delete backupSettings\.billing\.aiCreditLedger/)
+  assert.match(backupSnapshot, /settings: backupSettings/)
 })
 
 test('Node backup audit is recorded only after a successful snapshot', () => {
@@ -67,9 +73,4 @@ test('Worker backup and restore retain their reservation-safe adapter boundary',
   assert.match(workerBackupRoutes, /readAiCreditLedgerForBackup\(\)/)
   assert.match(workerBackupRoutes, /importAiCreditLedger\(\[\]\)/)
   assert.match(workerBackupRoutes, /stores\.importAiCreditLedger\(backupData\.aiCreditLedger\)/)
-})
-
-test('cloud backup omits the stale JSON ledger copy when the durable ledger snapshot is included', () => {
-  assert.match(backupSnapshot, /delete backupSettings\\.billing\\.aiCreditLedger/)
-  assert.match(backupSnapshot, /settings: backupSettings/)
 })
