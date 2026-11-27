@@ -6,6 +6,7 @@ import { applyInterviewLifecycle } from '../server/interviewLifecycle.js';
 import { applyCandidateSubmissionLifecycle } from '../server/candidateSubmissionLifecycle.js';
 import { applyCandidateRegistryLifecycle } from '../server/candidateRegistryValidation.js';
 import { applyRequirementAudit, validateRequirementWorkspace } from '../server/requirementRegistryValidation.js';
+import { applyAgreementAudit, applyRequirementAgreementSnapshots, validateAgreementWorkspace } from '../server/agreementRegistryValidation.js';
 import { listCandidatesFromWorkspace, parseCandidateListQuery } from '../server/candidateRegistryQuery.js';
 import { candidateOwnerScopeStatus } from '../server/candidateOwnerScope.js';
 import { listRequirementsFromWorkspace, parseRequirementListQuery } from '../server/requirementRegistryQuery.js';
@@ -306,7 +307,14 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
         idFactory: () => globalThis.crypto.randomUUID(),
       });
       if (!incentiveResult.ok) return { status: incentiveResult.status || 400, body: { error: incentiveResult.error } };
-      const requirementAuditedWorkspace = applyRequirementAudit(incentiveResult.workspace, current, actor, { at: instant.toISOString() });
+      const agreementAuditedWorkspace = applyAgreementAudit(incentiveResult.workspace, current, actor, {
+        at: instant.toISOString(),
+        createId: () => globalThis.crypto.randomUUID(),
+      });
+      const agreementValidationError = validateAgreementWorkspace(agreementAuditedWorkspace, current);
+      if (agreementValidationError) return { status: 400, body: { error: agreementValidationError } };
+      const requirementSnapshotWorkspace = applyRequirementAgreementSnapshots(agreementAuditedWorkspace, current, actor, { at: instant.toISOString() });
+      const requirementAuditedWorkspace = applyRequirementAudit(requirementSnapshotWorkspace, current, actor, { at: instant.toISOString() });
       const requirementValidationError = validateRequirementWorkspace(requirementAuditedWorkspace, current);
       if (requirementValidationError) return { status: 400, body: { error: requirementValidationError } };
       const candidateResult = applyCandidateRegistryLifecycle(requirementAuditedWorkspace, current, actor, {
@@ -332,11 +340,16 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
         return { status: 400, body: { error: error?.message || 'Placement or recruiter incentive persistence validation failed.' } };
       }
       const candidateWorkflowChanged = candidateResult.candidateEvents.length > 0 || submissionResult.events.length > 0;
+      const requirementProjectionChanged = JSON.stringify(validatedWorkspace.clients || []) !== JSON.stringify(current?.clients || [])
+        || JSON.stringify(validatedWorkspace.requirements || []) !== JSON.stringify(current?.requirements || [])
+        || JSON.stringify(validatedWorkspace.workspaceData?.Agreements || []) !== JSON.stringify(current?.workspaceData?.Agreements || []);
       if (candidateWorkflowChanged) {
         if (typeof stores.recordCandidateCoreWorkflow !== 'function') {
           return { status: 503, body: { error: 'Candidate registry relational persistence is not installed. Apply the candidate registry core workflow migration.', code: 'CANDIDATE_CORE_WORKFLOW_UNAVAILABLE' } };
         }
         const persisted = await stores.recordCandidateCoreWorkflow({
+          actorId: actor.id,
+          projectRequirements: requirementProjectionChanged,
           expectedWorkspace: current,
           workspace: validatedWorkspace,
           auditEvents,
