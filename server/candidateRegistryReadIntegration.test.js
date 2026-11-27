@@ -32,6 +32,7 @@ test('Worker workspace route enforces role and plan access before candidate read
 test('Worker repository never accepts a tenant ID from candidate list query parameters', () => {
   const source = read('../worker-api/tenantStore.js');
   assert.match(source, /p_tenant_id: tenant/);
+  assert.match(source, /buildCandidateWorkflowPayload\(\{\s*tenantId: tenant/);
   assert.match(source, /recruitos_list_candidate_registry/);
   assert.doesNotMatch(source, /p_tenant_id: query\./);
 });
