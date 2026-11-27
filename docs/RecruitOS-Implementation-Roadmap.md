@@ -416,3 +416,6 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Register #169 AI credit adjustment route, feature flag and Worker dispatch with zero-upstream tests after AI Billing owner review.
 - [ ] Add Worker-native or explicit fail-closed route handling for /api/ai/models and /api/ai/extract-resume with AI Billing owner.
 - [ ] Run full repository tests, build/lint and disposable Cloudflare/Supabase staging before production fallback removal.
+
+
+- [ ] Replace the Node-local /api/ai/models call to 127.0.0.1:11434/api/tags with a Worker-native provider/model discovery contract or an explicit fail-closed response; register /api/ai/extract-resume separately from /api/ai/generate.
