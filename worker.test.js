@@ -882,3 +882,26 @@ test('routes unsupported AI-ledger write through the Worker fail-closed gate', a
     assert.equal(calls, 0)
   } finally { globalThis.fetch = originalFetch }
 })
+
+
+test('blocks isolate-local Worker subscription mutations until the durable AI Billing contract exists', async () => {
+  const originalFetch = globalThis.fetch
+  let calls = 0
+  globalThis.fetch = async () => { calls += 1; throw new Error('neither Supabase mutation nor legacy proxy is allowed') }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/billing/subscription', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'start_trial' }),
+    }), {
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+    })
+    assert.equal(response.status, 501)
+    assert.equal((await response.json()).code, 'SUBSCRIPTION_MUTATIONS_NOT_READY')
+    assert.equal(calls, 0)
+  } finally { globalThis.fetch = originalFetch }
+})
