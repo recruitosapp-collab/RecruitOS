@@ -15,8 +15,8 @@ $$;
 
 create index if not exists agreements_tenant_search_gin_idx
   on public.agreements using gin (
-    to_tsvector('simple'::regconfig, concat_ws(' ', agreement_id, coalesce(agreement_code, ''),
-      agreement_name, agreement_type, status, fee_model, payment_terms, client_name_snapshot))
+    to_tsvector('simple'::regconfig, concat_ws(' ', agreement_id, coalesce(agreement_code, ''), client_id,
+      agreement_name, agreement_type, status, fee_model, payment_terms, notice_period, currency, client_name_snapshot))
   );
 create index if not exists agreements_tenant_status_updated_idx
   on public.agreements (tenant_id, status, updated_at desc, agreement_id asc);
@@ -167,8 +167,8 @@ begin
       and (p_expiry_from is null or a.expiry_date >= p_expiry_from)
       and (p_expiry_to is null or a.expiry_date <= p_expiry_to)
       and (coalesce(trim(p_query), '') = '' or
-        to_tsvector('simple'::regconfig, concat_ws(' ', a.agreement_id, coalesce(a.agreement_code, ''),
-          a.agreement_name, a.agreement_type, a.status, a.fee_model, a.payment_terms, a.client_name_snapshot))
+        to_tsvector('simple'::regconfig, concat_ws(' ', a.agreement_id, coalesce(a.agreement_code, ''), a.client_id,
+          a.agreement_name, a.agreement_type, a.status, a.fee_model, a.payment_terms, a.notice_period, a.currency, a.client_name_snapshot))
         @@ plainto_tsquery('simple'::regconfig, trim(p_query)))
   ),
   counted as (
