@@ -39,3 +39,6 @@ This preview is not application API E2E, signed-in session testing, Supabase sta
 ## Scheduled-runtime attempt
 
 The smoke entrypoint also exports a `scheduled` handler that runs the same 11-case suite and emits a `RECRUITOS_PREVIEW_SMOKE` invocation log. A temporary every-minute Cron Trigger was added only to this isolated preview script after confirming it had no pre-existing schedules. Cloudflare confirmed the `fetch` and `scheduled` handlers and the schedule configuration, but no invocation events appeared in Observability during the verification window. The temporary schedule was removed and the schedules endpoint was re-read as empty. No recurring trigger remains. Local Node tests invoke the scheduled handler directly and pass; Cloudflare scheduled execution is not claimed.
+
+
+The 16 cases now also pin the known parity gaps: unregistered `GET /api/ai/models` is blocked by the no-fallback guard; subscription reads return the current 501; Cashfree webhook and subscription creation fail closed when sandbox bindings are missing and return the explicit not-implemented contract when only synthetic bindings are supplied. These are gap assertions, not claims that the endpoints are implemented.
