@@ -266,7 +266,7 @@ export async function readCloudAiCreditLedgerForBackup(limit = 10_000) {
       || typeof row.idempotency_key !== 'string' || !row.idempotency_key.trim()
       || typeof row.entry_type !== 'string' || typeof row.bucket !== 'string'
       || !Number.isSafeInteger(row.credits_delta) || row.credits_delta === 0
-      || typeof row.month !== 'string' || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(row.month)
+      || typeof row.month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(row.month)
       || typeof row.created_at !== 'string') {
       throw new Error('RecruitOS AI credit backup contains an invalid or cross-tenant ledger row.')
     }
@@ -332,7 +332,7 @@ export async function importCloudAiCreditLedger(entries) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)
       || typeof entry.type !== 'string' || typeof entry.bucket !== 'string'
       || !Number.isSafeInteger(entry.creditsDelta) || entry.creditsDelta === 0
-      || typeof entry.month !== 'string' || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(entry.month)
+      || typeof entry.month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(entry.month)
       || typeof entry.idempotencyKey !== 'string' || !entry.idempotencyKey.trim()
       || entry.idempotencyKey.length > 128) {
       throw new Error('AI credit ledger backup contains an invalid entry.')
