@@ -1,0 +1,59 @@
+-- READ ONLY. Run against a disposable non-production RecruitOS database before applying
+-- 20261127110000_recruitos_candidate_registry.sql. No records are changed.
+with workspace_candidates as (
+  select ws.tenant_id, candidate.value as candidate
+  from public.workspace_stores ws
+  cross join lateral jsonb_array_elements(case when jsonb_typeof(ws.payload->'candidates') = 'array' then ws.payload->'candidates' else '[]'::jsonb end) as candidate(value)
+  where ws.store_key = 'workspace'
+), normalized as (
+  select tenant_id,
+    nullif(trim(candidate->>'id'), '') as candidate_record_id,
+    nullif(trim(candidate->>'recordCode'), '') as record_code,
+    nullif(lower(trim(candidate->>'email')), '') as email_normalized,
+    nullif(trim(candidate->>'name'), '') as full_name,
+    nullif(trim(candidate->>'consentStatus'), '') as consent_status,
+    nullif(trim(candidate->>'consentDate'), '') as consent_date
+  from workspace_candidates
+), duplicate_codes as (
+  select tenant_id, lower(record_code) as value, count(*) as duplicate_count
+  from normalized where record_code is not null
+  group by tenant_id, lower(record_code) having count(*) > 1
+), duplicate_emails as (
+  select tenant_id, email_normalized as value, count(*) as duplicate_count
+  from normalized where email_normalized is not null
+  group by tenant_id, email_normalized having count(*) > 1
+)
+select 'malformed_candidate_register_stores' as check_name, count(*)::bigint as affected_rows\nfrom public.workspace_stores ws\nwhere ws.store_key = 'workspace' and jsonb_typeof(ws.payload->'candidates') is distinct from 'array'\nunion all\nselect 'candidate_count' as check_name, count(*)::bigint as affected_rows from normalized
+union all
+select 'missing_candidate_id', count(*) from normalized where candidate_record_id is null
+union all
+select 'duplicate_candidate_id', count(*) - count(distinct candidate_record_id) from normalized
+union all
+select 'missing_candidate_name', count(*) from normalized where full_name is null
+union all
+select 'missing_candidate_record_code', count(*) from normalized where record_code is null
+union all
+select 'invalid_email_format', count(*) from normalized
+where email_normalized is not null and email_normalized !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
+union all
+select 'duplicate_record_code_groups', count(*) from duplicate_codes
+union all
+select 'duplicate_email_groups', count(*) from duplicate_emails
+union all
+select 'captured_consent_missing_or_invalid_date', count(*) from normalized
+where consent_status = 'Captured'
+  and (consent_date is null or consent_date !~ '^\d{4}-\d{2}-\d{2}$')
+union all
+select 'orphan_submission_candidate_references', count(*)
+from public.submissions s
+where not exists (
+  select 1 from workspace_candidates wc
+  where wc.tenant_id = s.tenant_id and wc.candidate->>'id' = s.candidate_record_id
+)
+union all
+select 'orphan_pipeline_event_candidate_references', count(*)
+from public.pipeline_events e
+where not exists (
+  select 1 from workspace_candidates wc
+  where wc.tenant_id = e.tenant_id and wc.candidate->>'id' = e.candidate_record_id
+);
