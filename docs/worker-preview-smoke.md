@@ -34,3 +34,8 @@ The harness uses synthetic UUIDs, invalid `.invalid` API/Supabase origins, a pla
 Cloudflare account deployment is verified in the RecruitOS account. Direct HTTPS invocation through the available automation clients is blocked before reaching workers.dev; therefore the deployed `/__smoke` response and invocation logs are not yet verified. The local Node test `worker-api/workerPreviewSmoke.test.js` exercises the same 11-case harness and passed in the isolated test run.
 
 This preview is not application API E2E, signed-in session testing, Supabase staging, or production cutover approval.
+
+
+## Scheduled-runtime attempt
+
+The smoke entrypoint also exports a `scheduled` handler that runs the same 11-case suite and emits a `RECRUITOS_PREVIEW_SMOKE` invocation log. A temporary every-minute Cron Trigger was added only to this isolated preview script after confirming it had no pre-existing schedules. Cloudflare confirmed the `fetch` and `scheduled` handlers and the schedule configuration, but no invocation events appeared in Observability during the verification window. The temporary schedule was removed and the schedules endpoint was re-read as empty. No recurring trigger remains. Local Node tests invoke the scheduled handler directly and pass; Cloudflare scheduled execution is not claimed.
