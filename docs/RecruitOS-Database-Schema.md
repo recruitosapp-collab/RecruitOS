@@ -121,6 +121,8 @@ These structures are a design target only; the current local JSON prototype does
 - Plan versions preserve the commercial terms applied to existing subscriptions.
 - Credit deductions and refunds are transactional and idempotent. A failed AI job refunds its charge; retries cannot double-charge.
 - Monthly included credits and purchased top-ups use separate balances/ledger sources. Top-up expiry policy must be displayed and implemented consistently.
+
+- The durable reservation RPC rechecks the deterministic monthly included-grant event under the tenant lock. A finite entitlement must match the existing grant amount, month and expiry; a zero-credit entitlement cannot consume a stale positive grant. Until plan-versioned snapshots and mid-cycle adjustment events are implemented, conflicting mid-month plan changes fail closed rather than over-granting.
 - Limit overages never delete data. Existing data remains viewable/exportable where authorized; only new restricted operations are blocked.
 - Subscription, invoice, payment, credit, override and plan-change events are auditable.
 - Gateway webhooks require signature verification, idempotency and safe retry handling.
