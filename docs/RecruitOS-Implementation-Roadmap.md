@@ -272,3 +272,10 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add regression coverage for non-admin 403 responses before any target-tenant read, plus tenant-filter and metadata-only repository contracts.
 - [x] Keep Platform Admin details and controls read-only in the UI; plan, trial, credit and control mutations remain disabled until their durable RPC contracts are ready.
 - [ ] Execute two-tenant platform-admin authorization and detail/audit reads against disposable Supabase staging; live runtime verification remains pending.
+
+## Cloudflare preview runtime evidence — 2026-11-27
+
+- [x] Read Cloudflare Observability for `recruitos-platform-preview-smoke-20261127`; a scheduled Worker invocation logged `RECRUITOS_PREVIEW_SMOKE` with 16/16 synthetic route-contract cases passed at 2026-11-27T17:54:23.309Z.
+- [x] Re-check the Worker Cron Schedules API; the schedule list is empty, so no recurring trigger remains configured.
+- [ ] Direct HTTPS invocation and full application Worker HTTP smoke remain pending. The deployed script is the synthetic contract harness with no bindings, not the full application Worker and not a Supabase staging environment.
+- [ ] Run the full Worker application against a disposable tenant/database after provisioning isolated staging; do not enable production route flags or remove the Render rollback path before that pass.
