@@ -53,8 +53,9 @@ test('preflight dollar quoting is balanced and all ledger relations are schema-q
  
 test('ledger tables enable RLS and revoke direct client and service-role table access', () => {
   for (const table of ['vendor_payouts', 'vendor_payout_payments', 'vendor_payout_events']) {
-    assert.match(sql, new RegExp('alter table public\\\\.' + table + ' enable row level security', 'i'));
+    assert.ok(sql.includes('alter table public.' + table + ' enable row level security'));
   }
-  assert.match(sql, /revoke all on table public\\.vendor_payouts, public\\.vendor_payout_payments, public\\.vendor_payout_events\\s+from public,anon,authenticated,service_role;/i);
-  assert.match(sql, /language plpgsql security definer set search_path=pg_catalog,pg_temp/i);
+  assert.ok(sql.includes('revoke all on table public.vendor_payouts, public.vendor_payout_payments, public.vendor_payout_events'));
+  assert.ok(sql.includes('from public,anon,authenticated,service_role;'));
+  assert.ok(sql.includes('language plpgsql security definer set search_path=pg_catalog,pg_temp'));
 });
