@@ -147,3 +147,13 @@ This is Worker source parity, not normalized finance persistence or UI cutover. 
 - Node compatibility: `server/index.js` and `server/cloudStore.js` use the same query contract and require an explicit `RECRUITOS_TENANT_ID` for the relational read.
 - Authorization: Agreements role permission and plan entitlement are checked before the tenant RPC.
 - Status: source implementation and focused tests added on the PR #162 child chain; not deployed, not enabled in production and migration not applied.
+
+
+## Agreement Registry UI and CSV export increment (2026-11-28)
+
+- Existing route reused: `GET /api/workspace?view=agreements`; full-register export is the same route with `export=csv`. No new path or route-config registration is introduced.
+- Worker handler and tenant adapter: `worker-api/workspaceRoutes.js` and `worker-api/tenantStore.js`; Node compatibility uses `server/index.js` and `server/cloudStore.js`.
+- Export RPC: `recruitos_export_agreement_registry`, a service-role-only wrapper around `recruitos_list_agreement_registry`. It holds agency/workspace shared locks for a transaction-consistent snapshot, caps exports at 5,000 rows, and never returns partial output.
+- Authorization: Agreements read permission and plan entitlement apply to pages; CSV additionally requires the current role model's owner/editor export permission. Successful exports append an audit event.
+- CSV uses an explicit commercial-field allowlist, formula-injection neutralization and no client GSTIN/address snapshots or private document metadata.
+- UI server pagination and Download CSV are gated by `VITE_AGREEMENT_REGISTRY_SERVER_PAGINATION`, default off. No migration, Worker route flag, production deployment or production data change is performed by this child.

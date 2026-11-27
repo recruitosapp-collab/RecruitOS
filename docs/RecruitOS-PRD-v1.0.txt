@@ -142,6 +142,7 @@ Features:
 - Renewal reminders.
 - Version history.
 - Agreement approval workflow.
+- Role-authorized agreement register CSV export.
 
 Important:
 

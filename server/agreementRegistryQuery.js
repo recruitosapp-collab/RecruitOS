@@ -218,3 +218,43 @@ export function normalizeAgreementRegistryPage(data, query) {
   if (new Set(rows.map((row) => row.id)).size !== rows.length) throw new Error('RecruitOS agreement registry returned duplicate agreement IDs.');
   return { rows, total: data.total, page: query.page, pageSize: query.pageSize, projectionReady: true, source: 'relational' };
 }
+
+
+
+
+export const MAX_AGREEMENT_EXPORT_ROWS = 5000;
+
+export function parseAgreementExportQuery(searchParams) {
+  if (searchParams?.has?.('page') || searchParams?.has?.('pageSize')) return { ok: false, error: 'Agreement CSV export does not accept pagination controls.' };
+  const parsed = parseAgreementListQuery(searchParams);
+  if (!parsed.ok) return parsed;
+  return { ok: true, value: { ...parsed.value, maxRows: MAX_AGREEMENT_EXPORT_ROWS } };
+}
+
+export function normalizeAgreementRegistryExport(data, maxRows = MAX_AGREEMENT_EXPORT_ROWS) {
+  if (!Number.isInteger(maxRows) || maxRows < 1 || maxRows > MAX_AGREEMENT_EXPORT_ROWS
+    || !data || typeof data !== 'object' || Array.isArray(data)
+    || !Array.isArray(data.rows) || !Number.isSafeInteger(data.total) || data.total < 0
+    || typeof data.projection_ready !== 'boolean' || typeof data.too_many !== 'boolean') throw new Error('RecruitOS agreement registry export returned an invalid result.');
+  if (!data.projection_ready) {
+    if (data.rows.length !== 0 || data.total !== 0 || data.too_many) throw new Error('RecruitOS agreement registry export returned an inconsistent compatibility marker.');
+    return { rows: [], total: 0, projectionReady: false, tooMany: false, source: 'workspace_compatibility' };
+  }
+  if (data.too_many) {
+    if (data.rows.length !== 0 || data.total <= maxRows) throw new Error('RecruitOS agreement registry export returned an inconsistent size-limit marker.');
+    return { rows: [], total: data.total, projectionReady: true, tooMany: true, source: 'relational' };
+  }
+  if (data.total > maxRows || data.rows.length !== data.total) throw new Error('RecruitOS agreement registry export is incomplete or exceeds the configured limit.');
+  const page = normalizeAgreementRegistryPage(data, { page: 1, pageSize: maxRows, offset: 0 });
+  return { ...page, tooMany: false };
+}
+
+export function exportAgreementsFromWorkspace(workspace, query = {}) {
+  const maxRows = Number(query.maxRows ?? MAX_AGREEMENT_EXPORT_ROWS);
+  if (!Number.isInteger(maxRows) || maxRows < 1 || maxRows > MAX_AGREEMENT_EXPORT_ROWS) throw new Error('Agreement export size limit is invalid.');
+  if (!workspace || typeof workspace !== 'object' || !workspace.workspaceData || typeof workspace.workspaceData !== 'object'
+    || !Array.isArray(workspace.workspaceData.Agreements)) throw new Error('Agreement compatibility register is unavailable; refusing to export an unverified empty register.');
+  const result = listAgreementsFromWorkspace(workspace, { ...query, page: 1, pageSize: maxRows + 1, offset: 0 });
+  if (result.total > maxRows) return { rows: [], total: result.total, projectionReady: false, tooMany: true, source: 'workspace_compatibility' };
+  return { rows: result.rows, total: result.total, projectionReady: false, tooMany: false, source: 'workspace_compatibility' };
+}

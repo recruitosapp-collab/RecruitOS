@@ -5,7 +5,7 @@ import { normalizeCandidateRegistryPage } from '../server/candidateRegistryQuery
 import { normalizeInterviewRegistryPage } from '../server/interviewRegistryQuery.js';
 import { normalizePlacementRegistryPage } from '../server/placementRegistryQuery.js';
 import { normalizeFinanceRegistryPage } from '../server/financeRegistryQuery.js';
-import { normalizeAgreementRegistryPage } from '../server/agreementRegistryQuery.js';
+import { normalizeAgreementRegistryExport, normalizeAgreementRegistryPage } from '../server/agreementRegistryQuery.js';
 
 const STORE_KEYS = new Set([
   'users',
@@ -573,6 +573,24 @@ export function createTenantStoreRepository({
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS agreement registry returned an invalid response.'); }
       return normalizeAgreementRegistryPage(result, query);
+    },
+
+    async exportAgreementRegistry(query) {
+      const maxRows = Number(query?.maxRows);
+      if (!query || typeof query !== 'object' || !Number.isInteger(maxRows) || maxRows < 1 || maxRows > 5000
+        || String(query.query || '').length > 120 || String(query.clientId || '').length > 128) throw new Error('RecruitOS agreement export query is invalid.');
+      const response = await request('/rest/v1/rpc/recruitos_export_agreement_registry', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenant, p_query: String(query.query || ''), p_status: query.status || null,
+          p_type: query.type || null, p_client_id: query.clientId || null,
+          p_effective_from: query.effectiveFrom || null, p_effective_to: query.effectiveTo || null,
+          p_expiry_from: query.expiryFrom || null, p_expiry_to: query.expiryTo || null, p_max_rows: maxRows,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS agreement export returned an invalid response.'); }
+      return normalizeAgreementRegistryExport(result, maxRows);
     },
 
     async listFinanceRegistry(query) {

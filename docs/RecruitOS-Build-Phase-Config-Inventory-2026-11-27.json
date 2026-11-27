@@ -236,11 +236,14 @@
   },
   "limitations": [
     "Tenant labels are query-order labels only and are not mapped to Render production or Preview.",
-    "Render local JSON stores and private-document filesystem were not accessible in this read-only inventory.",
-    "This is a configuration/count snapshot, not a data backup or restore artifact."
+    "Render local JSON stores, private-document filesystem and RECRUITOS_TENANT_ID were not accessible in this read-only inventory.",
+    "This is a small configuration/count snapshot, not a data backup or restore artifact.",
+    "The Agreement Registry write/read/export migrations are source-only in draft PRs and are not among the ten applied Supabase migrations.",
+    "No disposable Supabase branch is available for PostgreSQL migration replay or rollback testing.",
+    "Cloudflare production deployment and route smoke tests were not performed."
   ],
   "readOnlyVerification": {
-    "verifiedAt": "2026-11-28T01:23:15+05:30",
+    "verifiedAt": "2026-11-28T02:23:39+05:30",
     "projectStatus": "ACTIVE_HEALTHY",
     "postgresVersion": "17.12.0.000",
     "appliedMigrationCount": 10,
@@ -295,6 +298,113 @@
     "secretsExported": false,
     "userPiiExported": false,
     "previewDataCopied": false,
-    "productionDataMutated": false
+    "productionDataMutated": false,
+    "appliedMigrations": [
+      {
+        "version": "20261118131529",
+        "name": "recruitos_workspace_store"
+      },
+      {
+        "version": "20261120093942",
+        "name": "recruitos_ai_credit_ledger_atomic"
+      },
+      {
+        "version": "20261120094115",
+        "name": "recruitos_ai_credit_rpc_validation"
+      },
+      {
+        "version": "20261120095807",
+        "name": "recruitos_tenant_admin_foundation"
+      },
+      {
+        "version": "20261124092324",
+        "name": "platform_workspace_controls"
+      },
+      {
+        "version": "20261124094010",
+        "name": "recruitos_worker_sessions"
+      },
+      {
+        "version": "20261124115813",
+        "name": "recruitos_atomic_owner_setup"
+      },
+      {
+        "version": "20261124121244",
+        "name": "recruitos_atomic_user_updates"
+      },
+      {
+        "version": "20261125063529",
+        "name": "recruitos_cashfree_worker_payments"
+      },
+      {
+        "version": "20261125063811",
+        "name": "recruitos_cashfree_worker_payment_fix"
+      }
+    ],
+    "aiCreditLedgerRows": 0,
+    "agreementExportRpcPresent": false,
+    "agreementExportMigrationApplied": false,
+    "storeKeySummary": [
+      {
+        "storeKey": "audit-events",
+        "rows": 1,
+        "records": 0,
+        "payloadBytes": 2
+      },
+      {
+        "storeKey": "roles",
+        "rows": 2,
+        "records": 18
+      },
+      {
+        "storeKey": "sessions",
+        "rows": 1,
+        "records": 0
+      },
+      {
+        "storeKey": "settings",
+        "rows": 1,
+        "records": null,
+        "payloadBytes": 419
+      },
+      {
+        "storeKey": "users",
+        "rows": 1,
+        "records": 0
+      },
+      {
+        "storeKey": "workspace",
+        "rows": 1,
+        "records": 0,
+        "payloadBytes": 5
+      }
+    ],
+    "databaseSecurity": {
+      "rlsEnabledTables": 8,
+      "forceRlsTables": 0,
+      "publicRlsPolicies": 0,
+      "serviceRoleBypassRls": true
+    }
+  },
+  "renderServiceReadOnly": {
+    "id": "srv-dbuut5jl550s73bocf9g",
+    "name": "recruitos-api",
+    "workspaceId": "tea-dbuj5hdg1s2s73c16n20",
+    "repository": "https://github.com/recruitosapp-collab/RecruitOS",
+    "branch": "main",
+    "status": "not_suspended",
+    "plan": "free",
+    "autoDeploy": "no",
+    "maintenanceMode": false,
+    "updatedAt": "2026-11-22T19:48:40.008334Z",
+    "tenantBindingCompared": false,
+    "localFilesystemInspected": false,
+    "serviceDeleted": false
+  },
+  "workerSourceReadOnly": {
+    "hardCodedRenderOriginPresent": true,
+    "workspaceRouteRegisteredInSource": true,
+    "productionDeploymentVerified": false,
+    "renderFallbackRemoved": false
   }
 }

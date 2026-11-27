@@ -1,7 +1,7 @@
 import { normalizeInterviewRegistryPage } from './interviewRegistryQuery.js';
 import { normalizePlacementRegistryPage } from './placementRegistryQuery.js';
 import { normalizeFinanceRegistryPage } from './financeRegistryQuery.js'
-import { normalizeAgreementRegistryPage } from './agreementRegistryQuery.js';
+import { normalizeAgreementRegistryExport, normalizeAgreementRegistryPage } from './agreementRegistryQuery.js';
 import { createClient } from '@supabase/supabase-js'
 import { toInterviewPersistenceRows } from './interviewPersistence.js'
 import { normalizeRequirementRegistryPage } from './requirementRegistryQuery.js'
@@ -339,6 +339,22 @@ export async function readCloudAgreementRegistry(query) {
   });
   if (error) throw new Error('Could not load the RecruitOS agreement registry.');
   return normalizeAgreementRegistryPage(data, query);
+}
+
+export async function readCloudAgreementRegistryExport(query) {
+  if (!cloudPersistenceEnabled) throw new Error('RecruitOS agreement export is unavailable without cloud persistence.');
+  const configuredTenantId = process.env.RECRUITOS_TENANT_ID?.trim();
+  if (!configuredTenantId || configuredTenantId !== tenantId) throw new Error('RecruitOS agreement export requires an explicit tenant binding.');
+  const maxRows = Number(query?.maxRows);
+  if (!Number.isInteger(maxRows) || maxRows < 1 || maxRows > 5000 || String(query?.query || '').length > 120 || String(query?.clientId || '').length > 128) throw new Error('RecruitOS agreement export query is invalid.');
+  const { data, error } = await supabase.rpc('recruitos_export_agreement_registry', {
+    p_tenant_id: tenantId, p_query: String(query.query || ''), p_status: query.status || null,
+    p_type: query.type || null, p_client_id: query.clientId || null,
+    p_effective_from: query.effectiveFrom || null, p_effective_to: query.effectiveTo || null,
+    p_expiry_from: query.expiryFrom || null, p_expiry_to: query.expiryTo || null, p_max_rows: maxRows,
+  });
+  if (error) throw new Error('Could not export the RecruitOS agreement registry.');
+  return normalizeAgreementRegistryExport(data, maxRows);
 }
 
 export async function readCloudFinanceRegistry(query) {
