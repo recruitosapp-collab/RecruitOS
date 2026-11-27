@@ -11,6 +11,12 @@ language plpgsql
 set search_path = pg_catalog, pg_temp
 as $$
 begin
+  if tg_op = 'INSERT' then
+    if new.consent_status <> 'Not captured' or new.consent_date is not null or new.consent_withdrawn_at is not null then
+      raise exception 'New candidate consent must start as not captured; use the server-mediated evidence workflow' using errcode = '55000';
+    end if;
+    return new;
+  end if;
   if new.consent_date is distinct from old.consent_date then
     raise exception 'Candidate consent evidence date is immutable outside the evidence workflow' using errcode = '55000';
   end if;
@@ -44,7 +50,7 @@ $$;
 
 drop trigger if exists candidates_consent_ownership_guard on public.candidates;
 create trigger candidates_consent_ownership_guard
-before update on public.candidates
+before insert or update on public.candidates
 for each row execute function public.recruitos_guard_candidate_consent_and_ownership();
 
 revoke all on function public.recruitos_guard_candidate_consent_and_ownership() from public, anon, authenticated, service_role;
