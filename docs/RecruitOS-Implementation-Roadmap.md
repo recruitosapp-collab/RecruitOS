@@ -142,3 +142,15 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add a server/Worker route parity inventory. Platform-admin controls/details/audit remain incomplete; plan/trial/credit, Cashfree and AI-credit mutations remain with the AI Billing task; ATS/CRM routes remain with Core Modules.
 - [x] Fail closed across enabled Worker route groups: missing request-tenant user stores return 503 in team/settings/workspace/documents/billing-read handlers; any enabled routeConfig without a native handler returns 501 before the Render proxy. Worker subscription writes are explicitly blocked with 501 until AI Billing provides a durable tenant-scoped contract. Billing/Cashfree/AI usage behavior remains with AI Billing and is not enabled as complete parity.
 - [ ] Keep the Render fallback as a temporary rollback path until all route families, isolated staging E2E, signed backup/restore, tenant isolation and rollback are proven; then remove the hard-coded Render origin and verify zero Render traffic.
+
+
+## 2026-11-27 platform foundation — exhaustive API route audit and production-source gate
+
+- [x] Port the exact PR #137 `GET /api/health` alias to the Worker edge-health response; add GET-only and zero-upstream regression coverage. PR #137 remains an independent Draft source PR; no merge or branch rewrite was performed.
+- [x] Add `server/workerApiParity.test.js` to the existing Node test glob. It extracts literal `/api/*` paths from `server/index.js` and checks that the parity inventory records them; it also checks every dynamic path template and the Worker health alias tests.
+- [x] Expand `docs/cloudflare-api-route-parity-inventory.md` with the full Node route/method matrix, explicit platform-vs-AI Billing-vs-Core Modules ownership and unimplemented route states.
+- [x] Perform read-only Render/Supabase source inventory and record the two observed agency IDs, per-tenant store counts, membership/session/ledger counts, private bucket count, migration count and current Render deploy in `docs/production-tenant-reconciliation.md`.
+- [ ] Confirm the exact Render `RECRUITOS_TENANT_ID` against `public.agencies.id`. The connected Render tool cannot read environment variables; do not infer production identity from the agency name or Preview data.
+- [ ] Inventory the Render filesystem-backed JSON stores and private-document directory, then create a tenant-bound encrypted export and SHA-256 manifest. Supabase Storage's zero-object count does not prove the Render filesystem is empty.
+- [ ] Do not migrate, initialize or overwrite any target stores until production tenant identity, source inventory, encrypted backup and restore verification are evidenced.
+- [ ] Complete remaining Worker route families and isolated staging E2E; keep route flags and Render fallback unchanged until every release gate passes.

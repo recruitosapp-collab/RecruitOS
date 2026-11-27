@@ -12,7 +12,7 @@ The inventory below describes source-level parity, not proof that production fla
 
 | Node API route in server/index.js | Worker-native handler on this branch | State / owner |
 |---|---|---|
-| GET /api/health | GET /api/edge-health is Worker-native; /api/health alias is in separate PR #137, not this branch | Alias pending integration; health does not require Render |
+| GET /api/health | Worker-native alias to the same no-upstream health response as GET /api/edge-health; exact two-file change from PR #137 is ported in child PR #141 with GET-only/no-upstream tests | Implemented in this child; production smoke remains pending |
 | GET /api/auth/setup-status, POST /api/auth/setup, POST /api/auth/login, GET /api/auth/session, POST /api/auth/logout | worker-api/authSessionRoutes.js | Implemented behind RECRUITOS_WORKER_AUTH_ROUTES_ENABLED; staging and membership/session lifecycle verification pending |
 | GET /api/audit | worker-api/teamReadRoutes.js | Implemented behind team flag |
 | GET /api/platform-admin/status, GET /api/platform-admin/workspaces | worker-api/platformAdminRoutes.js (added in this child) | Implemented behind RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED; membership is checked in the configured request tenant, admin identity is checked in platform_admins, registry reads are metadata-only and globally scoped only after admin authorization. The Worker status response advertises read-only capabilities and PlatformAdmin.jsx disables Manage until detail/control routes exist |
@@ -51,3 +51,54 @@ The inventory below describes source-level parity, not proof that production fla
 ## Verification limits
 
 The tests added with this child are contract tests and stubs. They do not prove production Worker flags, live Supabase grants/RLS, Cashfree, private Storage, real backup restore, or zero Render traffic. No deployment or workflow run is authorized by this change.
+
+
+## Exhaustive endpoint matrix extracted from `server/index.js` (2026-11-27)
+
+This matrix records every literal API path and every dynamic path matcher found in the current 1,561-line Node API entry point. It is a source inventory, not a claim that every route has Worker parity. `server/workerApiParity.test.js` fails if a literal or dynamic Node route is added without updating this inventory.
+
+| Node API endpoint | Node methods | Worker-native status on this branch | Owner / next gate |
+|---|---|---|---|
+| `/api/health` | GET | Implemented as a no-upstream alias of `/api/edge-health`; GET-only regression added from PR #137 | Platform; production smoke pending |
+| `/api/auth/setup-status` | GET | `worker-api/authSessionRoutes.js`, feature-flagged | Platform; isolated setup/login/session E2E pending |
+| `/api/auth/setup` | POST | `worker-api/authSessionRoutes.js`, feature-flagged | Platform; production tenant and durable owner-setup verification pending |
+| `/api/auth/login` | POST | `worker-api/authSessionRoutes.js`, feature-flagged | Platform; session/membership E2E pending |
+| `/api/auth/session` | GET | `worker-api/authSessionRoutes.js`, feature-flagged | Platform; multi-instance revocation test pending |
+| `/api/auth/logout` | POST | `worker-api/authSessionRoutes.js`, feature-flagged | Platform; staging E2E pending |
+| `/api/audit` | GET | `worker-api/teamReadRoutes.js`, team flag | Platform; retention and audit compatibility E2E pending |
+| `/api/platform-admin/status` | GET | `worker-api/platformAdminRoutes.js`, read-only | Platform; staging authorization pending |
+| `/api/platform-admin/workspaces` | GET | `worker-api/platformAdminRoutes.js`, metadata-only read | Platform; two-tenant admin authorization pending |
+| `/api/platform-admin/workspaces/:tenantId/controls` | GET, PATCH | Not implemented; enabled group returns 501 | Platform; atomic control + audit RPC required |
+| `/api/platform-admin/workspaces/:tenantId/plan` | PATCH | Not implemented; no Worker mutation | AI Billing; durable subscription contract required |
+| `/api/platform-admin/workspaces/:tenantId/trial` | PATCH | Not implemented; no Worker mutation | AI Billing; durable subscription contract required |
+| `/api/platform-admin/workspaces/:tenantId/credits` | POST | Not implemented; no Worker mutation | AI Billing; durable ledger RPC required |
+| `/api/platform-admin/workspaces/:tenantId/audit` | GET | Not implemented; enabled group returns 501 | Platform; tenant-authorized audit query required |
+| `/api/platform-admin/workspaces/:tenantId/details` | GET | Not implemented; enabled group returns 501 | Platform; metadata-safe detail contract required |
+| `/api/roles` | GET, POST | `worker-api/teamReadRoutes.js`, team flag | Platform; mutation concurrency E2E pending |
+| `/api/roles/:id` | PATCH, DELETE | `worker-api/teamReadRoutes.js`, team flag | Platform; owner/last-owner invariants need staging tests |
+| `/api/users` | GET, POST | `worker-api/teamReadRoutes.js`, team flag | Platform; seat and membership E2E pending |
+| `/api/users/:id` | PATCH, DELETE | `worker-api/teamReadRoutes.js`, team flag | Platform; atomic membership/session revocation E2E pending |
+| `/api/backup` | GET | Signed tenant-bound Worker backup route | Platform; production tenant and encrypted backup evidence pending |
+| `/api/backup/restore` | POST | Signed Worker restore with staged private files and compensation | Platform; disposable signed-in restore drill pending |
+| `/api/billing/cashfree/webhook` | POST | No Worker dispatch; fail-closed 501 when enabled | AI Billing; signature/idempotency contract required |
+| `/api/billing/subscription` | GET, POST | GET via billing-read route; POST returns 501 before isolate-local mutation | AI Billing; durable subscription RPC required |
+| `/api/billing/ai-ledger` | GET, POST | GET via billing-read route; POST returns 501 | AI Billing; atomic ledger mutation contract required |
+| `/api/billing/entitlements` | GET | `worker-api/billingReadRoutes.js`, billing-read flag | AI Billing; isolated plan/entitlement parity pending |
+| `/api/settings` | GET, PUT | `worker-api/settingsRoutes.js`, settings flag | Platform; production tenant binding pending |
+| `/api/ai/extract-resume` | POST | No Worker handler; fail-closed 501 | AI Billing; Gemini/provider and privacy contract required |
+| `/api/ai/models` | GET | No Worker handler; fail-closed 501 | AI Billing; provider configuration contract required |
+| `/api/ai/generate` | POST | No Worker handler; fail-closed 501 | AI Billing; provider, usage and idempotency contract required |
+| `/api/workspace` | GET, PUT | `worker-api/workspaceRoutes.js`, workspace flag | Platform; full CRUD/concurrency E2E pending |
+| `/api/documents` | GET, PUT, POST | `worker-api/documentRoutes.js` + tenant-prefixed private storage | Platform; real Storage upload/download/rollback pending |
+| `/api/documents/retention/review-required` | POST | `worker-api/documentRoutes.js`, document flag | Platform; consent/retention batch E2E pending |
+| `/api/documents/:id/retention` | PATCH | `worker-api/documentRoutes.js`, document flag | Platform; owner review/retention E2E pending |
+| `/api/documents/:id` | DELETE | `worker-api/documentRoutes.js`, document flag | Platform; private-file deletion/compensation E2E pending |
+
+Worker-only readiness routes (not present in `server/index.js`): `GET /api/edge-health` and `GET /api/platform-readiness`. The first proves only Worker execution; the second is a read-only configured-tenant/table connectivity check and is not a substitute for a verified production tenant ID, RLS policies, route authorization or staging E2E.
+
+### Current parity gate
+
+- Node API literal route paths and dynamic matchers are now checked by a Node regression test. New Node routes must update this table before the test passes.
+- A Worker handler existing behind a feature flag is source parity only. Keep route flags disabled until the exact production tenant is reconciled, Cloudflare bindings are verified, and the corresponding isolated staging contract passes.
+- AI/Billing routes remain owned by the AI Billing & Release task; ATS/CRM requirements, candidates, interviews and placements remain owned by Core Modules. This platform increment does not copy or alter those implementations.
+- PR #137 remains an independent Draft source PR. Its exact `worker.js` health alias and `worker.test.js` no-upstream/GET-only tests are selectively ported here; no merge or branch rewrite is performed.

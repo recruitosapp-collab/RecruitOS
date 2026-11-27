@@ -70,3 +70,15 @@ Last verified: 2026-11-27. Scope: RecruitOS only. This checklist reflects the co
 - Implementation roadmap: `docs/RecruitOS-Implementation-Roadmap.md`
 - Live tenant RLS/grant postflight: `supabase/verification/live_tenant_rls_grants_postflight.sql`
 - Live tenant RLS/grant postflight procedure: `docs/live-tenant-rls-postflight.md`
+
+
+## 2026-11-27 owner-directed production source and Cloudflare parity recheck
+
+- [x] Read-only Render service metadata rechecked for the exact `recruitos-api` service in workspace `tea-dbuj5hdg1s2s73c16n20`: service exists, is not suspended, uses Node/`npm run api`, deploys from `main` with auto-deploy off, and the latest inspected live deploy is commit `f39904e4f33bd94b488033fe808fb56ef0f3e59a` from 2026-11-20.
+- [ ] Production tenant is **not confirmed**: the connected Render tool does not expose environment-variable reads, so `RECRUITOS_TENANT_ID` could not be compared with `public.agencies.id`. Use the exact service Environment page and follow `docs/production-tenant-reconciliation.md`; do not infer that the agency named RecruitOS is production.
+- [x] Read-only Supabase inventory: two agencies; the RecruitOS-labeled agency has 2 stores (9 roles, empty sessions store), 0 memberships, 0 durable sessions and 0 ledger entries; the separately named Preview agency has 5 stores, 1 membership, 7 sessions and 0 ledger entries.
+- [x] Read-only private bucket inventory: `recruitos-private-documents` is private and has 0 objects / 0 bytes. This does not inspect Render's local private-document directory.
+- [ ] Encrypted Render data export, per-store counts and SHA-256 checksums remain pending; no export was attempted because the production tenant and Render filesystem source are unverified.
+- [ ] No production data import, Supabase migration, Cloudflare deployment or traffic change is authorized by this inventory.
+- [x] Add a source-extracted route parity regression covering every literal Node API path and dynamic route template; selectively port PR #137's `/api/health` Worker alias and no-upstream GET-only tests into the downstream platform branch.
+- [ ] Complete remaining platform-admin controls/details/audit, Cashfree, AI/Gemini and sibling-owned ATS/CRM route parity before enabling their Worker flags or removing the fallback.
