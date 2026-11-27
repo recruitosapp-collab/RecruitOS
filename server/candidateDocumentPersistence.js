@@ -139,7 +139,7 @@ function projection(document, candidate, actorId, at, deleted = false, legacy = 
     retention_review_at: retentionReviewAt,
     retention_review_by: retentionReviewBy,
     retention_reason: retentionReason,
-    needs_review: legacy || !fileKey || !rawHash || !retentionUntil || (Boolean(fileKey) && (!mimeType || fileSize === null)) || invalidRetentionSnapshot,
+    needs_review: !fileKey || !rawHash || !retentionUntil || (Boolean(fileKey) && (!mimeType || fileSize === null)) || invalidRetentionSnapshot,
     upload_attribution_verified: !legacy,
     uploaded_by: legacy ? 'legacy-import' : actorId,
     uploaded_at: at,
