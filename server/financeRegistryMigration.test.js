@@ -4,7 +4,7 @@ import test from 'node:test';
 
 const migration = readFileSync(new URL('../supabase/migrations/20261127200000_recruitos_finance_workspace_registry_read.sql', import.meta.url), 'utf8');
 const postflight = readFileSync(new URL('../supabase/verification/finance_workspace_registry_read_postflight.sql', import.meta.url), 'utf8');
-const signature = 'recruitos_list_finance_workspace_registry(uuid,text,text,text,text,text,text,text,text,date,date,date,date,integer,integer)';
+const signature = 'recruitos_list_finance_workspace_registry(uuid,text,text,text,text,text,text,text,text,text,date,date,date,date,integer,integer)';
 
 test('finance registry migration creates one tenant-scoped workspace search index', () => {
   assert.match(migration, /create index if not exists workspace_stores_finance_search_gin_idx/i);
@@ -32,6 +32,7 @@ test('finance registry RPC bounds filters and uses stable pagination', () => {
   assert.match(migration, /p_offset < 0 or p_offset > 500000/i);
   assert.match(migration, /char_length\(btrim\(p_query\)\), 0\) > 120/i);
   assert.match(migration, /value->>'id' asc/i);
+  assert.match(migration, /lower\(btrim\(value->>'followUpOwner'\)\) = lower\(btrim\(p_owner\)\)/i);
   assert.match(migration, /limit p_limit offset p_offset/i);
 });
 
