@@ -105,12 +105,16 @@ export async function handleAiBillingRoute(request, { sessions, stores, billing,
     const usage = ledger.summary?.usageByMonth?.[month] || { creditsUsed: 0, byTask: {}, updatedAt: null };
     if (isLedger) return json({ entries: ledger.entries, summary: ledger.summary, totalEntries: ledger.totalEntries });
     if (isUsage) return json({ month, ...usage, unit: 'successful_generation' });
+    const includedBalance = ledger.summary?.balanceByBucket?.included;
+    if (snapshot.includedCredits !== null && !Number.isSafeInteger(includedBalance)) {
+      return json({ error: 'Durable included-credit balance could not be reconciled.', code: 'AI_CREDIT_BALANCE_UNAVAILABLE' }, 503);
+    }
     return json({
       plan: { id: snapshot.planId, version: snapshot.planVersion },
       aiCredits: {
         month, used: usage.creditsUsed,
         limit: snapshot.includedCredits,
-        remaining: snapshot.includedCredits == null ? null : Math.max(0, snapshot.includedCredits - usage.creditsUsed),
+        remaining: snapshot.includedCredits == null ? null : Math.max(0, includedBalance),
         byTask: usage.byTask, updatedAt: usage.updatedAt,
         enforcementEnabled: snapshot.enforcementEnabled,
       },
