@@ -114,7 +114,8 @@ export async function handleBillingLifecycleRoute(request, {
 
   if (webhookPath) {
     if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
-    if (!provider || provider.webhookReady !== true || typeof provider.verifyWebhook !== 'function'
+    if (!provider || provider.webhookReady !== true || provider.orderReady !== true
+      || typeof provider.verifyWebhook !== 'function' || typeof provider.verifyPayment !== 'function'
       || !billing || typeof billing.resolveWebhookOrder !== 'function'
       || typeof billing.applyPaymentEvent !== 'function') {
       return json({ error: 'Cashfree sandbox webhook is not configured.', code: 'CASHFREE_WEBHOOK_NOT_CONFIGURED' }, 503);
@@ -143,6 +144,19 @@ export async function handleBillingLifecycleRoute(request, {
       }
       if (order.amountPaise !== payment.amountPaise || order.currency !== payment.currency) {
         return json({ error: 'Cashfree payment amount does not match the durable order intent.' }, 409);
+      }
+      const verified = await provider.verifyPayment({
+        orderId: payment.orderId, expectedAmountPaise: order.amountPaise,
+        expectedProviderOrderId: order.providerOrderId, expectedPaymentId: payment.paymentId,
+        eventType: event.type,
+      });
+      if (!verified?.ok) return json({ error: 'Cashfree provider payment verification failed.', code: verified?.code || 'CASHFREE_PAYMENT_UNVERIFIED' }, 409);
+      if (verified.pending === true) return json({ ok: true, pending: true, paymentStatus: verified.paymentStatus }, 202);
+      if (event.type === 'PAYMENT_SUCCESS' && verified.paid !== true) {
+        return json({ error: 'Cashfree order is not PAID with exactly one verified successful payment.' }, 409);
+      }
+      if (event.type !== 'PAYMENT_SUCCESS' && verified.terminalFailure !== true) {
+        return json({ error: 'Cashfree failure event does not match the verified provider payment state.' }, 409);
       }
       const payloadSha256 = await sha256Hex(cryptoImpl, rawBody);
       const providerEventKey = payment.paymentId + ':' + event.type;
