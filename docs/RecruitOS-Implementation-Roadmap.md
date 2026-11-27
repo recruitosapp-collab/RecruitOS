@@ -316,3 +316,17 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Apply/compile the atomic controls migration only in disposable Supabase staging; verify concurrent idempotency, conflicting payload, transaction rollback, admin revocation and cross-tenant target rejection.
 - [ ] Keep Platform Admin UI mutation controls disabled until staging verification passes.
 - [ ] Full application Worker deployment, all-route HTTP smoke and complete Supabase staging E2E remain release gates.
+
+
+## Worker-native subscription and Cashfree lifecycle integration — 2026-11-28
+
+- [x] Port Worker-native subscription read/start-trial/cancel/free-plan/expiry lifecycle handlers from the separate billing branch onto the current Platform Foundation dependency head.
+- [x] Split `GET/POST /api/billing/subscription` from Cashfree readiness so trial, free-plan and cancellation actions do not require payment credentials.
+- [x] Register the Cashfree webhook as a separate sandbox-only Worker route; readiness uses `CASHFREE_ENV=sandbox`, `CASHFREE_CLIENT_ID` and `CASHFREE_CLIENT_SECRET` only. No separate webhook-secret binding is invented.
+- [x] Prevent every `/api/ai/*` and `/api/billing/*` path from falling back to the legacy Render API when a Worker feature flag/handler is unavailable; disabled paths return HTTP 503.
+- [x] Add plan-versioned subscription tables/RPCs, immutable published plan terms, subscription-revision entitlement snapshots using the existing PR #154 snapshot ledger, tenant locks, order idempotency, pending-order expiry and append-only audit events.
+- [x] Add provider-independent route/provider/repository/SQL regression tests.
+- [ ] Execute the repository Node test runner, full build and lint; tests are authored but not claimed as run in this source-only increment.
+- [ ] Compile/apply the migration only in disposable PostgreSQL staging; verify two-session subscription/checkout/webhook concurrency, snapshot rollback, duplicate webhook replay and two-tenant isolation.
+- [ ] Verify Cloudflare sandbox secret binding names without exposing values, then run isolated Worker E2E. Cashfree/Gemini provider calls remain fail-closed until credentials, DPDP consent and plan publishing are verified.
+- [ ] Integrate invoice/payment/refund PRs and purchased/admin AI credit FIFO/expiry before enabling production billing.
