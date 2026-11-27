@@ -94,6 +94,45 @@ function WorkspaceApp({ user, onLogout }) {
   const accessiblePages = user.permissions?.modules || ['Dashboard']
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)
   const canAccessPage = (page) => page === 'Platform Admin' ? isPlatformAdmin : page === 'Billing' ? Boolean(user.isOwner) : accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))
+  const exportCurrentViewCsv = () => {
+    const root = document.querySelector('.page-content')
+    if (!root) return
+    const tables = [...root.querySelectorAll('table')]
+    let rows = []
+    if (tables.length) {
+      tables.forEach((table, index) => {
+        if (index) rows.push([])
+        const heading = table.closest('.panel, section')?.querySelector('h2, h3')?.textContent?.trim()
+        if (heading) rows.push([heading])
+        table.querySelectorAll('tr').forEach((tr) => rows.push([...tr.querySelectorAll('th, td')].map((cell) => cell.innerText.trim().replace(/\s+/g, ' '))))
+      })
+    } else {
+      const cards = [...root.querySelectorAll('.stats-grid .stat-card, .reports-grid .report-card')]
+      if (cards.length) rows = [['Metric', 'Value', 'Details'], ...cards.map((card) => {
+        const parts = [...card.querySelectorAll('span, strong, small')].map((node) => node.innerText.trim())
+        return [parts[0] || '', parts[1] || '', parts.slice(2).join(' ')]
+      })]
+    }
+    if (!rows.length) {
+      window.alert('There is no tabular or summary data available to export on this page.')
+      return
+    }
+    const csv = '\uFEFF' + rows.map((row) => row.map((value) => {
+      const safe = String(value ?? '').replace(/^[=+\-@]/, "'$&")
+      return '"' + safe.replaceAll('"', '""') + '"'
+    }).join(',')).join('\r\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'RecruitOS-' + activePage.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + new Date().toISOString().slice(0, 10) + '.csv'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+    setExportMenuOpen(false)
+  }
+
   const [activePage, setActivePage] = useState(() => {
     try {
       const orderId = new URLSearchParams(window.location.search).get('order_id')
@@ -106,6 +145,8 @@ function WorkspaceApp({ user, onLogout }) {
     }
   })
   const [search, setSearch] = useState('')
+  const [quickActionsOpen, setQuickActionsOpen] = useState(false)
+  const [exportMenuOpen, setExportMenuOpen] = useState(false)
   const [dashboardPeriod, setDashboardPeriod] = useState('This month')
   const [dashboardNow] = useState(() => new Date())
   const [customDashboardStart, setCustomDashboardStart] = useState(() => dateInputValue(dashboardNow))
@@ -296,7 +337,7 @@ const convertToClient = (id) => {
     ...candidates.flatMap((candidate) => (candidate.activities || []).map((item) => ({ id: item.id, title: item.action || 'Candidate updated', detail: [candidate.name, item.details].filter(Boolean).join(' · '), at: item.at, icon: '♙' }))),
     ...invoices.flatMap((invoice) => (invoice.approvalHistory || []).map((item) => ({ id: `${invoice.id}-${item.at}`, title: `Invoice ${String(item.status || 'updated').toLowerCase()}`, detail: `${invoice.invoice} · ${invoice.client}`, at: item.at, icon: '₹' }))),
     ...(workspaceData.Agreements || []).flatMap((agreement) => (agreement.approvalHistory || []).map((item) => ({ id: `${agreement.id}-${item.at}`, title: `Agreement ${String(item.status || 'updated').toLowerCase()}`, detail: `${agreement.agreement} · ${agreement.client}`, at: item.at, icon: '▤' }))),
-  ].filter((item) => item.at).sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 5)
+  ].filter((item) => item.at).sort((a, b) => new Date(b.at) - new Date(a.at)).filter((item, index, all) => all.findIndex((candidate) => candidate.title === item.title && candidate.detail === item.detail && candidate.at === item.at) === index).slice(0, 5)
   const dashboardStats = [
     { label: 'Total Clients', page: 'Clients', value: clients.length.toLocaleString('en-IN'), change: clients.filter((client) => client.status === 'Active').length + ' active', icon: '▣', tone: 'blue' },
     { label: 'Active Requirements', page: 'Requirements', value: activeRequirements.length.toLocaleString('en-IN'), change: requirements.length + ' total roles', icon: '▧', tone: 'purple' },
@@ -363,7 +404,7 @@ const convertToClient = (id) => {
                 >
                   <span className="nav-icon">{icon}</span>
                   <span>{label}</span>
-                  {label === 'Vendors' && <span className="nav-count">24</span>}
+                  {label === 'Vendors' && (workspaceData.Vendors || []).length > 0 && <span className="nav-count">{(workspaceData.Vendors || []).length}</span>}
                 </button>
               ))}
             </div>
@@ -415,8 +456,31 @@ const convertToClient = (id) => {
               <p>{pageDescriptions[activePage]}</p>
             </div>
             {activePage !== 'Platform Admin' && <div className="welcome-actions">
-              <button className="secondary-button" onClick={() => window.print()}>↓ Export</button>
-              <button className="primary-button" onClick={() => setActivePage(canAccessPage('Requirements') ? 'Requirements' : canAccessPage('Clients') ? 'Clients' : 'Dashboard')}>＋ Quick action</button>
+              <div className="quick-actions-wrap">
+                <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={exportMenuOpen} onClick={() => setExportMenuOpen((open) => !open)}>↓ Export</button>
+                {exportMenuOpen && <div className="quick-actions-menu export-menu" role="menu" aria-label="Export formats">
+                  <strong>Download current view</strong>
+                  <button type="button" role="menuitem" onClick={exportCurrentViewCsv}><span>CSV (.csv)</span><small>Download table or summary data for Excel</small></button>
+                  <button type="button" role="menuitem" onClick={() => { setExportMenuOpen(false); window.print() }}><span>Print / Save as PDF</span><small>Open the browser print dialog</small></button>
+                </div>}
+              </div>
+              <div className="quick-actions-wrap">
+                <button type="button" className="primary-button" aria-haspopup="menu" aria-expanded={quickActionsOpen} onClick={() => setQuickActionsOpen((open) => !open)}>＋ Quick action</button>
+                {quickActionsOpen && <div className="quick-actions-menu" role="menu" aria-label="Quick actions">
+                  <strong>Quick actions</strong>
+                  {[
+                    ['Clients', 'Open client records'],
+                    ['Leads & CRM', 'Manage and convert leads'],
+                    ['Requirements', 'Create or update a job'],
+                    ['Candidates', 'Add and manage candidates'],
+                    ['Interviews', 'Schedule an interview'],
+                    ['Placements', 'Manage offers and joining'],
+                    ['Invoices', 'Create and manage invoices'],
+                    ['Collections', 'Record received payments'],
+                  ].filter(([page]) => canAccessPage(page)).map(([page, description]) => <button type="button" role="menuitem" key={page} onClick={() => { setActivePage(page); setQuickActionsOpen(false) }}><span>{page}</span><small>{description}</small></button>)}
+                  {!['Clients', 'Leads & CRM', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Collections'].some((page) => canAccessPage(page)) && <p>No modules are available for your role.</p>}
+                </div>}
+              </div>
             </div>}
           </div>
 
