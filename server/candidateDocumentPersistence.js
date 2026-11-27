@@ -5,6 +5,7 @@ const RETENTION_STATUSES = new Set(['Reviewed', 'Review Required']);
 const AUDIT_FIELDS = [
   'title', 'fileName', 'mimeType', 'fileSize', 'contentSha256',
   'retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason',
+  'relatedRecordType', 'relatedRecordId', 'candidateId', 'candidateIds',
 ];
 
 function idOf(value) { return String(value ?? '').trim(); }
@@ -104,8 +105,8 @@ function projection(document, candidate, actorId, at, deleted = false) {
   const mimeType = text(document.mimeType, 120) || null;
   if (mimeType && !/^[\w.+-]+\/[\w.+-]+$/.test(mimeType)) fail('Candidate CV MIME type is invalid.', 400);
 
-  const rawHash = text(document.contentSha256, 64).toLowerCase();
-  if (rawHash && !SHA256_PATTERN.test(rawHash)) fail('Candidate CV checksum is invalid.', 400);
+  const rawHash = String(document.contentSha256 ?? '').trim().toLowerCase();
+  if (rawHash && (rawHash.length !== 64 || !SHA256_PATTERN.test(rawHash))) fail('Candidate CV checksum is invalid.', 400);
 
   const retentionUntil = validDateOnly(candidate.retentionUntil) ? candidate.retentionUntil : null;
   const rawRetentionStatus = text(document.retentionStatus, 32);
