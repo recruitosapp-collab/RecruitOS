@@ -89,6 +89,17 @@ test('owner can export tenant backup without exposing password credentials', asy
   assert.equal(h.data['audit-events'][0].action, 'exported');
 });
 
+test('refuses to sign or audit a backup when the AI credit ledger export is incomplete', async () => {
+  const h = harness();
+  h.stores.readAiCreditLedger = async () => {
+    throw new Error('AI credit ledger changed during backup pagination');
+  };
+  const response = await handleBackupRoute(request(), h);
+  assert.equal(response.status, 503);
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.data['audit-events'], []);
+});
+
 test('backup route falls back before user migration and rejects cross-origin requests', async () => {
   const h = harness();
   h.stores.readStore = async (key) => key === 'users' ? null : h.data[key] ?? null;
