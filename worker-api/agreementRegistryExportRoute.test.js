@@ -7,6 +7,7 @@ const owner = { id: 'owner-1', name: 'Owner', email: 'owner@example.test', roleI
 const roles = [
   { id: 'owner', name: 'Owner', modules: ['Agreements'], canEdit: true },
   { id: 'recruiter', name: 'Recruiter', modules: ['Candidates'], canEdit: true },
+  { id: 'agreement-viewer', name: 'Agreement Viewer', modules: ['Agreements'], canEdit: false },
 ];
 const agreement = {
   id: 'agreement-1', recordCode: 'AGR-001', clientId: 'client-1', client: 'Acme India',
@@ -48,6 +49,14 @@ test('owner export returns bounded CSV and appends an export audit event', async
 test('agreement export requires module access before invoking persistence', async () => {
   const recruiter = { ...owner, id: 'recruiter-1', roleId: 'recruiter', isOwner: false };
   const h = harness({ actor: recruiter });
+  const response = await handleWorkspaceRoute(makeRequest('view=agreements&export=csv'), h);
+  assert.equal(response.status, 403);
+  assert.equal(h.exportCalls, 0);
+});
+
+test('agreement module viewers cannot export without owner/editor permission', async () => {
+  const viewer = { ...owner, id: 'agreement-viewer-1', roleId: 'agreement-viewer', isOwner: false };
+  const h = harness({ actor: viewer });
   const response = await handleWorkspaceRoute(makeRequest('view=agreements&export=csv'), h);
   assert.equal(response.status, 403);
   assert.equal(h.exportCalls, 0);
