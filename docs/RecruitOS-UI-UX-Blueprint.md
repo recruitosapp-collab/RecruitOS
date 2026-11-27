@@ -46,3 +46,8 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 ## Accessibility and responsive behavior
 
 Keyboard-operable menus/dialogs, visible focus, labels and validation messages; do not encode status by color alone. On narrow screens, turn wide registers into compact cards or horizontally scrollable tables without hiding key actions.
+
+
+## Candidate Directory API Contract
+
+The authenticated Candidates module exposes `GET /api/workspace?view=candidates` with bounded search, status, recruiter and vendor filters and stable pagination (25 rows per UI page; API maximum 50). Node and Worker routes enforce role permission and plan entitlement before querying the server-derived tenant. The UI cutover to this API remains pending; until then the workspace JSON compatibility model remains the screen's read source. Consent capture/withdrawal is not editable in the candidate profile form and must use the server-mediated privacy evidence workflow.
