@@ -168,3 +168,17 @@ No database migration was applied and no production deployment was performed in 
 - [x] Expose purchased/admin net balances in the durable billing read projection, net of active reservations.
 - [ ] Execute the new migration and Node tests in disposable non-production PostgreSQL/Worker staging. No disposable Supabase branch is currently configured; shared project remains untouched.
 - [ ] Add a verified Cashfree top-up order flow before purchased-credit grants can be created; subscription checkout does not create AI top-ups.
+
+
+### AI/Billing dependency ancestry check — 28 Nov 2026
+
+The current Worker-native chain is stacked as PR #115 → PR #139 → PR #157 → PR #160 → PR #164 → PR #167 → PR #169. GitHub commit comparisons show the current child chain contains the exact current heads of #115, #139, #160, #164 and #167 (zero commits behind each parent branch). PR #169 itself is 38 commits ahead of PR #167 and remains Draft; the full branch is 399 commits ahead of main because its parent dependency chain is not merged.
+
+The older sibling branches are not safe to merge wholesale:
+- PR #118 diverges with 14 commits not in the current chain.
+- PR #132 diverges with 86 commits not in the current chain.
+- PR #136 diverges with 112 commits not in the current chain; Gemini code was selectively ported through PR #157.
+- PR #110 (subscription-payment refunds) and PR #113 (invoice/payment registry) remain separate, with 29 and 32 unique commits respectively.
+- DPDP PRs #66/#68/#71/#74 remain separate, with 3/29/45/48 unique commits respectively. AI external-processing consent remains fail-closed until its grant/withdrawal/audit lifecycle is integrated.
+
+Coordination comments were posted on #118, #132, #136, #110, #113, #71 and Platform Foundation PR #164. Do not blind-merge these diverged branches; compare changed paths and port only reviewed compatible work.
