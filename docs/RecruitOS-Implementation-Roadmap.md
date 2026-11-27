@@ -162,13 +162,12 @@ No database migration was applied and no production deployment was performed in 
 - [x] Port the exact PR #137 `GET /api/health` alias to the Worker edge-health response; add GET-only and zero-upstream regression coverage. PR #137 remains an independent Draft source PR; no merge or branch rewrite was performed.
 - [x] Add `server/workerApiParity.test.js` to the existing Node test glob. It extracts literal `/api/*` paths from `server/index.js` and checks that the parity inventory records them; it also checks every dynamic path template and the Worker health alias tests.
 - [x] Expand `docs/cloudflare-api-route-parity-inventory.md` with the full Node route/method matrix, explicit platform-vs-AI Billing-vs-Core Modules ownership and unimplemented route states.
-- [x] Perform read-only Render/Supabase source inventory and record the two observed agency IDs, per-tenant store counts, membership/session/ledger counts, private bucket count, migration count and current Render deploy in `docs/production-tenant-reconciliation.md`.
-- [ ] Confirm the exact Render `RECRUITOS_TENANT_ID` against `public.agencies.id`. The connected Render tool cannot read environment variables; do not infer production identity from the agency name or Preview data.
-- [ ] Inventory the Render filesystem-backed JSON stores and private-document directory, then create a tenant-bound encrypted export and SHA-256 manifest. Supabase Storage's zero-object count does not prove the Render filesystem is empty.
-- [ ] Do not migrate, initialize or overwrite any target stores until production tenant identity, source inventory, encrypted backup and restore verification are evidenced.
-- [ ] Complete remaining Worker route families and isolated staging E2E; keep route flags and Render fallback unchanged until every release gate passes.
-- [x] Compute point-in-time SHA-256 fingerprints for all seven current Supabase `workspace_stores` payloads; record that these do not replace the encrypted Render export or private-file checksums.
-- [ ] If the Render tenant UUID matches the RecruitOS-labeled agency, reconcile the five missing Supabase store rows (`users`, `workspace`, `documents`, `audit-events`, `settings`) against Render's local source before any initialization; never infer emptiness from absent rows.
+- [x] Owner confirmed RecruitOS remains in build phase and has no client/customer production data. Do not run a heavyweight customer-data export/restore workflow for this build-phase state.
+- [x] Perform a quick read-only configuration/test-fixture check only: 2 agencies, 7 workspace stores, 0 active memberships, 0 durable sessions, 0 AI ledger entries, 0 private objects, 0 user-array entries and 0 audit-event entries. Preserve the aggregate-only snapshot in `docs/RecruitOS-Build-Phase-Configuration-Snapshot.md`; no tenant IDs, user PII, secrets or Preview payloads are copied.
+- [x] Confirm no disposable Supabase development branches are configured. No migration or configuration write was performed.
+- [ ] Verify the Cloudflare production tenant binding/configuration before production route activation; this is a runtime configuration gate, not a customer-data migration gate. Never infer the tenant from Preview.
+- [ ] Complete remaining Worker route families and isolated staging E2E; keep route flags and Render fallback unchanged until route parity, tenant isolation, rollback configuration and production smoke gates pass.
+- [x] Do not create a customer-data backup where the owner-confirmed build-phase inventory contains no test users or private files. Preserve the small aggregate configuration snapshot instead.
 
 ## 2026-11-27 Core ATS/CRM increment — Interview read-side
 
@@ -179,3 +178,18 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Execute focused Node tests, full repository tests/build/lint, PostgreSQL parser/runtime and migration replay/rollback in disposable staging.
 - [ ] Switch the Interviews UI to the paginated endpoint after signed-in multi-role and two-tenant staging acceptance.
 - [ ] Do not enable Worker route flags or cut over production until the tenant/data-source, encrypted backup, restore and rollback gates pass.
+
+
+## 2026-11-27 Worker-native AI and billing API increment
+
+- [x] Port PR #118 durable reservation migration and PR #132 ledger semantic guard into the current Platform Foundation dependency chain.
+- [x] Port PR #136 Gemini Worker provider and generation handler; bind every generation to a durable plan-version and entitlement snapshot.
+- [x] Add tenant-bound Worker billing RPC repository, subscription snapshot/trial/cancel/free-downgrade operations, durable Cashfree sandbox order preparation/attachment/failure and signed webhook reconciliation.
+- [x] Add append-only subscription/webhook/AI-consent/billing audit streams, immutable plan versions, tenant-locked RPCs, bounded AI refunds and owner-only admin adjustments.
+- [x] Register AI generation, billing reads/writes and tenantless signed Cashfree webhook through the Platform Foundation child PR route registry. Webhook tenant resolution comes only from the verified durable order reference.
+- [x] Keep Cashfree checkout sandbox-only; Cashfree refund/chargeback webhooks are acknowledged but not applied until full-refund amount reconciliation is implemented.
+- [x] Keep Gemini and Cashfree route flags off until Worker secret bindings, published plan versions, consent evidence and sandbox prerequisites are verified.
+- [ ] Extend reservation allocation to purchased/admin credit FIFO and expiry lots; current reservation RPC remains included-credit/unmetered only.
+- [ ] Add plan-version administration/publish workflow and candidate consent capture/withdrawal evidence UI; no plan versions or consent records are seeded.
+- [ ] Execute Node test runner, full repository tests/build/lint and disposable PostgreSQL concurrency/rollback tests; no disposable staging database is configured.
+- [ ] Verify Cloudflare Worker runtime E2E and frontend compatibility before enabling any billing/AI route flag or removing the Render fallback.
