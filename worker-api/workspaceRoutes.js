@@ -7,6 +7,7 @@ import { applyCandidateSubmissionLifecycle } from '../server/candidateSubmission
 import { listRequirementsFromWorkspace, parseRequirementListQuery } from '../server/requirementRegistryQuery.js';
 import { applyCandidateRegistryLifecycle } from '../server/candidateRegistryValidation.js';
 import { listCandidatesFromWorkspace, parseCandidateListQuery } from '../server/candidateRegistryQuery.js';
+import { listSubmissionsFromWorkspace, parseSubmissionListQuery } from '../server/submissionRegistryQuery.js';
 import { listInterviewsFromWorkspace, parseInterviewListQuery } from '../server/interviewRegistryQuery.js';
 import { listPlacementsFromWorkspace, parsePlacementListQuery } from '../server/placementRegistryQuery.js';
 import { listFinanceRegistryFromWorkspace, parseFinanceRegistryQuery } from '../server/financeRegistryQuery.js';
@@ -204,6 +205,20 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       const billingSettings = await stores.readStore('settings') ?? {};
       const { entitlements } = resolveWorkspaceEntitlements(billingSettings, new Date(now()));
       const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements };
+      if (url.searchParams.get('view') === 'submissions') {
+        if (!roleCan(actor, roles, 'Candidates')) return json({ error: 'Your role cannot read candidate submission records.' }, 403);
+        if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Candidates')) return json({ error: 'Candidate submission records are not available on the current plan.' }, 403);
+        const parsed = parseSubmissionListQuery(url.searchParams);
+        if (!parsed.ok) return json({ error: parsed.error }, 400);
+        if (typeof stores.listSubmissionRegistry !== 'function') return json({ error: 'Submission registry read persistence is not installed. Apply the submission registry read migration.', code: 'SUBMISSION_REGISTRY_READ_UNAVAILABLE' }, 503);
+        try {
+          const page = await stores.listSubmissionRegistry(parsed.value);
+          if (page.projectionReady) return json(page);
+          return json(listSubmissionsFromWorkspace(await stores.readStore('workspace'), parsed.value));
+        } catch {
+          return json({ error: 'Submission registry could not be loaded. Apply the submission registry read migration and reconcile the pipeline projection.', code: 'SUBMISSION_REGISTRY_READ_UNAVAILABLE' }, 503);
+        }
+      }
       if (url.searchParams.get('view') === 'candidates') {
         if (!roleCan(actor, roles, 'Candidates')) return json({ error: 'Your role cannot read candidate records.' }, 403);
         if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Candidates')) {

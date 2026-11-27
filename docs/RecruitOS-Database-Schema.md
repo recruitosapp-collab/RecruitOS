@@ -196,3 +196,10 @@ The additive migration `20261128010000_recruitos_agreement_registry_read_api.sql
 ## Agreement Registry export RPC (draft, not applied)
 
 Migration `20261128022300_recruitos_agreement_registry_export.sql` adds `recruitos_export_agreement_registry`, a service-role-only SECURITY DEFINER wrapper around the existing bounded `recruitos_list_agreement_registry` RPC. It locks the tenant agency and workspace-store row for the duration of one database transaction, reads deterministic 50-row pages under those locks, and returns either the complete filtered result (maximum 5,000 rows), an explicit `too_many` marker with no partial rows, or an incomplete-projection marker for the validated workspace compatibility fallback. The RPC pins `search_path = pg_catalog, pg_temp`, grants execution only to `service_role`, and does not select client address/GSTIN snapshots or private document bytes. The API records a successful export in the existing tenant audit-events store. The migration and read-only postflight are source-only; do not apply them to the shared project before disposable staging replay and rollback verification.
+
+
+## Submission/Pipeline Registry read projection (2026-11-28)
+
+Migration 20261128033000_recruitos_submission_registry_read_api.sql adds tenant-prefixed submission indexes and the service-role-only recruitos_list_submission_registry RPC. It reuses submissions, pipeline_events, candidates and requirements; no new tables or write paths are introduced.
+
+The RPC pins search_path to pg_catalog, pg_temp, serializes with candidate workflow writers using shared agency/workspace locks, verifies exact candidate/requirement/submission/event projection coverage, and returns stable bounded pages. It is read-only. The API authenticates the caller and enforces Candidates permission/entitlement before calling the RPC. An incomplete-projection marker permits only a complete validated workspace compatibility fallback; partial relational rows are never mixed.

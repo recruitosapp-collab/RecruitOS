@@ -3,6 +3,7 @@ import { listRequirementsFromWorkspace, parseRequirementListQuery } from './requ
 import { listPlacementsFromWorkspace, parsePlacementListQuery } from './placementRegistryQuery.js'
 import { applyCandidateRegistryLifecycle } from './candidateRegistryValidation.js'
 import { listCandidatesFromWorkspace, parseCandidateListQuery } from './candidateRegistryQuery.js'
+import { listSubmissionsFromWorkspace, parseSubmissionListQuery } from './submissionRegistryQuery.js'
 import { extractResumeText, MAX_RESUME_BYTES } from './resumeTextExtraction.js'
 import { isValidRetentionDate, validateCandidatePrivacyDates } from '../src/retentionDates.js'
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
@@ -23,7 +24,7 @@ import { toVendorPayoutPersistenceRows } from './vendorPayoutPersistence.js'
 import { listFinanceRegistryFromWorkspace, parseFinanceRegistryQuery } from './financeRegistryQuery.js'
 import { exportAgreementsFromWorkspace, listAgreementsFromWorkspace, parseAgreementExportQuery, parseAgreementListQuery } from './agreementRegistryQuery.js'
 import { agreementRegistryCsvFilename, buildAgreementRegistryCsv } from './agreementRegistryExport.js'
-import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudCandidateRegistry, readCloudRequirementRegistry, readCloudInterviewRegistry, readCloudPlacementRegistry, readCloudAgreementRegistry, readCloudAgreementRegistryExport, readCloudFinanceRegistry, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
+import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudCandidateRegistry, readCloudSubmissionRegistry, readCloudRequirementRegistry, readCloudInterviewRegistry, readCloudPlacementRegistry, readCloudAgreementRegistry, readCloudAgreementRegistryExport, readCloudFinanceRegistry, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
@@ -1241,6 +1242,21 @@ const server = createServer(async (request, response) => {
             return send(response, 200, listAgreementsFromWorkspace(await readStore(workspaceFile), parsed.value))
           } catch {
             return send(response, 503, { error: 'Agreement registry could not be loaded. Apply the agreement registry read migration and reconcile legacy records before paging.', code: 'AGREEMENT_REGISTRY_READ_UNAVAILABLE' })
+          }
+        }
+        if (url.searchParams.get('view') === 'submissions') {
+          if (!roleCan(actor, 'Candidates')) return send(response, 403, { error: 'Your role cannot read candidate submission records.' })
+          if (planEnforcement.enabled && !isModuleEnabled(entitlements, 'Candidates')) return send(response, 403, { error: 'Candidate submission records are not available on the current plan.' })
+          const parsed = parseSubmissionListQuery(url.searchParams)
+          if (!parsed.ok) return send(response, 400, { error: parsed.error })
+          try {
+            if (cloudPersistenceEnabled) {
+              const page = await readCloudSubmissionRegistry(parsed.value)
+              if (page.projectionReady) return send(response, 200, page)
+            }
+            return send(response, 200, listSubmissionsFromWorkspace(await readStore(workspaceFile), parsed.value))
+          } catch {
+            return send(response, 503, { error: 'Submission registry could not be loaded. Apply the submission registry read migration and reconcile the pipeline projection.', code: 'SUBMISSION_REGISTRY_READ_UNAVAILABLE' })
           }
         }
         if (url.searchParams.get('view') === 'candidates') {

@@ -233,3 +233,13 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add a transaction-consistent service-role export RPC that holds tenant/workspace read locks while paging the existing agreement read RPC; it returns an explicit over-limit marker instead of partial rows.
 - [ ] Keep `VITE_AGREEMENT_REGISTRY_SERVER_PAGINATION` off by default until the export/read migrations are replayed in disposable staging and signed-in Worker two-tenant tests pass.
 - [ ] Execute the full Node test suite, PostgreSQL migration replay/rollback and browser export download test in disposable staging before enabling the flag.
+
+
+## 2026-11-28 Core ATS/CRM increment — Submission/Pipeline read-side
+
+- [x] Add GET /api/workspace?view=submissions to Node compatibility and Cloudflare Worker using Candidates permission and plan entitlement; no new route path or Render-dependent endpoint.
+- [x] Add tenant-bound submission registry RPC with bounded search, stage/source/candidate/requirement/client/recruiter/vendor/date filters and stable pagination.
+- [x] Reconcile candidate, requirement, submission and append-only pipeline-event identity sets before serving relational rows; use only the complete validated workspace fallback when projection coverage is incomplete.
+- [x] Add Node/Worker adapters, fail-closed errors, focused query/route/adapter/migration tests and read-only postflight.
+- [ ] Run focused Node tests, full test/build/lint, disposable PostgreSQL replay/rollback/query plans and signed-in two-tenant Worker E2E.
+- [ ] Connect the Candidates pipeline UI to the paginated endpoint after staging proves relational projection and consent/ownership invariants.
