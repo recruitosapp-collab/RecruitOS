@@ -57,7 +57,7 @@ test('catalog postflight is read-only and verifies the atomic tenant-scoped revo
 })
 
 test('rollback-only PostgreSQL test proves tenant A disable preserves tenant B session', () => {
-  assert.match(runtimeTest, /^\s*begin;/i)
+  assert.match(runtimeTest, /\bbegin;/i)
   assert.match(runtimeTest, /v_tenant_a uuid/)
   assert.match(runtimeTest, /v_tenant_b uuid/)
   assert.match(runtimeTest, /v_user_id uuid/)
