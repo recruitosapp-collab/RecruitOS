@@ -4,6 +4,7 @@ import { buildCandidateWorkflowPayload } from '../server/candidateRegistryPersis
 import { normalizeCandidateRegistryPage } from '../server/candidateRegistryQuery.js';
 import { normalizeInterviewRegistryPage } from '../server/interviewRegistryQuery.js';
 import { normalizePlacementRegistryPage } from '../server/placementRegistryQuery.js';
+import { normalizeFinanceRegistryPage } from '../server/financeRegistryQuery.js';
 
 const STORE_KEYS = new Set([
   'users',
@@ -540,6 +541,42 @@ export function createTenantStoreRepository({
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS placement registry returned an invalid response.'); }
       return normalizePlacementRegistryPage(result, query);
+    },
+
+    async listFinanceRegistry(query) {
+      if (!query || typeof query !== 'object'
+        || !['invoices', 'collections'].includes(query.view)
+        || !Number.isInteger(query.page) || query.page < 1
+        || !Number.isInteger(query.pageSize) || query.pageSize < 1 || query.pageSize > 50
+        || !Number.isInteger(query.offset) || query.offset < 0 || query.offset > 500000
+        || String(query.query || '').length > 120
+        || ['clientId', 'invoiceId', 'agreementId', 'candidateId', 'ownerId'].some((key) => String(query[key] || '').length > 128)) {
+        throw new Error('RecruitOS finance registry query is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_list_finance_workspace_registry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenant,
+          p_view: query.view,
+          p_query: String(query.query || ''),
+          p_status: query.status || null,
+          p_client_id: query.clientId || null,
+          p_invoice_id: query.invoiceId || null,
+          p_agreement_id: query.agreementId || null,
+          p_candidate_id: query.candidateId || null,
+          p_owner_id: query.ownerId || null,
+          p_date_from: query.dateFrom || null,
+          p_date_to: query.dateTo || null,
+          p_follow_up_from: query.followUpFrom || null,
+          p_follow_up_to: query.followUpTo || null,
+          p_limit: query.pageSize,
+          p_offset: query.offset,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS finance registry returned an invalid response.'); }
+      return normalizeFinanceRegistryPage(result, query);
     },
 
     async writeStore(storeKey, payload) {
