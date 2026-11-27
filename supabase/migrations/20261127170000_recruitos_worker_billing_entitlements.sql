@@ -782,75 +782,11 @@ begin
 end;
 $function$;
 
-create or replace function public.recruitos_authorize_external_ai_processing(
-  p_tenant_id uuid,
-  p_actor_id text,
-  p_generation_id uuid,
-  p_task text,
-  p_provider text,
-  p_purpose text,
-  p_subject_refs uuid[]
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = pg_catalog, pg_temp
-as $function$
-declare
-  v_refs uuid[] := coalesce(p_subject_refs, array[]::uuid[]);
-  v_consent_refs uuid[];
-  v_audit_id uuid;
-begin
-  if p_tenant_id is null or p_actor_id is null or length(btrim(p_actor_id)) < 1
-    or p_generation_id is null or p_task not in ('match', 'jd', 'cv', 'email')
-    or p_provider <> 'gemini' or p_purpose <> 'external_ai_processing'
-    or cardinality(v_refs) > 50 then
-    raise exception 'Invalid external AI consent authorization request' using errcode = '22023';
-  end if;
-  if cardinality(v_refs) = 0 then
-    select array_agg(id) into v_consent_refs
-    from public.recruitos_subject_consents
-    where tenant_id = p_tenant_id and subject_type = 'workspace'
-      and subject_id = p_tenant_id and purpose = p_purpose and status = 'granted'
-      and withdrawn_at is null and (expires_at is null or expires_at > statement_timestamp());
-  else
-    select array_agg(c.id order by c.subject_id) into v_consent_refs
-    from public.recruitos_subject_consents c
-    where c.tenant_id = p_tenant_id and c.subject_type = 'candidate'
-      and c.subject_id = any(v_refs) and c.purpose = p_purpose and c.status = 'granted'
-      and c.withdrawn_at is null and (c.expires_at is null or c.expires_at > statement_timestamp());
-    if coalesce(cardinality(v_consent_refs), 0) <> cardinality(v_refs) then
-      return jsonb_build_object('allowed', false, 'reason', 'CONSENT_MISSING_OR_WITHDRAWN');
-    end if;
-  end if;
-  if coalesce(cardinality(v_consent_refs), 0) = 0 then
-    return jsonb_build_object('allowed', false, 'reason', 'CONSENT_MISSING_OR_WITHDRAWN');
-  end if;
-  insert into public.recruitos_ai_processing_audit_events (
-    tenant_id, generation_id, actor_id, task, provider, purpose, subject_refs, consent_refs
-  ) values (
-    p_tenant_id, p_generation_id, p_actor_id, p_task, p_provider, p_purpose,
-    to_jsonb(v_refs), to_jsonb(v_consent_refs)
-  ) on conflict (tenant_id, generation_id) do nothing
-  returning id into v_audit_id;
-  if v_audit_id is null then
-    select id into v_audit_id
-    from public.recruitos_ai_processing_audit_events
-    where tenant_id = p_tenant_id and generation_id = p_generation_id
-      and actor_id = p_actor_id and task = p_task and provider = p_provider
-      and purpose = p_purpose and subject_refs = to_jsonb(v_refs);
-    if not found then raise exception 'AI generation consent audit conflicts with an existing event' using errcode = '23514'; end if;
-  end if;
-  return jsonb_build_object('allowed', true, 'auditReference', v_audit_id);
-end;
-$function$;
-
 do $grants$
 declare
   v_signature text;
 begin
   foreach v_signature in array array[
-    'public.recruitos_billing_publish_snapshot(uuid,text,integer,bigint,text)',
     'public.recruitos_billing_get_snapshot(uuid)',
     'public.recruitos_billing_get_ai_credit_snapshot(uuid,text)',
     'public.recruitos_ai_credit_reserve_with_snapshot(uuid,text,text,text,integer,integer,boolean,text,integer,uuid,text,integer)',
