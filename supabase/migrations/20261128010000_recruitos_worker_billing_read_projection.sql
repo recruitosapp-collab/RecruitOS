@@ -117,6 +117,7 @@ begin
     left join public.ai_credit_ledger original
       on l.entry_type = 'refund' and original.tenant_id = l.tenant_id
       and original.idempotency_key = 'ai-generation:' || l.reference_id
+      and original.month = l.month and original.bucket = l.bucket
       and original.entry_type = 'usage'
     where l.tenant_id = p_tenant_id
       and l.month = v_month
