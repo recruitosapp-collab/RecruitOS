@@ -12,6 +12,9 @@ const asArray = (value, label) => {
  * composes the existing module RPCs in one PostgreSQL transaction.
  */
 export function buildCandidateCoreWorkflowPayload(input = {}) {
+  const actorId = String(input.actorId || '').trim()
+  if (!actorId || actorId.length > 120) throw new Error('RecruitOS candidate core workflow actor is invalid.')
+  if (typeof input.projectRequirements !== 'boolean') throw new Error('RecruitOS requirement projection flag is invalid.')
   const interviews = asArray(input.interviews || [], 'interviews')
   const interviewEvents = asArray(input.interviewEvents || [], 'interview events')
   const placementRows = asArray(input.placementRows || [], 'placement rows')
@@ -42,6 +45,8 @@ export function buildCandidateCoreWorkflowPayload(input = {}) {
 
   return {
     ...buildCandidateWorkflowPayload(input),
+    p_actor_id: actorId,
+    p_project_requirements: input.projectRequirements,
     p_interviews: interviewRows,
     p_interview_events: interviewEventRows,
     p_placements: placementRows,
