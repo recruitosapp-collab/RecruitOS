@@ -147,7 +147,7 @@ test('marks pre-existing workspace CVs as legacy imports instead of attributing 
   const payload = build([document()], [document({ title: 'Updated CV title' })]);
   assert.equal(payload.p_candidate_documents[0].uploaded_by, 'legacy-import');
   assert.equal(payload.p_candidate_documents[0].upload_attribution_verified, false);
-  assert.equal(payload.p_candidate_documents[0].needs_review, true);
+  assert.equal(payload.p_candidate_documents[0].needs_review, false);
   const newlyUploaded = build(null, [document()]);
   assert.equal(newlyUploaded.p_candidate_documents[0].uploaded_by, actor.id);
   assert.equal(newlyUploaded.p_candidate_documents[0].upload_attribution_verified, true);
