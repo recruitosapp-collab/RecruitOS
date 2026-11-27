@@ -27,3 +27,7 @@ Adds a normalized tenant-scoped write-side projection for client requirements. W
 - Legacy requirements missing stable Client IDs or agreement version snapshots block projection and need manual mapping.
 - Full Node tests, Vite build, oxlint, PostgreSQL runtime/concurrency tests and signed-in E2E remain pending under the CI hold.
 - All commits use [skip ci]. No workflow was dispatched, rerun or retried. No production database/data/deployment, secrets, Cloudflare routing, tenant-auth, AI provider/credit logic or Recruzant AI repository was touched.
+
+
+## SECURITY DEFINER search-path boundary
+The requirement row guard and registry RPC pin their execution path to `pg_catalog, pg_temp`; the event mutation guard uses the same fixed path. Application tables and the `auth.role()` check are schema-qualified, so an object added to `public` cannot shadow a name used by these functions. The read-only postflight reports the RPC's SECURITY DEFINER flag and verifies the pinned configuration on all three functions.
