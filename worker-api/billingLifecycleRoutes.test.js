@@ -62,6 +62,10 @@ test('start trial uses versioned plan identity and idempotency key', async () =>
   const h = harness();
   const response = await handleBillingLifecycleRoute(req('/api/billing/subscription', 'POST', { action: 'start_trial', planCode: 'growth', planVersion: 3 }, { 'Idempotency-Key': 'trial-1' }), h);
   assert.equal(response.status, 202);
+  const responseBody = await response.json();
+  assert.equal(responseBody.action, 'start_trial');
+  assert.equal('result' in responseBody, false);
+  assert.equal(JSON.stringify(responseBody).includes('tenant_id'), false);
   const call = h.events.find((item) => item?.startTrial);
   assert.deepEqual(call.startTrial, { planCode: 'growth', planVersion: 3, actorId: tenantUser.id, idempotencyKey: 'trial-1' });
 });
