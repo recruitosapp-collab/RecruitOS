@@ -110,5 +110,5 @@ These structures are a design target only; the current local JSON prototype does
 - Limit overages never delete data. Existing data remains viewable/exportable where authorized; only new restricted operations are blocked.
 - Subscription, invoice, payment, credit, override and plan-change events are auditable.
 - Gateway webhooks require signature verification, idempotency and safe retry handling.
-- Refund approval reserves paid balance transactionally per tenant/invoice/payment; provider failure releases the reservation, success consumes it, and GST refunds require an explicit finance tax disposition. Prepared refund account/event tables are not usable until source billing invoices/payments, authenticated authorization and provider verification are integrated.
+- Refund approval reserves paid balance transactionally per tenant/invoice/payment; provider failure releases the reservation, success consumes it, and GST refunds require an explicit finance tax disposition. Refund UUID identity and invoice/payment balance use separate advisory locks acquired in a fixed order. Prepared refund account/event tables are not usable until source billing invoices/payments, authenticated authorization and provider verification are integrated.
 - Plan deletion should be soft/deactivation only when subscriptions or historical invoices reference it.
