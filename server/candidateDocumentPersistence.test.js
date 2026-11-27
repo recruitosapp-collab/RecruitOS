@@ -141,3 +141,14 @@ test('flags a candidate CV with no retention date for privacy review', () => {
   assert.equal(payload.p_candidate_documents[0].retention_until, null);
   assert.equal(payload.p_candidate_documents[0].needs_review, true);
 });
+
+
+test('marks pre-existing workspace CVs as legacy imports instead of attributing upload to the current editor', () => {
+  const payload = build([document()], [document({ title: 'Updated CV title' })]);
+  assert.equal(payload.p_candidate_documents[0].uploaded_by, 'legacy-import');
+  assert.equal(payload.p_candidate_documents[0].upload_attribution_verified, false);
+  assert.equal(payload.p_candidate_documents[0].needs_review, true);
+  const newlyUploaded = build(null, [document()]);
+  assert.equal(newlyUploaded.p_candidate_documents[0].uploaded_by, actor.id);
+  assert.equal(newlyUploaded.p_candidate_documents[0].upload_attribution_verified, true);
+});
