@@ -529,7 +529,7 @@ $$;
 create or replace function public.recruitos_subscription_reconcile_expiry(p_tenant_id uuid)
 returns jsonb language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare v_subscription public.subscriptions%rowtype; v_old_status text; v_event_type text; v_reason text; v_new_status text;
-  v_key text;
+  v_key text; v_grace_ends_at timestamptz;
 begin
   if p_tenant_id is null then raise exception 'Tenant ID is required' using errcode = '22023'; end if;
   perform pg_advisory_xact_lock(hashtext('ai-credit-ledger:' || p_tenant_id::text));
@@ -542,18 +542,26 @@ begin
     v_event_type := 'downgraded'; v_reason := 'payment_grace_elapsed'; v_new_status := 'expired';
   elsif v_subscription.cancel_at_period_end and (v_subscription.current_period_end is null or v_subscription.current_period_end <= statement_timestamp()) then
     v_event_type := 'cancelled'; v_reason := 'paid_period_elapsed'; v_new_status := 'cancelled';
+  elsif v_old_status = 'active' and v_subscription.current_period_end is null then
+    v_event_type := 'downgraded'; v_reason := 'active_period_missing'; v_new_status := 'expired';
+  elsif v_old_status = 'active' and v_subscription.current_period_end <= statement_timestamp() then
+    v_event_type := 'grace_started'; v_reason := 'paid_period_elapsed_without_renewal';
+    v_new_status := 'grace_period'; v_grace_ends_at := statement_timestamp() + interval '7 days';
   else
     return jsonb_build_object('ok', true, 'changed', false, 'status', v_old_status, 'revision', v_subscription.revision);
   end if;
   update public.subscriptions set status = v_new_status, cancel_at_period_end = false,
+    grace_ends_at = case when v_new_status = 'grace_period' then v_grace_ends_at else grace_ends_at end,
     cancelled_at = case when v_new_status = 'cancelled' then statement_timestamp() else cancelled_at end
     where tenant_id = p_tenant_id returning * into v_subscription;
   v_key := 'system-expiry:' || v_subscription.revision::text;
   insert into public.subscription_events (tenant_id, actor_id, event_type, from_status, to_status,
     plan_version_id, idempotency_key, metadata)
   values (p_tenant_id, null, v_event_type, v_old_status, v_new_status,
-    v_subscription.plan_version_id, v_key, jsonb_build_object('reason', v_reason));
-  return jsonb_build_object('ok', true, 'changed', true, 'status', v_new_status, 'revision', v_subscription.revision);
+    v_subscription.plan_version_id, v_key, jsonb_build_object('reason', v_reason,
+      'graceEndsAt', v_subscription.grace_ends_at));
+  return jsonb_build_object('ok', true, 'changed', true, 'status', v_new_status,
+    'graceEndsAt', v_subscription.grace_ends_at, 'revision', v_subscription.revision);
 end;
 $$;
 
