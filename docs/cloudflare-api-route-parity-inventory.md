@@ -194,3 +194,35 @@ Read-only inspection used the RecruitOS Cloudflare connection only. The live pro
 The exact Render service \`recruitos-api\` (\`srv-dbuut5jl550s73bocf9g\`) remains active, unsuspended, on \`main\`, with auto-deploy off. No service or routing change was made.
 
 **Release consequence:** do not enable production route flags, remove the fallback, or delete the Render service until the full application Worker is deployed to isolated staging and its real route-family smoke/E2E tests pass.
+
+
+## Platform Foundation refresh — 2026-11-28 (PR #163 branch)
+
+### Source comparison
+
+- Current `main` `server/index.js` blob: `3c88910bdd8b1a3c3adacecf091836c0f36818ec`.
+- Current `main` `worker.js` blob: `a62684bb4f5d2eeabd7a4af41b582a1a277b664f`; it imports eight platform modules (auth/session, private documents, workspace, team/users/roles/audit and settings).
+- The source scan found 25 distinct `/api/` string literals, including the `/api/ai/` namespace prefix matcher; 24 are concrete endpoint literals. Existing route-parity regression coverage remains the source inventory gate.
+- Main still has `PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com'` and uses it when `RECRUITOS_API_ORIGIN` is absent. No production route or Worker configuration was changed.
+
+### Platform child-chain coverage
+
+The PR #163 branch `worker.js` blob is `aad698075f9f900bbea34a53b9a841001e48d0ef`; it adds source imports for signed backup/restore, Platform Admin, fallback guard, AI generation and AI Billing in addition to the eight main platform modules. Its route config has 12 groups. These are feature-flagged source handlers, not live production parity.
+
+- Platform Admin: status, workspace registry, metadata-only details, controls read, audit read and atomic controls PATCH are source-registered. The controls RPC is SECURITY DEFINER with `search_path = pg_catalog, pg_temp`, explicitly qualified relations, active-admin recheck, advisory idempotency lock and one transaction for controls/settings/audit. Migration remains unapplied.
+- Backup/restore: signed Worker module is source-registered; build-phase owner direction means no heavyweight customer-data export work is being pursued absent discovered data.
+- AI generation/AI ledger reads: present on the #154-based platform chain, but overlap with the newer #157-based AI Billing implementation remains unresolved.
+- Cashfree/subscription lifecycle: not yet attached to this platform chain. The separate #164/#167 chain adds the billing lifecycle/Cashfree contract and webhook event aliases; it is based on #160/#157/#139, not this #163 chain.
+- AI models listing and remaining Node API methods are not yet proven native. Unsupported routes must remain fail-closed; do not enable flags or fall back silently.
+
+### Sibling branch reconciliation
+
+- PR #163: base PR #161; latest head `cf4b02a89f9509a7ddd8ff6320c369436b2fa973`.
+- PR #167: base PR #164 exact head `7106cbb8202f88ae1d9bd2d00765f8a788073e1b`; latest head `a32d3836b08bbe576f63ed01304f33ed7e85799c`.
+- The AI generation/reservation code in #154 and #157 overlaps in `aiCreditRepository.js`, `aiGenerationRoutes.js`, `routeConfig.js` and `worker.js`. Do not cherry-pick or retarget these branches until AI Billing names one authoritative implementation and provides a file-level migration/test plan. Coordination comments were posted on #163 and #167.
+
+### Isolated runtime smoke boundary
+
+The new synthetic Worker harness is committed as `worker-api/platformAdminRuntimeSmokePreview.js` and `worker-api/platformAdminRuntimeSmokePreview.test.js`. Cloudflare deployed script `recruitos-platform-admin-runtime-smoke-20261128` with zero bindings/secrets (deployment `43012a8f-3e75-4d4f-8262-6609dd76429a`, version `8d3b89ee-7bee-4053-a688-ce7405cd60f7`). A temporary one-minute Cron trigger was removed and the schedules API returned an empty list. The available execution clients were blocked before HTTP reached the Worker; Observability returned zero events. **The script is deployed, but its 14-case edge smoke has not been observed executing.**
+
+The focused migration regression test `node --test worker-api/platformAdminControlsMigration.test.js` was run against the exact committed SQL/test blobs in Node 22.16 and passed 8/8. Full repository tests, build/lint, PostgreSQL compilation, disposable Supabase E2E and actual HTTP smoke remain pending.
