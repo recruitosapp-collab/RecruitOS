@@ -349,6 +349,15 @@ async function platformReadiness(env, tenantId) {
       }
     }
 
+    if (incomingUrl.pathname === '/api/billing/subscription'
+      && request.method === 'POST'
+      && env.RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED === 'true') {
+      return Response.json({
+        error: 'Worker subscription mutations remain disabled until the durable AI Billing contract is available.',
+        code: 'SUBSCRIPTION_MUTATIONS_NOT_READY',
+      }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
+    }
+
     if ((incomingUrl.pathname === '/api/billing/entitlements' || incomingUrl.pathname === '/api/billing/subscription' || (incomingUrl.pathname === '/api/billing/ai-ledger' && request.method === 'GET'))
       && env.RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED === 'true'
       && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && runtimeTenantId) {
