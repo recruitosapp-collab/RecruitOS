@@ -106,6 +106,59 @@ begin
       )
     )
     or exists (
+      select 1 from public.placements p
+      where p.tenant_id = p_tenant_id and (
+        p.status is distinct from p.snapshot->>'status'
+        or p.record_code is distinct from p.snapshot->>'recordCode'
+        or p.candidate_record_id is distinct from p.snapshot->>'candidateId'
+        or p.candidate_name is distinct from p.snapshot->>'candidate'
+        or p.client_record_id is distinct from p.snapshot->>'clientId'
+        or p.client_name is distinct from p.snapshot->>'client'
+        or p.requirement_record_id is distinct from nullif(p.snapshot->>'requirementId','')
+        or p.recruiter_id is distinct from nullif(p.snapshot->>'recruiterId','')
+        or p.vendor_id is distinct from nullif(p.snapshot->>'vendorId','')
+        or p.offer_date is distinct from nullif(p.snapshot->>'offerDate','')::date
+        or p.joining_date is distinct from nullif(p.snapshot->>'joiningDate','')::date
+        or p.currency is distinct from p.snapshot->>'currency'
+        or p.guarantee_days is distinct from coalesce(nullif(p.snapshot->>'guaranteeDays','')::integer,0)
+        or p.guarantee_until is distinct from nullif(p.snapshot->>'guaranteeUntil','')::date
+      )
+    )
+    or exists (
+      select 1
+      from public.placements p
+      cross join lateral jsonb_array_elements(coalesce(p.snapshot->'offerChecklist','[]'::jsonb)) item(value)
+      where p.tenant_id = p_tenant_id and not exists (
+        select 1 from public.placement_offer_documents d
+        where d.tenant_id = p_tenant_id and d.placement_id = p.placement_id
+          and d.document_id = item.value->>'id'
+          and d.label = item.value->>'label'
+          and d.required is not distinct from (item.value->>'required')::boolean
+          and d.is_completed is not distinct from (item.value->>'done')::boolean
+          and d.completed_at is not distinct from nullif(item.value->>'completedAt','')::timestamptz
+          and d.completed_by is not distinct from nullif(item.value->>'completedBy','')
+      )
+    )
+    or exists (
+      select 1
+      from public.placements p
+      join public.replacement_guarantees g on g.tenant_id = p.tenant_id and g.placement_id = p.placement_id
+      where p.tenant_id = p_tenant_id and (
+        g.case_status is distinct from coalesce(p.snapshot->>'replacementCaseStatus','Not applicable')
+        or coalesce(g.case_id,'') is distinct from coalesce(p.snapshot->>'replacementCaseId','')
+        or g.candidate_record_id is distinct from p.candidate_record_id
+        or g.client_record_id is distinct from p.client_record_id
+        or g.requirement_record_id is distinct from p.requirement_record_id
+        or g.guarantee_start_date is distinct from p.joining_date
+        or g.guarantee_end_date is distinct from p.guarantee_until
+        or g.guarantee_days is distinct from p.guarantee_days
+        or coalesce(g.claim_reason,'') is distinct from coalesce(p.snapshot->>'replacementReason','')
+        or coalesce(g.requested_resolution,'') is distinct from coalesce(p.snapshot->>'requestedResolution','')
+        or coalesce(g.resolution_notes,'') is distinct from coalesce(p.snapshot->>'resolutionNotes','')
+        or coalesce(g.replacement_notes,'') is distinct from coalesce(p.snapshot->>'replacementNotes','')
+      )
+    )
+    or exists (
       select 1 from public.replacement_guarantees g
       where g.tenant_id = p_tenant_id and not exists (
         select 1 from public.placements p where p.tenant_id = p_tenant_id and p.placement_id = g.placement_id
