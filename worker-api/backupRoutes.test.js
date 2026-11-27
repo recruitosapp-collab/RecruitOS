@@ -421,3 +421,31 @@ test('fails before workspace reads and file staging when the ledger RPC migratio
   assert.deepEqual(h.writtenFiles, []);
   assert.deepEqual(h.imported, []);
 });
+
+
+test('cleans known staged files when a sibling returns an unresolved non-UUID key', async () => {
+  const h = harness({ invalidFileKeyAt: 0 });
+  const backup = await signedBackup({
+    documents: [
+      { id: 'unknown-doc', title: 'Unknown staged CV', type: 'Candidate CV', fileData: 'data:application/pdf;base64,QQ==' },
+      { id: 'known-doc', title: 'Known staged CV', type: 'Candidate CV', fileData: 'data:application/pdf;base64,Qg==' },
+    ],
+  });
+
+  const response = await handleBackupRoute(request('POST', { backup }), h);
+  const result = await response.json();
+
+  assert.equal(response.status, 503);
+  assert.equal(result.code, 'BACKUP_RESTORE_ROLLBACK_INCOMPLETE');
+  assert.equal(result.recoveryRequired, true);
+  assert.equal(result.failedCompensations, 1);
+  assert.equal(h.fileWriteAttempts.value, 2);
+  assert.deepEqual(h.writtenFiles, [
+    'invalid-file-0',
+    '00000000-0000-4000-8000-000000000001',
+  ]);
+  assert.deepEqual(h.removed, ['00000000-0000-4000-8000-000000000001']);
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.data.documents, []);
+  assert.deepEqual(h.imported, []);
+});
