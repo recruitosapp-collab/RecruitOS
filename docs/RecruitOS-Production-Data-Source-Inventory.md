@@ -84,7 +84,7 @@ Other live table counts observed: `ai_credit_ledger=0`, `platform_admins=1`, `pl
 
 The first tenant has a populated workspace store, one active membership and seven durable sessions. The second has only role/session stores and no membership/session rows. These are observations only; they do **not** label either tenant as production or Preview.
 
-The two `workspace` payloads were checked using metadata-only JSON queries: no embedded `documents` array and no embedded `fileData` property were found in the current workspace payloads. There is no `documents` store row for either tenant.
+The two `workspace` payloads were checked using metadata-only JSON queries: neither has a top-level `documents` array, and there is no `documents` store row for either tenant. The query did not recursively scan every arbitrary JSON key for embedded file bytes.
 
 ## Private-file inventory
 
