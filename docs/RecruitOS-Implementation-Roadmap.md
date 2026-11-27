@@ -224,7 +224,7 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Reconcile Render RECRUITOS_TENANT_ID only when production cutover is approached; no tenant is assumed to be production or Preview and no data is migrated.
 
 
-## Full application Worker preview and fallback gate — 2026-11-27
+## Worker route-contract preview and fallback gate — 2026-11-27
 
 - [x] Integrate the opt-in `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true` guard into the AI-enabled Worker chain. The guard runs after native route dispatch but before the legacy proxy; unhandled API paths return HTTP 501 without contacting an upstream. When the binding is absent, the existing proxy remains available as a temporary rollback path.
 - [x] Confirm the existing `GET /api/health` alias is Worker-native and GET-only; this is the limited PR #137 health change, not full API parity.
