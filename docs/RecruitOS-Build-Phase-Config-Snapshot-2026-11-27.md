@@ -74,3 +74,41 @@ Owner-confirmed scope: RecruitOS remains in build phase and has no client/custom
 - Preview tenant data was not queried for import and was not copied. No production writes, migrations, exports or secret changes were performed.
 
 These counts confirm a small build-phase configuration footprint, not a customer-data backup. Recheck the small inventory before enabling native routes or changing production routing.
+
+
+## Read-only configuration refresh — 2026-11-28
+
+Owner-confirmed build-phase scope retained. This refresh reads only aggregate configuration/test-fixture counts and binding metadata; it does not export payloads or customer files.
+
+### Supabase
+
+- Project status: ACTIVE_HEALTHY; PostgreSQL 17.12; region ap-south-1.
+- Applied migration count: 10.
+- Public tables: 8; RLS enabled on all 8.
+- Agencies: 2; workspace-store rows: 7.
+- Workspace memberships: 0; durable sessions: 0.
+- Platform admins: 1 (identity not read); platform admin audit events: 0; platform workspace controls: 0.
+- AI credit ledger rows: 0.
+- Private bucket: recruitos-private-documents, public=false, object count=0.
+- No Preview rows were copied or used to initialize the RecruitOS tenant.
+
+### Cloudflare production Worker
+
+- Worker: recruitos; compatibility date 2026-11-19.
+- Binding names present: ASSETS, RECRUITOS_DISABLE_LEGACY_API_FALLBACK, RECRUITOS_DOCUMENT_ENCRYPTION_KEY, RECRUITOS_PRIVATE_DOCUMENTS_BUCKET, RECRUITOS_SETUP_TOKEN, RECRUITOS_TENANT_ID, SUPABASE_SECRET_KEY, SUPABASE_URL.
+- Secret values were not read. Only names/types were inspected.
+- RECRUITOS_TENANT_ID binding is present and UUID-shaped; raw value not recorded.
+- RECRUITOS_DISABLE_LEGACY_API_FALLBACK remains false.
+- No RECRUITOS_API_ORIGIN binding is configured.
+- No RECRUITOS_WORKER_*_ROUTES_ENABLED flags are configured.
+
+### Exact Render rollback service
+
+- Service: recruitos-api; ID: srv-dbuut5jl550s73bocf9g; workspace: tea-dbuj5hdg1s2s73c16n20.
+- Service is not suspended; auto-deploy is off; branch main; health path /api/health.
+- No Render environment-variable values were read. The connector does not expose the environment through this read-only service detail.
+- Service remains intact until Cloudflare route parity, staging and smoke gates pass.
+
+### Current run boundary
+
+No migrations, database writes, tenant changes, secret changes, production Worker deployments, Preview imports, Render environment changes, or customer-data exports were performed. The isolated route-method smoke deployment is documented separately in docs/worker-route-method-smoke-2026-11-28.md.
