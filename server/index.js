@@ -11,6 +11,8 @@ import { applyOfferDocumentLifecycle } from './offerDocumentLifecycle.js'
 import { applyInterviewLifecycle } from './interviewLifecycle.js'
 import { applyCandidateSubmissionLifecycle } from './candidateSubmissionLifecycle.js'
 import { toPlacementPersistenceRows } from './placementPersistence.js'
+import { applyRecruiterIncentiveLifecycle } from './recruiterIncentiveLifecycle.js'
+import { toRecruiterIncentivePersistenceRows } from './recruiterIncentivePersistence.js'
 import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
@@ -1200,6 +1202,10 @@ const server = createServer(async (request, response) => {
         let placementPersistenceError = false
         let placementConflictReason = ''
         let placementValidationError = ''
+        let incentiveError = null
+        let incentiveValidationError = ''
+        let incentivePersistenceError = false
+        let incentiveConflictReason = ''
         let recruitmentConflictReason = ''
         let auditPersistedAtomically = false
         let activeJobLimitError = null
@@ -1246,11 +1252,17 @@ const server = createServer(async (request, response) => {
             idFactory: randomUUID,
           })
           if (!interviewResult.ok) { interviewError = interviewResult; return }
-          const validatedWorkspace = interviewResult.workspace
+          const incentiveResult = applyRecruiterIncentiveLifecycle(interviewResult.workspace, current, actor, {
+            at: now.toISOString(),
+            idFactory: randomUUID,
+          })
+          if (!incentiveResult.ok) { incentiveError = incentiveResult; return }
+          const validatedWorkspace = incentiveResult.workspace
           financeError = validateFinanceWorkspace(validatedWorkspace, current)
           if (financeError) return
           auditEvents = workspaceAuditDiff(current, validatedWorkspace, actor)
           let placementProjection = null
+          let incentiveProjection = null
           if (cloudPersistenceEnabled) {
             try {
               placementProjection = toPlacementPersistenceRows({
@@ -1263,8 +1275,16 @@ const server = createServer(async (request, response) => {
               placementValidationError = error?.message || 'Placement persistence validation failed.'
               return
             }
+            if (incentiveResult.hasChanges) {
+              try {
+                incentiveProjection = toRecruiterIncentivePersistenceRows(incentiveResult)
+              } catch (error) {
+                incentiveValidationError = error?.message || 'Recruiter incentive persistence validation failed.'
+                return
+              }
+            }
           }
-          if (placementProjection?.hasChanges) {
+          if (placementProjection?.hasChanges || incentiveProjection?.hasChanges) {
             try {
               const persisted = await recordCloudPlacementWorkflow({
                 expectedWorkspace: current,
@@ -1277,14 +1297,28 @@ const server = createServer(async (request, response) => {
                 placementRows: placementProjection.placementRows,
                 offerDocumentRows: placementProjection.offerDocumentRows,
                 offerDocumentEvents: placementProjection.offerDocumentEvents,
-                guaranteeRows: placementProjection.guaranteeRows,
-                guaranteeEvents: placementProjection.guaranteeEvents,
-                deletedPlacementIds: placementProjection.deletedPlacementIds,
+                guaranteeRows: placementProjection?.guaranteeRows || [],
+                guaranteeEvents: placementProjection?.guaranteeEvents || [],
+                deletedPlacementIds: placementProjection?.deletedPlacementIds || [],
+                incentiveRows: incentiveProjection?.incentiveRows || [],
+                incentiveEvents: incentiveProjection?.incentiveEventRows || [],
               })
-              if (!persisted.saved) { placementConflictReason = persisted.reason || 'conflict'; return }
+              if (!persisted.saved) {
+                if (persisted.reason === 'incentive_invalid') {
+                  incentiveValidationError = 'Recruiter incentive ledger rejected an invalid amount, status or event snapshot.'
+                  return
+                }
+                if (['incentive_conflict', 'incentive_link_conflict'].includes(persisted.reason)) {
+                  incentiveConflictReason = persisted.reason
+                  return
+                }
+                placementConflictReason = persisted.reason || 'conflict'
+                return
+              }
               auditPersistedAtomically = true
             } catch {
-              placementPersistenceError = true
+              if (placementProjection?.hasChanges) placementPersistenceError = true
+              if (incentiveProjection?.hasChanges) incentivePersistenceError = true
               return
             }
           } else if (interviewResult.events.length && cloudPersistenceEnabled) {
@@ -1331,6 +1365,9 @@ const server = createServer(async (request, response) => {
         if (submissionError) return send(response, submissionError.status || 400, { error: submissionError.error })
         if (interviewError) return send(response, interviewError.status || 400, { error: interviewError.error })
         if (placementValidationError) return send(response, 400, { error: placementValidationError })
+        if (incentiveError) return send(response, incentiveError.status || 400, { error: incentiveError.error })
+        if (incentiveValidationError) return send(response, 400, { error: incentiveValidationError })
+        if (incentiveConflictReason) return send(response, 409, { error: 'Recruiter incentive changed concurrently or conflicts with its joined placement. Reload and resolve the conflict.', code: 'RECRUITER_INCENTIVE_CONFLICT' })
         if (financeError) return send(response, 400, { error: financeError })
         if (submissionConflict) return send(response, 409, { error: 'Workspace changed while the candidate pipeline was being saved. Reload and retry.', code: 'WORKSPACE_CONFLICT' })
         if (submissionPersistenceError) return send(response, 503, { error: 'Candidate pipeline relational persistence is unavailable. Apply the candidate pipeline migration before recording submissions.', code: 'CANDIDATE_PIPELINE_PERSISTENCE_UNAVAILABLE' })
@@ -1340,6 +1377,7 @@ const server = createServer(async (request, response) => {
         if (placementConflictReason && ['placement_conflict', 'placement_link_conflict', 'placement_event_conflict'].includes(placementConflictReason)) return send(response, 409, { error: 'A placement, offer-document or replacement guarantee record changed concurrently or conflicts with existing history. Reload and resolve the conflict.', code: 'PLACEMENT_RECORD_CONFLICT' })
         if (placementConflictReason) return send(response, 409, { error: 'Workspace changed while offer or placement changes were being saved. Reload and retry.', code: 'WORKSPACE_CONFLICT' })
         if (placementPersistenceError) return send(response, 503, { error: 'Offer, placement and replacement guarantee persistence is unavailable. Apply and verify the placement lifecycle migration before changing placements.', code: 'PLACEMENT_PERSISTENCE_UNAVAILABLE' })
+        if (incentivePersistenceError) return send(response, 503, { error: 'Recruiter incentive relational persistence is unavailable. Apply and verify the recruiter incentive ledger migration before changing incentives.', code: 'RECRUITER_INCENTIVE_PERSISTENCE_UNAVAILABLE' })
         if (interviewPersistenceError) return send(response, 503, { error: 'Interview relational persistence is unavailable. Apply and verify the interview lifecycle migration before changing interviews.', code: 'INTERVIEW_PERSISTENCE_UNAVAILABLE' })
         if (!auditPersistedAtomically) await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true, workspace: savedWorkspace })
