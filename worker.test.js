@@ -850,6 +850,8 @@ test('returns 501 for enabled Cashfree route without a Worker handler instead of
       SUPABASE_SECRET_KEY: 'server-only-test-secret',
       CASHFREE_CLIENT_ID: 'test-client',
       CASHFREE_CLIENT_SECRET: 'test-secret',
+      CASHFREE_WEBHOOK_SECRET: 'test-webhook-secret',
+      CASHFREE_ENV: 'sandbox',
       RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'true',
       RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
     })
@@ -930,3 +932,67 @@ test('restricts /api/health to GET', async () => {
   assert.equal(response.headers.get('allow'), 'GET')
   assert.deepEqual(await response.json(), { error: 'Method not allowed.' })
 })
+
+
+test('enabled AI generation fails closed when the Gemini Worker secret is missing', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; throw new Error('AI route must not proxy to Render'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/generate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task: 'jd', prompt: 'Draft a role.', idempotencyKey: '123e4567-e89b-42d3-a456-426614174000' }),
+    }), {
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED: 'true',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+    });
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.equal(body.code, 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE');
+    assert.deepEqual(body.missingBindings, ['GEMINI_API_KEY']);
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('enabled AI billing reads fail closed on a missing Worker auth store instead of proxying to Render', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async (input) => {
+    calls += 1;
+    const url = new URL(input);
+    if (url.pathname.endsWith('/workspace_stores')) return Response.json([]);
+    throw new Error('Unexpected request: ' + url.pathname);
+  };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/billing/entitlements'), {
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      RECRUITOS_WORKER_AI_BILLING_ROUTES_ENABLED: 'true',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'AI_BILLING_AUTH_STORE_UNAVAILABLE');
+    assert.equal(calls, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('legacy AI usage feature flag dispatches unsupported methods to the native 405 gate without Render proxy', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; throw new Error('AI usage route must not proxy to Render'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/usage', { method: 'POST', body: '{}' }), {
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED: 'true',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+    });
+    assert.equal(response.status, 405);
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});

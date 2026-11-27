@@ -10,6 +10,9 @@ const baseEnv = {
   RECRUITOS_BACKUP_SIGNING_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
   CASHFREE_CLIENT_ID: 'test-cashfree-client',
   CASHFREE_CLIENT_SECRET: 'test-cashfree-secret',
+  CASHFREE_WEBHOOK_SECRET: 'test-cashfree-webhook-secret',
+  CASHFREE_ENV: 'sandbox',
+  GEMINI_API_KEY: 'fake-gemini-secret',
 };
 
 const routeCases = [
@@ -21,6 +24,8 @@ const routeCases = [
   { group: 'workspace', flag: 'RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED', path: '/api/workspace', method: 'GET' },
   { group: 'team', flag: 'RECRUITOS_WORKER_TEAM_ROUTES_ENABLED', path: '/api/roles', method: 'GET' },
   { group: 'settings', flag: 'RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED', path: '/api/settings', method: 'GET' },
+  { group: 'ai-generation', flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED', path: '/api/ai/generate', method: 'POST' },
+  { group: 'ai-billing', flag: 'RECRUITOS_WORKER_AI_BILLING_ROUTES_ENABLED', path: '/api/billing/entitlements', method: 'GET' },
   { group: 'cashfree', flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED', path: '/api/billing/cashfree/webhook', method: 'POST' },
   { group: 'billing-read', flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED', path: '/api/billing/entitlements', method: 'GET' },
 ];
@@ -76,11 +81,25 @@ test('requires encryption and Cashfree credentials only for the route groups tha
   const cashfree = resolveEnabledRouteConfig({
     pathname: '/api/billing/subscription',
     method: 'POST',
-    env: { ...baseEnv, RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'true', CASHFREE_CLIENT_SECRET: '' },
+    env: { ...baseEnv, RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'true', CASHFREE_CLIENT_SECRET: '', CASHFREE_ENV: '', CASHFREE_WEBHOOK_SECRET: '' },
     tenantId,
   });
   assert.equal(cashfree.group, 'cashfree');
   assert.ok(cashfree.missingBindings.includes('CASHFREE_CLIENT_SECRET'));
+  assert.ok(cashfree.missingBindings.includes('CASHFREE_ENV'));
+  assert.ok(cashfree.missingBindings.includes('CASHFREE_WEBHOOK_SECRET'));
+
+  const gemini = resolveEnabledRouteConfig({
+    pathname: '/api/ai/generate', method: 'POST',
+    env: { ...baseEnv, RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED: 'true', GEMINI_API_KEY: '' }, tenantId,
+  });
+  assert.ok(gemini.missingBindings.includes('GEMINI_API_KEY'));
+
+  const productionCashfree = resolveEnabledRouteConfig({
+    pathname: '/api/billing/cashfree/webhook', method: 'POST',
+    env: { ...baseEnv, RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'true', CASHFREE_ENV: 'production' }, tenantId,
+  });
+  assert.ok(productionCashfree.invalidBindings.includes('CASHFREE_ENV'));
 });
 
 test('rejects malformed Supabase origins and tenant identifiers without exposing values', () => {

@@ -214,3 +214,12 @@ This is a release blocker, not permission to add broad policies or alter the sha
 The encrypted exporter and regression cases are now carried on the platform dependency branch. The utility reads the explicit tenant environment, validates the agency row, exports tenant-filtered relational rows and workspace stores, inventories tenant-prefixed private objects, verifies their RFS1 AES-GCM payloads, and includes local files under the configured data directory. It records missing store keys without creating them. The global `platform_admins` table and arbitrary disk mount points outside the data directory are intentionally outside this tenant export and require separate review.
 
 No backup has been created in this run: the Render tenant environment, document/backup key presence, and a durable off-service output destination are not verifiable through available read-only integrations. The exporter has not been run against the connected shared Supabase project. No source data was mutated.
+
+
+## Owner build-phase confirmation and lightweight inventory — 2026-11-27
+
+Owner confirms RecruitOS remains in build phase and has no client/customer production data. The heavyweight customer-data export/restore workflow is therefore deferred; only a small read-only configuration/test-user/private-file snapshot is preserved in docs/RecruitOS-Build-Phase-Config-Snapshot-2026-11-27.md.
+
+Latest read-only Supabase counts: 2 agencies, 7 workspace stores, 0 workspace memberships, 0 durable sessions, 0 users in the users store, 1 platform-admin row (identity not read), 0 platform-admin audit events, 0 workspace controls, 0 AI credit ledger rows, and one private bucket with 0 objects/0 bytes. Both tenant store manifests are recorded using SHA-256 fingerprints and per-store payload checksums; no raw tenant UUIDs, setting values, emails or user records are included.
+
+The settings store contains only a billing object with keys planId and subscription; values are not copied. The roles stores contain nine configuration roles. No test users are present, so signed-in staging E2E remains blocked until disposable test identities are provisioned in isolated staging. The Render RECRUITOS_TENANT_ID remains unread/unmatched; no tenant is assumed to be production or Preview. No data was copied, no backup restore was attempted, and no production configuration was changed.
