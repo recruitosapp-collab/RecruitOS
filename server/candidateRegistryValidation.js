@@ -206,8 +206,15 @@ export function applyCandidateRegistryLifecycle(nextWorkspace, previousWorkspace
       if (candidate.consentDate && !validDateOnly(candidate.consentDate)) return fail('Candidate consent date is invalid.');
       const previousConsentStatus = text(previous?.consentStatus || 'Not captured', 24);
       const previousConsentDate = text(previous?.consentDate || '', 10);
-      if (previous && (candidate.consentStatus !== previousConsentStatus || text(candidate.consentDate || '', 10) !== previousConsentDate)) {
-        return fail('Candidate consent must be captured or withdrawn through the server-mediated consent evidence workflow, not the profile editor.', 409);
+      const consentDateChanged = text(candidate.consentDate || '', 10) !== previousConsentDate;
+      const consentStatusChanged = candidate.consentStatus !== previousConsentStatus;
+      const isConsentWithdrawal = Boolean(previous && consentStatusChanged
+        && candidate.consentStatus === 'Withdrawn' && previousConsentStatus !== 'Withdrawn');
+      if (previous && (consentDateChanged || (consentStatusChanged && !isConsentWithdrawal))) {
+        return fail('Captured consent evidence cannot be edited in the profile form; only a one-way withdrawal can be recorded here.', 409);
+      }
+      if (previousConsentStatus === 'Withdrawn' && candidate.consentStatus !== 'Withdrawn') {
+        return fail('Withdrawn candidate consent cannot be re-enabled without new server-verified evidence.', 409);
       }
       if (!previous && (candidate.consentStatus !== 'Not captured' || candidate.consentDate)) {
         return fail('New candidate profiles cannot self-assert captured consent; use the server-mediated consent evidence workflow.', 409);
@@ -255,7 +262,9 @@ export function applyCandidateRegistryLifecycle(nextWorkspace, previousWorkspace
       ])];
       const activity = {
         id: 'ACT-' + eventId,
-        action: previous ? 'Candidate profile updated' : 'Candidate profile created',
+        action: previous && candidate.consentStatus === 'Withdrawn' && previousConsentStatus !== 'Withdrawn'
+          ? 'Candidate withdrew consent'
+          : previous ? 'Candidate profile updated' : 'Candidate profile created',
         details: changedKeys.join(', '),
         at,
         actorId,
