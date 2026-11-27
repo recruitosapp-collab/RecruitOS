@@ -48,11 +48,12 @@ test('append is immutable and idempotent only for matching immutable event metad
   const appended = appendAiCreditLedgerEntry(source, refund)
   assert.equal(source.length, 1)
   assert.equal(appended.ledger.length, 2)
-  const duplicate = appendAiCreditLedgerEntry(appended.ledger, { ...refund, id: 'entry-3' })
+  const duplicate = appendAiCreditLedgerEntry(appended.ledger, { ...refund, id: 'entry-3', createdAt: '2026-11-21T00:00:00.000Z' })
   assert.equal(duplicate.duplicate, true)
   assert.equal(duplicate.entry.id, 'entry-2')
   assert.equal(duplicate.ledger.length, 2)
   assert.throws(() => appendAiCreditLedgerEntry(appended.ledger, { ...refund, id: 'entry-4', creditsDelta: 3 }), /conflicts with immutable history/)
+  assert.throws(() => appendAiCreditLedgerEntry(appended.ledger, { ...refund, id: 'entry-5', actorId: 'different-owner' }), /conflicts with immutable history/)
   assert.throws(() => appendAiCreditLedgerEntry(appended.ledger, { ...refund, id: 'entry-1', idempotencyKey: 'key-3' }), /ID conflicts/)
 })
 
