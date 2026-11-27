@@ -47,6 +47,6 @@ test('candidate read postflight is read-only and checks function grants and secu
   assert.match(postflight, /authenticated_execute/);
   assert.match(postflight, /pg_indexes/);
   assert.match(postflight, /read_only_body/);
-  const executableLines = postflight.split('\\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('--'));
-  assert.equal(executableLines.some((line) => /^(insert|update|delete|truncate)\\b/i.test(line)), false);
+  const executableLines = postflight.split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('--'));
+  assert.equal(executableLines.some((line) => /^(insert|update|delete|truncate)\b/i.test(line)), false);
 });
