@@ -137,9 +137,9 @@ export function createTenantStoreRepository({
       return { saved: result.saved, reason: result.reason || null, duplicate: result.duplicate === true };
     },
 
-    async recordCandidateDocuments({ expectedDocuments = null, documents, candidates, actor, at, auditEvents = [] }) {
+    async recordCandidateDocuments({ expectedDocuments = null, documents, candidates, actor, at, expectedWorkspace, workspace, auditEvents = [] }) {
       const payload = buildCandidateDocumentWorkflowPayload({
-        tenantId, expectedDocuments, documents, candidates, actor, at, auditEvents,
+        tenantId, expectedDocuments, documents, candidates, actor, at, expectedWorkspace, workspace, auditEvents,
       });
       const response = await request('/rest/v1/rpc/recruitos_record_candidate_documents', {
         method: 'POST',
