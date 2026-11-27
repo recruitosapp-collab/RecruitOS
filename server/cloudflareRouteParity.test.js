@@ -8,6 +8,7 @@ const worker = read('../worker.js');
 const routeConfig = read('../worker-api/routeConfig.js');
 const billingRead = read('../worker-api/billingReadRoutes.js');
 const platformAdmin = read('../worker-api/platformAdminRoutes.js');
+const workerWorkspace = read('../worker-api/workspaceRoutes.js');
 
 const legacyEndpoints = [
   'GET /api/health',
@@ -172,4 +173,11 @@ test('Render fallback remains protected until tenant, backup, parity and product
   assert.ok(worker.includes("const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com'"));
   assert.ok(worker.includes('env.RECRUITOS_API_ORIGIN || PRODUCTION_API_ORIGIN'));
   assert.ok(worker.includes('fetch(upstreamRequest)'));
+});
+
+test('Agreement Registry is a view on the existing Worker workspace route', () => {
+  assert.ok(legacyApi.includes("url.searchParams.get('view') === 'agreements'"));
+  assert.ok(workerWorkspace.includes("url.searchParams.get('view') === 'agreements'"));
+  assert.ok(workerWorkspace.includes('stores.listAgreementRegistry(parsed.value)'));
+  assert.ok(worker.includes('handleWorkspaceRoute'));
 });
