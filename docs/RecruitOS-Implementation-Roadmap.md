@@ -241,3 +241,13 @@ No database migration was applied and no production deployment was performed in 
 - The deployed main module is `worker-preview-smoke.js`, which imports the route-contract preview entrypoint and only three platform helpers. Bindings are synthetic in code; no production secret or Supabase connection is configured.
 - Attempted HTTPS invocation through the available web and Cloudflare execution clients was blocked by their outbound-access policy (403 before reaching the Worker). Cloudflare telemetry query returned zero invocation events. Therefore deployment is verified, but live Worker HTTP smoke execution is not claimed.
 - The existing `recruitos-platform-preview` contract script and production `recruitos` Worker were not modified by this deployment.
+
+
+## Build-phase configuration inventory — 2026-11-27
+
+- [x] Owner-confirmed build phase; limited read-only inventory only, no customer-data export.
+- [x] Cloudflare production RECRUITOS_TENANT_ID fingerprint matches one Supabase agency (2691318abcbe); production Worker has no preview tenant binding. Render-side tenant environment value remains unreadable through the available connector.
+- [x] Production tenant currently has only roles and sessions workspace-store rows; no users/workspace/documents/settings/audit rows, memberships, durable sessions, AI-ledger entries, auth users or private bucket objects. Existing role payload preserved; no empty-store initialization performed.
+- [x] Separate Preview agency has its own audit-events, roles, settings, users and workspace store rows. No Preview data copied to production.
+- [x] Snapshot recorded in docs/build-phase-config-snapshot.md; no secrets, emails, raw tenant UUIDs or store payloads included.
+- [ ] Add reviewed, tenant-scoped bootstrap for missing production stores only after route handlers and tests are ready; preserve existing roles and sessions payloads.
