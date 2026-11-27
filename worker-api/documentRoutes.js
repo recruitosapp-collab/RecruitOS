@@ -241,6 +241,7 @@ async function cleanupNewPrivateFiles(previous, next, files) {
 
 async function persistDocumentSnapshot({
   stores, expectedDocuments, previousDocuments, nextDocuments, candidates, actor, at, files, auditEvents,
+  expectedWorkspace, workspace,
 }) {
   let persistedDocuments = nextDocuments;
   const candidateChanged = hasCandidateDocumentChanges(previousDocuments, nextDocuments);
@@ -260,7 +261,7 @@ async function persistDocumentSnapshot({
     }
     try {
       const result = await stores.recordCandidateDocuments({
-        expectedDocuments, documents: persistedDocuments, candidates, actor, at, auditEvents,
+        expectedDocuments, documents: persistedDocuments, candidates, actor, at, auditEvents, expectedWorkspace, workspace,
       });
       if (!result?.saved) {
         await cleanupNewPrivateFiles(previousDocuments, persistedDocuments, files);
@@ -342,6 +343,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
         const saved = await persistDocumentSnapshot({
           stores, expectedDocuments: current, previousDocuments: documents, nextDocuments: secured,
           candidates, actor, at: new Date(now()).toISOString(), files, auditEvents,
+          expectedWorkspace: workspace, workspace,
         });
         if (saved.error) return json({ error: saved.error }, saved.status);
         documents = saved.documents;
@@ -398,6 +400,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       const saved = await persistDocumentSnapshot({
         stores, expectedDocuments: current, previousDocuments: documents, nextDocuments: next,
         candidates, actor, at: new Date(now()).toISOString(), files, auditEvents,
+        expectedWorkspace: (await stores.readStore('workspace')) ?? {}, workspace: (await stores.readStore('workspace')) ?? {},
       });
       if (saved.error) return json({ error: saved.error }, saved.status);
       return json({ ok: true, cleanupPending: saved.cleanupPending === true });
@@ -434,6 +437,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       const saved = await persistDocumentSnapshot({
         stores, expectedDocuments: current, previousDocuments: documents, nextDocuments: next,
         candidates, actor, at: new Date(now()).toISOString(), files, auditEvents,
+        expectedWorkspace: workspace, workspace,
       });
       if (saved.error) return json({ error: saved.error }, saved.status);
       return json({ ok: true, cleanupPending: saved.cleanupPending === true });
@@ -475,6 +479,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       const saved = await persistDocumentSnapshot({
         stores, expectedDocuments: current, previousDocuments: documents, nextDocuments: next,
         candidates: workspace.candidates || [], actor, at, files, auditEvents: events,
+        expectedWorkspace: workspace, workspace,
       });
       if (saved.error) return json({ error: saved.error }, saved.status);
       return json({ document: updated, cleanupPending: saved.cleanupPending === true });
