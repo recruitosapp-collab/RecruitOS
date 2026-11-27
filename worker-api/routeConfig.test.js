@@ -26,7 +26,8 @@ const routeCases = [
   { group: 'team', flag: 'RECRUITOS_WORKER_TEAM_ROUTES_ENABLED', path: '/api/roles', method: 'GET' },
   { group: 'settings', flag: 'RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED', path: '/api/settings', method: 'GET' },
   { group: 'ai-generation', flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED', path: '/api/ai/generate', method: 'POST' },
-  { group: 'cashfree', flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED', path: '/api/billing/cashfree/webhook', method: 'POST' },
+  { group: 'cashfree-webhook', flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED', path: '/api/billing/cashfree/webhook', method: 'POST' },
+  { group: 'cashfree', flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED', path: '/api/billing/subscription', method: 'POST' },
   { group: 'ai-credit-write', flag: 'RECRUITOS_WORKER_AI_CREDIT_WRITE_ROUTES_ENABLED', path: '/api/billing/ai-credit/refund', method: 'POST' },
   { group: 'billing-read', flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED', path: '/api/billing/entitlements', method: 'GET' },
 ];
@@ -194,4 +195,24 @@ test('Gemini generation route requires the Cloudflare Worker secret binding by n
   });
   assert.ok(result.missingBindings.includes('GEMINI_API_KEY'));
   assert.equal(JSON.stringify(result).includes('test-gemini-key'), false);
+});
+
+
+test('signed Cashfree webhook needs no default tenant or checkout credentials', () => {
+  const result = resolveEnabledRouteConfig({
+    pathname: '/api/billing/cashfree/webhook',
+    method: 'POST',
+    env: {
+      SUPABASE_URL: baseEnv.SUPABASE_URL,
+      SUPABASE_SECRET_KEY: baseEnv.SUPABASE_SECRET_KEY,
+      CASHFREE_ENV: 'sandbox',
+      CASHFREE_WEBHOOK_SECRET: 'webhook-test-value',
+      RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'true',
+    },
+    tenantId: '',
+  });
+  assert.equal(result.group, 'cashfree-webhook');
+  assert.equal(result.ready, true);
+  assert.deepEqual(result.missingBindings, []);
+  assert.deepEqual(result.invalidBindings, []);
 });
