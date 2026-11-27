@@ -8,7 +8,7 @@ const postflight = readFileSync(new URL('../supabase/verification/candidate_regi
 test('candidate list RPC is tenant-scoped, service-role-only and fixed-search-path', () => {
   assert.match(migration, /p_tenant_id uuid/);
   assert.match(migration, /auth\.role\(\)[\s\S]*service_role/);
-  assert.match(migration, /security definer[\s\S]*set search_path = public, pg_temp/i);
+  assert.match(migration, /security definer[\s\S]*set search_path = pg_catalog, pg_temp/i);
   assert.match(migration, /where c\.tenant_id = p_tenant_id/);
   assert.match(migration, /for share/);
   assert.match(migration, /grant execute on function public\.recruitos_list_candidate_registry[\s\S]*to service_role/i);
