@@ -126,7 +126,7 @@ export async function recordCloudPlacementWorkflow({
   expectedWorkspace, workspace, auditEvents, submissions = [], pipelineEvents = [],
   interviews = [], interviewEvents = [], placementRows = [], offerDocumentRows = [],
   offerDocumentEvents = [], guaranteeRows = [], guaranteeEvents = [], deletedPlacementIds = [],
-  incentiveRows = [], incentiveEvents = [],
+  incentiveRows = [], incentiveEvents = [], vendorPayoutRows = [], vendorPayoutEvents = [], vendorPayoutPayments = [],
 }) {
   if (!cloudPersistenceEnabled || !workspace || typeof workspace !== 'object'
     || !Array.isArray(auditEvents) || !Array.isArray(submissions) || !Array.isArray(pipelineEvents)
@@ -134,7 +134,9 @@ export async function recordCloudPlacementWorkflow({
     || !Array.isArray(offerDocumentRows) || !Array.isArray(offerDocumentEvents)
     || !Array.isArray(guaranteeRows) || !Array.isArray(guaranteeEvents) || !Array.isArray(deletedPlacementIds)
     || !Array.isArray(incentiveRows) || !Array.isArray(incentiveEvents)
-    || incentiveRows.length !== incentiveEvents.length) {
+    || !Array.isArray(vendorPayoutRows) || !Array.isArray(vendorPayoutEvents) || !Array.isArray(vendorPayoutPayments)
+    || incentiveRows.length !== incentiveEvents.length
+    || (vendorPayoutRows.length === 0 && (vendorPayoutEvents.length > 0 || vendorPayoutPayments.length > 0))) {
     throw new Error('RecruitOS placement transaction is unavailable or invalid.')
   }
   const submissionRows = submissions.map((row) => ({
@@ -173,6 +175,31 @@ export async function recordCloudPlacementWorkflow({
   }))
   if (interviews.length && !interviewEvents.length) throw new Error('RecruitOS interview event payload is incomplete.')
   const { interviewRows, interviewEventRows } = interviewEvents.length ? toInterviewPersistenceRows({ interviews, events: interviewEvents }) : { interviewRows: [], interviewEventRows: [] }
+  const vendorPayoutJsonRows = vendorPayoutRows.map((row) => ({
+    payout_id: row.payoutId, payout_number: row.payoutNumber, vendor_record_id: row.vendorId,
+    placement_id: row.placementId, candidate_record_id: row.candidateId, amount_minor: row.amountMinor,
+    commission_rate: row.commissionRate, legacy_imported: row.legacyImported,
+    currency: row.currency, due_date: row.dueDate, vendor_invoice_document_id: row.vendorInvoiceId,
+    vendor_invoice_reference: row.vendorInvoiceReference, note: row.note, status: row.status,
+    paid_amount_minor: row.paidAmountMinor, paid_at: row.paidAt, created_at: row.createdAt,
+    created_by: row.createdBy, created_by_name: row.createdByName, updated_at: row.updatedAt,
+    updated_by: row.updatedBy, updated_by_name: row.updatedByName, version: row.version,
+    legacy_paid: row.legacyPaid, snapshot: row.snapshot,
+  }))
+  const vendorPayoutEventJsonRows = vendorPayoutEvents.map((row) => ({
+    event_id: row.eventId, payout_id: row.payoutId, vendor_record_id: row.vendorId, action: row.action,
+    from_status: row.fromStatus, to_status: row.toStatus, actor_id: row.actorId, actor_name: row.actorName,
+    occurred_at: row.occurredAt, note: row.note, payment_id: row.paymentId,
+  }))
+  const vendorPayoutPaymentJsonRows = vendorPayoutPayments.map((row) => ({
+    payment_id: row.paymentId, payout_id: row.payoutId, vendor_record_id: row.vendorId,
+    amount_minor: row.amountMinor, paid_date: row.paidDate, currency: row.currency, method: row.method,
+    transaction_reference: row.transactionReference, note: row.note, actor_id: row.actorId,
+    actor_name: row.actorName, recorded_at: row.recordedAt,
+  }))
+  if (vendorPayoutRows.length && vendorPayoutEventJsonRows.length < vendorPayoutRows.length) {
+    throw new Error('RecruitOS vendor payout event payload is incomplete.')
+  }
   const { data, error } = await supabase.rpc('recruitos_record_placement_workflow', {
     p_tenant_id: tenantId,
     p_expected_workspace: expectedWorkspace,
@@ -190,6 +217,9 @@ export async function recordCloudPlacementWorkflow({
     p_deleted_placement_ids: deletedPlacementIds,
     p_recruiter_incentives: incentiveRows,
     p_recruiter_incentive_events: incentiveEvents,
+    p_vendor_payouts: vendorPayoutJsonRows,
+    p_vendor_payout_events: vendorPayoutEventJsonRows,
+    p_vendor_payout_payments: vendorPayoutPaymentJsonRows,
   })
   if (error) throw new Error('Could not atomically save RecruitOS offer and placement changes.')
   if (!data || typeof data.saved !== 'boolean') throw new Error('RecruitOS placement workflow RPC returned an invalid result.')
