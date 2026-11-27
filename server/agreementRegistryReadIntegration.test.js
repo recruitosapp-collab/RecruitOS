@@ -22,7 +22,7 @@ test('Worker adapter binds the RPC tenant from its server-side repository closur
 });
 
 test('Node compatibility route uses the explicit-tenant cloud adapter and role entitlement checks', () => {
-  assert.match(nodeRoute, /view') === 'agreements'/);
+  assert.match(nodeRoute, /url\\.searchParams\\.get\\('view'\\) === 'agreements'/);
   assert.match(nodeRoute, /roleCan\(actor, 'Agreements'\)/);
   assert.match(nodeRoute, /isModuleEnabled\(entitlements, 'Agreements'\)/);
   assert.match(nodeRoute, /readCloudAgreementRegistry\(parsed\.value\)/);
