@@ -15,7 +15,7 @@ Status: implementation branch / Draft PR. Not enabled in production.
 1. Worker resolves tenant from its configured binding and validates durable session, active user and AI Assistant permission.
 2. recruitos_get_ai_credit_snapshot returns an immutable tenant/actor/month snapshot pinned to a published plan version and subscription revision.
 3. recruitos_ai_credit_reserve_versioned invokes the existing tenant-locked reservation RPC and atomically links the reservation to that snapshot.
-4. recruitos_authorize_ai_processing checks explicit external_ai_processing consent for opaque candidate references and writes a metadata-only audit event. Prompt/document content is not sent to the consent RPC.
+4. recruitos_authorize_ai_processing checks explicit tenant-level external_ai_processing consent and, for candidate tasks, per-subject consent for opaque candidate references; it writes a metadata-only audit event. Prompt/document content is not sent to the consent RPC.
 5. Gemini generates a draft.
 6. recruitos_ai_credit_settle_versioned commits usage before the draft is returned; provider/consent failures release the reservation.
 7. recruitos_ai_credit_refund provides a tenant-locked, full, idempotent refund for an already committed generation. Owner-approved refund route/UI is a subsequent increment.
@@ -34,7 +34,7 @@ The migration creates proposed plans/plan_versions/subscriptions foundations, im
 
 - Production Worker secret inventory contains SUPABASE_SECRET_KEY, RECRUITOS_DOCUMENT_ENCRYPTION_KEY and RECRUITOS_SETUP_TOKEN; GEMINI_API_KEY is absent. Secret values were not read.
 - No disposable PostgreSQL branch exists. The migration has not been applied. Reservation migrations #118/#132 are still Draft and not part of the Platform Foundation ancestry.
-- No DPDP consent-grant workflow currently populates ai_processing_consents; candidate-related external AI calls therefore remain denied until that workflow is implemented and reviewed.
+- No DPDP consent-grant workflow currently populates tenant_ai_processing_consents or ai_processing_consents; all Gemini calls remain denied until tenant-level approval and (for candidate tasks) per-subject consent are recorded through a reviewed workflow.
 - No production or preview Worker deployment, external Gemini call, Cashfree call, payment or route-flag change is part of this PR.
 
 ## Verification
