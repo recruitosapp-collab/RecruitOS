@@ -254,7 +254,7 @@ export function buildCandidateDocumentWorkflowPayload({
     || !workspace || typeof workspace !== 'object' || Array.isArray(workspace)) {
     fail('Candidate document persistence requires the current tenant workspace snapshot.', 409);
   }
-  const candidateResult = applyCandidateRegistryLifecycle(workspace, expectedWorkspace, actor, { at, idFactory });
+  const candidateResult = applyCandidateRegistryLifecycle(expectedWorkspace, workspace, actor, { at, idFactory });
   if (!candidateResult.ok) fail(candidateResult.error, candidateResult.status || 400);
   if (candidateResult.candidateEvents.length) fail('Candidate document writes cannot mutate candidate profiles; save profile changes first.', 409);
   const candidateWorkflow = buildCandidateWorkflowPayload({
