@@ -425,7 +425,7 @@ test('serves owner-only Worker backup export only behind its explicit feature fl
       const key = target.searchParams.get('store_key')?.replace('eq.', '');
       return stores[key] === undefined ? Response.json([]) : Response.json([{ tenant_id: tenantId, store_key: key, payload: stores[key] }]);
     }
-    if (target.pathname === '/rest/v1/ai_credit_ledger') return Response.json([]);
+    if (target.pathname === '/rest/v1/rpc/recruitos_export_ai_credit_ledger') return Response.json({ total: 0, entries: [] });
     if (target.pathname === '/rest/v1/workspace_stores' && init.method === 'POST') {
       const row = JSON.parse(init.body)[0];
       stores[row.store_key] = row.payload;
@@ -462,7 +462,7 @@ test('serves owner-only Worker backup export only behind its explicit feature fl
     assert.equal(backup.integrity.keyVersion, 1);
     assert.equal(backup.userDirectory[0].email, 'owner@example.test');
     assert.equal('passwordHash' in backup.userDirectory[0], false);
-    assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/ai_credit_ledger'));
+    assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/rpc/recruitos_export_ai_credit_ledger'));
     assert.equal(stores['audit-events'][0].action, 'exported');
   } finally { globalThis.fetch = originalFetch; }
 });
