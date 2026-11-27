@@ -62,3 +62,14 @@ The route-registration tests in PR #164 are authored contract/integration tests 
 - The route resolver now prefers exact method matches, then uses a known-path fallback for enabled method-specific families. This keeps unsupported methods inside the Worker. Exact `GET /api/billing/ai-ledger` still resolves to billing-read; the legacy POST resolves to the adjustment handler only when its flag is enabled.
 - The global `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true` guard is now present in this AI/Billing dependency chain too. It runs after native dispatch and before any configured or hard-coded upstream origin is used.
 - Staging verification remains required. No production flag, secret, Supabase migration, Cloudflare production Worker or Render service was changed.
+
+
+## AI credit adjustment registration and full Worker runtime evidence — 2026-11-28
+
+- PR #173 is a Draft child of PR #169 at the exact parent head. It registers the existing owner-approved `handleAiCreditAdjustmentRoute` behind default-off `RECRUITOS_WORKER_AI_CREDIT_ADJUSTMENT_ROUTES_ENABLED`, using the request-scoped tenant, durable session repository, tenant workspace store and existing reservation repository.
+- Exact method matches are preferred; known-path fallback keeps unsupported methods on enabled auth, audit, billing lifecycle, Cashfree, refund and adjustment route families inside the Worker.
+- `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true` is now wired in the AI/Billing branch after native dispatch and before any upstream proxy.
+- `GET /api/billing/ai-ledger` remains billing-read; legacy arbitrary-delta `POST /api/billing/ai-ledger` remains explicitly closed with HTTP 409 when the adjustment route is enabled.
+- Full application entrypoint `worker.js` was deployed to isolated RecruitOS Worker `recruitos-app-migration-preview-20261128-r11b` (deployment `005844d626714f94a6867669ba668918`, version `005844d6-2671-4f94-a686-7669ba668918`), with 40 modules, zero bindings, synthetic-only IDs and fallback disabled.
+- Cloudflare Observability confirms the actual Worker Fetch handler ran the 16-case route matrix: **16/16 passed; outbound fetch count 0**. This is real Worker runtime smoke evidence, not a local source assertion.
+- Authenticated Supabase CRUD, RPC writes, upload/download, two-tenant isolation, concurrency, migration execution and full frontend E2E remain pending. Production route flags remain unchanged/default-off.
