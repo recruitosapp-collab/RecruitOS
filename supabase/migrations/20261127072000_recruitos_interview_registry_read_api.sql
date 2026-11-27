@@ -5,9 +5,14 @@ create index if not exists interviews_tenant_type_start_idx
   on public.interviews(tenant_id, interview_type, start_at_utc desc nulls last, interview_id asc);
 create index if not exists interviews_tenant_requirement_start_idx
   on public.interviews(tenant_id, requirement_record_id, start_at_utc desc nulls last, interview_id asc);
+create index if not exists interviews_tenant_local_date_idx
+  on public.interviews(tenant_id, local_date, start_at_utc desc nulls last, interview_id asc);
 create index if not exists interviews_tenant_search_gin_idx
   on public.interviews using gin (
-    to_tsvector('simple'::regconfig, concat_ws(' ', record_code, candidate_name, candidate_code, client_name, role, round, interviewer, feedback))
+    to_tsvector('simple'::regconfig,
+      coalesce(record_code, '') || ' ' || coalesce(candidate_name, '') || ' ' || coalesce(candidate_code, '') || ' ' ||
+      coalesce(client_name, '') || ' ' || coalesce(role, '') || ' ' || coalesce(round, '') || ' ' || coalesce(interviewer, '') || ' ' || coalesce(feedback, '')
+    )
   );
 
 create or replace function public.recruitos_list_interview_registry(
@@ -30,10 +35,10 @@ set search_path = pg_catalog, pg_temp
 as $$
 declare
   v_workspace jsonb;
-  v_expected_count integer;
-  v_distinct_count integer;
-  v_registry_count integer;
-  v_total integer;
+  v_expected_count bigint;
+  v_distinct_count bigint;
+  v_registry_count bigint;
+  v_total bigint;
   v_rows jsonb;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then
@@ -104,12 +109,12 @@ begin
     and (p_interview_type is null or i.interview_type = p_interview_type)
     and (p_candidate_id is null or i.candidate_record_id = p_candidate_id)
     and (p_requirement_id is null or i.requirement_record_id = p_requirement_id)
-    and (p_interviewer is null or lower(i.interviewer) = lower(p_interviewer))
+    and (p_interviewer is null or i.interviewer_key = lower(btrim(p_interviewer)))
     and (p_date_from is null or i.local_date >= p_date_from)
     and (p_date_to is null or i.local_date <= p_date_to)
     and (
       coalesce(btrim(p_query), '') = ''
-      or to_tsvector('simple'::regconfig, concat_ws(' ', i.record_code, i.candidate_name, i.candidate_code, i.client_name, i.role, i.round, i.interviewer, i.feedback))
+      or to_tsvector('simple'::regconfig, coalesce(i.record_code, '') || ' ' || coalesce(i.candidate_name, '') || ' ' || coalesce(i.candidate_code, '') || ' ' || coalesce(i.client_name, '') || ' ' || coalesce(i.role, '') || ' ' || coalesce(i.round, '') || ' ' || coalesce(i.interviewer, '') || ' ' || coalesce(i.feedback, ''))
         @@ plainto_tsquery('simple'::regconfig, btrim(p_query))
     );
 
@@ -195,4 +200,4 @@ $$;
 revoke all on function public.recruitos_list_interview_registry(uuid,text,text,text,text,text,text,text,date,date,integer,integer) from public, anon, authenticated;
 grant execute on function public.recruitos_list_interview_registry(uuid,text,text,text,text,text,text,text,date,date,integer,integer) to service_role;
 comment on function public.recruitos_list_interview_registry(uuid,text,text,text,text,text,text,text,date,date,integer,integer)
-  is 'Tenant-scoped interview list with exact workspace projection reconciliation, bounded filters and stable pagination.';
+  is 'Tenant-scoped interview list with exact workspace projection reconciliation, indexed filters, bounded search and stable pagination.';
