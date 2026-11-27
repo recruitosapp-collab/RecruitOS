@@ -210,13 +210,11 @@ end;
 $function$;
 
 revoke all on function public.recruitos_append_workspace_audit_events(uuid, uuid, jsonb)
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 revoke all on function public.recruitos_replace_workspace_users_with_audit(uuid, uuid, jsonb, jsonb, jsonb)
   from public, anon, authenticated;
 revoke all on function public.recruitos_replace_workspace_roles_with_audit(uuid, uuid, jsonb, jsonb, jsonb)
   from public, anon, authenticated;
-grant execute on function public.recruitos_append_workspace_audit_events(uuid, uuid, jsonb)
-  to service_role;
 grant execute on function public.recruitos_replace_workspace_users_with_audit(uuid, uuid, jsonb, jsonb, jsonb)
   to service_role;
 grant execute on function public.recruitos_replace_workspace_roles_with_audit(uuid, uuid, jsonb, jsonb, jsonb)

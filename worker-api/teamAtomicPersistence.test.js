@@ -68,6 +68,9 @@ test('team migration defines exactly three SECURITY DEFINER functions with pinne
   for (const name of ['recruitos_append_workspace_audit_events', 'recruitos_replace_workspace_users_with_audit', 'recruitos_replace_workspace_roles_with_audit']) {
     assert.equal((migration.match(new RegExp('create or replace function public\\.' + name + '\\b', 'g')) || []).length, 1);
     assert.match(migration, new RegExp('revoke all on function public\\.' + name));
+  }
+  assert.match(migration, /revoke all on function public\\.recruitos_append_workspace_audit_events\\(uuid, uuid, jsonb\\)[\\s\\S]*?from public, anon, authenticated, service_role/);
+  for (const name of ['recruitos_replace_workspace_users_with_audit', 'recruitos_replace_workspace_roles_with_audit']) {
     assert.match(migration, new RegExp('grant execute on function public\\.' + name + '[\\s\\S]*?to service_role'));
   }
   assert.equal((migration.match(/set search_path = pg_catalog, pg_temp/g) || []).length, 3);
