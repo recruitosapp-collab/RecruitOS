@@ -86,8 +86,8 @@ function harness(overrides = {}) {
       events.push({ entitlementInput: input });
       if (overrides.entitlements) return overrides.entitlements(input);
       return {
-        source: 'durable', snapshotId: 'opaque-plan-snapshot-v1',
-        planId: 'free', planVersion: '2026-11-free-v1',
+        source: 'durable', snapshotId: 'c7f4c8d1-2e3b-4a5c-8d9e-0123456789ab',
+        planId: 'free', planVersion: '1', planVersionId: 'b7f4c8d1-2e3b-4a5c-8d9e-0123456789ab',
         includedCredits: 50, priorUsageCredits: 2, enforcementEnabled: true,
       };
     },
@@ -172,6 +172,8 @@ test('successful generation reserves before Gemini and commits before returning 
   assert.equal(reserve.enforcementEnabled, true);
   assert.equal(reserve.actorId, owner.id);
   assert.equal(reserve.generationId, generationId);
+  assert.equal(reserve.planVersionId, 'b7f4c8d1-2e3b-4a5c-8d9e-0123456789ab');
+  assert.equal(reserve.entitlementSnapshotId, 'c7f4c8d1-2e3b-4a5c-8d9e-0123456789ab');
 });
 
 test('duplicate generation is rejected before the provider is invoked', async () => {
