@@ -88,12 +88,11 @@ test('rejects invalid invoice and collection changes using finance validation', 
   assert.match((await response.json()).error, /positive, valid total/i);
 });
 
-test('Worker owner opens a replacement case and receives server-stamped case history', async () => {
-  const h = harness();
-  const input = baseWorkspace();
-  input.clients = [{ id: 'client-1', name: 'Client One', company: 'Client One' }];
-  input.requirements = [{ id: 'job-1', status: 'Open', role: 'Sales Manager', clientId: 'client-1', client: 'Client One' }];
-  input.workspaceData.Placements = [{
+test('Worker owner opens a replacement case on an existing joined placement and receives server-stamped case history', async () => {
+  const previous = baseWorkspace();
+  previous.clients = [{ id: 'client-1', name: 'Client One', company: 'Client One' }];
+  previous.requirements = [{ id: 'job-1', status: 'Open', role: 'Sales Manager', clientId: 'client-1', client: 'Client One' }];
+  previous.workspaceData.Placements = [{
     id: 'placement-1',
     candidateId: 'candidate-1',
     candidate: 'Candidate One',
@@ -105,10 +104,13 @@ test('Worker owner opens a replacement case and receives server-stamped case his
     joiningDate: '2026-01-01',
     guaranteeDays: 90,
     guaranteeUntil: '',
-    replacementCaseStatus: 'Reported',
-    replacementReason: 'Candidate resigned shortly after joining.',
-    requestedResolution: 'Replacement candidate',
+    replacementCaseStatus: 'Not applicable',
   }];
+  const h = harness({ workspace: previous });
+  const input = structuredClone(previous);
+  input.workspaceData.Placements[0].replacementCaseStatus = 'Reported';
+  input.workspaceData.Placements[0].replacementReason = 'Candidate resigned shortly after joining.';
+  input.workspaceData.Placements[0].requestedResolution = 'Replacement candidate';
   const fixedNow = () => new Date('2026-02-01T10:00:00.000Z').getTime();
   const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: fixedNow });
   assert.equal(response.status, 200);
@@ -123,28 +125,32 @@ test('Worker owner opens a replacement case and receives server-stamped case his
 });
 
 test('Worker rejects replacement claims with cross-workspace client links', async () => {
-  const h = harness();
-  const input = baseWorkspace();
-  input.clients = [{ id: 'client-1', name: 'Client One', company: 'Client One' }];
-  input.requirements = [];
-  input.workspaceData.Placements = [{
+  const previous = baseWorkspace();
+  previous.clients = [{ id: 'client-1', name: 'Client One', company: 'Client One' }];
+  previous.requirements = [];
+  previous.workspaceData.Placements = [{
     id: 'placement-1',
     candidateId: 'candidate-1',
     candidate: 'Candidate One',
-    clientId: 'another-workspace-client',
+    clientId: 'client-1',
     client: 'Client One',
     role: 'Sales Manager',
     status: 'Joined',
     joiningDate: '2026-01-01',
     guaranteeDays: 90,
-    replacementCaseStatus: 'Reported',
-    replacementReason: 'Candidate resigned shortly after joining.',
-    requestedResolution: 'Other',
+    guaranteeUntil: '2026-04-01',
+    replacementCaseStatus: 'Not applicable',
   }];
+  const h = harness({ workspace: previous });
+  const input = structuredClone(previous);
+  input.workspaceData.Placements[0].clientId = 'another-workspace-client';
+  input.workspaceData.Placements[0].replacementCaseStatus = 'Reported';
+  input.workspaceData.Placements[0].replacementReason = 'Candidate resigned shortly after joining.';
+  input.workspaceData.Placements[0].requestedResolution = 'Other';
   const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-02-01T10:00:00.000Z').getTime() });
   assert.equal(response.status, 400);
   assert.match((await response.json()).error, /client in this workspace/i);
-  assert.equal(h.data.workspace.workspaceData.Placements.length, 0);
+  assert.equal(h.data.workspace.workspaceData.Placements[0].clientId, 'client-1');
 });
 
 test('Worker placement manager cannot close a replacement case', async () => {
@@ -174,6 +180,90 @@ test('Worker placement manager cannot close a replacement case', async () => {
   assert.equal(response.status, 403);
   assert.match((await response.json()).error, /workspace owner/i);
   assert.equal(h.data.workspace.workspaceData.Placements[0].replacementCaseStatus, 'Under review');
+});
+
+test('Worker creates a new offer draft with server-generated required document rows', async () => {
+  const h = harness();
+  const input = baseWorkspace();
+  input.workspaceData.Placements = [{
+    id: 'placement-offer-1',
+    candidateId: 'candidate-1',
+    candidate: 'Candidate One',
+    clientId: 'client-1',
+    client: 'Client One',
+    role: 'Sales Manager',
+    status: 'Offer Draft',
+    offerChecklist: [],
+  }];
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-11-26T08:30:00.000Z').getTime() });
+  assert.equal(response.status, 200);
+  const saved = (await response.json()).workspace.workspaceData.Placements[0];
+  assert.equal(saved.offerChecklist.length, 7);
+  assert.equal(new Set(saved.offerChecklist.map((item) => item.id)).size, 7);
+  assert.ok(saved.offerChecklist.every((item) => item.required && !item.done));
+});
+
+test('Worker blocks joining until required offer documents are complete', async () => {
+  const previous = baseWorkspace();
+  previous.workspaceData.Placements = [{
+    id: 'placement-accepted-1',
+    candidateId: 'candidate-1',
+    candidate: 'Candidate One',
+    clientId: 'client-1',
+    client: 'Client One',
+    role: 'Sales Manager',
+    offerDate: '2026-11-01',
+    offerAmount: 1200000,
+    status: 'Offer Accepted',
+    guaranteeDays: 90,
+    replacementCaseStatus: 'Not applicable',
+    offerChecklist: [
+      { id: 'doc-offer', label: 'Offer letter', required: true, done: false, completedAt: '', completedBy: '' },
+      { id: 'doc-joining', label: 'Joining confirmation', required: true, done: false, completedAt: '', completedBy: '' },
+    ],
+  }];
+  const h = harness({ workspace: previous });
+  const input = structuredClone(previous);
+  input.workspaceData.Placements[0].status = 'Joined';
+  input.workspaceData.Placements[0].joiningDate = '2026-11-26';
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-11-26T08:30:00.000Z').getTime() });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /Complete every required offer document/i);
+  assert.equal(h.data.workspace.workspaceData.Placements[0].status, 'Offer Accepted');
+});
+
+test('Worker stamps document completion from the authenticated actor before accepting a joined placement', async () => {
+  const previous = baseWorkspace();
+  previous.workspaceData.Placements = [{
+    id: 'placement-accepted-2',
+    candidateId: 'candidate-1',
+    candidate: 'Candidate One',
+    clientId: 'client-1',
+    client: 'Client One',
+    role: 'Sales Manager',
+    offerDate: '2026-11-01',
+    offerAmount: 1200000,
+    status: 'Offer Accepted',
+    guaranteeDays: 90,
+    replacementCaseStatus: 'Not applicable',
+    offerChecklist: [
+      { id: 'doc-offer', label: 'Offer letter', required: true, done: false, completedAt: '', completedBy: '' },
+      { id: 'doc-joining', label: 'Joining confirmation', required: true, done: false, completedAt: '', completedBy: '' },
+    ],
+  }];
+  const h = harness({ workspace: previous });
+  const input = structuredClone(previous);
+  const placement = input.workspaceData.Placements[0];
+  placement.status = 'Joined';
+  placement.joiningDate = '2026-11-26';
+  placement.offerChecklist = placement.offerChecklist.map((item) => ({ ...item, done: true, completedAt: '2000-01-01T00:00:00.000Z', completedBy: 'attacker' }));
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-11-26T08:30:00.000Z').getTime() });
+  assert.equal(response.status, 200);
+  const saved = (await response.json()).workspace.workspaceData.Placements[0];
+  assert.equal(saved.status, 'Joined');
+  assert.ok(saved.offerChecklist.every((item) => item.completedAt === '2026-11-26T08:30:00.000Z' && item.completedBy === owner.id));
+  assert.equal(saved.offerChecklistHistory.length, 2);
+  assert.ok(saved.offerChecklistHistory.every((event) => event.actorId === owner.id));
 });
 
 test('falls back to legacy API when tenant users are not yet migrated', async () => {
