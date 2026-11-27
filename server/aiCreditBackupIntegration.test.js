@@ -90,3 +90,17 @@ test('cloud restore validates durable ledger rows before any restore-side mutati
   assert.ok(restoreRoute.indexOf('validBackupPayload(input.backup)') < restoreRoute.indexOf('importCloudAiCreditLedger([])'))
   assert.ok(restoreRoute.indexOf('validBackupPayload(input.backup)') < restoreRoute.indexOf('writeStore(workspaceFile, input.backup.workspace)'))
 })
+
+test('local backup refuses invalid ledger rows instead of silently omitting history', () => {
+  assert.match(backupSnapshot, /const sourceLedger = settings\.billing\?\.aiCreditLedger \|\| \[\]/)
+  assert.match(backupSnapshot, /normalizedLedger\.length !== sourceLedger\.length/)
+  assert.match(backupSnapshot, /refusing to create an incomplete backup/)
+})
+
+test('local restore validates ledger semantics and duplicate identities before mutation', () => {
+  assert.match(backupValidationBlock, /normalizeAiCreditLedger\(payload\.aiCreditLedger\)/)
+  assert.match(backupValidationBlock, /const ids = new Set\(\)/)
+  assert.match(backupValidationBlock, /const keys = new Set\(\)/)
+  assert.match(backupValidationBlock, /ids\.has\(entry\.id\) \|\| keys\.has\(entry\.idempotencyKey\)/)
+  assert.ok(restoreRoute.indexOf('validBackupPayload(input.backup)') < restoreRoute.indexOf('writeStore(workspaceFile, input.backup.workspace)'))
+})
