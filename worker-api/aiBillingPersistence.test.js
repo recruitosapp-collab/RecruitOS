@@ -10,6 +10,7 @@ test('Worker AI migration binds plan snapshots, consent and reservations to one 
     'ai_credit_entitlement_snapshots',
     'ai_credit_reservation_entitlement_links',
     'ai_processing_consents',
+    'tenant_ai_processing_consents',
     'ai_processing_audit_events',
     'recruitos_get_ai_credit_snapshot',
     'recruitos_authorize_ai_processing',
@@ -19,6 +20,7 @@ test('Worker AI migration binds plan snapshots, consent and reservations to one 
   ]) assert.ok(sql.includes(name), name);
   assert.match(sql, /pg_advisory_xact_lock\(hashtext\('ai-credit-ledger:'/);
   assert.match(sql, /workspace_memberships m[\s\S]*?m\.tenant_id = p_tenant_id[\s\S]*?m\.user_id = p_actor_id[\s\S]*?m\.status = 'active'/);
+  assert.match(sql, /tenant_ai_processing_consents tc[\s\S]*?tc\.status = 'granted'/);
 });
 
 test('AI audit/snapshot/link history is append-only and browser roles receive no access', async () => {
