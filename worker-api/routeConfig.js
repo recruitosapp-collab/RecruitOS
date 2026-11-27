@@ -26,6 +26,12 @@ const ROUTES = [
     matches: (path) => path === '/api/backup' || path === '/api/backup/restore',
   },
   {
+    group: 'ai-generation',
+    flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED',
+    requiresGemini: true,
+    matches: (path) => path === '/api/ai/generate',
+  },
+  {
     group: 'ai-usage',
     flag: 'RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED',
     matches: (path) => path === '/api/ai/usage',
@@ -140,6 +146,8 @@ export function resolveEnabledRouteConfig({
     if (!hasText(env.RECRUITOS_BACKUP_SIGNING_KEY)) missingBindings.push('RECRUITOS_BACKUP_SIGNING_KEY');
     else if (!validBackupSigningKey(env.RECRUITOS_BACKUP_SIGNING_KEY)) invalidBindings.push('RECRUITOS_BACKUP_SIGNING_KEY');
   }
+
+  if (route.requiresGemini && !hasText(env.GEMINI_API_KEY)) missingBindings.push('GEMINI_API_KEY');
 
   if (route.requiresCashfree) {
     if (!hasText(env.CASHFREE_CLIENT_ID)) missingBindings.push('CASHFREE_CLIENT_ID');

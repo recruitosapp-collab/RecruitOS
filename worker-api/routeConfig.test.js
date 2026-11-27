@@ -10,12 +10,14 @@ const baseEnv = {
   RECRUITOS_BACKUP_SIGNING_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
   CASHFREE_CLIENT_ID: 'test-cashfree-client',
   CASHFREE_CLIENT_SECRET: 'test-cashfree-secret',
+  GEMINI_API_KEY: 'test-gemini-secret',
 };
 
 const routeCases = [
   { group: 'auth', flag: 'RECRUITOS_WORKER_AUTH_ROUTES_ENABLED', path: '/api/auth/login', method: 'POST' },
   { group: 'documents', flag: 'RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED', path: '/api/documents', method: 'GET' },
   { group: 'backup', flag: 'RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED', path: '/api/backup', method: 'GET' },
+  { group: 'ai-generation', flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED', path: '/api/ai/generate', method: 'POST' },
   { group: 'ai-usage', flag: 'RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED', path: '/api/ai/usage', method: 'POST' },
   { group: 'platform-admin', flag: 'RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED', path: '/api/platform-admin/workspaces', method: 'GET' },
   { group: 'workspace', flag: 'RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED', path: '/api/workspace', method: 'GET' },
@@ -157,4 +159,22 @@ test('requires a canonical 32-byte backup signing secret only for backup routes'
     tenantId,
   });
   assert.equal(valid.ready, true);
+});
+
+
+test('requires the Gemini Worker secret only for the AI generation route', () => {
+  const missing = resolveEnabledRouteConfig({
+    pathname: '/api/ai/generate',
+    method: 'POST',
+    env: {
+      SUPABASE_URL: baseEnv.SUPABASE_URL,
+      SUPABASE_SECRET_KEY: baseEnv.SUPABASE_SECRET_KEY,
+      RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED: 'true',
+    },
+    tenantId,
+  });
+  assert.equal(missing.group, 'ai-generation');
+  assert.equal(missing.ready, false);
+  assert.deepEqual(missing.missingBindings, ['GEMINI_API_KEY']);
+  assert.equal(JSON.stringify(missing).includes('test-gemini-secret'), false);
 });

@@ -6,12 +6,14 @@ import { handleDocumentRoute } from './worker-api/documentRoutes.js'
 import { handleWorkspaceRoute } from './worker-api/workspaceRoutes.js'
 import { handleTeamReadRoute } from './worker-api/teamReadRoutes.js'
 import { handleSettingsRoute } from './worker-api/settingsRoutes.js'
-import { handleBillingReadRoute } from './worker-api/billingReadRoutes.js'
 import { handleBackupRoute } from './worker-api/backupRoutes.js'
 import { createBackupIntegrityService } from './worker-api/backupIntegrity.js'
 import { createPlatformAdminRepository, handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
 import { normalizeTenantId, resolveRequestTenant } from './worker-api/requestTenant.js'
 import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
+import { createAiCreditReservationRepository } from './worker-api/aiCreditRepository.js'
+import { handleAiGenerationRoute } from './worker-api/aiGenerationRoutes.js'
+import { createGeminiProvider } from './worker-api/geminiProvider.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -349,6 +351,43 @@ async function platformReadiness(env, tenantId) {
       }
     }
 
+
+    if (incomingUrl.pathname === '/api/ai/generate'
+      && env.RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED === 'true') {
+      try {
+        const repositoryConfig = {
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+          tenantId: runtimeTenantId,
+        };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        const credits = createAiCreditReservationRepository(repositoryConfig);
+        const provider = createGeminiProvider({
+          apiKey: env.GEMINI_API_KEY,
+          model: env.GEMINI_MODEL || 'gemini-2.5-flash',
+        });
+        const nativeResponse = await handleAiGenerationRoute(request, {
+          sessions,
+          stores,
+          credits,
+          consent: credits,
+          entitlements: credits,
+          provider,
+        });
+        if (nativeResponse) return nativeResponse;
+        return Response.json({
+          error: 'Worker AI generation route did not produce a response.',
+          code: 'AI_WORKER_ROUTE_UNHANDLED',
+        }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      } catch {
+        return Response.json({ error: 'RecruitOS Worker AI service is not configured correctly.' }, {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
+
     if (incomingUrl.pathname === '/api/billing/subscription'
       && request.method === 'POST'
       && env.RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED === 'true') {
@@ -358,25 +397,14 @@ async function platformReadiness(env, tenantId) {
       }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
     }
 
-    if ((incomingUrl.pathname === '/api/billing/entitlements' || incomingUrl.pathname === '/api/billing/subscription' || (incomingUrl.pathname === '/api/billing/ai-ledger' && request.method === 'GET'))
-      && env.RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED === 'true'
-      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && runtimeTenantId) {
-      try {
-        const repositoryConfig = {
-          supabaseUrl: env.SUPABASE_URL,
-          serviceRoleKey: env.SUPABASE_SECRET_KEY,
-          tenantId: runtimeTenantId,
-        };
-        const stores = createTenantStoreRepository(repositoryConfig);
-        const sessions = createSessionRepository(repositoryConfig);
-        const nativeResponse = await handleBillingReadRoute(request, { sessions, stores });
-        if (nativeResponse) return nativeResponse;
-      } catch {
-        return Response.json({ error: 'RecruitOS billing service is not configured correctly.' }, {
-          status: 503,
-          headers: { 'Cache-Control': 'no-store' },
-        });
-      }
+    if ((incomingUrl.pathname === '/api/billing/entitlements'
+      || incomingUrl.pathname === '/api/billing/subscription'
+      || incomingUrl.pathname === '/api/billing/ai-ledger')
+      && env.RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED === 'true') {
+      return Response.json({
+        error: 'Worker billing reads remain disabled until the durable plan-versioned billing repository is registered.',
+        code: 'BILLING_DURABLE_RPC_NOT_READY',
+      }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
 
     if ((incomingUrl.pathname === '/api/backup' || incomingUrl.pathname === '/api/backup/restore')

@@ -142,3 +142,16 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add a server/Worker route parity inventory. Platform-admin controls/details/audit remain incomplete; plan/trial/credit, Cashfree and AI-credit mutations remain with the AI Billing task; ATS/CRM routes remain with Core Modules.
 - [x] Fail closed across enabled Worker route groups: missing request-tenant user stores return 503 in team/settings/workspace/documents/billing-read handlers; any enabled routeConfig without a native handler returns 501 before the Render proxy. Worker subscription writes are explicitly blocked with 501 until AI Billing provides a durable tenant-scoped contract. Billing/Cashfree/AI usage behavior remains with AI Billing and is not enabled as complete parity.
 - [ ] Keep the Render fallback as a temporary rollback path until all route families, isolated staging E2E, signed backup/restore, tenant isolation and rollback are proven; then remove the hard-coded Render origin and verify zero Render traffic.
+
+
+### Worker-native AI generation and entitlement binding — 27 Nov 2026
+
+- [x] Port the Gemini generation handler/provider into Worker-native modules and register POST /api/ai/generate through the Platform Foundation route registry.
+- [x] Bind generation to a durable plan-versioned tenant/actor/month entitlement snapshot; the reservation RPC receives only the immutable snapshot ID, not client-supplied credit limits.
+- [x] Add tenant-scoped external-AI consent authorization and metadata-only audit RPC. Candidate-related generation remains denied until the DPDP consent workflow records explicit external_ai_processing consent.
+- [x] Add a tenant-locked, idempotent full-refund RPC for committed AI generation usage; an owner-approved Worker refund route remains pending.
+- [x] Port PR #118 and PR #132 reservation/ledger migrations into the Platform Foundation child branch without importing their conflicting Node API changes.
+- [x] Fail closed on legacy JSON-backed Worker billing reads while the durable billing repository is incomplete.
+- [ ] Apply the ordered migrations and execute PostgreSQL concurrency/rollback tests in disposable staging. No such database branch is currently configured.
+- [ ] Implement durable subscription mutation/renewal/cancellation/grace RPCs, Cashfree sandbox order/webhook handlers, purchased/admin credit FIFO and owner-approved refund route.
+- [ ] Verify Cloudflare Worker runtime and route parity before enabling the AI generation feature flag. RecruitOS-owned GEMINI_API_KEY presence remains unverified; no provider call was made.
