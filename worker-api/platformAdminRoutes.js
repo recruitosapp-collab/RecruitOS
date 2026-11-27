@@ -31,9 +31,9 @@ function normalizeControlUpdate(input) {
       || Object.values(value).some((entry) => typeof entry !== 'boolean' && !(typeof entry === 'string' && PLATFORM_FEATURE_VALUES.has(entry)))) {
       return { ok: false, error: 'Feature overrides contain an invalid key or value.' };
     }
-    featureOverrides = value;
+    featureOverrides = Object.fromEntries(Object.entries(value).sort(([left], [right]) => left.localeCompare(right)));
   }
-  const reason = input.reason == null ? '' : String(input.reason).trim();
+  const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
   if (reason.length < 3 || reason.length > 300) {
     return { ok: false, error: 'A reason of 3 to 300 characters is required for workspace control changes.' };
   }
