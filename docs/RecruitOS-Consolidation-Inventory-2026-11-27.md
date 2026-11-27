@@ -53,6 +53,20 @@ Before integrating any chain, compare exact head/base SHAs, inspect patches and 
 
 All three remain stacked on parent PRs and must not be merged independently of their dependency chains.
 
+## Additional integration completed after the initial inventory
+
+A schema-compatible Worker session security increment has been added directly to this main-based integration branch:
+
+- Added `20261127100000_recruitos_worker_session_membership_guard.sql` for the existing `agencies`, `workspace_memberships`, and `recruitos_sessions` schema. This intentionally avoids the divergent `platform_tenants` schema from PR #3.
+- Backfills only missing membership rows from the existing tenant `users` store; existing membership records are preserved.
+- Adds a SECURITY DEFINER RPC that requires active membership, validates digest/expiry, locks agency then membership, and prevents digest rebinding.
+- Worker session creation now calls that RPC, failing closed before returning a cookie if membership is inactive.
+- Adds same-transaction, tenant-scoped durable-session revocation when a membership changes from active to non-active.
+- Pins the existing owner-bootstrap and user-replacement SECURITY DEFINER RPC search paths.
+- Adds Worker and migration static regression tests plus `docs/worker-session-membership-guard.md`.
+
+This is source-level integration only. The migration is unapplied, PostgreSQL concurrency tests have not run, and signed-in multi-tenant E2E is still required. The PR #3 schema/migration chain remains unreconciled and has not been merged wholesale.
+
 ## Roadmap-derived remaining release gates
 
 The current roadmap has 24 unchecked checklist entries. Its narrative explicitly says several underlying UI/workflow elements already exist, while production persistence, tenancy, runtime validation, compliance and operational readiness remain. Consolidation must preserve this distinction.
