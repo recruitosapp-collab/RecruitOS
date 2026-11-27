@@ -156,3 +156,35 @@ The P0-2 read-side source migration `20261127070000_recruitos_requirement_regist
 ## Interview registry read projection — 2026-11-27
 
 The additive migration `20261127072000_recruitos_interview_registry_read_api.sql` adds the tenant-scoped `recruitos_list_interview_registry` read RPC and tenant-prefixed indexes for schedule ordering, local-date filtering, type, requirement and full-text search. The RPC compares the complete workspace interview ID set with relational interview IDs while holding the agency/workspace rows for share; incomplete projections return an explicit compatibility marker. It returns a bounded page and the latest 20 append-only events per interview. The function is SECURITY DEFINER with `search_path = pg_catalog, pg_temp`, fully tenant-filtered, and executable only by `service_role`. This is a draft source migration, not applied database state.
+
+
+## Worker AI entitlement, consent and refund overlay — migration 20261127160000
+
+The source-only migration 20261127160000_recruitos_worker_ai_billing.sql depends on the durable reservation migration 20261127110000_recruitos_ai_credit_reservations.sql and ledger semantics migration 20261127133000_recruitos_ai_credit_ledger_semantics.sql.
+
+New tenant-scoped, forced-RLS tables:
+
+- recruitos_ai_entitlement_snapshots: immutable monthly plan ID/version, included-credit limit, prior-usage snapshot, enforcement flag, effective/expiry times, creator and idempotency key.
+- recruitos_external_ai_consent_events: append-only granted/withdrawn events with opaque subject reference, source event, evidence reference, actor and idempotency key.
+- recruitos_ai_processing_audit_events: append-only metadata-only authorization decision keyed by tenant/generation/purpose; prompts and document content are never stored.
+- recruitos_ai_credit_refund_audit_events: append-only owner refund audit linked to its compensating ledger entry.
+
+ai_credit_reservations and ai_credit_ledger gain entitlement_snapshot_id, plan_id and plan_version. The reservation update guard permits one-time snapshot binding while the reservation is still reserved; terminal status transitions preserve those fields. The usage ledger insert trigger copies provenance from the reservation.
+
+Service-role-only SECURITY DEFINER RPCs with search_path = pg_catalog, pg_temp:
+
+- recruitos_create_ai_entitlement_snapshot
+- recruitos_get_ai_entitlement_snapshot
+- recruitos_ai_credit_reserve_versioned
+- recruitos_record_external_ai_consent_event
+- recruitos_authorize_external_ai_processing
+- recruitos_ai_credit_refund_generation
+- recruitos_list_ai_credit_ledger
+
+Snapshot creation, versioned reservation and refund use the same ai-credit-ledger tenant advisory lock as the existing reserve/settle RPCs. Consent grant/withdraw and authorization serialize on the same sorted subject-specific consent locks. Generation IDs, snapshot IDs, plan versions and idempotency metadata are validated inside RPCs; a superseded snapshot cannot be used for a new reservation.
+
+The consent event RPC is not exposed as a public endpoint and must only be called by the server-mediated Core Modules consent workflow after explicit candidate consent evidence is captured. No consent is synthesized. Missing or withdrawn consent denies Gemini processing and causes the reserved credit to be released.
+
+The owner-only Worker refund route appends a positive refund ledger entry for a previously committed, versioned generation; it never updates or deletes ledger history. The refund preserves the original bucket and expiry, so an already-expired credit does not become spendable again.
+
+This is a plan-versioned AI snapshot foundation, not the full subscription system. No commercial plan versions are seeded because PRD pricing is explicitly proposed and not approved. Subscription lifecycle, Cashfree order/webhook tables, purchased/admin FIFO and usage-meter publication remain separate work. The migration is not applied to shared/production Supabase; run supabase/verification/worker_ai_billing_postflight.sql only after replay in disposable staging.
