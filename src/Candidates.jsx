@@ -99,7 +99,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
     return () => controller.abort()
   }, [search, statusFilter, recruiterFilter, vendorFilter, page, pageSize, candidates, listRevision])
 
-  const selected = candidates.find((person) => person.id === selectedId) || null
+  const selected = candidates.find((person) => String(person.id) === String(selectedId)) || null
   const normalizedEmail = (form.email || '').trim().toLowerCase()
   const normalizedPhone = (form.phone || '').replace(/\D/g, '')
   const potentialDuplicates = candidates.filter((person) => person.id !== editing?.id && ((normalizedEmail && (person.email || '').trim().toLowerCase() === normalizedEmail) || (normalizedPhone.length >= 7 && (person.phone || '').replace(/\D/g, '') === normalizedPhone)))
@@ -247,11 +247,11 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
                 <thead><tr><th>CANDIDATE</th><th>ROLE</th><th>LOCATION</th><th>EXPERIENCE</th><th>STATUS</th><th /></tr></thead>
                 <tbody>
                   {pageRows.map((person) => (
-                    <tr className={person.id === selectedId ? 'candidate-selected' : ''} key={person.id} onClick={() => setSelectedId(person.id)}>
+                    <tr className={String(person.id) === String(selectedId) ? 'candidate-selected' : ''} key={person.id} onClick={() => setSelectedId(person.id)}>
                       <td><strong>{person.name}</strong><small>{person.recordCode} · {person.email}</small></td>
                       <td>{person.role}</td><td>{person.location}</td><td>{person.experience || '—'}</td>
                       <td><span className={'candidate-status candidate-status-' + person.status.toLowerCase()}>{person.status}</span></td>
-                      <td><button className="text-button" onClick={(event) => { event.stopPropagation(); openForm(person) }}>Edit</button></td>
+                      <td><button className="text-button" onClick={(event) => { event.stopPropagation(); openForm(candidates.find((item) => String(item.id) === String(person.id)) || person) }}>Edit</button></td>
                     </tr>
                   ))}
                 </tbody>
