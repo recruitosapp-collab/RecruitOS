@@ -62,3 +62,14 @@ Keyboard-operable menus/dialogs, visible focus, labels and validation messages; 
 ## Interviews directory read contract — 2026-11-27
 
 The Interviews directory can request `GET /api/workspace?view=interviews` with search, status, outcome, interview type, candidate, requirement, interviewer and inclusive date filters. Use server pagination (default 25, maximum 50), preserve stable page ordering, reset to page 1 when filters change, and display loading/error/retry/empty states. Do not infer that a relational page is complete unless `projectionReady=true`; the API may return the complete workspace compatibility page while legacy interview IDs are being reconciled. Only users with Interviews module access and current plan entitlement may read it. The current UI cutover remains pending until signed-in Worker staging tests pass.
+
+
+## Vendor payout workflow
+
+The Vendor detail view should expose a Payouts section with a compact ledger table: payout number, joined placement, commission rate, gross/net amount, invoice reference, due date, paid amount, remaining balance and status. Provide event history and payment history as read-only timelines.
+
+- Vendor/finance editors may create a draft and request approval.
+- Only the agency owner may change commission terms, approve/cancel an unpaid payout, or record a payment.
+- Partial payment status and outstanding balance are derived from immutable payment entries; users cannot directly set Paid or Partially Paid.
+- Require a manual vendor invoice reference until the immutable document-lock workflow is available. Do not offer an uploaded invoice document selector yet.
+- Show a clear 503 migration-unavailable state; never fall back to a Render write.
