@@ -126,7 +126,7 @@ No database migration was applied and no production deployment was performed in 
 - [ ] P0-3: reconcile candidate profile registry/read migrations with the existing submission/pipeline tables, preserving consent evidence, ownership and duplicate/conflict guards.
 
 
-## 2026-11-27 — Candidate Registry / Pipeline reconciliation (PR #130)
+## 2026-11-27 — Candidate Registry / Pipeline reconciliation (PR #138)
 
 - [x] Port candidate profile registry and read API migrations after the consolidated requirement registry and candidate pipeline prerequisites.
 - [x] Add tenant-composite foreign keys from submissions and pipeline events to candidate profiles as `NOT VALID`; keep validation blocked until legacy orphan reconciliation is complete.
