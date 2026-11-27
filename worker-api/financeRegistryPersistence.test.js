@@ -41,6 +41,22 @@ test('calls the tenant-bound finance registry RPC with validated filters', async
   assert.equal(page.rows[0].invoice, 'INV-001');
 });
 
+test('passes the legacy collection owner name to the tenant RPC', async () => {
+  let body;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      body = JSON.parse(init.body);
+      return Response.json({ projection_ready: true, total: 0, rows: [] });
+    },
+  });
+  const collectionQuery = { ...query, view: 'collections', status: 'Partial', owner: 'Finance Team', agreementId: null, candidateId: null };
+  const page = await repository.listFinanceRegistry(collectionQuery);
+  assert.equal(body.p_view, 'collections');
+  assert.equal(body.p_owner, 'Finance Team');
+  assert.equal(page.total, 0);
+});
+
 test('rejects invalid finance query before calling Supabase', async () => {
   let called = false;
   const repository = createTenantStoreRepository({
