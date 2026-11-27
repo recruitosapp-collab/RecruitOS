@@ -164,4 +164,6 @@ test('flags shared normalized phone numbers for review without blocking or index
   assert.equal(byId.get('candidate-1').phoneNormalized, null);
   assert.equal(byId.get('candidate-2').phoneNormalized, null);
   assert.equal(byId.get('candidate-2').emailNormalized, 'ravi@example.com');
+  assert.equal(result.workspace.candidates.find((row) => row.id === 'candidate-1').needsReview, true);
+  assert.equal(result.workspace.candidates.find((row) => row.id === 'candidate-2').needsReview, true);
 });
