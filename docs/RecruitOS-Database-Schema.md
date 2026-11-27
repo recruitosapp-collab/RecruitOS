@@ -191,3 +191,8 @@ The additive migration `20261128010000_recruitos_agreement_registry_read_api.sql
 - Direct table access remains revoked. The RPC requires `auth.role() = service_role`, pins `search_path = pg_catalog, pg_temp`, and is executable only by `service_role`.
 - The RPC returns an empty `projection_ready=false` marker unless every legacy Agreement ID maps exactly to one relational row and each current version exists. The API then returns the complete validated compatibility register; it never mixes partial projections.
 - No production migration was applied. PostgreSQL replay, rollback, query plans and two-tenant isolation remain staging gates.
+
+
+## Agreement Registry export RPC (draft, not applied)
+
+Migration `20261128022300_recruitos_agreement_registry_export.sql` adds `recruitos_export_agreement_registry`, a service-role-only SECURITY DEFINER wrapper around the existing bounded `recruitos_list_agreement_registry` RPC. It locks the tenant agency and workspace-store row for the duration of one database transaction, reads deterministic 50-row pages under those locks, and returns either the complete filtered result (maximum 5,000 rows), an explicit `too_many` marker with no partial rows, or an incomplete-projection marker for the validated workspace compatibility fallback. The RPC pins `search_path = pg_catalog, pg_temp`, grants execution only to `service_role`, and does not select client address/GSTIN snapshots or private document bytes. The API records a successful export in the existing tenant audit-events store. The migration and read-only postflight are source-only; do not apply them to the shared project before disposable staging replay and rollback verification.
