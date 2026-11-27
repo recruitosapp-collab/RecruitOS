@@ -315,10 +315,22 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
 
   try {
     const current = await stores.readStore('documents');
-    const documents = current == null ? [] : current;
+    let documents = current == null ? [] : current;
     if (!Array.isArray(documents)) return json({ error: 'Workspace document store is unavailable.' }, 503);
 
     if (url.pathname === '/api/documents' && request.method === 'GET') {
+      if (current !== null && documents.some((document) => typeof document.fileData === 'string')) {
+        const secured = await secureDocumentList(documents, files);
+        const workspace = await stores.readStore('workspace') ?? {};
+        const candidates = Array.isArray(workspace.candidates) ? workspace.candidates : [];
+        const auditEvents = documentAuditDiff(documents, secured, actor);
+        const saved = await persistDocumentSnapshot({
+          stores, expectedDocuments: current, previousDocuments: documents, nextDocuments: secured,
+          candidates, actor, at: new Date(now()).toISOString(), files, auditEvents,
+        });
+        if (saved.error) return json({ error: saved.error }, saved.status);
+        documents = saved.documents;
+      }
       const visible = documents.filter((document) => documentAllowed(document, actor, roles));
       return json({ documents: await hydrateDocuments(visible, files), initialized: current !== null });
     }
