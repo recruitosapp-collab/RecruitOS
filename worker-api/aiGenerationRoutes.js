@@ -137,7 +137,7 @@ export async function handleAiGenerationRoute(request, {
   if (headerKey && bodyKey && headerKey !== bodyKey) {
     return json({ error: 'Idempotency key header and body do not match.' }, 400);
   }
-  const generationId = headerKey || bodyKey;
+  const generationId = (headerKey || bodyKey).toLowerCase();
 
   if (!TASKS.has(task) || !prompt || prompt.length > MAX_PROMPT_CHARS
     || !UUID_PATTERN.test(generationId)) {
