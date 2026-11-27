@@ -282,6 +282,7 @@ test('serves Worker-native documents only behind the document feature flag and a
   globalThis.fetch = async (url, init) => {
     const target = new URL(url);
     calls.push({ target, init });
+    if (!target.pathname.startsWith('/rest/v1/')) return Response.json({ legacy: true });
     if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ tenant_id: tenantId, user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key');
@@ -434,10 +435,13 @@ test('serves owner-only Worker backup export only behind its explicit feature fl
   };
   try {
     const disabled = await worker.fetch(new Request('https://' + productionHost + '/api/backup'), {
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
       ASSETS: { fetch: () => Response.error() },
     });
-    assert.equal(disabled.status, 502);
-    assert.equal(calls.length, 0);
+    assert.equal(disabled.status, 200);
+    assert.deepEqual(await disabled.json(), { legacy: true });
+    assert.equal(calls.length, 1);
+    calls.length = 0;
 
     const response = await worker.fetch(new Request('https://' + productionHost + '/api/backup', {
       headers: { Cookie: 'recruitos_session=' + 'a'.repeat(43) },
