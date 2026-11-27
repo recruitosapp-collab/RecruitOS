@@ -31,6 +31,15 @@ const ROUTES = [
     matches: (path) => path === '/api/ai/usage',
   },
   {
+    group: 'ai-generation',
+    flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED',
+    alwaysClaim: true,
+    requiresGemini: true,
+    requiresAiConsent: true,
+    requiresBillingRpcVersion: true,
+    matches: (path, method) => path === '/api/ai/generate' && method === 'POST',
+  },
+  {
     group: 'platform-admin',
     flag: 'RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED',
     matches: (path) => path === '/api/platform-admin' || path.startsWith('/api/platform-admin/'),
@@ -116,13 +125,15 @@ export function resolveEnabledRouteConfig({
   isPreview = false,
 } = {}) {
   const route = ROUTES.find((candidate) => (
-    env[candidate.flag] === 'true' && candidate.matches(pathname, method)
+    (candidate.alwaysClaim === true || env[candidate.flag] === 'true') && candidate.matches(pathname, method)
   ));
   if (!route) return null;
 
   const missingBindings = [];
   const invalidBindings = [];
   const tenantBinding = isPreview ? 'RECRUITOS_PREVIEW_TENANT_ID' : 'RECRUITOS_TENANT_ID';
+
+  if (route.alwaysClaim === true && env[route.flag] !== 'true') missingBindings.push(route.flag);
 
   if (!hasText(env.SUPABASE_URL)) missingBindings.push('SUPABASE_URL');
   else if (!validSupabaseOrigin(env.SUPABASE_URL)) invalidBindings.push('SUPABASE_URL');
@@ -144,6 +155,14 @@ export function resolveEnabledRouteConfig({
   if (route.requiresCashfree) {
     if (!hasText(env.CASHFREE_CLIENT_ID)) missingBindings.push('CASHFREE_CLIENT_ID');
     if (!hasText(env.CASHFREE_CLIENT_SECRET)) missingBindings.push('CASHFREE_CLIENT_SECRET');
+  }
+
+  if (route.requiresGemini && !hasText(env.GEMINI_API_KEY)) missingBindings.push('GEMINI_API_KEY');
+  if (route.requiresAiConsent && env.RECRUITOS_WORKER_AI_CONSENT_ENABLED !== 'true') {
+    missingBindings.push('RECRUITOS_WORKER_AI_CONSENT_ENABLED');
+  }
+  if (route.requiresBillingRpcVersion && env.RECRUITOS_WORKER_AI_BILLING_RPC_VERSION !== '20261127170000') {
+    missingBindings.push('RECRUITOS_WORKER_AI_BILLING_RPC_VERSION');
   }
 
   return Object.freeze({
