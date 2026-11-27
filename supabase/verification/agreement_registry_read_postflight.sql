@@ -25,4 +25,4 @@ select
   has_function_privilege('service_role', 'public.recruitos_list_agreement_registry(uuid,text,text,text,text,date,date,date,date,integer,integer)', 'EXECUTE')
     and not has_function_privilege('anon', 'public.recruitos_list_agreement_registry(uuid,text,text,text,text,date,date,date,date,integer,integer)', 'EXECUTE')
     and not has_function_privilege('authenticated', 'public.recruitos_list_agreement_registry(uuid,text,text,text,text,date,date,date,date,integer,integer)', 'EXECUTE') as service_role_only
-from indexes cross join function_state;
+from indexes left join function_state on true;
