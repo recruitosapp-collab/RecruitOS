@@ -259,7 +259,7 @@ No database migration was applied and no production deployment was performed in 
 
 ## Current Node-to-Worker API parity gaps — 2026-11-27
 
-- [x] Re-audit main server/index.js versus main worker.js: 24 literal endpoint paths plus 10 dynamic route patterns; main Worker currently covers auth/session, team, workspace, documents, settings and edge health only.
+- [x] Re-audit main server/index.js versus main worker.js: 22 concrete literal endpoint paths plus 10 dynamic route patterns using the parity test's structural-prefix/local-Ollama exclusions; main Worker currently covers auth/session, team, workspace, documents, settings and edge health only.
 - [x] Re-audit AI-enabled PR #154/#156 child chain: platform-admin, backup/restore, Gemini generation and AI Billing groups/handlers are present, but Cashfree has no handler, subscription reads are 501, and GET /api/ai/models is not registered.
 - [x] Add 5 route-contract smoke cases for AI models and Cashfree/subscription gaps; total synthetic preview cases now 16.
 - [ ] AI Billing owner to complete Worker-native GET /api/ai/models, Cashfree webhook and subscription lifecycle parity; Platform Foundation will integrate the reviewed child without duplicating business logic.
