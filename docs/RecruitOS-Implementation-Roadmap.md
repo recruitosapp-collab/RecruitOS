@@ -308,7 +308,7 @@ No database migration was applied and no production deployment was performed in 
 - [x] Revalidate the active platform-admin allowlist row inside the transaction; lock the target agency and controls row; serialize idempotency retries; update controls, settings entitlement projection and audit in one transaction.
 - [x] Add strict feature allowlists, canonical request hashing, mandatory `Idempotency-Key`, replay response and conflicting-payload HTTP 409.
 - [x] Bound request-body reads to 16 KiB, including declared Content-Length and streamed bytes.
-- [x] Execute 27 route/repository test functions in an isolated V8 harness; all 26 passed. This was not the Node test runner.
+- [x] Execute 27 route/repository test functions in an isolated V8 harness; all 27 passed. This was not the Node test runner.
 - [x] Execute 9 SQL source-contract assertions; all 9 passed.
 - [x] Deploy an isolated RecruitOS Cloudflare Worker script `recruitos-platform-admin-controls-smoke-20261128` with no bindings, secrets or Supabase access; deployment ID `558864aaf06c4cf1a9165d6d64d0efcf`.
 - [x] Enable the isolated workers.dev subdomain; remove the temporary Cron schedule and verify the schedule list is empty.
@@ -323,7 +323,7 @@ No database migration was applied and no production deployment was performed in 
 - [x] Review the PR #161 migration before staging; detect an unterminated idempotency-key regex literal, missing request-hash validation in the function guard, and duplicated PL/pgSQL fragments after the function comment.
 - [x] Replace the malformed/duplicated draft with one complete recruitos_update_platform_workspace_controls function; add anchored idempotency-key and SHA-256 request-hash checks.
 - [x] Add regression assertions for one function definition, one matching dollar-quote pair, both regex guards, and SQL lexical quote/comment closure.
-- [ ] Run node --test worker-api/platformAdminControlsMigration.test.js and the full repository test/build/lint checks.
+- [x] Run `node --test worker-api/platformAdminControlsMigration.test.js` against the exact committed migration/test blobs in Node 22.16; 8/8 passed. Full repository test/build/lint checks remain pending.
 - [ ] Compile and exercise the corrected migration only in disposable Supabase staging; verify concurrent same-key replay, different-payload conflict, rollback atomicity, admin revocation and cross-tenant denial. Do not apply to the shared RecruitOS project.
 
 
@@ -333,3 +333,14 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add regression coverage that rejects `public` in the function search path and verifies qualified relation references.
 - [x] Read-only Supabase ACL check confirms `anon`, `authenticated` and `service_role` do not have CREATE on `public`; the function nevertheless avoids relying on that privilege state.
 - [ ] Execute the focused Node tests and compile/run the migration only in disposable PostgreSQL staging. No shared-project migration is authorized.
+
+
+## 2026-11-28 — Platform Admin runtime harness and SQL hardening follow-up
+
+- [x] Pin the SECURITY DEFINER controls RPC to `search_path = pg_catalog, pg_temp`; every application relation is explicitly schema-qualified. The read-only Supabase ACL check also confirmed application roles cannot CREATE in `public`.
+- [x] Strengthen the search-path regression test to use actual whitespace/dot regex escapes; the focused migration suite now passes 8/8 in Node 22.16.
+- [x] Add a reusable 14-case synthetic Platform Admin preview Worker and Node test under `worker-api/platformAdminRuntimeSmokePreview.js` and `worker-api/platformAdminRuntimeSmokePreview.test.js`.
+- [x] Deploy isolated script `recruitos-platform-admin-runtime-smoke-20261128` (deployment `43012a8f-3e75-4d4f-8262-6609dd76429a`, version `8d3b89ee-7bee-4053-a688-ce7405cd60f7`) with zero bindings/secrets; enable observability; add then remove a temporary Cron trigger and verify no schedules remain.
+- [ ] Run the committed 14-case preview Node test and full repository tests/build/lint.
+- [ ] Obtain a real HTTP/Worker invocation: available execution clients were blocked before reaching the script and Observability returned zero events, so no live runtime smoke pass is claimed.
+- [ ] Compile and exercise the controls migration in disposable PostgreSQL staging; do not apply it to the shared project.
