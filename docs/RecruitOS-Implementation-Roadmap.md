@@ -325,3 +325,11 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add regression assertions for one function definition, one matching dollar-quote pair, both regex guards, and SQL lexical quote/comment closure.
 - [ ] Run node --test worker-api/platformAdminControlsMigration.test.js and the full repository test/build/lint checks.
 - [ ] Compile and exercise the corrected migration only in disposable Supabase staging; verify concurrent same-key replay, different-payload conflict, rollback atomicity, admin revocation and cross-tenant denial. Do not apply to the shared RecruitOS project.
+
+
+## 2026-11-28 — Platform controls RPC search-path hardening
+
+- [x] Restrict the SECURITY DEFINER controls RPC to `search_path = pg_catalog, pg_temp`; all application tables remain explicitly `public.`-qualified.
+- [x] Add regression coverage that rejects `public` in the function search path and verifies qualified relation references.
+- [x] Read-only Supabase ACL check confirms `anon`, `authenticated` and `service_role` do not have CREATE on `public`; the function nevertheless avoids relying on that privilege state.
+- [ ] Execute the focused Node tests and compile/run the migration only in disposable PostgreSQL staging. No shared-project migration is authorized.
