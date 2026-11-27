@@ -8,6 +8,8 @@ const cashfreeBaseSql = readFileSync(new URL('../supabase/migrations/20261127210
 test('top-up packages are immutable versioned snapshots with no unapproved seed values', () => {
   assert.match(sql, /create table if not exists public\.ai_credit_topup_package_versions/);
   assert.match(sql, /unique \(package_code, version\)/);
+  assert.match(sql, /invoice_reference text/);
+  assert.match(sql, /remaining credits are derived from the append-only grant ledger/);
   assert.match(sql, /Published AI credit package versions are immutable/);
   assert.doesNotMatch(sql, /insert into public\.ai_credit_topup_package_versions/i);
 });
