@@ -124,3 +124,13 @@ No database migration was applied and no production deployment was performed in 
 - [ ] Validate the combined migration chain in a disposable non-production PostgreSQL project (parser, ordered apply, replay, rollback, concurrency and two-tenant isolation). No shared/production database is permitted.
 - [ ] P0-2: add tenant-scoped Requirements Registry relational reads with indexed search, filters, stable pagination, permission checks and safe errors.
 - [ ] P0-3: reconcile candidate profile registry/read migrations with the existing submission/pipeline tables, preserving consent evidence, ownership and duplicate/conflict guards.
+
+
+## Core ATS/CRM relational reconciliation — 2026-11-27
+
+- [x] Candidate Registry source implementation: tenant-keyed candidate/profile/skills/employment/education/event tables, safe legacy backfill guard, workspace-store transactional projection trigger, immutable candidate identity, append-only profile events, and composite candidate foreign keys from submissions/pipeline events.
+- [x] Candidate Registry read API source implementation: permission/plan-gated Node and Worker routes, bounded search/status/recruiter/vendor filters, stable pagination, tenant-resolved RPC calls, and legacy compatibility fallback.
+- [ ] Candidate migration preflight/backfill/postflight on a disposable PostgreSQL database; do not use shared/production Supabase.
+- [ ] Reconcile legacy submission and pipeline-event candidate references, then validate the two candidate foreign keys.
+- [ ] Integrate the PR #98 requirement write-side projection before adding submission-to-requirement foreign keys.
+- [ ] Switch the Candidates UI to the relational list endpoint after signed-in two-tenant read/write tests pass.
