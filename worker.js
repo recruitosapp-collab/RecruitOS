@@ -8,6 +8,7 @@ import { handleTeamReadRoute } from './worker-api/teamReadRoutes.js'
 import { handleSettingsRoute } from './worker-api/settingsRoutes.js'
 import { handleBillingReadRoute } from './worker-api/billingReadRoutes.js'
 import { handleBackupRoute } from './worker-api/backupRoutes.js'
+import { createBackupIntegrityService } from './worker-api/backupIntegrity.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -185,7 +186,7 @@ export default {
 
     if ((incomingUrl.pathname === '/api/backup' || incomingUrl.pathname === '/api/backup/restore')
       && env.RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED === 'true') {
-      if (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY || !env.RECRUITOS_TENANT_ID || !env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY) {
+      if (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY || !env.RECRUITOS_TENANT_ID || !env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY || !env.RECRUITOS_BACKUP_SIGNING_KEY) {
         return Response.json({ error: 'RecruitOS backup service is not configured correctly.' }, {
           status: 503,
           headers: { 'Cache-Control': 'no-store' },
@@ -204,7 +205,10 @@ export default {
           encryptionKey: env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY,
           bucket: env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET || 'recruitos-private-documents',
         });
-        const nativeResponse = await handleBackupRoute(request, { sessions, stores, files });
+        const backupIntegrity = createBackupIntegrityService({ signingKey: env.RECRUITOS_BACKUP_SIGNING_KEY });
+        const nativeResponse = await handleBackupRoute(request, {
+          sessions, stores, files, tenantId: env.RECRUITOS_TENANT_ID, backupIntegrity,
+        });
         if (nativeResponse) return nativeResponse;
       } catch {
         return Response.json({ error: 'RecruitOS backup service is not configured correctly.' }, {
