@@ -43,6 +43,14 @@ const CASES = [
 
 async function runSmoke(ctx) {
   const results = [];
+  const upstreamCalls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    upstreamCalls.push({ origin: url.origin, pathname: url.pathname, method: init.method || 'GET' });
+    throw new Error('Unexpected outbound request blocked by isolated smoke harness');
+  };
+  try {
   for (const item of CASES) {
     let status = 0;
     let code = null;
@@ -60,13 +68,18 @@ async function runSmoke(ctx) {
       results.push({ name: item.name, expectedStatus: item.status, status, expectedCode: item.code || null, code, passed: false, error });
     }
   }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
   return {
     run: '2026-11-28-r11',
     runtime: 'cloudflare-workers',
     syntheticOnly: true,
-    upstreamsExpected: 0,
     passed: results.filter((item) => item.passed).length,
     total: results.length,
+    upstreamRequestCount: upstreamCalls.length,
+    noUpstream: upstreamCalls.length === 0,
+    upstreamCalls,
     results,
   };
 }
