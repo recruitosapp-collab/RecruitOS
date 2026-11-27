@@ -1,0 +1,100 @@
+{
+  "capturedAt": "2026-11-27",
+  "scope": "Read-only build-phase configuration, test-user and private-file metadata only",
+  "ownerConfirmedNoCustomerProductionData": true,
+  "supabase": {
+    "projectRef": "smabksaqfsnycavanyyv",
+    "region": "ap-south-1",
+    "status": "ACTIVE_HEALTHY",
+    "postgresVersion": "17.12",
+    "appliedMigrationCount": 10,
+    "latestAppliedMigration": "20261125063811_recruitos_cashfree_worker_payment_fix",
+    "agencies": 2,
+    "workspaceStoreRows": 7,
+    "workspaceMembershipRows": 0,
+    "durableSessionRows": 0,
+    "activePlatformAdminRows": 1,
+    "aiCreditLedgerRows": 0,
+    "publicBaseTables": 8,
+    "publicTablesWithRls": 8,
+    "publicTablesWithForceRls": 0,
+    "stores": [
+      {
+        "key": "audit-events",
+        "rows": 1,
+        "payloadBytes": 2,
+        "payloadType": "array"
+      },
+      {
+        "key": "roles",
+        "rows": 2,
+        "payloadBytes": 5812,
+        "payloadType": "array"
+      },
+      {
+        "key": "sessions",
+        "rows": 1,
+        "payloadBytes": 2,
+        "payloadType": "array"
+      },
+      {
+        "key": "settings",
+        "rows": 1,
+        "payloadBytes": 419,
+        "payloadType": "object"
+      },
+      {
+        "key": "users",
+        "rows": 1,
+        "payloadBytes": 2,
+        "payloadType": "array"
+      },
+      {
+        "key": "workspace",
+        "rows": 1,
+        "payloadBytes": 2,
+        "payloadType": "object"
+      }
+    ],
+    "privateBucket": {
+      "id": "recruitos-private-documents",
+      "public": false,
+      "fileSizeLimitBytes": 15728640,
+      "allowedMimeTypes": [
+        "application/octet-stream"
+      ],
+      "objectCount": 0
+    }
+  },
+  "render": {
+    "serviceId": "srv-dbuut5jl550s73bocf9g",
+    "workspaceId": "tea-dbuj5hdg1s2s73c16n20",
+    "name": "recruitos-api",
+    "repository": "https://github.com/recruitosapp-collab/RecruitOS",
+    "branch": "main",
+    "rootDir": "",
+    "buildCommand": "npm ci",
+    "startCommand": "npm run api",
+    "healthCheckPath": "/api/health",
+    "autoDeploy": false,
+    "maintenanceMode": false,
+    "instances": 1,
+    "plan": "free",
+    "region": "oregon"
+  },
+  "safeguards": {
+    "secretValuesRead": false,
+    "renderTenantIdReconciled": false,
+    "customerDataExportPerformed": false,
+    "encryptedBackupCreated": false,
+    "previewDataCopied": false,
+    "productionMutationPerformed": false
+  },
+  "notes": [
+    "Owner confirmed RecruitOS is still in build phase and has no client/customer production data.",
+    "Workspace stores contain only configuration/empty test scaffolding by the recorded row counts and payload sizes; no user or session payloads were exported.",
+    "The private document bucket is non-public and contains zero objects.",
+    "The Render tenant binding and local filesystem were not read; this snapshot is not a data backup.",
+    "workspace_stores is service-role-only and requires explicit tenant_id filtering; FORCE RLS is not enabled on the current eight public tables."
+  ]
+}
