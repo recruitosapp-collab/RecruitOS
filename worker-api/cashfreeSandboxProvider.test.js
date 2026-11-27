@@ -80,6 +80,8 @@ test('webhook verification fails closed without a dedicated webhook secret', asy
     cryptoImpl: webcrypto,
   });
   assert.equal(provider.webhookReady, false);
+  assert.equal(provider.orderReady, false);
+  await assert.rejects(provider.createOrder({ orderId, amountPaise: 100, customerId: 'owner', customerPhone: '9876543210', returnUrl: 'https://app.example.test/return' }), { code: 'CASHFREE_SANDBOX_NOT_CONFIGURED' });
   assert.equal(await provider.verifyWebhook({ signature: 'x', timestamp: '1', rawBody: '{}' }), false);
 });
 
