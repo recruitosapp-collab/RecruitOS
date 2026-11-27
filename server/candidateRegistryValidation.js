@@ -284,11 +284,14 @@ export function applyCandidateRegistryLifecycle(nextWorkspace, previousWorkspace
 
   const recordCodes = new Map();
   const emails = new Map();
+  const phones = new Map();
   for (const candidate of outputCandidates) {
     const code = normalize(candidate.recordCode);
     if (code) recordCodes.set(code, [...(recordCodes.get(code) || []), candidate]);
     const email = normalizedEmail(candidate.email);
     if (email) emails.set(email, [...(emails.get(email) || []), candidate]);
+    const phone = normalizedPhone(candidate.phone);
+    if (phone) phones.set(phone, [...(phones.get(phone) || []), candidate]);
   }
   for (const [code, matches] of recordCodes) {
     if (matches.length > 1 && matches.some((candidate) => changed.has(idOf(candidate.id)) && !previousById.get(idOf(candidate.id))?.recordCode)) {
@@ -313,16 +316,20 @@ export function applyCandidateRegistryLifecycle(nextWorkspace, previousWorkspace
     const email = normalizedEmail(candidate.email);
     const phone = normalizedPhone(candidate.phone);
     const duplicateEmail = email && emails.get(email)?.length > 1;
+    const duplicatePhone = phone && phones.get(phone)?.length > 1;
     const duplicateCode = normalize(candidate.recordCode) && recordCodes.get(normalize(candidate.recordCode))?.length > 1;
     const needsReview = (!text(candidate.name, 160) || !text(candidate.recordCode, 64)
-      || email === null || phone === null || duplicateEmail || duplicateCode
+      || email === null || phone === null || duplicateEmail || duplicatePhone || duplicateCode
       || (candidate.consentStatus === 'Captured' && !validDateOnly(candidate.consentDate))
       || (candidate.consentDate && !validDateOnly(candidate.consentDate))
       || (candidate.recruiterId && !recruiters.some((row) => idOf(row.id) === idOf(candidate.recruiterId)))
       || (candidate.vendorId && !vendors.some((row) => idOf(row.id) === idOf(candidate.vendorId))));
     const projection = candidateProjection(candidate, needsReview);
     if (email === null || duplicateEmail) projection.emailNormalized = null;
-    if (phone === null) projection.phoneNormalized = null;
+    // Shared phone numbers can be legitimate (for example, family contact
+    // numbers). Keep the profile, but remove the ambiguous normalized key and
+    // flag every matching profile for manual duplicate review.
+    if (phone === null || duplicatePhone) projection.phoneNormalized = null;
     if (duplicateCode) projection.recordCode = null;
     candidateRows.push(projection);
     normalizeList(candidate.skills, 'Skills', 50, 80).rows?.forEach((skill, position) => {
