@@ -387,3 +387,12 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add a full Worker integration regression in `worker.test.js` for `POST /api/ai/extract-resume`: with `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`, the Worker returns HTTP 501 `WORKER_LEGACY_FALLBACK_DISABLED` and the mocked upstream fetch count remains zero.
 - [x] Source-contract check confirms the global fallback guard runs before the legacy `fetch(upstreamRequest)` call and covers every `/api` path; 5/5 assertions passed.
 - [ ] Run the full Worker test suite in the repository checkout. The focused fallback helper suite passed 6/6; the new Worker integration test is authored but not yet run by Node.
+
+
+## 2026-11-28 — Worker enabled-route method mismatch hardening
+
+- [x] Preserve route ownership when a known enabled endpoint is called with an unsupported HTTP method; method-specific route groups now fall back to a path-family match only after exact method matching fails.
+- [x] Preserve billing dispatch precedence: GET subscription resolves to billing-read; POST subscription resolves to Cashfree when both flags are enabled.
+- [x] Add regression coverage for auth login, audit, AI generation and Cashfree subscription method mismatches, unknown auth paths, and Worker zero-upstream behavior.
+- [ ] Run `node --test worker-api/routeMethodFailClosed.test.js` and the full repository test/build/lint suite in the repository checkout.
+- [ ] Continue Cashfree, AI models/resume extraction and Core ATS route integration with their owning sibling tasks; do not remove Render fallback until all route families and staging E2E pass.
