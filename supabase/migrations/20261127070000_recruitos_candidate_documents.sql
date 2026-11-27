@@ -335,7 +335,7 @@ begin
   select
     p_tenant_id, gen_random_uuid(), document.document_id, document.candidate_record_id, 'registered',
     '["legacy_projection"]'::jsonb, 'legacy-import', 'Legacy import', now(),
-    jsonb_build_object('uploadAttributionVerified', false, 'needsReview', true)
+    jsonb_build_object('uploadAttributionVerified', false, 'needsReview', document.needs_review)
   from public.candidate_documents document
   where document.tenant_id = p_tenant_id
     and not document.upload_attribution_verified
