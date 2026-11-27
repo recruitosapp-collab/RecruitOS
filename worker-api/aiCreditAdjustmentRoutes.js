@@ -97,12 +97,15 @@ export async function handleAiCreditAdjustmentRoute(request, {
     if (body.action === 'grant') {
       const expiresAt = typeof body.expiresAt === 'string' ? body.expiresAt.trim() : '';
       if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(expiresAt)
-        || !Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt) <= now()) {
+        || !Number.isFinite(Date.parse(expiresAt))) {
         return json({ error: 'Admin credit grants require a future ISO-8601 expiry.' }, 400);
       }
       const result = await credits.grantAdmin({
         actorId: actor.id, credits: creditsValue, reason, idempotencyKey, expiresAt,
       });
+      if (!result || result.allowed !== true || result.status !== 'granted' || !UUID.test(String(result.grantEntryId || ''))) {
+        throw new Error('Admin AI credit grant result is invalid.');
+      }
       return json({
         ok: true, duplicate: result.duplicate === true, status: result.status,
         grantEntryId: result.grantEntryId, credits: result.credits, expiresAt: result.expiresAt,
@@ -114,6 +117,9 @@ export async function handleAiCreditAdjustmentRoute(request, {
       const result = await credits.revokeAdmin({
         actorId: actor.id, grantEntryId, credits: creditsValue, reason, idempotencyKey,
       });
+      if (!result || result.allowed !== true || result.status !== 'revoked' || result.grantEntryId !== grantEntryId) {
+        throw new Error('Admin AI credit revocation result is invalid.');
+      }
       return json({
         ok: true, duplicate: result.duplicate === true, status: result.status,
         grantEntryId: result.grantEntryId, credits: result.credits,
