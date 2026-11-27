@@ -1453,20 +1453,38 @@ const server = createServer(async (request, response) => {
         if (input.status === 'Review Required' && !roleCan(actor, 'Candidates', 'write')) return send(response, 403, { error: 'This role cannot manage candidate CV retention.' })
         const id = decodeURIComponent(retentionRoute[1])
         let updated = null
-        let auditEvents = []
+        let cleanupPending = false
+        let persistenceError = null
         await queueWrite('documents', async () => {
-          const current = await readStore(documentsFile) || []
+          const currentStore = await readStore(documentsFile)
+          const current = currentStore || []
           const target = current.find((item) => String(item.id) === id)
           if (!target || target.type !== 'Candidate CV' || !documentAllowed(target, actor, 'write')) return
+          const workspace = await readStore(workspaceFile) || {}
+          const candidates = Array.isArray(workspace.candidates) ? workspace.candidates : []
+          if (!candidateForDocument(target, candidates)) return
           const at = new Date().toISOString()
-          updated = { ...target, retentionStatus: input.status, retentionReviewAt: at, retentionReviewBy: input.status === 'Reviewed' ? actor.id : null, retentionReason: input.status === 'Reviewed' ? 'Owner completed review' : input.reason === 'Candidate consent withdrawn' ? 'Candidate consent withdrawn' : 'Review reopened' }
-          const next = current.map((item) => String(item.id) === id ? updated : item)
-          await writeStore(documentsFile, next)
-          auditEvents = documentAuditDiff(current, next, actor)
+          const nextDocument = {
+            ...target, retentionStatus: input.status, retentionReviewAt: at,
+            retentionReviewBy: input.status === 'Reviewed' ? actor.id : null,
+            retentionReason: input.status === 'Reviewed' ? 'Owner completed review' : input.reason === 'Candidate consent withdrawn' ? 'Candidate consent withdrawn' : 'Review reopened',
+          }
+          const next = current.map((item) => String(item.id) === id ? nextDocument : item)
+          const auditEvents = documentAuditDiff(current, next, actor)
+          auditEvents.push(auditEvent(actor, input.status === 'Reviewed' ? 'candidate_cv_retention_reviewed' : target.retentionStatus === 'Reviewed' ? 'candidate_cv_retention_review_reopened' : 'candidate_cv_retention_review_requested', 'Document', id, ['retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason'], at))
+          try {
+            const saved = await persistDocumentSnapshot({
+              expectedStore: currentStore, previous: current, next, candidates, actor, at, auditEvents,
+            })
+            updated = saved.documents.find((item) => String(item.id) === id) || nextDocument
+            cleanupPending = saved.cleanupPending === true
+          } catch (error) {
+            persistenceError = { status: error.status || 503, error: error.message || 'Document operation could not be completed.' }
+          }
         })
+        if (persistenceError) return send(response, persistenceError.status, { error: persistenceError.error })
         if (!updated) return send(response, 404, { error: 'Candidate CV not found.' })
-        await persistAuditEvents(auditEvents)
-        return send(response, 200, { document: updated })
+        return send(response, 200, { document: updated, cleanupPending })
       }
       const documentRoute = url.pathname.match(/^\/api\/documents\/([^/]+)$/)
       if (documentRoute && request.method === 'DELETE') {
