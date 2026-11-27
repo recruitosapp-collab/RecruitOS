@@ -93,14 +93,22 @@ test('cloud restore validates durable ledger rows before any restore-side mutati
 
 test('local backup refuses invalid ledger rows instead of silently omitting history', () => {
   assert.match(backupSnapshot, /const sourceLedger = settings\.billing\?\.aiCreditLedger \|\| \[\]/)
-  assert.match(backupSnapshot, /normalizedLedger\.length !== sourceLedger\.length/)
+  assert.match(backupSnapshot, /assertAiCreditLedgerIntegrity\(sourceLedger\)/)
   assert.match(backupSnapshot, /refusing to create an incomplete backup/)
 })
 
-test('local restore validates ledger semantics and duplicate identities before mutation', () => {
-  assert.match(backupValidationBlock, /normalizeAiCreditLedger\(payload\.aiCreditLedger\)/)
+test('local restore uses strict ledger integrity validation before mutation', () => {
+  assert.match(backupValidationBlock, /assertAiCreditLedgerIntegrity\(payload\.aiCreditLedger\)/)
   assert.match(backupValidationBlock, /const ids = new Set\(\)/)
   assert.match(backupValidationBlock, /const keys = new Set\(\)/)
   assert.match(backupValidationBlock, /ids\.has\(entry\.id\) \|\| keys\.has\(entry\.idempotencyKey\)/)
   assert.ok(restoreRoute.indexOf('validBackupPayload(input.backup)') < restoreRoute.indexOf('writeStore(workspaceFile, input.backup.workspace)'))
+})
+
+test('local AI-credit accounting never normalizes away corrupt rows before use', () => {
+  assert.match(serverIndex, /assertAiCreditLedgerIntegrity/)
+  assert.doesNotMatch(serverIndex, /normalizeAiCreditLedger\\(/)
+  assert.match(serverIndex, /const ledger = assertAiCreditLedgerIntegrity\\(billing\\.aiCreditLedger \\|\\| \\[\\]\\)/)
+  assert.match(serverIndex, /const freshLedger = assertAiCreditLedgerIntegrity\\(freshSettings\\.billing\\?\\.aiCreditLedger \\|\\| \\[\\]\\)/)
+  assert.match(serverIndex, /assertAiCreditLedgerIntegrity\\(savedSettings\\.billing\\?\\.aiCreditLedger \\|\\| \\[\\]\\)/)
 })
