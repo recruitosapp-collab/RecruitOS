@@ -47,3 +47,13 @@ The 16 cases now also pin the known parity gaps: unregistered `GET /api/ai/model
 Current deployed preview URL: https://recruitos-platform-preview-smoke-20261127.recruitos-app.workers.dev/__smoke
 
 Current deployment ID: 7ba8b37c-ce66-421a-94f4-04b49db6a1cf; version ID: cdf5b140-e5d8-4fef-9f46-dd3732f287bb. Direct HTTP invocation is still blocked by the available automation clients, and the temporary cron trigger was removed after no invocation events were observed.
+
+## Cloudflare Observability runtime evidence — 2026-11-27
+
+- Worker script: `recruitos-platform-preview-smoke-20261127` in the RecruitOS Cloudflare account.
+- Latest inspected deployment: `7ba8b37c-ce66-421a-94f4-04b49db6a1cf`; version `cdf5b140-e5d8-4fef-9f46-dd3732f287bb`.
+- Cloudflare Observability recorded a real scheduled Worker invocation at `2026-11-27T17:54:23.309Z` (`23:24:23.309 IST`) whose `RECRUITOS_PREVIEW_SMOKE` log reports `status=passed`, `passed=16`, `total=16`.
+- The 16 cases cover edge/health methods, fail-closed unsupported paths, missing AI/Cashfree bindings, request/preview tenant selector rejection, preview tenant collision and unimplemented AI models/subscription/webhook paths.
+- A fresh Cron Schedules API read returned an empty schedule list. The observed scheduled invocation is historical evidence; no recurring trigger remains configured.
+- This is actual Cloudflare Worker scheduled-runtime execution of the synthetic route-contract harness. It does not execute the full application `worker.js`, issue external HTTP requests to the Worker, connect to Supabase, or prove application-route E2E. Direct workers.dev HTTP smoke remains pending.
+- Worker settings show no bindings. The harness used synthetic upstream configuration and no production secrets or Supabase access.
