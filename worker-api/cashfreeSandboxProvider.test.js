@@ -7,7 +7,6 @@ const baseEnv = {
   CASHFREE_ENV: 'sandbox',
   CASHFREE_CLIENT_ID: 'sandbox-client',
   CASHFREE_CLIENT_SECRET: 'sandbox-client-secret',
-  CASHFREE_WEBHOOK_SECRET: 'dedicated-webhook-secret',
   CASHFREE_API_VERSION: '2025-01-01',
 };
 const orderId = 'rco_123e4567-e89b-42d3-a456-426614174000';
@@ -64,7 +63,7 @@ test('Cashfree webhook HMAC uses exact timestamp plus raw body and dedicated sec
   const provider = createCashfreeSandboxProvider({ env: baseEnv, fetchImpl: async () => { throw new Error('not used'); }, cryptoImpl: webcrypto });
   const timestamp = '1700000000';
   const rawBody = '{"type":"PAYMENT_SUCCESS","data":{"order":{"order_id":"rco_test"}}}';
-  const key = await webcrypto.subtle.importKey('raw', new TextEncoder().encode(baseEnv.CASHFREE_WEBHOOK_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const key = await webcrypto.subtle.importKey('raw', new TextEncoder().encode(baseEnv.CASHFREE_CLIENT_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const digest = await webcrypto.subtle.sign('HMAC', key, new TextEncoder().encode(timestamp + rawBody));
   const signature = btoa(String.fromCharCode(...new Uint8Array(digest)));
   assert.equal(await provider.verifyWebhook({ signature, timestamp, rawBody }), true);
@@ -73,9 +72,9 @@ test('Cashfree webhook HMAC uses exact timestamp plus raw body and dedicated sec
   assert.equal(await provider.verifyWebhook({ signature, timestamp: 'bad', rawBody }), false);
 });
 
-test('webhook verification fails closed without a dedicated webhook secret', async () => {
+test('webhook verification fails closed without Cashfree client credentials', async () => {
   const provider = createCashfreeSandboxProvider({
-    env: { ...baseEnv, CASHFREE_WEBHOOK_SECRET: '' },
+    env: { ...baseEnv, CASHFREE_CLIENT_SECRET: '' },
     fetchImpl: async () => { throw new Error('not used'); },
     cryptoImpl: webcrypto,
   });
