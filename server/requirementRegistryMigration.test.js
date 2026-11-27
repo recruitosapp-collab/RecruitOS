@@ -49,3 +49,23 @@ test('requirement SECURITY DEFINER and trigger functions pin search_path outside
   assert.match(postflight, /rpc_search_path_pinned/)
   assert.match(postflight, /trigger_search_paths_pinned/)
 })
+
+
+test('all requirement PL/pgSQL function bodies use balanced dollar quoting', async () => {
+  const migration = await readFile(new URL('../supabase/migrations/20261127043000_recruitos_requirement_registry.sql', import.meta.url), 'utf8')
+  const functions = [
+    'recruitos_guard_requirement_row',
+    'recruitos_reject_requirement_event_mutation',
+    'recruitos_record_requirement_registry',
+  ]
+  for (const name of functions) {
+    const start = migration.indexOf('create or replace function public.' + name)
+    assert.notEqual(start, -1, 'missing function ' + name)
+    const begin = migration.indexOf('\nbegin', start)
+    assert.ok(begin > start, 'missing body for ' + name)
+    assert.match(migration.slice(start, begin), /\bas\s+\$\$\s*$/i, name + ' must open a $$ body')
+  }
+  assert.doesNotMatch(migration, /\bas\s+\$(?!\$)/i, 'single-dollar AS delimiters are invalid')
+  const delimiters = migration.match(/\$\$/g) || []
+  assert.equal(delimiters.length % 2, 0, 'all $$ delimiters must be paired')
+})
