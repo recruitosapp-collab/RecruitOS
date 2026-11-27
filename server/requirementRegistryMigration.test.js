@@ -61,9 +61,11 @@ test('all requirement PL/pgSQL function bodies use balanced dollar quoting', asy
   for (const name of functions) {
     const start = migration.indexOf('create or replace function public.' + name)
     assert.notEqual(start, -1, 'missing function ' + name)
+    const declaration = migration.indexOf('\ndeclare', start)
     const begin = migration.indexOf('\nbegin', start)
-    assert.ok(begin > start, 'missing body for ' + name)
-    assert.match(migration.slice(start, begin), /\bas\s+\$\$\s*$/i, name + ' must open a $$ body')
+    const bodyStart = declaration > start && (begin < 0 || declaration < begin) ? declaration : begin
+    assert.ok(bodyStart > start, 'missing body for ' + name)
+    assert.match(migration.slice(start, bodyStart), /\bas\s+\$\$\s*$/i, name + ' must open a $ body')
   }
   assert.doesNotMatch(migration, /\bas\s+\$(?!\$)/i, 'single-dollar AS delimiters are invalid')
   const delimiters = migration.match(/\$\$/g) || []
