@@ -173,3 +173,18 @@ test('cookie-authenticated billing routes reject cross-origin requests', async (
   });
   assert.equal(response.status, 403);
 });
+
+test('Cashfree webhook rejects fractional-paise amounts and missing provider order identity', async () => {
+  let calls = 0;
+  const billing = baseBilling();
+  billing.resolveWebhookOrder = async () => { calls += 1; return { found: true, tenantId: '123e4567-e89b-42d3-a456-426614174000', orderId: 'rco_123e4567-e89b-42d3-a456-426614174000', amountPaise: 176900, currency: 'INR', providerOrderId: null }; };
+  const event = { type: 'PAYMENT_SUCCESS', data: {
+    order: { order_id: 'rco_123e4567-e89b-42d3-a456-426614174000', order_currency: 'INR' },
+    payment: { cf_payment_id: 'p2', payment_amount: 1769.001, payment_currency: 'INR', payment_status: 'SUCCESS' },
+  } };
+  const response = await handleBillingLifecycleRoute(request('/api/billing/cashfree/webhook', 'POST', event, {
+    'x-webhook-signature': 'valid', 'x-webhook-timestamp': '1700000000',
+  }), { billing, provider: { webhookReady: true, verifyWebhook: async () => true }, cryptoImpl: webcrypto });
+  assert.equal(response.status, 400);
+  assert.equal(calls, 0);
+});
