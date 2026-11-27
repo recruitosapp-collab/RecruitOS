@@ -179,3 +179,15 @@ Migration: 20261127074000_recruitos_vendor_payout_ledger.sql. It is present in t
 The additive migration 20261127200000_recruitos_finance_workspace_registry_read.sql adds a tenant-prefixed GIN search index over the existing workspace_stores.payload invoice and collections arrays plus the service-role-only recruitos_list_finance_workspace_registry RPC. The RPC locks the agency and workspace row, verifies stable record IDs (and unique invoice numbers), applies bounded filters, and returns a deterministic page.
 
 This is intentionally a read-side compatibility layer. It does not create normalized invoice, invoice-item, payment, allocation or follow-up tables, does not backfill records, and does not change write persistence. The normalized finance dependency chain (bank reconciliation/payment allocations, issued-invoice integrity, tax reconciliation, finance approvals, client/agreement/requirement links) must be reconciled before a relational invoice/payment read cutover. The migration is draft-only and has not been applied to any database.
+
+
+## Agreement Registry read projection (2026-11-28)
+
+The additive migration `20261128010000_recruitos_agreement_registry_read_api.sql` adds a service-role-only `recruitos_list_agreement_registry` RPC over the existing `agreements`, `agreement_versions` and `agreement_events` tables. It does not alter the existing agreement write RPC or migration history.
+
+- Search uses a GIN full-text index over agreement identity, client snapshot, type, status and commercial terms.
+- Status, type, effective date and client filters use tenant-prefixed B-tree indexes; the existing active-expiry and immutable history indexes remain in place.
+- The RPC locks the tenant and workspace rows for a consistent read, validates bounded filters and returns deterministic `updated_at DESC, agreement_id ASC` pages.
+- Direct table access remains revoked. The RPC requires `auth.role() = service_role`, pins `search_path = pg_catalog, pg_temp`, and is executable only by `service_role`.
+- The RPC returns an empty `projection_ready=false` marker unless every legacy Agreement ID maps exactly to one relational row and each current version exists. The API then returns the complete validated compatibility register; it never mixes partial projections.
+- No production migration was applied. PostgreSQL replay, rollback, query plans and two-tenant isolation remain staging gates.
