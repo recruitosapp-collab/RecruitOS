@@ -7,7 +7,7 @@ This wrapper imports the actual `worker.js` entrypoint and invokes its Fetch han
 1. GET edge health → 200.
 2. POST edge health → 405.
 3. Unsupported GET on enabled auth login → native 501, not proxy.
-4. Unsupported POST on enabled audit → native 405, not proxy.
+4. Unsupported POST on enabled audit → native 501 route-not-implemented, not proxy.
 5. Settings read without a session → 401.
 6. Platform Admin read without a session → 401.
 7. AI credit adjustment with unsupported method → 405.
