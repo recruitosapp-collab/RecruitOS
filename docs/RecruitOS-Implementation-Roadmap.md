@@ -154,4 +154,4 @@ No database migration was applied and no production deployment was performed in 
 - [x] Fail closed on legacy JSON-backed Worker billing reads while the durable billing repository is incomplete.
 - [ ] Apply the ordered migrations and execute PostgreSQL concurrency/rollback tests in disposable staging. No such database branch is currently configured.
 - [ ] Implement durable subscription mutation/renewal/cancellation/grace RPCs, Cashfree sandbox order/webhook handlers, purchased/admin credit FIFO and owner-approved refund route.
-- [ ] Verify Cloudflare Worker runtime and route parity before enabling the AI generation feature flag. GEMINI_API_KEY is not present in the production Worker secret inventory and no provider call was made.
+- [ ] Verify Cloudflare Worker runtime and route parity before enabling the AI generation feature flag. RecruitOS-owned GEMINI_API_KEY presence remains unverified; no provider call was made.
