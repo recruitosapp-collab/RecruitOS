@@ -101,6 +101,14 @@ test('DELETE enforces candidate CV retention review before removing private file
   assert.equal(response.status, 200);
   assert.equal(h.data.documents.length, 0);
   assert.deepEqual(h.fileCalls.remove, ['private-key']);
+  const deletion = h.data['audit-events'].find((event) => event.action === 'deleted' && event.entityId === 'cv-1');
+  assert.ok(deletion);
+  assert.deepEqual(deletion.changedFields, [
+    'type', 'relatedRecordType', 'relatedRecordId', 'candidateId', 'candidateIds',
+    'retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason',
+  ]);
+  assert.equal(JSON.stringify(deletion).includes(reviewAt), false);
+  assert.equal(JSON.stringify(deletion).includes('Candidate'), false);
 });
 
 test('rejects candidate CV deletion before retention date', async () => {
@@ -333,4 +341,17 @@ test('batch consent-withdrawal review rejects duplicate IDs and invalid clock va
   const invalidClock = await handleDocumentRoute(request('/api/documents/retention/review-required', 'POST', { documentIds: ['cv-1'] }), { ...h, now: () => Number.NaN })
   assert.equal(invalidClock.status, 503)
   assert.equal(h.writes.length, 0)
+})
+
+
+test('fails closed when the Worker clock is invalid before deleting a CV', async () => {
+  const doc = linkedCv({ privateFile: true, privateFileKey: 'private-key', retentionStatus: 'Reviewed', retentionReviewBy: owner.id, retentionReviewAt: new Date().toISOString() })
+  const h = harness({ docs: [doc], workspace: { candidates: [candidateRecord()] }, auditEvents: [{
+    id: 'review-event', actorId: owner.id, action: 'candidate_cv_retention_reviewed',
+    entityType: 'Document', entityId: 'cv-1', at: doc.retentionReviewAt,
+  }] })
+  const response = await handleDocumentRoute(request('/api/documents/cv-1', 'DELETE'), { ...h, now: () => Number.NaN })
+  assert.equal(response.status, 503)
+  assert.equal(h.data.documents.length, 1)
+  assert.deepEqual(h.fileCalls.remove, [])
 })
