@@ -275,9 +275,10 @@ export function createTenantStoreRepository({
       expectedWorkspace, workspace, auditEvents, submissions = [], pipelineEvents = [],
       interviews = [], interviewEvents = [], placementRows = [], offerDocumentRows = [],
       offerDocumentEvents = [], guaranteeRows = [], guaranteeEvents = [], deletedPlacementIds = [],
+      incentiveRows = [], incentiveEvents = [],
     }) {
       const arrays = [auditEvents, submissions, pipelineEvents, interviews, interviewEvents, placementRows,
-        offerDocumentRows, offerDocumentEvents, guaranteeRows, guaranteeEvents, deletedPlacementIds];
+        offerDocumentRows, offerDocumentEvents, guaranteeRows, guaranteeEvents, deletedPlacementIds, incentiveRows, incentiveEvents];
       if (!workspace || typeof workspace !== 'object' || Array.isArray(workspace) || arrays.some((value) => !Array.isArray(value))) {
         throw new Error('RecruitOS placement transaction payload is invalid.');
       }
@@ -316,6 +317,7 @@ export function createTenantStoreRepository({
         occurred_at: row.at,
       }));
       if (interviews.length && !interviewEvents.length) throw new Error('RecruitOS interview event payload is incomplete.');
+      if (incentiveRows.length !== incentiveEvents.length) throw new Error('RecruitOS recruiter incentive event payload is incomplete.');
       const { interviewRows, interviewEventRows } = interviewEvents.length
         ? toInterviewPersistenceRows({ interviews, events: interviewEvents })
         : { interviewRows: [], interviewEventRows: [] };
@@ -337,6 +339,8 @@ export function createTenantStoreRepository({
           p_guarantees: guaranteeRows,
           p_guarantee_events: guaranteeEvents,
           p_deleted_placement_ids: deletedPlacementIds,
+          p_recruiter_incentives: incentiveRows,
+          p_recruiter_incentive_events: incentiveEvents,
         }),
       });
       let result;
