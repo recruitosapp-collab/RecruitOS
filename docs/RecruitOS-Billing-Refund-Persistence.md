@@ -21,7 +21,7 @@ Registers the verified invoice/payment snapshot once. A retry with identical cur
 
 ### recruitos_apply_billing_refund_event
 
-Appends one state transition under a per-tenant/invoice/payment transaction advisory lock and a row lock on the immutable account snapshot.
+Appends one state transition under two advisory locks acquired in a fixed order: tenant/refund identity first, then tenant/invoice/payment balance. It then locks the immutable account snapshot row. This prevents the same refund UUID being raced across two payment references while also serializing balance reservations.
 
 - refund_requested records a request only; it does not reserve balance.
 - refund_approved reserves the amount atomically against all other approved, pending and successful refunds for the same verified payment.
@@ -40,7 +40,7 @@ The RPC does not call Cashfree, create a provider refund, issue a credit note, o
 - Privileged functions pin search_path to pg_catalog, pg_temp and schema-qualify application relations.
 - Both account snapshots and event history reject UPDATE and DELETE through append-only triggers.
 - Provider refund IDs and provider idempotency keys are unique per tenant on submission events.
-- The repository closes over one validated tenant UUID, supplies tenant filters on reads, checks returned row scope and marks bounded reads as truncated rather than presenting them as complete.
+- The repository closes over one validated tenant UUID, supplies tenant filters on reads, checks returned row scope and limits each read to at most 999 returned rows (fetching one extra row to detect truncation) and marks bounded reads as truncated rather than presenting them as complete.
 
 ## Integration gates
 
