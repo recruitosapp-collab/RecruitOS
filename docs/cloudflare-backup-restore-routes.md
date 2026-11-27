@@ -60,9 +60,7 @@ This procedure is prepared for an isolated staging project; it was not run as pa
 12. Inject a workspace-store write failure and separately a compensation failure. Verify complete compensation returns `BACKUP_RESTORE_ROLLED_BACK`; incomplete compensation returns `BACKUP_RESTORE_ROLLBACK_INCOMPLETE`, `recoveryRequired=true`, and a non-zero `failedCompensations` count. Never interpret that response as a successful restore.
 13. Simulate a lost response after the append-only AI-ledger import may have committed. Verify `ledgerImportOutcomeUncertain=true`, the overall restore is not reported as fully rolled back, and the disposable ledger snapshot is reconciled by exact IDs/idempotency keys before any retry. The import RPC is idempotent for exact immutable entries.
 14. Inject deletion failure for a superseded private object after a successful restore. Verify the response remains successful but reports non-zero `cleanupPending`; record the orphan-cleanup task in the disposable environment.
-15. Disable the backup route again after the drill.
-13. Inject deletion failure for a superseded private object after a successful restore. Verify the response remains successful but reports non-zero `cleanupPending`; record the orphan-cleanup task in the disposable environment.
-14. Disable the backup route again after the drill. Keep the signing key stable; planned key rotation requires fresh verified exports because old signatures are not accepted by a new key.
+15. Disable the backup route again after the drill. Keep the signing key stable; planned key rotation requires fresh verified exports because old signatures are not accepted by a new key.
 
 ## Validation and safety
 
