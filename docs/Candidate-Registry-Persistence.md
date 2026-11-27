@@ -4,7 +4,7 @@ Status: implementation committed on \`codex/core-candidate-profile-relational-le
 
 ## Scope
 
-The candidate directory remains the workspace JSON compatibility read model. This increment adds a tenant-scoped relational projection for candidate profiles, skills, employment history, education history and field-name-only activity events.
+The candidate directory now uses a permission-checked, server-paginated read contract. It reads the tenant-scoped relational projection for candidate profiles, skills, employment history and education history when the candidate ID set exactly matches the workspace snapshot. While the projection is incomplete, the API falls back to the full workspace compatibility register so legacy candidates are never silently hidden. The relational tables remain the durable write-side source.
 
 ## Tables
 
@@ -22,7 +22,19 @@ The migration adds composite candidate foreign keys to \`submissions\` and \`pip
 3. The candidate projection builder emits candidate, skill, employment, education and field-name-only event rows.
 4. Node cloud persistence and the tenant Worker adapter call \`recruitos_record_candidate_workflow\`.
 5. The RPC locks the tenant/workspace, compare-and-swaps the expected snapshot, writes candidate rows and child rows, appends candidate events, and invokes the existing candidate-pipeline RPC in the same PostgreSQL transaction when pipeline events are present. A pipeline failure rolls back the candidate projection too.
-6. Missing RPC/migration fails closed; stale snapshots return 409. Local Node JSON persistence remains a development compatibility path and is not transactionally equivalent.
+6. Missing write RPC/migration fails closed; stale snapshots return 409. Local Node JSON persistence remains a development compatibility path and is not transactionally equivalent.
+
+## Paginated read contract
+
+The authenticated API exposes `GET /api/workspace?view=candidates&q=...&status=...&recruiterId=...&vendorId=...&page=1&pageSize=25`. The Node and Worker implementations require Candidates read permission and enforce the Candidates plan entitlement before calling the service-role-only `recruitos_list_candidate_registry` RPC. The tenant ID comes from server configuration/resolved Worker context, never from query parameters.
+
+- Search text is trimmed and limited to 120 characters.
+- Status is restricted to the candidate registry status set.
+- Recruiter/vendor filters are bounded tenant-local IDs.
+- Page size is 1–50; offset is bounded; order is `created_at DESC NULLS LAST, candidate_record_id ASC`.
+- The response contains summary fields only; profile detail and workflow writes continue through the existing authenticated workspace lifecycle.
+- The RPC checks exact candidate ID-set coverage against the workspace snapshot. If incomplete, it returns a compatibility marker and the API filters/paginates the workspace snapshot instead of serving a partial relational register.
+- The ATS directory consumes this API and shows loading, retry and empty states. The broader workspace compatibility payload remains for other modules until their read-side cutovers.
 
 ## Validation and audit rules
 
@@ -44,7 +56,7 @@ Run \`supabase/verification/candidate_registry_preflight.sql\` in a disposable n
 ## Explicit gaps
 
 - The migration is not applied to any database; PostgreSQL runtime/rollback tests remain pending.
-- Relational read APIs, candidate search/pagination and read-side cutover remain pending.
+- The paginated relational read API and ATS search/pagination are implemented. Full relational read-side cutover remains gated on legacy ID-set reconciliation; the API deliberately uses the workspace compatibility register while the projection is incomplete.
 - Candidate documents/private storage rows and normalized recruiter/vendor foreign keys are not included.
 - Consent evidence still depends on the separate consent lifecycle/ledger PR chain (#65/#67); profile consent snapshots are not proof of consent.
 - Local Node JSON storage is not equivalent to the Worker/Supabase transaction.
