@@ -1364,7 +1364,7 @@ const server = createServer(async (request, response) => {
               try {
                 const saved = await persistDocumentSnapshot({
                   expectedStore: currentStore, previous: currentStore, next: secured, candidates,
-                  actor, at: new Date().toISOString(), auditEvents,
+                  actor, at: new Date().toISOString(), auditEvents, expectedWorkspace: workspace, workspace,
                 })
                 documents = saved.documents
               } catch (error) {
@@ -1545,9 +1545,10 @@ const server = createServer(async (request, response) => {
           if (!target) { notFound = true; return }
           if (!documentAllowed(target, actor, 'write')) { denied = true; return }
           let candidates = []
+          let workspace = {}
           if (target.type === 'Candidate CV') {
             if (!actor.isOwner) { denied = true; denialMessage = 'Only the workspace owner can delete candidate CVs.'; return }
-            const workspace = await readStore(workspaceFile) || {}
+            workspace = await readStore(workspaceFile) || {}
             candidates = Array.isArray(workspace.candidates) ? workspace.candidates : []
             const candidate = candidateForDocument(target, candidates)
             if (!candidate) { deniedStatus = 409; denialMessage = 'Link this CV to one candidate before deletion.'; return }
@@ -1562,7 +1563,7 @@ const server = createServer(async (request, response) => {
           try {
             const saved = await persistDocumentSnapshot({
               expectedStore: currentStore, previous: current, next, candidates,
-              actor, at: new Date().toISOString(), auditEvents,
+              actor, at: new Date().toISOString(), auditEvents, expectedWorkspace: workspace, workspace,
             })
             cleanupPending = saved.cleanupPending === true
           } catch (error) {
