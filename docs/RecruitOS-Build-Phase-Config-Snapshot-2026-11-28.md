@@ -58,3 +58,12 @@ The Preview agency remains separate. No Preview tenant payload was read or migra
 - No Preview data copied into production.
 - No production Worker deployment or routing change.
 - Exact Render service retained; no Render resource deleted.
+
+
+## Migration inventory
+
+- Applied Supabase migrations: 10 (read-only count from `supabase_migrations.schema_migrations`).
+- Migrations applied in this run: 0.
+- Proposed source-only migration: `20261128120000_recruitos_atomic_team_store_audit.sql`.
+- Git blob SHA for the proposed migration: `2264e011927690ae4f8b57699eb9269629ded573` (Git object ID, not a database checksum).
+- No database migration checksum exists for the proposed migration because it has not been applied or compiled against PostgreSQL.
