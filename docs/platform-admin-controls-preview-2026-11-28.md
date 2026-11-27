@@ -38,3 +38,14 @@ A temporary one-minute Cron schedule was configured for a runtime attempt, then 
 - No Supabase data/schema was mutated.
 - No Render configuration or service was changed.
 - Keep Platform Admin UI mutations disabled until the migration is compiled/applied in disposable staging and concurrency, idempotency, rollback and cross-tenant checks pass.
+
+
+## Second isolated Worker harness — 2026-11-28
+
+- Script: `recruitos-platform-admin-runtime-smoke-20261128` in the RecruitOS Cloudflare account only.
+- Deployment ID: `43012a8f-3e75-4d4f-8262-6609dd76429a`; version ID: `8d3b89ee-7bee-4053-a688-ce7405cd60f7`.
+- Source is committed as `worker-api/platformAdminRuntimeSmokePreview.js` and imports the exact `platformAdminRoutes.js` module from this PR branch.
+- No bindings, secrets, Supabase connection or production tenant data. All users, tenants and repository responses are synthetic/in-memory.
+- Observability and invocation logs were enabled. A temporary `* * * * *` Cron schedule was set and then cleared; the schedules API confirmed an empty list.
+- The available Cloudflare execution client returned a sandbox-level 403 before an HTTP request could reach the Worker; the Workers Observability query returned zero events for this script. Therefore the new 14-case Worker harness is deployed but **has not been proven to execute at the edge**. Do not count it as a live runtime smoke pass.
+- The 14-case harness and its Node test are committed for repeatable local execution. The focused migration regression test was executed separately: 8/8 passed in Node 22.16 against exact GitHub blobs.
