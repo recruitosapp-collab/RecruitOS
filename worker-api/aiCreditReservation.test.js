@@ -35,9 +35,11 @@ test('rejects invalid generation/task/month and unsafe credit counters', () => {
   assert.throws(() => normalizeAiCreditReservationInput({ ...base, priorUsageCredits: Number.MAX_SAFE_INTEGER + 1 }));
 });
 
-test('normalizes only known reservation states and buckets', () => {
-  assert.equal(normalizeAiCreditReservationResult({ allowed: true, status: 'reserved', reservationId, bucket: 'included' }).allowed, true);
-  assert.throws(() => normalizeAiCreditReservationResult({ allowed: true, status: 'reserved', reservationId, bucket: 'purchased' }));
+test('normalizes included, purchased, admin and unmetered reservation buckets', () => {
+  for (const bucket of ['included', 'purchased', 'admin', 'unmetered']) {
+    assert.equal(normalizeAiCreditReservationResult({ allowed: true, status: 'reserved', reservationId, bucket }).bucket, bucket);
+  }
+  assert.throws(() => normalizeAiCreditReservationResult({ allowed: true, status: 'reserved', reservationId, bucket: 'unknown' }));
   assert.throws(() => normalizeAiCreditReservationResult({ allowed: true, status: 'committed', reservationId, bucket: 'included' }));
 });
 
