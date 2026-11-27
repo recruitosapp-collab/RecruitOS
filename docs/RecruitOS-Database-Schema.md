@@ -184,7 +184,7 @@ Migration `20261128040000_recruitos_cashfree_ai_credit_topups.sql` adds a separa
 
 - `ai_credit_topup_package_versions` stores immutable versioned credit quantity, INR price and validity-day snapshots. No package rows, prices or credit quantities are seeded; commercial approval and a reviewed package publication path are still required.
 - `cashfree_ai_credit_topup_order_intents` binds a tenant owner, package version, server-derived amount, credit quantity, validity and idempotency key to a Cashfree order.
-- `ai_credit_purchases` records pending/failed/paid purchase state and, after verified payment only, links the purchase to one positive `purchase` / `purchased` AI ledger grant.
+- `ai_credit_purchases` records pending/failed/paid purchase state, an optional invoice reference for the later invoice integration, and (after verified payment only) links the purchase to one positive `purchase` / `purchased` AI ledger grant. Remaining credits are derived from the immutable grant plus append-only usage/refund/revocation/allocation records; no mutable balance counter is maintained.
 - `ai_credit_purchase_events` is append-only metadata-only audit. Raw webhook payloads and secrets are not retained.
 - The existing signed webhook resolver identifies the order kind from the durable order ID only. Top-up events use a separate tenant-locked settlement RPC; subscription events continue through the existing subscription RPC.
 - Credit expiry begins at verified payment time, not checkout-intent creation. The resulting ledger grant is spendable by the FIFO allocation migration only until that expiry.
