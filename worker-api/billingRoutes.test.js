@@ -35,7 +35,7 @@ function harness(overrides = {}) {
     async startTrial(input) { calls.push(['trial', input]); return { created: true, subscription: { status: 'trialing' } }; },
     async cancelSubscription(input) { calls.push(['cancel', input]); return { subscription: { cancelAtPeriodEnd: true } }; },
     async switchToFree(input) { calls.push(['free', input]); return { subscription: { status: 'free' } }; },
-    async prepareCashfreeOrder(input) { calls.push(['prepare-order', input]); return { orderId: 'rc_0123456789abcdef0123456789abcdef', totalPaise: 176900, amountInr: 1769 }; },
+    async prepareCashfreeOrder(input) { calls.push(['prepare-order', input]); return { orderId: 'rc_0123456789abcdef0123456789abcdef', totalPaise: 176900, amountInr: 1769, status: 'prepared' }; },
     async attachCashfreeOrder(input) { calls.push(['attach-order', input]); return { attached: true }; },
     async failCashfreeOrder(input) { calls.push(['fail-order', input]); return { failed: true }; },
     async applyCashfreeWebhook(input) { calls.push(['webhook', input]); return overrides.webhookResult || { applied: true, duplicate: false }; },
@@ -193,4 +193,38 @@ test('successful Cashfree webhook requires provider-reported amount and currency
   }), h);
   assert.equal(response.status, 400);
   assert.equal(h.calls.some((item) => Array.isArray(item) && item[0] === 'webhook'), false);
+});
+
+
+test('duplicate paid Cashfree order never calls provider again', async () => {
+  const h = harness();
+  h.billing.prepareCashfreeOrder = async () => ({
+    orderId: 'rc_0123456789abcdef0123456789abcdef', totalPaise: 176900, amountInr: 1769, status: 'paid',
+  });
+  let providerCalls = 0;
+  h.cashfree.createOrder = async () => { providerCalls++; throw new Error('must not create a second payment'); };
+  const response = await handleBillingRoute(request('/api/billing/subscription', {
+    method: 'POST', body: { action: 'checkout', planVersionId: owner.id, billingInterval: 'monthly' },
+    headers: { 'Idempotency-Key': idempotencyKey },
+  }), h);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).alreadyPaid, true);
+  assert.equal(providerCalls, 0);
+});
+
+test('duplicate created Cashfree order reuses its durable payment session', async () => {
+  const h = harness();
+  h.billing.prepareCashfreeOrder = async () => ({
+    orderId: 'rc_0123456789abcdef0123456789abcdef', totalPaise: 176900, amountInr: 1769,
+    status: 'created', paymentSessionId: 'existing-sandbox-session',
+  });
+  let providerCalls = 0;
+  h.cashfree.createOrder = async () => { providerCalls++; throw new Error('must not create another order'); };
+  const response = await handleBillingRoute(request('/api/billing/subscription', {
+    method: 'POST', body: { action: 'checkout', planVersionId: owner.id, billingInterval: 'monthly' },
+    headers: { 'Idempotency-Key': idempotencyKey },
+  }), h);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).paymentSessionId, 'existing-sandbox-session');
+  assert.equal(providerCalls, 0);
 });
