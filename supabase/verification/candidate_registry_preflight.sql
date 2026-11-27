@@ -61,6 +61,11 @@ union all
 select 'invalid_consent_status', count(*) from normalized
 where consent_status not in ('Not captured', 'Captured', 'Withdrawn')
 union all
+select 'withdrawn_consent_missing_timestamp', count(*)
+from workspace_candidates
+where coalesce(nullif(trim(candidate->>'consentStatus'), ''), 'Not captured') = 'Withdrawn'
+  and coalesce(candidate->>'consentWithdrawnAt', '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
+union all
 select 'orphan_submission_candidate_references', count(*)
 from public.submissions s
 where not exists (
