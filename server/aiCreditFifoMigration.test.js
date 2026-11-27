@@ -19,6 +19,10 @@ test('tenant advisory lock remains the first serialization boundary for reservat
   const body = sql.slice(start, sql.indexOf('\n$$;', start));
   assert.match(body, /pg_advisory_xact_lock\(hashtext\('ai-credit-ledger:' \|\| p_tenant_id::text\)\)/);
 });
+test('zero or null plan snapshots cannot consume a stale included grant', () => {
+  assert.match(sql, /if found then\\s+if p_included_credits is null or p_included_credits = 0/);
+  assert.match(sql, /if p_included_credits is null or p_included_credits = 0 then\\s+v_available := 0/);
+});
 test('spending policy consumes included, then purchased, then admin with expiry/FIFO ordering', () => {
   assert.match(sql, /if v_available >= 1 then[\s\S]*v_bucket := 'included'/);
   assert.match(sql, /array\['purchased', 'admin'\]/);
