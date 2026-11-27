@@ -14,7 +14,7 @@ import { applyCandidateSubmissionLifecycle } from './candidateSubmissionLifecycl
 import { toPlacementPersistenceRows } from './placementPersistence.js'
 import { applyRecruiterIncentiveLifecycle } from './recruiterIncentiveLifecycle.js'
 import { toRecruiterIncentivePersistenceRows } from './recruiterIncentivePersistence.js'
-import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, reserveCloudAiCredit, settleCloudAiCreditReservation, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
+import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, readCloudAiCreditLedgerForBackup, reserveCloudAiCredit, settleCloudAiCreditReservation, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
@@ -237,13 +237,15 @@ function candidateForDocument(document, candidates = []) {
 }
 
 async function backupSnapshot() {
+  const settings = await readStore(settingsFile) || {}
+  // Acquire the tenant reservation-safe ledger snapshot before document protection
+  // writes anything, so an active generation makes backup a side-effect-free refusal.
+  const aiCreditLedger = cloudPersistenceEnabled
+    ? await readCloudAiCreditLedgerForBackup()
+    : normalizeAiCreditLedger(settings.billing?.aiCreditLedger || [])
   const currentDocuments = await readStore(documentsFile) || []
   const savedDocuments = await secureDocumentList(currentDocuments)
   if (currentDocuments.some((document) => typeof document.fileData === 'string')) await writeStore(documentsFile, savedDocuments)
-  const settings = await readStore(settingsFile) || {}
-  const aiCreditLedger = cloudPersistenceEnabled
-    ? await readCloudAiCreditLedger()
-    : normalizeAiCreditLedger(settings.billing?.aiCreditLedger || [])
   return {
     schemaVersion: 'recruitos-backup-v1',
     exportedAt: new Date().toISOString(),
@@ -876,12 +878,21 @@ const server = createServer(async (request, response) => {
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!actor.isOwner) return send(response, 403, { error: 'Only the workspace owner can manage backups.' })
       if (request.method === 'GET' && url.pathname === '/api/backup') {
+        const backup = await backupSnapshot()
         await persistAuditEvents([auditEvent(actor, 'exported', 'Workspace backup', 'main', ['workspace', 'documents', 'settings', 'roles', 'audit_history', 'user_directory', 'ai_credit_ledger'])])
-        return send(response, 200, { backup: await backupSnapshot() })
+        return send(response, 200, { backup })
       }
       if (request.method === 'POST' && url.pathname === '/api/backup/restore') {
         const input = await bodyOf(request, 50_000_000)
         if (!validBackupPayload(input.backup)) return send(response, 400, { error: 'This backup is invalid, incomplete, or incompatible with the current workspace.' })
+        if (cloudPersistenceEnabled && Array.isArray(input.backup.aiCreditLedger)) {
+          try {
+            const readiness = await importCloudAiCreditLedger([])
+            if (!readiness || readiness.imported !== 0 || readiness.skipped !== 0) throw new Error('Unexpected ledger readiness result.')
+          } catch {
+            return send(response, 503, { error: 'AI credit ledger restore is not ready; no workspace data was changed.', code: 'BACKUP_LEDGER_IMPORT_UNAVAILABLE' })
+          }
+        }
         const previous = { workspace: await readStore(workspaceFile), documents: await readStore(documentsFile), roles, settings: await readStore(settingsFile) }
         const restoredRoles = input.backup.roles.map((role) => role.id === 'owner' ? { ...role, modules: allModules, canEdit: true, canManageTeam: true } : role)
         try {
