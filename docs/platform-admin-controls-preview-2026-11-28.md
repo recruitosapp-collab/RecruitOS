@@ -48,7 +48,7 @@ A temporary one-minute Cron schedule was configured for a runtime attempt, then 
 - No bindings, secrets, Supabase connection or production tenant data. All users, tenants and repository responses are synthetic/in-memory.
 - Observability and invocation logs were enabled. A temporary `* * * * *` Cron schedule was set and then cleared; the schedules API confirmed an empty list.
 - The available Cloudflare execution client returned a sandbox-level 403 before an HTTP request could reach the Worker; the Workers Observability query returned zero events for this script. Therefore the new 14-case Worker harness is deployed but **has not been proven to execute at the edge**. Do not count it as a live runtime smoke pass.
-- The 14-case harness and its Node test are committed for repeatable local execution. The focused migration regression test was executed separately: 8/8 passed in Node 22.16 against exact GitHub blobs.
+- The 14-case harness and its Node test are committed for repeatable local execution. workers.dev is enabled for this isolated script (account subdomain `recruitos-app`); Preview URLs remain disabled. URL: `https://recruitos-platform-admin-runtime-smoke-20261128.recruitos-app.workers.dev/__smoke`. The focused migration regression test was executed separately: 8/8 passed in Node 22.16 against exact GitHub blobs.
 
 
 ## Follow-up test status — 2026-11-28
