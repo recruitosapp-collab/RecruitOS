@@ -236,116 +236,65 @@ export function createTenantStoreRepository({
       return { saved: result.saved, reason: result.reason || null };
     },
 
-    async recordCandidatePipeline({ expectedWorkspace, workspace, auditEvents, submissions, pipelineEvents }) {
-      if (!workspace || typeof workspace !== 'object' || !Array.isArray(auditEvents)
-        || !Array.isArray(submissions) || !Array.isArray(pipelineEvents) || !pipelineEvents.length) {
-        throw new Error('RecruitOS candidate pipeline transaction is invalid.');
-      }
-      const submissionRows = submissions.map((row) => ({
-        submission_id: row.submissionId,
-        candidate_record_id: row.candidateRecordId,
-        requirement_record_id: row.requirementRecordId,
-        client_record_id: row.clientRecordId,
-        recruiter_id: row.recruiterId,
-        vendor_id: row.vendorId,
-        source: row.source,
-        stage: row.stage,
-        notes: row.notes,
-        submitted_at: row.submittedAt,
-        created_at: row.createdAt,
-        created_by: row.createdBy,
-        created_by_name: row.createdByName,
-        updated_at: row.updatedAt,
-        updated_by: row.updatedBy,
-        updated_by_name: row.updatedByName,
-        version: row.version,
-        server_created: row.serverCreated === true,
-      }));
-      const eventRows = pipelineEvents.map((row) => ({
-        event_id: row.id,
-        submission_id: row.submissionId,
-        candidate_record_id: row.candidateId,
-        requirement_record_id: row.requirementId,
-        client_record_id: row.clientId || null,
-        from_stage: row.fromStage || null,
-        to_stage: row.stage,
-        action: row.action,
-        actor_id: row.actorId,
-        actor_name: row.actorName,
-        notes: row.notes || '',
-        occurred_at: row.at,
-      }));
-      const response = await request('/rest/v1/rpc/recruitos_record_candidate_pipeline', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          p_tenant_id: tenant,
-          p_expected_workspace: expectedWorkspace,
-          p_workspace: workspace,
-          p_audit_events: auditEvents,
-          p_submissions: submissionRows,
-          p_pipeline_events: eventRows,
-        }),
+    async recordCandidatePipeline({
+      expectedWorkspace, workspace, auditEvents, submissions = [], pipelineEvents = [],
+      candidateRows = [], candidateSkills = [], candidateEmployments = [],
+      candidateEducation = [], candidateEvents = [],
+    }) {
+      const payload = buildCandidateWorkflowPayload({
+        tenantId: tenant, expectedWorkspace, workspace, auditEvents, submissions, pipelineEvents,
+        candidateRows, candidateSkills, candidateEmployments, candidateEducation, candidateEvents,
+      });
+      const response = await request('/rest/v1/rpc/recruitos_record_candidate_workflow', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
       });
       let result;
-      try { result = await response.json(); } catch { throw new Error('RecruitOS candidate pipeline RPC returned an invalid response.'); }
-      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS candidate pipeline RPC returned an unexpected result.');
+      try { result = await response.json(); } catch { throw new Error('RecruitOS candidate workflow RPC returned an invalid response.'); }
+      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS candidate workflow RPC returned an unexpected result.');
       return { saved: result.saved, reason: result.reason || null, duplicate: result.duplicate === true };
     },
 
-    async recordRecruitmentWorkflow({ expectedWorkspace, workspace, auditEvents, submissions = [], pipelineEvents = [], interviews, interviewEvents }) {
+    async recordRecruitmentWorkflow({
+      expectedWorkspace, workspace, auditEvents, submissions = [], pipelineEvents = [], interviews, interviewEvents,
+      candidateRows = [], candidateSkills = [], candidateEmployments = [], candidateEducation = [], candidateEvents = [],
+    }) {
       if (!workspace || typeof workspace !== 'object' || !Array.isArray(auditEvents)
-        || !Array.isArray(submissions) || !Array.isArray(pipelineEvents)) {
+        || !Array.isArray(submissions) || !Array.isArray(pipelineEvents)
+        || ![candidateRows, candidateSkills, candidateEmployments, candidateEducation, candidateEvents].every(Array.isArray)) {
         throw new Error('RecruitOS recruitment transaction is invalid.');
       }
       const submissionRows = submissions.map((row) => ({
-        submission_id: row.submissionId,
-        candidate_record_id: row.candidateRecordId,
-        requirement_record_id: row.requirementRecordId,
-        client_record_id: row.clientRecordId,
-        recruiter_id: row.recruiterId,
-        vendor_id: row.vendorId,
-        source: row.source,
-        stage: row.stage,
-        notes: row.notes,
-        submitted_at: row.submittedAt,
-        created_at: row.createdAt,
-        created_by: row.createdBy,
-        created_by_name: row.createdByName,
-        updated_at: row.updatedAt,
-        updated_by: row.updatedBy,
-        updated_by_name: row.updatedByName,
-        version: row.version,
+        submission_id: row.submissionId, candidate_record_id: row.candidateRecordId,
+        requirement_record_id: row.requirementRecordId, client_record_id: row.clientRecordId,
+        recruiter_id: row.recruiterId, vendor_id: row.vendorId, source: row.source, stage: row.stage,
+        notes: row.notes, submitted_at: row.submittedAt, created_at: row.createdAt,
+        created_by: row.createdBy, created_by_name: row.createdByName, updated_at: row.updatedAt,
+        updated_by: row.updatedBy, updated_by_name: row.updatedByName, version: row.version,
         server_created: row.serverCreated === true,
       }));
       const pipelineEventRows = pipelineEvents.map((row) => ({
-        event_id: row.id,
-        submission_id: row.submissionId,
-        candidate_record_id: row.candidateId,
-        requirement_record_id: row.requirementId,
-        client_record_id: row.clientId || null,
-        from_stage: row.fromStage || null,
-        to_stage: row.stage,
-        action: row.action,
-        actor_id: row.actorId,
-        actor_name: row.actorName,
-        notes: row.notes || '',
-        occurred_at: row.at,
+        event_id: row.id, submission_id: row.submissionId, candidate_record_id: row.candidateId,
+        requirement_record_id: row.requirementId, client_record_id: row.clientId || null,
+        from_stage: row.fromStage || null, to_stage: row.stage, action: row.action,
+        actor_id: row.actorId, actor_name: row.actorName, notes: row.notes || '', occurred_at: row.at,
       }));
       const { interviewRows, interviewEventRows } = toInterviewPersistenceRows({ interviews, events: interviewEvents });
-      const response = await request('/rest/v1/rpc/recruitos_record_recruitment_workflow', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          p_tenant_id: tenant,
-          p_expected_workspace: expectedWorkspace,
-          p_workspace: workspace,
-          p_audit_events: auditEvents,
-          p_submissions: submissionRows,
-          p_pipeline_events: pipelineEventRows,
-          p_interviews: interviewRows,
-          p_interview_events: interviewEventRows,
-        }),
+      const candidateWorkflowNeeded = candidateEvents.length > 0 || pipelineEvents.length > 0;
+      const candidatePayload = candidateWorkflowNeeded ? buildCandidateWorkflowPayload({
+        tenantId: tenant, expectedWorkspace, workspace, auditEvents, candidateRows, candidateSkills,
+        candidateEmployments, candidateEducation, candidateEvents, submissions, pipelineEvents,
+      }) : null;
+      const response = await request(candidateWorkflowNeeded
+        ? '/rest/v1/rpc/recruitos_record_candidate_recruitment_workflow'
+        : '/rest/v1/rpc/recruitos_record_recruitment_workflow', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(candidateWorkflowNeeded
+          ? { ...candidatePayload, p_interviews: interviewRows, p_interview_events: interviewEventRows }
+          : {
+              p_tenant_id: tenant, p_expected_workspace: expectedWorkspace, p_workspace: workspace,
+              p_audit_events: auditEvents, p_submissions: submissionRows, p_pipeline_events: pipelineEventRows,
+              p_interviews: interviewRows, p_interview_events: interviewEventRows,
+            }),
       });
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS recruitment RPC returned an invalid response.'); }
@@ -357,73 +306,62 @@ export function createTenantStoreRepository({
       expectedWorkspace, workspace, auditEvents, submissions = [], pipelineEvents = [],
       interviews = [], interviewEvents = [], placementRows = [], offerDocumentRows = [],
       offerDocumentEvents = [], guaranteeRows = [], guaranteeEvents = [], deletedPlacementIds = [],
-      incentiveRows = [], incentiveEvents = [],
+      incentiveRows = [], incentiveEvents = [], candidateRows = [], candidateSkills = [],
+      candidateEmployments = [], candidateEducation = [], candidateEvents = [],
     }) {
       const arrays = [auditEvents, submissions, pipelineEvents, interviews, interviewEvents, placementRows,
-        offerDocumentRows, offerDocumentEvents, guaranteeRows, guaranteeEvents, deletedPlacementIds, incentiveRows, incentiveEvents];
+        offerDocumentRows, offerDocumentEvents, guaranteeRows, guaranteeEvents, deletedPlacementIds,
+        incentiveRows, incentiveEvents, candidateRows, candidateSkills, candidateEmployments,
+        candidateEducation, candidateEvents];
       if (!workspace || typeof workspace !== 'object' || Array.isArray(workspace) || arrays.some((value) => !Array.isArray(value))) {
         throw new Error('RecruitOS placement transaction payload is invalid.');
       }
       const submissionRows = submissions.map((row) => ({
-        submission_id: row.submissionId,
-        candidate_record_id: row.candidateRecordId,
-        requirement_record_id: row.requirementRecordId,
-        client_record_id: row.clientRecordId,
-        recruiter_id: row.recruiterId,
-        vendor_id: row.vendorId,
-        source: row.source,
-        stage: row.stage,
-        notes: row.notes,
-        submitted_at: row.submittedAt,
-        created_at: row.createdAt,
-        created_by: row.createdBy,
-        created_by_name: row.createdByName,
-        updated_at: row.updatedAt,
-        updated_by: row.updatedBy,
-        updated_by_name: row.updatedByName,
-        version: row.version,
+        submission_id: row.submissionId, candidate_record_id: row.candidateRecordId,
+        requirement_record_id: row.requirementRecordId, client_record_id: row.clientRecordId,
+        recruiter_id: row.recruiterId, vendor_id: row.vendorId, source: row.source, stage: row.stage,
+        notes: row.notes, submitted_at: row.submittedAt, created_at: row.createdAt,
+        created_by: row.createdBy, created_by_name: row.createdByName, updated_at: row.updatedAt,
+        updated_by: row.updatedBy, updated_by_name: row.updatedByName, version: row.version,
         server_created: row.serverCreated === true,
       }));
       const pipelineEventRows = pipelineEvents.map((row) => ({
-        event_id: row.id,
-        submission_id: row.submissionId,
-        candidate_record_id: row.candidateId,
-        requirement_record_id: row.requirementId,
-        client_record_id: row.clientId || null,
-        from_stage: row.fromStage || null,
-        to_stage: row.stage,
-        action: row.action,
-        actor_id: row.actorId,
-        actor_name: row.actorName,
-        notes: row.notes || '',
-        occurred_at: row.at,
+        event_id: row.id, submission_id: row.submissionId, candidate_record_id: row.candidateId,
+        requirement_record_id: row.requirementId, client_record_id: row.clientId || null,
+        from_stage: row.fromStage || null, to_stage: row.stage, action: row.action,
+        actor_id: row.actorId, actor_name: row.actorName, notes: row.notes || '', occurred_at: row.at,
       }));
       if (interviews.length && !interviewEvents.length) throw new Error('RecruitOS interview event payload is incomplete.');
       if (incentiveRows.length !== incentiveEvents.length) throw new Error('RecruitOS recruiter incentive event payload is incomplete.');
       const { interviewRows, interviewEventRows } = interviewEvents.length
         ? toInterviewPersistenceRows({ interviews, events: interviewEvents })
         : { interviewRows: [], interviewEventRows: [] };
-      const response = await request('/rest/v1/rpc/recruitos_record_placement_workflow', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          p_tenant_id: tenant,
-          p_expected_workspace: expectedWorkspace,
-          p_workspace: workspace,
-          p_audit_events: auditEvents,
-          p_submissions: submissionRows,
-          p_pipeline_events: pipelineEventRows,
-          p_interviews: interviewRows,
-          p_interview_events: interviewEventRows,
-          p_placements: placementRows,
-          p_offer_documents: offerDocumentRows,
-          p_offer_document_events: offerDocumentEvents,
-          p_guarantees: guaranteeRows,
-          p_guarantee_events: guaranteeEvents,
-          p_deleted_placement_ids: deletedPlacementIds,
-          p_recruiter_incentives: incentiveRows,
-          p_recruiter_incentive_events: incentiveEvents,
-        }),
+      const candidateWorkflowNeeded = candidateEvents.length > 0 || pipelineEvents.length > 0;
+      const candidatePayload = candidateWorkflowNeeded ? buildCandidateWorkflowPayload({
+        tenantId: tenant, expectedWorkspace, workspace, auditEvents, candidateRows, candidateSkills,
+        candidateEmployments, candidateEducation, candidateEvents, submissions, pipelineEvents,
+      }) : null;
+      const params = candidateWorkflowNeeded
+        ? {
+            ...candidatePayload, p_interviews: interviewRows, p_interview_events: interviewEventRows,
+            p_placements: placementRows, p_offer_documents: offerDocumentRows,
+            p_offer_document_events: offerDocumentEvents, p_guarantees: guaranteeRows,
+            p_guarantee_events: guaranteeEvents, p_deleted_placement_ids: deletedPlacementIds,
+            p_recruiter_incentives: incentiveRows, p_recruiter_incentive_events: incentiveEvents,
+          }
+        : {
+            p_tenant_id: tenant, p_expected_workspace: expectedWorkspace, p_workspace: workspace,
+            p_audit_events: auditEvents, p_submissions: submissionRows, p_pipeline_events: pipelineEventRows,
+            p_interviews: interviewRows, p_interview_events: interviewEventRows,
+            p_placements: placementRows, p_offer_documents: offerDocumentRows,
+            p_offer_document_events: offerDocumentEvents, p_guarantees: guaranteeRows,
+            p_guarantee_events: guaranteeEvents, p_deleted_placement_ids: deletedPlacementIds,
+            p_recruiter_incentives: incentiveRows, p_recruiter_incentive_events: incentiveEvents,
+          };
+      const response = await request(candidateWorkflowNeeded
+        ? '/rest/v1/rpc/recruitos_record_candidate_placement_workflow'
+        : '/rest/v1/rpc/recruitos_record_placement_workflow', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params),
       });
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS placement workflow RPC returned an invalid response.'); }
