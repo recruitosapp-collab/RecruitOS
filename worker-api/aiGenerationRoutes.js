@@ -18,7 +18,19 @@ function subjectReferences(value, task) {
   if (['cv', 'match', 'email'].includes(task) && refs.length === 0) {
     throw new TypeError('Candidate-related AI tasks require an opaque candidate reference.');
   }
-  return refs;
+  return refs.sort();
+}
+
+async function verifySubjectReferences(stores, subjectRefs) {
+  if (subjectRefs.length === 0) return true;
+  const workspace = await stores.readStore('workspace');
+  if (!workspace || typeof workspace !== 'object' || !Array.isArray(workspace.candidates)) {
+    throw new Error('Tenant candidate workspace is unavailable.');
+  }
+  const candidateIds = new Set(workspace.candidates
+    .map((candidate) => typeof candidate?.id === 'string' ? candidate.id.trim().toLowerCase() : '')
+    .filter(Boolean));
+  return subjectRefs.every((reference) => candidateIds.has(reference));
 }
 
 async function releaseReservation(credits, generationId) {
@@ -147,6 +159,13 @@ export async function handleAiGenerationRoute(request, {
   let subjectRefs;
   try { subjectRefs = subjectReferences(input.subjectRefs, task); }
   catch { return json({ error: 'Provide valid opaque subject references for candidate-related AI tasks.' }, 400); }
+  try {
+    if (!(await verifySubjectReferences(stores, subjectRefs))) {
+      return json({ error: 'A referenced candidate is not available in this tenant workspace.' }, 404);
+    }
+  } catch {
+    return json({ error: 'Tenant candidate records could not be verified before external AI processing.' }, 503);
+  }
 
   if (provider.ready === false) {
     return json({ error: 'Gemini is not configured as a Cloudflare Worker secret.', code: 'GEMINI_SECRET_MISSING' }, 503);
