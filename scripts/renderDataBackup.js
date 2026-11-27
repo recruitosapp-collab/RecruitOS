@@ -302,6 +302,7 @@ export async function localFiles(dataFile) {
     const keyInfo = await lstat(keyPath)
     if (keyInfo.isSymbolicLink() || !keyInfo.isFile()) throw new Error('Local private document key has an unsafe file type.')
     localKey = await readStable(keyPath, keyInfo)
+    if (localKey.length !== 32) throw new Error('Local private document key is missing or invalid.')
   } catch (error) { if (error.code !== 'ENOENT') throw error }
 
   async function walk(dir) {
@@ -317,7 +318,9 @@ export async function localFiles(dataFile) {
         if (item.name.endsWith('.tmp') || item.name.includes('.partial')) throw new Error('Incomplete temporary file found in Render data directory.')
         const path = relative(root, full).split(sep).join('/')
         if (!safePath(path)) throw new Error('Unsafe local data path.')
-        const data = await readStable(full, info)
+        const data = path === 'private-documents/.document-key' && localKey
+          ? localKey
+          : await readStable(full, info)
         if (path.startsWith('private-documents/') && path.endsWith('.enc')) {
           if (!localKey || localKey.length !== 32) throw new Error('Local private document key is missing or invalid.')
           const verified = verifyPrivateDocument(data, localKey)
