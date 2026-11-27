@@ -237,6 +237,8 @@ for each row execute function public.recruitos_sync_requirement_status_from_work
 -- complete PostgreSQL transaction.
 create or replace function public.recruitos_record_candidate_core_workflow(
   p_tenant_id uuid,
+  p_actor_id text,
+  p_project_requirements boolean,
   p_expected_workspace jsonb,
   p_workspace jsonb,
   p_audit_events jsonb,
@@ -264,14 +266,17 @@ security definer
 set search_path = pg_catalog, pg_temp
 as $$
 declare
+  v_requirement_result jsonb;
   v_candidate_result jsonb;
   v_workflow_result jsonb;
+  v_candidate_expected_workspace jsonb;
   v_reason text;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then
     raise exception using errcode = '42501', message = 'RecruitOS candidate core workflow is service-role only.';
   end if;
-  if p_tenant_id is null
+  if p_tenant_id is null or p_actor_id is null or char_length(trim(p_actor_id)) = 0 or char_length(p_actor_id) > 120
+    or p_project_requirements is null
     or (p_expected_workspace is not null and jsonb_typeof(p_expected_workspace) is distinct from 'object')
     or jsonb_typeof(p_workspace) is distinct from 'object'
     or jsonb_typeof(p_audit_events) is distinct from 'array'
@@ -307,8 +312,23 @@ begin
     raise exception using errcode = '22023', message = 'Recruiter incentive event projections are incomplete.';
   end if;
 
+  v_candidate_expected_workspace := p_expected_workspace;
+  if p_project_requirements then
+    v_requirement_result := public.recruitos_record_requirement_registry(
+      p_tenant_id, p_expected_workspace, p_workspace, p_actor_id
+    );
+    if coalesce((v_requirement_result ->> 'ok')::boolean, false) is not true then
+      v_reason := coalesce(v_requirement_result ->> 'reason', 'requirement_conflict');
+      if v_reason in ('invalid', 'requirement_invalid') then
+        raise exception using errcode = '22023', message = 'Client, agreement or requirement registry payload is invalid.';
+      end if;
+      raise exception using errcode = '40001', message = 'Client, agreement or requirement registry changed concurrently.';
+    end if;
+    v_candidate_expected_workspace := p_workspace;
+  end if;
+
   v_candidate_result := public.recruitos_record_candidate_workflow(
-    p_tenant_id, p_expected_workspace, p_workspace, p_audit_events,
+    p_tenant_id, v_candidate_expected_workspace, p_workspace, p_audit_events,
     p_candidates, p_candidate_skills, p_candidate_employments, p_candidate_education,
     p_candidate_events, p_submissions, p_pipeline_events
   );
@@ -341,16 +361,26 @@ begin
   return jsonb_build_object(
     'saved', true,
     'duplicate', coalesce((v_candidate_result ->> 'duplicate')::boolean, false),
-    'workflow_duplicate', coalesce((v_workflow_result ->> 'duplicate')::boolean, false)
+    'workflow_duplicate', coalesce((v_workflow_result ->> 'duplicate')::boolean, false),
+    'requirement_registry', coalesce(v_requirement_result, jsonb_build_object('ok', true, 'skipped', true))
   );
 end;
 $$;
 
-revoke all on function public.recruitos_record_candidate_core_workflow(
-  uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb
-) from public, anon, authenticated;
-grant execute on function public.recruitos_record_candidate_core_workflow(
-  uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb
-) to service_role;
+do $
+declare
+  v_signature regprocedure;
+begin
+  select p.oid::regprocedure into v_signature
+  from pg_catalog.pg_proc p
+  join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public' and p.proname = 'recruitos_record_candidate_core_workflow';
+  if v_signature is null then
+    raise exception 'Candidate core workflow RPC was not created.' using errcode = '42883';
+  end if;
+  execute format('revoke all on function %s from public, anon, authenticated', v_signature);
+  execute format('grant execute on function %s to service_role', v_signature);
+end;
+$;
 
 commit;
