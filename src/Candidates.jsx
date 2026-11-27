@@ -27,6 +27,8 @@ const blankCandidate = {
 function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requirements = [], vendors = [], recruiters = [] }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
+  const [recruiterFilter, setRecruiterFilter] = useState('')
+  const [vendorFilter, setVendorFilter] = useState('')
   const [page, setPage] = useState(1)
   const [pageRows, setPageRows] = useState([])
   const [total, setTotal] = useState(0)
@@ -60,6 +62,8 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
       view: 'candidates',
       q: search.trim(),
       status: statusFilter,
+      recruiterId: recruiterFilter,
+      vendorId: vendorFilter,
       page: String(page),
       pageSize: String(pageSize),
     })
@@ -89,7 +93,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
       if (!controller.signal.aborted) setListLoading(false)
     })
     return () => controller.abort()
-  }, [search, statusFilter, page, pageSize, candidates, listRevision])
+  }, [search, statusFilter, recruiterFilter, vendorFilter, page, pageSize, candidates, listRevision])
 
   const selected = candidates.find((person) => String(person.id) === String(selectedId)) || null
   const normalizedEmail = (form.email || '').trim().toLowerCase()
@@ -195,6 +199,14 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
             <label className="candidate-search"><span>⌕</span><input value={search} onChange={(event) => { setPage(1); setSearch(event.target.value) }} placeholder="Search name, role, skills or location" /></label>
             <select aria-label="Filter candidates by status" value={statusFilter} onChange={(event) => { setPage(1); setStatusFilter(event.target.value) }}>
               <option>All</option><option>Sourced</option><option>Screening</option><option>Interview</option><option>Offered</option><option>Placed</option><option>Rejected</option>
+            </select>
+            <select aria-label="Filter candidates by recruiter" value={recruiterFilter} onChange={(event) => { setPage(1); setRecruiterFilter(event.target.value) }}>
+              <option value="">All recruiters</option>
+              {recruiters.filter((item) => item?.id != null).map((item) => <option key={item.id} value={item.id}>{item.name || 'Unnamed recruiter'}</option>)}
+            </select>
+            <select aria-label="Filter candidates by vendor" value={vendorFilter} onChange={(event) => { setPage(1); setVendorFilter(event.target.value) }}>
+              <option value="">All vendors</option>
+              {vendors.filter((item) => item?.id != null).map((item) => <option key={item.id} value={item.id}>{item.name || 'Unnamed vendor'}</option>)}
             </select>
           </div>
           {listError ? (
