@@ -66,6 +66,7 @@ create table if not exists public.ai_credit_purchases (
   payment_id text,
   ledger_entry_id uuid references public.ai_credit_ledger(id) on delete restrict,
   expires_at timestamptz,
+  invoice_reference text,
   created_at timestamptz not null default statement_timestamp(),
   updated_at timestamptz not null default statement_timestamp(),
   unique (tenant_id, id),
@@ -113,9 +114,9 @@ returns trigger language plpgsql security invoker set search_path = pg_catalog, 
 begin
   if tg_op = 'UPDATE' then
     if old.status = 'published'
-      and row(new.package_code, new.version, new.credits, new.amount_paise, new.currency, new.validity_days, new.effective_at)
+      and row(new.package_code, new.version, new.credits, new.amount_paise, new.currency, new.validity_days, new.effective_at, new.published_at)
         is distinct from
-          row(old.package_code, old.version, old.credits, old.amount_paise, old.currency, old.validity_days, old.effective_at) then
+          row(old.package_code, old.version, old.credits, old.amount_paise, old.currency, old.validity_days, old.effective_at, old.published_at) then
       raise exception 'Published AI credit package versions are immutable' using errcode = '55000';
     end if;
     if old.status = 'published' and new.status not in ('published','retired') then
@@ -459,6 +460,6 @@ comment on table public.ai_credit_topup_package_versions is
 comment on table public.cashfree_ai_credit_topup_order_intents is
   'Tenant-scoped Cashfree sandbox AI credit top-up order intents with immutable package/price/credit/expiry snapshots.';
 comment on table public.ai_credit_purchases is
-  'Tenant-scoped Cashfree AI credit purchases. A paid purchase is linked to exactly one positive purchased-bucket ledger grant.';
+  'Tenant-scoped Cashfree AI credit purchases. Purchased credits are immutable; remaining credits are derived from the append-only grant ledger and reservation allocations. Invoice reference is populated only by the approved invoice integration.';
 comment on table public.ai_credit_purchase_events is
   'Append-only metadata-only audit of AI credit top-up intent, payment failure and verified grant events.';
