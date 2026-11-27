@@ -8,7 +8,7 @@ function requiredArray(value, label) {
 /** Converts validated candidate and pipeline projections into the single RPC payload. */
 export function buildCandidateWorkflowPayload({
   tenantId, expectedWorkspace, workspace, auditEvents, candidateRows, candidateSkills,
-  candidateEmployments, candidateEducation, candidateEvents, submissions, pipelineEvents,
+  candidateEmployments, candidateEducation, candidateEvents, submissions, pipelineEvents, projectionOnly = false,
 }) {
   if (!idOf(tenantId)) throw new Error('RecruitOS tenant ID is required for candidate persistence.');
   if ((expectedWorkspace != null && (typeof expectedWorkspace !== 'object' || Array.isArray(expectedWorkspace)))
@@ -25,8 +25,12 @@ export function buildCandidateWorkflowPayload({
     submissions: requiredArray(submissions, 'submissions'),
     pipelineEvents: requiredArray(pipelineEvents, 'pipeline events'),
   };
-  if (!arrays.candidateEvents.length && !arrays.pipelineEvents.length) {
+  if (!projectionOnly && !arrays.candidateEvents.length && !arrays.pipelineEvents.length) {
     throw new Error('RecruitOS candidate workflow requires at least one profile or pipeline event.');
+  }
+  if (projectionOnly && (arrays.candidateEvents.length || arrays.pipelineEvents.length || arrays.auditEvents.length
+    || expectedWorkspace == null || JSON.stringify(expectedWorkspace) !== JSON.stringify(workspace))) {
+    throw new Error('RecruitOS projection-only candidate persistence requires an unchanged workspace snapshot and no audit events.');
   }
   const candidate = (row) => ({
     candidate_record_id: row.candidateRecordId,
@@ -123,5 +127,6 @@ export function buildCandidateWorkflowPayload({
     })),
     p_submissions: arrays.submissions.map(submission),
     p_pipeline_events: arrays.pipelineEvents.map(pipelineEvent),
+    p_projection_only: projectionOnly === true,
   };
 }
