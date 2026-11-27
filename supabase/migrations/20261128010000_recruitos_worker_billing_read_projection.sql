@@ -111,14 +111,19 @@ begin
   select coalesce(jsonb_object_agg(t.task, t.credits), '{}'::jsonb)
   into v_by_task
   from (
-    select l.task, greatest(0, -sum(l.credits_delta))::bigint as credits
+    select coalesce(l.task, original.task) as task,
+      greatest(0, -sum(l.credits_delta))::bigint as credits
     from public.ai_credit_ledger l
+    left join public.ai_credit_ledger original
+      on l.entry_type = 'refund' and original.tenant_id = l.tenant_id
+      and original.idempotency_key = 'ai-generation:' || l.reference_id
+      and original.entry_type = 'usage'
     where l.tenant_id = p_tenant_id
       and l.month = v_month
       and l.bucket = 'included'
-      and l.task is not null
+      and coalesce(l.task, original.task) is not null
       and l.entry_type in ('usage', 'refund')
-    group by l.task
+    group by coalesce(l.task, original.task)
   ) t;
 
   select max(l.created_at) into v_updated_at
