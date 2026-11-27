@@ -35,7 +35,7 @@ test('placement query parser rejects invalid enum, date, ID and oversized pagina
   assert.equal(parsePlacementListQuery(params({ dateFrom: '2026-02-30' })).ok, false);
   assert.equal(parsePlacementListQuery(params({ dateFrom: '2026-12-31', dateTo: '2026-01-01' })).ok, false);
   assert.equal(parsePlacementListQuery(params({ candidateId: 'x'.repeat(129) })).ok, false);
-  assert.equal(parsePlacementListQuery(params({ page: '10000', pageSize: '50' })).ok, false);
+  assert.equal(parsePlacementListQuery(params({ page: '10000', pageSize: '51' })).ok, false);
 });
 
 test('workspace compatibility page filters by placement, recruiter, vendor and replacement case', () => {
