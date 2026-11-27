@@ -214,3 +214,15 @@ This is a release blocker, not permission to add broad policies or alter the sha
 The encrypted exporter and regression cases are now carried on the platform dependency branch. The utility reads the explicit tenant environment, validates the agency row, exports tenant-filtered relational rows and workspace stores, inventories tenant-prefixed private objects, verifies their RFS1 AES-GCM payloads, and includes local files under the configured data directory. It records missing store keys without creating them. The global `platform_admins` table and arbitrary disk mount points outside the data directory are intentionally outside this tenant export and require separate review.
 
 No backup has been created in this run: the Render tenant environment, document/backup key presence, and a durable off-service output destination are not verifiable through available read-only integrations. The exporter has not been run against the connected shared Supabase project. No source data was mutated.
+
+
+## Additional export safety gates (2026-11-27)
+
+The tenant export utility now requires two explicit operator attestations before it reads source rows or writes an archive:
+
+- `RECRUITOS_BACKUP_SOURCE_QUIESCED=true`: the exact Render service and every other writer for this tenant are in a verified read-only/maintenance window. The exporter uses multiple paginated PostgREST reads and Storage downloads; it does not claim a database-wide repeatable-read snapshot. Do not set this flag while any API, Worker or operator process can mutate the tenant.
+- `RECRUITOS_BACKUP_LOCAL_SCOPE_CONFIRMED=true`: the entire directory containing `RECRUITOS_DATA_FILE` has been inspected and confirmed to belong exclusively to the explicit `RECRUITOS_TENANT_ID`. `localFiles()` recursively exports files under that directory, including legacy JSON stores and `private-documents`; never attest this if the directory can contain another tenant's or another application's data.
+
+Both are operator confirmations, not runtime proofs. The exporter still verifies the explicit agency row, tenant predicates, object prefix, encryption envelopes, archive checksums and tenant-bound restore identity. If the maintenance window or tenant-exclusive local directory cannot be established, do not run the export. Keep the Render service and source data intact.
+
+Backup verification now also requires an explicit expected restore tenant UUID; callers cannot omit the tenant check. Public-manifest HMAC comparison uses a fixed-length timing-safe comparison.
