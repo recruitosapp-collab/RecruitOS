@@ -59,3 +59,18 @@ The sessions store is empty. The same nine role configuration names are present.
 - Owner confirmation says there is no client/customer production data. The two agency fingerprints are not classified as production or Preview; no Preview data is copied.
 - Render RECRUITOS_TENANT_ID was not read or matched. Production routing remains unchanged.
 - This snapshot does not cover a Render disk, external file source or other external storage not connected to this Supabase project. Because the owner explicitly confirmed build phase and no customer data, the heavyweight encrypted customer export/restore workflow is deferred rather than polished.
+
+## Read-only RecruitOS build-phase inventory refresh — 2026-11-27
+
+Owner-confirmed scope: RecruitOS remains in build phase and has no client/customer production data. This is a lightweight configuration/test-fixture inventory only; no heavyweight export/restore workflow was run.
+
+- Cloudflare production Worker: `recruitos` in the RecruitOS account.
+- The configured `RECRUITOS_TENANT_ID` matched exactly one `public.agencies` row in the configured Supabase project; the `SUPABASE_URL` host matched the expected RecruitOS project. The UUID is intentionally not recorded here.
+- Essential secret binding names are present: `SUPABASE_SECRET_KEY`, `RECRUITOS_SETUP_TOKEN`, `RECRUITOS_DOCUMENT_ENCRYPTION_KEY`. Values were not read.
+- Native route flags: none configured on the live Worker.
+- `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; the Render rollback path remains active.
+- Production-tenant stores: `roles` (9 default roles) and `sessions` (0 entries). No `users`, `workspace`, `documents`, `audit-events` or `settings` store rows were found for this tenant.
+- Production-tenant memberships: 0; durable sessions: 0; private document objects in the configured tenant prefix: 0.
+- Preview tenant data was not queried for import and was not copied. No production writes, migrations, exports or secret changes were performed.
+
+These counts confirm a small build-phase configuration footprint, not a customer-data backup. Recheck the small inventory before enabling native routes or changing production routing.
