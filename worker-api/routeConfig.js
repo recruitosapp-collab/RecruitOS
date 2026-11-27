@@ -75,6 +75,17 @@ const ROUTES = [
     ),
   },
   {
+    group: 'billing-lifecycle',
+    flag: 'RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED',
+    alwaysClaim: true,
+    requiresBillingRpcVersion: true,
+    matches: (path) => (
+      path === '/api/billing/entitlements'
+      || path === '/api/billing/subscription'
+      || path === '/api/billing/ai-ledger'
+    ),
+  },
+  {
     group: 'cashfree',
     flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED',
     alwaysClaim: true,
