@@ -14,6 +14,7 @@ The endpoint is available through the existing workspace route in both the Node 
 - Requires the Placements module role permission.
 - Enforces the current plan entitlement when billing enforcement is enabled.
 - Tenant identity comes only from the server's configured tenant or the Worker tenant-store closure.
+- The Node compatibility adapter refuses the existing default-tenant fallback for this read API; an explicit RECRUITOS_TENANT_ID must be configured. The Worker adapter uses the immutable request tenant supplied by the authenticated workspace context.
 - The client cannot select a tenant with a query parameter.
 - The Supabase RPC checks auth.role() = service_role, pins search_path, and filters every relation by the supplied server-side tenant.
 - Database errors return a generic 503; invalid filters return 400; role/plan denials return 403.
