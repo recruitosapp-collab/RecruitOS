@@ -66,3 +66,8 @@ The first harness revision passed 15/16 because its expected fallback error-code
 The temporary Cron schedules were removed and both schedule lists verified empty. The earlier temporary script `recruitos-app-migration-preview-20261128-r11` was deleted; the verified `r11b` preview remains deployed.
 
 **Scope limitation:** all data routes were intentionally tested without a session, so this proves real Worker routing, response contracts and fail-closed behavior only. It does not prove authenticated CRUD, Supabase RPC persistence, uploads/downloads, two-tenant isolation or full application E2E.
+
+
+## Compatibility note
+
+The smoke matrix verifies that legacy arbitrary-delta `POST /api/billing/ai-ledger` returns HTTP 409 and never performs a write. The current Node API and `src/WorkspaceModules.jsx` still use the old `creditsDelta` payload. Keep the new adjustment flag off until the workspace UI is migrated to explicit FIFO grant/revoke actions and its contract tests pass. This smoke result does not establish frontend compatibility.
