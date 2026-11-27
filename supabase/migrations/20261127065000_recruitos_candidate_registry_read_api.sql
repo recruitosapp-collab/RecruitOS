@@ -19,7 +19,7 @@ create or replace function public.recruitos_list_candidate_registry(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog, pg_temp
 as $$
 declare
   v_workspace jsonb;
