@@ -58,6 +58,8 @@ alter table public.ai_credit_ledger
   add column if not exists plan_id text,
   add column if not exists plan_version text;
 
+alter table public.ai_credit_ledger force row level security;
+
 alter table public.ai_credit_ledger
   add constraint ai_credit_ledger_entitlement_snapshot_fk
   foreign key (tenant_id, entitlement_snapshot_id)
@@ -206,6 +208,11 @@ begin
     where tenant_id = new.tenant_id and generation_id = v_generation_id
     for update;
     if found and v_reservation.entitlement_snapshot_id is not null then
+      if (new.entitlement_snapshot_id is not null and new.entitlement_snapshot_id is distinct from v_reservation.entitlement_snapshot_id)
+        or (new.plan_id is not null and new.plan_id is distinct from v_reservation.plan_id)
+        or (new.plan_version is not null and new.plan_version is distinct from v_reservation.plan_version) then
+        raise exception 'AI ledger entitlement provenance conflicts with its reservation' using errcode = '23514';
+      end if;
       new.entitlement_snapshot_id := v_reservation.entitlement_snapshot_id;
       new.plan_id := v_reservation.plan_id;
       new.plan_version := v_reservation.plan_version;
@@ -254,7 +261,7 @@ begin
      or p_idempotency_key is null or length(btrim(p_idempotency_key)) not between 1 and 160 then
     raise exception 'Invalid AI entitlement snapshot arguments' using errcode = '22023';
   end if;
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('ai-credit-ledger:' || p_tenant_id::text, 0));
+  perform pg_catalog.pg_advisory_xact_lock(hashtext('ai-credit-ledger:' || p_tenant_id::text));
   insert into public.recruitos_ai_entitlement_snapshots
     (tenant_id, month, plan_id, plan_version, included_credits, prior_usage_credits,
      enforcement_enabled, effective_at, expires_at, created_by, idempotency_key)
@@ -273,7 +280,8 @@ begin
      or v_row.prior_usage_credits is distinct from p_prior_usage_credits
      or v_row.enforcement_enabled is distinct from p_enforcement_enabled
      or v_row.effective_at is distinct from p_effective_at
-     or v_row.expires_at is distinct from p_expires_at then
+     or v_row.expires_at is distinct from p_expires_at
+     or v_row.created_by is distinct from btrim(p_actor_id) then
     raise exception 'AI entitlement snapshot idempotency conflict' using errcode = '23514';
   end if;
   return pg_catalog.jsonb_build_object('duplicate', v_inserted = 0, 'snapshotId', v_row.id,
@@ -340,7 +348,7 @@ begin
      or p_ttl_seconds is null or p_ttl_seconds not between 60 and 1800 then
     raise exception 'Invalid versioned AI reservation arguments' using errcode = '22023';
   end if;
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('ai-credit-ledger:' || p_tenant_id::text, 0));
+  perform pg_catalog.pg_advisory_xact_lock(hashtext('ai-credit-ledger:' || p_tenant_id::text));
   select * into v_snapshot from public.recruitos_ai_entitlement_snapshots
   where tenant_id = p_tenant_id and id = p_snapshot_id
     and month = p_month and plan_id = p_plan_id and plan_version = p_plan_version
@@ -348,6 +356,15 @@ begin
     and (expires_at is null or expires_at > statement_timestamp())
   for share;
   if not found then raise exception 'AI entitlement snapshot is stale or belongs to another tenant' using errcode = '23514'; end if;
+  if exists (
+    select 1 from public.recruitos_ai_entitlement_snapshots newer
+    where newer.tenant_id = p_tenant_id and newer.month = p_month
+      and newer.effective_at <= statement_timestamp()
+      and (newer.expires_at is null or newer.expires_at > statement_timestamp())
+      and (newer.effective_at, newer.created_at) > (v_snapshot.effective_at, v_snapshot.created_at)
+  ) then
+    raise exception 'AI entitlement snapshot was superseded before reservation' using errcode = '23514';
+  end if;
 
   select * into v_existing from public.ai_credit_reservations
   where tenant_id = p_tenant_id and generation_id = p_generation_id
@@ -414,6 +431,7 @@ begin
   select * into v_row from public.recruitos_external_ai_consent_events
   where tenant_id = p_tenant_id and idempotency_key = btrim(p_idempotency_key);
   if v_row.subject_ref is distinct from p_subject_ref or v_row.event_type is distinct from p_event_type
+     or v_row.actor_id is distinct from btrim(p_actor_id)
      or v_row.source_event_id is distinct from btrim(p_source_event_id)
      or v_row.evidence_reference is distinct from nullif(btrim(coalesce(p_evidence_reference, '')), '') then
     raise exception 'External AI consent idempotency conflict' using errcode = '23514';
@@ -443,6 +461,7 @@ declare
   v_inserted integer := 0;
   v_refs uuid[] := coalesce(p_subject_refs, '{}'::uuid[]);
   v_ref_count integer;
+  v_subject_ref uuid;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then raise exception using errcode = '42501', message = 'Service role is required'; end if;
   if p_tenant_id is null or p_actor_id is null or length(btrim(p_actor_id)) not between 1 and 128
@@ -456,6 +475,12 @@ begin
      or v_ref_count <> (select count(distinct ref) from unnest(v_refs) as refs(ref)) then
     raise exception 'Duplicate external AI subject reference' using errcode = '22023';
   end if;
+
+  for v_subject_ref in
+    select distinct subject_ref from unnest(v_refs) as refs(subject_ref) order by subject_ref
+  loop
+    perform pg_advisory_xact_lock(pg_catalog.hashtextextended('ai-consent:' || p_tenant_id::text || ':' || v_subject_ref::text, 0));
+  end loop;
 
   select count(*) into v_ref_count
   from unnest(v_refs) as refs(subject_ref)
@@ -516,16 +541,19 @@ begin
      or p_idempotency_key is distinct from 'ai-generation-refund:' || p_generation_id then
     raise exception 'Invalid AI generation refund request' using errcode = '22023';
   end if;
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('ai-credit-ledger:' || p_tenant_id::text, 0));
+  perform pg_catalog.pg_advisory_xact_lock(hashtext('ai-credit-ledger:' || p_tenant_id::text));
   select * into v_reservation from public.ai_credit_reservations
   where tenant_id = p_tenant_id and generation_id = p_generation_id for update;
-  if not found or v_reservation.status <> 'committed' then
-    raise exception 'Only a committed AI generation can be refunded' using errcode = '23514';
+  if not found or v_reservation.status <> 'committed' or v_reservation.entitlement_snapshot_id is null then
+    raise exception 'Only a versioned committed AI generation can be refunded' using errcode = '23514';
   end if;
   select * into v_usage from public.ai_credit_ledger
   where tenant_id = p_tenant_id and id = v_reservation.ledger_entry_id;
   if not found or v_usage.entry_type <> 'usage' or v_usage.credits_delta <> -v_reservation.credits
-     or v_usage.reference_id is distinct from p_generation_id then
+     or v_usage.reference_id is distinct from p_generation_id
+     or v_usage.entitlement_snapshot_id is distinct from v_reservation.entitlement_snapshot_id
+     or v_usage.plan_id is distinct from v_reservation.plan_id
+     or v_usage.plan_version is distinct from v_reservation.plan_version then
     raise exception 'Committed AI usage ledger entry is inconsistent' using errcode = '23514';
   end if;
 
@@ -545,7 +573,13 @@ begin
     if v_refund.entry_type <> 'refund' or v_refund.bucket <> v_usage.bucket
        or v_refund.credits_delta <> v_reservation.credits or v_refund.reference_id <> p_generation_id
        or v_refund.reason is distinct from btrim(p_reason)
-       or v_refund.actor_id is distinct from btrim(p_actor_id) then
+       or v_refund.actor_id is distinct from btrim(p_actor_id)
+       or v_refund.month is distinct from v_usage.month
+       or v_refund.task is distinct from v_usage.task
+       or v_refund.expires_at is distinct from v_usage.expires_at
+       or v_refund.entitlement_snapshot_id is distinct from v_reservation.entitlement_snapshot_id
+       or v_refund.plan_id is distinct from v_reservation.plan_id
+       or v_refund.plan_version is distinct from v_reservation.plan_version then
       raise exception 'AI generation refund idempotency conflict' using errcode = '23514';
     end if;
   end if;
