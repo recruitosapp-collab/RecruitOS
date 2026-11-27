@@ -71,7 +71,7 @@ test('durable tenant session RPCs require active tenant membership under a harde
 
 test('tenant session RPC postflight is read-only and verifies catalog security contracts', async () => {
   const source = await readFile(join(migrationDirectory, '../verification/tenant_session_rpc_postflight.sql'), 'utf8')
-  assert.match(source, /from pg_proc/)
+  assert.match(source, /join pg_proc/)
   assert.match(source, /join pg_roles/)
   assert.match(source, /has_function_privilege/)
   assert.match(source, /search_path=pg_catalog, pg_temp/)
