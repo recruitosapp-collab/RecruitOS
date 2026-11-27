@@ -286,7 +286,7 @@ test('webhook retries while durable provider order attachment is incomplete', as
   assert.equal(verified, 0);
 });
 
-test('expired Cashfree order is rejected before provider payment verification', async () => {
+test('verified payment on expired Cashfree order is audited as ignored without subscription activation', async () => {
   let verified = 0;
   let applied = 0;
   const billing = baseBilling();
@@ -295,7 +295,7 @@ test('expired Cashfree order is rejected before provider payment verification', 
     orderId: 'rco_123e4567-e89b-42d3-a456-426614174000',
     amountPaise: 176900, currency: 'INR', providerOrderId: 'cf-order-1', status: 'expired',
   });
-  billing.applyPaymentEvent = async () => { applied += 1; return { ok: true }; };
+  billing.applyPaymentEvent = async () => { applied += 1; return { ok: true, outcome: 'ignored', orderStatus: 'expired' }; };
   const event = { type: 'PAYMENT_SUCCESS', data: {
     order: { order_id: 'rco_123e4567-e89b-42d3-a456-426614174000', order_currency: 'INR' },
     payment: { cf_payment_id: '98765', payment_amount: 1769, payment_currency: 'INR', payment_status: 'SUCCESS' },
@@ -308,7 +308,9 @@ test('expired Cashfree order is rejected before provider payment verification', 
       verifyPayment: async () => { verified += 1; return { ok: true, paid: true }; } },
     cryptoImpl: webcrypto,
   });
-  assert.equal(response.status, 409);
-  assert.equal(verified, 0);
-  assert.equal(applied, 0);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.outcome, 'ignored');
+  assert.equal(verified, 1);
+  assert.equal(applied, 1);
 });
