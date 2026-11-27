@@ -81,7 +81,7 @@ test('requires encryption and Cashfree credentials only for the route groups tha
   const cashfree = resolveEnabledRouteConfig({
     pathname: '/api/billing/subscription',
     method: 'POST',
-    env: { ...baseEnv, RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'true', CASHFREE_CLIENT_SECRET: '' },
+    env: { ...baseEnv, RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'true', CASHFREE_CLIENT_SECRET: '', CASHFREE_ENV: '', CASHFREE_WEBHOOK_SECRET: '' },
     tenantId,
   });
   assert.equal(cashfree.group, 'cashfree');
