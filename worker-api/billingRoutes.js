@@ -96,8 +96,10 @@ async function handleCashfreeWebhook(request, { billing, cashfree }) {
   else if (paymentStatus === 'FAILED' || paymentStatus === 'USER_DROPPED' || providerType.includes('PAYMENT_FAILED')) eventType = 'PAYMENT_FAILED';
   else return json({ received: true, ignored: true }, 202);
 
-  const amountPaise = amountToPaise(payment.payment_amount ?? order.order_amount);
-  const currency = String(payment.payment_currency || order.order_currency || '').trim().toUpperCase();
+  const amountSource = eventType === 'PAYMENT_SUCCESS' ? payment.payment_amount : (payment.payment_amount ?? order.order_amount);
+  const currencySource = eventType === 'PAYMENT_SUCCESS' ? payment.payment_currency : (payment.payment_currency || order.order_currency);
+  const amountPaise = amountToPaise(amountSource);
+  const currency = String(currencySource || '').trim().toUpperCase();
   const paymentReference = String(payment.cf_payment_id || payment.payment_id || '').trim() || null;
   if (amountPaise === null || amountPaise <= 0 || currency !== 'INR') {
     return json({ error: 'Cashfree webhook amount or currency is invalid.' }, 400);
