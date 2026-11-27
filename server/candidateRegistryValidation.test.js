@@ -149,3 +149,19 @@ test('ignores forged activity and audit changes when the profile itself is uncha
   assert.deepEqual(result.workspace.candidates[0].activities, []);
   assert.equal(result.workspace.candidates[0].createdBy, undefined);
 });
+
+test('flags shared normalized phone numbers for review without blocking or indexing them', () => {
+  const previous = baseWorkspace();
+  const input = addCandidate(structuredClone(previous), {
+    phone: '+91 (98765) 43210',
+  });
+  const result = applyCandidateRegistryLifecycle(input, previous, actor, fixed);
+  assert.equal(result.ok, true);
+
+  const byId = new Map(result.candidateRows.map((row) => [row.candidateRecordId, row]));
+  assert.equal(byId.get('candidate-1').needsReview, true);
+  assert.equal(byId.get('candidate-2').needsReview, true);
+  assert.equal(byId.get('candidate-1').phoneNormalized, null);
+  assert.equal(byId.get('candidate-2').phoneNormalized, null);
+  assert.equal(byId.get('candidate-2').emailNormalized, 'ravi@example.com');
+});
