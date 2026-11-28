@@ -198,3 +198,44 @@ The remaining 49 branches all have merge base `b714c7a6840ca05a1760b106e3437d2c2
 - Current PR #153 head `612233c317e47e7d2e92ac3ac618d2413bccdf17` still has parse-invalid `if isApiRequest {` and references `isApiRequest` in the preview guard before its declaration. It is excluded.
 - PR #191's public-path reservation is useful, but its current `startsWith('/api/v1')` / `startsWith('/api/integrations')` checks also match similarly named paths such as `/api/v10` and `/api/integrations-extra`. PR #188 ports the behavior with strict segment boundaries, case normalization, repeated-separator normalization and bounded percent-decoding tests instead of copying the helper verbatim.
 - Main has no `worker-api/routeConfig.js`; `worker.js` contains one inline dispatcher. Route registries exist only in stacked source branches. Do not add a second dispatcher; reconcile a single registry only after the source PR dependency chain is tested together.
+
+
+## Public API reservation and isolated preview — 2026-11-28 10:56 IST
+
+### Updated clean integration PR
+
+- PR #188 remains based directly on main SHA `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Current head: `18d3ce32012ed68edb133fa9ace085317967bcb7`; 11 commits ahead, zero behind.
+- Compatible health behavior from #137 is retained.
+- The path reservation from #191 is ported into the existing fallback helper with strict segment boundaries; #191 remains open and unchanged.
+
+### Exact current public API dependency ancestry
+
+| PR | Exact base SHA | Exact head SHA | Integration decision |
+|---:|---|---|---|
+| #187 | `53a9bc5c9159a2d2aad3dabd5bba932be384d77f` (#186) | `6f04c9cd97a315e067e3cee4776b1de575094d85` | Defer full public API/webhook handler until dependencies and staging pass |
+| #191 | `6f04c9cd97a315e067e3cee4776b1de575094d85` (#187) | `a0453239972f0fa75cf55272ebfa2f358cd066da` | Port only safe path reservation; keep source PR open |
+| #192 | `a0453239972f0fa75cf55272ebfa2f358cd066da` (#191) | `f94517eeee16bace259c322e8c0813f806b1b330` | Defer role catalog until backend handler is integrated |
+| #189 | `f94517eeee16bace259c322e8c0813f806b1b330` (#192) | `0bf5fd032aee55a3eaf4040517f8115931f2a1ba` | Defer UI until role catalog/API staging passes |
+| #190 | `a2d51392b335a5c448516ba82eae57de7a6af180` (#185) | `7fb45b6e2774b0514aec9da2c792dcb94b12a0ec` | Excluded from cutover: owner confirmed no customer production data; no exporter polish needed |
+| #153 | `ce3b671a5d766088a08924b1702dcd78464fb2fb` (#145) | `612233c317e47e7d2e92ac3ac618d2413bccdf17` | Excluded: current Worker entrypoint is syntax-invalid |
+
+### Local validation
+
+- `node --test worker-api/legacyFallback.test.js`: 9/9 passed on Node 22.16 against exact committed Git blobs.
+- `node --check` passed for `worker.js`, `worker-api/legacyFallback.js` and `worker-api/legacyFallback.test.js`.
+- Local Git blob SHA-1 matched the committed helper, test and Worker source exactly.
+- Full repository `npm test`, `npm run build` and `npm run lint` were not run because a complete local repository checkout/dependency tree was not available. No GitHub Actions workflow was dispatched or retried.
+
+### Isolated Cloudflare preview
+
+- Account: RecruitOS Cloudflare account only.
+- Worker: `recruitos-cutover-public-path-smoke-20261128-r12`.
+- Deployment ID: `9e7811b4-aa0e-471c-927e-cd554160d1d5`.
+- Version ID: `32dc8c14-d6a9-4497-863a-e4a7fa178dc5`.
+- Deployment created: `2026-11-28T05:32:46Z`.
+- workers.dev enabled; Preview URLs disabled.
+- Zero bindings/secrets; no Supabase, R2, D1, KV, Render or production route.
+- Observability and invocation logs enabled; no scheduled triggers were configured.
+- Direct HTTPS invocation was inaccessible from both the web and container clients (web client inaccessible; container DNS resolution failed). Therefore deployment is confirmed but Cloudflare edge execution is not claimed.
+
