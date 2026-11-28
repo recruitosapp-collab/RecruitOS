@@ -600,3 +600,15 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [ ] Add normalized detail RPCs for requirements, candidates and interviews; their detail GET endpoints still use the complete workspace compatibility snapshot.
 - [ ] Add normalized public read adapters for clients/agreements, submissions/pipeline, placements, recruiter/vendor and finance registries as those projections and ownership contracts are reconciled.
 - [ ] Add write scopes/routes only after each domain has an idempotent, permission-checked atomic transaction and a transactional outbox event.
+
+
+## 2026-11-28 — Public API registry read parity increment
+
+- [x] Add Worker tenant-store adapters for placement, agreement and invoice/collection list RPCs without changing the Worker entrypoint or route registration.
+- [x] Route `GET /api/v1/placements` and `GET /api/v1/agreements` through tenant-scoped relational read RPCs with complete workspace-ID reconciliation and explicit empty incomplete-projection fallback.
+- [x] Route invoice/collection list reads through the bounded tenant-scoped finance workspace RPC; this is an indexed JSONB compatibility read, not a normalized finance-table projection.
+- [x] Add resource-specific validated filters and OpenAPI 3.1 parameter definitions; reject repeated parameters and require `candidates:pii:read` for placement/invoice free-text search that can include candidate identifiers.
+- [x] Add source migrations, read-only postflight SQL, parser/contract regression tests and integration documentation.
+- [ ] Execute the new focused Node tests and full repository test/build/lint suite.
+- [ ] Replay the placement, agreement and finance read migrations in disposable PostgreSQL staging; run postflight, rollback, query-plan and two-tenant isolation tests.
+- [ ] Add normalized detail GET adapters and remaining client/submission/recruiter/vendor/finance relational read adapters; keep all public API flags default-off until staging acceptance.
