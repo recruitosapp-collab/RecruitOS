@@ -68,6 +68,7 @@ test('AI credit ledger API enforces owner access, validates adjustments, and is 
   assert.equal(ownerLedger.status, 200)
   const initial = await ownerLedger.json()
   assert.equal(initial.totalEntries, 0)
+  assert.equal(initial.runtime, 'node-api')
   assert.ok(initial.summary)
 
   const invalidAdjustment = await fetch(baseUrl + '/api/billing/ai-ledger', { method: 'POST', headers: { ...json({ creditsDelta: 0, reason: 'Invalid adjustment' }).headers, Cookie: ownerCookie }, body: JSON.stringify({ creditsDelta: 0, reason: 'Invalid adjustment' }) })
