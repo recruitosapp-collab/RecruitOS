@@ -108,11 +108,16 @@ async function createImportJob(h, format = 'csv', entityType = 'candidates', opt
 
 async function uploadText(h, id, text) {
   const bytes = new TextEncoder().encode(text);
-  const binary = [...bytes].map((value) => String.fromCharCode(value)).join('');
-  const response = await handleDataMigrationRoute(request('/api/data-migration/jobs/' + id + '/chunks', 'POST', {
-    chunkIndex: 0, contentBase64: btoa(binary),
-  }), h.deps);
-  assert.equal(response.status, 201);
+  const chunkBytes = 256 * 1024;
+  const count = Math.ceil(bytes.length / chunkBytes);
+  for (let index = 0; index < count; index += 1) {
+    const part = bytes.slice(index * chunkBytes, Math.min(bytes.length, (index + 1) * chunkBytes));
+    const binary = [...part].map((value) => String.fromCharCode(value)).join('');
+    const response = await handleDataMigrationRoute(request('/api/data-migration/jobs/' + id + '/chunks', 'POST', {
+      chunkIndex: index, contentBase64: btoa(binary),
+    }), h.deps);
+    assert.ok([200, 201].includes(response.status));
+  }
 }
 
 test('data migration routes are owner-only and same-origin for mutations', async () => {
