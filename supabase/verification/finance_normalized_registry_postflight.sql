@@ -15,14 +15,15 @@ join public.workspace_stores ws on ws.tenant_id=s.tenant_id and ws.store_key='wo
 
 select 'invoice_source_rows_reconciled' check_name,count(*) affected_records
 from public.workspace_stores ws
-cross join lateral jsonb_array_elements(coalesce(ws.payload #> '{workspaceData,Invoices}','[]'::jsonb)) item(value)
+cross join lateral jsonb_array_elements(case when jsonb_typeof(ws.payload #> '{workspaceData,Invoices}')='array' then ws.payload #> '{workspaceData,Invoices}' else '[]'::jsonb end) item(value)
 left join public.invoices i on i.tenant_id=ws.tenant_id and i.invoice_id=item.value->>'id' and i.archived_at is null
-where ws.store_key='workspace' and i.invoice_id is null;
+where ws.store_key='workspace' and (i.invoice_id is null or i.source_digest<>md5(item.value::text));
 
 select 'collection_followups_reconciled' check_name,count(*) affected_records
-from public.payments p
-left join public.collection_followups f on f.tenant_id=p.tenant_id and f.payment_id=p.payment_id and f.archived_at is null
-where f.payment_id is null;
+from public.workspace_stores ws
+cross join lateral jsonb_array_elements(case when jsonb_typeof(ws.payload #> '{workspaceData,Collections}')='array' then ws.payload #> '{workspaceData,Collections}' else '[]'::jsonb end) item(value)
+left join public.collection_followups f on f.tenant_id=ws.tenant_id and f.payment_id=item.value->>'id' and f.archived_at is null
+where ws.store_key='workspace' and (f.payment_id is null or f.source_digest<>md5(item.value::text));
 
 select 'payment_invoice_fk_validated' check_name,
   coalesce((select convalidated from pg_catalog.pg_constraint
