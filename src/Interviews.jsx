@@ -24,6 +24,7 @@ const blankInterview = {
 }
 
 function Interviews({ interviews, setInterviews, candidates, setCandidates, requirements = [], user }) {
+  const serverRegistryEnabled = import.meta.env.VITE_INTERVIEW_REGISTRY_SERVER_PAGINATION === 'true'
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [outcomeFilter, setOutcomeFilter] = useState('All')
@@ -35,11 +36,10 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
   const [dateTo, setDateTo] = useState('')
   const [page, setPage] = useState(1)
   const [serverRegistryData, setServerRegistryData] = useState(null)
-  const [serverRegistryLoading, setServerRegistryLoading] = useState(false)
+  const [serverRegistryLoading, setServerRegistryLoading] = useState(serverRegistryEnabled)
   const [serverRegistryError, setServerRegistryError] = useState('')
   const [serverRegistryNotice, setServerRegistryNotice] = useState('')
   const [serverRegistryRefresh, setServerRegistryRefresh] = useState(0)
-  const serverRegistryEnabled = import.meta.env.VITE_INTERVIEW_REGISTRY_SERVER_PAGINATION === 'true'
   const pageSize = 25
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState(blankInterview)
