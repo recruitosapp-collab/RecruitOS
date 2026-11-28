@@ -36,7 +36,9 @@ const RESOURCE_DEFINITIONS = Object.freeze({
   },
   interviews: {
     module: 'Interviews', scope: 'interviews:read', store: 'interviews',
-    fields: ['id', 'candidateId', 'requirementId', 'submissionId', 'round', 'scheduledAt', 'date', 'time', 'timeZone', 'interviewer', 'status', 'outcome', 'feedbackStatus', 'createdAt', 'updatedAt'],
+    fields: ['id', 'recordCode', 'candidateId', 'candidateCode', 'requirementId', 'clientId', 'client', 'role', 'round', 'submissionId', 'scheduledAt', 'date', 'time', 'timeZone', 'durationMinutes', 'startAtUtc', 'endAtUtc', 'type', 'interviewer', 'meetingLink', 'status', 'outcome', 'feedbackStatus', 'createdAt', 'updatedAt'],
+    detailFields: ['id', 'recordCode', 'candidateId', 'candidateCode', 'requirementId', 'clientId', 'client', 'role', 'round', 'date', 'time', 'timeZone', 'durationMinutes', 'startAtUtc', 'endAtUtc', 'type', 'interviewer', 'meetingLink', 'status', 'outcome', 'feedback', 'followUpDate', 'cancelReason', 'history', 'createdAt', 'updatedAt'],
+    piiFields: ['candidate'],
   },
   placements: {
     module: 'Placements', scope: 'placements:read', store: 'Placements',
@@ -242,6 +244,17 @@ function projectRecord(row, definition, allowPii, detail = false) {
         action: event?.action,
         changedFields: Array.isArray(event?.changedFields) ? event.changedFields.slice(0, 80) : [],
         occurredAt: event?.occurredAt,
+      }))
+      : [];
+  }
+  if (detail && definition === RESOURCE_DEFINITIONS.interviews && Object.prototype.hasOwnProperty.call(projected, 'history')) {
+    projected.history = Array.isArray(projected.history)
+      ? projected.history.slice(0, 50).map((event) => ({
+        eventId: event?.eventId || event?.id,
+        action: event?.action,
+        changedFields: Array.isArray(event?.changedFields) ? event.changedFields.slice(0, 20)
+          : Array.isArray(event?.changes) ? event.changes.slice(0, 20) : [],
+        occurredAt: event?.occurredAt || event?.at,
       }))
       : [];
   }
@@ -682,7 +695,7 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
   if (settings?.billing?.enforcementEnabled === true && !isModuleEnabled(plan.entitlements, definition.module)) {
     return errorResponse('PLAN_RESTRICTED', 'This module is not available on the tenant plan.', 403, requestId, rateHeaders);
   }
-  const allowPii = ['candidates', 'submissions'].includes(resource) && authenticated.scopes.includes('candidates:pii:read');
+  const allowPii = ['candidates', 'submissions', 'interviews'].includes(resource) && authenticated.scopes.includes('candidates:pii:read');
   if (match[2]) {
     let id;
     try { id = decodeURIComponent(match[2]); } catch { return errorResponse('INVALID_ID', 'Resource ID is invalid.', 400, requestId, rateHeaders); }
@@ -733,6 +746,30 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
         return json({ version: 'v1', data: record, request_id: requestId }, 200, rateHeaders);
       }
       // Only the explicit empty incomplete-projection marker permits the complete same-tenant compatibility snapshot fallback.
+    }
+    if (resource === 'interviews') {
+      if (!id || id.length > 100 || id !== id.trim() || id.includes('/') || id.includes('\\')
+        || [...id].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+        return errorResponse('INVALID_ID', 'Interview ID is invalid.', 400, requestId, rateHeaders);
+      }
+      let detail;
+      try {
+        if (typeof stores.getInterviewRegistryRecord !== 'function') throw new Error('Interview detail adapter is unavailable.');
+        detail = await stores.getInterviewRegistryRecord(id, { includeCandidatePii: allowPii });
+      } catch {
+        return errorResponse('REGISTRY_UNAVAILABLE', 'The interview detail registry could not be loaded. Retry after the registry is available.', 503, requestId, rateHeaders);
+      }
+      if (!detail || typeof detail !== 'object' || typeof detail.projectionReady !== 'boolean'
+        || (detail.projectionReady && detail.record !== null && (!detail.record || typeof detail.record !== 'object' || Array.isArray(detail.record)))
+        || (!detail.projectionReady && detail.record !== null)) {
+        return errorResponse('REGISTRY_UNAVAILABLE', 'The interview detail registry returned an invalid response.', 503, requestId, rateHeaders);
+      }
+      if (detail.projectionReady) {
+        if (!detail.record) return errorResponse('NOT_FOUND', 'Resource was not found.', 404, requestId, rateHeaders);
+        const record = projectRecord(normalizePublicRecord(detail.record, resource), definition, allowPii, true);
+        return json({ version: 'v1', data: record, request_id: requestId }, 200, rateHeaders);
+      }
+      // Only an explicit empty incomplete-projection marker permits the complete same-tenant compatibility snapshot fallback.
     }
     if (resource === 'clients') {
       let detail;
