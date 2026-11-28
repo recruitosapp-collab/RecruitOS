@@ -287,8 +287,9 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
   if (roleMatch && request.method === 'PATCH') {
     const role = roles.find((item) => item.id === roleMatch[1]);
     if (!role) return json({ error: 'Role not found.' }, 404);
-    let input;
-    try { input = await request.json(); } catch { return json({ error: 'Invalid JSON.' }, 400); }
+    const parsed = await readJson(request);
+    if (parsed.error) return json({ error: parsed.error }, parsed.status);
+    const input = parsed.value;
     const previous = { ...role, modules: [...(role.modules || [])] };
     if (input.name !== undefined) {
       const name = String(input.name).trim().slice(0, 80);
