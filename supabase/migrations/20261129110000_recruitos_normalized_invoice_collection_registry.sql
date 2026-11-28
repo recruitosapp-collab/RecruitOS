@@ -121,7 +121,7 @@ create table if not exists public.invoice_adjustment_events (
   occurred_at timestamptz not null,
   source_digest text not null check (source_digest ~ '^[0-9a-f]{32}$'),
   primary key (tenant_id, event_id),
-  unique (tenant_id, adjustment_id, source_digest),
+  unique (tenant_id, invoice_id, adjustment_id, source_digest),
   foreign key (tenant_id, invoice_id, adjustment_id)
     references public.invoice_adjustments(tenant_id, invoice_id, adjustment_id) on delete restrict
 );
@@ -146,6 +146,7 @@ create table if not exists public.collection_followups (
   archived_at timestamptz,
   primary key (tenant_id, payment_id),
   foreign key (tenant_id, payment_id) references public.payments(tenant_id, payment_id) on delete restrict,
+  check (owner_id is null or char_length(owner_id) <= 128),
   check (owner_name_snapshot is null or char_length(owner_name_snapshot) <= 160),
   check (follow_up_note is null or char_length(follow_up_note) <= 2000),
   check (outcome is null or char_length(outcome) <= 500)
@@ -196,7 +197,7 @@ declare
   v_amount numeric;
 begin
   if p_value is null or char_length(p_value) > 20
-    or p_value !~ '^(0|[1-9][0-9]*)(\\.[0-9]{1,2})?$' then
+    or p_value !~ '^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$' then
     raise exception using errcode = '22023', message = 'A finance amount is invalid.';
   end if;
   v_amount := p_value::numeric;
@@ -227,6 +228,8 @@ declare
   v_note jsonb;
   v_history jsonb;
   v_history_item jsonb;
+  v_lines jsonb;
+  v_adjustments jsonb;
   v_collection jsonb;
   v_invoice_id text;
   v_invoice_number text;
@@ -402,6 +405,7 @@ begin
       where jsonb_typeof(value) is distinct from 'object'
         or nullif(btrim(value ->> 'candidateId'),'') is null
         or char_length(btrim(value ->> 'candidateId')) > 128
+        or char_length(coalesce(nullif(btrim(value ->> 'id'),''),'candidate:'||btrim(value ->> 'candidateId'))) > 120
     ) or exists (
       select 1 from jsonb_array_elements(v_lines) item(value)
       group by btrim(value ->> 'candidateId') having count(*) > 1
@@ -416,8 +420,9 @@ begin
       v_line_amount_minor := public.recruitos_finance_to_minor(coalesce(v_line ->> 'amount','0'), true);
       v_digest := md5(v_line::text);
       if v_found and v_existing.status in ('Sent','Partially Paid','Paid','Overdue','Credited')
-        and exists (select 1 from public.invoice_items old where old.tenant_id=p_tenant_id and old.invoice_id=v_invoice_id
-          and old.item_id=v_line_id and old.source_digest<>v_digest) then
+        and (not exists (select 1 from public.invoice_items old where old.tenant_id=p_tenant_id and old.invoice_id=v_invoice_id and old.item_id=v_line_id)
+          or exists (select 1 from public.invoice_items old where old.tenant_id=p_tenant_id and old.invoice_id=v_invoice_id
+            and old.item_id=v_line_id and old.source_digest<>v_digest)) then
         raise exception using errcode = '55000', message = 'Issued invoice line items are immutable.';
       end if;
       insert into public.invoice_items(tenant_id,invoice_id,item_id,candidate_id,description,amount_minor,source_digest,archived_at)
@@ -566,6 +571,25 @@ begin
     where old.tenant_id=p_tenant_id and old.archived_at is null
       and old.status='Draft'
       and not exists (select 1 from jsonb_array_elements(v_invoices) incoming(value) where incoming.value ->> 'id'=old.invoice_id);
+
+  if exists (
+    select 1 from public.invoices i
+    where i.tenant_id=p_tenant_id and i.archived_at is null
+      and coalesce((select sum(case when n.kind='Debit' then n.amount_minor else -n.amount_minor end)
+        from public.invoice_adjustments n where n.tenant_id=i.tenant_id and n.invoice_id=i.invoice_id
+          and n.status='Issued' and n.archived_at is null),0) + i.total_minor < 0
+  ) or exists (
+    select 1 from public.invoices i
+    where i.tenant_id=p_tenant_id and i.archived_at is null
+      and coalesce((select sum(a.amount_minor) from public.payment_allocations a
+        join public.payments p on p.tenant_id=a.tenant_id and p.payment_id=a.payment_id and p.status='Recorded'
+        where a.tenant_id=i.tenant_id and a.invoice_id=i.invoice_id),0)
+      > greatest(0,i.total_minor + coalesce((select sum(case when n.kind='Debit' then n.amount_minor else -n.amount_minor end)
+        from public.invoice_adjustments n where n.tenant_id=i.tenant_id and n.invoice_id=i.invoice_id
+          and n.status='Issued' and n.archived_at is null),0))
+  ) then
+    raise exception using errcode = '23514', message = 'Issued invoice adjustments and active payment allocations do not reconcile.';
+  end if;
 
   select count(*)::integer, count(distinct nullif(btrim(value ->> 'id'), ''))::integer
     into v_collection_count, v_line_count
@@ -721,6 +745,7 @@ revoke all on table public.invoices,public.invoice_items,public.invoice_adjustme
   public.recruitos_finance_registry_state from public,anon,authenticated,service_role;
 
 revoke all on function public.recruitos_finance_to_minor(text,boolean) from public,anon,authenticated,service_role;
+revoke all on function public.recruitos_reject_finance_history_mutation() from public,anon,authenticated,service_role;
 revoke all on function public.recruitos_sync_finance_workspace_registry(uuid,jsonb,timestamptz) from public,anon,authenticated,service_role;
 revoke all on function public.recruitos_workspace_finance_registry_sync_trigger() from public,anon,authenticated,service_role;
 
@@ -742,7 +767,7 @@ begin
   if coalesce(auth.role(),'')<>'service_role' then
     raise exception using errcode='42501',message='RecruitOS finance registry RPC is service-role only.';
   end if;
-  if p_tenant_id is null or p_view not in ('invoices','collections')
+  if p_tenant_id is null or p_view is null or p_view not in ('invoices','collections')
     or coalesce(char_length(btrim(p_query)),0)>120
     or coalesce(char_length(p_client_id),0)>128 or coalesce(char_length(p_invoice_id),0)>128
     or coalesce(char_length(p_agreement_id),0)>128 or coalesce(char_length(p_candidate_id),0)>128
@@ -892,7 +917,7 @@ begin
   if coalesce(auth.role(),'')<>'service_role' then
     raise exception using errcode='42501',message='RecruitOS finance detail RPC is service-role only.';
   end if;
-  if p_tenant_id is null or p_view not in ('invoices','collections') or p_record_id is null
+  if p_tenant_id is null or p_view is null or p_view not in ('invoices','collections') or p_record_id is null
     or char_length(p_record_id) not between 1 and 128 or p_record_id<>btrim(p_record_id)
     or p_record_id ~ '[[:cntrl:]]' or position('/' in p_record_id)>0 or position(chr(92) in p_record_id)>0 then
     raise exception using errcode='22023',message='Finance detail query is invalid.';
