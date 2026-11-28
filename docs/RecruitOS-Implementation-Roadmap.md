@@ -494,3 +494,10 @@ The Worker team API now rejects non-boolean JSON values for role `canEdit` / `ca
 - [x] Deploy `recruitos-settings-atomic-smoke-20261128-r11` through the dedicated RecruitOS Cloudflare account with the committed settings route, bounded JSON reader and synthetic ten-case smoke harness; no bindings, secrets, Supabase or Render access.
 - [x] Enable observability with query-string redaction; deployment/version evidence is recorded in `docs/worker-settings-atomic-smoke-2026-11-28.md`.
 - [ ] Verify a real scheduled or direct HTTP edge invocation. Scheduled-invocation GraphQL queries returned no rows; the temporary Cron schedule was removed and the Workers API confirmed an empty schedule list. Do not count deployment acceptance or local tests as edge runtime success.
+
+## Remaining Worker platform atomicity gates — 2026-11-28
+
+- [ ] Add tenant-bound atomic workspace+audit persistence for the generic workspace-update branch; keep the existing candidate/interview/placement relational RPC paths intact.
+- [ ] Extend owner bootstrap persistence so the owner record and initialization audit event commit in one RPC/transaction.
+- [ ] Add atomic documents+audit persistence with staged private-file uploads, compensating cleanup on RPC failure, and deletion of superseded Storage objects only after metadata/audit commit.
+- [ ] Integrate sibling AI Billing subscription/Cashfree dispatch and AI model discovery without duplicating their handlers; preserve fail-closed method routing and raw-byte webhook signature verification.
