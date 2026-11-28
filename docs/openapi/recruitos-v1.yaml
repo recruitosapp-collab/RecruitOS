@@ -45,135 +45,256 @@ paths:
       tags: [CRM]
       operationId: listClients
       parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}]
-      responses: {$ref: '#/components/responses/ListResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Paginated'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/clients/{id}:
     get:
       tags: [CRM]
       operationId: getClient
       parameters: [{$ref: '#/components/parameters/id'}]
-      responses: {$ref: '#/components/responses/ItemResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Item'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Resource not found.}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/requirements:
     get:
       tags: [ATS]
       operationId: listRequirements
       parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}]
-      responses: {$ref: '#/components/responses/ListResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Paginated'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/requirements/{id}:
     get:
       tags: [ATS]
       operationId: getRequirement
       parameters: [{$ref: '#/components/parameters/id'}]
-      responses: {$ref: '#/components/responses/ItemResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Item'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Resource not found.}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/candidates:
     get:
       tags: [ATS]
       operationId: listCandidates
       description: Email and phone are omitted unless candidates:pii:read is granted.
       parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}]
-      responses: {$ref: '#/components/responses/ListResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Paginated'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/candidates/{id}:
     get:
       tags: [ATS]
       operationId: getCandidate
       description: Email and phone are omitted unless candidates:pii:read is granted.
       parameters: [{$ref: '#/components/parameters/id'}]
-      responses: {$ref: '#/components/responses/ItemResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Item'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Resource not found.}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/submissions:
     get:
       tags: [ATS]
       operationId: listSubmissions
       parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}, {$ref: '#/components/parameters/requirementId'}]
-      responses: {$ref: '#/components/responses/ListResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Paginated'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/submissions/{id}:
     get:
       tags: [ATS]
       operationId: getSubmission
       parameters: [{$ref: '#/components/parameters/id'}]
-      responses: {$ref: '#/components/responses/ItemResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Item'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Resource not found.}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/interviews:
     get:
       tags: [ATS]
       operationId: listInterviews
       parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}, {$ref: '#/components/parameters/requirementId'}]
-      responses: {$ref: '#/components/responses/ListResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Paginated'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/interviews/{id}:
     get:
       tags: [ATS]
       operationId: getInterview
       parameters: [{$ref: '#/components/parameters/id'}]
-      responses: {$ref: '#/components/responses/ItemResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Item'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Resource not found.}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/placements:
     get:
       tags: [ATS]
       operationId: listPlacements
       parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}]
-      responses: {$ref: '#/components/responses/ListResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Paginated'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/placements/{id}:
     get:
       tags: [ATS]
       operationId: getPlacement
       parameters: [{$ref: '#/components/parameters/id'}]
-      responses: {$ref: '#/components/responses/ItemResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Item'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Resource not found.}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/invoices:
     get:
       tags: [Finance]
       operationId: listInvoices
       parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}]
-      responses: {$ref: '#/components/responses/ListResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Paginated'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/invoices/{id}:
     get:
       tags: [Finance]
       operationId: getInvoice
       parameters: [{$ref: '#/components/parameters/id'}]
-      responses: {$ref: '#/components/responses/ItemResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Item'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Resource not found.}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/collections:
     get:
       tags: [Finance]
       operationId: listCollections
       parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}]
-      responses: {$ref: '#/components/responses/ListResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Paginated'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/collections/{id}:
     get:
       tags: [Finance]
       operationId: getCollection
       parameters: [{$ref: '#/components/parameters/id'}]
-      responses: {$ref: '#/components/responses/ItemResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Item'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Resource not found.}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/agreements:
     get:
       tags: [CRM]
       operationId: listAgreements
       parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}]
-      responses: {$ref: '#/components/responses/ListResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Paginated'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/agreements/{id}:
     get:
       tags: [CRM]
       operationId: getAgreement
       parameters: [{$ref: '#/components/parameters/id'}]
-      responses: {$ref: '#/components/responses/ItemResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Item'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Resource not found.}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/recruiters:
     get:
       tags: [ATS]
       operationId: listRecruiters
       parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}]
-      responses: {$ref: '#/components/responses/ListResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Paginated'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/recruiters/{id}:
     get:
       tags: [ATS]
       operationId: getRecruiter
       parameters: [{$ref: '#/components/parameters/id'}]
-      responses: {$ref: '#/components/responses/ItemResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Item'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Resource not found.}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/vendors:
     get:
       tags: [ATS]
       operationId: listVendors
       parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}]
-      responses: {$ref: '#/components/responses/ListResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Paginated'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/vendors/{id}:
     get:
       tags: [ATS]
       operationId: getVendor
       parameters: [{$ref: '#/components/parameters/id'}]
-      responses: {$ref: '#/components/responses/ItemResponse'}
+      responses:
+        '200': {$ref: '#/components/responses/Item'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Resource not found.}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
 components:
   securitySchemes:
     RecruitOSBearer:
@@ -213,41 +334,45 @@ components:
   responses:
     Unauthorized:
       description: Missing, invalid, expired or revoked Bearer credential.
+    Forbidden:
+      description: Credential scope, workspace role or tenant plan does not permit this resource.
     RateLimited:
       description: Per-key rate limit reached. Retry-After is returned.
-    ListResponse:
-      '200':
-        description: Paginated tenant resource list.
-        headers:
-          X-RateLimit-Limit: { schema: { type: integer } }
-          X-RateLimit-Remaining: { schema: { type: integer } }
-          X-RateLimit-Reset: { schema: { type: integer } }
-          X-Request-Id: { schema: { type: string, format: uuid } }
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [version, data, pagination, request_id]
-              properties:
-                version: { type: string, const: v1 }
-                data: { type: array, items: { type: object, additionalProperties: true } }
-                pagination:
-                  type: object
-                  properties:
-                    page: { type: integer }
-                    per_page: { type: integer }
-                    total: { type: integer }
-                    total_pages: { type: integer }
-                request_id: { type: string, format: uuid }
-    ItemResponse:
-      '200':
-        description: Tenant resource detail.
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [version, data, request_id]
-              properties:
-                version: { type: string, const: v1 }
-                data: { type: object, additionalProperties: true }
-                request_id: { type: string, format: uuid }
+      headers:
+        Retry-After: { schema: { type: integer } }
+    Unavailable:
+      description: Authentication, rate-limit or tenant data persistence is unavailable.
+    Paginated:
+      description: Paginated tenant resource list.
+      headers:
+        X-RateLimit-Limit: { schema: { type: integer } }
+        X-RateLimit-Remaining: { schema: { type: integer } }
+        X-RateLimit-Reset: { schema: { type: integer } }
+        X-Request-Id: { schema: { type: string, format: uuid } }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [version, data, pagination, request_id]
+            properties:
+              version: { type: string, const: v1 }
+              data: { type: array, items: { type: object, additionalProperties: true } }
+              pagination:
+                type: object
+                properties:
+                  page: { type: integer }
+                  per_page: { type: integer }
+                  total: { type: integer }
+                  total_pages: { type: integer }
+              request_id: { type: string, format: uuid }
+    Item:
+      description: Tenant resource detail.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [version, data, request_id]
+            properties:
+              version: { type: string, const: v1 }
+              data: { type: object, additionalProperties: true }
+              request_id: { type: string, format: uuid }
