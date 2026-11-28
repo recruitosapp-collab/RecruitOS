@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { DATA_MIGRATION_ADAPTERS, getDataMigrationTemplateHeaders, getDataMigrationTemplateMapping } from '../shared/dataMigrationTemplates.js'
 
 const ENTITY_TYPES = [
   ['clients', 'Clients'], ['requirements', 'Requirements'], ['candidates', 'Candidates'],
@@ -201,6 +202,24 @@ export default function DataMigrationPanel({ user }) {
     finally { setBusy(false) }
   }
 
+  const loadMappingTemplate = () => {
+    const mapping = getDataMigrationTemplateMapping(sourceSystem, entityType)
+    setMappingText(JSON.stringify(mapping, null, 2))
+    setNotice('Loaded the ' + (DATA_MIGRATION_ADAPTERS[sourceSystem]?.label || 'generic') + ' starter mapping. Verify every source field before preview.')
+  }
+
+  const downloadCsvTemplate = () => {
+    const headers = getDataMigrationTemplateHeaders(sourceSystem, entityType)
+    const csv = '\uFEFF' + headers.map((value) => '"' + String(value).replace(/"/g, '""') + '"').join(',') + '\r\n'
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = 'RecruitOS-' + sourceSystem + '-' + entityType + '-template.csv'
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
+
   if (!user?.isOwner) return null
 
   return (
@@ -234,8 +253,10 @@ export default function DataMigrationPanel({ user }) {
             {ENTITY_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>}
-        {operation === 'import' && <label>Source system label
-          <input value={sourceSystem} maxLength={80} onChange={(event) => setSourceSystem(event.target.value)} placeholder="generic ATS / HRMS / CRM" disabled={busy} />
+        {operation === 'import' && <label>Generic source adapter
+          <select value={sourceSystem} onChange={(event) => setSourceSystem(event.target.value)} disabled={busy}>
+            {Object.entries(DATA_MIGRATION_ADAPTERS).map(([value, adapter]) => <option key={value} value={value}>{adapter.label}</option>)}
+          </select>
         </label>}
       </div>
       {operation === 'import' && <>
@@ -245,11 +266,14 @@ export default function DataMigrationPanel({ user }) {
         <label>Field mapping JSON (source header → RecruitOS field)
           <textarea rows={3} value={mappingText} onChange={(event) => setMappingText(event.target.value)} disabled={busy} />
         </label>
-        <small>Example: {"{\"Candidate Name\":\"name\",\"Email Address\":\"email\",\"Client Ref\":\"clientId\"}"}. Leave empty as {"{}"} to use matching field names. Related IDs must resolve in the import or current workspace.</small>
-      </>}
+        <div className="role-editor-actions">
+          <button type="button" className="secondary-button" onClick={loadMappingTemplate} disabled={busy}>Load generic mapping template</button>
+          <button type="button" className="secondary-button" onClick={downloadCsvTemplate} disabled={busy}>Download blank CSV template</button>
+        </div>
+        <small>{DATA_MIGRATION_ADAPTERS[sourceSystem]?.description} These are vendor-neutral starter aliases, not verified vendor connectors. Confirm source field meanings and stable relationship IDs before commit. Custom mapping overrides template aliases.</small>      </>}
       {format === 'json' && <div className="role-permission-toggles">
         <label><input type="checkbox" checked={includeDocuments} onChange={(event) => { setIncludeDocuments(event.target.checked); if (!event.target.checked) setIncludeAttachments(false) }} disabled={busy} /> Include document metadata</label>
-        <label><input type="checkbox" checked={includeAttachments} onChange={(event) => setIncludeAttachments(event.target.checked)} disabled={busy || !includeDocuments} /> Include private document attachments (encrypted in transit and re-encrypted on import)</label>
+        <label><input type="checkbox" checked={includeAttachments} onChange={(event) => setIncludeAttachments(event.target.checked)} disabled={busy || !includeDocuments} /> Include private document attachments (encrypted in the migration job store and re-encrypted under the destination tenant key on import)</label>
         {includeAttachments && <label><input type="checkbox" checked={confirmSensitiveData} onChange={(event) => setConfirmSensitiveData(event.target.checked)} disabled={busy} /> I explicitly authorize export/import of sensitive candidate and client attachments.</label>}
       </div>}
       <div className="role-editor-actions">
@@ -274,7 +298,7 @@ export default function DataMigrationPanel({ user }) {
         <button type="button" className="primary-button" onClick={commit} disabled={busy || !confirmImport || preview.summary?.errorRows > 0}>Commit import</button>
       </section>}
       <section className="billing-plan-section">
-        <div className="workspace-module-heading"><div><h3>Recent migration jobs</h3><p>Job access expires after seven days. Physical chunk cleanup must be scheduled before enabling this route for real customer data.</p></div></div>
+        <div className="workspace-module-heading"><div><h3>Recent migration jobs</h3><p>Job access expires after seven days. Encrypted source, preview and export payload chunks are purged hourly after seven days; minimal job and audit metadata is retained.</p></div></div>
         {jobs.length ? <div className="table-wrap"><table className="workspace-register-table"><thead><tr><th>Created</th><th>Operation</th><th>Format</th><th>Status</th><th>Progress</th><th>Audit</th></tr></thead><tbody>{jobs.map((item) => <tr key={item.id}><td>{new Date(item.created_at).toLocaleString('en-IN')}</td><td>{item.operation}</td><td>{item.format}</td><td>{item.status}</td><td>{item.progress?.totalRows ?? item.progress?.recordCount ?? item.progress?.sourceChunks ?? '—'}</td><td>{item.operation === 'export' && item.status === 'completed' && <button type="button" className="secondary-button" onClick={() => downloadExport(item).catch((reason) => setError(reason.message))}>Download</button>} <button type="button" className="secondary-button" onClick={() => loadJob(item.id).catch((reason) => setError(reason.message))}>Open</button> <button type="button" className="text-button" onClick={() => loadEvents(item.id).catch((reason) => setError(reason.message))}>View audit</button></td></tr>)}</tbody></table></div> : <div className="related-empty">No migration jobs yet.</div>}
         {eventsJobId && <div className="team-access-note"><strong>Job audit · {eventsJobId}</strong>{jobEvents.length ? jobEvents.map((event) => <p key={event.id}>{new Date(event.created_at).toLocaleString('en-IN')} · {event.event_type} · {event.actor_user_id || 'System'}</p>) : <p>No audit events returned.</p>}</div>}
       </section>
