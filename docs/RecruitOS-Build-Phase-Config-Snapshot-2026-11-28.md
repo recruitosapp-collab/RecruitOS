@@ -81,3 +81,25 @@ Supabase project `smabksaqfsnycavanyyv` remains `ACTIVE_HEALTHY` (PostgreSQL 17.
 - Applied project migrations: 10; development branches: 0.
 
 This is an aggregate inventory only. No row payloads, user identities, secrets, private files or Preview tenant data were read/copied. No production SQL or data mutation was performed.
+
+
+## Read-only recheck — 2026-11-28 08:03 IST
+
+- Supabase project `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, PostgreSQL 17.12, region `ap-south-1`.
+- Applied migrations: 10 (latest applied version `20261125063811`); the proposed settings/audit migration is not applied.
+- Public tables: 8; agency rows: 2; workspace-store rows: 7; private Storage objects remain 0 in the last owner-authorized inventory.
+- No row payloads, user identities, secret values or Preview data were read/copied for this recheck.
+- No production data/schema/configuration was changed. A disposable Supabase branch was not created because the branch compute-cost gate has not been approved.
+
+## Cloudflare production Worker recheck — 2026-11-28 08:03 IST
+
+- Dedicated RecruitOS Cloudflare account inspected read-only.
+- Production Worker `recruitos` remains on deployment `4146ca2d-2405-4c8d-a228-719352364bbf`, version `825ce64e-25af-46d2-b423-0546b0b0b0b8`, created 2026-11-25 08:04:02 UTC.
+- Eight existing binding names/types were confirmed: ASSETS (assets), RECRUITOS_DISABLE_LEGACY_API_FALLBACK (plain_text), RECRUITOS_DOCUMENT_ENCRYPTION_KEY (secret_text), RECRUITOS_PRIVATE_DOCUMENTS_BUCKET (plain_text), RECRUITOS_SETUP_TOKEN (secret_text), RECRUITOS_TENANT_ID (plain_text), SUPABASE_SECRET_KEY (secret_text), SUPABASE_URL (plain_text).
+- No binding values or secret values were read. No production Worker settings, bindings, routes or deployments were changed by this run.
+
+## Test-user and private-file counts — 2026-11-28
+
+A count-only SQL check returned: Auth users 0; agencies 2; workspace-store rows 7; private Storage objects in `recruitos-private-documents` 0; development branches 0. Array counts by store key: audit-events 0, sessions 0, users 0, and roles 9 per tenant (two role-store rows). No user identities, row payloads, filenames or object metadata were read.
+
+Safe non-secret Worker flag values rechecked through the dedicated RecruitOS Cloudflare account: `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; no `RECRUITOS_WORKER_*` route flags are bound. Only this non-secret fallback flag value was read; secret binding values were not accessed.

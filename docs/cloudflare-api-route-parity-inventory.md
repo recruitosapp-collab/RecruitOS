@@ -369,3 +369,35 @@ Integration boundaries:
 - PR #179 contributes strict boolean/module request validation.
 
 These branches have overlapping `worker.js`, `routeConfig.js`, tests and roadmap files. Reconcile those exact files into one dependency chain; do not blind-merge or overwrite one sibling's registration/security behavior. Keep all feature flags off until disposable PostgreSQL and authenticated Worker staging pass.
+
+
+## 2026-11-28 — Worker settings atomicity
+
+The Worker-native `PUT /api/settings` handler no longer performs separate settings and audit-store writes. It calls `replaceSettingsWithAudit`, which dispatches to the tenant-bound `recruitos_replace_workspace_settings_with_audit` RPC. The handler fails closed when the adapter is missing, returns HTTP 409 for an optimistic snapshot conflict, and performs no write for a no-op update. The RPC rechecks the active owner inside the transaction, preserves non-editable settings metadata, validates the audit field list against the actual diff, and commits settings plus audit together.
+
+The migration `20261128130000_recruitos_atomic_settings_store_audit.sql` is source-only and unapplied. The `RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED` flag remains off; no production Worker or Render routing change was made. Focused Node execution and disposable PostgreSQL staging remain pending.
+
+## 2026-11-28 — AI model discovery sibling PR update
+
+PR #182 now contains a Worker-native authenticated `GET /api/ai/models` implementation on the separate AI Billing chain (child of PR #180). It returns only the configured Gemini model identifier without probing the provider or exposing the secret, and remains behind the default-off AI generation flag. This code is not yet integrated into the Platform Foundation chain. Preserve the exact-method-first/path-family fail-closed guard from PR #170 and the bounded Worker body handling from PR #175 when reconciling shared `worker.js` and `routeConfig.js` files. `POST /api/ai/extract-resume` remains unimplemented in Worker mode; PR #182 keeps file upload disabled there until a consent-aware extraction contract is delivered.
+
+Settings atomicity preview deployment evidence is in `docs/worker-settings-atomic-smoke-2026-11-28.md`. The dedicated RecruitOS Cloudflare Worker has no bindings/secrets and uses only synthetic in-memory data. Deployment is confirmed; real edge invocation remains pending because the first scheduled-invocation query returned no rows.
+
+## 2026-11-28 — source-to-Worker route-family recheck
+
+A literal-string scan found 27 API path strings in `server/index.js`, 21 in `worker.js`, and 25 in `worker-api/routeConfig.js`. These counts are not a direct parity verdict because several routes are implemented by dynamic path-family handlers rather than repeated literal strings.
+
+Confirmed Worker-native dispatch includes `authSessionRoutes`, `workspaceRoutes`, `teamReadRoutes`, `settingsRoutes`, `documentRoutes`, `platformAdminRoutes`, `aiGenerationRoutes`, `aiBillingRoutes`, and `backupRoutes`. Platform Admin status/workspace paths and document retention paths are handled by their path-family handlers. The AI Billing handler currently covers entitlements, AI-ledger reads and owner refunds.
+
+Important remaining billing gaps on this platform base: `billingReadRoutes.js` exists but is not dispatched by `worker.js`; `GET/POST /api/billing/subscription` still returns explicit HTTP 501 placeholders. The `cashfree` route group is registered in `routeConfig.js`, but has no dedicated Worker handler in this base and is caught by the generic HTTP 501 fail-closed branch. The sibling AI Billing PRs #164/#167 must integrate the durable subscription lifecycle and raw-byte Cashfree webhook handler into the platform chain; until then these are not native parity.
+
+Known remaining AI route gaps: `GET /api/ai/models` is implemented in sibling PR #182 but not yet integrated into this chain; `POST /api/ai/extract-resume` remains unimplemented in Worker mode pending the consent-aware extraction contract. The hard-coded Render origin remains in `worker.js`; no fallback removal is authorized until all sibling routes and staging are accepted.
+
+## 2026-11-28 — additional platform write/audit gaps for next integration pass
+
+- `workspaceRoutes.js`: candidate, interview, submission and placement paths use their relational RPCs, but the generic workspace-update branch still calls `writeStore('workspace')` followed by a separate audit append. Add a tenant-bound expected-snapshot workspace+audit RPC before enabling the route in production.
+- `documentRoutes.js`: document metadata mutations still write the documents store and audit store separately. Some paths also delete Storage objects before the audit append. A safe follow-up needs a tenant-bound documents+audit transaction, staged uploads with compensating cleanup on RPC failure, and deletion of superseded Storage objects only after the metadata/audit commit succeeds. Keep the bucket private and never expose object keys.
+- `authSessionRoutes.js`: owner bootstrap uses an atomic `bootstrapOwner` repository call for the user but appends its audit event afterward. Move the initialization audit into the bootstrap RPC so owner creation and its audit cannot diverge.
+- `billingReadRoutes.js`: subscription/trial logic still has separate settings/audit writes and is not currently dispatched by `worker.js`; this remains sibling AI Billing ownership.
+
+These are recorded as follow-up P0 integration work, not marked complete by PR #183.

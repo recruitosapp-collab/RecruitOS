@@ -473,3 +473,31 @@ The Worker team API now rejects non-boolean JSON values for role `canEdit` / `ca
 - Node regression cases authored: 2 additional tests (6 invalid role payloads and 5 invalid user active values); Node test execution still pending.
 - Isolated Cloudflare Worker upload accepted in the RecruitOS account. No binding/secret/Supabase/Render access. Direct HTTP and Observability invocation evidence remain unavailable for this specific harness.
 - Supabase project `smabksaqfsnycavanyyv` remains ACTIVE_HEALTHY with 10 migrations and no development branches. Creating a disposable Supabase branch was attempted but the connector requires an explicit branch-compute cost confirmation; no branch was created and no migration was applied. Obtain owner approval for the displayed branch cost before retrying.
+
+
+## 2026-11-28 — Worker settings and audit atomicity
+
+- [x] Replace the Worker settings handler's separate settings-store write and audit append with a tenant-scoped `replaceSettingsWithAudit` RPC adapter. The handler now fails closed if the atomic adapter is unavailable, returns HTTP 409 on an expected-snapshot conflict, and skips persistence for no-op updates.
+- [x] Add `recruitos_replace_workspace_settings_with_audit`: serialize tenant mutations on the agency row; lock and revalidate active owner-role membership plus the strict-boolean owner; compare the complete expected settings snapshot; permit changes only to the 11 documented settings fields; require the audit changed-field list to match the actual diff; and write settings plus audit in one PostgreSQL transaction.
+- [x] Restrict RPC execution to `service_role`, revoke default/client execution, and pin the SECURITY DEFINER search path to `pg_catalog, pg_temp`.
+- [x] Add route tests for atomic failure, optimistic conflict, no-op updates and missing-adapter fail-closed behavior, plus repository-adapter and migration-contract tests.
+- [ ] Execute the focused Node suites and full repository test/build/lint checks; compile, replay, rollback and concurrency-test the migration in disposable PostgreSQL staging. Supabase branch creation remains cost-gated; no branch or migration was created/applied in this run.
+
+## 2026-11-28 — Settings atomicity focused validation
+
+- [x] Run the focused Worker settings route and settings RPC/migration contract suites in an isolated Node 22.16 harness: 23/23 passed. The route handler, route tests, bounded JSON reader, migration and migration test files were checked against their exact committed Git blob IDs; the repository adapter method was exercised in a minimal isolated repository wrapper.
+- [ ] Run the complete repository `npm test`, Vite build and oxlint from a full checkout; execute the SQL migration in disposable PostgreSQL staging with rollback, concurrent-update and two-tenant tests.
+- [ ] Do not apply migration `20261128130000_recruitos_atomic_settings_store_audit.sql` to the shared RecruitOS project; the disposable Supabase branch remains blocked by its explicit compute-cost confirmation gate.
+
+## 2026-11-28 — Isolated settings Worker preview
+
+- [x] Deploy `recruitos-settings-atomic-smoke-20261128-r11` through the dedicated RecruitOS Cloudflare account with the committed settings route, bounded JSON reader and synthetic ten-case smoke harness; no bindings, secrets, Supabase or Render access.
+- [x] Enable observability with query-string redaction; deployment/version evidence is recorded in `docs/worker-settings-atomic-smoke-2026-11-28.md`.
+- [ ] Verify a real scheduled or direct HTTP edge invocation. Scheduled-invocation GraphQL queries returned no rows; the temporary Cron schedule was removed and the Workers API confirmed an empty schedule list. Do not count deployment acceptance or local tests as edge runtime success.
+
+## Remaining Worker platform atomicity gates — 2026-11-28
+
+- [ ] Add tenant-bound atomic workspace+audit persistence for the generic workspace-update branch; keep the existing candidate/interview/placement relational RPC paths intact.
+- [ ] Extend owner bootstrap persistence so the owner record and initialization audit event commit in one RPC/transaction.
+- [ ] Add atomic documents+audit persistence with staged private-file uploads, compensating cleanup on RPC failure, and deletion of superseded Storage objects only after metadata/audit commit.
+- [ ] Integrate sibling AI Billing subscription/Cashfree dispatch and AI model discovery without duplicating their handlers; preserve fail-closed method routing and raw-byte webhook signature verification.
