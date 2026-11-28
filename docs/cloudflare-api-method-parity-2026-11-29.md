@@ -1,14 +1,14 @@
 # RecruitOS exact Node / Cloudflare Worker method-parity inventory
 
-**Snapshot:** PR #188 integration branch, source state at `829be93a49f696e854e82413eaeaa586303cd7a4` (2026-11-29 01:58 IST review).  
+**Snapshot:** PR #188 integration branch, source state at `3df3c5b0e9ed9ad4a580e54f4f19cbea7aeab4c5` (2026-11-29 01:58 IST review).  
 **Node source:** `server/index.js`, blob `885d5dd34fe1cff049478f4972e070bdd52223ec`.  
-**Worker source:** `worker.js`, blob `1795f6d9f3a1a014aa50300828a282a0c2d117b3`.  
+**Worker source:** `worker.js`, blob `90a01c4a09bb462c1b97df55f4fa7802c54770fc`.  
 **Route registry:** `worker-api/routeConfig.js`, blob `7445181ab13de2809b0c1dd5ebbce3a1b12d0833`.  
 **Tenant resolution:** `worker-api/requestTenant.js`, Preview-only Supabase credentials and tenant bindings are now enforced before native repository construction.  
 **Path reservation/normalization:** `worker-api/legacyFallback.js`, blob `494fbf9c9c0a6c989fae21fdbf9c560a419ae102`.  
 **Base:** `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`.
 
-This is a method-level inventory, not a statement that all native handlers are enabled or accepted for production. It replaces the earlier coarse `12/22` summary: the current Node source has **43 method/path combinations across 32 path templates**. PR #188 has **24 native method/path registrations (55.8%)**; **19 combinations remain Node/Render-only**. All five native route-family flags remain default-off.
+This is a method-level inventory, not a statement that all native handlers are enabled or accepted for production. The current Worker also pins the legacy upstream origin to an exact HTTPS hostname allowlist: production defaults to recruitos-api.onrender.com, while Preview requires its own explicit allowed-host binding. It replaces the earlier coarse `12/22` summary: the current Node source has **43 method/path combinations across 32 path templates**. PR #188 has **24 native method/path registrations (55.8%)**; **19 combinations remain Node/Render-only**. All five native route-family flags remain default-off.
 
 ## Exact method/path matrix
 

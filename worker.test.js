@@ -618,7 +618,7 @@ test('Preview native routes never fall back to production Supabase bindings', as
       ASSETS: { fetch: () => Response.error() },
     });
     assert.equal(response.status, 503);
-    assert.equal((await response.json()).code, 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE');
+    assert.equal((await response.json()).code, 'PREVIEW_PRODUCTION_BINDINGS_PRESENT');
     assert.equal(calls, 0);
   } finally { globalThis.fetch = originalFetch; }
 });

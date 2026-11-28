@@ -5,8 +5,8 @@
 **Main SHA:** `b714c7a6840ca05a1760b106e3437d2c2667beba`  
 **Integration PR:** [#188](https://github.com/recruitosapp-collab/RecruitOS/pull/188)  
 **Integration branch:** `codex/worker-cutover-integration-main-20261128-r11`  
-**Integration head:** `829be93a49f696e854e82413eaeaa586303cd7a4`  
-**Exact comparison:** 177 ahead / 0 behind; merge base is the exact main SHA. GitHub reports the PR open, Draft and mergeable.
+**Integration head:** `3df3c5b0e9ed9ad4a580e54f4f19cbea7aeab4c5`  
+**Exact comparison:** 179 ahead / 0 behind; merge base is the exact main SHA. GitHub reports the PR open, Draft and mergeable.
 
 ## Repository-wide open PR graph
 
@@ -111,7 +111,7 @@ All rows below have status `ahead`, behind = 0 and merge base = `b714c7a6840ca05
 | `codex/worker-billing-route-registration-20261128-r1` | 356 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
 | `codex/worker-concurrent-tenant-context-regression` | 144 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
 | `codex/worker-cross-tenant-store-session-tests` | 118 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
-| `codex/worker-cutover-integration-main-20261128-r11` | 177 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-cutover-integration-main-20261128-r11` | 179 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
 | `codex/worker-gemini-model-discovery-20261128-r12` | 474 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
 | `codex/worker-native-ai-gemini-reservations-20261127` | 261 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
 | `codex/worker-native-fallback-guard-and-ai-route-registry-20261127` | 247 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
@@ -144,7 +144,7 @@ No branch was force-pushed, rebased or merged as part of this audit. No source P
 
 ## Integration branch integrity
 
-PR #188 remains a single main-based integration branch. The current head is `829be93a49f696e854e82413eaeaa586303cd7a4`, 177 commits ahead and zero behind main. The latest tenant-isolation changes were appended by fast-forward updates with the previous head as the sole parent. No source PR head was used as an integration parent.
+PR #188 remains a single main-based integration branch. The current head is `3df3c5b0e9ed9ad4a580e54f4f19cbea7aeab4c5`, 179 commits ahead and zero behind main. The latest tenant-isolation changes were appended by fast-forward updates with the previous head as the sole parent. No source PR head was used as an integration parent.
 
 ## Current Worker integration status
 
@@ -165,7 +165,7 @@ Read-only Render inspection at 2026-11-29 01:58 IST:
 - Last known live deployment remains `dep-dc09s6l6e07s73c4e5pg`, commit `f39904e4f33bd94b488033fe808fb56ef0f3e59a`.
 - Render recorded the deletion of `production-readiness` and branch switch to `main` on 2026-11-22 19:48:40 UTC.
 - HTTP, latency, CPU, memory and instance metrics for 2026-11-27 20:28 to 2026-11-28 20:28 UTC returned empty data arrays; application logs were empty. Upstream traffic volume is unknown.
-- The hard-coded Render origin and one generic upstream fetch remain behind the native route/fallback guard. No Render mutation or production fallback change was made.
+- The hard-coded Render default and one generic upstream fetch remain behind the native route/fallback guard. The fallback now enforces an exact HTTPS hostname allowlist: production defaults to recruitos-api.onrender.com, production overrides require RECRUITOS_API_ORIGIN_ALLOWED_HOST, and Preview requires RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST. No Render mutation or production fallback change was made.
 
 ## Validation and deployment
 
