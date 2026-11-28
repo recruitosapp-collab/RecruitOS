@@ -747,17 +747,19 @@ export async function handleDataMigrationRoute(request, {
       const cleanup = await Promise.allSettled(stagedFiles.map((id) => files.remove(id)));
       const cleanupFailed = cleanup.filter((result) => result.status === 'rejected').length;
       if (cleanupFailed) return json({ error: 'Import failed and some staged private files need reviewed cleanup.', code: 'DATA_MIGRATION_FILE_CLEANUP_PENDING', cleanupFailed }, 503);
-      if (error.status === 409 || error.status === 400) return json({ error: error.message }, error.status);
-      if (String(error.message || '').includes('changed after import preview') || error.status === 400) {
+      if (error.code === 'DATA_MIGRATION_CONCURRENT_MODIFICATION' || String(error.message || '').includes('changed after import preview')) {
         return json({ error: 'Workspace data changed after preview. Create a fresh import job and run preview again.', code: 'DATA_MIGRATION_CONCURRENT_MODIFICATION' }, 409);
       }
+      if (error.status === 409) return json({ error: error.message }, 409);
+      if (error.status === 400) return json({ error: error.message }, 400);
       return json({ error: error.message || 'Import commit failed.' }, 503);
     }
   }
 
   if (action === 'download' && request.method === 'GET') {
     if (job.operation !== 'export' || job.status !== 'completed') return json({ error: 'Export artifact is not ready.' }, 409);
-    const after = Math.max(-1, Number(url.searchParams.get('after')) || -1);
+    const requestedAfter = Number(url.searchParams.get('after'));
+    const after = Number.isInteger(requestedAfter) ? Math.max(-1, requestedAfter) : -1;
     try {
       const chunks = await repository.readChunks(job.id, 'artifact', after, 10);
       return json({ jobId: job.id, chunks, nextAfter: chunks.length ? chunks[chunks.length - 1].chunkIndex : after, done: chunks.length < 10 });
