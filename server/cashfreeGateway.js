@@ -11,7 +11,7 @@ export function cashfreeConfig(env = process.env) {
   const enabled = Boolean(sandboxMode && clientId && clientSecret)
   return {
     enabled,
-    mode: sandboxMode ? 'sandbox' : configuredMode === 'production' ? 'production' : 'disabled',
+    mode: sandboxMode ? 'sandbox' : 'disabled',
     clientId,
     clientSecret,
     apiVersion: env.CASHFREE_API_VERSION || API_VERSION,
