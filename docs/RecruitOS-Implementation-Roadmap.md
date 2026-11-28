@@ -590,7 +590,7 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [x] Exclude credentials, password hashes, sessions, tokens, API secrets, tenant/user/actor IDs, owner permissions, role/membership/settings, audit history and AI credit/payment balances from portable archives.
 - [x] Add explicit document/attachment authorization; source/preview/export job chunks use AES-256-GCM at rest, and imported attachments are written under the destination tenant's private-storage encryption derivation.
 - [x] Add tenant-scoped snapshot RPC, atomic import-apply RPC, optimistic workspace/document/audit timestamps, RLS + FORCE RLS and direct-table privilege revocation.
-- [x] Add hourly expired-payload purge RPC/Cloudflare Cron; seven-day source, preview and artifact payloads are removed while minimal job and append-only audit metadata remain.
+- [x] Add hourly expired-payload purge RPC/Cloudflare Cron behind independent `RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED`; seven-day source, preview and artifact payloads are removed while minimal job and append-only audit metadata remain.
 - [x] Integrate owner-only Data Migration as a tab in Admin > Integrations, reusing the existing `/api/integrations/*` public-API dispatcher and its no-legacy-proxy guard; data migration has a separate default-off feature flag and requires document-encryption/archive-signing bindings.
 - [ ] Execute Node repository/route/format/SQL/route-config/public-API tests, full repository tests, Vite build and oxlint.
 - [ ] Apply the migration only to a disposable non-production Supabase branch; test replay, rollback, concurrent workspace edits, chunk replay with fresh AES-GCM IVs, wrong-key/tampered ciphertext, import idempotency and retention purge.
