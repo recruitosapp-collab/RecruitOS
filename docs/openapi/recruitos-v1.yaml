@@ -102,7 +102,7 @@ paths:
     get:
       tags: [ATS]
       operationId: getCandidate
-      description: Email and phone are omitted unless candidates:pii:read is granted.
+      description: Candidate name, email and phone are omitted unless candidates:pii:read is granted.
       parameters: [{$ref: '#/components/parameters/id'}]
       responses:
         '200': {$ref: '#/components/responses/Item'}
