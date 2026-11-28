@@ -456,3 +456,12 @@ Render /api/* request logs from 21–28 November returned no rows; HTTP/CPU/memo
 - Full repository npm test, Vite build and oxlint not executed in a complete checkout.
 - No RecruitOS Cloudflare account control-plane connector was available in this run; the only listed Cloudflare connection is Recruzant Preview and was not used. No Cloudflare deployment or edge-runtime claim is made.
 - No production Worker/binding changes, database writes/migrations, Render mutations, source PR closures or GitHub Actions reruns occurred.
+## Post-update CI and Cloudflare preview verification — 2026-11-28 15:02 IST
+
+After the documentation-only update, live PR metadata shows current head 2bddd5ddc9bd027c4e66322bdc9cbf0dbf8fcce7, 51 commits ahead / 0 behind main, 19 changed files, 2,184 additions and 118 deletions. PR remains Open/Draft/Mergeable.
+
+Two PR-triggered GitHub Actions runs are now associated with this head: RecruitOS CI run 454 (run ID 46131458127, job verify) and Quality checks run 1053 (run ID 46131458164, job checks). Both completed with failure. The jobs endpoint returned the job IDs, but step summaries were empty and both job-log downloads returned 404 BlobNotFound. The failure cause is therefore unconfirmed. No rerun, retry or manual dispatch was performed.
+
+The Cloudflare Pages/Workers bot comment on PR #188 records the latest successful preview build/deployment at earlier commit c6fa005, deployment efe6b9a9-b392-4938-adb7-43a99e10812e, URL https://efe6b9a9-recruitos.recruitos-app.workers.dev, under the RecruitOS account/service. Every later listed commit through 9f16c89 shows Build: Skipped; current docs head 2bddd5d is not listed. This preview is stale and does not verify the current routeConfig/streaming-reader integration. Direct web and container HTTP requests to the preview were inaccessible (tool internal error / DNS resolution failure), so no edge smoke result is claimed.
+
+The only available Cloudflare connector in this session is for Recruzant Preview and was not used. No RecruitOS Cloudflare control-plane deployment was attempted. Do not use the earlier c6fa005 preview as release acceptance evidence.
