@@ -119,7 +119,7 @@ test('workspace migration rechecks role permissions for each audited entity and 
 
 test('workspace migration validates audit actors, timestamps, fields and duplicate event IDs', () => {
   assert.match(migration, /lower\(coalesce\(v_event->>'actorId', ''\)\) <> p_actor_id::text/i);
-  assert.match(migration, /v_event->>'at'[\s\S]*?\.\{3\}Z/i);
+  assert.match(migration, /v_event->>'at'[\s\S]*?\[\.\]\[0-9\]\{3\}Z/i);
   assert.match(migration, /workspace audit event IDs must be unique/i);
   assert.match(migration, /workspace audit event ID already exists/i);
 });
