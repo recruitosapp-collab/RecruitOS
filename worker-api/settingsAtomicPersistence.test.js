@@ -131,3 +131,8 @@ test('settings migration grants execution only to the service role', () => {
   assert.match(migration, /revoke all on function public\.recruitos_replace_workspace_settings_with_audit[\s\S]*?from public, anon, authenticated/i);
   assert.match(migration, /grant execute on function public\.recruitos_replace_workspace_settings_with_audit[\s\S]*?to service_role/i);
 });
+
+test('settings migration rejects field removal and validates only changed allowlisted values', () => {
+  assert.match(migration, /p_expected_settings \\? field\\.key and not \\(p_settings \\? field\\.key\\)/i);
+  assert.match(migration, /p_expected_settings -> v_key\\) is distinct from \\(p_settings -> v_key/i);
+});
