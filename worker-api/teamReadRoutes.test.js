@@ -18,14 +18,35 @@ function request(path, method = 'GET', body, headers = {}) {
 function harness({ actor = owner, users = [owner], initialRoles = roles, settings = {} } = {}) {
   const data = { users, roles: initialRoles.map((role) => ({ ...role, modules: [...role.modules] })), settings, 'audit-events': [] };
   const writes = [];
+  const membershipRevokedUsers = [];
   const stores = {
     async readStore(key) { return data[key] ?? null; },
     async writeStore(key, value) { data[key] = value; writes.push({ key, value }); },
-    async replaceUsers(expected, next) { if (JSON.stringify(data.users) !== JSON.stringify(expected)) return { saved: false, reason: 'conflict' }; data.users = next; return { saved: true }; },
+    async replaceUsers(expected, next) {
+      if (JSON.stringify(data.users) !== JSON.stringify(expected)) return { saved: false, reason: 'conflict' };
+      data.users = next;
+      return { saved: true };
+    },
+    async replaceUsersWithAudit(expected, next, events) {
+      if (JSON.stringify(data.users) !== JSON.stringify(expected)) return { saved: false, reason: 'conflict' };
+      for (const previous of expected) {
+        const updated = next.find((user) => user.id === previous.id);
+        if (previous.active === true && (!updated || updated.active !== true)) membershipRevokedUsers.push(previous.id);
+      }
+      data.users = next;
+      data['audit-events'] = [...data['audit-events'], ...events];
+      return { saved: true };
+    },
+    async replaceRolesWithAudit(expected, next, events) {
+      if (JSON.stringify(data.roles) !== JSON.stringify(expected)) return { saved: false, reason: 'conflict' };
+      data.roles = next;
+      data['audit-events'] = [...data['audit-events'], ...events];
+      return { saved: true };
+    },
   };
   const revokedUsers = [];
   const sessions = { async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {}, async revokeUser(id) { revokedUsers.push(id); } };
-  return { data, writes, stores, sessions, revokedUsers };
+  return { data, writes, stores, sessions, revokedUsers, membershipRevokedUsers };
 }
 
 test('owner reads and creates role definitions with audit history', async () => {
@@ -134,7 +155,8 @@ test('updates member role and active state, revoking sessions on deactivation', 
   const response = await handleTeamReadRoute(request('/api/users/' + member.id, 'PATCH', { active: false }), h);
   assert.equal(response.status, 200);
   assert.equal(h.data.users.find((user) => user.id === member.id).active, false);
-  assert.deepEqual(h.revokedUsers, [member.id]);
+  assert.deepEqual(h.revokedUsers, []);
+  assert.deepEqual(h.membershipRevokedUsers, [member.id]);
 });
 
 test('prevents removing owners, self, and members with direct reports', async () => {
@@ -149,7 +171,8 @@ test('prevents removing owners, self, and members with direct reports', async ()
   const removed = await handleTeamReadRoute(request('/api/users/' + manager.id, 'DELETE'), h);
   assert.equal(removed.status, 200);
   assert.equal(h.data.users.some((user) => user.id === manager.id), false);
-  assert.deepEqual(h.revokedUsers, [manager.id]);
+  assert.deepEqual(h.revokedUsers, []);
+  assert.deepEqual(h.membershipRevokedUsers, [manager.id]);
 });
 
 test('rejects stale concurrent user updates without overwriting newer data', async () => {
@@ -161,6 +184,7 @@ test('rejects stale concurrent user updates without overwriting newer data', asy
   assert.equal(response.status, 409);
   assert.equal(h.data.users.length, 1);
 });
+
 
 test('rejects oversized role and user mutation bodies before any persistence write', async () => {
   const h = harness();
@@ -178,26 +202,61 @@ test('rejects oversized role and user mutation bodies before any persistence wri
   assert.equal(h.data.users.length, 1);
 });
 
-
-test('rejects non-boolean user active flags before any persistence write', async () => {
-  const member = { id: '9d2aa51c-c29c-4602-8d2c-60a19c482218', name: 'Recruiter', email: 'r@example.test', roleId: 'recruiter', isOwner: false, active: true };
-  const h = harness({ users: [owner, member] });
-  for (const active of ['false', 'true', 0, 1, null]) {
-    const response = await handleTeamReadRoute(request('/api/users/' + member.id, 'PATCH', { active }), h);
-    assert.equal(response.status, 400);
-  }
-  assert.equal(h.data.users.find((user) => user.id === member.id).active, true);
-  assert.deepEqual(h.writes, []);
+test('does not commit a user mutation when the atomic user/audit RPC fails', async () => {
+  const h = harness();
+  h.stores.replaceUsersWithAudit = async () => { throw new Error('audit append failed'); };
+  const response = await handleTeamReadRoute(request('/api/users', 'POST', {
+    name: 'New Recruiter', email: 'new@example.test', password: 'long-password-123', roleId: 'recruiter',
+  }), h);
+  assert.equal(response.status, 503);
+  assert.deepEqual(h.data.users, [owner]);
   assert.deepEqual(h.data['audit-events'], []);
-  assert.deepEqual(h.revokedUsers, []);
 });
 
-test('rejects string role permission flags without mutating role or audit stores', async () => {
+test('does not commit a role mutation when the atomic role/audit RPC fails', async () => {
+  const h = harness();
+  const before = structuredClone(h.data.roles);
+  h.stores.replaceRolesWithAudit = async () => { throw new Error('audit append failed'); };
+  const response = await handleTeamReadRoute(request('/api/roles', 'POST', { name: 'Account Executive', modules: ['Dashboard'] }), h);
+  assert.equal(response.status, 503);
+  assert.deepEqual(h.data.roles, before);
+  assert.deepEqual(h.data['audit-events'], []);
+});
+
+test('role updates use optimistic atomic persistence and return conflict without mutation', async () => {
+  const h = harness();
+  h.stores.replaceRolesWithAudit = async () => ({ saved: false, reason: 'conflict' });
+  const response = await handleTeamReadRoute(request('/api/roles/recruiter', 'PATCH', { name: 'Senior Recruiter' }), h);
+  assert.equal(response.status, 409);
+  assert.equal(h.data.roles.find((role) => role.id === 'recruiter').name, 'Recruiter');
+  assert.deepEqual(h.data['audit-events'], []);
+});
+
+
+test('unsupported audit methods return a native 405 without reading or writing the audit store', async () => {
+  const h = harness();
+  let auditReads = 0;
+  const readStore = h.stores.readStore;
+  h.stores.readStore = async (key) => {
+    if (key === 'audit-events') auditReads += 1;
+    return readStore(key);
+  };
+  const response = await handleTeamReadRoute(request('/api/audit', 'POST'), h);
+  assert.equal(response.status, 405);
+  assert.equal(response.headers.get('allow'), 'GET');
+  assert.equal(auditReads, 0);
+  assert.deepEqual(h.writes, []);
+});
+
+
+test('rejects non-boolean role permissions and invalid module payloads without persistence', async () => {
   const h = harness();
   const before = structuredClone(h.data.roles);
   const cases = [
-    request('/api/roles', 'POST', { name: 'Bad canEdit', modules: [], canEdit: 'false' }),
-    request('/api/roles', 'POST', { name: 'Bad canManageTeam', modules: [], canManageTeam: 'false' }),
+    request('/api/roles', 'POST', { name: 'String Permission', modules: ['Candidates'], canEdit: 'false', canManageTeam: false }),
+    request('/api/roles', 'POST', { name: 'String Team Permission', modules: ['Candidates'], canEdit: false, canManageTeam: 'false' }),
+    request('/api/roles', 'POST', { name: 'Invalid Modules', modules: 'Candidates', canEdit: false, canManageTeam: false }),
+    request('/api/roles', 'POST', { name: 'Unknown Module', modules: ['Candidates', 'Unknown'], canEdit: false, canManageTeam: false }),
     request('/api/roles/recruiter', 'PATCH', { canEdit: 'false' }),
     request('/api/roles/recruiter', 'PATCH', { canManageTeam: 'false' }),
   ];
@@ -206,10 +265,20 @@ test('rejects string role permission flags without mutating role or audit stores
     assert.equal(response.status, 400);
   }
   assert.deepEqual(h.data.roles, before);
-  assert.deepEqual(h.writes, []);
   assert.deepEqual(h.data['audit-events'], []);
 });
 
+test('rejects string user active flags instead of coercing false to true', async () => {
+  const member = { id: '9d2aa51c-c29c-4602-8d2c-60a19c482218', name: 'Recruiter', email: 'r@example.test', roleId: 'recruiter', isOwner: false, active: true };
+  const h = harness({ users: [owner, member] });
+  for (const active of ['false', 'true', 0, 1, null]) {
+    const response = await handleTeamReadRoute(request('/api/users/' + member.id, 'PATCH', { active }), h);
+    assert.equal(response.status, 400);
+  }
+  assert.equal(h.data.users.find((user) => user.id === member.id).active, true);
+  assert.deepEqual(h.data['audit-events'], []);
+  assert.deepEqual(h.membershipRevokedUsers, []);
+});
 
 test('legacy string false owner and role flags cannot access team administration or audit', async () => {
   const legacyRecruiter = { ...owner, roleId: 'recruiter', isOwner: 'false' };
