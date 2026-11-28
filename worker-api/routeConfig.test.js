@@ -139,6 +139,10 @@ test('rejects single- and multi-encoded path separators inside native resource I
     '/api/documents/a%252fb',
     '/api/documents/a%5cb',
     '/api/documents/a%255cb',
+    '/api/documents/a%25252fb',
+    '/api/documents/a%2525252fb',
+    '/api/documents/a%252525252fb',
+    '/api/documents/a%2525252cb',
   ]) {
     const config = resolveEnabledRouteConfig({ pathname, method: 'DELETE', env: documentEnv });
     assert.equal(config.group, 'documents', pathname);
@@ -147,7 +151,7 @@ test('rejects single- and multi-encoded path separators inside native resource I
   }
 
   const teamEnv = enabled('RECRUITOS_WORKER_TEAM_ROUTES_ENABLED');
-  for (const pathname of ['/api/users/a%2fb', '/api/roles/a%252fb']) {
+  for (const pathname of ['/api/users/a%2fb', '/api/roles/a%252fb', '/api/users/a%2525252fb']) {
     const config = resolveEnabledRouteConfig({ pathname, method: 'DELETE', env: teamEnv });
     assert.equal(config.group, 'team', pathname);
     assert.equal(config.pathSupported, false, pathname);
