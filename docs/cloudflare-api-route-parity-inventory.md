@@ -310,3 +310,14 @@ The active-membership query now selects `tenant_id,user_id,status` and verifies 
 
 Exact Git blob hashes were verified for `worker-api/authorization.js`, `authorization.test.js`, `sessionStore.js` and `sessionStore.test.js`. The isolated Node 22.16 run passed 13/13 tests across the strict-boolean helper and membership-aware session repository, including cross-tenant membership-row rejection. Route-handler suites, full repository tests, Vite build, oxlint and live edge E2E remain unverified.
 
+
+
+## Owner bootstrap audit transaction and runtime compatibility correction — 2026-11-28
+
+The first-owner Worker path previously committed users plus membership through the owner bootstrap RPC, then wrote the bootstrap audit event separately. Audit-store failure could leave an owner created without a successful setup response/session. The integration branch now calls the new recruitos_bootstrap_workspace_owner_with_audit RPC from both Worker and Node cloud-persistence handlers; users, membership and audit history are one PostgreSQL transaction. Migration source: supabase/migrations/20261128150000_recruitos_atomic_owner_setup_audit.sql. It is not applied; disposable PostgreSQL compilation, rollback and concurrency tests remain required.
+
+The Worker still checks active membership on durable-session creation and every lookup. This is application-level membership revalidation; a concurrent membership-revocation/session-operation race still requires PostgreSQL staging tests.
+
+Node crypto note corrected: main wrangler.jsonc uses compatibility date 2026-11-19. Cloudflare's current documentation says Node.js compatibility is enabled by default for dates on/after 2026-08-04; node:crypto is fully supported except listed exceptions, and scrypt is not listed as unsupported. No explicit flag is required solely for this date. A real Worker login/hash invocation is still unverified and remains a release test. See https://developers.cloudflare.com/workers/runtime-apis/nodejs/ and https://developers.cloudflare.com/workers/runtime-apis/nodejs/crypto/.
+
+The latest recorded preview predates this owner-bootstrap code update; it is not current-head edge acceptance. No current-head Cloudflare HTTP/Observability smoke is claimed.
