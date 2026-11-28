@@ -413,3 +413,46 @@ No production database writes, migrations, Preview-to-production data copy, Rend
 ## Final bounded-body scan — 2026-11-28
 
 A post-port scan found one remaining direct `request.json()` in the Role PATCH handler. It was replaced with the shared 16 KiB reader and the existing oversized Role PATCH test now covers it. Final source scan of all five route modules confirms zero `request.text()` and zero `request.json()` calls; each imports/uses `readJsonObject`. The team route test file includes a no-write assertion for oversized role/user mutations, but that route suite has not yet been executed in a complete repository checkout. Current PR #188 head is `8cf5447c6022eada75a1dfd51317991d4b8c7481`, 47 ahead / 0 behind main.
+## Run 11 — current consolidation and Render release blockers (2026-11-28 15:02 IST)
+
+### Live branch state
+
+PR #188 remains the one clean main-based integration PR:
+- Base SHA: b714c7a6840ca05a1760b106e3437d2c2667beba
+- Current head: 9f16c897f5f8cbad9375cbfeda6a71787aae42fa
+- 48 commits ahead / 0 behind
+- 19 changed files; Open, Draft, Mergeable
+
+The 61 Worker-named branches were all compared with main: 50 have the exact main merge base and zero behind; 11 are diverged. Their ancestry ledger is in docs/Worker-Open-PR-Ancestry-2026-11-28.md. Long main-ancestor branches are still stacked feature histories, not safe wholesale merge candidates.
+
+### Canonical Worker audit
+
+- worker.js uses one routeConfig.group switch.
+- worker-api/routeConfig.js resolves the five current native families exactly once: auth/session, documents/private files, workspace, users/roles/audit, and settings.
+- worker-api/legacyFallback.js owns shared bounded path normalization, public-path reservation and the global fallback guard.
+- The five route modules import/use the shared streaming JSON reader. A fresh source scan found no direct request.text() or request.json() calls in those modules.
+- All five native route flags remain default-off. The hard-coded Render origin and generic upstream fetch remain intentionally available for rollback.
+- Platform Admin, billing/Cashfree, AI, privacy, public API/webhooks and product import/export are not yet fully integrated into this clean dispatcher. Do not mark route parity complete.
+
+### New dependency findings
+
+- Public API/webhook chain exact parent/head SHA equality is recorded in the ancestry ledger: #187 → #191 → #192 → #189 → #193 → #195 → #200 → #201. #200 and #201 are Node receiver/inbox examples, not Worker route handlers. #195 exact-host egress control must precede webhook delivery.
+- Preferred product import/export chain is #194 → #196 → #198 → #199, all exact-parent-linked. #190 is a competing route/migration implementation and remains excluded. Synthetic import/export E2E is still a release gate if this product feature is in scope.
+- PR #153 remains excluded because its current Worker source has the malformed if isApiRequest { statement and declaration-order defect.
+- Platform atomic-write PRs #177/#179/#183/#186 remain source-only dependencies. Current PR #188's minimal team/settings/workspace handlers still use separate store and audit writes; the atomic RPC chain has not been imported or staging-verified. Do not enable those native flags until the corresponding migration/rollback tests pass.
+
+### Render and workflow evidence
+
+Fresh Render read-only service inspection confirms recruitos-api (srv-dbuut5jl550s73bocf9g, workspace tea-dbuj5hdg1s2s73c16n20) remains active on branch main, Node runtime, one instance, auto-deploy off, not suspended, maintenance mode disabled. Latest live deploy remains dep-dc09s6l6e07s73c4e5pg at commit f39904e4f33bd94b488033fe808fb56ef0f3e59a.
+
+Render event evt-dc1ke660tbcc73arhrp0 on 22 November 2026 records deletion of branch production-readiness and service branch change to main. The current production Cloudflare deploy workflow still requires production-readiness both in its push trigger and job condition; GitHub compare for that ref returns 404. This workflow cannot be treated as release-ready until repaired. No workflow change or deploy was made.
+
+Render /api/* request logs from 21–28 November returned no rows; HTTP/CPU/memory/instance metrics returned no samples. Do not infer zero upstream traffic from missing observability. The 18 November non-zero-exit deployment attempts have no retained failure logs; the later live deployment succeeded, so the precise failure root cause remains unknown.
+
+### Verification boundary
+
+- Local exact-source tests: shared JSON reader 10/10; fallback helper 8/8.
+- Current PR #188 combined status: no status entries; workflow runs: none.
+- Full repository npm test, Vite build and oxlint not executed in a complete checkout.
+- No RecruitOS Cloudflare account control-plane connector was available in this run; the only listed Cloudflare connection is Recruzant Preview and was not used. No Cloudflare deployment or edge-runtime claim is made.
+- No production Worker/binding changes, database writes/migrations, Render mutations, source PR closures or GitHub Actions reruns occurred.
