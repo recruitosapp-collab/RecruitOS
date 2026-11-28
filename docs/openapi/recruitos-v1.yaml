@@ -268,6 +268,7 @@ paths:
     get:
       tags: [ATS]
       operationId: getRecruiter
+      description: Returns the same non-contact recruiter projection as the list API through a bounded tenant-scoped detail RPC; only an explicit incomplete-projection marker permits the complete compatibility fallback.
       parameters: [{$ref: '#/components/parameters/id'}]
       responses:
         '200': {$ref: '#/components/responses/Item'}
@@ -292,6 +293,7 @@ paths:
     get:
       tags: [ATS]
       operationId: getVendor
+      description: Returns the same non-contact vendor projection as the list API through a bounded tenant-scoped detail RPC; contact names, email, phone, GSTIN, address and notes are omitted.
       parameters: [{$ref: '#/components/parameters/id'}]
       responses:
         '200': {$ref: '#/components/responses/Item'}
