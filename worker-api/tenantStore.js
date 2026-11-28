@@ -645,13 +645,37 @@ export function createTenantStoreRepository({
     },
 
 
-    async writeCandidateConsentAndAudit(expectedWorkspace, workspace, auditEvents, consentEvent) {
+    async writeCandidateConsentAndAudit({
+      expectedWorkspace, workspace, auditEvents, consentEvent,
+      candidateRows = [], candidateSkills = [], candidateEmployments = [],
+      candidateEducation = [], candidateEvents = [], submissions = [], pipelineEvents = [],
+      interviews = [], interviewEvents = [], interviewAuditEvents = [],
+    }) {
       if (!expectedWorkspace || typeof expectedWorkspace !== 'object' || Array.isArray(expectedWorkspace)
         || !workspace || typeof workspace !== 'object' || Array.isArray(workspace)
-        || !Array.isArray(auditEvents)
+        || !Array.isArray(auditEvents) || !Array.isArray(candidateRows) || !Array.isArray(candidateEvents)
+        || !Array.isArray(submissions) || !Array.isArray(pipelineEvents)
+        || !Array.isArray(interviews) || !Array.isArray(interviewEvents) || !Array.isArray(interviewAuditEvents)
         || !consentEvent || typeof consentEvent !== 'object' || Array.isArray(consentEvent)) {
         throw new Error('RecruitOS candidate consent transaction is invalid.');
       }
+      const candidatePayload = buildCandidateWorkflowPayload({
+        tenantId: tenant, expectedWorkspace, workspace, auditEvents, submissions, pipelineEvents,
+        candidateRows, candidateSkills, candidateEmployments, candidateEducation, candidateEvents,
+      });
+      const { interviewRows, interviewEventRows } = toInterviewPersistenceRows({ interviews, events: interviewEvents });
+      const recruitment = {
+        candidates: candidatePayload.p_candidates,
+        candidate_skills: candidatePayload.p_candidate_skills,
+        candidate_employments: candidatePayload.p_candidate_employments,
+        candidate_education: candidatePayload.p_candidate_education,
+        candidate_events: candidatePayload.p_candidate_events,
+        submissions: candidatePayload.p_submissions,
+        pipeline_events: candidatePayload.p_pipeline_events,
+        interviews: interviewRows,
+        interview_events: interviewEventRows,
+        interview_audit_events: interviewAuditEvents,
+      };
       const response = await request('/rest/v1/rpc/recruitos_record_candidate_consent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -661,6 +685,7 @@ export function createTenantStoreRepository({
           p_workspace: workspace,
           p_audit_events: auditEvents,
           p_consent_event: consentEvent,
+          p_recruitment: recruitment,
         }),
       });
       let result;
@@ -672,6 +697,7 @@ export function createTenantStoreRepository({
       }
       return { saved: result.saved, reason: result.reason || null, duplicate: result.duplicate === true };
     },
+
 
     async writeStore(storeKey, payload) {
       validateStoreKey(storeKey);
