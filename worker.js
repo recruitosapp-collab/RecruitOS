@@ -600,7 +600,7 @@ async function platformReadiness(env, tenantId) {
   async scheduled(controller, env, ctx) {
     const tasks = [];
     if (controller?.cron === '0 * * * *'
-      && env.RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED === 'true'
+      && env.RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED === 'true'
       && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY) {
       tasks.push(purgeExpiredDataMigrationPayloads({
         supabaseUrl: env.SUPABASE_URL,
