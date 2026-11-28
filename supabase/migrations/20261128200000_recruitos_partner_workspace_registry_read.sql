@@ -14,7 +14,7 @@ create index if not exists workspace_stores_partner_search_gin_idx
       'simple'::regconfig,
       coalesce(payload #> '{workspaceData,Recruiters}', '[]'::jsonb)
         || coalesce(payload #> '{workspaceData,Vendors}', '[]'::jsonb),
-      '["string"]'::jsonb
+      '["string", "numeric"]'::jsonb
     )
   )
   where store_key = 'workspace';
@@ -130,7 +130,7 @@ begin
       and jsonb_to_tsvector('simple'::regconfig,
         coalesce(indexed.payload #> '{workspaceData,Recruiters}', '[]'::jsonb)
           || coalesce(indexed.payload #> '{workspaceData,Vendors}', '[]'::jsonb),
-        '["string"]'::jsonb
+        '["string", "numeric"]'::jsonb
       ) @@ plainto_tsquery('simple'::regconfig, btrim(p_query))
   ) then
     return jsonb_build_object('projection_ready', true, 'rows', '[]'::jsonb, 'total', 0);
