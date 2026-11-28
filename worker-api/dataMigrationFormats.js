@@ -344,12 +344,12 @@ export async function parseXlsx(bytes) {
   const matrix = [];
   let totalCells = 0;
   let previousWorksheetRow = 0;
-  for (const rowMatch of xml.matchAll(/<row\\b([^>]*)>([\\s\\S]*?)<\\/row>/gi)) {
+  for (const rowMatch of xml.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/gi)) {
     const rowAttributes = rowMatch[1];
     const rowContent = rowMatch[2];
-    const rowAttribute = rowAttributes.match(/\\br\\s*=\\s*(?:"([^"]*)"|'([^']*)')/i);
+    const rowAttribute = rowAttributes.match(/\br\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
     const declaredRow = rowAttribute ? (rowAttribute[1] ?? rowAttribute[2]) : null;
-    if (declaredRow !== null && !/^[1-9]\\d*$/.test(declaredRow)) {
+    if (declaredRow !== null && !/^[1-9]\d*$/.test(declaredRow)) {
       throw new Error('XLSX contains an invalid worksheet row reference.');
     }
     const worksheetRow = declaredRow === null ? previousWorksheetRow + 1 : Number(declaredRow);
@@ -359,13 +359,13 @@ export async function parseXlsx(bytes) {
     }
     previousWorksheetRow = worksheetRow;
     const cells = new Map();
-    for (const cellMatch of rowContent.matchAll(/<c\\b([^>]*)>([\\s\\S]*?)<\\/c>/gi)) {
+    for (const cellMatch of rowContent.matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/gi)) {
       totalCells += 1;
       if (totalCells > MAX_CELLS) throw new Error('XLSX exceeds the 500,000 cell limit.');
       const attributes = cellMatch[1];
       const body = cellMatch[2];
-      const reference = attributes.match(/\\br="([^"]+)"/i)?.[1] || 'A1';
-      const referenceMatch = /^([A-Z]{1,3})([1-9]\\d*)$/i.exec(reference);
+      const reference = attributes.match(/\br="([^"]+)"/i)?.[1] || 'A1';
+      const referenceMatch = /^([A-Z]{1,3})([1-9]\d*)$/i.exec(reference);
       if (!referenceMatch) throw new Error('XLSX contains an invalid cell reference.');
       const cellWorksheetRow = Number(referenceMatch[2]);
       const index = columnIndex(reference);
@@ -379,11 +379,11 @@ export async function parseXlsx(bytes) {
         throw new Error('XLSX exceeds the 256 column limit.');
       }
       if (cells.has(index)) throw new Error('XLSX contains a duplicate cell reference.');
-      const type = attributes.match(/\\bt="([^"]+)"/i)?.[1] || '';
+      const type = attributes.match(/\bt="([^"]+)"/i)?.[1] || '';
       let value = '';
-      if (type === 'inlineStr') value = [...body.matchAll(/<t\\b[^>]*>([\\s\\S]*?)<\\/t>/gi)].map((part) => decodeXml(part[1])).join('');
+      if (type === 'inlineStr') value = [...body.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/gi)].map((part) => decodeXml(part[1])).join('');
       else {
-        const raw = body.match(/<v>([\\s\\S]*?)<\\/v>/i)?.[1] ?? '';
+        const raw = body.match(/<v>([\s\S]*?)<\/v>/i)?.[1] ?? '';
         value = type === 's' ? (sharedStrings[Number(raw)] ?? '') : type === 'b' ? raw === '1' : decodeXml(raw);
       }
       cells.set(index, value);
@@ -410,3 +410,4 @@ export async function parseXlsx(bytes) {
       return { rowNumber, record };
     }),
   };
+}
