@@ -75,6 +75,16 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 - [ ] Test trial expiry, upgrade/downgrade, limit overage, payment failures, refunds, cancellation, data preservation and webhook replay.
 - Acceptance: plan limits are centrally managed; no downgrade/overage deletes customer data; credits cannot double-charge; all billing actions are auditable.
 
+## 2026-11-29 Public API placement detail and transactional webhook increment
+
+- [x] Add `GET /api/v1/placements/{id}` through a bounded tenant RPC that reuses complete placement registry reconciliation.
+- [x] Gate candidate name in placement detail on `candidates:read` + `candidates:pii:read` and current Candidates role/plan permission; sanitize checklist and replacement history.
+- [x] Add same-transaction `placement.created`, `placement.updated` and `placement.joined` outbox events with event-first/workspace-first duplicate suppression.
+- [x] Update OpenAPI, placement registry documentation, database schema notes and focused source-contract tests.
+- [ ] Execute the full repository Node test suite, build and lint.
+- [ ] Replay both placement detail/outbox migrations and rollback in disposable PostgreSQL; verify both transaction orderings, duplicate deliveries and query plans.
+- [ ] Run signed-in two-tenant Worker E2E and confirm PII denial, same-tenant fallback and fail-closed database errors.
+- [ ] Selectively port the Public API route/adapter into the Platform Foundation dispatcher; do not wholesale merge the divergent Public API branch or register a second Worker route.
 **Commercial source of truth:** `docs/RecruitOS-SaaS-Pricing-and-Billing-Specification.md`. Proposed prices and credit consumption are not final or implemented.
 
 ## Out of scope until separately approved
