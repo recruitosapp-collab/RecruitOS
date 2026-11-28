@@ -253,3 +253,16 @@ Keep all five native route flags default-off and keep Render service srv-dbuut5j
 - [ ] Keep production fallback and Render standby unchanged until all release gates pass.
 
 Two automatic PR checks failed (Quality checks #1076 and RecruitOS CI #477); their job logs are unavailable (404 BlobNotFound). No Actions rerun or manual dispatch was performed.
+
+
+## Run 11 follow-up — atomic owner session completion (2026-11-28 17:03 IST)
+
+- [x] Prepare the Worker bearer token and SHA-256 digest without persisting either before the owner transaction.
+- [x] Extend the tenant-bound owner bootstrap RPC to insert the durable recruitos_sessions digest row in the same transaction as the owner user store, active membership and audit event.
+- [x] Move role-catalog resolution and session preparation before the bootstrap commit so a missing role catalog or local preparation error cannot strand a newly created owner.
+- [x] Keep Node/Render standby compatibility by explicitly passing p_session: null to the shared RPC; the Node session-store contract is unchanged.
+- [x] Add route, session repository and migration-contract regressions for prepared-session creation and atomic persistence.
+- [ ] Execute the new auth/session route and repository tests in a complete local checkout.
+- [ ] Compile/replay the four-argument RPC migration in disposable PostgreSQL; verify rollback on session insert failure, audit failure, invalid expiry and concurrent first-owner attempts.
+- [ ] Deploy this exact integration head to isolated RecruitOS Cloudflare staging and verify first-owner setup returns a usable cookie, then login/logout and membership revocation on the real Worker runtime.
+- [ ] Keep production route flags, fallback and Render standby unchanged until all route parity, tenant isolation, CRUD, billing, documents, import/export and frontend E2E gates pass.

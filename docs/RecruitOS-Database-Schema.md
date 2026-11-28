@@ -121,15 +121,17 @@ These code-level checks do not replace disposable PostgreSQL concurrency tests. 
 
 
 
-## First-owner bootstrap audit transaction — proposed migration 20261128150000
+## First-owner bootstrap audit and session transaction — proposed migration 20261128150000
 
-The Worker and Node cloud-persistence setup paths now call the proposed RPC:
+The Worker setup path uses the proposed RPC:
 
-- Function: public.recruitos_bootstrap_workspace_owner_with_audit(uuid, jsonb, jsonb)
-- Inputs: tenant UUID, owner user JSON object, owner bootstrap audit event JSON object.
-- Transaction scope: lock agency row; lock/read the tenant users store and audit-events store; validate owner payload and owner-bound audit event; insert/update the owner users payload, active workspace_memberships row and appended audit-events payload in the same PostgreSQL transaction.
-- Audit contract: actorId and entityId must equal the new owner UUID; actorName must equal the owner name; action is initialized; entityType is WorkspaceOwner; changedFields is exactly account and owner_role; timestamp must parse as timestamptz.
+- Function: public.recruitos_bootstrap_workspace_owner_with_audit(uuid, jsonb, jsonb, jsonb).
+- Inputs: tenant UUID, owner user JSON object, owner-bound audit event JSON object and a nullable prepared-session JSON object.
+- Worker session object: only token_hash (lowercase SHA-256 digest) and expires_at; the raw bearer token never enters the RPC or database payload.
+- Worker preparation: sessions.prepare() generates the raw token and digest without a database write. The RPC inserts the durable recruitos_sessions row in the same transaction as the owner user store, active workspace_memberships row and appended audit-events store.
+- Rollback: invalid session metadata, duplicate token digest, owner validation failure or audit insertion failure rolls back the owner, membership, session and audit writes together.
+- Node standby compatibility: server/cloudStore.js explicitly passes p_session: null; Node retains its existing session-store contract while sharing the owner/membership/audit transaction.
+- Audit contract: actorId and entityId equal the new owner UUID; actorName equals the owner name; action is initialized; entityType is WorkspaceOwner; changedFields is exactly account and owner_role; timestamp must parse as timestamptz.
 - Security: SECURITY DEFINER, pinned search_path pg_catalog, pg_temp, explicit public schema qualification, execution revoked from public/anon/authenticated and granted only to service_role.
-- Compatibility: the existing recruitos_bootstrap_workspace_owner(uuid, jsonb) RPC is retained; new Worker and Node cloud-persistence handlers use the audited variant.
 
-The migration file is present in the integration branch but has not been applied. It must be compiled/replayed in disposable PostgreSQL, with audit-failure rollback, invalid-payload, concurrent-first-owner and cross-tenant tests before any production deployment.
+The migration file is present in the integration branch but has not been applied. It must be compiled/replayed in disposable PostgreSQL, with invalid-session and invalid-audit rollback, concurrent-first-owner and cross-tenant tests before any production deployment.

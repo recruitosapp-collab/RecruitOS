@@ -561,3 +561,30 @@ The exact Node route scan found 22 equality routes in server/index.js; 12 have W
 The owner-bootstrap audit migration contract test passed 3/3 in isolated Node 22.16. V8 syntax parsing passed for modified Worker/Node modules. New auth-route/adapter integration tests, PostgreSQL compilation/replay/rollback/concurrency, full npm test, Vite build, oxlint and current-head edge HTTP remain pending. Two automatic Actions checks failed with unavailable job logs (404 BlobNotFound); no rerun was performed. The latest docs-only head uses [skip ci] and has no workflow runs/status.
 
 The last recorded Cloudflare preview is stale relative to the owner-bootstrap code update. Render recruitos-api remains active standby and unchanged; production fallback remains unchanged. No production DB write/migration, Preview-to-production copy or production Cloudflare change occurred.
+
+
+## Run 11 follow-up — atomic owner session and fresh ancestry (2026-11-28 17:03 IST)
+
+### Owner setup transaction extension
+
+A second partial-commit window was found after the earlier owner + membership + audit RPC: the Worker created its durable session in a separate REST request after the owner transaction. If that request failed, setup could return 503 after the owner had already committed. A subsequent role-store read could also fail after a session had been created but before the cookie was returned.
+
+PR #188 now prepares the raw bearer token and SHA-256 digest without writing to Supabase, resolves the owner role catalog before commit, and passes only { token_hash, expires_at } into the owner bootstrap RPC. The SQL transaction writes the owner user store, active membership, durable recruitos_sessions row and audit store together. The cookie is returned only after the RPC confirms commit. Any SQL validation, session insert or audit failure rolls back all four writes. Node cloud persistence passes p_session: null and retains its current Node session-store behavior.
+
+The migration is still source-only. No PostgreSQL compilation/replay or database write has occurred. New route/session/migration tests were added but have not been executed in a complete checkout.
+
+### Fresh repository inventory
+
+- 184 open PRs were returned across two REST pages.
+- 99 PRs matched the explicit Worker/Cloudflare/Render/Supabase-tenant/webhook/billing/import-export/privacy/document scope filter; 78 exact parent-head SHA edges were found within that filtered set.
+- 61 Worker-named branches were returned by branch search. The 11 previously diverged Worker branches were re-compared against main and remain diverged; the other 50 were previously verified with main as exact merge base.
+- PR #188 remains based directly on main SHA b714c7a6840ca05a1760b106e3437d2c2667beba; current head is 7ba41530a33352f370dfe05c7c8aae879fbd0982, 92 commits ahead and 0 behind. It remains Open/Draft/Mergeable.
+- No source PR was merged, closed, rebased or force-pushed. The public API/webhook, AI/Billing, Core ATS and Admin import/export chains remain separately dependency-ordered.
+
+### Verification boundary
+
+The branch has no workflow runs or combined status entries at the latest code head because the commit used [skip ci]. Full npm test, Vite build, oxlint, PostgreSQL migration replay/rollback/concurrency and current-head Cloudflare edge HTTP remain pending. The previously recorded RecruitOS preview predates this update and direct workers.dev access remains unverified.
+
+Render service srv-dbuut5jl550s73bocf9g remains active standby and unchanged. Its last live deployment is still dep-dc09s6l6e07s73c4e5pg at f39904e4f33bd94b488033fe808fb56ef0f3e59a; the 28-Nov metrics/log query returned no samples, so upstream traffic volume is unknown. The hard-coded Render origin and generic fallback fetch remain in Worker source. Production fallback and production Cloudflare bindings were not changed.
+
+No production DB writes/migrations, Preview-to-production copies, Render mutations or Recruzant AI changes occurred.
