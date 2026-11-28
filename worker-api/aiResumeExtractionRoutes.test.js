@@ -125,7 +125,7 @@ test('rejects non-text data URLs and malformed base64', async () => {
   assert.equal((await wrongMime.json()).code, 'AI_RESUME_DATA_URL_INVALID');
 
   const malformed = await handleAiResumeExtractionRoute(
-    request({ fileName: 'resume.txt', dataUrl: 'data:text/plain;base64,%%%=' }),
+    request({ fileName: 'resume.txt', dataUrl: 'data:text/plain;base64,AB==' }),
     harness(),
   );
   assert.equal(malformed.status, 400);
