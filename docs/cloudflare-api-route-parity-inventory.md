@@ -3,7 +3,7 @@
 **Snapshot:** `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba` (2026-11-28 review).
 **Sources:** `server/index.js` (Node compatibility API) and `worker.js` (Cloudflare entrypoint).
 
-This inventory describes the checked-in `main` baseline and the small main-based integration increment in PR #188. It does not treat unmerged sibling PR code as deployed or enabled.
+This inventory distinguishes the checked-in `main` baseline from the current main-based integration candidate in PR #188. Unmerged sibling PR code is not represented as deployed or enabled.
 
 ## Current Worker dispatch on main
 
@@ -135,7 +135,7 @@ worker-api/legacyFallback.js owns shared bounded path normalization and the perm
 ### Deliberate compatibility behavior
 
 - Route flags remain default-off in production.
-- If an enabled handler returns null because its tenant store has not yet been migrated, the legacy Node/Render path remains available until the global fallback guard is enabled after staging.
+- If an enabled handler returns no Response, PR #188 returns HTTP 501 WORKER_ROUTE_HANDLER_UNAVAILABLE with Cache-Control: no-store; it does not invoke a second Node/Render handler. The legacy path remains available only for API routes not owned by an enabled native family while the global fallback flag is not true. /api/v1/* and /api/integrations/* are always reserved from the Render proxy and return Worker-only 501 until their native implementation is integrated.
 - The global RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true guard still runs after native dispatch and before origin validation/upstream fetch.
 - /api/v1 and /api/integrations are reserved from Render even while their public API handler is not yet integrated.
 - The hard-coded Render origin remains as standby; no production binding or deployment was changed.
@@ -230,11 +230,11 @@ When `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`, the global guard now recogniz
 ## Remaining Render dependencies — default branch inventory
 
 - `worker.js`: hard-coded `https://recruitos-api.onrender.com` standby origin, `RECRUITOS_API_ORIGIN` override and one generic upstream fetch.
-- `.github/workflows/cloudflare-production-deploy.yml`: direct Render health and auth setup-status preflight calls before Worker deployment; trigger/job guard both require `production-readiness`. GitHub ref lookup for that branch returned 404 at the time of this inventory.
+- `.github/workflows/cloudflare-production-deploy.yml` in PR #188: manual workflow_dispatch only, required boolean confirm_cloudflare_only, job restricted to main, then npm ci, npm test, npm run build, Worker deploy and /api/health plus /api/edge-health checks. The deleted production-readiness trigger/checkout and direct Render preflight curls are removed in this PR branch. This workflow has not been dispatched and does not constitute production cutover.
 - `worker.test.js`: explicit fallback regression assertion.
 - README, recovery documentation, online launch checklist and production launch plan still describe Render as the current API runtime.
 
-The fallback and workflow references are intentionally retained until the full isolated staging gates pass.
+The hard-coded HTTPS Render origin and generic upstream fetch remain intentionally available as rollback until isolated staging gates pass. The production deployment workflow has been converted to manual, main-only, explicit-confirmation release in this PR branch; it remains unexecuted.
 
 
 ### Final team-body scan
@@ -267,7 +267,7 @@ The PR #188 branch has one canonical routeConfig.js resolver and one switch(rout
 
 ### Release workflow dependency
 
-The Render service event on 22 November 2026 records deletion of production-readiness and service branch change to main. The current .github/workflows/cloudflare-production-deploy.yml still requires production-readiness for both push trigger and job condition. This must be reconciled in a controlled release workflow change; do not make a production deployment or fallback change as part of this documentation update.
+The Render service event on 22 November 2026 records deletion of production-readiness and service branch change to main. PR #188 now corrects .github/workflows/cloudflare-production-deploy.yml: manual-only, main-only, explicit boolean release confirmation, test/build before deploy, and no direct Render preflight. This change is only on the PR branch and has not been dispatched or deployed to production.
 ## Run 11 security delta — strict booleans and membership-aware sessions
 
 PR #188 rejects non-boolean values for user active state and role canEdit/canManageTeam flags before mutation. String values such as "false" cannot become truthy permissions.
@@ -432,3 +432,16 @@ Production `recruitos` remains on its existing deployment with `RECRUITOS_DISABL
 ### Document dependency scope correction
 
 The current generic `documentRoutes.js` still performs separate document-store and audit-store writes plus private-file side effects. PR #62 adds strict retention-date validation and a consent-withdrawal batch endpoint; PR #64 adds an atomic RPC for that specific batch only. It does not make generic upload/replace/delete/retention operations atomic. PRs #127/#130/#133 are primarily backup/restore staging compensation and private-file tenant-prefix/RLS evidence, not direct generic document-route fixes. Keep the Documents route flag off until generic CRUD metadata+audit atomicity and file staging/compensation/recovery are implemented and tested. Keep backup/restore as a separate release gate.
+
+
+## Current integration snapshot — 2026-11-28 20:57 IST
+
+- PR #188 head: a8aa01565874819f1a9cd1c7d5fda8d07c5cfde8; exact base/merge-base: b714c7a6840ca05a1760b106e3437d2c2667beba; 142 commits ahead / 0 behind; 41 files changed, 5,867 additions and 323 deletions; Open, Draft, GitHub mergeable.
+- Worker dispatch: one routeConfig.js resolver, one switch(routeConfig.group) in worker.js, five default-off native route families, no duplicate handler registrations. A registered handler that returns no Response now fails closed with 501; malformed/unregistered subpaths under an enabled family return 404 rather than proxying.
+- Route parity remains source-level 12/22 Node API path families. Platform Admin, billing/Cashfree, AI, privacy, Public API/webhooks and Admin import/export are not yet integrated into this branch. Generic document metadata/audit plus private-file side effects remain non-atomic; keep Documents default-off.
+- Cloudflare's PR bot confirms Build Success and Deployment Success for the current PR head a8aa015: deployment 6e605bf4-d232-4966-bcd3-4c2be13d2279, preview URL https://codex-worker-cutover-integration-main-20261128-r11-recruitos.recruitos-app.workers.dev. Direct HTTP requests to /api/health and /api/edge-health were inaccessible to the available clients, so no route execution/auth/CRUD E2E is claimed. Confirm preview binding isolation before any sensitive E2E.
+- GitHub enumerated 192 open PRs; 190 match the broad Worker/cutover scope; exact base-SHA-to-parent-head matching found 169 dependency edges and 23 roots. All 61 Worker-named branches were compared against exact main: 50 have the exact main merge-base and zero behind; 11 are diverged. The branch codex/worker-billing-lifecycle-integrated-20261128 now resolves at 413 ahead / 0 behind; an earlier compare 404 was transient.
+- PR #188's production workflow is now manual-only and main-only, requires confirm_cloudflare_only=true, runs tests/build before deployment, and verifies both health endpoints. It removes the deleted production-readiness ref and direct Render health/setup-status preflights. The workflow has not been run.
+- Current head has no combined status entries. Associated PR runs Quality checks #1112 and RecruitOS CI #513 failed; job-log retrieval returned 404 BlobNotFound, so the failure cause is unknown. No manual dispatch or retry was made. Full npm test, Vite build, oxlint and PostgreSQL migration replay/rollback/concurrency remain pending.
+- Render recruitos-api (srv-dbuut5jl550s73bocf9g) remains active, unsuspended, one instance, main, auto-deploy off; latest live deployment dep-dc09s6l6e07s73c4e5pg from f39904e4f33bd94b488033fe808fb56ef0f3e59a. The six 18-Nov failures were post-build nonZeroExit: 1, evicted=false; later retry succeeded. 28-Nov 00:00–16:00 UTC logs/HTTP/CPU/memory/instance metrics returned no samples; upstream volume is unknown.
+- The hard-coded HTTPS Render origin and one guarded generic upstream fetch remain. The last production fallback snapshot was historical (disable=false, so fallback permitted), not re-read in this checkpoint. No production Worker binding/deployment, production DB write/migration, Preview-to-production copy, Render mutation, source PR closure or Recruzant AI work occurred.
