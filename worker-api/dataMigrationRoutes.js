@@ -207,8 +207,10 @@ function makeRecord(raw, mapping, sourceSystem, preserveId = false) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Each imported row must be an object.');
   rejectSensitive(raw);
   const recordJson = raw.record_json || raw.recordJson;
+  const recordJsonPresent = typeof recordJson === 'string' && recordJson.trim().length > 0;
+  const relationshipIdFields = new Set(Object.keys(RELATIONSHIP_FIELDS));
   let result = {};
-  if (typeof recordJson === 'string' && recordJson.trim()) {
+  if (recordJsonPresent) {
     const text = recordJson.startsWith('json:') ? recordJson.slice(5) : recordJson;
     try { result = JSON.parse(text); } catch { throw new Error('record_json is not valid JSON.'); }
     if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('record_json must contain an object.');
@@ -216,7 +218,9 @@ function makeRecord(raw, mapping, sourceSystem, preserveId = false) {
   }
   for (const [source, value] of Object.entries(raw)) {
     if (source === 'record_json' || source === 'recordJson') continue;
+    const explicitMapping = Object.prototype.hasOwnProperty.call(mapping || {}, source);
     const target = mapping?.[source] || source.replace(/[_\s-]+([a-z0-9])/gi, (_, letter) => letter.toUpperCase());
+    if (recordJsonPresent && !explicitMapping && (target === 'id' || relationshipIdFields.has(target)) && Object.prototype.hasOwnProperty.call(result, target)) continue;
     if (!/^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(target)) throw new Error('Mapped field ' + source + ' has an invalid RecruitOS field name.');
     if (isForbiddenField(target)) throw new Error('Credential/session fields cannot be imported.');
     if (value === '' || value === undefined) continue;
@@ -227,7 +231,7 @@ function makeRecord(raw, mapping, sourceSystem, preserveId = false) {
     result[target] = normalized;
   }
   if (!result.id) result.id = crypto.randomUUID();
-  else if (!preserveId) result.id = String(result.id);
+  else if (!preserveId && !recordJsonPresent) result.id = String(result.id);
   if (!result.recordCode) result.recordCode = 'IMP-' + String(result.id).replace(/[^a-z0-9]/gi, '').slice(0, 10).toUpperCase();
   result.externalRefs = {
     ...(result.externalRefs && typeof result.externalRefs === 'object' ? result.externalRefs : {}),
