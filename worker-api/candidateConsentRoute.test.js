@@ -10,10 +10,25 @@ const roles = [
   { id: 'viewer', modules: ['Candidates', 'Interviews'], canEdit: false },
 ];
 const capturedCandidate = () => ({
-  id: 'candidate-1', name: 'Candidate One', consentStatus: 'Not captured', consentDate: '',
+  id: 'candidate-1', recordCode: 'CND-0001', name: 'Candidate One', role: 'Engineer',
+  email: 'candidate@example.test', phone: '+919876543210', location: 'Delhi',
+  source: 'Direct', status: 'Sourced', submissions: [],
+  consentStatus: 'Not captured', consentDate: '',
+});
+const activeInterview = () => ({
+  id: 'interview-active', recordCode: 'INT-0001', candidateId: 'candidate-1', candidate: 'Candidate One',
+  requirementId: 'requirement-1', clientId: 'client-1', client: 'Northstar', role: 'Engineer',
+  round: 'Round 1', date: '2026-11-27', time: '10:30', timeZone: 'Asia/Kolkata',
+  durationMinutes: 60, type: 'Video', interviewer: 'Hiring Manager',
+  meetingLink: 'https://meet.example.test/room/1', status: 'Scheduled', outcome: '',
+  feedback: '', followUpDate: '', startAtUtc: '2026-11-27T05:00:00.000Z', endAtUtc: '2026-11-27T06:00:00.000Z',
+  createdAt: '2026-11-26T08:00:00.000Z', createdBy: owner.id,
+  updatedAt: '2026-11-27T08:00:00.000Z', updatedBy: owner.id, history: [],
 });
 const baseWorkspace = () => ({
-  clients: [], requirements: [], candidates: [capturedCandidate()], interviews: [], workspaceData: {},
+  clients: [{ id: 'client-1', company: 'Northstar' }],
+  requirements: [{ id: 'requirement-1', clientId: 'client-1', client: 'Northstar', role: 'Engineer' }],
+  candidates: [capturedCandidate()], interviews: [], workspaceData: { Recruiters: [], Vendors: [] },
 });
 function harness({ actor = owner, workspace = baseWorkspace(), settings = {}, adapter = true } = {}) {
   const data = { users: [actor], roles, workspace, settings, 'audit-events': [] };
@@ -22,18 +37,25 @@ function harness({ actor = owner, workspace = baseWorkspace(), settings = {}, ad
     get: async (value) => value === token ? { userId: actor.id, expiresAt: Date.now() + 60_000 } : null,
     revoke: async () => {},
   };
+  let lastConsentWrite = null;
   const stores = {
     readStore: async (key) => structuredClone(data[key] ?? null),
     writeStore: async (key, value) => { data[key] = structuredClone(value); writes.push(key); },
+    listCandidateRegistry: async () => ({ projectionReady: true, rows: [] }),
   };
-  if (adapter) stores.writeCandidateConsentAndAudit = async (expected, next, events, consentEvent) => {
-    if (JSON.stringify(data.workspace) !== JSON.stringify(expected)) return { saved: false, reason: 'conflict' };
-    data.workspace = structuredClone(next);
-    data['audit-events'] = [...data['audit-events'], ...structuredClone(events)];
+  if (adapter) stores.writeCandidateConsentAndAudit = async (payload) => {
+    if (JSON.stringify(data.workspace) !== JSON.stringify(payload.expectedWorkspace)) return { saved: false, reason: 'conflict' };
+    data.workspace = structuredClone(payload.workspace);
+    data['audit-events'] = [
+      ...data['audit-events'],
+      ...structuredClone(payload.auditEvents),
+      ...structuredClone(payload.interviewAuditEvents),
+    ];
+    lastConsentWrite = structuredClone(payload);
     writes.push('atomic-consent');
-    return { saved: true, duplicate: false, eventId: consentEvent.event_id };
+    return { saved: true, duplicate: false, eventId: payload.consentEvent.event_id };
   };
-  return { data, writes, sessions, stores };
+  return { data, writes, sessions, stores, get lastConsentWrite() { return lastConsentWrite; } };
 }
 function consentRequest(candidateId, body, headers = {}, method = 'POST') {
   return new Request('https://recruitos.test/api/candidates/' + encodeURIComponent(candidateId) + '/consent', {
@@ -55,6 +77,8 @@ test('Worker captures consent atomically with server actor, timestamp and audit 
   assert.equal(body.candidate.consentCapturedBy, owner.id);
   assert.equal(body.candidate.consentHistory.length, 1);
   assert.equal(h.data['audit-events'][0].action, 'consent_captured');
+  assert.equal(h.lastConsentWrite.candidateEvents.length, 1);
+  assert.equal(h.lastConsentWrite.interviews.length, 0);
   assert.deepEqual(h.writes, ['atomic-consent']);
 });
 
@@ -84,20 +108,18 @@ test('Worker withdrawal records immutable evidence and cancels only active inter
   const candidate = {
     ...capturedCandidate(), consentStatus: 'Captured', consentDate: '2026-11-27',
     consentMethod: 'Email', consentPurposes: ['recruitment_and_job_matching'],
-    consentNoticeVersion: 'privacy-notice-v1', consentCapturedAt: '2026-11-27T10:00:00.000Z',
-    consentCapturedBy: owner.id,
+    consentNoticeVersion: 'privacy-notice-v1', consentEvidenceReference: '', consentCapturedAt: '2026-11-27T10:00:00.000Z',
+    consentCapturedBy: owner.id, consentWithdrawnAt: '',
     consentHistory: [{
       id: '4a20d13b-1e3d-4d7f-9f9d-43b0c2a3b781', action: 'captured', at: '2026-11-27T10:00:00.000Z',
       actorId: owner.id, consentDate: '2026-11-27', method: 'Email',
       purposes: ['recruitment_and_job_matching'], noticeVersion: 'privacy-notice-v1',
     }],
   };
+  candidate.submissions = [{ id: 'SUB-1', requirementId: 'requirement-1', stage: 'Interview', notes: 'Submitted' }];
   const workspace = {
     ...baseWorkspace(), candidates: [candidate],
-    interviews: [
-      { id: 'interview-active', candidateId: 'candidate-1', status: 'Scheduled', outcome: 'Selected', followUpDate: '2026-11-29', history: [] },
-      { id: 'interview-complete', candidateId: 'candidate-1', status: 'Completed', outcome: 'Selected', history: [] },
-    ],
+    interviews: [activeInterview(), { ...activeInterview(), id: 'interview-complete', recordCode: 'INT-0002', status: 'Completed' }],
   };
   const h = harness({ workspace });
   const response = await handleWorkspaceRoute(consentRequest('candidate-1', {
@@ -108,8 +130,11 @@ test('Worker withdrawal records immutable evidence and cancels only active inter
   assert.equal(h.data.workspace.candidates[0].consentHistory.length, 2);
   assert.equal(h.data.workspace.interviews[0].status, 'Cancelled');
   assert.equal(h.data.workspace.interviews[1].status, 'Completed');
+  assert.equal(h.data.workspace.candidates[0].submissions[0].stage, 'Withdrawn');
   assert.ok(h.data['audit-events'].some((event) => event.action === 'consent_withdrawn'));
-  assert.ok(h.data['audit-events'].some((event) => event.action === 'cancelled_consent'));
+  assert.equal(h.lastConsentWrite.pipelineEvents.length, 1);
+  assert.equal(h.lastConsentWrite.interviewEvents.length, 1);
+  assert.equal(h.lastConsentWrite.interviews[0].status, 'Cancelled');
 });
 
 test('Worker fails closed when atomic consent persistence is absent or conflicts', async () => {
