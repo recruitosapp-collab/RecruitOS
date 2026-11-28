@@ -14,7 +14,7 @@ This is a method-level inventory, not a statement that all native handlers are e
 
 | # | Node method | Node path template | PR #188 Worker dispatch | Gate / gap |
 |---:|---|---|---|---|
-| 1 | GET | `/api/health` | Node/Render fallback; not a native Worker route | Preserve Node tenant and workspace-suspension checks. `/api/edge-health` is the separate Worker-only liveness endpoint |
+| 1 | GET | `/api/health` | Node/Render fallback; not a native Worker route | Preserve Node configured-tenant x-tenant-id validation; Node explicitly skips workspace-suspension checks for /api/health. `/api/edge-health` is the separate Worker-only liveness endpoint |
 | 2 | GET | `/api/auth/setup-status` | Native auth/session | `RECRUITOS_WORKER_AUTH_ROUTES_ENABLED`; auth E2E pending |
 | 3 | GET | `/api/audit` | Native team | `RECRUITOS_WORKER_TEAM_ROUTES_ENABLED`; audit migration/tenant E2E pending |
 | 4 | POST | `/api/auth/setup` | Native auth/session | Owner + membership + session + audit RPC source integrated; PostgreSQL replay pending |
