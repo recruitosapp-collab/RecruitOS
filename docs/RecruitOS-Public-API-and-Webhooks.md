@@ -38,7 +38,7 @@ The current read adapter uses the tenant-scoped Supabase workspace_stores compat
 
 ### Data minimization
 
-Candidate email and phone are omitted by default. They require the separate candidates:pii:read scope, in addition to candidates:read. Resume/document content, passwords, private storage keys, GSTIN, billing addresses, webhook secrets and internal source snapshots are not part of the public projection.
+Candidate name, email and phone are omitted by default. They require the separate candidates:pii:read scope, in addition to candidates:read. Resume/document content, passwords, private storage keys, GSTIN, billing addresses, webhook secrets and internal source snapshots are not part of the public projection.
 
 The public API currently supports GET only. Write scopes and CRUD routes are not issued or advertised until the relevant domain transaction, idempotency, consent, ownership and audit paths are available.
 
@@ -105,7 +105,7 @@ A database trigger on the tenant's workspace snapshot emits minimized events int
 - GET /api/integrations/webhooks/{id}/deliveries
 - DELETE /api/integrations/webhooks/{id}
 
-Only HTTPS destinations on port 443 are accepted. URL credentials, query strings, fragments, localhost, local/internal/test names and private/reserved IP literals are rejected. Redirects are not followed. This is a useful SSRF baseline, not a substitute for a production outbound egress allowlist: DNS rebinding cannot be fully ruled out by URL parsing alone. Add a verified destination/egress policy before enabling subscriptions for untrusted tenant owners.
+Only HTTPS destinations on port 443 are accepted. URL credentials, query strings, fragments, localhost, local/internal/test names and all IP literals are rejected. Redirects are not followed. This is a useful SSRF baseline, not a substitute for a production outbound egress allowlist: DNS rebinding cannot be fully ruled out by URL parsing alone. Add a verified destination/egress policy before enabling subscriptions for untrusted tenant owners.
 
 A 256-bit signing secret is generated once. It is encrypted with AES-GCM before persistence using the Worker-only RECRUITOS_WEBHOOK_ENCRYPTION_KEY binding (canonical base64 for 32 bytes). The database stores ciphertext, nonce, key version and SHA-256 fingerprint only. The raw signing secret is returned once on create/rotate.
 
