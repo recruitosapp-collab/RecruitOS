@@ -107,10 +107,12 @@ test('team directory requires team-management permission and returns public user
   assert.deepEqual(body.roles.map((role) => role.id), ['owner', 'recruiter']);
 });
 
-test('falls back to legacy API until users have been migrated and rejects cross-origin requests', async () => {
+test('fails closed when users have not been migrated and rejects cross-origin requests', async () => {
   const h = harness();
   h.stores.readStore = async (key) => key === 'users' ? null : h.data[key] ?? null;
-  assert.equal(await handleTeamReadRoute(request('/api/roles'), h), null);
+  const unavailable = await handleTeamReadRoute(request('/api/roles'), h);
+  assert.equal(unavailable.status, 503);
+  assert.equal((await unavailable.json()).code, 'WORKER_AUTH_STORE_UNAVAILABLE');
   const blocked = await handleTeamReadRoute(request('/api/roles', 'GET', undefined, { Origin: 'https://attacker.example' }), harness());
   assert.equal(blocked.status, 403);
 });

@@ -87,8 +87,8 @@ function recordFailedLogin(key, now) {
 }
 
 /**
- * Worker-native auth routes. If the users store has not been migrated into
- * Supabase yet, return null so the existing API remains authoritative.
+ * Worker-native auth routes. When the native route is enabled, missing tenant
+ * stores fail closed; first-owner setup may bootstrap an absent users store.
  */
 export async function handleAuthSessionRoute(request, { sessions, stores, setupToken = '', now = () => Date.now() }) {
   const url = new URL(request.url);
@@ -104,7 +104,7 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
   if (url.pathname === '/api/auth/setup-status' && request.method === 'GET') {
     try {
       const users = await stores.readStore('users');
-      if (users == null) return null;
+      if (users == null) return json({ setupRequired: true });
       if (!Array.isArray(users)) return json({ error: 'Workspace user store is unavailable.' }, 503);
       return json({ setupRequired: users.length === 0 });
     } catch {
@@ -116,9 +116,8 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
   if (url.pathname === '/api/auth/setup' && request.method === 'POST') {
     try {
       const users = await stores.readStore('users');
-      if (users == null) return null;
-      if (!Array.isArray(users)) return json({ error: 'Workspace user store is unavailable.' }, 503);
-      if (users.length) return json({ error: 'Workspace admin is already set up.' }, 409);
+      if (users != null && !Array.isArray(users)) return json({ error: 'Workspace user store is unavailable.' }, 503);
+      if (Array.isArray(users) && users.length) return json({ error: 'Workspace admin is already set up.' }, 409);
       if (!setupToken) return json({ error: 'Owner setup is not configured. Contact the workspace administrator.' }, 503);
       const parsed = await readJson(request);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
@@ -180,7 +179,7 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
 
     try {
       const users = await stores.readStore('users');
-      if (users == null) return null;
+      if (users == null) return json({ error: 'Workspace user store is unavailable for Worker-native sign-in.', code: 'WORKER_AUTH_STORE_UNAVAILABLE' }, 503);
       if (!Array.isArray(users)) return json({ error: 'Workspace user store is unavailable.' }, 503);
       const roles = await stores.readStore('roles');
       const user = users.find((candidate) => candidate?.email === email && candidate.active !== false);
@@ -202,7 +201,7 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
     if (!token) return json({ error: 'Sign in required.' }, 401);
     try {
       const users = await stores.readStore('users');
-      if (users == null) return null;
+      if (users == null) return json({ error: 'Workspace user store is unavailable for Worker-native session verification.', code: 'WORKER_AUTH_STORE_UNAVAILABLE' }, 503);
       if (!Array.isArray(users)) return json({ error: 'Workspace user store is unavailable.' }, 503);
       const session = await sessions.get(token);
       if (!session || !Number.isFinite(session.expiresAt) || session.expiresAt <= now()) {
@@ -223,8 +222,6 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
   if (url.pathname === '/api/auth/logout' && request.method === 'POST') {
     const token = cookieValue(request, 'recruitos_session');
     try {
-      const users = await stores.readStore('users');
-      if (users == null) return null;
       if (token) await sessions.revoke(token);
       return json({ ok: true }, 200, { 'Set-Cookie': expiredCookie() });
     } catch {

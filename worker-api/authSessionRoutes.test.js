@@ -70,7 +70,7 @@ test('logout revokes the cookie token and clears it securely', async () => {
   let revoked;
   const response = await handleAuthSessionRoute(request('/api/auth/logout', 'POST', undefined, 'recruitos_session=logout-token'), {
     sessions: { revoke: async (token) => { revoked = token } },
-    stores: { readStore: async () => [owner] },
+    stores: { readStore: async () => null },
   });
   assert.equal(response.status, 200);
   assert.equal(revoked, 'logout-token');
@@ -115,12 +115,17 @@ test('native login rejects wrong password and unknown account uniformly', async 
   assert.deepEqual(await wrong.json(), await unknown.json());
 });
 
-test('native auth routes fall back to the legacy API until the user store is migrated', async () => {
+test('native auth fails closed on missing users while setup status remains bootstrap-aware', async () => {
   const h = { sessions: {}, stores: { readStore: async () => null } };
-  assert.equal(await handleAuthSessionRoute(request('/api/auth/setup-status'), h), null);
-  assert.equal(await handleAuthSessionRoute(request('/api/auth/login', 'POST', { email: 'a@b.com', password: 'pw' }), h), null);
-  assert.equal(await handleAuthSessionRoute(request('/api/auth/session', 'GET', undefined, 'recruitos_session=legacy-token'), h), null);
-  assert.equal(await handleAuthSessionRoute(request('/api/auth/logout', 'POST'), h), null);
+  const status = await handleAuthSessionRoute(request('/api/auth/setup-status'), h);
+  assert.equal(status.status, 200);
+  assert.deepEqual(await status.json(), { setupRequired: true });
+  const login = await handleAuthSessionRoute(request('/api/auth/login', 'POST', { email: 'a@b.com', password: 'pw' }), h);
+  assert.equal(login.status, 503);
+  assert.equal((await login.json()).code, 'WORKER_AUTH_STORE_UNAVAILABLE');
+  const session = await handleAuthSessionRoute(request('/api/auth/session', 'GET', undefined, 'recruitos_session=legacy-token'), h);
+  assert.equal(session.status, 503);
+  assert.equal((await session.json()).code, 'WORKER_AUTH_STORE_UNAVAILABLE');
 });
 
 test('native login rate-limits repeated failed attempts per source IP', async () => {
@@ -158,7 +163,7 @@ test('native first-owner setup commits owner, membership, audit and durable sess
     stores: {
       readStore: async (key) => {
         if (key === 'audit-events') auditStoreTouched = true;
-        return key === 'users' ? [] : key === 'roles' ? roles : [];
+        return key === 'users' ? null : key === 'roles' ? roles : [];
       },
       writeStore: async () => { auditStoreTouched = true; throw new Error('audit must be part of the bootstrap transaction'); },
       bootstrapOwner: async (user, event, session) => {

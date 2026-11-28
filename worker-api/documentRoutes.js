@@ -153,7 +153,7 @@ async function authenticate(request, sessions, stores, now) {
   const token = cookieValue(request, 'recruitos_session');
   if (!token) return { response: json({ error: 'Sign in required.' }, 401) };
   const users = await stores.readStore('users');
-  if (users == null) return { fallback: true };
+  if (users == null) return { response: json({ error: 'Workspace user store is unavailable for Worker-native access.', code: 'WORKER_AUTH_STORE_UNAVAILABLE' }, 503) };
   if (!Array.isArray(users)) return { response: json({ error: 'Workspace user store is unavailable.' }, 503) };
   const session = await sessions.get(token);
   if (!session || !Number.isFinite(session.expiresAt) || session.expiresAt <= now()) {
@@ -186,7 +186,6 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
   let auth;
   try { auth = await authenticate(request, sessions, stores, now); }
   catch { return json({ error: 'Document access could not be verified. Try again.' }, 503); }
-  if (auth.fallback) return null;
   if (auth.response) return auth.response;
   const { actor, roles, users } = auth;
   const canEdit = roleCanEdit(roleFor(actor, roles));

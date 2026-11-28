@@ -102,10 +102,15 @@ test('rejects candidate CV deletion before retention date', async () => {
   assert.equal(h.fileCalls.remove.length, 0);
 });
 
-test('falls back to legacy API until tenant users have been migrated', async () => {
+test('fails closed when tenant users have not been migrated', async () => {
   const h = harness();
   h.stores.readStore = async (key) => key === 'users' ? null : h.data[key] ?? null;
-  assert.equal(await handleDocumentRoute(request('/api/documents'), h), null);
+  const response = await handleDocumentRoute(request('/api/documents'), h);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'WORKER_AUTH_STORE_UNAVAILABLE');
+  assert.deepEqual(h.fileCalls.write, []);
+  assert.deepEqual(h.fileCalls.remove, []);
+  assert.deepEqual(h.writes, []);
 });
 
 test('rejects cross-origin document API requests', async () => {
