@@ -19,7 +19,11 @@ test('Generic ATS maps candidate, requirement and interview identifiers for stab
   const interviews = getDataMigrationTemplateMapping('generic-ats', 'interviews');
   assert.equal(candidates['Candidate ID'], 'externalId');
   assert.equal(candidates['Candidate Name'], 'name');
+  assert.equal(candidates['Recruiter ID'], 'recruiterId');
+  assert.equal(candidates['Vendor ID'], 'vendorId');
   assert.equal(requirements['Job ID'], 'externalId');
+  assert.equal(requirements['Assigned Recruiter ID'], 'assignedRecruiterId');
+  assert.equal(requirements['Account Manager ID'], 'accountManagerId');
   assert.equal(interviews['Candidate ID'], 'candidateId');
   assert.equal(interviews['Job ID'], 'requirementId');
 });
@@ -27,6 +31,7 @@ test('Generic ATS maps candidate, requirement and interview identifiers for stab
 test('Generic HRMS and CRM mappings remain generic and preserve source external IDs', () => {
   assert.equal(getDataMigrationTemplateMapping('generic-hrms', 'recruiters')['Employee ID'], 'externalId');
   assert.equal(getDataMigrationTemplateMapping('generic-crm', 'clients')['Account ID'], 'externalId');
+  assert.equal(getDataMigrationTemplateMapping('generic-crm', 'clients')['Recruiter Owner ID'], 'ownerId');
   assert.equal(getDataMigrationTemplateMapping('generic-crm', 'vendors')['Vendor ID'], 'externalId');
 });
 
@@ -42,8 +47,10 @@ test('custom mappings override starter aliases without removing other generic al
 
 test('blank CSV template headers are available for generic custom imports', () => {
   assert.deepEqual(getDataMigrationTemplateHeaders('generic', 'candidates'), [
-    'id','name','email','phone','currentCompany','skills','clientId','requirementId','status',
+    'id','name','email','phone','currentCompany','skills','clientId','requirementId','recruiterId','vendorId','status',
   ]);
+  assert.ok(getDataMigrationTemplateHeaders('generic', 'clients').includes('ownerId'));
+  assert.ok(getDataMigrationTemplateHeaders('generic', 'requirements').includes('accountManagerId'));
   assert.ok(getDataMigrationTemplateHeaders('generic-crm', 'clients').includes('Company Name'));
 });
 
