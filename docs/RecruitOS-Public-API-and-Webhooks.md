@@ -4,7 +4,7 @@ Status: implementation draft. All new routes are default-off and return a Worker
 
 ## Read-only configuration check
 
-The existing 2026-11-28 build-phase snapshot was reviewed before implementation. It records two agency rows, seven workspace-store rows, zero Auth users, zero active memberships, zero durable sessions, zero private document objects and zero development branches. It contains aggregate configuration only; no Preview tenant payload was read or copied. There are no existing public API credentials or webhook secrets in the inspected configuration inventory.
+The sanitized 2026-11-28 build-phase snapshot is preserved in docs/RecruitOS-Build-Phase-Config-Snapshot-2026-11-28.json and was rechecked with aggregate-only SQL before implementation. It records two agency rows, seven workspace-store rows, zero Auth users, zero active memberships, zero durable sessions, zero private document objects and zero development branches. It contains aggregate configuration only; no Preview tenant payload was read or copied. There are no existing public API credentials or webhook secrets in the inspected configuration inventory.
 
 No production API key, OAuth token, webhook subscription or delivery was created in this work.
 
@@ -153,7 +153,7 @@ Required migration order:
 2. 20261128161000_recruitos_webhook_delivery.sql
 3. 20261128162000_recruitos_webhook_workspace_outbox_trigger.sql
 
-These migrations are source-only in this PR. They have not been applied to the connected Supabase project. No production API key, OAuth token, webhook subscription, Cloudflare deployment or Render change was made.
+These migrations are source-only in this PR. They have not been applied to the connected Supabase project. After disposable staging replay, use supabase/verification/public_api_webhooks_postflight.sql for metadata-only RLS, grants, trigger, migration-version and row-count checks. No production API key, OAuth token, webhook subscription, Cloudflare deployment or Render change was made.
 
 Before enabling the feature:
 - Replay all three migrations in a disposable PostgreSQL branch and verify rollback.
