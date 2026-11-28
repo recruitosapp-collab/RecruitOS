@@ -29,7 +29,7 @@ function deps({ user = owner, request = created } = {}) {
     policyVersion: 'privacy-policy-v1',
     privacyNoticeVersion: 'privacy-notice-v1',
     privacy: {
-      createRequest: async (item) => { calls.push(['create', item]); return item; },
+      createRequest: async (value) => { calls.push(['create', value]); return { request: value.request, duplicate: false }; },
       listRequests: async () => ({ total: 1, items: [saved] }),
       getRequest: async () => saved,
       transitionRequest: async ({ request: next }) => { calls.push(['transition', next]); return { saved: true, request: next }; },
@@ -39,7 +39,7 @@ function deps({ user = owner, request = created } = {}) {
 function request(url, method = 'GET', body = null, session = 'valid-session') {
   return new Request('https://recruitos.example' + url, {
     method,
-    headers: { Origin: 'https://recruitos.example', ...(session ? { Cookie: 'recruitos_session=' + session } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { Origin: 'https://recruitos.example', ...(method === 'POST' ? { 'Idempotency-Key': 'privacy-test-key-0001' } : {}), ...(session ? { Cookie: 'recruitos_session=' + session } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
 }
@@ -59,7 +59,9 @@ test('allows Candidate editors to receive requests without exposing subject refe
   }), { ...d, tenantId, now });
   const body = await response.json();
   assert.equal(response.status, 201);
-  assert.equal(d.calls[0][1].tenantId, tenantId);
+  assert.equal(d.calls[0][1].request.tenantId, tenantId);
+  assert.equal(d.calls[0][1].idempotencyKey, 'privacy-test-key-0001');
+  assert.equal(d.calls[0][1].requestHash.length, 64);
   assert.equal('subjectRef' in body.request, false);
 });
 
@@ -177,4 +179,42 @@ test('returns 503 when the privacy event persistence RPC is unavailable', async 
     command: { type: 'verify_identity', method: 'existing_account', evidenceRef: 'proof:session-1' },
   }), { ...d, privacy, tenantId, now });
   assert.equal(response.status, 503);
+});
+
+
+test('requires an Idempotency-Key header for request intake', async () => {
+  const d = deps();
+  const response = await handlePrivacyRoute(new Request('https://recruitos.example/api/privacy/requests', {
+    method: 'POST',
+    headers: { Origin: 'https://recruitos.example', Cookie: 'recruitos_session=valid-session', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subjectRef: 'candidate:CND-00001' }),
+  }), { ...d, tenantId, now });
+  assert.equal(response.status, 400);
+});
+test('returns the existing request on an exact idempotent intake retry', async () => {
+  const d = deps();
+  const existing = { ...created, id: '4f2d0b4a-5e9a-4c6d-9d0b-8c9a4e0a1234' };
+  const privacy = { ...d.privacy, createRequest: async () => ({ request: existing, duplicate: true }) };
+  const response = await handlePrivacyRoute(request('/api/privacy/requests', 'POST', {
+    subjectRef: 'candidate:CND-00001', requesterRef: 'candidate:CND-00001',
+    requesterType: 'data_subject', requestType: 'consent_withdrawal', channel: 'portal',
+    requestedCategories: ['consent_records'],
+  }), { ...d, privacy, tenantId, now });
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.duplicate, true);
+  assert.equal(body.request.id, existing.id);
+});
+test('returns 409 when an Idempotency-Key is reused with different request content', async () => {
+  const d = deps();
+  const privacy = {
+    ...d.privacy,
+    createRequest: async () => { const error = new Error('idempotency key conflict'); error.status = 409; throw error; },
+  };
+  const response = await handlePrivacyRoute(request('/api/privacy/requests', 'POST', {
+    subjectRef: 'candidate:CND-00002', requesterRef: 'candidate:CND-00002',
+    requesterType: 'data_subject', requestType: 'access', channel: 'portal',
+    requestedCategories: ['profile'],
+  }), { ...d, privacy, tenantId, now });
+  assert.equal(response.status, 409);
 });
