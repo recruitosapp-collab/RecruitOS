@@ -50,13 +50,9 @@ export default {
     });
 
     if (routeConfig) {
-      if (!routeConfig.ready) {
-        return Response.json({
-          error: 'The enabled Worker API route is missing required runtime configuration.',
-          code: 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE',
-          routeGroup: routeConfig.group,
-        }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
-      }
+      // Validate the requested path and method before revealing whether the
+      // backing store is configured. Malformed paths stay 404 and unsupported
+      // methods stay 405 even when native runtime bindings are incomplete.
       if (!routeConfig.pathSupported) {
         return Response.json({ error: 'Not found.' }, {
           status: 404,
@@ -71,6 +67,13 @@ export default {
             'Cache-Control': 'no-store',
           },
         });
+      }
+      if (!routeConfig.ready) {
+        return Response.json({
+          error: 'The enabled Worker API route is missing required runtime configuration.',
+          code: 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE',
+          routeGroup: routeConfig.group,
+        }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
       }
 
       try {
