@@ -131,7 +131,7 @@ begin
   if p_key_id is null
     or p_name is null or char_length(trim(p_name)) not between 1 and 80
     or p_key_prefix is null or char_length(p_key_prefix) not between 8 and 32
-    or p_secret_hash is null or p_secret_hash !~ '^[0-9a-f]{64}
+    or p_secret_hash is null or p_secret_hash !~ '^[0-9a-f]{64}$'}
     or p_role_id is null or char_length(p_role_id) not between 1 and 128
     or p_environment is null or p_environment not in ('production', 'preview')
     or p_rate_limit_per_minute is null or p_rate_limit_per_minute not between 1 and 600
@@ -241,7 +241,7 @@ begin
   if not found then return jsonb_build_object('revoked', false); end if;
   if p_new_key_id is null or p_new_key_prefix is null
     or char_length(p_new_key_prefix) not between 8 and 32
-    or p_new_secret_hash is null or p_new_secret_hash !~ '^[0-9a-f]{64}
+    or p_new_secret_hash is null or p_new_secret_hash !~ '^[0-9a-f]{64}$'}
     raise exception using errcode = '22023', message = 'rotated API key payload is invalid';
   end if;
   update public.recruitos_public_api_keys set revoked_at = now()
