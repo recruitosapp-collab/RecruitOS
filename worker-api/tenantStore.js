@@ -588,7 +588,7 @@ export function createTenantStoreRepository({
 
     async getClientRegistryRecord(recordId) {
       const id = String(recordId ?? '');
-      if (!id || id.length > 128 || id !== id.trim() || [...id].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+      if (!id || id.length > 120 || id !== id.trim() || [...id].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
         throw new Error('RecruitOS client detail query is invalid.');
       }
       const response = await request('/rest/v1/rpc/recruitos_get_client_registry_record', {
