@@ -541,3 +541,11 @@ Before writing code, we should convert this PRD into three development documents
 These will make development much easier and reduce costly architectural mistakes.
 
 One Update: there should be hyrarky system for internal all team with all required roles and roles can be manage and editable by owner
+
+BUILD-PHASE ADDENDUM — TENANT DATA PORTABILITY (2026-11-28)
+
+RecruitOS must provide workspace-owner-controlled data import/export so an agency can move its business records between RecruitOS and other ATS/HRMS/CRM products. The initial adapter is generic CSV, XLSX and versioned JSON with explicit field mapping; no vendor-specific connector may be claimed until its field and relationship mappings are verified.
+
+The migration workflow must be tenant-scoped, resumable, idempotent and auditable. It must provide preview/dry-run, validation, duplicate detection, relationship checks, row-level error reports and an explicit import commit. Stable record IDs and relationship references must be preserved in portable archives. Import must not overwrite existing records by default and must not copy data from a signed Preview-origin archive into production.
+
+Credentials and authentication material (passwords, hashes, sessions, tokens, API secrets), role/membership configuration, workspace settings and AI credit/payment balances are excluded from portable business-data archives. Document metadata and private attachments require explicit owner authorization; attachments must be re-encrypted in the destination tenant's private storage. No customer-data export/restore workflow is required while RecruitOS remains in build phase and has no customer production data; retain only a small configuration/test-user inventory when needed.
