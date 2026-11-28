@@ -115,6 +115,7 @@ paths:
     get:
       tags: [ATS]
       operationId: listSubmissions
+      description: q search across candidate names requires candidates:pii:read.
       parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}, {$ref: '#/components/parameters/requirementId'}]
       responses:
         '200': {$ref: '#/components/responses/Paginated'}
