@@ -261,6 +261,26 @@ test('import commit rejects stale previews when workspace or documents change', 
   }
 });
 
+test('field mapping rejects reserved record_json metadata targets', async () => {
+  const h = harness();
+  for (const [index, target] of ['record_json', 'recordJson'].entries()) {
+    const idempotencyKey = 'reserved-target-' + index + '-12345678';
+    const response = await handleDataMigrationRoute(
+      request('/api/integrations/data-migration/jobs', 'POST', {
+        operation: 'import',
+        format: 'csv',
+        entityType: 'candidates',
+        sourceSystem: 'generic',
+        mapping: { 'Source payload': target },
+        options: {},
+        idempotencyKey,
+      }, { 'idempotency-key': idempotencyKey }),
+      h.deps,
+    );
+    assert.equal(response.status, 400, target);
+  }
+});
+
 test('credential-like source headers and mapped credential targets are validation errors', async () => {
   const h = harness();
   const job = await createImportJob(h);
