@@ -6,6 +6,8 @@ Status: implementation draft. The Worker reads these bounded lists through a ten
 
 - \`GET /api/v1/recruiters\` — requires \`recruiters:read\` and the active workspace role's Recruiters module.
 - \`GET /api/v1/vendors\` — requires \`vendors:read\` and the active workspace role's Vendors module.
+- \`GET /api/v1/recruiters/{id}\` — requires \`recruiters:read\` and the active workspace role's Recruiters module.
+- \`GET /api/v1/vendors/{id}\` — requires \`vendors:read\` and the active workspace role's Vendors module.
 
 Both endpoints accept:
 
@@ -40,7 +42,7 @@ GET /api/v1/recruiters/{id} and GET /api/v1/vendors/{id} now use recruitos_get_p
 
 ## Validation
 
-- \`node --test server/partnerRegistryQuery.test.js server/partnerRegistryReadMigration.test.js\`
+- \`node --test server/partnerRegistryQuery.test.js server/partnerRegistryReadMigration.test.js server/partnerRegistryDetailQuery.test.js server/partnerRegistryDetailMigration.test.js worker-api/partnerDetailTenantStore.test.js worker-api/publicApiRoutes.test.js\`
 - Replay \`supabase/migrations/20261128200000_recruitos_partner_workspace_registry_read.sql\` only in a disposable RecruitOS PostgreSQL database.
 - Run \`supabase/verification/partner_workspace_registry_read_postflight.sql\`, query-plan checks, rollback and two-tenant signed-in Worker E2E.
 - Do not enable Public API flags or create production credentials until these gates pass.
