@@ -1,9 +1,15 @@
 import { normalizedPathCandidates } from './legacyFallback.js';
 
-const COMMON_BINDINGS = Object.freeze([
+const PRODUCTION_BINDINGS = Object.freeze([
   'SUPABASE_URL',
   'SUPABASE_SECRET_KEY',
   'RECRUITOS_TENANT_ID',
+]);
+
+const PREVIEW_BINDINGS = Object.freeze([
+  'RECRUITOS_PREVIEW_SUPABASE_URL',
+  'RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY',
+  'RECRUITOS_PREVIEW_TENANT_ID',
 ]);
 
 function hasText(value) {
@@ -59,21 +65,21 @@ const ROUTES = Object.freeze([
     flag: 'RECRUITOS_WORKER_AUTH_ROUTES_ENABLED',
     matchesPath: (path) => isFamilyPath(path, '/api/auth'),
     methodsForPath: authMethods,
-    requiredBindings: COMMON_BINDINGS,
+    requiredBindings: [],
   },
   {
     group: 'documents',
     flag: 'RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED',
     matchesPath: (path) => isFamilyPath(path, '/api/documents'),
     methodsForPath: documentMethods,
-    requiredBindings: [...COMMON_BINDINGS, 'RECRUITOS_DOCUMENT_ENCRYPTION_KEY'],
+    requiredBindings: [],
   },
   {
     group: 'workspace',
     flag: 'RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED',
     matchesPath: (path) => isFamilyPath(path, '/api/workspace'),
     methodsForPath: (path) => path === '/api/workspace' ? ['GET', 'PUT'] : null,
-    requiredBindings: COMMON_BINDINGS,
+    requiredBindings: [],
   },
   {
     group: 'team',
@@ -82,14 +88,14 @@ const ROUTES = Object.freeze([
       || isFamilyPath(path, '/api/users')
       || isFamilyPath(path, '/api/audit'),
     methodsForPath: teamMethods,
-    requiredBindings: COMMON_BINDINGS,
+    requiredBindings: [],
   },
   {
     group: 'settings',
     flag: 'RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED',
     matchesPath: (path) => isFamilyPath(path, '/api/settings'),
     methodsForPath: (path) => path === '/api/settings' ? ['GET', 'PUT'] : null,
-    requiredBindings: COMMON_BINDINGS,
+    requiredBindings: [],
   },
 ]);
 
@@ -99,7 +105,7 @@ const ROUTES = Object.freeze([
  * available. Once enabled, known paths with unsupported methods or malformed
  * path shapes are captured and cannot fall through to the upstream proxy.
  */
-export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {} } = {}) {
+export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, isPreview = false } = {}) {
   const candidates = normalizedPathCandidates(pathname);
   const route = ROUTES.find((candidate) => candidates.some(candidate.matchesPath));
   if (!route || env[route.flag] !== 'true') return null;
@@ -118,7 +124,20 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {} }
     && !hasPercentEncoding
     && Array.isArray(allowedMethods);
   const safeAllowedMethods = pathSupported ? [...allowedMethods] : [];
-  const missingBindings = route.requiredBindings.filter((name) => !hasText(env[name]));
+  const requiredBindings = [
+    ...(isPreview ? PREVIEW_BINDINGS : PRODUCTION_BINDINGS),
+    ...route.requiredBindings,
+  ];
+  if (route.group === 'documents') {
+    requiredBindings.push(isPreview ? 'RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY' : 'RECRUITOS_DOCUMENT_ENCRYPTION_KEY');
+  }
+  if (route.group === 'auth-session' && canonicalPath === '/api/auth/setup' && String(method).toUpperCase() === 'POST') {
+    requiredBindings.push(isPreview ? 'RECRUITOS_PREVIEW_SETUP_TOKEN' : 'RECRUITOS_SETUP_TOKEN');
+  }
+  if (!isPreview && env.RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED === 'true') {
+    requiredBindings.push('RECRUITOS_PREVIEW_TENANT_ID');
+  }
+  const missingBindings = [...new Set(requiredBindings)].filter((name) => !hasText(env[name]));
 
   return Object.freeze({
     group: route.group,

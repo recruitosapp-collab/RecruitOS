@@ -575,3 +575,110 @@ test('enabled Worker route rejects unregistered subpaths before the legacy upstr
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('Preview native auth uses only the dedicated Preview Supabase project and tenant', async () => {
+  const originalFetch = globalThis.fetch;
+  const tenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    const target = new URL(url);
+    calls.push({ target, init });
+    if (target.pathname === '/rest/v1/workspace_stores') return Response.json([{ payload: [] }]);
+    throw new Error('unexpected Preview Supabase route');
+  };
+  try {
+    const response = await worker.fetch(new Request('https://' + previewHost + '/api/auth/setup-status'), {
+      RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-only-service-key',
+      RECRUITOS_PREVIEW_TENANT_ID: tenantId,
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { setupRequired: true });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].target.origin, 'https://recruitos-preview.supabase.co');
+    assert.equal(calls[0].target.searchParams.get('tenant_id'), 'eq.' + tenantId);
+    assert.equal(calls[0].init.headers.Authorization, 'Bearer preview-only-service-key');
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('Preview native routes never fall back to production Supabase bindings', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; throw new Error('no Supabase request expected'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + previewHost + '/api/auth/setup-status'), {
+      RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://production.supabase.co',
+      SUPABASE_SECRET_KEY: 'production-only-key',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE');
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('Preview native routes fail closed when production and Preview tenant IDs collide', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; throw new Error('collision must be rejected before storage access'); };
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  try {
+    const response = await worker.fetch(new Request('https://' + previewHost + '/api/auth/setup-status'), {
+      RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-only-key',
+      RECRUITOS_PREVIEW_TENANT_ID: tenantId,
+      RECRUITOS_TENANT_ID: tenantId,
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'TENANT_BINDING_COLLISION');
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('Preview native routes reject a shared production Supabase project or service key', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; throw new Error('Preview collision must be rejected before storage access'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + previewHost + '/api/auth/setup-status'), {
+      RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://same.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'same-service-key',
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+      SUPABASE_URL: 'https://same.supabase.co',
+      SUPABASE_SECRET_KEY: 'same-service-key',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'PREVIEW_SUPABASE_PROJECT_COLLISION');
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('production protected routes reject a tenant selector until the selector rollout is enabled', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; throw new Error('tenant selection must be rejected before storage access'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/workspace', {
+      headers: { 'x-recruitos-tenant-id': '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43' },
+    }), {
+      RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, 'TENANT_SELECTION_DISABLED');
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});

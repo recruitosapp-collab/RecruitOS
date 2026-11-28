@@ -8,6 +8,7 @@ import { handleTeamReadRoute } from './worker-api/teamReadRoutes.js'
 import { handleSettingsRoute } from './worker-api/settingsRoutes.js'
 import { legacyApiFallbackDisabledResponse } from './worker-api/legacyFallback.js'
 import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
+import { resolveRequestTenant } from './worker-api/requestTenant.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -23,9 +24,35 @@ function validApiOrigin(value) {
   }
 }
 
+function sameUrlOrigin(left, right) {
+  try { return new URL(left).origin === new URL(right).origin; } catch { return false; }
+}
+
+function previewBindingCollision(env) {
+  if (env.RECRUITOS_PREVIEW_SUPABASE_URL && env.SUPABASE_URL
+    && sameUrlOrigin(env.RECRUITOS_PREVIEW_SUPABASE_URL, env.SUPABASE_URL)) {
+    return 'PREVIEW_SUPABASE_PROJECT_COLLISION';
+  }
+  if (env.RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY && env.SUPABASE_SECRET_KEY
+    && env.RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY === env.SUPABASE_SECRET_KEY) {
+    return 'PREVIEW_SUPABASE_SECRET_COLLISION';
+  }
+  if (env.RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY && env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY
+    && env.RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY === env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY) {
+    return 'PREVIEW_DOCUMENT_KEY_COLLISION';
+  }
+  if (env.RECRUITOS_PREVIEW_SETUP_TOKEN && env.RECRUITOS_SETUP_TOKEN
+    && env.RECRUITOS_PREVIEW_SETUP_TOKEN === env.RECRUITOS_SETUP_TOKEN) {
+    return 'PREVIEW_SETUP_TOKEN_COLLISION';
+  }
+  return '';
+}
+
 export default {
   async fetch(request, env) {
     const incomingUrl = new URL(request.url);
+    const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev')
+      && incomingUrl.hostname !== PRODUCTION_HOST;
 
     // This endpoint reports only the Cloudflare Worker runtime. It deliberately
     // does not proxy to the legacy API, so it cannot mask an upstream outage.
@@ -47,6 +74,7 @@ export default {
       pathname: incomingUrl.pathname,
       method: request.method,
       env,
+      isPreview: isPreviewHost,
     });
 
     if (routeConfig) {
@@ -76,11 +104,49 @@ export default {
         }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
       }
 
+      const tenantResolution = resolveRequestTenant({
+        request,
+        env,
+        isPreview: isPreviewHost,
+        previewTenantId: env.RECRUITOS_PREVIEW_TENANT_ID,
+        productionTenantId: env.RECRUITOS_TENANT_ID,
+      });
+      if (!tenantResolution.ok) {
+        return Response.json({ error: tenantResolution.error, code: tenantResolution.code }, {
+          status: tenantResolution.status,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+
+      if (isPreviewHost) {
+        const collision = previewBindingCollision(env);
+        if (collision) {
+          return Response.json({
+            error: 'Preview must use isolated Supabase credentials and encryption bindings.',
+            code: collision,
+          }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+        }
+      }
+
+      const runtimeBindings = isPreviewHost ? {
+        supabaseUrl: env.RECRUITOS_PREVIEW_SUPABASE_URL,
+        serviceRoleKey: env.RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY,
+        documentEncryptionKey: env.RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY,
+        setupToken: env.RECRUITOS_PREVIEW_SETUP_TOKEN || '',
+        privateDocumentsBucket: env.RECRUITOS_PREVIEW_PRIVATE_DOCUMENTS_BUCKET || 'recruitos-private-documents',
+      } : {
+        supabaseUrl: env.SUPABASE_URL,
+        serviceRoleKey: env.SUPABASE_SECRET_KEY,
+        documentEncryptionKey: env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY,
+        setupToken: env.RECRUITOS_SETUP_TOKEN || '',
+        privateDocumentsBucket: env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET || 'recruitos-private-documents',
+      };
+
       try {
         const repositoryConfig = {
-          supabaseUrl: env.SUPABASE_URL,
-          serviceRoleKey: env.SUPABASE_SECRET_KEY,
-          tenantId: env.RECRUITOS_TENANT_ID,
+          supabaseUrl: runtimeBindings.supabaseUrl,
+          serviceRoleKey: runtimeBindings.serviceRoleKey,
+          tenantId: tenantResolution.tenantId,
         };
         const stores = createTenantStoreRepository(repositoryConfig);
         const sessions = createSessionRepository(repositoryConfig);
@@ -91,14 +157,14 @@ export default {
             nativeResponse = await handleAuthSessionRoute(request, {
               sessions,
               stores,
-              setupToken: env.RECRUITOS_SETUP_TOKEN || '',
+              setupToken: runtimeBindings.setupToken,
             });
             break;
           case 'documents': {
             const files = createPrivateDocumentRepository({
               ...repositoryConfig,
-              bucket: env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET || 'recruitos-private-documents',
-              encryptionKey: env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY,
+              bucket: runtimeBindings.privateDocumentsBucket,
+              encryptionKey: runtimeBindings.documentEncryptionKey,
             });
             nativeResponse = await handleDocumentRoute(request, { sessions, stores, files });
             break;
@@ -142,8 +208,6 @@ export default {
     const fallbackDisabledResponse = legacyApiFallbackDisabledResponse(request, env);
     if (fallbackDisabledResponse) return fallbackDisabledResponse;
 
-    const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev')
-      && incomingUrl.hostname !== PRODUCTION_HOST;
     const configuredApiOrigin = isPreviewHost
       ? env.RECRUITOS_PREVIEW_API_ORIGIN
       : (env.RECRUITOS_API_ORIGIN || PRODUCTION_API_ORIGIN);
@@ -191,6 +255,12 @@ export default {
       }
     }
 
+    if (!env.ASSETS || typeof env.ASSETS.fetch !== 'function') {
+      return Response.json({ error: 'RecruitOS static assets are not configured.' }, {
+        status: 503,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    }
     const assetResponse = await env.ASSETS.fetch(request);
     if (assetResponse.status !== 404 || request.method !== 'GET' || incomingUrl.pathname.includes('.')) return assetResponse;
     return env.ASSETS.fetch(new Request(new URL('/index.html', request.url), request));

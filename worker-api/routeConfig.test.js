@@ -208,3 +208,84 @@ test('team item IDs preserve Node-compatible case and reject non-Node identifier
     assert.equal(config.methodAllowed, expected, pathname);
   }
 });
+
+
+test('Preview routes require dedicated Supabase and tenant bindings, not production bindings', () => {
+  const previewEnv = {
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+    RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+    RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+  };
+  const missing = resolveEnabledRouteConfig({
+    pathname: '/api/auth/setup-status',
+    method: 'GET',
+    env: enabled('RECRUITOS_WORKER_AUTH_ROUTES_ENABLED', COMMON),
+    isPreview: true,
+  });
+  assert.equal(missing.ready, false);
+  assert.ok(missing.missingBindings.includes('RECRUITOS_PREVIEW_SUPABASE_URL'));
+  assert.ok(missing.missingBindings.includes('RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY'));
+  assert.ok(missing.missingBindings.includes('RECRUITOS_PREVIEW_TENANT_ID'));
+
+  const ready = resolveEnabledRouteConfig({
+    pathname: '/api/auth/setup-status',
+    method: 'GET',
+    env: enabled('RECRUITOS_WORKER_AUTH_ROUTES_ENABLED', previewEnv),
+    isPreview: true,
+  });
+  assert.equal(ready.ready, true);
+  assert.deepEqual(ready.missingBindings, []);
+});
+
+test('Preview documents require a separate document encryption key', () => {
+  const env = {
+    ...COMMON,
+    RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED: 'true',
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+    RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+    RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+  };
+  const missing = resolveEnabledRouteConfig({ pathname: '/api/documents', method: 'GET', env, isPreview: true });
+  assert.ok(missing.missingBindings.includes('RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY'));
+  const ready = resolveEnabledRouteConfig({
+    pathname: '/api/documents',
+    method: 'GET',
+    env: { ...env, RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY: 'preview-document-key' },
+    isPreview: true,
+  });
+  assert.equal(ready.ready, true);
+});
+
+test('owner setup requires an environment-specific setup token', () => {
+  const productionMissing = resolveEnabledRouteConfig({
+    pathname: '/api/auth/setup',
+    method: 'POST',
+    env: enabled('RECRUITOS_WORKER_AUTH_ROUTES_ENABLED'),
+  });
+  assert.ok(productionMissing.missingBindings.includes('RECRUITOS_SETUP_TOKEN'));
+  const previewMissing = resolveEnabledRouteConfig({
+    pathname: '/api/auth/setup',
+    method: 'POST',
+    env: enabled('RECRUITOS_WORKER_AUTH_ROUTES_ENABLED', {
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+    }),
+    isPreview: true,
+  });
+  assert.ok(previewMissing.missingBindings.includes('RECRUITOS_PREVIEW_SETUP_TOKEN'));
+});
+
+test('production tenant selector rollout requires the Preview tenant exclusion binding', () => {
+  const config = resolveEnabledRouteConfig({
+    pathname: '/api/workspace',
+    method: 'GET',
+    env: {
+      ...COMMON,
+      RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED: 'true',
+      RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED: 'true',
+    },
+  });
+  assert.ok(config.missingBindings.includes('RECRUITOS_PREVIEW_TENANT_ID'));
+  assert.equal(config.ready, false);
+});
