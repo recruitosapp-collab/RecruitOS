@@ -5,6 +5,7 @@ import test from 'node:test';
 const migration = await readFile(new URL('../supabase/migrations/20261128201000_recruitos_partner_registry_detail_read.sql', import.meta.url), 'utf8');
 const postflight = await readFile(new URL('../supabase/verification/partner_registry_detail_read_postflight.sql', import.meta.url), 'utf8');
 const rollback = await readFile(new URL('../supabase/verification/partner_registry_detail_read_rollback.sql', import.meta.url), 'utf8');
+const openapi = await readFile(new URL('../docs/openapi/recruitos-v1.yaml', import.meta.url), 'utf8');
 
 test('partner detail RPC is tenant-bound, service-role-only and read-only', () => {
   assert.match(migration, /recruitos_get_partner_workspace_record\s*\(\s*p_tenant_id uuid,\s*p_view text,\s*p_record_id text/i);
@@ -46,4 +47,12 @@ test('postflight is read-only and verifies ACL/search_path while rollback remove
   assert.match(rollback, /DISPOSABLE STAGING ONLY/i);
   assert.match(rollback, /drop function if exists public\.recruitos_get_partner_workspace_record\(uuid, text, text\)/i);
   assert.doesNotMatch(rollback, /\b(insert|update|delete)\s+into\s+public\./i);
+});
+
+
+test('OpenAPI documents the bounded partner detail operations', () => {
+  assert.match(openapi, /operationId: getRecruiter[\\s\\S]*bounded tenant-scoped detail RPC/i);
+  assert.match(openapi, /operationId: getVendor[\\s\\S]*bounded tenant-scoped detail RPC/i);
+  assert.match(openapi, /\/api\/v1\/recruiters\/\{id\}/);
+  assert.match(openapi, /\/api\/v1\/vendors\/\{id\}/);
 });
