@@ -173,7 +173,7 @@ This is Worker source parity, not normalized finance persistence or UI cutover. 
 
 ## DPDP privacy request Worker increment (2026-11-28)
 
-- Worker-only routes: `GET/POST /api/privacy/requests` and `GET/PATCH /api/privacy/requests/:id`; route group `privacy`, flag `RECRUITOS_WORKER_PRIVACY_ROUTES_ENABLED` (default off).
+- Worker-only routes: `GET/POST /api/privacy/requests` and `GET/PATCH /api/privacy/requests/:id`; route group `privacy`, flag `RECRUITOS_WORKER_PRIVACY_ROUTES_ENABLED` (default off); `RECRUITOS_PRIVACY_POLICY_VERSION` and `RECRUITOS_PRIVACY_NOTICE_VERSION` are required server bindings.
 - Handler/repository: `worker-api/privacyRoutes.js` and `worker-api/privacyStore.js`; domain helper `server/privacyRequests.js` now uses WebCrypto and contains no Node-only crypto import.
 - Persistence: `recruitos_privacy_create_request`, `recruitos_privacy_get_request`, `recruitos_privacy_list_requests` and `recruitos_privacy_transition_request`; source migration `20261128070000_recruitos_privacy_request_worker_api.sql` adds tenant-scoped request and append-only event tables.
 - Authorization: durable Worker session and configured request tenant; Candidate editors may receive requests, Candidate readers may read summaries, only workspace owner may transition. Tenant/requester/subject IDs are not accepted from the browser; list/detail summaries omit subject/requester references.
