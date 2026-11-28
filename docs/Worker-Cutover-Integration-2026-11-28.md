@@ -518,3 +518,24 @@ After the explicit returned-tenant-ID check was added to `sessionStore.js`, the 
 
 The exact committed Git blobs for `authorization.js`, `authorization.test.js`, `sessionStore.js` and `sessionStore.test.js` were copied into an isolated Node 22.16 test directory and their Git blob SHAs matched the PR files. `node --test authorization.test.js sessionStore.test.js` passed 13/13 tests, including active membership, missing/inactive membership, wrong-tenant membership rejection, token hashing, expiry and revocation. This is focused source-level testing only; the five route-handler suites and full repository tests/build/lint remain pending.
 
+
+
+## Additional P0 finding — owner bootstrap audit atomicity (2026-11-28)
+
+The previous Worker setup path called the owner bootstrap RPC to commit the user and active membership, then read and upserted audit-events in a separate request. If that second request failed, the owner remained created while setup returned 503 and did not issue a session. Retrying setup then returned 409. This was a genuine partial-commit defect.
+
+The integration branch now adds migration 20261128150000_recruitos_atomic_owner_setup_audit.sql and uses recruitos_bootstrap_workspace_owner_with_audit from both the Worker and Node cloud-persistence path. The new transaction locks the agency and both store rows, validates actual JSON booleans and an owner-bound audit event, and writes users, active membership and audit history together. It is SECURITY DEFINER with pg_catalog, pg_temp search path and service-role-only execution. The old RPC is retained for compatibility.
+
+Focused Worker and Node route tests were updated to assert that no separate audit-store read/write occurs and no session is issued when the atomic RPC fails. A migration contract test was added. These tests have not yet been executed in a complete checkout; the SQL has not been compiled or replayed in disposable PostgreSQL. No production migration was applied.
+
+## Cloudflare Node compatibility correction
+
+The authoritative wrangler.jsonc compatibility date is 2026-11-19. Cloudflare documents that Workers with compatibility dates on or after 2026-08-04 enable Node.js compatibility by default; the node:crypto APIs are fully supported except for explicitly listed exceptions, and scrypt is not one of them. Therefore the absence of an explicit nodejs_compat flag is not, by itself, a production configuration blocker. Real Worker login/hash verification remains an edge-runtime acceptance test, not a configuration assumption. References: https://developers.cloudflare.com/workers/runtime-apis/nodejs/ and https://developers.cloudflare.com/workers/runtime-apis/nodejs/crypto/.
+
+## Fresh read-only inventory refresh
+
+- 61 Worker-named branches compared against main SHA b714c7a6840ca05a1760b106e3437d2c2667beba: 50 have main as exact merge base; 11 diverged.
+- The repository had 182 open PRs across two REST pages. 80 matched the explicit Worker/Cloudflare/cutover/Render/Supabase-tenant title-or-branch filter. Matching base/head SHA relationships yielded 63 direct parent-head edges; these edges are recorded in the ancestry ledger.
+- Render recruitos-api remains active, Node/main, one instance, unsuspended, maintenance disabled, auto-deploy off. Latest live deployment remains dep-dc09s6l6e07s73c4e5pg at commit f39904e4f33bd94b488033fe808fb56ef0f3e59a. Five 18-Nov deployment attempts failed with nonZeroExit: 1 despite successful build events; a later attempt for the same commit succeeded. No eviction/OOM is recorded. 28-Nov metrics returned no samples, so upstream traffic volume is unknown.
+- The previously deployed preview used application commit 3c0397e679808aeac97ef892636b28007bf97395. The owner-bootstrap changes in this update are newer and are not deployed to that preview. Direct workers.dev HTTP remained inaccessible to the execution client; no edge route smoke is claimed.
+- Render service and production Cloudflare settings remain unchanged. No production DB writes/migrations or Preview-to-production data copies occurred.
