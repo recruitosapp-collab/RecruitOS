@@ -66,7 +66,7 @@ This is a method-level inventory, not a statement that all native handlers are e
 - Node combinations without a native PR #188 handler: **20** (health 1 intentionally remains Node-backed; Platform Admin 9, backup 2, billing 6, AI 2).
 - Native registrations are not equivalent to production acceptance: all five route-family flags are default-off, migrations remain unapplied, and authenticated edge tests are outstanding.
 - The extra Worker-only `GET /api/edge-health`, Public API v1, and Admin Integrations/Data Migration paths are not Node parity rows; they are additive Worker capabilities and must have their own auth, tenant, method, rate-limit and fallback contracts.
-- `GET /api/health` is intentionally sent through the normal API fallback until a native health handler reproduces Node's tenant-resolution and workspace-suspension middleware. Do not use a local edge response as an API-health substitute.
+- `GET /api/health` is intentionally sent through the normal API fallback until a native health handler reproduces Node's configured-tenant x-tenant-id check. Node explicitly excludes /api/health from workspace-suspension middleware. Do not use a local edge response as an API-health substitute.
 
 ## Route-normalization correction in PR #188
 
