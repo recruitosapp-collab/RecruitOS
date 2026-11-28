@@ -55,22 +55,12 @@ export async function decryptWebhookSecret(ciphertext, iv, encodedKey, cryptoImp
 export function isSafeWebhookEndpoint(value) {
   let url;
   try { url = new URL(String(value || '').trim()); } catch { return false; }
-  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return false;
   if (url.port && url.port !== '443') return false;
-  if (!hostname || hostname === 'localhost' || hostname.includes(':')) return false;
+  if (!hostname || hostname === 'localhost' || hostname.includes(':') || !hostname.includes('.')) return false;
   if (['.localhost', '.local', '.internal', '.test', '.invalid', '.example'].some((suffix) => hostname.endsWith(suffix))) return false;
-  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname)) {
-    const parts = hostname.split('.').map(Number);
-    if (parts.some((part) => part > 255)) return false;
-    const [a, b] = parts;
-    if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
-    if (a === 169 && b === 254) return false;
-    if (a === 172 && b >= 16 && b <= 31) return false;
-    if (a === 192 && b === 168) return false;
-    if (a === 100 && b >= 64 && b <= 127) return false;
-    if (a === 198 && (b === 18 || b === 19)) return false;
-  }
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname)) return false;
   return true;
 }
 
