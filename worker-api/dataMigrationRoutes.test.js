@@ -213,7 +213,7 @@ test('signed Preview JSON archive cannot be imported into a production Worker', 
 test('JSON export removes credentials and session-like fields and signs tenant provenance', async () => {
   const h = harness({ workspace: {
     clients: [], requirements: [], interviews: [],
-    candidates: [{ id: 'candidate-1', name: 'Asha', passwordHash: 'never-export', sessionToken: 'never-export', secretaryName: 'Operations', email: 'asha@example.test' }],
+    candidates: [{ id: 'candidate-1', name: 'Asha', passwordHash: 'never-export', sessionToken: 'never-export', serviceRoleKey: 'never-export', privateKey: 'never-export', secretaryName: 'Operations', email: 'asha@example.test' }],
     workspaceData: {},
   } });
   const response = await handleDataMigrationRoute(request('/api/data-migration/jobs', 'POST', {
@@ -229,6 +229,8 @@ test('JSON export removes credentials and session-like fields and signs tenant p
   assert.equal(archive.source.environment, 'production');
   assert.equal(archive.records.candidates[0].passwordHash, undefined);
   assert.equal(archive.records.candidates[0].sessionToken, undefined);
+  assert.equal(archive.records.candidates[0].serviceRoleKey, undefined);
+  assert.equal(archive.records.candidates[0].privateKey, undefined);
   assert.equal(archive.records.candidates[0].secretaryName, 'Operations');
   assert.equal(archive.integrity.signature, 'test-signature');
 });
