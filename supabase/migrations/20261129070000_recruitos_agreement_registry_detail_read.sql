@@ -153,11 +153,11 @@ begin
     or v_agreement.client_address_snapshot is distinct from coalesce(v_source->>'clientAddress', '')
     or v_agreement.client_gstin_snapshot is distinct from coalesce(v_source->>'clientGstin', '')
     or v_agreement.approved_at is distinct from nullif(v_source->>'approvedAt', '')::timestamptz
-    or v_agreement.approved_by is distinct from nullif(v_source->>'approvedById', '')
-    or v_agreement.created_at is distinct from nullif(v_source->>'createdAt', '')::timestamptz
-    or v_agreement.created_by is distinct from nullif(v_source->>'createdBy', '')
-    or v_agreement.updated_at is distinct from nullif(v_source->>'updatedAt', '')::timestamptz
-    or v_agreement.updated_by is distinct from nullif(v_source->>'updatedBy', '') then
+    or v_agreement.approved_by is distinct from coalesce(nullif(trim(v_source->>'approvedById'), ''), nullif(trim(v_source->>'approvedBy'), ''))
+    or (nullif(v_source->>'createdAt', '') is not null and v_agreement.created_at is distinct from nullif(v_source->>'createdAt', '')::timestamptz)
+    or (nullif(v_source->>'createdBy', '') is not null and v_agreement.created_by is distinct from nullif(v_source->>'createdBy', ''))
+    or (nullif(v_source->>'updatedAt', '') is not null and v_agreement.updated_at is distinct from nullif(v_source->>'updatedAt', '')::timestamptz)
+    or (nullif(v_source->>'updatedBy', '') is not null and v_agreement.updated_by is distinct from nullif(v_source->>'updatedBy', '')) then
     return jsonb_build_object('projection_ready', false, 'record', null);
   end if;
 
@@ -252,7 +252,7 @@ begin
         'end_date', nullif(version_rows.terms_snapshot->>'endDate', ''),
         'annual_value', version_rows.terms_snapshot->'value',
         'currency', version_rows.terms_snapshot->'currency',
-        'status', coalesce(version_rows.terms_snapshot->'status', to_jsonb(version_rows.status))
+        'status', to_jsonb(coalesce(nullif(version_rows.terms_snapshot->>'status', ''), version_rows.status))
       )
     ) order by version_rows.version_no asc
   ), '[]'::jsonb)
