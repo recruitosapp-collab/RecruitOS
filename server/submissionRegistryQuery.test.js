@@ -77,7 +77,7 @@ test('RPC normalization accepts relational rows and omits compatibility markers 
     rows: [{
       id: 'submission-3', candidateId: 'candidate-3', requirementId: 'requirement-3',
       stage: 'Interview', status: 'Interview', source: 'Referral',
-      pipelineHistory: [{ eventId: 'event-1', fromStage: 'Submitted', toStage: 'Interview', action: 'stage_changed', occurredAt: '2026-11-23T10:00:00.000Z', notes: 'must-not-leak' }],
+      pipelineHistory: [{ eventId: '00000000-0000-4000-8000-000000000001', fromStage: 'Submitted', toStage: 'Interview', action: 'stage_changed', occurredAt: '2026-11-23T10:00:00.000Z', notes: 'must-not-leak' }],
     }],
     total: 11,
     projection_ready: true,
