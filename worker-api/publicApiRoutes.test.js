@@ -1420,3 +1420,107 @@ test('placement detail rejects a mismatched registry ID without falling back', a
   assert.equal((await response.json()).error.code, 'REGISTRY_UNAVAILABLE');
   assert.equal(context.workspaceReads, 0);
 });
+
+
+test('agreement detail uses the normalized tenant RPC and returns bounded commercial version history', async () => {
+  const context = makeContext();
+  context.repository.authenticateCredential = async () => ({
+    tenant_id: tenantId, key_id: keyId, scopes: ['agreements:read'],
+    role_id: 'owner', rate_limit_per_minute: 60, environment: 'production',
+  });
+  let workspaceRead = false;
+  context.createStoresForTenant = () => ({
+    readStore: async (key) => {
+      if (key === 'roles') return [{ id: 'owner', active: true, modules: ['Agreements'] }];
+      if (key === 'settings') return {};
+      if (key === 'workspace') { workspaceRead = true; return { workspaceData: { Agreements: [] } }; }
+      return null;
+    },
+    getAgreementRegistryRecord: async (id) => ({
+      projectionReady: true,
+      record: {
+        id, agreementCode: 'AGR-001', clientId: 'client-1', clientName: 'Acme India',
+        name: 'Master Services Agreement', type: 'MSA', status: 'Active', currency: 'INR',
+        feeModel: 'Contingency percentage', feePercent: 8.33, fixedFee: 0,
+        retainerAmount: 0, shortlistAmount: 0, completionAmount: 0, staffingRate: 0,
+        staffingUnit: '', paymentTerms: '60 days', replacementDays: 90, noticePeriod: '',
+        effectiveDate: '2026-01-01', expiryDate: '2026-12-31', annualValue: 0,
+        currentVersion: 1, approvedAt: '2026-01-01T10:00:00Z', versionCount: 1,
+        eventCount: 1, latestEventAt: '2026-01-01T10:00:00Z',
+        versions: [{
+          version: 1, status: 'Active', createdAt: '2026-01-01T10:00:00Z',
+          terms: {
+            agreement: 'Master Services Agreement', type: 'MSA', feeModel: 'Contingency percentage',
+            feeRate: 8.33, fixedFee: 0, retainerAmount: 0, shortlistAmount: 0,
+            completionAmount: 0, staffingRate: 0, staffingUnit: '', paymentTerms: '60 days',
+            replacementDays: 90, noticePeriod: '', startDate: '2026-01-01',
+            endDate: '2026-12-31', annualValue: 0, currency: 'INR', status: 'Active',
+          },
+        }],
+        history: [{ eventId: '00000000-0000-4000-8000-000000000001', status: 'Active', occurredAt: '2026-01-01T10:00:00Z' }],
+      },
+    }),
+  });
+  const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/agreements/agreement-1', {
+    headers: { Authorization: bearer },
+  }), context);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.agreementCode, 'AGR-001');
+  assert.equal(body.data.versions.length, 1);
+  assert.equal(body.data.history.length, 1);
+  assert.equal(workspaceRead, false);
+});
+
+test('agreement detail fails closed on RPC errors without loading the compatibility workspace', async () => {
+  const context = makeContext();
+  context.repository.authenticateCredential = async () => ({
+    tenant_id: tenantId, key_id: keyId, scopes: ['agreements:read'],
+    role_id: 'owner', rate_limit_per_minute: 60, environment: 'production',
+  });
+  let workspaceRead = false;
+  context.createStoresForTenant = () => ({
+    readStore: async (key) => {
+      if (key === 'roles') return [{ id: 'owner', active: true, modules: ['Agreements'] }];
+      if (key === 'settings') return {};
+      if (key === 'workspace') { workspaceRead = true; return { workspaceData: { Agreements: [] } }; }
+      return null;
+    },
+    getAgreementRegistryRecord: async () => { throw new Error('database unavailable'); },
+  });
+  const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/agreements/agreement-1', {
+    headers: { Authorization: bearer },
+  }), context);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error.code, 'REGISTRY_UNAVAILABLE');
+  assert.equal(workspaceRead, false);
+});
+
+test('agreement detail permits only an explicit empty incomplete-projection compatibility fallback', async () => {
+  const context = makeContext();
+  context.repository.authenticateCredential = async () => ({
+    tenant_id: tenantId, key_id: keyId, scopes: ['agreements:read'],
+    role_id: 'owner', rate_limit_per_minute: 60, environment: 'production',
+  });
+  context.createStoresForTenant = () => ({
+    readStore: async (key) => {
+      if (key === 'roles') return [{ id: 'owner', active: true, modules: ['Agreements'] }];
+      if (key === 'settings') return {};
+      if (key === 'workspace') return { workspaceData: { Agreements: [{
+        id: 'agreement-1', recordCode: 'AGR-001', clientId: 'client-1',
+        agreement: 'Master Services Agreement', type: 'MSA', status: 'Active',
+        startDate: '2026-01-01', endDate: '2026-12-31', currency: 'INR',
+        feeModel: 'Contingency percentage', feeRate: 8.33, fixedFee: 0,
+        paymentTerms: '60 days', replacementDays: 90, currentVersion: 1,
+        versions: [], approvalHistory: [],
+      }] } };
+      return null;
+    },
+    getAgreementRegistryRecord: async () => ({ projectionReady: false, record: null }),
+  });
+  const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/agreements/agreement-1', {
+    headers: { Authorization: bearer },
+  }), context);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).data.agreementCode, 'AGR-001');
+});

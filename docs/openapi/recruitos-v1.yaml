@@ -252,6 +252,7 @@ paths:
     get:
       tags: [CRM]
       operationId: getAgreement
+      description: Returns one tenant-scoped normalized agreement detail only after exact source snapshot, full tenant ID-set, immutable version-row and append-only approval-history reconciliation. Includes bounded safe commercial version terms and metadata-only history; omits client address/GSTIN, document asset IDs, actors and source snapshots. Only an explicit empty incomplete-projection marker permits the complete same-tenant compatibility fallback; RPC failures and malformed responses return 503.
       parameters: [{$ref: '#/components/parameters/id'}]
       responses:
         '200': {$ref: '#/components/responses/Item'}

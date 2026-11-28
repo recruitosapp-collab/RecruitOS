@@ -10,6 +10,7 @@ import { normalizePlacementRegistryPage } from '../server/placementRegistryQuery
 import { normalizePlacementRegistryRecord } from '../server/placementRegistryDetailQuery.js';
 import { normalizeFinanceRegistryPage } from '../server/financeRegistryQuery.js';
 import { normalizeAgreementRegistryPage } from '../server/agreementRegistryQuery.js';
+import { normalizeAgreementRegistryRecord } from '../server/agreementRegistryDetailQuery.js';
 import { normalizeClientRegistryPage, normalizeClientRegistryRecord } from '../server/clientRegistryQuery.js';
 import { normalizeSubmissionRegistryPage } from '../server/submissionRegistryQuery.js';
 import { normalizeSubmissionRegistryRecord } from '../server/submissionRegistryDetailQuery.js';
@@ -836,6 +837,25 @@ export function createTenantStoreRepository({
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS agreement registry returned an invalid response.'); }
       return normalizeAgreementRegistryPage(result, query);
+    },
+
+    async getAgreementRegistryRecord(recordId) {
+      const id = String(recordId ?? '');
+      if (!id || id.length > 120 || id !== id.trim() || id.includes('/') || id.includes('\\')
+        || [...id].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+        throw new Error('RecruitOS agreement detail query is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_get_agreement_registry_record', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenant,
+          p_agreement_id: id,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS agreement detail returned an invalid response.'); }
+      return normalizeAgreementRegistryRecord(result);
     },
 
     async listFinanceRegistry(query) {

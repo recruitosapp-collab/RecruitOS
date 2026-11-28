@@ -58,6 +58,7 @@ const RESOURCE_DEFINITIONS = Object.freeze({
   agreements: {
     module: 'Agreements', scope: 'agreements:read', store: 'Agreements',
     fields: ['id', 'agreementCode', 'clientId', 'name', 'type', 'status', 'effectiveDate', 'expiryDate', 'currency', 'feeModel', 'feePercent', 'fixedFee', 'paymentTerms', 'replacementDays', 'currentVersion', 'createdAt', 'updatedAt'],
+    detailFields: ['id', 'agreementCode', 'clientId', 'clientName', 'name', 'type', 'status', 'currency', 'feeModel', 'feePercent', 'fixedFee', 'retainerAmount', 'shortlistAmount', 'completionAmount', 'staffingRate', 'staffingUnit', 'paymentTerms', 'replacementDays', 'noticePeriod', 'effectiveDate', 'expiryDate', 'annualValue', 'currentVersion', 'approvedAt', 'versionCount', 'eventCount', 'latestEventAt', 'versions', 'history', 'createdAt', 'updatedAt'],
   },
   recruiters: {
     module: 'Recruiters', scope: 'recruiters:read', store: 'Recruiters',
@@ -271,6 +272,44 @@ function projectRecord(row, definition, allowPii, detail = false) {
           : Array.isArray(event?.changes) ? event.changes.slice(0, 20) : [],
         occurredAt: event?.occurredAt || event?.at,
       }))
+      : [];
+  }
+  if (detail && definition === RESOURCE_DEFINITIONS.agreements) {
+    projected.versions = Array.isArray(projected.versions)
+      ? projected.versions.slice(-50).map((version) => ({
+        version: version?.version,
+        status: version?.status,
+        createdAt: version?.createdAt,
+        terms: version?.terms && typeof version.terms === 'object' ? {
+          agreement: version.terms.agreement,
+          type: version.terms.type,
+          feeModel: version.terms.feeModel,
+          feeRate: version.terms.feeRate,
+          fixedFee: version.terms.fixedFee,
+          retainerAmount: version.terms.retainerAmount,
+          shortlistAmount: version.terms.shortlistAmount,
+          completionAmount: version.terms.completionAmount,
+          staffingRate: version.terms.staffingRate,
+          staffingUnit: version.terms.staffingUnit,
+          paymentTerms: version.terms.paymentTerms,
+          replacementDays: version.terms.replacementDays,
+          noticePeriod: version.terms.noticePeriod,
+          startDate: version.terms.startDate,
+          endDate: version.terms.endDate,
+          annualValue: version.terms.annualValue,
+          currency: version.terms.currency,
+          status: version.terms.status,
+        } : undefined,
+      })).filter((version) => Number.isInteger(version.version) && typeof version.status === 'string'
+        && typeof version.createdAt === 'string' && version.terms)
+      : [];
+    projected.history = Array.isArray(projected.history)
+      ? projected.history.slice(-50).map((event) => ({
+        eventId: event?.eventId,
+        status: event?.status,
+        occurredAt: event?.occurredAt,
+      })).filter((event) => typeof event.eventId === 'string'
+        && typeof event.status === 'string' && typeof event.occurredAt === 'string')
       : [];
   }
   if (detail && definition === RESOURCE_DEFINITIONS.placements) {
@@ -874,6 +913,31 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
         return json({ version: 'v1', data: record, request_id: requestId }, 200, rateHeaders);
       }
       // Only the explicit empty incomplete-projection marker permits the complete same-tenant compatibility fallback.
+    }
+    if (resource === 'agreements') {
+      if (!id || id.length > 120 || id !== id.trim() || id.includes('/') || id.includes('\\')
+        || [...id].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+        return errorResponse('INVALID_ID', 'Agreement ID is invalid.', 400, requestId, rateHeaders);
+      }
+      let detail;
+      try {
+        if (typeof stores.getAgreementRegistryRecord !== 'function') throw new Error('Agreement detail adapter is unavailable.');
+        detail = await stores.getAgreementRegistryRecord(id);
+      } catch {
+        return errorResponse('REGISTRY_UNAVAILABLE', 'The agreement detail registry could not be loaded. Retry after the registry is available.', 503, requestId, rateHeaders);
+      }
+      if (!detail || typeof detail !== 'object' || typeof detail.projectionReady !== 'boolean'
+        || (detail.projectionReady && detail.record !== null && (!detail.record || typeof detail.record !== 'object' || Array.isArray(detail.record)))
+        || (!detail.projectionReady && detail.record !== null)) {
+        return errorResponse('REGISTRY_UNAVAILABLE', 'The agreement detail registry returned an invalid response.', 503, requestId, rateHeaders);
+      }
+      if (detail.projectionReady) {
+        if (!detail.record) return errorResponse('NOT_FOUND', 'Resource was not found.', 404, requestId, rateHeaders);
+        if (detail.record.id !== id) return errorResponse('REGISTRY_UNAVAILABLE', 'The agreement detail registry returned a different record ID.', 503, requestId, rateHeaders);
+        const record = projectRecord(normalizePublicRecord(detail.record, resource), definition, false, true);
+        return json({ version: 'v1', data: record, request_id: requestId }, 200, rateHeaders);
+      }
+      // Only an explicit empty incomplete-projection marker permits the complete same-tenant compatibility snapshot fallback.
     }
     if (resource === 'clients') {
       let detail;
