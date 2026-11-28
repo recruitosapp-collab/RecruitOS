@@ -185,6 +185,7 @@ begin
     raise exception using errcode = '22023', message = 'Candidate consent withdrawal reason is invalid';
   end if;
 
+  -- The same server-generated event is idempotent; reusing its ID with different evidence is rejected.
   select * into v_existing
   from public.candidate_consent_events
   where tenant_id = p_tenant_id and event_id = v_event_id;
