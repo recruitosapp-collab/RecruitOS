@@ -7,7 +7,7 @@ function isWorkerOnlyPublicApiPath(pathname) {
   const candidates = [raw];
   try { candidates.push(decodeURIComponent(raw)); } catch { /* malformed paths are checked in raw form */ }
   return candidates.some((candidate) => {
-    const normalized = candidate.replace(/\\/g, '/').replace(/\\/+/g, '/');
+    const normalized = '/' + candidate.replaceAll(String.fromCharCode(92), '/').split('/').filter(Boolean).join('/');
     return normalized.startsWith('/api/v1') || normalized.startsWith('/api/integrations');
   });
 }
