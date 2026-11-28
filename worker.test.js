@@ -819,9 +819,11 @@ test('Data Migration retention cron is disabled unless its separate flag is expl
 
 test('enabled Data Migration retention cron calls only the platform expiry RPC', async () => {
   const originalFetch = globalThis.fetch;
-  let captured;
-  globalThis.fetch = async (request) => {
-    captured = request;
+  let capturedUrl;
+  let capturedMethod;
+  globalThis.fetch = async (request, init) => {
+    capturedUrl = String(request);
+    capturedMethod = init?.method;
     return Response.json({ deletedChunks: 0, expiredJobs: 0 });
   };
   try {
@@ -832,8 +834,8 @@ test('enabled Data Migration retention cron calls only the platform expiry RPC',
       SUPABASE_SECRET_KEY: 'test-service-role-key',
     }, { waitUntil: (promise) => tasks.push(promise) });
     await Promise.all(tasks);
-    assert.equal(captured.url, 'https://recruitos-test.supabase.co/rest/v1/rpc/recruitos_purge_expired_data_migration_payloads');
-    assert.equal(captured.method, 'POST');
+    assert.equal(capturedUrl, 'https://recruitos-test.supabase.co/rest/v1/rpc/recruitos_purge_expired_data_migration_payloads');
+    assert.equal(capturedMethod, 'POST');
   } finally { globalThis.fetch = originalFetch; }
 });
 
