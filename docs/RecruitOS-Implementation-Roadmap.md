@@ -117,3 +117,6 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - [x] Deploy an isolated RecruitOS Cloudflare smoke Worker with zero bindings and no production connections.
 - [ ] Obtain an actual HTTP invocation and Cloudflare edge log for the new smoke Worker; the public endpoint was inaccessible from available clients in this run.
 - [ ] Continue to keep Render fallback enabled until all authenticated CRUD, tenant isolation, billing, documents, import/export and frontend E2E gates pass.
+
+
+- [x] Record that Worker `/api/health` preserves Node's `status: 'ok'` contract with additive runtime metadata; response bodies are not byte-identical.
