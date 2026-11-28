@@ -10,6 +10,19 @@ const text = (value) => String(value ?? '').trim();
 const normalized = (value) => text(value).toLowerCase();
 const idOf = (row) => text(row?.id ?? row?.submissionId ?? row?.submission_id);
 
+function pipelineHistoryRows(value) {
+  if (!Array.isArray(value)) return [];
+  return value.slice(-20).map((event) => ({
+    eventId: text(event?.eventId ?? event?.id ?? event?.event_id),
+    fromStage: text(event?.fromStage ?? event?.from_stage) || null,
+    toStage: text(event?.toStage ?? event?.stage ?? event?.to_stage),
+    action: text(event?.action),
+    occurredAt: event?.occurredAt ?? event?.at ?? event?.occurred_at ?? null,
+  })).filter((event) => event.toStage && ALLOWED_STAGES.has(event.toStage)
+    && ['submitted', 'stage_changed', 'notes_updated', 'consent_withdrawn'].includes(event.action)
+    && event.occurredAt);
+}
+
 function integerParam(value, fallback, minimum, maximum, label) {
   if (value == null || value === '') return { value: fallback };
   if (!/^[0-9]+$/.test(String(value))) return { error: label + ' must be a whole number.' };
@@ -78,6 +91,7 @@ function submissionListRow(source) {
     status: stage,
     submittedAt: row.submittedAt ?? row.submitted_at ?? null,
     updatedAt: row.updatedAt ?? row.updated_at ?? null,
+    pipelineHistory: pipelineHistoryRows(row.pipelineHistory ?? row.stageHistory),
   };
   if (typeof row.candidateName === 'string' && row.candidateName.trim()) {
     result.candidateName = row.candidateName.trim();
