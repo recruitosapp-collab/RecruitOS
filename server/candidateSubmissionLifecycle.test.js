@@ -49,6 +49,18 @@ test('creates a tenant-local submission with server-owned audit history and norm
   assert.equal(result.workspace.requirements[0].status, 'Candidates Submitted');
 });
 
+test('rejects a legacy captured status/date snapshot without a current evidence event', () => {
+  const input = baseWorkspace();
+  delete input.candidates[0].consentHistory;
+  input.candidates[0].consentMethod = '';
+  input.candidates[0].consentCapturedAt = '';
+  input.candidates[0].consentCapturedBy = '';
+  input.candidates[0].submissions = [submission()];
+  const result = applyCandidateSubmissionLifecycle(input, baseWorkspace(), actor, fixed);
+  assert.equal(result.ok, false);
+  assert.match(result.error, /consent/i);
+});
+
 test('rejects a submission without valid dated captured consent', () => {
   const input = baseWorkspace();
   input.candidates[0].consentStatus = 'Withdrawn';
