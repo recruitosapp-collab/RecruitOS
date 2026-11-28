@@ -165,6 +165,21 @@ test('interviews use the normalized registry with bounded relationship and date 
   assert.equal(h.reads.includes('workspace'), false);
 });
 
+test('submission candidate-name search requires the PII scope before reading the workspace', async () => {
+  const h = harness({ scopes: ['submissions:read'] });
+  const response = await handlePublicApiRoute(request('/api/v1/submissions?q=asha'), h.context);
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error.code, 'PII_SEARCH_SCOPE_REQUIRED');
+  assert.equal(h.reads.includes('workspace'), false);
+});
+
+test('public v1 pagination stays within the relational registry page bound', async () => {
+  const h = harness();
+  const response = await handlePublicApiRoute(request('/api/v1/requirements?per_page=51'), h.context);
+  assert.equal(response.status, 400);
+  assert.equal(h.calls.requirements.length, 0);
+});
+
 test('interview free-text search is not exposed while the registry index includes private feedback', async () => {
   const h = harness({ scopes: ['interviews:read', 'candidates:read', 'candidates:pii:read'] });
   const response = await handlePublicApiRoute(request('/api/v1/interviews?q=asha'), h.context);
