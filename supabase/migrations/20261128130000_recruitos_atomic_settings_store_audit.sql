@@ -92,6 +92,7 @@ begin
   for v_key in select key from jsonb_object_keys(p_settings) as setting_keys(key)
   loop
     if v_key = any(v_allowed_fields)
+      and (p_expected_settings -> v_key) is distinct from (p_settings -> v_key)
       and (jsonb_typeof(p_settings -> v_key) is distinct from 'string'
         or length(p_settings ->> v_key) > 2000) then
       raise exception using errcode = '22023', message = 'workspace settings field is invalid';
