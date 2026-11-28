@@ -1,0 +1,170 @@
+# RecruitOS Public API v1 and Webhooks
+
+Status: implementation draft. All new routes are default-off and return a Worker-native disabled response; they never fall through to Render. Do not create production credentials or enable the route flags until the migration and isolated staging gates pass.
+
+## Read-only configuration check
+
+The existing 2026-11-28 build-phase snapshot was reviewed before implementation. It records two agency rows, seven workspace-store rows, zero Auth users, zero active memberships, zero durable sessions, zero private document objects and zero development branches. It contains aggregate configuration only; no Preview tenant payload was read or copied. There are no existing public API credentials or webhook secrets in the inspected configuration inventory.
+
+No production API key, OAuth token, webhook subscription or delivery was created in this work.
+
+## Base URL and versioning
+
+Production Worker origin:
+
+https://recruitos.recruitos-app.workers.dev
+
+Versioned API prefix:
+
+/api/v1
+
+The first public v1 slice is intentionally read-only. It exposes list and detail GET operations for:
+
+- clients
+- requirements
+- candidates
+- submissions
+- interviews
+- placements
+- invoices
+- collections
+- agreements
+- recruiters
+- vendors
+
+GET /api/v1 returns the resource names visible to the credential's scopes and role. List responses use page, per_page (1–100), optional q, status, client_id and requirement_id. Maximum offset is 500,000. Unknown query parameters and overlong values are rejected.
+
+The current read adapter uses the tenant-scoped Supabase workspace_stores compatibility snapshot and applies an explicit field projection. It does not yet replace the resource-specific normalized registry RPCs for every module. The next parity increment should prefer each module's relational read projection and retain the complete compatibility fallback only when its reconciliation contract says it is safe.
+
+### Data minimization
+
+Candidate email and phone are omitted by default. They require the separate candidates:pii:read scope, in addition to candidates:read. Resume/document content, passwords, private storage keys, GSTIN, billing addresses, webhook secrets and internal source snapshots are not part of the public projection.
+
+The public API currently supports GET only. Write scopes and CRUD routes are not issued or advertised until the relevant domain transaction, idempotency, consent, ownership and audit paths are available.
+
+## Authentication
+
+Send an opaque Bearer credential:
+
+Authorization: Bearer ros_live_<key-uuid>_<random-secret>
+
+Preview credentials use the ros_test_ prefix and are accepted only by an isolated Preview Worker. A production credential is rejected on Preview and a Preview credential is rejected on production.
+
+The Worker parses the credential ID and computes SHA-256 of the random 256-bit secret. Supabase stores only the hash, prefix, tenant, environment, scopes, role, expiry, revocation and usage metadata. The raw token is returned once by the owner-only management endpoint and is never returned by list/rotate metadata or logged.
+
+The credential table supports api_key and oauth_access_token types and the API accepts opaque Bearer token transport. The OAuth access-token introspection contract is prepared, but this increment does not implement an OAuth authorization server, client-credentials grant, consent screen or token issuance. Until that issuer exists, use API keys only.
+
+### Scopes
+
+Available read scopes:
+
+- clients:read
+- requirements:read
+- candidates:read
+- candidates:pii:read
+- submissions:read
+- interviews:read
+- placements:read
+- invoices:read
+- collections:read
+- agreements:read
+- recruiters:read
+- vendors:read
+
+The selected workspace role must also include the corresponding module. Tenant plan entitlements are checked server-side. A browser tenant selector is rejected on /api/v1; the tenant is derived only from the authenticated credential row.
+
+### Owner-only credential management
+
+These routes require the RecruitOS owner session, active tenant membership, exact same-origin Origin header on mutations and a default-off Worker route flag:
+
+- GET /api/integrations/api-keys
+- POST /api/integrations/api-keys
+- POST /api/integrations/api-keys/{id}/rotate
+- DELETE /api/integrations/api-keys/{id}
+
+Creation and rotation return the raw token once. Rotation revokes the previous API key in the same database transaction and creates its replacement. The database audit records lifecycle metadata only, never the token or hash.
+
+Rate limits are per credential and minute, default 60 requests/minute, configurable from 1 to 600. The database atomically increments the bucket and returns remaining/reset metadata. If rate-limit verification fails, the API fails closed with 503.
+
+## Webhooks
+
+### Event registry
+
+The Worker exposes the registry at GET /api/integrations/webhooks/events. The initial event types are:
+
+client.created, client.updated, agreement.created, agreement.updated, agreement.status_changed, requirement.created, requirement.updated, candidate.created, candidate.updated, candidate.consent_withdrawn, submission.created, submission.stage_changed, interview.scheduled, interview.updated, interview.completed, placement.created, placement.updated, placement.joined, invoice.created, invoice.updated, invoice.status_changed, collection.received, recruiter.updated, vendor.updated, test.ping.
+
+A database trigger on the tenant's workspace snapshot emits minimized events into the outbox in the same PostgreSQL transaction as the workspace update. The payload contains record IDs, changed field names and selected non-PII status/reference fields, not candidate contact details or document contents. The outbox is idempotent per tenant and idempotent again per subscription/event delivery.
+
+### Owner-only subscription management
+
+- GET /api/integrations/webhooks
+- POST /api/integrations/webhooks
+- POST /api/integrations/webhooks/{id}/rotate-secret
+- POST /api/integrations/webhooks/{id}/test
+- GET /api/integrations/webhooks/{id}/deliveries
+- DELETE /api/integrations/webhooks/{id}
+
+Only HTTPS destinations on port 443 are accepted. URL credentials, query strings, fragments, localhost, local/internal/test names and private/reserved IP literals are rejected. Redirects are not followed. This is a useful SSRF baseline, not a substitute for a production outbound egress allowlist: DNS rebinding cannot be fully ruled out by URL parsing alone. Add a verified destination/egress policy before enabling subscriptions for untrusted tenant owners.
+
+A 256-bit signing secret is generated once. It is encrypted with AES-GCM before persistence using the Worker-only RECRUITOS_WEBHOOK_ENCRYPTION_KEY binding (canonical base64 for 32 bytes). The database stores ciphertext, nonce, key version and SHA-256 fingerprint only. The raw signing secret is returned once on create/rotate.
+
+### Signature and replay protection
+
+The sender signs the exact UTF-8 request body using HMAC-SHA256 over:
+
+<unix-timestamp>.<delivery-id>.<raw-body>
+
+Headers:
+
+- X-RecruitOS-Event-Id
+- X-RecruitOS-Delivery-Id
+- X-RecruitOS-Delivered-At
+- X-RecruitOS-Attempt
+- X-RecruitOS-Signature: t=<timestamp>,v1=<hex-hmac>
+
+Receivers should:
+1. Recompute HMAC over the exact raw body and header timestamp/delivery ID.
+2. Compare signatures in constant time.
+3. Reject timestamps more than five minutes from local time.
+4. Persist and deduplicate X-RecruitOS-Event-Id (and delivery ID) before applying side effects.
+
+A retry keeps the same event and delivery IDs but gets a fresh timestamp and HMAC. Unique tenant/idempotency and subscription/event constraints prevent duplicate outbox rows and duplicate delivery rows.
+
+### Delivery and retries
+
+A one-minute Worker Cron invokes the scheduled handler only when RECRUITOS_WEBHOOK_DELIVERY_ENABLED=true. Each tick claims up to 20 due rows with FOR UPDATE SKIP LOCKED and a two-minute claim lease. It records HTTP status, duration and a safe error code only; provider response bodies and signing secrets are never stored.
+
+Transient network failures, timeouts, HTTP 408/425/429 and 5xx are retried with exponential backoff and jitter. The maximum is eight attempts; retry delays begin at 30 seconds and double per attempt. Other 4xx and redirects are terminal. Delivery logs are owner-only.
+
+## Worker bindings and release gates
+
+- RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED=true — enables /api/v1 and owner integration routes.
+- RECRUITOS_WEBHOOK_ENCRYPTION_KEY — secret, 32 bytes canonical base64; required for webhook management.
+- RECRUITOS_WEBHOOK_DELIVERY_ENABLED=true — enables the scheduled dispatcher; leave unset/false until staging acceptance.
+- Existing SUPABASE_URL and SUPABASE_SECRET_KEY are server-side bindings only.
+- The Wrangler config schedules one-minute Cron invocations; the handler is inert unless the delivery flag and required bindings are present.
+
+When the public API flag is off, /api/v1 and /api/integrations return HTTP 501 inside the Worker and do not proxy to Render. When enabled but bindings are missing/invalid, they return 503.
+
+Required migration order:
+
+1. 20261128160000_recruitos_public_api_credentials.sql
+2. 20261128161000_recruitos_webhook_delivery.sql
+3. 20261128162000_recruitos_webhook_workspace_outbox_trigger.sql
+
+These migrations are source-only in this PR. They have not been applied to the connected Supabase project. No production API key, OAuth token, webhook subscription, Cloudflare deployment or Render change was made.
+
+Before enabling the feature:
+- Replay all three migrations in a disposable PostgreSQL branch and verify rollback.
+- Create synthetic owner + active membership fixtures only in isolated staging.
+- Verify two-tenant key isolation, role/scope/plan enforcement, expiry, revoke, rotation and atomic rate limiting.
+- Verify the workspace trigger emits only minimized events and rolls back with the domain write.
+- Run a signed webhook receiver E2E for 2xx, 4xx, 5xx, timeout, retry, duplicate event and secret rotation.
+- Verify DNS/egress policy and outbound allowlisting.
+- Run full Node tests, build and lint.
+- Keep production flags off until the above evidence is reviewed.
+
+## Admin UI
+
+No Admin > Integrations UI is included in this increment. The owner-only management API is implemented first to avoid conflicting with parallel Worker entrypoint/UI branches. A later UI can consume these routes without exposing the service-role key or raw secrets after creation.
