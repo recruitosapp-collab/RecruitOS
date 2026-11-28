@@ -406,7 +406,7 @@ async function handleApiKeyManagement(request, context) {
   if (request.method === 'POST' && rotate && UUID.test(rotate[1])) {
     const keyId = cryptoImpl.randomUUID();
     const secret = makeSecret(cryptoImpl);
-    const token = apiToken(keyId, secret);
+    const token = apiToken(keyId, secret, 'api_key', context.isPreview ? 'preview' : 'production');
     const rotated = await repository.rotateApiKey({
       tenantId, actorId: actor.id, oldKeyId: rotate[1].toLowerCase(),
       newKeyId: keyId, newKeyPrefix: token.slice(0, 20), newSecretHash: await sha256Hex(secret, cryptoImpl),
