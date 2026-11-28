@@ -968,12 +968,20 @@ export async function handleDataMigrationRoute(request, {
             recoveredCommitResponse: true,
           });
         }
-        if (!observedJob) {
+        // A readable but non-completed job snapshot is not proof that the RPC
+        // transaction rolled back: a gateway timeout can race the transaction's
+        // commit visibility. Only a confirmed transactional conflict is safe to
+        // clean up; every other ambiguous outcome retains staged objects.
+        const confirmedTransactionFailure = error.status === 409
+          || error.code === 'DATA_MIGRATION_CONCURRENT_MODIFICATION'
+          || error.code === 'DATA_MIGRATION_PREVIEW_STALE';
+        if (!observedJob || !confirmedTransactionFailure) {
           return json({
             error: 'Import commit outcome could not be confirmed. Staged private files were retained to avoid breaking a possibly committed document reference. Retry this same job or reconcile it before cleanup.',
             code: 'DATA_MIGRATION_COMMIT_OUTCOME_UNKNOWN',
             jobId: job.id,
             stagedFileCount: stagedFiles.length,
+            observedJobStatus: observedJob?.status || null,
           }, 503);
         }
       }
