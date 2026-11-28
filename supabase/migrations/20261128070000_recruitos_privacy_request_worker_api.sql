@@ -1,6 +1,8 @@
 create table if not exists public.privacy_requests (
   tenant_id uuid not null references public.agencies(id) on delete restrict,
   request_id uuid not null,
+  idempotency_key text not null check (char_length(idempotency_key) between 8 and 128 and idempotency_key ~ '^[A-Za-z0-9._:-]+$'),
+  request_hash text not null check (request_hash ~ '^[0-9a-f]{64}$'),
   request_type text not null check (request_type in ('access', 'correction', 'erasure', 'consent_withdrawal', 'grievance')),
   requester_type text not null check (requester_type in ('data_subject', 'authorised_representative', 'agency_initiated')),
   subject_ref text not null check (char_length(trim(subject_ref)) between 1 and 160),
@@ -13,6 +15,7 @@ create table if not exists public.privacy_requests (
   updated_at timestamptz not null,
   payload jsonb not null check (jsonb_typeof(payload) = 'object'),
   primary key (tenant_id, request_id),
+  unique (tenant_id, idempotency_key),
   check (updated_at >= created_at),
   check (due_at is null or due_at >= received_at),
   check (subject_ref ~ '^[A-Za-z0-9][A-Za-z0-9:._/-]*$' and subject_ref !~ '^[0-9]{10,}$'),
@@ -62,6 +65,8 @@ begin
   end if;
   if new.tenant_id is distinct from old.tenant_id
      or new.request_id is distinct from old.request_id
+     or new.idempotency_key is distinct from old.idempotency_key
+     or new.request_hash is distinct from old.request_hash
      or new.request_type is distinct from old.request_type
      or new.requester_type is distinct from old.requester_type
      or new.subject_ref is distinct from old.subject_ref
@@ -108,6 +113,8 @@ for each row execute function public.recruitos_reject_privacy_event_mutation();
 
 create or replace function public.recruitos_privacy_create_request(
   p_tenant_id uuid,
+  p_idempotency_key text,
+  p_request_hash text,
   p_request jsonb
 )
 returns jsonb
@@ -119,13 +126,17 @@ declare
   v_request_id uuid;
   v_event jsonb;
   v_existing jsonb;
+  v_existing_hash text;
   v_event_count integer;
   v_rows integer;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then
     raise exception 'RecruitOS privacy request RPC is service-role only' using errcode = '42501';
   end if;
-  if p_tenant_id is null or jsonb_typeof(p_request) is distinct from 'object'
+  if p_tenant_id is null or p_idempotency_key is null
+     or p_idempotency_key !~ '^[A-Za-z0-9._:-]{8,128}$'
+     or p_request_hash is null or p_request_hash !~ '^[0-9a-f]{64}$'
+     or jsonb_typeof(p_request) is distinct from 'object'
      or jsonb_typeof(p_request->'events') is distinct from 'array' then
     raise exception 'RecruitOS privacy request payload is invalid' using errcode = '22023';
   end if;
@@ -155,25 +166,25 @@ begin
   end if;
 
   insert into public.privacy_requests (
-    tenant_id, request_id, request_type, requester_type, subject_ref, requester_ref,
+    tenant_id, request_id, idempotency_key, request_hash, request_type, requester_type, subject_ref, requester_ref,
     status, verification_status, received_at, due_at, created_at, updated_at, payload
   ) values (
-    p_tenant_id, v_request_id, p_request->>'requestType', p_request->>'requesterType',
+    p_tenant_id, v_request_id, p_idempotency_key, p_request_hash, p_request->>'requestType', p_request->>'requesterType',
     p_request->>'subjectRef', p_request->>'requesterRef', p_request->>'status',
     p_request->>'verificationStatus', (p_request->>'receivedAt')::timestamptz,
     nullif(p_request->>'dueAt', '')::timestamptz, (p_request->>'createdAt')::timestamptz,
     (p_request->>'updatedAt')::timestamptz, p_request
-  ) on conflict (tenant_id, request_id) do nothing;
+  ) on conflict (tenant_id, idempotency_key) do nothing;
   get diagnostics v_rows = row_count;
   if v_rows = 0 then
-    select payload into v_existing from public.privacy_requests
-    where tenant_id = p_tenant_id and request_id = v_request_id;
+    select payload, request_hash into v_existing, v_existing_hash from public.privacy_requests
+    where tenant_id = p_tenant_id and idempotency_key = p_idempotency_key;
     select count(*)::integer into v_event_count from public.privacy_request_events
-    where tenant_id = p_tenant_id and request_id = v_request_id;
-    if v_existing is not distinct from p_request and v_event_count = 1 then
-      return v_existing;
+    where tenant_id = p_tenant_id and request_id = (v_existing->>'id')::uuid;
+    if v_existing_hash = p_request_hash and v_event_count = jsonb_array_length(v_existing->'events') then
+      return jsonb_build_object('saved', true, 'duplicate', true, 'request', v_existing);
     end if;
-    raise exception 'RecruitOS privacy request ID already exists with different content' using errcode = '23505';
+    raise exception 'RecruitOS privacy idempotency key was reused with different request content' using errcode = '23505';
   end if;
 
   v_event := p_request->'events'->0;
@@ -195,7 +206,7 @@ begin
     nullif(v_event->>'reasonCode', ''), nullif(v_event->>'evidenceRef', ''),
     nullif(v_event->>'completionRef', ''), (v_event->>'at')::timestamptz, v_event
   );
-  return p_request;
+  return jsonb_build_object('saved', true, 'duplicate', false, 'request', p_request);
 end;
 $$;
 
@@ -381,11 +392,11 @@ begin
 end;
 $$;
 
-revoke all on function public.recruitos_privacy_create_request(uuid, jsonb) from public, anon, authenticated;
+revoke all on function public.recruitos_privacy_create_request(uuid, text, text, jsonb) from public, anon, authenticated;
 revoke all on function public.recruitos_privacy_get_request(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.recruitos_privacy_list_requests(uuid, text, text, integer, integer) from public, anon, authenticated;
 revoke all on function public.recruitos_privacy_transition_request(uuid, uuid, timestamptz, integer, jsonb, jsonb) from public, anon, authenticated;
-grant execute on function public.recruitos_privacy_create_request(uuid, jsonb) to service_role;
+grant execute on function public.recruitos_privacy_create_request(uuid, text, text, jsonb) to service_role;
 grant execute on function public.recruitos_privacy_get_request(uuid, uuid) to service_role;
 grant execute on function public.recruitos_privacy_list_requests(uuid, text, text, integer, integer) to service_role;
 grant execute on function public.recruitos_privacy_transition_request(uuid, uuid, timestamptz, integer, jsonb, jsonb) to service_role;
