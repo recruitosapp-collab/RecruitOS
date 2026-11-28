@@ -624,3 +624,16 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [ ] Run the focused Node tests and full repository test/build/lint suite.
 - [ ] Replay the client read migration and its existing write-side prerequisites in disposable PostgreSQL; run postflight, query-plan, rollback and two-tenant signed-in Worker tests. Do not apply it to the shared/production Supabase project.
 - [ ] Continue with normalized Submissions/Pipeline, Recruiter/Vendor ownership and normalized Finance list/detail adapters; keep API flags default-off until staging acceptance.
+
+
+## 2026-11-28 — Public API v1 normalized Submission/Pipeline read parity
+
+- [x] Add `recruitos_list_submission_registry` with tenant-scoped bounded filters, deterministic ordering, pinned SECURITY DEFINER search path and service-role-only execution.
+- [x] Reconcile the complete workspace submission ID set and persisted lifecycle/attribution fields against `public.submissions`; reconcile append-only pipeline event IDs and fields against every submission `stageHistory` entry before serving relational pages.
+- [x] Route `GET /api/v1/submissions` through the tenant-store RPC adapter and use the complete compatibility register only for the explicit empty `projection_ready=false` marker.
+- [x] Expose stable client/requirement/candidate/recruiter/vendor filters and up to 20 recent stage/action/timestamp events; omit candidate names, contact data, pipeline notes and actor names from the normalized projection.
+- [x] Disable submission free-text search; candidate PII scope remains separately required for candidate names on compatibility fallback.
+- [x] Add query/normalization, tenant-store adapter, Worker route, migration-contract and read-only postflight coverage.
+- [ ] Execute the new focused Node tests and full repository test/build/lint suite.
+- [ ] Replay the candidate pipeline prerequisites and submission read migration in disposable PostgreSQL; run postflight, rollback, query-plan, same-tenant consistency and two-tenant isolation tests.
+- [ ] Add normalized detail GET adapters and remaining recruiter/vendor/finance relational reads; keep all public API and webhook flags default-off until staging acceptance.
