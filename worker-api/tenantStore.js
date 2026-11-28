@@ -1,5 +1,6 @@
 import { toInterviewPersistenceRows } from '../server/interviewPersistence.js';
 import { normalizeRequirementRegistryPage } from '../server/requirementRegistryQuery.js';
+import { normalizeRequirementRegistryRecord } from '../server/requirementRegistryDetailQuery.js';
 import { buildCandidateWorkflowPayload } from '../server/candidateRegistryPersistence.js';
 import { normalizeCandidateRegistryPage } from '../server/candidateRegistryQuery.js';
 import { normalizeInterviewRegistryPage } from '../server/interviewRegistryQuery.js';
@@ -629,6 +630,22 @@ export function createTenantStoreRepository({
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS requirement registry returned an invalid response.'); }
       return normalizeRequirementRegistryPage(result, query);
+    },
+
+    async getRequirementRegistryRecord(recordId) {
+      const id = String(recordId ?? '');
+      if (!id || id.length > 120 || id !== id.trim()
+        || [...id].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+        throw new Error('RecruitOS requirement detail query is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_get_requirement_registry_record', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_tenant_id: tenant, p_record_id: id }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS requirement detail returned an invalid response.'); }
+      return normalizeRequirementRegistryRecord(result);
     },
 
     async listInterviewRegistry(query) {

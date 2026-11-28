@@ -358,6 +358,7 @@ function makeRegistryContext({ scope, module, method, page, detail = { projectio
   context.registryQuery = null;
   context.registryDetail = null;
   context.clientRegistryDetail = null;
+  context.requirementRegistryDetail = null;
   context.workspaceReads = 0;
   context.createStoresForTenant = () => ({
     readStore: async (key) => {
@@ -373,6 +374,11 @@ function makeRegistryContext({ scope, module, method, page, detail = { projectio
       context.registryQuery = query;
       if (page instanceof Error) throw page;
       return page;
+    },
+    getRequirementRegistryRecord: async (id) => {
+      context.requirementRegistryDetail = id;
+      if (detail instanceof Error) throw detail;
+      return detail;
     },
     getPartnerRegistryRecord: async (view, id) => {
       context.registryDetail = { view, id };
@@ -906,4 +912,120 @@ test('partner detail RPC errors and missing records fail closed without snapshot
   ), missing);
   assert.equal(missingResponse.status, 404);
   assert.equal(missing.workspaceReads, 0);
+});
+
+
+test('public v1 requirement detail uses the bounded tenant RPC and returns a safe detailed projection', async () => {
+  const context = makeRegistryContext({
+    scope: 'requirements:read',
+    module: 'Requirements',
+    method: 'listRequirementRegistry',
+    detail: {
+      projectionReady: true,
+      record: {
+        id: 'req-1', recordCode: 'REQ-001', title: 'Sales Development Representative',
+        clientId: 'client-1', client: 'Acme India', agreementId: null, agreementVersion: null,
+        agreementName: '', status: 'Open', priority: 'High', location: 'Bengaluru', openings: 2,
+        skills: ['SaaS'], minExperience: 1, maxExperience: 4, salaryMinMinor: '50000000',
+        salaryMaxMinor: '90000000', currency: 'INR', billingTerms: '8.33%', tatDays: 30,
+        dueDate: '2026-12-31', description: 'Outbound sales role', recruiterId: 'rec-1',
+        accountManagerId: 'manager-1', candidateSubmissionCount: 4, interviewCount: 2,
+        history: [{ eventId: '00000000-0000-4000-8000-000000000001', type: 'status_changed',
+          fromStatus: 'In Progress', toStatus: 'Open', changedFields: ['status'],
+          occurredAt: '2026-11-28T10:00:00.000Z', actorId: 'must-not-leak' }],
+        createdAt: '2026-11-01T09:00:00.000Z', updatedAt: '2026-11-28T10:00:00.000Z',
+        actorId: 'must-not-leak', eventSnapshot: { private: true },
+      },
+    },
+  });
+  const response = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/requirements/req-1',
+    { headers: { Authorization: bearer } },
+  ), context);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.description, 'Outbound sales role');
+  assert.equal(body.data.salaryMinMinor, '50000000');
+  assert.equal(body.data.assignedRecruiterId, 'rec-1');
+  assert.equal(body.data.history[0].eventId, '00000000-0000-4000-8000-000000000001');
+  assert.equal(body.data.history[0].actorId, undefined);
+  assert.equal(body.data.eventSnapshot, undefined);
+  assert.equal(context.requirementRegistryDetail, 'req-1');
+  assert.equal(context.workspaceReads, 0);
+});
+
+test('requirement detail falls back only for the explicit empty incomplete-projection marker', async () => {
+  const context = makeRegistryContext({
+    scope: 'requirements:read',
+    module: 'Requirements',
+    method: 'listRequirementRegistry',
+    detail: { projectionReady: false, record: null },
+    workspace: { requirements: [{
+      id: 'req-1', recordCode: 'REQ-001', role: 'SDR', status: 'Open', priority: 'High',
+      description: 'Compatibility job description', billingTerms: '8.33%', recruiterId: 'rec-1',
+    }] },
+  });
+  const response = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/requirements/req-1',
+    { headers: { Authorization: bearer } },
+  ), context);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.description, 'Compatibility job description');
+  assert.equal(body.data.assignedRecruiterId, 'rec-1');
+  assert.equal(context.workspaceReads, 1);
+});
+
+test('requirement detail RPC errors and missing records fail closed without workspace fallback', async () => {
+  const failed = makeRegistryContext({
+    scope: 'requirements:read', module: 'Requirements', method: 'listRequirementRegistry',
+    detail: new Error('database unavailable'),
+  });
+  const failedResponse = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/requirements/req-1',
+    { headers: { Authorization: bearer } },
+  ), failed);
+  assert.equal(failedResponse.status, 503);
+  assert.equal((await failedResponse.json()).error.code, 'REGISTRY_UNAVAILABLE');
+  assert.equal(failed.workspaceReads, 0);
+
+  const missing = makeRegistryContext({
+    scope: 'requirements:read', module: 'Requirements', method: 'listRequirementRegistry',
+    detail: { projectionReady: true, record: null },
+  });
+  const missingResponse = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/requirements/missing',
+    { headers: { Authorization: bearer } },
+  ), missing);
+  assert.equal(missingResponse.status, 404);
+  assert.equal(missing.workspaceReads, 0);
+});
+
+test('requirement detail rejects overlong and control-character IDs before RPC access', async () => {
+  const context = makeRegistryContext({
+    scope: 'requirements:read', module: 'Requirements', method: 'listRequirementRegistry',
+    detail: { projectionReady: true, record: null },
+  });
+  for (const id of [' req-1', 'req-1%0A', 'r'.repeat(121)]) {
+    const response = await handlePublicApiRoute(new Request(
+      'https://api.recruitos.test/api/v1/requirements/' + id,
+      { headers: { Authorization: bearer } },
+    ), context);
+    assert.equal(response.status, 400);
+  }
+  assert.equal(context.requirementRegistryDetail, null);
+  assert.equal(context.workspaceReads, 0);
+});
+
+test('malformed requirement detail adapter results return 503 without snapshot fallback', async () => {
+  const context = makeRegistryContext({
+    scope: 'requirements:read', module: 'Requirements', method: 'listRequirementRegistry',
+    detail: { projectionReady: true, record: [] },
+  });
+  const response = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/requirements/req-1',
+    { headers: { Authorization: bearer } },
+  ), context);
+  assert.equal(response.status, 503);
+  assert.equal(context.workspaceReads, 0);
 });

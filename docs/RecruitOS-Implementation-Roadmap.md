@@ -615,7 +615,8 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [x] Require candidates:pii:read for candidate and submission q searches because their indexed search includes candidate-identifying information; disable interview free-text search because its shared index also includes private feedback.
 - [ ] Execute the new Public API registry integration tests with the repository Node runner, then run the complete test/build/lint suite.
 - [ ] Replay the existing requirements, candidate and interview registry migrations in disposable PostgreSQL; verify query plans, exact projection readiness, two-tenant isolation and compatibility fallback under signed-in Worker staging.
-- [ ] Add normalized detail RPCs for requirements, candidates and interviews; their detail GET endpoints still use the complete workspace compatibility snapshot.
+- [x] Add the normalized tenant-scoped Requirements detail RPC and route `GET /api/v1/requirements/{id}` through exact source-snapshot reconciliation with a bounded metadata-only history projection (source migration remains unapplied pending disposable PostgreSQL and two-tenant staging gates).
+- [ ] Add normalized detail RPCs for Candidates and Interviews; those detail GET endpoints still use the complete workspace compatibility snapshot.
 - [ ] Add normalized public read adapters for clients/agreements, submissions/pipeline, placements, recruiter/vendor and finance registries as those projections and ownership contracts are reconciled.
 - [ ] Add write scopes/routes only after each domain has an idempotent, permission-checked atomic transaction and a transactional outbox event.
 
@@ -666,3 +667,12 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [ ] Execute focused Node tests and full repository test/build/lint suite; replay migration in disposable PostgreSQL, run postflight/query-plan/rollback and signed-in two-tenant E2E.
 - [ ] Replace the JSONB compatibility source with normalized recruiter/vendor profile tables, owner/user foreign keys, assignment ownership and vendor agreement relations; add normalized detail RPCs and atomic lifecycle write/outbox integration.
 - [ ] Keep public API/webhook flags default-off until all staging and security gates pass.
+
+
+## 2026-11-28 — Public API v1 normalized Requirements detail read
+
+- [x] Add `recruitos_get_requirement_registry_record` as a service-role-only, tenant-scoped detail RPC with agency/workspace shared locks, complete source ID reconciliation and exact source-snapshot/key-column matching.
+- [x] Return one bounded requirement detail projection with job description, billing terms, salary minor units, workflow counts and up to 50 history events; exclude actor IDs and event snapshots.
+- [x] Add the fixed-tenant Worker adapter, strict response normalizer, route regression tests, migration security contract tests, OpenAPI and integration/schema/roadmap documentation.
+- [ ] Execute the focused and full Node test suites, build and lint; replay/postflight/rollback the migration in disposable PostgreSQL; verify query plans, concurrency, complete/incomplete projection behavior and signed-in two-tenant Cloudflare staging.
+- [ ] Add normalized detail RPCs for Candidates and Interviews, then wire their Public API detail routes.
