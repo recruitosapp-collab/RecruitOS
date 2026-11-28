@@ -328,3 +328,37 @@ The latest recorded preview predates this owner-bootstrap code update; it is not
 The Worker and Node cloud-persistence first-owner setup now call recruitos_bootstrap_workspace_owner_with_audit. It atomically writes owner user, active workspace membership and owner audit history; separate audit-store read/write was removed from the cloud path. The old RPC remains for compatibility. Migration source is present but unapplied.
 
 The migration contract test passed 3/3 in an isolated Node 22.16 harness. V8 syntax parsing passed for changed Worker/Node modules. PostgreSQL compile/replay, transaction rollback, concurrent first-owner attempts and full route tests remain pending. Two automatic PR checks failed with job-log BlobNotFound; no rerun/dispatch was performed.
+
+
+## Exact Node path inventory extracted from server/index.js — 2026-11-28
+
+A fresh source scan of main server/index.js found 22 exact url.pathname equality routes plus dynamic prefix dispatches. Exact path coverage on the clean Worker branch is 12/22; nested document, user and role item paths are separately method-gated by the Worker registry.
+
+| Exact Node path | Node method(s) | Worker-native status |
+|---|---|---|
+| /api/health | GET | Native local Worker response |
+| /api/audit | GET | Native team family, default-off |
+| /api/auth/setup-status | GET | Native auth family, default-off |
+| /api/auth/setup | POST | Native auth family, default-off |
+| /api/auth/login | POST | Native auth family, default-off |
+| /api/auth/session | GET | Native auth family, default-off |
+| /api/auth/logout | POST | Native auth family, default-off |
+| /api/documents | GET, PUT, POST | Native documents family, default-off |
+| /api/roles | GET, POST | Native team family, default-off |
+| /api/users | GET, POST | Native team family, default-off |
+| /api/workspace | GET, PUT | Native workspace family, default-off |
+| /api/settings | GET, PUT | Native settings family, default-off |
+| /api/ai/models | GET | Missing on Worker |
+| /api/ai/generate | POST | Missing on Worker; Node uses local Ollama and needs a Worker provider contract |
+| /api/backup | GET | Missing on Worker; backup work remains deferred absent discovered customer data |
+| /api/backup/restore | POST | Missing on Worker; not a release prerequisite absent actual data/asset need |
+| /api/billing/ai-ledger | GET, POST | Missing on Worker; AI/Billing chain not integrated |
+| /api/billing/cashfree/webhook | POST | Missing on Worker; raw-byte signature/idempotency chain not integrated |
+| /api/billing/entitlements | GET | Missing on Worker |
+| /api/billing/subscription | GET, POST | Missing on Worker |
+| /api/platform-admin/status | GET | Missing on Worker |
+| /api/platform-admin/workspaces | GET | Missing on Worker |
+
+Additional Node dynamic prefix handlers cover Platform Admin workspace controls/plan/trial/credits/audit/details and nested document retention/item operations. Worker documents already cover collection GET/PUT/POST, item DELETE and retention PATCH. The five Worker route flags remain default-off.
+
+This is source-level route parity, not proof that every Node response body or side effect is identical. Remaining release gates include authenticated two-tenant CRUD, platform-admin authorization, billing/Cashfree, private-file Storage compensation, migration replay/rollback, imports/exports if in release scope, frontend E2E and real Cloudflare edge smoke.
