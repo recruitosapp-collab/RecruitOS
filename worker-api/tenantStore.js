@@ -39,7 +39,12 @@ function validateStoreKey(storeKey) {
 
 async function assertSuccessful(response) {
   if (!response?.ok) {
-    throw new Error(`RecruitOS cloud store request failed (HTTP ${Number(response?.status) || 502}).`);
+    let payload = null;
+    try { payload = await response.clone().json(); } catch {}
+    const error = new Error(`RecruitOS cloud store request failed (HTTP ${Number(response?.status) || 502}).`);
+    error.status = Number(response?.status) || 502;
+    error.code = typeof payload?.code === 'string' ? payload.code : null;
+    throw error;
   }
 }
 
@@ -107,7 +112,10 @@ export function createTenantStoreRepository({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ p_tenant_id: tenant, p_user: user }),
-      });
+      }); } catch (error) {
+        if (error?.code === '40001' || error?.code === '23505') return { saved: false, reason: 'conflict', duplicate: false };
+        throw error;
+      }
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS owner bootstrap returned an invalid response.'); }
       if (!result || typeof result !== 'object' || typeof result.created !== 'boolean' || !Array.isArray(result.users)) {
@@ -681,7 +689,8 @@ export function createTenantStoreRepository({
         interview_events: interviewEventRows,
         interview_audit_events: interviewAuditEvents,
       };
-      const response = await request('/rest/v1/rpc/recruitos_record_candidate_consent', {
+      let response;
+      try { response = await request('/rest/v1/rpc/recruitos_record_candidate_consent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
