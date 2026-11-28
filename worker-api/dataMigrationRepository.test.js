@@ -184,3 +184,26 @@ test('retention cleanup calls only the privileged payload-purge RPC', async () =
   assert.deepEqual(call.body, { p_limit: 50 });
   assert.deepEqual(result, { deletedChunks: 12, expiredJobs: 4 });
 });
+
+
+test('tenant-derived encryption keys prevent another tenant from decrypting copied chunk ciphertext', async () => {
+  let encryptedPayload;
+  const repoA = repository(async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path.endsWith('recruitos_append_data_migration_chunk')) {
+      encryptedPayload = JSON.parse(init.body).p_payload;
+      return Response.json({ stored: true });
+    }
+    return Response.json({});
+  });
+  await repoA.appendChunk('00000000-0000-4000-8000-000000000001', 'source', 0, sourceChecksum, { base64: 'YWJj' });
+
+  const otherTenant = 'e0f9f9aa-c0c4-4e50-9c1f-c9f20f1a30c2';
+  const repoB = repository(async (url) => {
+    if (new URL(url).pathname.endsWith('recruitos_read_data_migration_chunks')) {
+      return Response.json([{ chunkIndex: 0, checksum: sourceChecksum, payload: encryptedPayload }]);
+    }
+    return Response.json({});
+  }, { tenantId: otherTenant });
+  await assert.rejects(() => repoB.readChunks('00000000-0000-4000-8000-000000000001', 'source'), /authenticated decryption/);
+});
