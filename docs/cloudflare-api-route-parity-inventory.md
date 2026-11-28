@@ -60,3 +60,37 @@ PR #188 adds an opt-in guard after native dispatch and before origin validation 
 7. Full repository Node tests, Vite build, lint, authenticated CRUD, two-tenant isolation and frontend E2E must pass before disabling fallback.
 
 No route flag, secret, production Worker, Supabase migration or Render setting was changed by PR #188.
+
+
+## Fresh main-source parity audit — 2026-11-28 10:56 IST
+
+Source refs: `server/index.js` blob `3c88910bdd8b1a3c3adacecf091836c0f36818ec`; `worker.js` blob `a62684bb4f5d2eeabd7a4af41b582a1a277b664f`; `wrangler.jsonc` blob `f31adcb3b83341f186f2500fd2a302f803942ca4`. Exact main SHA: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+
+| Node API family in `server/index.js` | Node methods | Main Worker dispatch | Cutover status |
+|---|---|---|---|
+| `/api/health` | GET | Only `/api/edge-health` on main; #188 adds the health alias | Compatible port in #188 |
+| `/api/auth/setup-status`, `/api/auth/setup`, `/api/auth/login`, `/api/auth/session`, `/api/auth/logout` | GET/POST | Native session handler behind `RECRUITOS_WORKER_AUTH_ROUTES_ENABLED` | Implemented, flag/staging gated |
+| `/api/audit` | GET | Team handler behind `RECRUITOS_WORKER_TEAM_ROUTES_ENABLED` | Read path implemented, flag gated |
+| `/api/roles`, `/api/roles/:id` | GET/POST/PATCH/DELETE | Team handler behind team flag | Implemented in source chain; atomic/audit and full staging still gated |
+| `/api/users`, `/api/users/:id` | GET/POST/PATCH/DELETE | Team handler behind team flag | Implemented in source chain; full membership/session E2E pending |
+| `/api/platform-admin/*` | GET/PATCH/POST | No native handler on main | Open dependency chain; not integrated |
+| `/api/backup`, `/api/backup/restore` | GET/POST | No native handler on main | Deferred; no customer data discovered/confirmed |
+| `/api/billing/cashfree/webhook` | POST | No native handler on main | Cashfree source chain remains default-off and staging gated |
+| `/api/billing/subscription` | GET/POST | No native handler on main | Billing source chain remains default-off |
+| `/api/billing/ai-ledger` | GET/POST | No native handler on main | Billing/credit source chain remains default-off |
+| `/api/billing/entitlements` | GET | No native handler on main | Billing source chain remains default-off |
+| `/api/settings` | GET/PUT | Settings handler behind `RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED` | Implemented in source chain; atomic migration not staged |
+| `/api/ai/models`, `/api/ai/generate` | GET/POST | No native handler on main | Node uses local Ollama at 127.0.0.1; Worker Gemini chain not integrated |
+| `/api/workspace` | GET/PUT (including query views) | Workspace handler behind `RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED` | Base snapshot handler exists; registry-view and atomic-write siblings not integrated |
+| `/api/documents`, `/api/documents/:id`, `/api/documents/:id/retention` | GET/PUT/POST/DELETE/PATCH | Document handler behind `RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED` plus Supabase and encryption bindings | Native source exists; Storage compensation and authenticated file E2E pending |
+| `/api/v1/*`, `/api/integrations/*` | Not on Node baseline | No native group on main | #187/#191/#192/#189 chain; #188 reserves these paths from legacy proxy |
+| `/api/privacy/requests/*` | Not on Node baseline | No native handler on main | #181 source-only and default-off |
+| Import/export jobs | No dedicated native route on main | No native handler | #190 intentionally excluded from cutover pending actual need and owner scope |
+
+### Dispatcher and fallback findings
+
+- Main `worker.js` has one inline dispatcher for auth/session, documents, workspace, team and settings. Main does not contain `worker-api/routeConfig.js`; that file appears only in stacked branches. Do not run two registries or duplicate route handlers.
+- Native handlers return before the fallback guard. The #188 opt-in guard runs after native dispatch and before origin validation/upstream fetch.
+- Main still defaults production API traffic to `https://recruitos-api.onrender.com` when `RECRUITOS_API_ORIGIN` is absent. Preview uses `RECRUITOS_PREVIEW_API_ORIGIN` and fails 503 when absent. The fallback remains an intentional rollback path until staging gates pass.
+- #188 now reserves `/api/v1` and `/api/integrations` with a Worker-only 501 before proxying, including encoded/case variants; segment-boundary checks avoid false positives such as `/api/v10` and `/api/integrations-extra`.
+- Node-only Ollama URLs must not be copied into Cloudflare Worker code.
