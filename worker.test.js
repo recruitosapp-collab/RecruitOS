@@ -930,3 +930,18 @@ test('restricts /api/health to GET', async () => {
   assert.equal(response.headers.get('allow'), 'GET')
   assert.deepEqual(await response.json(), { error: 'Method not allowed.' })
 })
+
+test('returns a Worker-only disabled response for privacy requests', async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; return Response.json({ legacy: true }); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/privacy/requests'), {
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 501);
+    assert.equal(called, false);
+    assert.deepEqual(await response.json(), { error: 'RecruitOS privacy request routes are not enabled for the Worker.', code: 'PRIVACY_ROUTES_DISABLED' });
+  } finally { globalThis.fetch = originalFetch; }
+});
