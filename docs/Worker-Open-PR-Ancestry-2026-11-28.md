@@ -1076,7 +1076,7 @@ All rows below had merge base exactly b714c7a6840ca05a1760b106e3437d2c2667beba a
 | worker-billing-route-registration-20261128-r1 | 356 | 0 | main SHA above |
 | worker-concurrent-tenant-context-regression | 144 | 0 | main SHA above |
 | worker-cross-tenant-store-session-tests | 118 | 0 | main SHA above |
-| worker-cutover-integration-main-20261128-r11 | 142 | 0 | main SHA above |
+| worker-cutover-integration-main-20261128-r11 | 163 | 0 | main SHA above |
 | worker-gemini-model-discovery-20261128-r12 | 474 | 0 | main SHA above |
 | worker-native-ai-gemini-reservations-20261127 | 261 | 0 | main SHA above |
 | worker-native-fallback-guard-and-ai-route-registry-20261127 | 247 | 0 | main SHA above |
@@ -1088,3 +1088,27 @@ All rows below had merge base exactly b714c7a6840ca05a1760b106e3437d2c2667beba a
 | worker-route-config-fail-closed | 127 | 0 | main SHA above |
 | worker-route-method-fail-closed-20261128-r11 | 442 | 0 | main SHA above |
 | worker-streaming-json-body-limits-20261128-r11 | 458 | 0 | main SHA above |
+
+
+## Run 11 exact GitHub REST recheck — 2026-11-28 22:02 IST
+
+- PR #188 current head: `6f274f2eabe89d570b8fea31eb74b84cc9c83b58`; base and merge-base: `b714c7a6840ca05a1760b106e3437d2c2667beba`; exact compare: **163 ahead / 0 behind**; 41 files, 6,058 additions, 323 deletions; open, Draft, GitHub mergeable=true.
+- Two GitHub REST pages returned **194 open PRs**. A title/head/base keyword filter found **162 direct Worker/cutover-related PRs**. Across all 194 PRs, exact child-base-SHA to parent-head-SHA matching found **171 dependency edges and 23 roots**; the transitive dependency graph connects all 194 PRs. This is a dependency graph, not permission to merge every PR.
+- All **61 Worker-named branch search results** were compared individually with `main`. **50** have the exact main merge-base and zero behind; **11** are diverged. Ahead counts for the 50 main-ancestor branches are recorded in the table above (the integration branch row is corrected to 163).
+- The 11 diverged branches, each excluded from blind integration, are:
+
+| Branch | Ahead | Behind | Exact merge base |
+|---|---:|---:|---|
+| worker-api-origin-hardening | 2 | 14 | `0cd97f2836372dc1ab495c0718feb73c46d7b749` |
+| worker-auth-session-routes | 8 | 7 | `c0c2e4ff5eb0769bccf07afb0688b88a7efa70be` |
+| worker-document-api | 7 | 4 | `c48b519249a2c467da38671e75799c68a61b5c56` |
+| worker-native-login | 23 | 5 | `844b43e158036f92c7ba70dda871f8fa6e41b03e` |
+| worker-password-compatibility | 2 | 6 | `9eec0319f74ac692be08160dc9e5e212ae7a3e40` |
+| worker-private-document-storage | 7 | 9 | `6213e82fe23ce3970be7962d68431e0f17903bd3` |
+| worker-session-store | 3 | 8 | `651b3edc45803db6bd2fff5a0c914da281cb518a` |
+| worker-settings-api | 3 | 1 | `dc1c55e057bad5e3959deab03a0c4fb7a8de751d` |
+| worker-supabase-tenant-store | 3 | 10 | `da13155dd5d87ddb37da4762bd0fc71655c70c1d` |
+| worker-team-read-routes | 16 | 2 | `12140fa9835e581b6b1420c02e3e6257a7abf3e4` |
+| worker-workspace-api | 4 | 3 | `a417a537283ea4959e5bf259a9c57b60d063eabd` |
+
+- PR #188 remains the single main-based integration root. The current branch has no source-PR head SHA among the 194 open PR heads; exact dependency relationships remain documented separately. No source PR was merged or closed, and no branch history was rewritten.
