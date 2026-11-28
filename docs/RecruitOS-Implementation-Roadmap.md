@@ -525,3 +525,8 @@ PR #151 (based on the older PR #145 chain) adds `GET /api/workspace?view=placeme
 
 - [x] Add read-only staging postflight SQL for the workspace RPC signature, SECURITY DEFINER/search_path and role grants.
 - [ ] Run the postflight only after the migration is applied to the disposable staging branch; do not run it against production as a substitute for staging.
+
+
+## Node compatibility path comparison — 2026-11-28
+
+The Worker generic `PUT /api/workspace` path now uses the atomic `replaceWorkspaceWithAudit` RPC. The Node compatibility handler in `server/index.js` still uses its legacy `workspaceQueue` write followed by `persistAuditEvents` for the generic snapshot branch; specialized candidate/interview/placement lifecycle branches already use their existing atomic cloud RPCs. This is intentionally retained as the rollback compatibility path for now, but it is not yet persistence-parity with the Worker generic branch. Do not enable the Worker workspace flag until the new migration is applied and verified in disposable staging; do not remove the Node/Render fallback until all required Worker routes and authenticated staging pass.
