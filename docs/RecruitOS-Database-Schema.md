@@ -258,3 +258,19 @@ The owner-only Admin > Integrations screen is a client of the existing Worker ma
 
 
 The Admin > Integrations role selector reads the active tenant role catalog through `GET /api/integrations/roles`, returning only role ID, display name and module list. This adds no schema object and does not read or expose user rows.
+
+
+## Data Portability and Migration Jobs (source migration; not yet applied)
+
+Migration: `20261128100000_recruitos_data_migration_jobs.sql`.
+
+New tables:
+- `data_migration_jobs`: tenant, owner actor, operation, format, generic source adapter, entity, status/expiry, idempotency key + request hash, field mapping, options, progress, bounded error report and result metadata.
+- `data_migration_job_chunks`: tenant/job/kind/index (`source`, `preview`, `errors`, `artifact`), plaintext SHA-256 checksum, AES-256-GCM envelope and timestamps. The Worker encrypts source/artifact bytes and canonical preview/validation-error JSON with a tenant-derived key (HKDF-SHA-256 from the document-encryption master key and tenant UUID) before persistence. Each envelope contains encryption version, algorithm, encoding, random 96-bit IV and ciphertext. Retry identity is job/kind/index + plaintext checksum, not randomized ciphertext.
+- `data_migration_job_events`: append-only job audit metadata with actor, event type and minimized details; no raw source file, attachment bytes, credentials or session tokens.
+
+All three tables use RLS + FORCE RLS and revoke direct table access from public, anon, authenticated and service_role. Access uses SECURITY DEFINER RPCs with pinned `search_path` and service_role-only EXECUTE grants. The append-only trigger rejects UPDATE/DELETE; only the privileged expiry RPC can delete encrypted chunk rows via a transaction-local purge guard. Job status includes `expired`.
+
+RPCs include create/get/list job, tenant-scoped store snapshot, append/read ordered chunks, read audit events, update/cancel job, atomic import apply and service-role-only expired-payload purge. `recruitos_read_data_migration_store_snapshot` permits only workspace, documents and audit-events keys. `recruitos_apply_data_migration_import` compares expected workspace/document/audit `updated_at` values and writes all three stores plus audit event in one transaction. `recruitos_purge_expired_data_migration_payloads` deletes expired encrypted source/preview/artifact chunks, clears row-level mapping/error/result payloads, marks jobs expired and preserves minimal job/audit metadata.
+
+A Cloudflare Cron runs the purge hourly when the independent `RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED` maintenance flag is enabled; it can remain on after the import/export route flag is disabled. Job payload expiry is seven days. The migration is source-only and has not been applied to the shared Supabase project; no packages, jobs, chunks or customer data are seeded.

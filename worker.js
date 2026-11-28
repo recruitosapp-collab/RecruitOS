@@ -20,6 +20,7 @@ import { handleAiBillingRoute } from './worker-api/aiBillingRoutes.js'
 import { createPublicApiRepository } from './worker-api/publicApiRepository.js'
 import { handlePublicApiRoute } from './worker-api/publicApiRoutes.js'
 import { deliverDueWebhooks } from './worker-api/webhookDelivery.js'
+import { createDataMigrationRepository, purgeExpiredDataMigrationPayloads } from './worker-api/dataMigrationRepository.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -211,6 +212,32 @@ async function platformReadiness(env, tenantId) {
           supabaseUrl: env.SUPABASE_URL,
           serviceRoleKey: env.SUPABASE_SECRET_KEY,
         });
+        const isDataMigrationPath = incomingUrl.pathname === '/api/integrations/data-migration'
+          || incomingUrl.pathname.startsWith('/api/integrations/data-migration/');
+        let dataMigration = null;
+        if (isDataMigrationPath && env.RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED === 'true') {
+          const documentEncryptionKey = env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY;
+          dataMigration = {
+            tenantId: runtimeTenantId,
+            isPreview: isPreviewHost,
+            sessions,
+            stores,
+            repository: createDataMigrationRepository({
+              ...repositoryConfig,
+              encryptionKey: documentEncryptionKey,
+            }),
+            files: createPrivateDocumentRepository({
+              ...repositoryConfig,
+              encryptionKey: documentEncryptionKey,
+              bucket: env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET || 'recruitos-private-documents',
+            }),
+            backupIntegrity: createBackupIntegrityService({
+              signingKey: env.RECRUITOS_BACKUP_SIGNING_KEY,
+              cryptoImpl: globalThis.crypto,
+            }),
+            now: () => Date.now(),
+          };
+        }
         const nativeResponse = await handlePublicApiRoute(request, {
           tenantId: runtimeTenantId,
           runtimeTenantId,
@@ -218,6 +245,7 @@ async function platformReadiness(env, tenantId) {
           sessions,
           stores,
           repository,
+          dataMigration,
           createStoresForTenant: (tenantId) => createTenantStoreRepository({ ...repositoryConfig, tenantId }),
           env,
           cryptoImpl: globalThis.crypto,
@@ -570,26 +598,47 @@ async function platformReadiness(env, tenantId) {
     return env.ASSETS.fetch(new Request(new URL('/index.html', request.url), request));
   },
   async scheduled(controller, env, ctx) {
-    const deliveryEnvironment = String(env.RECRUITOS_WEBHOOK_DELIVERY_ENVIRONMENT || '').trim().toLowerCase();
-    if (env.RECRUITOS_WEBHOOK_DELIVERY_ENABLED !== 'true'
-      || !['production', 'preview'].includes(deliveryEnvironment)
-      || !env.SUPABASE_URL
-      || !env.SUPABASE_SECRET_KEY
-      || !env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY) return;
-    const task = (async () => {
-      const repository = createPublicApiRepository({
+    const tasks = [];
+    if (controller?.cron === '0 * * * *'
+      && env.RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED === 'true'
+      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY) {
+      tasks.push(purgeExpiredDataMigrationPayloads({
         supabaseUrl: env.SUPABASE_URL,
         serviceRoleKey: env.SUPABASE_SECRET_KEY,
-      });
-      await deliverDueWebhooks({
-        repository,
-        encryptionKey: env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY,
-        environment: deliveryEnvironment,
-        limit: 20,
-      });
-    })().catch(() => {
-      console.warn('[RecruitOS webhook dispatcher]', { code: 'WEBHOOK_DELIVERY_BATCH_FAILED' });
-    });
+        limit: 100,
+      }).then((result) => {
+        console.info('[RecruitOS data migration retention]', {
+          deletedChunks: Number(result?.deletedChunks) || 0,
+          expiredJobs: Number(result?.expiredJobs) || 0,
+        });
+      }).catch((error) => {
+        console.warn('[RecruitOS data migration retention]', { status: Number(error?.status) || null });
+      }));
+    }
+
+    const deliveryEnvironment = String(env.RECRUITOS_WEBHOOK_DELIVERY_ENVIRONMENT || '').trim().toLowerCase();
+    if (controller?.cron === '* * * * *'
+      && env.RECRUITOS_WEBHOOK_DELIVERY_ENABLED === 'true'
+      && ['production', 'preview'].includes(deliveryEnvironment)
+      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY) {
+      tasks.push((async () => {
+        const repository = createPublicApiRepository({
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+        });
+        await deliverDueWebhooks({
+          repository,
+          encryptionKey: env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY,
+          environment: deliveryEnvironment,
+          limit: 20,
+        });
+      })().catch(() => {
+        console.warn('[RecruitOS webhook dispatcher]', { code: 'WEBHOOK_DELIVERY_BATCH_FAILED' });
+      }));
+    }
+
+    if (!tasks.length) return;
+    const task = Promise.all(tasks);
     if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(task);
     else await task;
   },

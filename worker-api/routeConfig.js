@@ -180,6 +180,15 @@ export function resolveEnabledRouteConfig({
     else if (!validBackupSigningKey(env.RECRUITOS_BACKUP_SIGNING_KEY)) invalidBindings.push('RECRUITOS_BACKUP_SIGNING_KEY');
   }
 
+  if (route.group === 'public-api'
+    && (pathname === '/api/integrations/data-migration' || pathname.startsWith('/api/integrations/data-migration/'))
+    && env.RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED === 'true') {
+    if (!hasText(env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY)) missingBindings.push('RECRUITOS_DOCUMENT_ENCRYPTION_KEY');
+    else if (!validBackupSigningKey(env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY)) invalidBindings.push('RECRUITOS_DOCUMENT_ENCRYPTION_KEY');
+    if (!hasText(env.RECRUITOS_BACKUP_SIGNING_KEY)) missingBindings.push('RECRUITOS_BACKUP_SIGNING_KEY');
+    else if (!validBackupSigningKey(env.RECRUITOS_BACKUP_SIGNING_KEY)) invalidBindings.push('RECRUITOS_BACKUP_SIGNING_KEY');
+  }
+
   if (route.group === 'public-api' && pathname.startsWith('/api/integrations/webhooks')) {
     const encoded = String(env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY || '').trim();
     if (!encoded) missingBindings.push('RECRUITOS_WEBHOOK_ENCRYPTION_KEY');

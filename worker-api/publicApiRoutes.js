@@ -2,6 +2,7 @@ import { readJsonObject } from './readJsonBody.js';
 import { resolveWorkspaceEntitlements, isModuleEnabled } from '../server/entitlementService.js';
 import { encryptWebhookSecret, isSafeWebhookEndpoint } from './webhookDelivery.js';
 import { normalizeTenantId } from './requestTenant.js';
+import { handleDataMigrationRoute } from './dataMigrationRoutes.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RESOURCE_DEFINITIONS = Object.freeze({
@@ -532,6 +533,21 @@ async function handleWebhookManagement(request, context) {
 /** Worker-native public REST API and owner-only integration management routes. */
 export async function handlePublicApiRoute(request, context) {
   const url = new URL(request.url);
+  if (url.pathname === '/api/integrations/data-migration' || url.pathname.startsWith('/api/integrations/data-migration/')) {
+    if (context?.env?.RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED !== 'true') {
+      return json({
+        error: 'RecruitOS data migration routes are disabled in this Worker environment.',
+        code: 'DATA_MIGRATION_ROUTES_DISABLED',
+      }, 501);
+    }
+    if (!context?.dataMigration) {
+      return json({
+        error: 'RecruitOS data migration persistence or encryption configuration is unavailable.',
+        code: 'DATA_MIGRATION_NOT_CONFIGURED',
+      }, 503);
+    }
+    return await handleDataMigrationRoute(request, context.dataMigration);
+  }
   if (url.pathname.startsWith('/api/v1')) {
     return handleVersionedApi(request, context);
   }

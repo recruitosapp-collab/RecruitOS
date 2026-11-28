@@ -189,3 +189,8 @@ The UI warns that URL parsing/HTTPS checks are not a complete SSRF defence. Prod
 ### Owner role catalog for credential management
 
 `GET /api/integrations/roles` is an owner-session-only management route used by Admin > Integrations. It returns only active tenant role IDs, display names and module lists so the UI can filter credential scopes before submission. It does not expose user records, internal role metadata or permissions outside the module list. The route is part of the existing Worker `public-api` route group and never falls through to Node/Render while disabled.
+
+
+## Owner-only Data Migration integration route
+
+`/api/integrations/data-migration/*` is an internal workspace-owner session route delegated by the same public integrations Worker dispatcher. It is not part of the versioned `/api/v1` public API, does not accept public API-key authentication and does not appear in the OpenAPI key-scope contract. It has a separate default-off `RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED` flag and requires the document-encryption and archive-signing keys. The route remains within the existing `/api/integrations/*` no-legacy-proxy guard; it must never be routed to Node/Render.

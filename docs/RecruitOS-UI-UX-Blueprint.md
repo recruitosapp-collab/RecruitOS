@@ -77,3 +77,17 @@ Implemented sections:
 - API management is owner-only. The Worker remains authoritative for owner/membership validation, scope/role checks, rate limiting, one-time secret generation and persistence. The role selector loads only the owner-scoped `GET /api/integrations/roles` catalog from the same Worker route group, not the legacy `/api/roles` route.
 - If the Worker feature flag is off, the screen shows an explicit HTTP 501 disabled state. HTTP 503 is shown as unavailable; the UI does not fall back to Node/Render or create credentials locally.
 - The webhook form warns that HTTPS/port checks are only a baseline; DNS-rebinding controls and production egress allowlisting remain release gates. Keep production delivery disabled until accepted.
+
+
+## Admin > Integrations > Data Migration (owner-only)
+
+Data Migration is a first-class tab in the existing Admin > Integrations screen; it does not create a second admin navigation tree or a separate API dispatcher.
+
+- Job controls: Import/Export, CSV/XLSX/JSON, non-document entity selection for tabular files, Generic/custom, Generic ATS, Generic HRMS and Generic CRM adapters, custom source-header → RecruitOS-field mapping, template loader and blank CSV template download.
+- Generic adapters are vendor-neutral aliases only. The UI must not display a named vendor as connected or imply a verified connector without authoritative source mappings.
+- Import workflow: resumable chunk upload, job progress, dry-run preview, valid/duplicate/error counts, relationship errors, paginated row-level error report with full CSV download and explicit owner commit confirmation. Existing records are skipped, never overwritten.
+- Export workflow: stable record IDs, external references, nested fields and relationship IDs are preserved in CSV/XLSX record_json or versioned signed JSON archive. Download is resumable by artifact chunk.
+- Document metadata and attachments are separate opt-ins available only in signed JSON archives. Attachment transfer requires include-documents, include-attachments and explicit sensitive-data confirmation; source keys are never exported.
+- The UI explains that passwords/hashes, sessions/tokens, API secrets, tenant/user/actor IDs, owner permissions, roles, memberships, settings, audit history and AI credit/payment balances are excluded.
+- Source, preview and export job chunks use tenant-derived AES-256-GCM at rest and are purged after seven days; minimal job/audit history remains.
+- The data-migration route flag is separate and default-off. HTTP 501 means disabled; HTTP 503 means configuration/persistence unavailable. Never fall back to Node/Render.

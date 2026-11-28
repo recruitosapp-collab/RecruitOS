@@ -279,3 +279,34 @@ test('integration role catalog rejects non-owner sessions and non-GET methods', 
   assert.equal(method.status, 405);
   assert.equal(method.headers.get('allow'), 'GET');
 });
+
+
+test('owner-only data migration is dispatched inside the public integrations route family with its own flag', async () => {
+  const url = 'https://api.recruitos.test/api/integrations/data-migration/jobs';
+  const request = new Request(url, {
+    headers: { cookie: 'recruitos_session=test-session', origin: 'https://api.recruitos.test' },
+  });
+  const disabledContext = makeContext({
+    env: { RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED: 'false' },
+  });
+  const disabled = await handlePublicApiRoute(request, disabledContext);
+  assert.equal(disabled.status, 501);
+  assert.equal((await disabled.json()).code, 'DATA_MIGRATION_ROUTES_DISABLED');
+
+  const dataMigration = {
+    tenantId,
+    isPreview: false,
+    sessions: { get: async () => ({ userId: ownerId, expiresAt: Date.now() + 60_000 }), revoke: async () => {} },
+    stores: { readStore: async (key) => key === 'users' ? [{ id: ownerId, active: true, isOwner: true }] : [] },
+    repository: { tenantId, listJobs: async () => [] },
+    backupIntegrity: { sign: async () => ({ signature: 'test' }), verify: async () => true },
+    now: () => Date.now(),
+  };
+  const enabledContext = makeContext({
+    env: { RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED: 'true' },
+    dataMigration,
+  });
+  const enabled = await handlePublicApiRoute(request, enabledContext);
+  assert.equal(enabled.status, 200);
+  assert.deepEqual((await enabled.json()).jobs, []);
+});

@@ -154,3 +154,25 @@ The current Supabase read-only inventory confirms:
 - Public API credential and webhook subscription tables are not present in the applied database; their migrations remain source-only.
 
 This refresh uses project-wide aggregate counts only. It does not classify either agency as Production or Preview, read tenant UUIDs, read Auth identities, inspect raw store payload values, or copy data between tenants. The JSON companion file is the current machine-readable aggregate snapshot. Older sections above are historical observations and must not be used to infer current tenant mapping or production binding alignment.
+
+
+## Read-only inventory refresh — 2026-11-28
+
+Supabase project `smabksaqfsnycavanyyv` was checked with SELECT-only aggregate queries. No payload values, user identities, credential values or private file contents were read.
+
+| Inventory | Count |
+|---|---:|
+| Agencies | 2 |
+| Workspace-store rows | 7 |
+| Auth users / identities | 0 / 0 |
+| Workspace memberships | 0 |
+| RecruitOS durable sessions | 0 |
+| AI credit ledger entries | 0 |
+| Platform admin records / audit events | 1 / 0 |
+| Storage buckets / objects | 1 / 0 |
+| Applied migrations | 10 |
+| Latest applied migration | `20261125063811` |
+
+Workspace-store rows: `audit-events` 1, `roles` 2, `sessions` 1, `settings` 1, `users` 1, `workspace` 1. Payload entry counts were zero for users, sessions, settings, workspace and audit-events; the two roles rows each contain nine role entries. No user or session payload values were read.
+
+The project reports `ACTIVE_HEALTHY`, PostgreSQL 17.12, region `ap-south-1`. This inventory is not a backup and does not authorize Preview-to-production copying.

@@ -10,5 +10,5 @@
     "not_found_handling": "single-page-application"
   },
   "previews": {},
-  "triggers": { "crons": ["* * * * *"] }
+  "triggers": { "crons": ["* * * * *", "0 * * * *"] }
 }
