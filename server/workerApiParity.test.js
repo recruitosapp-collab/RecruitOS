@@ -18,6 +18,7 @@ const dynamicMatcherNames = [...serverSource.matchAll(/const\s+(\w+)\s*=\s*url\.
 const expectedDynamicMatcherNames = [
   'auditMatch',
   'controlsMatch',
+  'consentRoute',
   'creditsMatch',
   'detailMatch',
   'documentRoute',
@@ -39,6 +40,7 @@ const dynamicTemplates = [
   '/api/users/:id',
   '/api/documents/:id/retention',
   '/api/documents/:id',
+  '/api/candidates/:id/consent',
 ]
 
 test('every literal API path in server/index.js is recorded in the Worker parity inventory', () => {
