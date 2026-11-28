@@ -182,10 +182,10 @@ function setRows(workspace, entityType, rows) {
 
 function duplicateKey(entityType, record) {
   const value = (item) => String(item ?? '').trim().toLowerCase();
-  if (entityType === 'candidates') return value(record.email) || value(record.phone).replace(/\D/g, '') || value(record.name) + '|' + value(record.currentCompany);
-  if (entityType === 'clients') return value(record.gstin) || value(record.company) + '|' + value(record.email);
-  if (entityType === 'requirements') return value(record.title) + '|' + value(record.clientId);
-  if (entityType === 'documents') return value(record.id) || value(record.title) + '|' + value(record.relatedTo);
+  if (entityType === 'candidates') return value(record.email) || value(record.phone).replace(/\\D/g, '') || (value(record.name) ? value(record.name) + '|' + value(record.currentCompany) : '');
+  if (entityType === 'clients') return value(record.gstin) || (value(record.company) ? value(record.company) + '|' + value(record.email) : '');
+  if (entityType === 'requirements') return value(record.title) || value(record.clientId) ? value(record.title) + '|' + value(record.clientId) : '';
+  if (entityType === 'documents') return value(record.id) || (value(record.title) ? value(record.title) + '|' + value(record.relatedTo) : '');
   return value(record.id);
 }
 
@@ -193,7 +193,7 @@ function recordId(record) {
   return record?.id === undefined || record?.id === null ? '' : String(record.id);
 }
 
-function makeRecord(raw, mapping, sourceSystem) {
+function makeRecord(raw, mapping, sourceSystem, preserveId = false) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Each imported row must be an object.');
   rejectSensitive(raw);
   const recordJson = raw.record_json || raw.recordJson;
@@ -216,7 +216,7 @@ function makeRecord(raw, mapping, sourceSystem) {
     result[target] = normalized;
   }
   if (!result.id) result.id = crypto.randomUUID();
-  else result.id = String(result.id);
+  else if (!preserveId) result.id = String(result.id);
   if (!result.recordCode) result.recordCode = 'IMP-' + String(result.id).replace(/[^a-z0-9]/gi, '').slice(0, 10).toUpperCase();
   result.externalRefs = {
     ...(result.externalRefs && typeof result.externalRefs === 'object' ? result.externalRefs : {}),
@@ -244,9 +244,9 @@ function mapArchiveRecords(records, documents, mapping, sourceSystem) {
     const rows = records?.[entityType];
     if (rows === undefined) continue;
     if (!Array.isArray(rows)) throw new Error('Archive entity ' + entityType + ' must be an array.');
-    normalized[entityType] = rows.map((record) => makeRecord(record, mapping, sourceSystem));
+    normalized[entityType] = rows.map((record) => makeRecord(record, mapping, sourceSystem, true));
   }
-  if (documents.length) normalized.documents = documents.map((record) => makeRecord(record, mapping, sourceSystem));
+  if (documents.length) normalized.documents = documents.map((record) => makeRecord(record, mapping, sourceSystem, true));
   return normalized;
 }
 
@@ -376,12 +376,15 @@ async function buildExport(job, repository, stores, files, tenantId, isPreview, 
     if (!job.entity_type || !DATA_MIGRATION_ENTITY_TYPES.includes(job.entity_type)) throw new Error('CSV and XLSX export requires one supported entity type.');
     const rows = exportRows(workspace, documents, job.entity_type);
     recordCount = rows.length;
+    const manifest = { archiveType: 'recruitos-tabular-manifest', schemaVersion: '1.0.0', source: { system: 'RecruitOS', tenantId, environment: isPreview ? 'preview' : 'production' }, entityType: job.entity_type, exportedAt: new Date().toISOString() };
+    const integrity = await backupIntegrity.sign(manifest);
+    const tabularRows = [{ __recruitos_meta: JSON.stringify(manifest), __recruitos_integrity: JSON.stringify(integrity) }, ...rows];
     if (job.format === 'csv') {
-      bytes = new TextEncoder().encode(serializeCsv(rows));
+      bytes = new TextEncoder().encode(serializeCsv(tabularRows));
       fileName = 'RecruitOS-' + job.entity_type + '.csv';
       contentType = 'text/csv;charset=utf-8';
     } else {
-      bytes = serializeXlsx(rows);
+      bytes = serializeXlsx(tabularRows);
       fileName = 'RecruitOS-' + job.entity_type + '.xlsx';
       contentType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
     }
@@ -404,16 +407,46 @@ async function buildExport(job, repository, stores, files, tenantId, isPreview, 
   return result;
 }
 
+async function verifyTabularManifest(rows, isPreview, backupIntegrity) {
+  const first = rows[0]?.record;
+  if (!first?.__recruitos_meta) return rows;
+  let manifest, integrity;
+  try { manifest = JSON.parse(first.__recruitos_meta); integrity = JSON.parse(first.__recruitos_integrity || 'null'); }
+  catch { throw new Error('RecruitOS tabular export manifest is invalid.'); }
+  let verified = false;
+  try { verified = await backupIntegrity.verify(manifest, integrity); } catch { verified = false; }
+  if (!verified || manifest?.archiveType !== 'recruitos-tabular-manifest' || manifest.schemaVersion !== '1.0.0') throw new Error('RecruitOS tabular export signature is invalid.');
+  if (manifest.source?.environment === 'preview' && !isPreview) {
+    const error = new Error('Preview tenant exports cannot be imported into a production Worker.');
+    error.status = 403; error.code = 'PREVIEW_ARCHIVE_TO_PRODUCTION_BLOCKED'; throw error;
+  }
+  return rows.slice(1);
+}
+
+function mapTabularRows(rows, job) {
+  const records = [];
+  const errors = [];
+  for (const item of rows) {
+    try { records.push(makeRecord(item.record, job.mapping, job.source_system)); }
+    catch (error) { errors.push({ row: item.rowNumber, entityType: job.entity_type, message: error.message || 'Invalid row.' }); }
+  }
+  return { records, errors };
+}
+
 async function parseImport(job, bytes, workspace, documents, isPreview, backupIntegrity) {
   if (job.format === 'csv') {
     const parsed = parseCsv(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     if (!job.entity_type || !DATA_MIGRATION_ENTITY_TYPES.includes(job.entity_type)) throw new Error('CSV import requires a supported entity type.');
-    return { records: { [job.entity_type]: parsed.records.map((item) => makeRecord(item.record, job.mapping, job.source_system)) }, documents: [], rowCount: parsed.records.length, source: null };
+    const rows = await verifyTabularManifest(parsed.records, isPreview, backupIntegrity);
+    const mapped = mapTabularRows(rows, job);
+    return { records: { [job.entity_type]: mapped.records }, documents: [], rowCount: rows.length, errors: mapped.errors, source: null };
   }
   if (job.format === 'xlsx') {
     const parsed = await parseXlsx(bytes);
     if (!job.entity_type || !DATA_MIGRATION_ENTITY_TYPES.includes(job.entity_type)) throw new Error('XLSX import requires a supported entity type.');
-    return { records: { [job.entity_type]: parsed.records.map((item) => makeRecord(item.record, job.mapping, job.source_system)) }, documents: [], rowCount: parsed.records.length, source: null };
+    const rows = await verifyTabularManifest(parsed.records, isPreview, backupIntegrity);
+    const mapped = mapTabularRows(rows, job);
+    return { records: { [job.entity_type]: mapped.records }, documents: [], rowCount: rows.length, errors: mapped.errors, source: null };
   }
   let parsed;
   try { parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
@@ -431,8 +464,10 @@ async function parseImport(job, bytes, workspace, documents, isPreview, backupIn
       throw error;
     }
   }
+  if (normalized.documents.length && job.options?.includeDocuments !== true) throw new Error('Importing documents requires explicit document authorization.');
+  if (normalized.documents.some((doc) => doc?.attachmentDataUrl) && (job.options?.includeAttachments !== true || job.options?.confirmSensitiveData !== true)) throw new Error('Importing document attachments requires explicit sensitive-data confirmation.');
   const records = mapArchiveRecords(normalized.records, normalized.documents, job.mapping, job.source_system);
-  return { records, documents: records.documents || [], rowCount: Object.values(records).reduce((sum, rows) => sum + rows.length, 0), source: normalized.source };
+  return { records, documents: records.documents || [], rowCount: Object.values(records).reduce((sum, rows) => sum + rows.length, 0), errors: [], source: normalized.source };
 }
 
 function makeAuditEvent(actor, job, counts) {
@@ -495,6 +530,7 @@ export async function handleDataMigrationRoute(request, {
     if (options.includeAttachments === true && (options.includeDocuments !== true || options.confirmSensitiveData !== true)) {
       return json({ error: 'Attachment export requires explicit document and sensitive-data confirmation.' }, 400);
     }
+    if (options.includeAttachments === true && format !== 'json') return json({ error: 'Document attachments are available only in signed JSON archives.' }, 400);
     const requestValue = { operation, format, entityType, sourceSystem, mapping, options };
     const requestHash = await sha256(new TextEncoder().encode(canonicalJson(requestValue)));
     let job;
@@ -529,16 +565,12 @@ export async function handleDataMigrationRoute(request, {
   if (new Date(job.expires_at).getTime() <= now()) return json({ error: 'Data migration job has expired.' }, 410);
 
   if (!action && request.method === 'GET') {
-    let sourceChunks = [];
-    let artifactChunks = [];
-    try {
-      if (job.operation === 'import') sourceChunks = await repository.readChunks(job.id, 'source', -1, 200);
-      if (job.operation === 'export') artifactChunks = await repository.readChunks(job.id, 'artifact', -1, 200);
-    } catch { return json({ error: 'Could not load data migration progress.' }, 503); }
+    const sourceCount = Number(job.progress?.sourceChunks || 0);
+    const artifactCount = Number(job.progress?.artifactChunks || 0);
     return json({
       job,
-      uploadedChunkIndexes: sourceChunks.map((chunk) => chunk.chunkIndex),
-      availableArtifactChunks: artifactChunks.map((chunk) => chunk.chunkIndex),
+      uploadedChunkIndexes: Array.from({ length: sourceCount }, (_, index) => index),
+      availableArtifactChunks: Array.from({ length: artifactCount }, (_, index) => index),
     });
   }
 
@@ -562,7 +594,10 @@ export async function handleDataMigrationRoute(request, {
   }
 
   if (action === 'preview' && request.method === 'POST') {
-    if (job.operation !== 'import' || !['created','uploading','previewed'].includes(job.status)) return json({ error: 'This job cannot be previewed.' }, 409);
+    if (job.operation !== 'import' || !['created','uploading'].includes(job.status)) {
+      if (job.status === 'previewed') return json({ job, summary: job.result, alreadyPreviewed: true });
+      return json({ error: 'This job cannot be previewed.' }, 409);
+    }
     try {
       const sourceChunks = await assembleChunks(repository, job.id, 'source');
       if (!sourceChunks.length) return json({ error: 'Upload the import file before previewing.' }, 400);
@@ -579,13 +614,12 @@ export async function handleDataMigrationRoute(request, {
       }
       const relationshipErrors = validateRelationships(parsedImport.records, workspace, documents);
       const { accepted, duplicates } = detectDuplicates(parsedImport.records, workspace, documents);
-      const errors = relationshipErrors;
+      const errors = [...(parsedImport.errors || []), ...relationshipErrors];
       const items = [];
       for (const [entityType, rows] of Object.entries(accepted)) {
         rows.forEach((record) => items.push({ entityType, record }));
       }
-      const importedDocuments = parsedImport.records.documents || [];
-      const previewItems = [...items, ...importedDocuments.filter((doc) => !items.some((item) => item.entityType === 'documents' && item.record.id === doc.id)).map((record) => ({ entityType: 'documents', record }))];
+      const previewItems = items;
       const previewChunks = Math.ceil(previewItems.length / 100);
       for (let index = 0; index < previewChunks; index += 1) {
         const part = previewItems.slice(index * 100, (index + 1) * 100);
@@ -624,7 +658,7 @@ export async function handleDataMigrationRoute(request, {
     try {
       const previewChunks = await assembleChunks(repository, job.id, 'preview');
       const previewItems = previewChunks.flatMap((chunk) => Array.isArray(chunk.payload.items) ? chunk.payload.items : []);
-      if (!previewItems.length && Number(job.progress?.totalRows || 0) > 0) throw new Error('Import preview chunks are incomplete.');
+      if (!previewItems.length && Number(job.progress?.previewChunks || 0) > 0) throw new Error('Import preview chunks are incomplete.');
       const [workspaceSnapshot, documentsSnapshot, auditSnapshot] = await Promise.all([
         repository.readStoreSnapshot('workspace'),
         repository.readStoreSnapshot('documents'),
@@ -696,7 +730,7 @@ export async function handleDataMigrationRoute(request, {
       if (cleanupFailed) return json({ error: 'Import failed and some staged private files need reviewed cleanup.', code: 'DATA_MIGRATION_FILE_CLEANUP_PENDING', cleanupFailed }, 503);
       if (error.status === 409 || error.status === 400) return json({ error: error.message }, error.status);
       if (String(error.message || '').includes('changed after import preview') || error.status === 400) {
-        return json({ error: 'Workspace data changed after preview. Run preview again before committing.', code: 'DATA_MIGRATION_CONCURRENT_MODIFICATION' }, 409);
+        return json({ error: 'Workspace data changed after preview. Create a fresh import job and run preview again.', code: 'DATA_MIGRATION_CONCURRENT_MODIFICATION' }, 409);
       }
       return json({ error: error.message || 'Import commit failed.' }, 503);
     }
