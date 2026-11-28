@@ -61,6 +61,7 @@ export const WEBHOOK_EVENT_REGISTRY = Object.freeze([
   { type: 'client.created', description: 'A client record was created.' },
   { type: 'client.updated', description: 'A client record was updated.' },
   { type: 'agreement.created', description: 'A client agreement was created.' },
+  { type: 'agreement.updated', description: 'A client agreement was updated.' },
   { type: 'agreement.status_changed', description: 'A client agreement status changed.' },
   { type: 'requirement.created', description: 'A job requirement was created.' },
   { type: 'requirement.updated', description: 'A job requirement was updated.' },
@@ -73,8 +74,10 @@ export const WEBHOOK_EVENT_REGISTRY = Object.freeze([
   { type: 'interview.updated', description: 'An interview was updated or rescheduled.' },
   { type: 'interview.completed', description: 'An interview outcome was recorded.' },
   { type: 'placement.created', description: 'A placement was created.' },
+  { type: 'placement.updated', description: 'A placement was updated.' },
   { type: 'placement.joined', description: 'A candidate joining was confirmed.' },
   { type: 'invoice.created', description: 'An invoice was created.' },
+  { type: 'invoice.updated', description: 'An invoice was updated.' },
   { type: 'invoice.status_changed', description: 'An invoice status changed.' },
   { type: 'collection.received', description: 'A payment or collection was recorded.' },
   { type: 'recruiter.updated', description: 'A recruiter profile or attribution changed.' },
@@ -126,8 +129,9 @@ function makeSecret(cryptoImpl) {
   return base64Url(cryptoImpl.getRandomValues(new Uint8Array(32)));
 }
 
-function apiToken(keyId, secret, credentialType = 'api_key') {
-  return 'ros_' + (credentialType === 'oauth_access_token' ? 'oauth' : 'live') + '_' + keyId + '_' + secret;
+function apiToken(keyId, secret, credentialType = 'api_key', environment = 'production') {
+  const prefix = credentialType === 'oauth_access_token' ? 'oauth' : (environment === 'preview' ? 'test' : 'live');
+  return 'ros_' + prefix + '_' + keyId + '_' + secret;
 }
 
 function sameOrigin(request) {
@@ -174,12 +178,13 @@ function validateExpiry(value, now) {
 
 function parseApiCredential(request) {
   const authorization = request.headers.get('authorization') || '';
-  const match = authorization.match(/^Bearer ros_(live|oauth)_([0-9a-f-]{36})_([A-Za-z0-9_-]{43})$/i);
+  const match = authorization.match(/^Bearer ros_(live|test|oauth)_([0-9a-f-]{36})_([A-Za-z0-9_-]{43})$/i);
   if (!match || !UUID.test(match[2])) return null;
   return {
     keyId: match[2].toLowerCase(),
     secret: match[3],
     credentialType: match[1] === 'oauth' ? 'oauth_access_token' : 'api_key',
+    environmentTag: match[1] === 'test' ? 'preview' : match[1] === 'live' ? 'production' : null,
   };
 }
 
@@ -243,6 +248,7 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
   if (request.method !== 'GET') return errorResponse('METHOD_NOT_ALLOWED', 'Only GET is currently supported by the public v1 data API.', 405, requestId, { Allow: 'GET' });
   const credential = parseApiCredential(request);
   if (!credential) return errorResponse('UNAUTHORIZED', 'Provide a valid RecruitOS Bearer API credential.', 401, requestId, { 'WWW-Authenticate': 'Bearer realm="RecruitOS API"' });
+  if (credential.environmentTag && credential.environmentTag !== (isPreview ? 'preview' : 'production')) return errorResponse('TENANT_ENVIRONMENT_MISMATCH', 'Credential environment does not match this API endpoint.', 403, requestId);
   let authenticated;
   try {
     authenticated = await repository.authenticateCredential({
@@ -286,11 +292,18 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
 
   const url = new URL(request.url);
   if (url.pathname === '/api/v1' || url.pathname === '/api/v1/') {
-    const visible = [];
-    for (const [name, definition] of Object.entries(RESOURCE_DEFINITIONS)) {
-      if (authenticated.scopes.includes(definition.scope)) visible.push(name);
+    try {
+      const rootStores = createStoresForTenant(tenantId);
+      const rootRoles = await rootStores.readStore('roles');
+      const rootRole = Array.isArray(rootRoles) ? rootRoles.find((item) => item?.id === authenticated.role_id && item.active !== false) : null;
+      if (!rootRole || !Array.isArray(rootRole.modules)) return errorResponse('ROLE_FORBIDDEN', 'The API credential role is unavailable.', 403, requestId, rateHeaders);
+      const visible = Object.entries(RESOURCE_DEFINITIONS)
+        .filter(([, definition]) => authenticated.scopes.includes(definition.scope) && rootRole.modules.includes(definition.module))
+        .map(([name]) => name);
+      return json({ version: 'v1', resources: visible, request_id: requestId }, 200, rateHeaders);
+    } catch {
+      return errorResponse('TENANT_DATA_UNAVAILABLE', 'Tenant role configuration could not be loaded.', 503, requestId, rateHeaders);
     }
-    return json({ version: 'v1', resources: visible, request_id: requestId }, 200, rateHeaders);
   }
   const match = url.pathname.match(/^\/api\/v1\/([a-z-]+)(?:\/([^/]+))?$/);
   if (!match || !RESOURCE_DEFINITIONS[match[1]]) return errorResponse('NOT_FOUND', 'Public API resource was not found.', 404, requestId, rateHeaders);
@@ -380,7 +393,7 @@ async function handleApiKeyManagement(request, context) {
     }
     const keyId = cryptoImpl.randomUUID();
     const secret = makeSecret(cryptoImpl);
-    const token = apiToken(keyId, secret);
+    const token = apiToken(keyId, secret, 'api_key', context.isPreview ? 'preview' : 'production');
     const created = await repository.createApiKey({
       tenantId, actorId: actor.id, keyId, name, keyPrefix: token.slice(0, 20),
       secretHash: await sha256Hex(secret, cryptoImpl), scopes: [...new Set(scopes)],
