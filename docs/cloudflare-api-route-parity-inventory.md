@@ -17,7 +17,7 @@ The main Worker has five explicit feature-flagged native route families:
 | Team/users/roles/audit | `/api/roles*`, `/api/users*`, `GET /api/audit` | `RECRUITOS_WORKER_TEAM_ROUTES_ENABLED` |
 | Settings | `/api/settings` | `RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED` |
 
-The Worker also has a direct `GET /api/edge-health` endpoint. PR #188 aliases `GET /api/health` to the same local response, preserving the health-check contract without calling an upstream.
+The Worker has a direct `GET /api/edge-health` endpoint for edge liveness. `GET /api/health` deliberately remains on the normal Node/Render API path until a native Worker handler reproduces Node's tenant-resolution and workspace-suspension checks; do not alias the two endpoints.
 
 The main branch does not contain `worker-api/routeConfig.js`; route selection is currently explicit in `worker.js`. Each native family is default-off unless its binding is exactly `true`.
 
@@ -25,7 +25,7 @@ The main branch does not contain `worker-api/routeConfig.js`; route selection is
 
 | Node route family | Node methods and paths | Worker-native on main / PR #188 | Current gap |
 |---|---|---|---|
-| Health | `GET /api/health` | Yes, direct Worker response | Health parity added by PR #188 |
+| Health | `GET /api/health` | No; Node/Render fallback remains authoritative. `GET /api/edge-health` is additive Worker-only liveness | Native health parity must include Node tenant-resolution and workspace-suspension semantics |
 | Auth/session | `GET /api/auth/setup-status`, `POST /api/auth/setup`, `POST /api/auth/login`, `GET /api/auth/session`, `POST /api/auth/logout` | Yes, behind auth flag | Full authenticated staging still required |
 | Audit | `GET /api/audit` | Yes, behind team flag | Non-GET methods now return native 405; audit writes for team mutations are included in the atomic user/role RPC. Migration remains source-only and staging-gated |
 | Roles | `GET/POST /api/roles`, `PATCH/DELETE /api/roles/:id` | Yes, behind team flag | Worker mutations now use atomic role+audit RPC with optimistic conflict handling; PostgreSQL replay and role CRUD E2E pending |
@@ -46,7 +46,7 @@ PR #188 adds an opt-in guard after native dispatch and before origin validation 
 
 - When `RECRUITOS_DISABLE_LEGACY_API_FALLBACK !== 'true'`, existing fallback behavior is unchanged.
 - When the binding is exactly `true`, any still-unhandled `/api` path returns HTTP 501 `WORKER_LEGACY_FALLBACK_DISABLED` with `Cache-Control: no-store`.
-- The guard does not block Worker-native routes such as `/api/health`.
+- The guard does not block Worker-native routes such as `/api/edge-health`; `/api/health` follows the normal API fallback until native health parity is implemented.
 - The guard is a staging/release gate, not a production cutover. Production binding remains unchanged and Render remains available as standby.
 
 ## Release gaps
@@ -106,7 +106,7 @@ Local validation: 9/9 Node tests passed for the exact committed fallback helper/
 
 ### Health payload compatibility note
 
-Node `GET /api/health` currently returns `{ status: 'ok' }`. The Worker health alias returns the same `status: 'ok'` plus additive `service` and `runtime` fields, with `Cache-Control: no-store`; non-GET methods return 405 with `Allow: GET`. This is backward-compatible for status consumers but not byte-for-byte payload parity. Keep the additive metadata documented rather than claiming identical response bodies.
+`GET /api/health` is not a Worker-local health alias. In `server/index.js`, tenant resolution and (when cloud persistence is enabled) workspace-suspension/control checks execute before the `{ status: 'ok' }` response. PR #188 therefore forwards `/api/health` through the normal guarded Node/Render path until a native Worker health handler reproduces those checks. `GET /api/edge-health` alone returns local Worker liveness with `service` and `runtime` metadata. Non-GET `/api/health` methods are also forwarded so Node remains authoritative for method semantics.
 
 
 ## Clean main-based route registry consolidation — 2026-11-28
@@ -128,7 +128,7 @@ All five route flags remain default-off. resolveEnabledRouteConfig() returns nul
 | Workspace | /api/workspace GET/PUT | Common Supabase bindings |
 | Users/Roles/Audit | /api/users and /api/roles GET/POST; /api/users/:id and /api/roles/:id PATCH/DELETE; /api/audit GET | Common Supabase bindings |
 | Settings | /api/settings GET/PUT | Common Supabase bindings |
-| Health | /api/health GET and /api/edge-health GET are direct Worker responses, outside the tenant route registry | None |
+| Health | `/api/edge-health` GET is a direct Worker response; `/api/health` remains Node/Render-backed outside the native route registry | None for edge liveness; API health requires Node-equivalent tenant and suspension checks |
 
 worker-api/legacyFallback.js owns shared bounded path normalization and the permanent /api/v1 + /api/integrations reservation. It is shared by the route registry, so the Worker does not maintain a second path-normalization implementation.
 
@@ -318,15 +318,15 @@ Node cloud persistence passes p_session: null and retains its existing Node sess
 
 The earlier 3/3 migration-contract result predates this four-argument session extension and does not validate the current migration. New route, session, adapter and migration tests remain unexecuted in a complete checkout. Current focused checks are 27/27 syntax-only V8 parses, 7/7 in-memory route/fallback harness checks and 11/11 static SQL contract assertions. These do not replace full Node tests, PostgreSQL compilation/replay/rollback/concurrency, Vite build or oxlint.
 
-The current route parity scan finds 22 Node API path families: 19 unique literal paths across 24 method/path equality checks, plus three nested method-dispatch paths (`/api/billing/subscription`, `/api/billing/ai-ledger`, `/api/settings`). The Worker inventory marks 12/22 path families covered. Remaining release gates include Platform Admin, billing/Cashfree, AI, privacy, public API/webhooks, Admin import/export, authenticated two-tenant CRUD, private-file Storage compensation, frontend E2E and current-head Cloudflare edge smoke. No backup exporter polish is being done absent discovered data.
+As of the 2026-11-29 method-level scan, Node `server/index.js` has 43 method/path combinations across 32 path templates. PR #188 has 23 native route-registry registrations (53.5%); `GET /api/health` remains Node/Render-backed so Node tenant and workspace-suspension middleware is not bypassed. The remaining 20 combinations not native in Worker are that health route plus Platform Admin 9, backup 2, billing 6 and AI 2. Privacy, public API/webhooks and Admin import/export are additional Worker workstreams not represented by those Node parity rows. Keep the release gates for authenticated two-tenant CRUD, private-file Storage compensation, frontend E2E and current-head Cloudflare edge smoke. No backup exporter polish is being done absent discovered data.
 
 ## Exact Node path inventory extracted from server/index.js — 2026-11-28
 
-A fresh source scan of main `server/index.js` found 24 method/path equality checks across 19 unique literal paths, plus three nested method-dispatch path families (`/api/billing/subscription`, `/api/billing/ai-ledger`, `/api/settings`). Exact path-family coverage on the clean Worker branch is 12/22; nested document, user and role item paths are separately method-gated by the Worker registry.
+A fresh method-level source scan of main `server/index.js` found 43 method/path combinations across 32 path templates. PR #188's route registry has 23 native registrations; `GET /api/health` remains Node-backed to preserve tenant and workspace-suspension checks. The 19 other missing combinations are Platform Admin (9), backup (2), billing (6) and AI (2). Nested document, user and role item paths are separately method-gated by the Worker registry.
 
 | Exact Node path | Node method(s) | Worker-native status |
 |---|---|---|
-| /api/health | GET | Native local Worker response |
+| /api/health | GET | Node/Render fallback remains authoritative; `/api/edge-health` is Worker-only liveness |
 | /api/audit | GET | Native team family, default-off |
 | /api/auth/setup-status | GET | Native auth family, default-off |
 | /api/auth/setup | POST | Native auth family, default-off |
