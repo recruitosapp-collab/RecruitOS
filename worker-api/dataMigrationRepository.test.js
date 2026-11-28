@@ -35,7 +35,13 @@ test('repository requires a valid tenant, server credential and 32-byte AES key'
   assert.throws(() => createDataMigrationRepository({ supabaseUrl: 'https://example.supabase.co', serviceRoleKey: '', tenantId, encryptionKey }), /service key/);
   assert.throws(() => createDataMigrationRepository({ supabaseUrl: 'https://example.supabase.co', serviceRoleKey: 'server', tenantId: 'other', encryptionKey }), /tenant ID/);
   assert.throws(() => createDataMigrationRepository({ supabaseUrl: 'http://example.supabase.co', serviceRoleKey: 'server', tenantId, encryptionKey }), /HTTPS/);
-  assert.throws(() => createDataMigrationRepository({ supabaseUrl: 'https://example.supabase.co', serviceRoleKey: 'server', tenantId, encryptionKey: 'not-a-key' }), /32-byte key/);
+});
+
+test('repository rejects an invalid encryption key before any chunk reaches persistence', async () => {
+  let calls = 0;
+  const repo = repository(async () => { calls += 1; return Response.json({}); }, { encryptionKey: 'not-a-key' });
+  await assert.rejects(() => repo.appendChunk('00000000-0000-4000-8000-000000000001', 'source', 0, sourceChecksum, { base64: 'YWJj' }), /32-byte key/);
+  assert.equal(calls, 0);
 });
 
 test('job and chunk persistence use tenant RPCs and AES-GCM encrypt source bytes at rest', async () => {
