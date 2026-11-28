@@ -13,6 +13,7 @@ const baseEnv = {
   CASHFREE_WEBHOOK_SECRET: 'test-cashfree-webhook-secret',
   CASHFREE_ENV: 'sandbox',
   GEMINI_API_KEY: 'fake-gemini-secret',
+  RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
 };
 
 const routeCases = [
@@ -28,6 +29,7 @@ const routeCases = [
   { group: 'ai-billing', flag: 'RECRUITOS_WORKER_AI_BILLING_ROUTES_ENABLED', path: '/api/billing/entitlements', method: 'GET' },
   { group: 'cashfree', flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED', path: '/api/billing/cashfree/webhook', method: 'POST' },
   { group: 'billing-read', flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED', path: '/api/billing/entitlements', method: 'GET' },
+  { group: 'public-api', flag: 'RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED', path: '/api/v1/requirements', method: 'GET' },
 ];
 
 test('recognizes every enabled Worker-native route group and accepts complete configuration', () => {
@@ -176,4 +178,32 @@ test('requires a canonical 32-byte backup signing secret only for backup routes'
     tenantId,
   });
   assert.equal(valid.ready, true);
+});
+
+
+test('requires a canonical 32-byte webhook encryption key only for webhook management routes', () => {
+  const missing = resolveEnabledRouteConfig({
+    pathname: '/api/integrations/webhooks',
+    method: 'GET',
+    env: { ...baseEnv, RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED: 'true', RECRUITOS_WEBHOOK_ENCRYPTION_KEY: '' },
+    tenantId,
+  });
+  assert.ok(missing.missingBindings.includes('RECRUITOS_WEBHOOK_ENCRYPTION_KEY'));
+
+  const invalid = resolveEnabledRouteConfig({
+    pathname: '/api/integrations/webhooks',
+    method: 'GET',
+    env: { ...baseEnv, RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED: 'true', RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'not-a-key' },
+    tenantId,
+  });
+  assert.ok(invalid.invalidBindings.includes('RECRUITOS_WEBHOOK_ENCRYPTION_KEY'));
+
+  const api = resolveEnabledRouteConfig({
+    pathname: '/api/v1/requirements',
+    method: 'GET',
+    env: { ...baseEnv, RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED: 'true' },
+    tenantId,
+  });
+  assert.equal(api.group, 'public-api');
+  assert.equal(api.ready, true);
 });
