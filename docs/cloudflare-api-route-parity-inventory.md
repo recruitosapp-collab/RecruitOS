@@ -321,3 +321,10 @@ The Worker still checks active membership on durable-session creation and every 
 Node crypto note corrected: main wrangler.jsonc uses compatibility date 2026-11-19. Cloudflare's current documentation says Node.js compatibility is enabled by default for dates on/after 2026-08-04; node:crypto is fully supported except listed exceptions, and scrypt is not listed as unsupported. No explicit flag is required solely for this date. A real Worker login/hash invocation is still unverified and remains a release test. See https://developers.cloudflare.com/workers/runtime-apis/nodejs/ and https://developers.cloudflare.com/workers/runtime-apis/nodejs/crypto/.
 
 The latest recorded preview predates this owner-bootstrap code update; it is not current-head edge acceptance. No current-head Cloudflare HTTP/Observability smoke is claimed.
+
+
+## Owner bootstrap atomicity verification update — 2026-11-28
+
+The Worker and Node cloud-persistence first-owner setup now call recruitos_bootstrap_workspace_owner_with_audit. It atomically writes owner user, active workspace membership and owner audit history; separate audit-store read/write was removed from the cloud path. The old RPC remains for compatibility. Migration source is present but unapplied.
+
+The migration contract test passed 3/3 in an isolated Node 22.16 harness. V8 syntax parsing passed for changed Worker/Node modules. PostgreSQL compile/replay, transaction rollback, concurrent first-owner attempts and full route tests remain pending. Two automatic PR checks failed with job-log BlobNotFound; no rerun/dispatch was performed.
