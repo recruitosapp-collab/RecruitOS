@@ -11,6 +11,7 @@ import { listFinanceRegistryFromWorkspace, parseFinanceRegistryQuery } from '../
 import { listClientsFromWorkspace, parseClientListQuery } from '../server/clientRegistryQuery.js';
 import { listSubmissionsFromWorkspace, parseSubmissionListQuery } from '../server/submissionRegistryQuery.js';
 import { listPartnerRegistryFromWorkspace, parsePartnerRegistryQuery } from '../server/partnerRegistryQuery.js';
+import { normalizeRequirementRegistryRecord } from '../server/requirementRegistryDetailQuery.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RESOURCE_DEFINITIONS = Object.freeze({
@@ -21,6 +22,7 @@ const RESOURCE_DEFINITIONS = Object.freeze({
   requirements: {
     module: 'Requirements', scope: 'requirements:read', store: 'requirements',
     fields: ['id', 'requirementCode', 'code', 'title', 'clientId', 'agreementId', 'status', 'priority', 'openings', 'location', 'minExperience', 'maxExperience', 'minSalary', 'maxSalary', 'skills', 'assignedRecruiterId', 'accountManagerId', 'createdAt', 'updatedAt'],
+    detailFields: ['id', 'requirementCode', 'code', 'title', 'clientId', 'client', 'agreementId', 'agreementVersion', 'agreementName', 'status', 'priority', 'openings', 'location', 'minExperience', 'maxExperience', 'salaryMinMinor', 'salaryMaxMinor', 'currency', 'skills', 'billingTerms', 'tatDays', 'dueDate', 'description', 'assignedRecruiterId', 'accountManagerId', 'candidateSubmissionCount', 'interviewCount', 'history', 'createdAt', 'updatedAt'],
   },
   candidates: {
     module: 'Candidates', scope: 'candidates:read', store: 'candidates',
@@ -217,8 +219,9 @@ function resourceRows(workspace, definition) {
   return Array.isArray(workspace?.workspaceData?.[definition.store]) ? workspace.workspaceData[definition.store] : [];
 }
 
-function projectRecord(row, definition, allowPii) {
-  const fields = allowPii && definition.piiFields ? [...definition.fields, ...definition.piiFields] : definition.fields;
+function projectRecord(row, definition, allowPii, detail = false) {
+  const baseFields = detail && Array.isArray(definition.detailFields) ? definition.detailFields : definition.fields;
+  const fields = allowPii && definition.piiFields ? [...baseFields, ...definition.piiFields] : baseFields;
   return Object.fromEntries(fields.filter((field) => Object.prototype.hasOwnProperty.call(row || {}, field)).map((field) => [field, row[field]]));
 }
 
@@ -630,6 +633,26 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
   if (match[2]) {
     let id;
     try { id = decodeURIComponent(match[2]); } catch { return errorResponse('INVALID_ID', 'Resource ID is invalid.', 400, requestId, rateHeaders); }
+    if (resource === 'requirements') {
+      let detail;
+      try {
+        if (typeof stores.getRequirementRegistryRecord !== 'function') throw new Error('Requirement detail adapter is unavailable.');
+        detail = await stores.getRequirementRegistryRecord(id);
+      } catch {
+        return errorResponse('REGISTRY_UNAVAILABLE', 'The requirement detail registry could not be loaded. Retry after the registry is available.', 503, requestId, rateHeaders);
+      }
+      if (!detail || typeof detail !== 'object' || typeof detail.projectionReady !== 'boolean'
+        || (detail.projectionReady && detail.record !== null && (!detail.record || typeof detail.record !== 'object' || Array.isArray(detail.record)))
+        || (!detail.projectionReady && detail.record !== null)) {
+        return errorResponse('REGISTRY_UNAVAILABLE', 'The requirement detail registry returned an invalid response.', 503, requestId, rateHeaders);
+      }
+      if (detail.projectionReady) {
+        if (!detail.record) return errorResponse('NOT_FOUND', 'Resource was not found.', 404, requestId, rateHeaders);
+        const record = projectRecord(normalizePublicRecord(detail.record, resource), definition, false, true);
+        return json({ version: 'v1', data: record, request_id: requestId }, 200, rateHeaders);
+      }
+      // Only an explicit empty incomplete-projection marker permits the complete same-tenant compatibility fallback.
+    }
     if (resource === 'clients') {
       let detail;
       try {
@@ -678,7 +701,7 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
       return errorResponse('TENANT_DATA_UNAVAILABLE', 'Tenant workspace is not initialized for API access.', 503, requestId, rateHeaders);
     }
     const record = resourceRows(workspace, definition)
-      .map((row) => projectRecord(normalizePublicRecord(row, resource), definition, allowPii))
+      .map((row) => projectRecord(normalizePublicRecord(row, resource), definition, allowPii, Boolean(definition.detailFields)))
       .find((row) => String(row.id || row.submissionId || '') === id);
     if (!record) return errorResponse('NOT_FOUND', 'Resource was not found.', 404, requestId, rateHeaders);
     return json({ version: 'v1', data: record, request_id: requestId }, 200, rateHeaders);
