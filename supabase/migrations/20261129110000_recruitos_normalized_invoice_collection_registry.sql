@@ -300,7 +300,7 @@ begin
     or jsonb_array_length(v_collections) > 10000 then
     raise exception using errcode = '22023', message = 'Finance workspace registers are invalid or exceed their supported limits.';
   end if;
-  perform 1 from public.agencies where id = p_tenant_id for update;
+  perform 1 from public.agencies where id = p_tenant_id;
   if not found then raise exception using errcode = '23503', message = 'Finance workspace tenant does not exist.'; end if;
 
   select count(*)::integer,
@@ -703,7 +703,10 @@ begin
   if tg_op='UPDATE'
     and new.payload #> '{workspaceData,Invoices}' is not distinct from old.payload #> '{workspaceData,Invoices}'
     and new.payload #> '{workspaceData,Collections}' is not distinct from old.payload #> '{workspaceData,Collections}' then
-    return new;
+    update public.recruitos_finance_registry_state
+    set workspace_updated_at=new.updated_at,synced_at=clock_timestamp()
+    where tenant_id=new.tenant_id;
+    if found then return new; end if;
   end if;
   perform public.recruitos_sync_finance_workspace_registry(new.tenant_id,new.payload,new.updated_at);
   return new;
