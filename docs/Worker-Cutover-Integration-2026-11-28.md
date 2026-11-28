@@ -700,7 +700,7 @@ No Render setting, deployment, suspension or deletion was performed. The hard-co
 
 ### PR and ancestry
 
-- PR #188 is Open / Draft / mergeable. Exact base and merge base: b714c7a6840ca05a1760b106e3437d2c2667beba; current head a8aa01565874819f1a9cd1c7d5fda8d07c5cfde8; 142 ahead / 0 behind; 41 files changed, +5,867 / -323.
+- PR #188 is Open / Draft / mergeable. Exact base and merge base: b714c7a6840ca05a1760b106e3437d2c2667beba. Runtime-code snapshot: a8aa01565874819f1a9cd1c7d5fda8d07c5cfde8. Documentation-only commits were added after that runtime snapshot; use live PR metadata for the final branch head, ahead count and file totals.
 - Fresh open-PR inventory: 192 open PRs, 190 broad Worker/cutover matches, 169 exact parent-head/base-SHA edges, 23 roots. Fresh branch comparison: 61 Worker branches, 50 exact-main-ancestor / zero-behind, 11 diverged. The formerly unresolved billing-lifecycle branch now compares 413 ahead / 0 behind.
 - Exact active dependency chains: Public API #187 → #191 → #192 → #189 → #193 → #195 → #200 → #201 → #202 → #203 → #205 → #207 → #210 → #212; Admin import/export #189 → #194 → #196 → #198 → #199 → #204 → #206 → #208 → #211; AI consent #185 → #197 → #209; Core ATS #143 → #145 → #151. Do not merge the competing #190 importer. Reconcile #151/#186 workspace route/store overlap and #187/#197 registry ownership before integrating those stacks.
 
