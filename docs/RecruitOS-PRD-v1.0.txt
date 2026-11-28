@@ -195,6 +195,8 @@ Features:
 - Candidate tagging.
 - Duplicate detection.
 - Candidate ownership.
+- Server-mediated consent capture and withdrawal with dated purpose/method/notice evidence, actor/time attribution and immutable history.
+- Consent withdrawal blocks new submissions, cancels active interviews and triggers linked CV retention review.
 - Search and filters.
 - Candidate activity history.
 
