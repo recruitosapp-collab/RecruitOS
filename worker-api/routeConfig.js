@@ -47,7 +47,7 @@ function teamMethods(path) {
   for (const root of ['/api/roles', '/api/users']) {
     if (isFamilyPath(path, root)) {
       const id = path.slice(root.length + 1);
-      return id && !id.includes('/') ? ['PATCH', 'DELETE'] : null;
+      return /^[\w-]+$/.test(id) ? ['PATCH', 'DELETE'] : null;
     }
   }
   return null;
@@ -104,16 +104,18 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {} }
   const route = ROUTES.find((candidate) => candidates.some(candidate.matchesPath));
   if (!route || env[route.flag] !== 'true') return null;
 
-  const matchedPath = candidates.find(route.matchesPath);
-  const canonicalPath = candidates[0] || '';
-  const allowedMethods = route.methodsForPath(matchedPath);
-  // Encoded path separators can turn a single route parameter into multiple
-  // segments after a downstream decode. Reject them at the registry boundary,
-  // including double-encoded separators discovered in the bounded candidates.
-  const hasEncodedPathSeparator = /%(?:25)*(?:2f|5c)/i.test(String(pathname || ''));
-  const pathSupported = pathname === canonicalPath
-    && matchedPath === canonicalPath
-    && !hasEncodedPathSeparator
+  // Match families against normalized candidates, but validate methods against
+  // the original-case path. Node accepts case-sensitive user/role IDs, so
+  // lowercasing the entire path here would incorrectly reject uppercase IDs.
+  const rawPath = String(pathname || '');
+  const canonicalPath = '/' + rawPath.replace(/\\/g, '/').split('/').filter(Boolean).join('/');
+  const allowedMethods = route.methodsForPath(canonicalPath);
+  // Reject any percent-encoded path segment and noncanonical separator shape.
+  // The family matcher still recognizes these requests so they fail closed
+  // with 404 rather than falling through to the legacy upstream.
+  const hasPercentEncoding = /%[0-9a-f]{2}/i.test(rawPath);
+  const pathSupported = rawPath === canonicalPath
+    && !hasPercentEncoding
     && Array.isArray(allowedMethods);
   const safeAllowedMethods = pathSupported ? [...allowedMethods] : [];
   const missingBindings = route.requiredBindings.filter((name) => !hasText(env[name]));
