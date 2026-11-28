@@ -580,7 +580,7 @@ test('signed Preview JSON archive cannot be imported into a production Worker', 
 
 test('JSON export removes protected identifiers and signs provenance without tenant IDs', async () => {
   const h = harness({ workspace: {
-    clients: [{ id: 'client-1', company: 'Acme', ownerId: 'recruiter-1', ownerName: 'Asha' }], requirements: [], interviews: [],
+    clients: [{ id: 'client-1', company: 'Acme', ownerId: 'recruiter-1', ownerName: 'Asha', metadata: { ownerId: 'private-user-1' } }], requirements: [], interviews: [],
     candidates: [{ id: 'candidate-1', name: 'Asha', passwordHash: 'never-export', sessionToken: 'never-export', serviceRoleKey: 'never-export', privateKey: 'never-export', privateFileUrl: 'https://private.example/file?token=never-export', signedUrl: 'https://private.example/signed', objectKey: 'tenant/private/file', tenantId, userId: 'owner-1', actorId: 'owner-1', ownerId: 'owner-1', agencyId: 'agency-1', externalAgencyId: 'external-agency-1', organizationId: 'org-1', workspaceId: 'workspace-1', roleId: 'admin', jobRoleId: 'job-role-1', jobRoleKey: 'job-role-sdr', membershipId: 'membership-1', createdBy: 'owner-1', updatedBy: 'owner-1', assignedToUserId: 'owner-1', isOwner: true, permissions: ['admin'], secretaryName: 'Operations', email: 'asha@example.test' }],
     workspaceData: { Recruiters: [{ id: 'recruiter-1', name: 'Asha' }] },
   } });
@@ -623,6 +623,7 @@ test('JSON export removes protected identifiers and signs provenance without ten
   assert.equal(archive.records.candidates[0].ownerId, undefined);
   assert.equal(archive.records.clients[0].ownerId, 'recruiter-1');
   assert.equal(archive.records.clients[0].ownerName, 'Asha');
+  assert.equal(archive.records.clients[0].metadata.ownerId, undefined);
   assert.equal(archive.records.candidates[0].secretaryName, 'Operations');
   assert.equal(archive.integrity.signature, 'test-signature');
 });
@@ -1230,4 +1231,29 @@ test('generic CRM recruiter-owner alias preserves a client-to-recruiter relation
   assert.equal(h.storePayloads.workspace.clients[0].id, 'CRM-C-1');
   assert.equal(h.storePayloads.workspace.clients[0].ownerId, 'CRM-R-1');
   assert.equal(h.storePayloads.workspace.workspaceData.Recruiters[0].id, 'CRM-R-1');
+});
+
+
+test('client recruiter-owner exception never permits nested user owner IDs', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'json', null);
+  await uploadText(h, job.id, JSON.stringify({
+    records: {
+      clients: [{
+        id: 'client-1',
+        company: 'Acme',
+        ownerId: 'recruiter-1',
+        metadata: { ownerId: 'private-user-1' },
+      }],
+      recruiters: [{ id: 'recruiter-1', name: 'Asha' }],
+    },
+  }));
+  const response = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
+    h.deps,
+  );
+  const body = await response.json();
+  assert.equal(response.status, 400);
+  assert.match(body.error, /record\\.metadata\\.ownerId/);
+  assert.equal(h.storePayloads.workspace.clients.length, 0);
 });
