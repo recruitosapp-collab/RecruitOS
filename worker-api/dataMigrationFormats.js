@@ -398,7 +398,8 @@ export async function parseXlsx(bytes) {
   for (const rowMatch of rowMatches) {
     const rowAttributes = rowMatch[1];
     const rowContent = rowMatch[2] ?? '';
-    const declaredRow = readXmlAttribute(rowAttributes, 'r');    if (declaredRow !== null && !/^[1-9]\d*$/.test(declaredRow)) {
+    const declaredRow = readXmlAttribute(rowAttributes, 'r');
+    if (declaredRow !== null && !/^[1-9]\d*$/.test(declaredRow)) {
       throw new Error('XLSX contains an invalid worksheet row reference.');
     }
     const worksheetRow = declaredRow === null ? previousWorksheetRow + 1 : Number(declaredRow);
@@ -441,7 +442,6 @@ export async function parseXlsx(bytes) {
       previousCellColumn = index;
       if (cells.has(index)) throw new Error('XLSX contains a duplicate cell reference.');
       const type = readXmlAttribute(attributes, 't') || '';
-      let value = '';
       let value = '';
       if (type === 'inlineStr') value = [...body.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/gi)].map((part) => decodeXml(part[1])).join('');
       else {
