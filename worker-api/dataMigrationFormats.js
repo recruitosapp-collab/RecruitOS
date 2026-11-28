@@ -343,39 +343,75 @@ export async function parseXlsx(bytes) {
   const xml = decoder.decode(entries.get(sheetName));
   const matrix = [];
   let totalCells = 0;
-  for (const rowMatch of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/gi)) {
+  let previousWorksheetRow = 0;
+  for (const rowMatch of xml.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/gi)) {
+    const rowAttributes = rowMatch[1];
+    const rowContent = rowMatch[2];
+    const rowAttribute = rowAttributes.match(/\sr\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+    const declaredRow = rowAttribute ? (rowAttribute[1] ?? rowAttribute[2]) : null;
+    if (declaredRow !== null && !/^[1-9]\d*$/.test(declaredRow)) {
+      throw new Error('XLSX contains an invalid worksheet row reference.');
+    }
+    const worksheetRow = declaredRow === null ? previousWorksheetRow + 1 : Number(declaredRow);
+    if (!Number.isSafeInteger(worksheetRow) || worksheetRow < 1 || worksheetRow > MAX_ROWS + 1
+      || worksheetRow <= previousWorksheetRow) {
+      throw new Error('XLSX worksheet row references must be strictly increasing and within the 100,000 row limit.');
+    }
+    previousWorksheetRow = worksheetRow;
     const cells = new Map();
-    for (const cellMatch of rowMatch[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/gi)) {
+    for (const cellMatch of rowContent.matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/gi)) {
       totalCells += 1;
       if (totalCells > MAX_CELLS) throw new Error('XLSX exceeds the 500,000 cell limit.');
       const attributes = cellMatch[1];
       const body = cellMatch[2];
-      const reference = attributes.match(/\br="([^"]+)"/i)?.[1] || 'A1';
+      const reference = attributes.match(/\sr="([^"]+)"/i)?.[1] || 'A1';
       const referenceMatch = /^([A-Z]{1,3})([1-9]\d*)$/i.exec(reference);
       if (!referenceMatch) throw new Error('XLSX contains an invalid cell reference.');
-      const worksheetRow = Number(referenceMatch[2]);
+      const cellWorksheetRow = Number(referenceMatch[2]);
       const index = columnIndex(reference);
-      if (!Number.isSafeInteger(worksheetRow) || worksheetRow > MAX_ROWS + 1) {
+      if (!Number.isSafeInteger(cellWorksheetRow) || cellWorksheetRow > MAX_ROWS + 1) {
         throw new Error('XLSX exceeds the 100,000 row limit.');
+      }
+      if (cellWorksheetRow !== worksheetRow) {
+        throw new Error('XLSX cell reference does not match its worksheet row.');
       }
       if (!Number.isInteger(index) || index < 0 || index >= MAX_COLUMNS) {
         throw new Error('XLSX exceeds the 256 column limit.');
       }
       if (cells.has(index)) throw new Error('XLSX contains a duplicate cell reference.');
-      const type = attributes.match(/\bt="([^"]+)"/i)?.[1] || '';
+      const type = attributes.match(/\st="([^"]+)"/i)?.[1] || '';
       let value = '';
       if (type === 'inlineStr') value = [...body.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/gi)].map((part) => decodeXml(part[1])).join('');
       else {
         const raw = body.match(/<v>([\s\S]*?)<\/v>/i)?.[1] ?? '';
-        value = type === 's' ? (sharedStrings[Number(raw)] ?? '') : type === 'b' ? raw === '1' : decodeXml(raw);
+        if (type === 's') {
+          const sharedIndexText = raw.trim();
+          if (!/^(0|[1-9]\d*)$/.test(sharedIndexText)) {
+            throw new Error('XLSX shared-string cell index is invalid.');
+          }
+          const sharedIndex = Number(sharedIndexText);
+          if (!Number.isSafeInteger(sharedIndex) || sharedIndex >= sharedStrings.length) {
+            throw new Error('XLSX shared-string cell index is out of range.');
+          }
+          value = sharedStrings[sharedIndex];
+        } else if (type === 'b') {
+          const booleanValue = raw.trim();
+          if (booleanValue !== '0' && booleanValue !== '1') {
+            throw new Error('XLSX boolean cell value is invalid.');
+          }
+          value = booleanValue === '1';
+        } else {
+          value = decodeXml(raw);
+        }
       }
       cells.set(index, value);
     }
-    matrix.push(cells);
+    matrix.push({ rowNumber: worksheetRow, cells });
     if (matrix.length > MAX_ROWS + 1) throw new Error('XLSX exceeds the 100,000 row limit.');
   }
   if (!matrix.length) return { headers: [], records: [] };
-  const headerCells = matrix.shift();
+  const headerRow = matrix.shift();
+  const headerCells = headerRow.cells;
   if (!headerCells.size) throw new Error('XLSX headers must be non-empty.');
   const maxHeaderColumn = Math.max(...headerCells.keys());
   const headers = Array.from({ length: maxHeaderColumn + 1 }, (_, column) => String(headerCells.get(column) ?? '').trim());
@@ -383,13 +419,13 @@ export async function parseXlsx(bytes) {
   if (new Set(headers.map((value) => value.toLowerCase())).size !== headers.length) throw new Error('XLSX headers must be unique.');
   return {
     headers,
-    records: matrix.map((values, index) => {
+    records: matrix.map(({ rowNumber, cells: values }) => {
       if ([...values.keys()].some((column) => column >= headers.length)) {
         throw new Error('XLSX data row contains a column without a matching header.');
       }
       const record = {};
       headers.forEach((header, column) => { record[header] = values.get(column) ?? ''; });
-      return { rowNumber: index + 2, record };
+      return { rowNumber, record };
     }),
   };
 }

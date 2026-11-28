@@ -52,6 +52,52 @@ function makeDeflatedZip(name, text, declaredSize = undefined) {
 }
 
 
+function makeStoredZip(files) {
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const nameBytes = Buffer.from(name, 'utf8');
+    const data = Buffer.from(text, 'utf8');
+    const checksum = crc32(data);
+    const local = Buffer.alloc(30 + nameBytes.length + data.length);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x0800, 6);
+    local.writeUInt16LE(0, 8);
+    local.writeUInt32LE(checksum, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(nameBytes.length, 26);
+    nameBytes.copy(local, 30);
+    data.copy(local, 30 + nameBytes.length);
+    localParts.push(local);
+
+    const central = Buffer.alloc(46 + nameBytes.length);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(0x0800, 8);
+    central.writeUInt16LE(0, 10);
+    central.writeUInt32LE(checksum, 16);
+    central.writeUInt32LE(data.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(nameBytes.length, 28);
+    central.writeUInt32LE(offset, 42);
+    nameBytes.copy(central, 46);
+    centralParts.push(central);
+    offset += local.length;
+  }
+  const centralLength = centralParts.reduce((sum, part) => sum + part.length, 0);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(centralParts.length, 8);
+  end.writeUInt16LE(centralParts.length, 10);
+  end.writeUInt32LE(centralLength, 12);
+  end.writeUInt32LE(offset, 16);
+  return new Uint8Array(Buffer.concat([...localParts, ...centralParts, end]));
+}
+
 test('CSV parser preserves quoted commas, quotes, Unicode and embedded newlines', () => {
   const parsed = parseCsv('\uFEFFname,email,note\r\n"Asha, Rao",asha@example.test,"said ""hello""\nthen joined"\r\n');
   assert.deepEqual(parsed.headers, ['name', 'email', 'note']);
@@ -140,6 +186,67 @@ test('XLSX parser rejects sparse worksheet references beyond the 256-column limi
   const xml = '<worksheet><sheetData><row r="1"><c r="XFD1" t="inlineStr"><is><t>Header</t></is></c></row></sheetData></worksheet>';
   const bytes = makeDeflatedZip('xl/worksheets/sheet1.xml', xml);
   await assert.rejects(() => parseXlsx(bytes), /256 column limit/);
+});
+
+test('XLSX parser rejects cells whose row reference disagrees with the containing worksheet row', async () => {
+  const xml = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c></row><row r="2"><c r="A3" t="inlineStr"><is><t>candidate-1</t></is></c></row></sheetData></worksheet>';
+  const bytes = makeDeflatedZip('xl/worksheets/sheet1.xml', xml);
+  await assert.rejects(() => parseXlsx(bytes), /does not match its worksheet row/);
+});
+
+test('XLSX parser matches row, cell-reference and cell-type attributes exactly', async () => {
+  const xml = '<worksheet><sheetData><row custom-r="9" r="1"><c custom-r="A99" r="A1" custom-t="b" t="inlineStr"><is><t>id</t></is></c></row><row custom-r="8" r="2"><c custom-r="B99" r="A2" custom-t="b" t="inlineStr"><is><t>candidate-1</t></is></c></row></sheetData></worksheet>';
+  const parsed = await parseXlsx(makeStoredZip({ 'xl/worksheets/sheet1.xml': xml }));
+  assert.equal(parsed.records[0].record.id, 'candidate-1');
+});
+
+test('XLSX parser rejects duplicate and out-of-order worksheet row references', async () => {
+  const duplicate = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>one</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>two</t></is></c></row></sheetData></worksheet>';
+  const outOfOrder = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c></row><row r="3"><c r="A3" t="inlineStr"><is><t>three</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>two</t></is></c></row></sheetData></worksheet>';
+  await assert.rejects(() => parseXlsx(makeDeflatedZip('xl/worksheets/sheet1.xml', duplicate)), /strictly increasing/);
+  await assert.rejects(() => parseXlsx(makeDeflatedZip('xl/worksheets/sheet1.xml', outOfOrder)), /strictly increasing/);
+});
+
+test('XLSX parser preserves sparse worksheet row numbers and infers omitted row indexes', async () => {
+  const xml = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>candidate-1</t></is></c></row><row r="4"><c r="A4" t="inlineStr"><is><t>candidate-2</t></is></c></row></sheetData></worksheet>';
+  const parsed = await parseXlsx(makeDeflatedZip('xl/worksheets/sheet1.xml', xml));
+  assert.deepEqual(parsed.records.map((row) => row.rowNumber), [2, 4]);
+  const implicit = '<worksheet><sheetData><row custom-r="7"><c r="A1" t="inlineStr"><is><t>id</t></is></c></row><row custom-r="9"><c r="A2" t="inlineStr"><is><t>candidate-3</t></is></c></row></sheetData></worksheet>';
+  const inferred = await parseXlsx(makeDeflatedZip('xl/worksheets/sheet1.xml', implicit));
+  assert.deepEqual(inferred.records.map((row) => row.rowNumber), [2]);
+});
+
+test('XLSX parser rejects missing, malformed and out-of-range shared-string indexes', async () => {
+  const sharedStrings = '<sst><si><t>first-value</t></si></sst>';
+  const values = ['', '<v>not-an-index</v>', '<v>1</v>'];
+  for (const value of values) {
+    const xml = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>name</t></is></c></row><row r="2"><c r="A2" t="s">' + value + '</c></row></sheetData></worksheet>';
+    await assert.rejects(
+      () => parseXlsx(makeStoredZip({
+        'xl/sharedStrings.xml': sharedStrings,
+        'xl/worksheets/sheet1.xml': xml,
+      })),
+      /shared-string cell index/,
+    );
+  }
+});
+
+test('XLSX parser accepts valid shared-string indexes and rejects invalid boolean values', async () => {
+  const sharedStrings = '<sst><si><t>candidate-1</t></si></sst>';
+  const validXml = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c><c r="B1" t="inlineStr"><is><t>active</t></is></c></row><row r="2"><c r="A2" t="s"><v>0</v></c><c r="B2" t="b"><v>1</v></c></row><row r="3"><c r="A3" t="s"><v>0</v></c><c r="B3" t="b"><v>0</v></c></row></sheetData></worksheet>';
+  const parsed = await parseXlsx(makeStoredZip({
+    'xl/sharedStrings.xml': sharedStrings,
+    'xl/worksheets/sheet1.xml': validXml,
+  }));
+  assert.equal(parsed.records[0].record.id, 'candidate-1');
+  assert.equal(parsed.records[0].record.active, true);
+  assert.equal(parsed.records[1].record.active, false);
+
+  const invalidBoolean = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>active</t></is></c></row><row r="2"><c r="A2" t="b"><v>2</v></c></row></sheetData></worksheet>';
+  await assert.rejects(
+    () => parseXlsx(makeStoredZip({ 'xl/worksheets/sheet1.xml': invalidBoolean })),
+    /boolean cell value is invalid/,
+  );
 });
 
 test('XLSX parser accepts bounded DEFLATE worksheets and preserves cell values', async () => {
