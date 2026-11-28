@@ -646,3 +646,15 @@ The latest exact route source audit found one route-family switch, five family r
 - Local Node equivalent-pattern check: 6/6 cases passed (valid dotted domains, malformed/no-dot addresses and surrounding whitespace). This does not substitute for PostgreSQL parser/replay testing.
 - The migration remains source-only and unapplied. Full repository tests/build/lint, PostgreSQL replay/rollback/concurrency and current-head Cloudflare edge smoke remain release blockers.
 - Render service `srv-dbuut5jl550s73bocf9g` remains active standby; no Render, production Cloudflare or production database mutation was performed.
+
+
+## Latest P0 integration — atomic team mutations and ancestry refresh
+
+- Selectively ported the compatible user/role/audit transaction contract from the #177/#179 dependency chain into this clean main-based integration branch. The branch does not inherit those source PR commits; their code was reviewed and ported selectively because #188 is intentionally based directly on main.
+- Added `20261128120000_recruitos_atomic_team_store_audit.sql`, tenant-bound `replaceUsersWithAudit` / `replaceRolesWithAudit` adapters and Worker team-route changes. Separate `persistAudit` and `writeStore('roles')` calls have been removed from team mutations.
+- User membership reconciliation and deletion of durable sessions for suspended/removed users occur in the same SQL transaction. The audit helper holds the actor's active membership row `FOR SHARE` through commit. Role mutations compare expected role snapshots and validate role/module/boolean payloads.
+- Non-GET `/api/audit` requests now receive a native 405 with `Allow: GET`.
+- Tests authored: 20 team route cases (including atomic-failure, optimistic-conflict, unsupported-method and strict-boolean regressions) and 8 adapter/migration contract cases. They have not been executed in a full local repository checkout. PostgreSQL compilation/replay/rollback/concurrency and real Cloudflare edge tests remain pending.
+- Also corrected the owner-bootstrap migration's doubled-backslash email-domain regex to `[.]`; the regression assertion is present and the local equivalent-pattern check passed 6/6.
+- The migration `20261128120000` is source-only and unapplied. All five Worker route flags remain default-off.
+- No production DB, production Worker, Cloudflare binding, Render service or source PR was mutated. Render remains active standby.
