@@ -192,3 +192,8 @@ The UI warns that URL parsing/HTTPS checks are not a complete SSRF defence. Prod
 ### Owner role catalog for credential management
 
 `GET /api/integrations/roles` is an owner-session-only management route used by Admin > Integrations. It returns only active tenant role IDs, display names and module lists so the UI can filter credential scopes before submission. It does not expose user records, internal role metadata or permissions outside the module list. The route is part of the existing Worker `public-api` route group and never falls through to Node/Render while disabled.
+
+
+### Node.js receiver reference
+
+A Node.js reference verifier using the exact raw request bytes, HMAC-SHA256, constant-time comparison, a five-minute timestamp window and event/header consistency checks is available in [RecruitOS Webhook Receiver — Node.js](RecruitOS-Webhook-Receiver-Node.md). Its regression tests run with `node --test worker-api/webhookReceiverExample.test.js`. The example intentionally leaves durable replay storage to the receiving application: use a database inbox with unique event and delivery IDs and apply side effects transactionally; do not use process-local memory as the production deduplication store.
