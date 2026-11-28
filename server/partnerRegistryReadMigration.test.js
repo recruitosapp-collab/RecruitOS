@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 const migrationUrl = new URL('../supabase/migrations/20261128200000_recruitos_partner_workspace_registry_read.sql', import.meta.url);
 const postflightUrl = new URL('../supabase/verification/partner_workspace_registry_read_postflight.sql', import.meta.url);
+const rollbackUrl = new URL('../supabase/verification/partner_workspace_registry_read_rollback.sql', import.meta.url);
 
 test('partner workspace read RPC is tenant-scoped, bounded and service-role only', async () => {
   const sql = await readFile(migrationUrl, 'utf8');
@@ -42,4 +43,13 @@ test('read-only postflight checks privileges, pinned search path and tenant-loca
   assert.match(sql, /authenticated_can_execute/i);
   assert.match(sql, /service_role_can_execute/i);
   assert.match(sql, /workspace_stores_partner_search_gin_idx/i);
+});
+
+
+test('disposable rollback removes only the partner read function and its dedicated index', async () => {
+  const sql = await readFile(rollbackUrl, 'utf8');
+  assert.match(sql, /begin;[\s\S]*commit;/i);
+  assert.match(sql, /drop function if exists public\.recruitos_list_partner_workspace_registry/i);
+  assert.match(sql, /drop index if exists public\.workspace_stores_partner_search_gin_idx/i);
+  assert.match(sql, /never run against production\/shared Supabase/i);
 });
