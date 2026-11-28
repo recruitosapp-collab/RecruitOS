@@ -12,7 +12,7 @@ function plainObject(value) {
 
 function boundedText(value, name, max = 128) {
   if (typeof value !== 'string' || !value.trim() || value !== value.trim()
-    || value.length > max || /[\\u0000-\\u001f\\u007f]/.test(value)) {
+    || value.length > max || /[\u0000-\u001f\u007f]/.test(value)) {
     throw new TypeError(name + ' is invalid.')
   }
   return value
