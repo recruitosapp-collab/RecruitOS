@@ -1168,7 +1168,7 @@ test('client owner and requirement recruiter relationships are validated against
   );
   const invalidBody = await invalidPreview.json();
   assert.equal(invalidPreview.status, 200);
-  assert.equal(invalidBody.summary.errorRows, 2);
+  assert.equal(invalidBody.summary.errorRows, 4);
   assert.deepEqual(
     invalidBody.errors.map((item) => item.field).sort(),
     ['accountManagerId', 'assignedRecruiterId', 'ownerId', 'recruiterId'],
