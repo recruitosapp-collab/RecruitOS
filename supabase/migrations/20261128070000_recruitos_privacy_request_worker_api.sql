@@ -62,8 +62,19 @@ begin
   end if;
   if new.tenant_id is distinct from old.tenant_id
      or new.request_id is distinct from old.request_id
-     or new.created_at is distinct from old.created_at then
-    raise exception 'RecruitOS privacy request identity is immutable' using errcode = '55000';
+     or new.request_type is distinct from old.request_type
+     or new.requester_type is distinct from old.requester_type
+     or new.subject_ref is distinct from old.subject_ref
+     or new.requester_ref is distinct from old.requester_ref
+     or new.received_at is distinct from old.received_at
+     or new.created_at is distinct from old.created_at
+     or new.payload->>'policyVersion' is distinct from old.payload->>'policyVersion'
+     or new.payload->>'privacyNoticeVersion' is distinct from old.payload->>'privacyNoticeVersion'
+     or new.payload->>'channel' is distinct from old.payload->>'channel'
+     or new.payload->'requestedCategories' is distinct from old.payload->'requestedCategories'
+     or new.payload->>'createdBy' is distinct from old.payload->>'createdBy'
+     or new.payload->>'dueAt' is distinct from old.payload->>'dueAt' then
+    raise exception 'RecruitOS privacy request identity and intake evidence are immutable' using errcode = '55000';
   end if;
   if new.updated_at < old.updated_at then
     raise exception 'RecruitOS privacy request events must be chronological' using errcode = '22023';
@@ -167,7 +178,8 @@ begin
      or v_event->>'id' is null or v_event->>'type' is null
      or v_event->>'actorId' is null or v_event->>'at' is null
      or (v_event->>'at')::timestamptz is distinct from (p_request->>'updatedAt')::timestamptz
-     or (v_event->>'at')::timestamptz is distinct from (p_request->>'createdAt')::timestamptz then
+     or (v_event->>'at')::timestamptz is distinct from (p_request->>'createdAt')::timestamptz
+     or p_request->>'createdBy' is distinct from v_event->>'actorId' then
     raise exception 'RecruitOS privacy request received event is invalid' using errcode = '22023';
   end if;
   insert into public.privacy_request_events (
