@@ -192,3 +192,19 @@ test('every route family has a single unambiguous dispatch group', () => {
     assert.equal(config.group, expectedGroup);
   }
 });
+test('team item IDs preserve Node-compatible case and reject non-Node identifier shapes', () => {
+  const env = enabled('RECRUITOS_WORKER_TEAM_ROUTES_ENABLED');
+  for (const [pathname, method, expected] of [
+    ['/api/users/USER_ABC-123', 'PATCH', true],
+    ['/api/roles/ROLE_ABC-123', 'DELETE', true],
+    ['/api/users/user.1', 'PATCH', false],
+    ['/api/roles/role.1', 'DELETE', false],
+    ['/api/users/user%2D1', 'PATCH', false],
+    ['/api/roles/role%2D1', 'DELETE', false],
+  ]) {
+    const config = resolveEnabledRouteConfig({ pathname, method, env });
+    assert.equal(config.group, 'team', pathname);
+    assert.equal(config.pathSupported, expected, pathname);
+    assert.equal(config.methodAllowed, expected, pathname);
+  }
+});
