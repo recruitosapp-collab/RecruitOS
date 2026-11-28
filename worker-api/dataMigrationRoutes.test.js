@@ -270,6 +270,28 @@ test('source manifest rejects chunk substitution and incomplete uploads remain r
   assert.equal(preview.status, 409);
   assert.equal((await preview.json()).code, 'DATA_MIGRATION_SOURCE_UPLOAD_INCOMPLETE');
   assert.equal(multi.jobs.get(multiJob.id).status, 'uploading');
+
+  const mismatchHarness = harness();
+  const mismatchJob = await createImportJob(mismatchHarness);
+  const completeBytes = new TextEncoder().encode('id,name,email\\ncandidate-9,Test,test@example.test\\n');
+  const wrongWholeDigest = await sourceManifest(completeBytes);
+  wrongWholeDigest.sha256 = '0'.repeat(64);
+  mismatchHarness.jobs.get(mismatchJob.id).options.sourceManifest = wrongWholeDigest;
+  const completeBinary = [...completeBytes].map((value) => String.fromCharCode(value)).join('');
+  const completeUpload = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + mismatchJob.id + '/chunks', 'POST', {
+      chunkIndex: 0, contentBase64: btoa(completeBinary), sha256: wrongWholeDigest.chunkSha256s[0],
+    }),
+    mismatchHarness.deps,
+  );
+  assert.equal(completeUpload.status, 201);
+  const mismatchedPreview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + mismatchJob.id + '/preview', 'POST', {}),
+    mismatchHarness.deps,
+  );
+  assert.equal(mismatchedPreview.status, 400);
+  assert.equal((await mismatchedPreview.json()).code, 'DATA_MIGRATION_SOURCE_FILE_MISMATCH');
+  assert.equal(mismatchHarness.jobs.get(mismatchJob.id).status, 'failed');
 });
 
 test('data migration routes are owner-only and same-origin for mutations', async () => {
