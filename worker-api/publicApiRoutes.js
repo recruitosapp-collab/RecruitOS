@@ -646,6 +646,10 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
     let id;
     try { id = decodeURIComponent(match[2]); } catch { return errorResponse('INVALID_ID', 'Resource ID is invalid.', 400, requestId, rateHeaders); }
     if (resource === 'requirements') {
+      if (!id || id.length > 120 || id !== id.trim()
+        || [...id].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+        return errorResponse('INVALID_ID', 'Requirement ID is invalid.', 400, requestId, rateHeaders);
+      }
       let detail;
       try {
         if (typeof stores.getRequirementRegistryRecord !== 'function') throw new Error('Requirement detail adapter is unavailable.');
