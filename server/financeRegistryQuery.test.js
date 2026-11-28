@@ -33,11 +33,10 @@ test('parses bounded invoice filters and defaults to stable page size', () => {
 });
 
 test('parses collection invoice and follow-up filters', () => {
-  const parsed = parseFinanceRegistryQuery(new URLSearchParams('invoiceId=invoice-1&ownerId=finance-1&owner=Finance%20Team&followUpFrom=2026-11-28&followUpTo=2026-11-30'), 'collections');
+  const parsed = parseFinanceRegistryQuery(new URLSearchParams('invoiceId=invoice-1&ownerId=finance-1&followUpFrom=2026-11-28&followUpTo=2026-11-30'), 'collections');
   assert.equal(parsed.ok, true);
   assert.equal(parsed.value.invoiceId, 'invoice-1');
   assert.equal(parsed.value.ownerId, 'finance-1');
-  assert.equal(parsed.value.owner, 'Finance Team');
   assert.equal(parsed.value.followUpFrom, '2026-11-28');
   assert.equal(parsed.value.followUpTo, '2026-11-30');
 });
@@ -47,6 +46,7 @@ test('rejects invalid view, status, date ranges, owner scope and excessive offse
   assert.match(parseFinanceRegistryQuery(new URLSearchParams('status=Refunded'), 'invoices').error, /status filter is invalid/i);
   assert.equal(parseFinanceRegistryQuery(new URLSearchParams('status=Voided'), 'collections').ok, true);
   assert.equal(parseFinanceRegistryQuery(new URLSearchParams('status=Voided'), 'collections').value.status, 'Voided');
+  assert.match(parseFinanceRegistryQuery(new URLSearchParams('owner=Finance%20Team'), 'collections').error, /owner name filtering is not supported/i);
   assert.match(parseFinanceRegistryQuery(new URLSearchParams('dateFrom=2026-02-30'), 'invoices').error, /valid calendar date/i);
   assert.match(parseFinanceRegistryQuery(new URLSearchParams('dateFrom=2026-12-02&dateTo=2026-12-01'), 'invoices').error, /cannot be later/i);
   assert.match(parseFinanceRegistryQuery(new URLSearchParams('ownerId=finance-1'), 'invoices').error, /not valid for invoices/i);
