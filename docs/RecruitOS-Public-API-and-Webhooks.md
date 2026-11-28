@@ -171,3 +171,8 @@ Before enabling the feature:
 ## Admin UI
 
 No Admin > Integrations UI is included in this increment. The owner-only management API is implemented first to avoid conflicting with parallel Worker entrypoint/UI branches. A later UI can consume these routes without exposing the service-role key or raw secrets after creation.
+
+
+### Disabled route behavior and legacy proxy isolation
+
+`/api/v1` and `/api/integrations` are Worker-only path families. If `RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED` is not enabled, the Worker returns HTTP 501 with `WORKER_PUBLIC_API_NOT_ENABLED` before considering the legacy API proxy. These paths never fall through to Node/Render, even while the global legacy fallback remains available for other not-yet-migrated API families. When the public-api route flag is enabled but required Supabase or webhook-encryption bindings are missing, the Worker returns HTTP 503 without proxying.

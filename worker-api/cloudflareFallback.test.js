@@ -116,3 +116,38 @@ test('legacy proxy remains available as an explicit rollback path when the guard
     assert.equal(calls(), 1);
   });
 });
+
+
+test('public API and integration management paths never proxy when the Worker route flag is off', async () => {
+  await withFetchStub(async () => {
+    throw new Error('public API must never reach the legacy upstream');
+  }, async calls => {
+    for (const path of ['/api/v1', '/api/v1/candidates', '/api/integrations/api-keys', '/api/integrations/webhooks/events']) {
+      const response = await worker.fetch(new Request('https://' + productionHost + path), {
+        RECRUITOS_TENANT_ID: productionTenantId,
+        RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+        ASSETS: noAssets(),
+      });
+      assert.equal(response.status, 501, path);
+      assert.equal((await response.json()).code, 'WORKER_PUBLIC_API_NOT_ENABLED', path);
+    }
+    assert.equal(calls(), 0);
+  });
+});
+
+test('encoded and case-variant public API paths are reserved from the legacy proxy', async () => {
+  await withFetchStub(async () => {
+    throw new Error('encoded public API path must never proxy');
+  }, async calls => {
+    for (const path of ['/api/%76%31/candidates', '/API/INTEGRATIONS/api-keys']) {
+      const response = await worker.fetch(new Request('https://' + productionHost + path), {
+        RECRUITOS_TENANT_ID: productionTenantId,
+        RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+        ASSETS: noAssets(),
+      });
+      assert.equal(response.status, 501, path);
+      assert.equal((await response.json()).code, 'WORKER_PUBLIC_API_NOT_ENABLED', path);
+    }
+    assert.equal(calls(), 0);
+  });
+});

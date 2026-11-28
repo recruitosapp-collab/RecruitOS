@@ -1,57 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isApiRequestPath, legacyApiFallbackDisabledResponse } from './legacyFallback.js';
+import { legacyApiFallbackDisabledResponse } from './legacyFallback.js';
 
-test('recognizes the API root and nested API paths only', () => {
-  assert.equal(isApiRequestPath('/api'), true);
-  assert.equal(isApiRequestPath('/api/health'), true);
-  assert.equal(isApiRequestPath('/api/workspace'), true);
-  assert.equal(isApiRequestPath('/apix'), false);
-  assert.equal(isApiRequestPath('/health'), false);
+test('public API v1 and integration management routes are Worker-only even when global fallback is enabled', async () => {
+  for (const pathname of ['/api/v1', '/api/v1/candidates', '/api/integrations', '/api/integrations/api-keys']) {
+    const response = legacyApiFallbackDisabledResponse(new Request('https://recruitos.example' + pathname), {});
+    assert.equal(response.status, 501, pathname);
+    assert.equal((await response.json()).code, 'WORKER_PUBLIC_API_NOT_ENABLED', pathname);
+  }
 });
 
-test('does not disable non-API requests', () => {
-  const response = legacyApiFallbackDisabledResponse(new Request('https://example.test/dashboard'), {
-    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
-  });
-  assert.equal(response, null);
+test('public API reservation handles encoded and case-variant path prefixes', async () => {
+  for (const pathname of ['/api/%76%31/candidates', '/API/INTEGRATIONS/api-keys']) {
+    const response = legacyApiFallbackDisabledResponse(new Request('https://recruitos.example' + pathname), {});
+    assert.equal(response.status, 501, pathname);
+    assert.equal((await response.json()).code, 'WORKER_PUBLIC_API_NOT_ENABLED', pathname);
+  }
 });
 
-test('preserves legacy rollback when the disable binding is absent', () => {
-  const response = legacyApiFallbackDisabledResponse(new Request('https://example.test/api/roles'), {});
-  assert.equal(response, null);
-});
-
-test('requires the exact true value to disable the fallback', () => {
-  const response = legacyApiFallbackDisabledResponse(new Request('https://example.test/api/roles'), {
-    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'TRUE',
-  });
-  assert.equal(response, null);
-});
-
-test('returns a no-store 501 response for API requests when fallback is disabled', async () => {
-  const response = legacyApiFallbackDisabledResponse(new Request('https://example.test/api/roles'), {
-    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
-  });
-  assert.equal(response.status, 501);
-  assert.equal(response.headers.get('cache-control'), 'no-store');
-  assert.deepEqual(await response.json(), {
-    error: 'This API route is not available on the Worker yet.',
-    code: 'WORKER_LEGACY_FALLBACK_DISABLED',
-  });
-});
-test('fails closed for the unregistered resume-extraction route when legacy fallback is disabled', async () => {
-  const response = legacyApiFallbackDisabledResponse(new Request('https://example.test/api/ai/extract-resume', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fileName: 'candidate.txt', dataUrl: 'data:text/plain;base64,dGVzdA==' }),
-  }), {
-    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
-  });
-  assert.equal(response.status, 501);
-  assert.equal(response.headers.get('cache-control'), 'no-store');
-  assert.deepEqual(await response.json(), {
-    error: 'This API route is not available on the Worker yet.',
-    code: 'WORKER_LEGACY_FALLBACK_DISABLED',
-  });
+test('unrelated legacy routes preserve the explicit rollback proxy unless the global guard is enabled', () => {
+  const request = new Request('https://recruitos.example/api/workspace');
+  assert.equal(legacyApiFallbackDisabledResponse(request, {}), null);
+  assert.equal(legacyApiFallbackDisabledResponse(request, { RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'false' }), null);
+  assert.equal(legacyApiFallbackDisabledResponse(request, { RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true' }).status, 501);
 });

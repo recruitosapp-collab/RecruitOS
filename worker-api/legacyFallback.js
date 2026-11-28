@@ -2,13 +2,36 @@ export function isApiRequestPath(pathname) {
   return pathname === '/api' || pathname.startsWith('/api/');
 }
 
+function isWorkerOnlyPublicApiPath(pathname) {
+  const raw = String(pathname || '').toLowerCase();
+  const candidates = [raw];
+  try { candidates.push(decodeURIComponent(raw)); } catch { /* malformed paths are checked in raw form */ }
+  return candidates.some((candidate) => {
+    const normalized = candidate.replace(/\\/g, '/').replace(/\\/+/g, '/');
+    return normalized.startsWith('/api/v1') || normalized.startsWith('/api/integrations');
+  });
+}
+
 /**
- * Return a no-upstream response when an environment explicitly disables the
- * legacy API proxy. A null result means the request is not an API request or
- * the environment has not opted into the cutover guard.
+ * Public API v1 and integration-management paths are Worker-only. Reserve
+ * them before the legacy proxy even when the public-api route flag is off,
+ * so a disabled native route can never fall through to Node/Render.
+ *
+ * Other /api paths retain the existing opt-in global fallback guard to
+ * preserve the explicit rollback path while the broader Worker migration
+ * is incomplete.
  */
 export function legacyApiFallbackDisabledResponse(request, env = {}) {
   const pathname = new URL(request.url).pathname;
+  if (isWorkerOnlyPublicApiPath(pathname)) {
+    return Response.json({
+      error: 'This public API route is Worker-only and is not enabled on this deployment.',
+      code: 'WORKER_PUBLIC_API_NOT_ENABLED',
+    }, {
+      status: 501,
+      headers: { 'Cache-Control': 'no-store' },
+    });
+  }
   if (!isApiRequestPath(pathname) || env.RECRUITOS_DISABLE_LEGACY_API_FALLBACK !== 'true') return null;
   return Response.json({
     error: 'This API route is not available on the Worker yet.',
