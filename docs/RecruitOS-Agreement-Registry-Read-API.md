@@ -6,7 +6,8 @@ Adds a bounded, tenant-scoped Agreement Registry read view over the normalized `
 
 ## API contract
 
-`GET /api/workspace?view=agreements`
+- Existing workspace registry: `GET /api/workspace?view=agreements`.
+- Public integration API: `GET /api/v1/agreements` (tenant selected only from the verified API credential; bounded filters are documented in `docs/RecruitOS-Public-API-and-Webhooks.md`).
 
 Supported filters:
 
