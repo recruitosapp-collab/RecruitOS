@@ -106,8 +106,8 @@ test('settings migration defines exactly one SECURITY DEFINER RPC with a pinned 
 test('settings migration locks the tenant and verifies an active owner before mutation', () => {
   assert.match(migration, /from public\.agencies where id = p_tenant_id for update/i);
   assert.match(migration, /store_key = 'users'[\s\S]*?for update/i);
-  assert.match(migration, /coalesce\(member->>'active', 'false'\) = 'true'/i);
-  assert.match(migration, /coalesce\(member->>'isOwner', 'false'\) = 'true'/i);
+  assert.match(migration, /member->'active' = 'true'::jsonb/i);
+  assert.match(migration, /member->'isOwner' = 'true'::jsonb/i);
 });
 
 test('settings migration preserves every non-editable settings key', () => {
