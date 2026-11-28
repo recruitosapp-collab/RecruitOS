@@ -142,6 +142,28 @@ test('XLSX parser rejects sparse worksheet references beyond the 256-column limi
   await assert.rejects(() => parseXlsx(bytes), /256 column limit/);
 });
 
+test('XLSX parser rejects cells whose row reference disagrees with the containing worksheet row', async () => {
+  const xml = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c></row><row r="2"><c r="A3" t="inlineStr"><is><t>candidate-1</t></is></c></row></sheetData></worksheet>';
+  const bytes = makeDeflatedZip('xl/worksheets/sheet1.xml', xml);
+  await assert.rejects(() => parseXlsx(bytes), /does not match its worksheet row/);
+});
+
+test('XLSX parser rejects duplicate and out-of-order worksheet row references', async () => {
+  const duplicate = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>one</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>two</t></is></c></row></sheetData></worksheet>';
+  const outOfOrder = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c></row><row r="3"><c r="A3" t="inlineStr"><is><t>three</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>two</t></is></c></row></sheetData></worksheet>';
+  await assert.rejects(() => parseXlsx(makeDeflatedZip('xl/worksheets/sheet1.xml', duplicate)), /strictly increasing/);
+  await assert.rejects(() => parseXlsx(makeDeflatedZip('xl/worksheets/sheet1.xml', outOfOrder)), /strictly increasing/);
+});
+
+test('XLSX parser preserves sparse worksheet row numbers and infers omitted row indexes', async () => {
+  const xml = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>candidate-1</t></is></c></row><row r="4"><c r="A4" t="inlineStr"><is><t>candidate-2</t></is></c></row></sheetData></worksheet>';
+  const parsed = await parseXlsx(makeDeflatedZip('xl/worksheets/sheet1.xml', xml));
+  assert.deepEqual(parsed.records.map((row) => row.rowNumber), [2, 4]);
+  const implicit = '<worksheet><sheetData><row><c r="A1" t="inlineStr"><is><t>id</t></is></c></row><row><c r="A2" t="inlineStr"><is><t>candidate-3</t></is></c></row></sheetData></worksheet>';
+  const inferred = await parseXlsx(makeDeflatedZip('xl/worksheets/sheet1.xml', implicit));
+  assert.deepEqual(inferred.records.map((row) => row.rowNumber), [2]);
+});
+
 test('XLSX parser accepts bounded DEFLATE worksheets and preserves cell values', async () => {
   const xml = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c><c r="B1" t="inlineStr"><is><t>name</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>candidate-1</t></is></c><c r="B2" t="inlineStr"><is><t>Asha Rao</t></is></c></row></sheetData></worksheet>';
   const bytes = makeDeflatedZip('xl/worksheets/sheet1.xml', xml);
