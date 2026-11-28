@@ -26,12 +26,15 @@ test('pins every privacy RPC to the configured tenant and keeps the service key 
     tenantId,
     fetchImpl: async (url, init) => {
       calls.push({ url: String(url), init });
-      return response(baseRequest);
+      return response({ saved: true, duplicate: false, request: baseRequest });
     },
   });
-  await repository.createRequest(baseRequest);
+  const created = await repository.createRequest({ request: baseRequest, idempotencyKey: 'privacy-test-key-0001', requestHash: 'a'.repeat(64) });
   assert.equal(calls[0].url.endsWith('/rest/v1/rpc/recruitos_privacy_create_request'), true);
   assert.equal(JSON.parse(calls[0].init.body).p_tenant_id, tenantId);
+  assert.equal(JSON.parse(calls[0].init.body).p_idempotency_key, 'privacy-test-key-0001');
+  assert.equal(JSON.parse(calls[0].init.body).p_request_hash, 'a'.repeat(64));
+  assert.equal(created.duplicate, false);
   assert.equal(calls[0].init.headers.Authorization, 'Bearer server-only-test-secret');
   assert.equal(JSON.stringify(calls[0].init.body).includes('SUPABASE_SECRET_KEY'), false);
 });
@@ -42,7 +45,7 @@ test('rejects cross-tenant request payloads before issuing an RPC', async () => 
     supabaseUrl: 'https://recruitos-staging.supabase.co', serviceRoleKey: 'secret', tenantId,
     fetchImpl: async () => { calls++; return response(baseRequest); },
   });
-  await assert.rejects(() => repository.createRequest({ ...baseRequest, tenantId: '00000000-0000-4000-8000-000000000001' }), /outside the configured tenant/i);
+  await assert.rejects(() => repository.createRequest({ request: { ...baseRequest, tenantId: '00000000-0000-4000-8000-000000000001' }, idempotencyKey: 'privacy-test-key-0001', requestHash: 'a'.repeat(64) }), /outside the configured tenant/i);
   assert.equal(calls, 0);
 });
 
@@ -95,4 +98,27 @@ test('rejects an invalid Supabase origin before creating a repository', () => {
     supabaseUrl: 'http://recruitos-staging.supabase.co', serviceRoleKey: 'secret', tenantId,
     fetchImpl: async () => response(baseRequest),
   }), /HTTPS project origin/i);
+});
+
+
+test('returns the original request on an exact idempotent retry', async () => {
+  const existing = { ...baseRequest, id: '4f2d0b4a-5e9a-4c6d-9d0b-8c9a4e0a1234' };
+  const repository = createPrivacyRepository({
+    supabaseUrl: 'https://recruitos-staging.supabase.co', serviceRoleKey: 'secret', tenantId,
+    fetchImpl: async () => response({ saved: true, duplicate: true, request: existing }),
+  });
+  const result = await repository.createRequest({ request: baseRequest, idempotencyKey: 'privacy-test-key-0001', requestHash: 'a'.repeat(64) });
+  assert.equal(result.duplicate, true);
+  assert.equal(result.request.id, existing.id);
+});
+
+test('rejects reuse of an idempotency key with different content', async () => {
+  const repository = createPrivacyRepository({
+    supabaseUrl: 'https://recruitos-staging.supabase.co', serviceRoleKey: 'secret', tenantId,
+    fetchImpl: async () => response({ message: 'idempotency key conflict' }, 409),
+  });
+  await assert.rejects(
+    () => repository.createRequest({ request: baseRequest, idempotencyKey: 'privacy-test-key-0001', requestHash: 'a'.repeat(64) }),
+    (error) => error.status === 409,
+  );
 });
