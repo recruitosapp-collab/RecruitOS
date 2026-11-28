@@ -108,7 +108,7 @@ All three tables use RLS + FORCE RLS; direct table access is revoked from browse
 
 Source, preview and export-artifact chunks are AES-256-GCM encrypted in the Worker using the document-encryption key before JSONB persistence. The database stores the plaintext SHA-256 checksum for idempotency/integrity, a random 96-bit IV and ciphertext. Readback authenticates/decrypts and rechecks the plaintext checksum before parsing or downloading.
 
-A Cloudflare Cron Trigger runs hourly and calls the service-role-only `recruitos_purge_expired_data_migration_payloads` RPC. After seven days it deletes encrypted source/preview/export chunks, clears row-level error/mapping/result payloads and marks jobs expired. Minimal job metadata and append-only audit events remain. This retention RPC does not read or export tenant business records.
+A Cloudflare Cron Trigger runs hourly when `RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED=true` and calls the service-role-only `recruitos_purge_expired_data_migration_payloads` RPC. This maintenance flag is independent of the route flag, so cleanup can continue after import/export routes are disabled. After seven days it deletes encrypted source/preview/export chunks, clears row-level error/mapping/result payloads and marks jobs expired. Minimal job metadata and append-only audit events remain. This retention RPC does not read or export tenant business records.
 
 ## Verification and rollout gates
 
