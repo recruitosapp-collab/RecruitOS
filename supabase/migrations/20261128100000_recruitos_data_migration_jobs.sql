@@ -289,7 +289,7 @@ returns jsonb
 language sql
 security definer
 set search_path = pg_catalog, pg_temp
-as $
+as $$
   select coalesce(pg_catalog.jsonb_agg(pg_catalog.to_jsonb(e) order by e.created_at desc, e.id desc), '[]'::jsonb)
   from (
     select * from public.data_migration_job_events
@@ -297,7 +297,7 @@ as $
     order by created_at desc, id desc
     limit least(greatest(coalesce(p_limit,100),1),200)
   ) e;
-$;
+$$;
 
 create or replace function public.recruitos_update_data_migration_job(
   p_tenant_id uuid,
