@@ -114,6 +114,18 @@ async function sha256(bytes) {
   return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
 }
 
+function normalizeSourceManifest(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const { totalBytes, chunkCount, chunkSha256s, sha256: digest } = value;
+  if (!Number.isSafeInteger(totalBytes) || totalBytes < 1 || totalBytes > MAX_FILE_BYTES
+    || !Number.isInteger(chunkCount) || chunkCount < 1 || chunkCount > MAX_CHUNKS
+    || chunkCount !== Math.ceil(totalBytes / CHUNK_BYTES)
+    || !Array.isArray(chunkSha256s) || chunkSha256s.length !== chunkCount
+    || chunkSha256s.some((item) => typeof item !== 'string' || !/^[0-9a-f]{64}$/.test(item))
+    || typeof digest !== 'string' || !/^[0-9a-f]{64}$/.test(digest)) return null;
+  return { totalBytes, chunkCount, chunkSha256s: [...chunkSha256s], sha256: digest };
+}
+
 function toBase64(bytes) {
   let binary = '';
   for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
@@ -643,10 +655,15 @@ export async function handleDataMigrationRoute(request, {
     let mapping = body.mapping && typeof body.mapping === 'object' && !Array.isArray(body.mapping) ? body.mapping : {};
     const options = body.options && typeof body.options === 'object' && !Array.isArray(body.options) ? body.options : {};
     const optionKeys = Object.keys(options);
+    const booleanOptionKeys = optionKeys.filter((key) => key !== 'sourceManifest');
+    const sourceManifest = options.sourceManifest === undefined ? null : normalizeSourceManifest(options.sourceManifest);
     if ((body.mapping !== undefined && (!body.mapping || typeof body.mapping !== 'object' || Array.isArray(body.mapping)))
       || (body.options !== undefined && (!body.options || typeof body.options !== 'object' || Array.isArray(body.options)))
-      || optionKeys.some((key) => !['includeDocuments','includeAttachments','confirmSensitiveData'].includes(key))
-      || optionKeys.some((key) => typeof options[key] !== 'boolean')
+      || optionKeys.some((key) => !['includeDocuments','includeAttachments','confirmSensitiveData','sourceManifest'].includes(key))
+      || booleanOptionKeys.some((key) => typeof options[key] !== 'boolean')
+      || (options.sourceManifest !== undefined && !sourceManifest)
+      || (operation === 'import' && !sourceManifest)
+      || (operation === 'export' && options.sourceManifest !== undefined)
       || !['import','export'].includes(operation) || !['csv','xlsx','json'].includes(format)
       || (format !== 'json' && (!entityType || !DATA_MIGRATION_ENTITY_TYPES.includes(entityType)))
       || (entityType && !DATA_MIGRATION_ENTITY_TYPES.includes(entityType))
@@ -671,6 +688,7 @@ export async function handleDataMigrationRoute(request, {
       return json({ error: 'Attachment export requires explicit document and sensitive-data confirmation.' }, 400);
     }
     if (options.includeAttachments === true && format !== 'json') return json({ error: 'Document attachments are available only in signed JSON archives.' }, 400);
+    if (sourceManifest) options.sourceManifest = sourceManifest;
     const requestValue = { operation, format, entityType, sourceSystem, mapping, options };
     const requestHash = await sha256(new TextEncoder().encode(canonicalJson(requestValue)));
     let job;
@@ -746,14 +764,23 @@ export async function handleDataMigrationRoute(request, {
     const parsed = await readBoundedJson(request, MAX_BODY_BYTES);
     if (parsed.error) return json({ error: parsed.error }, parsed.status);
     const { chunkIndex, contentBase64 } = parsed.value;
-    if (!Number.isInteger(chunkIndex) || chunkIndex < 0 || chunkIndex >= MAX_CHUNKS || typeof contentBase64 !== 'string') {
-      return json({ error: 'Chunk index or base64 content is invalid.' }, 400);
+    const sourceManifest = normalizeSourceManifest(job.options?.sourceManifest);
+    if (!sourceManifest) return json({ error: 'This import job has no valid immutable source manifest. Create a new job before uploading.', code: 'DATA_MIGRATION_SOURCE_MANIFEST_REQUIRED' }, 409);
+    if (!Number.isInteger(chunkIndex) || chunkIndex < 0 || chunkIndex >= sourceManifest.chunkCount || typeof contentBase64 !== 'string') {
+      return json({ error: 'Chunk index or base64 content is invalid for this source manifest.' }, 400);
     }
     let bytes;
     try { bytes = fromBase64(contentBase64); } catch (error) { return json({ error: error.message }, 400); }
     if (!bytes.length) return json({ error: 'Empty migration chunks are not allowed.' }, 400);
     if (bytes.length > CHUNK_BYTES) return json({ error: 'Each import chunk is limited to 256 KiB.' }, 413);
+    const expectedLength = chunkIndex === sourceManifest.chunkCount - 1
+      ? sourceManifest.totalBytes - (sourceManifest.chunkCount - 1) * CHUNK_BYTES
+      : CHUNK_BYTES;
+    if (bytes.length !== expectedLength) return json({ error: 'Chunk byte length does not match the immutable source manifest.' }, 400);
     const checksum = await sha256(bytes);
+    if (checksum !== sourceManifest.chunkSha256s[chunkIndex]) {
+      return json({ error: 'Chunk checksum does not match the immutable source manifest.', code: 'DATA_MIGRATION_SOURCE_CHUNK_MISMATCH' }, 400);
+    }
     if (parsed.value.sha256 && String(parsed.value.sha256).toLowerCase() !== checksum) return json({ error: 'Chunk checksum does not match its content.' }, 400);
     try {
       const result = await repository.appendChunk(job.id, 'source', chunkIndex, checksum, { base64: contentBase64 });
@@ -766,10 +793,27 @@ export async function handleDataMigrationRoute(request, {
       if (job.status === 'previewed') return json({ job, summary: job.result, alreadyPreviewed: true });
       return json({ error: 'This job cannot be previewed.' }, 409);
     }
+    const sourceManifest = normalizeSourceManifest(job.options?.sourceManifest);
+    if (!sourceManifest) return json({ error: 'This import job has no valid immutable source manifest. Create a new job before previewing.', code: 'DATA_MIGRATION_SOURCE_MANIFEST_REQUIRED' }, 409);
+    let sourceChunks;
+    try { sourceChunks = await assembleChunks(repository, job.id, 'source'); }
+    catch {
+      return json({ error: 'Import chunks are incomplete or out of order. Resume the upload before previewing.', code: 'DATA_MIGRATION_SOURCE_UPLOAD_INCOMPLETE' }, 409);
+    }
+    if (sourceChunks.length !== sourceManifest.chunkCount) {
+      return json({ error: 'Import upload is incomplete. Resume the upload before previewing.', code: 'DATA_MIGRATION_SOURCE_UPLOAD_INCOMPLETE' }, 409);
+    }
     try {
-      const sourceChunks = await assembleChunks(repository, job.id, 'source');
-      if (!sourceChunks.length) return json({ error: 'Upload the import file before previewing.' }, 400);
-      const bytes = concatBytes(sourceChunks.map((chunk) => fromBase64(chunk.payload.base64)));
+      const chunkBytes = sourceChunks.map((chunk) => fromBase64(chunk.payload.base64));
+      for (let index = 0; index < chunkBytes.length; index += 1) {
+        if (await sha256(chunkBytes[index]) !== sourceManifest.chunkSha256s[index]) {
+          throw Object.assign(new Error('Uploaded chunk does not match the immutable source manifest.'), { status: 400, code: 'DATA_MIGRATION_SOURCE_CHUNK_MISMATCH' });
+        }
+      }
+      const bytes = concatBytes(chunkBytes);
+      if (bytes.length !== sourceManifest.totalBytes || await sha256(bytes) !== sourceManifest.sha256) {
+        throw Object.assign(new Error('Uploaded file does not match the immutable source manifest.'), { status: 400, code: 'DATA_MIGRATION_SOURCE_FILE_MISMATCH' });
+      }
       const [workspaceSnapshot, documentsSnapshot] = await Promise.all([
         repository.readStoreSnapshot('workspace'), repository.readStoreSnapshot('documents'),
       ]);
@@ -850,6 +894,9 @@ export async function handleDataMigrationRoute(request, {
         errors.slice(0, 20), summary, 'import_previewed');
       return json({ job: updated, summary, duplicates: duplicates.slice(0, 200), errors: errors.slice(0, 20) });
     } catch (error) {
+      if (error.code === 'DATA_MIGRATION_SOURCE_UPLOAD_INCOMPLETE') {
+        return json({ error: error.message, code: error.code }, 409);
+      }
       await repository.updateJob(job.id, actor.id, 'failed', job.progress || {}, [{ message: error.message || 'Import preview failed.' }], {}, 'import_preview_failed').catch(() => {});
       return json({ error: error.message || 'Import preview failed.', code: error.code || 'DATA_MIGRATION_PREVIEW_FAILED' }, error.status || 400);
     }
