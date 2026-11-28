@@ -4,7 +4,7 @@ export function isApiRequestPath(pathname) {
 
 const WORKER_ONLY_PUBLIC_API_ROOTS = ['/api/v1', '/api/integrations'];
 
-function normalizedPathCandidates(pathname) {
+export function normalizedPathCandidates(pathname) {
   let candidate = String(pathname || '');
   const candidates = [];
 
