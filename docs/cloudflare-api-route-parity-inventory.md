@@ -142,7 +142,7 @@ worker-api/legacyFallback.js owns shared bounded path normalization and the perm
 
 ### Remaining Node-to-Worker gaps
 
-The clean main-based PR still does not integrate the stacked Platform Admin, backup, billing/Cashfree, AI, privacy, public API/webhook or import/export handlers. These are not represented as native handlers in this registry yet. Do not mark route parity complete. The owner confirmed there is no customer production data; heavyweight import/export/restore work is not a cutover prerequisite and PR #194 is deliberately excluded from this integration.
+The clean main-based PR still does not integrate the stacked Platform Admin, backup, billing/Cashfree, AI, privacy, public API/webhook or import/export handlers. These are not represented as native handlers in this registry yet. Do not mark route parity complete. The owner confirmed there is no customer production data, so no heavyweight backup export/restore workflow or production data transfer is a prerequisite. However, synthetic import/export E2E remains a cutover gate if the product data-migration feature is in release scope. PR #190 and #194 are competing implementations; do not integrate both. PR #194 plus #196 is the preferred candidate after tests, but is not yet integrated.
 
 ### Source-stack reconciliation notes
 
