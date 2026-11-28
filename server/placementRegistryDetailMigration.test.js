@@ -20,6 +20,7 @@ test('placement detail RPC is service-role-only, tenant-bound and calls the full
 test('placement detail RPC returns only an explicit empty incomplete marker or a strict allowlisted record', () => {
   assert.match(sql, /'projection_ready', false, 'record', null/);
   assert.match(sql, /'projection_ready', true, 'record', v_record/);
+  assert.match(sql, /raise exception 'Placement detail reconciliation RPC returned an invalid page'/);
   assert.match(sql, /offer_checklist_history/);
   assert.match(sql, /replacement_case_history/);
   assert.doesNotMatch(sql, /jsonb_build_object\([\s\S]{0,500}'snapshot'/i);
