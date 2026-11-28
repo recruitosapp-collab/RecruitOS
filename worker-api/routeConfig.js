@@ -1,3 +1,5 @@
+import { parseWebhookAllowedHosts } from './webhookDelivery.js';
+
 const TENANT_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const ROUTES = [
@@ -191,6 +193,15 @@ export function resolveEnabledRouteConfig({
       } catch { valid = false; }
       if (!valid) invalidBindings.push('RECRUITOS_WEBHOOK_ENCRYPTION_KEY');
     }
+  }
+
+  const needsWebhookEgressPolicy = route.group === 'public-api'
+    && ((pathname === '/api/integrations/webhooks' && method === 'POST')
+      || (/^\/api\/integrations\/webhooks\/[0-9a-f-]{36}\/test$/i.test(pathname) && method === 'POST'));
+  if (needsWebhookEgressPolicy) {
+    const allowedHosts = String(env.RECRUITOS_WEBHOOK_ALLOWED_HOSTS || '').trim();
+    if (!allowedHosts) missingBindings.push('RECRUITOS_WEBHOOK_ALLOWED_HOSTS');
+    else if (!parseWebhookAllowedHosts(allowedHosts)) invalidBindings.push('RECRUITOS_WEBHOOK_ALLOWED_HOSTS');
   }
 
   if (route.requiresGemini && !hasText(env.GEMINI_API_KEY)) missingBindings.push('GEMINI_API_KEY');
