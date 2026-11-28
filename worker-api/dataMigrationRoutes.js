@@ -17,7 +17,9 @@ function isForbiddenField(key, allowAttachmentData = false, entityType = null, r
   if (attachmentField) return !(allowAttachmentData && normalized === 'attachmentdataurl');
   // clients.ownerId is a business link to a RecruitOS recruiter record, not an
   // authentication owner/user identity. Keep this exception entity- and root-scoped.
-  if (entityType === 'clients' && root && ['ownerid', 'recruiterownerid'].includes(normalized)) return false;
+  const sourceKey = String(key || '').trim();
+  if (entityType === 'clients' && root
+    && (sourceKey === 'ownerId' || sourceKey.toLowerCase() === 'recruiter owner id')) return false;
   const exactProtectedIds = new Set(['agencyid','organizationid','orgid','tenantuserid','tenantuuid','workspaceuuid','useruuid','actoruserid','actoruuid','owneruserid','owneruuid','membershipid','roleid','rolekey','userroleid','userrolekey','ownerroleid','ownerrolekey','assigneeid']);
   return exactProtectedIds.has(normalized)
     || /(password|passhash|salt|session|token|jwt|cookie|apikey|credential|authorization|privatekey|servicerolekey|signingkey|encryptionkey|privatefilekey|privatefileurl|signedurl|fileurl|downloadurl|storageurl|objectkey|filepath|documentpath|storagepath|tenantid|userid|workspaceid|actorid|ownerid|createdby|updatedby|assignedtouserid|isowner|permissions|membership|platformadmin)/.test(normalized)
