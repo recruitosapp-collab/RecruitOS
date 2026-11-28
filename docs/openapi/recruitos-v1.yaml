@@ -90,7 +90,7 @@ paths:
     get:
       tags: [ATS]
       operationId: listCandidates
-      description: Email and phone are omitted unless candidates:pii:read is granted.
+      description: Candidate name, email and phone are omitted unless candidates:pii:read is granted.
       parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}]
       responses:
         '200': {$ref: '#/components/responses/Paginated'}
