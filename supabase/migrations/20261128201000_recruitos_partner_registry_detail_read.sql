@@ -1,3 +1,12 @@
+-- Migration dependency guard.
+do $$
+begin
+  if to_regclass('public.agencies') is null or to_regclass('public.workspace_stores') is null then
+    raise exception 'Apply the RecruitOS tenant/workspace migrations before the partner detail read API.';
+  end if;
+end;
+$$;
+
 -- Bounded, tenant-scoped recruiter/vendor detail reads for Public API v1.
 -- This remains a workspace JSONB compatibility projection, not normalized partner persistence.
 create or replace function public.recruitos_get_partner_workspace_record(
