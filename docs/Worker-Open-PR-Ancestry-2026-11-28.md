@@ -5,9 +5,9 @@
 - Repository: `recruitosapp-collab/RecruitOS` only.
 - Default branch: `main`.
 - Exact main SHA: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
-- Open PR inventory: GitHub REST open-pull-request pages 1 and 2 returned 180 open PRs in total.
-- Worker/cutover filter: 116 PRs matched the explicit title/head-branch/first-500-body-character filter `worker|cloudflare|cutover|render|integration|billing|cashfree|privacy|webhook|data migration`.
-- Exact parent relation is assigned only when a PR base SHA equals another listed PR head SHA. `outside-window` means that exact parent SHA is not among the 116 filtered PRs; it is not treated as main.
+- Open PR inventory: GitHub REST open-pull-request pages 1 and 2 returned 192 open PRs in total (page 3 empty).
+- Worker/cutover filter: 190 of the 192 open PRs matched the broad title/head-branch/body filter covering worker, cloudflare, cutover, render, integration, billing, cashfree, privacy, webhook, data migration, tenant, document, import and export.
+- Exact parent relation is assigned only when a PR base SHA equals another listed open PR head SHA. Fresh matching found 169 exact parent edges and 23 dependency roots across the 190 relevant PRs. A base SHA not matching another open PR head is not assumed to be main.
 - Branch search for `worker` returned 61 branches. Each branch was compared against the exact main SHA with GitHub compare.
 
 ## Branch ancestry
@@ -1018,3 +1018,15 @@ The parent column is populated only when a current open PR head SHA exactly matc
 - PR #153 remains excluded pending syntax repair. No source PR was merged, closed, rebased or force-pushed.
 
 No production DB writes/migrations, Preview-to-production copies, Render changes or production Worker binding changes occurred during this audit.
+
+
+## Fresh exact snapshot — 2026-11-28 20:57 IST
+
+- GitHub REST returned 192 open PRs. The broad Worker/cutover filter matched 190. Exact SHA matching found 169 parent-head/base edges and 23 dependency roots.
+- All 61 Worker-named branches were compared individually against main at b714c7a6840ca05a1760b106e3437d2c2667beba: 50 have this exact merge base and zero behind; the same 11 diverged branches listed above remain excluded from blind integration.
+- The formerly unresolved codex/worker-billing-lifecycle-integrated-20261128 now compares successfully at 413 ahead / 0 behind with exact main merge base. The earlier 404 was transient.
+- PR #188 current metadata: head a8aa01565874819f1a9cd1c7d5fda8d07c5cfde8, 142 ahead / 0 behind, 41 changed files, +5,867 / -323, Open / Draft / mergeable. Base and merge base remain exact main SHA b714c7a6840ca05a1760b106e3437d2c2667beba.
+- Current dependency chains confirmed from exact PR metadata: Public API #187 → #191 → #192 → #189 → #193 → #195 → #200 → #201 → #202 → #203 → #205 → #207 → #210 → #212; Admin import/export #189 → #194 → #196 → #198 → #199 → #204 → #206 → #208 → #211; AI consent #185 → #197 → #209; Core ATS #143 → #145 → #151. #151/#186 and #187/#197 remain explicit route/store conflicts; #190 remains a competing importer and is not combined with #194.
+- Cloudflare's PR bot confirms current preview build and deployment success for commit a8aa015, deployment 6e605bf4-d232-4966-bcd3-4c2be13d2279. HTTP route smoke remains inaccessible; this is deployment evidence, not authenticated runtime acceptance.
+- The production deployment workflow in the PR branch is now manual-only on main, requires explicit boolean confirmation, runs tests/build, deploys and verifies Worker health endpoints. It no longer references deleted production-readiness or calls Render preflight endpoints. It has not been dispatched.
+- Render standby remains unchanged; see the current cutover integration document for the fresh service/deploy/metrics evidence.
