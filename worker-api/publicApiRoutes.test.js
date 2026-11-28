@@ -127,6 +127,16 @@ test('candidate PII is excluded unless the separate PII scope is granted', async
   });
   const hidden = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/candidates', { headers: { Authorization: bearer } }), context);
   assert.equal((await hidden.json()).data[0].phone, undefined);
+  const piiContext = makeContext({
+    repository: {
+      ...makeContext().repository,
+      authenticateCredential: async () => ({ tenant_id: tenantId, key_id: keyId, scopes: ['candidates:read', 'candidates:pii:read'], role_id: 'owner', rate_limit_per_minute: 60, environment: 'production' }),
+    },
+  });
+  const visible = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/candidates', { headers: { Authorization: bearer } }), piiContext);
+  const candidate = (await visible.json()).data[0];
+  assert.equal(candidate.name, 'A Candidate');
+  assert.equal(candidate.phone, '+911234567890');
 });
 
 test('API key management requires an owner session and returns the raw token once', async () => {
@@ -169,7 +179,7 @@ test('webhook subscription encrypts its signing secret and only returns it once'
 });
 
 test('webhook endpoint validation rejects private, localhost and non-HTTPS destinations', async () => {
-  for (const url of ['http://hooks.example.com', 'https://localhost/hook', 'https://127.0.0.1/hook', 'https://169.254.169.254/latest/meta-data']) {
+  for (const url of ['http://hooks.example.com', 'https://localhost/hook', 'https://127.0.0.1/hook', 'https://169.254.169.254/latest/meta-data', 'https://8.8.8.8/hook', 'https://hooks.example.com/hook?token=secret']) {
     const response = await handlePublicApiRoute(new Request('https://app.recruitos.test/api/integrations/webhooks', {
       method: 'POST',
       headers: { Cookie: 'recruitos_session=' + 's'.repeat(43), Origin: 'https://app.recruitos.test', 'Content-Type': 'application/json' },
