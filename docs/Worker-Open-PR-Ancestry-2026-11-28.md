@@ -693,3 +693,19 @@ All 61 Worker-named branches were compared against exact `main` in batches. Fift
 | `codex/worker-workspace-api` | 4 | 3 | `a417a537283ea4959e5bf259a9c57b60d063eabd` |
 
 The other 50 Worker branches are main ancestors but have long inherited histories (ahead counts from 10 to 623). Main ancestry alone is not a reason to cherry-pick or merge a stacked branch. Exact SHA relationships, overlap and release gates still govern selective integration. No source PR was closed, rebased, force-pushed or merged.
+
+
+## Run 11 superseding broad-scope audit — 2026-11-28 20:12 IST
+
+A fresh two-page GitHub REST read returned **191 open repository PRs**. A broader Worker/cutover/API dependency filter (title or head/base branch containing Worker, Cloudflare, Render, cutover, webhook, billing/Cashfree, tenant, privacy, documents, imports/exports, migration, backup, Platform Admin or session terms) matched **149 PRs**. Exact SHA matching within that filtered set produced **131 parent-head dependency edges and 18 dependency roots**. PR #188 remains an independent root directly based on main.
+
+This broader filter is intentionally wider than the earlier 80 direct seed PRs / 114-PR transitive closure recorded above; the counts are not directly comparable because the filter scope changed. The exact branch-level ancestry classification is unchanged: all 61 Worker-named branches were compared individually against main SHA `b714c7a6840ca05a1760b106e3437d2c2667beba`; 50 have that exact merge base and zero commits behind, while the same 11 diverged branches listed above remain excluded from blind integration.
+
+Current integration PR #188:
+- Head: `73f7445809453b95c8c00212c9f88618d02ad148`
+- 128 commits ahead / 0 behind
+- 40 changed files
+- 5,333 additions / 284 deletions
+- Open, Draft, GitHub mergeable = true
+
+Selective integration now includes atomic team, settings and workspace/audit mutations plus atomic owner/session bootstrap. Public API/webhook, AI/Billing, Platform Admin, import/export and Placement Registry dependencies remain separately owned and require method/handler reconciliation before integration. No source PR was closed, force-pushed, rebased or merged.
