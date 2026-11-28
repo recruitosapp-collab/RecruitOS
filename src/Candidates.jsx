@@ -165,7 +165,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const openConsentDialog = (action) => {
     setConsentError('')
     setConsentForm(action === 'capture'
-      ? { action, consentDate: retentionToday, method: 'Candidate Portal', purposes: ['recruitment_and_job_matching'], noticeVersion: '', evidenceReference: '', reason: '' }
+      ? { action, consentDate: retentionToday, method: 'Candidate Portal', purposes: ['recruitment_and_job_matching'], noticeVersion: '', evidenceReference: '' }
       : { action, reason: 'Candidate requested withdrawal' })
     setConsentDialogOpen(true)
   }
