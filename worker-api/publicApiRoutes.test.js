@@ -266,6 +266,46 @@ test('webhook test enqueue is blocked after a destination is removed from the pl
   assert.equal(context.calls.enqueue, undefined);
 });
 
+test('public v1 invoice detail uses a bounded tenant RPC and excludes client/candidate data', async () => {
+  const context = makeRegistryContext({ scope:'invoices:read', module:'Invoices', method:'listFinanceRegistry',
+    detail:{ projectionReady:true, record:{ id:'invoice-1', invoice:'INV-001', clientId:'client-1', agreementId:'agreement-1',
+      issued:'2026-11-01', dueDate:'2026-12-01', currency:'INR', subtotal:1000, tax:180, tds:0, total:1180,
+      balance:1180, status:'Sent', lineItemCount:2, adjustmentCount:0 } } });
+  const response=await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/invoices/invoice-1',{headers:{Authorization:bearer}}),context);
+  assert.equal(response.status,200);
+  const body=await response.json();
+  assert.equal(body.data.invoiceNumber,'INV-001'); assert.equal(body.data.total,1180);
+  assert.equal(body.data.lineItemCount,2); assert.equal(body.data.adjustmentCount,0);
+  assert.equal(body.data.clientName,undefined); assert.equal(body.data.candidateIds,undefined);
+  assert.deepEqual(context.financeRegistryDetail,{view:'invoices',id:'invoice-1'}); assert.equal(context.workspaceReads,0);
+});
+
+test('public v1 collection detail exposes payment/follow-up IDs but not owner names or notes', async () => {
+  const context=makeRegistryContext({scope:'collections:read',module:'Collections',method:'listFinanceRegistry',
+    detail:{projectionReady:true,record:{id:'receipt-1',invoiceId:'invoice-1',clientId:'client-1',paymentReference:'UTR-001',
+      received:500,currency:'INR',paymentMethod:'Bank transfer',status:'Partial',receivedAt:'2026-11-27T10:00:00.000Z',
+      followUpOwnerId:'finance-1',followUpDate:'2026-11-28',createdAt:'2026-11-27T10:00:00.000Z'}}});
+  const response=await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/collections/receipt-1',{headers:{Authorization:bearer}}),context);
+  assert.equal(response.status,200);
+  const body=await response.json();
+  assert.equal(body.data.reference,'UTR-001'); assert.equal(body.data.amount,500);
+  assert.equal(body.data.collectionOwnerId,'finance-1'); assert.equal(body.data.nextFollowUpAt,'2026-11-28');
+  assert.equal(body.data.followUpOwner,undefined); assert.equal(body.data.followUpNote,undefined);
+  assert.equal(context.workspaceReads,0);
+});
+
+test('finance detail errors and incomplete or mismatched projections fail closed without snapshot fallback', async () => {
+  const cases=[{detail:new Error('database unavailable'),expected:503},
+    {detail:{projectionReady:false,record:null},expected:503},
+    {detail:{projectionReady:true,record:{id:'another-invoice'}},expected:503},
+    {detail:{projectionReady:true,record:null},expected:404}];
+  for(const item of cases){
+    const context=makeRegistryContext({scope:'invoices:read',module:'Invoices',method:'listFinanceRegistry',detail:item.detail});
+    const response=await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/invoices/invoice-1',{headers:{Authorization:bearer}}),context);
+    assert.equal(response.status,item.expected); assert.equal(context.workspaceReads,0);
+  }
+});
+
 test('public v1 rejects tenant selectors in headers and query parameters, including detail routes', async () => {
   for (const request of [
     new Request('https://api.recruitos.test/api/v1?tenant_id=' + tenantId, { headers: { Authorization: bearer } }),
@@ -360,6 +400,7 @@ function makeRegistryContext({ scope, module, method, page, detail = { projectio
   context.clientRegistryDetail = null;
   context.placementRegistryDetail = null;
   context.requirementRegistryDetail = null;
+  context.financeRegistryDetail = null;
   context.workspaceReads = 0;
   context.createStoresForTenant = () => ({
     readStore: async (key) => {
@@ -393,6 +434,11 @@ function makeRegistryContext({ scope, module, method, page, detail = { projectio
     },
     getPlacementRegistryRecord: async (id, options) => {
       context.placementRegistryDetail = { id, options };
+      if (detail instanceof Error) throw detail;
+      return detail;
+    },
+    getFinanceRegistryRecord: async (view, id) => {
+      context.financeRegistryDetail = { view, id };
       if (detail instanceof Error) throw detail;
       return detail;
     },
