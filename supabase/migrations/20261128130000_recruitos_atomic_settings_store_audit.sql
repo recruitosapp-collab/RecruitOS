@@ -55,8 +55,8 @@ begin
     select 1
     from jsonb_array_elements(v_current_users) as member
     where lower(member->>'id') = p_actor_id::text
-      and coalesce(member->>'active', 'false') = 'true'
-      and coalesce(member->>'isOwner', 'false') = 'true'
+      and member->'active' = 'true'::jsonb
+      and member->'isOwner' = 'true'::jsonb
   ) then
     raise exception using errcode = '42501', message = 'active workspace owner is required';
   end if;
