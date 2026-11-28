@@ -162,7 +162,7 @@ test('Interviews UI uses the default-off Worker registry with server filters and
   assert.match(source, /VITE_INTERVIEW_REGISTRY_SERVER_PAGINATION/)
   assert.match(source, /fetchInterviewRegistryPage/)
   assert.match(source, /AbortController/)
-  assert.match(source, /registryPageData\\?\.rows/)
+  assert.match(source, /serverRegistryData\\?\.rows/)
   assert.match(source, /serverRegistryError/)
   assert.match(source, /serverRegistryEnabled \\?/)
   assert.match(source, /Retry/)
