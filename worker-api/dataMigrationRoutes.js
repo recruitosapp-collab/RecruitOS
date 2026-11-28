@@ -688,8 +688,8 @@ export async function handleDataMigrationRoute(request, {
         if (document.attachmentDataUrl) {
           if (options.includeAttachments !== true || options.confirmSensitiveData !== true) throw new Error('Document attachment import requires explicit sensitive-data confirmation.');
           const metadata = await files.write(document.attachmentDataUrl);
+          if (UUID_PATTERN.test(String(metadata?.privateFileKey || ''))) stagedFiles.push(metadata.privateFileKey);
           if (metadata?.privateFile !== true || !UUID_PATTERN.test(String(metadata.privateFileKey || ''))) throw new Error('Imported private attachment storage returned invalid metadata.');
-          stagedFiles.push(metadata.privateFileKey);
           document.privateFile = true;
           document.privateFileKey = metadata.privateFileKey;
           document.fileSize = metadata.fileSize;
@@ -732,7 +732,8 @@ export async function handleDataMigrationRoute(request, {
       const applied = await repository.applyImport(job.id, actor.id, {
         workspace: workspaceSnapshot, documents: documentsSnapshot, audit: auditSnapshot,
       }, workspace, documents, auditEvents, result);
-      return json({ job: applied, result, duplicate: applied.duplicate === true });
+      if (applied.duplicate === true && stagedFiles.length) await Promise.allSettled(stagedFiles.map((id) => files.remove(id)));
+      return json({ job: applied, result: applied.result || result, duplicate: applied.duplicate === true });
     } catch (error) {
       const cleanup = await Promise.allSettled(stagedFiles.map((id) => files.remove(id)));
       const cleanupFailed = cleanup.filter((result) => result.status === 'rejected').length;
