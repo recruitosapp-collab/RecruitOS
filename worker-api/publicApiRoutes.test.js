@@ -345,12 +345,12 @@ test('integration role catalog rejects non-owner sessions and non-GET methods', 
 });
 
 
-function makeRegistryContext({ scope, module, method, page, detail = { projectionReady: false, record: null }, workspace = { workspaceData: {} } }) {
+function makeRegistryContext({ scope, module, method, page, detail = { projectionReady: false, record: null }, workspace = { workspaceData: {} }, scopes = null, modules = null }) {
   const context = makeContext();
   context.repository.authenticateCredential = async () => ({
     tenant_id: tenantId,
     key_id: keyId,
-    scopes: [scope],
+    scopes: scopes || [scope],
     role_id: 'owner',
     rate_limit_per_minute: 60,
     environment: 'production',
@@ -358,11 +358,12 @@ function makeRegistryContext({ scope, module, method, page, detail = { projectio
   context.registryQuery = null;
   context.registryDetail = null;
   context.clientRegistryDetail = null;
+  context.placementRegistryDetail = null;
   context.requirementRegistryDetail = null;
   context.workspaceReads = 0;
   context.createStoresForTenant = () => ({
     readStore: async (key) => {
-      if (key === 'roles') return [{ id: 'owner', active: true, modules: [module] }];
+      if (key === 'roles') return [{ id: 'owner', active: true, modules: modules || [module] }];
       if (key === 'settings') return {};
       if (key === 'workspace') {
         context.workspaceReads += 1;
@@ -387,6 +388,11 @@ function makeRegistryContext({ scope, module, method, page, detail = { projectio
     },
     getClientRegistryRecord: async (id) => {
       context.clientRegistryDetail = id;
+      if (detail instanceof Error) throw detail;
+      return detail;
+    },
+    getPlacementRegistryRecord: async (id, options) => {
+      context.placementRegistryDetail = { id, options };
       if (detail instanceof Error) throw detail;
       return detail;
     },
@@ -1242,4 +1248,160 @@ test('public v1 submission detail fails closed on registry errors and invalid en
   }), context);
   assert.equal(failed.status, 503);
   assert.equal((await failed.json()).error.code, 'REGISTRY_UNAVAILABLE');
+});
+
+
+test('public v1 placement detail uses the bounded tenant RPC and sanitizes lifecycle history', async () => {
+  const context = makeRegistryContext({
+    scope: 'placements:read', module: 'Placements', method: 'listPlacementRegistry',
+    page: { rows: [], total: 0, page: 1, pageSize: 25, projectionReady: true },
+    detail: {
+      projectionReady: true,
+      record: {
+        id: 'placement-1', recordCode: 'PLC-001', placementCode: 'PLC-001',
+        candidateId: 'candidate-1', candidateCode: 'CAN-001', clientId: 'client-1',
+        clientName: 'Acme India', requirementId: 'req-1', role: 'Sales',
+        recruiterId: 'recruiter-1', vendorId: null, status: 'Joined',
+        offeredCtc: 900000, placementFee: 74970, currency: 'INR',
+        offerDate: '2026-11-01', joiningDate: '2026-11-15', guaranteeDays: 90,
+        guaranteeEndDate: '2027-02-13',
+        offerChecklist: [{ id: 'id-proof', label: 'Identity proof', required: true, done: true, completedAt: '2026-11-02T10:00:00Z', completedBy: 'private-actor' }],
+        offerChecklistHistory: [{
+          eventId: '00000000-0000-4000-8000-000000000001', documentId: 'id-proof',
+          action: 'document_completed', label: 'Identity proof', occurredAt: '2026-11-02T10:00:00Z',
+          actorName: 'Private Actor',
+        }],
+        replacementCaseStatus: 'Not applicable', replacementCaseId: null,
+        replacementReportedAt: null, replacementOpenedAt: null, replacementClosedAt: null,
+        replacementCaseHistory: [{
+          eventId: '00000000-0000-4000-8000-000000000002', action: 'note_added',
+          fromStatus: 'Not applicable', toStatus: 'Not applicable',
+          occurredAt: '2026-11-03T10:00:00Z', reason: 'private', note: 'private', actorName: 'Private Actor',
+        }],
+        createdAt: '2026-11-01T10:00:00Z', updatedAt: '2026-11-15T10:00:00Z',
+      },
+    },
+  });
+  const response = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/placements/placement-1',
+    { headers: { Authorization: bearer } },
+  ), context);
+  assert.equal(response.status, 200);
+  const data = (await response.json()).data;
+  assert.equal(data.placementCode, 'PLC-001');
+  assert.equal(data.clientName, 'Acme India');
+  assert.equal(data.candidateName, undefined);
+  assert.equal(data.offerChecklist[0].completedBy, undefined);
+  assert.equal(data.offerChecklistHistory[0].actorName, undefined);
+  assert.equal(data.replacementCaseHistory[0].reason, undefined);
+  assert.equal(data.replacementCaseHistory[0].note, undefined);
+  assert.deepEqual(context.placementRegistryDetail, {
+    id: 'placement-1', options: { includeCandidatePii: false },
+  });
+  assert.equal(context.workspaceReads, 0);
+});
+
+test('placement candidate name requires both candidate PII scopes and Candidates role access', async () => {
+  const context = makeRegistryContext({
+    scope: 'placements:read', scopes: ['placements:read', 'candidates:read', 'candidates:pii:read'],
+    module: 'Placements', modules: ['Placements', 'Candidates'], method: 'listPlacementRegistry',
+    page: { rows: [], total: 0, page: 1, pageSize: 25, projectionReady: true },
+    detail: {
+      projectionReady: true,
+      record: {
+        id: 'placement-1', placementCode: 'PLC-001', candidateId: 'candidate-1',
+        candidateName: 'A Candidate', clientId: 'client-1', clientName: 'Acme India',
+        status: 'Joined', currency: 'INR', guaranteeDays: 90,
+        offerChecklist: [], offerChecklistHistory: [], replacementCaseStatus: 'Not applicable',
+        replacementCaseHistory: [], createdAt: '2026-11-01T10:00:00Z', updatedAt: '2026-11-15T10:00:00Z',
+      },
+    },
+  });
+  const response = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/placements/placement-1',
+    { headers: { Authorization: bearer } },
+  ), context);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).data.candidateName, 'A Candidate');
+  assert.equal(context.placementRegistryDetail.options.includeCandidatePii, true);
+});
+
+test('placement detail falls back only on an explicit empty marker and strips private history fields', async () => {
+  const context = makeRegistryContext({
+    scope: 'placements:read', module: 'Placements', method: 'listPlacementRegistry',
+    detail: { projectionReady: false, record: null },
+    workspace: {
+      workspaceData: {
+        Placements: [{
+          id: 'placement-1', placementCode: 'PLC-001', candidateId: 'candidate-1',
+          candidate: 'Private Candidate', clientId: 'client-1', client: 'Acme India',
+          status: 'Joined', currency: 'INR', guaranteeDays: 90,
+          offerChecklist: [{ id: 'id-proof', label: 'Identity proof', required: true, done: true, completedAt: '2026-11-02T10:00:00Z', completedBy: 'private-actor' }],
+          offerChecklistHistory: [{
+            id: '00000000-0000-4000-8000-000000000001', documentId: 'id-proof',
+            action: 'document_completed', label: 'Identity proof', at: '2026-11-02T10:00:00Z',
+            actorId: 'private-actor', actorName: 'Private Actor',
+          }],
+          replacementCaseStatus: 'Reported',
+          replacementCaseHistory: [{
+            id: '00000000-0000-4000-8000-000000000002', action: 'reported',
+            fromStatus: 'Not applicable', toStatus: 'Reported', at: '2026-11-03T10:00:00Z',
+            reason: 'private reason', note: 'private note', actorName: 'Private Actor',
+          }],
+          createdAt: '2026-11-01T10:00:00Z', updatedAt: '2026-11-15T10:00:00Z',
+        }],
+      },
+    },
+  });
+  const response = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/placements/placement-1',
+    { headers: { Authorization: bearer } },
+  ), context);
+  assert.equal(response.status, 200);
+  const data = (await response.json()).data;
+  assert.equal(data.candidateName, undefined);
+  assert.equal(data.offerChecklist[0].completedBy, undefined);
+  assert.equal(data.offerChecklistHistory[0].actorName, undefined);
+  assert.equal(data.replacementCaseHistory[0].reason, undefined);
+  assert.equal(data.replacementCaseHistory[0].note, undefined);
+  assert.equal(context.workspaceReads, 1);
+});
+
+test('placement detail RPC errors and missing records fail closed without snapshot fallback', async () => {
+  const failed = makeRegistryContext({
+    scope: 'placements:read', module: 'Placements', method: 'listPlacementRegistry',
+    detail: new Error('database unavailable'),
+  });
+  const failedResponse = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/placements/placement-1',
+    { headers: { Authorization: bearer } },
+  ), failed);
+  assert.equal(failedResponse.status, 503);
+  assert.equal((await failedResponse.json()).error.code, 'REGISTRY_UNAVAILABLE');
+  assert.equal(failed.workspaceReads, 0);
+
+  const missing = makeRegistryContext({
+    scope: 'placements:read', module: 'Placements', method: 'listPlacementRegistry',
+    detail: { projectionReady: true, record: null },
+  });
+  const missingResponse = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/placements/missing',
+    { headers: { Authorization: bearer } },
+  ), missing);
+  assert.equal(missingResponse.status, 404);
+  assert.equal(missing.workspaceReads, 0);
+});
+
+test('placement detail rejects path separators and invalid IDs before registry access', async () => {
+  const context = makeRegistryContext({
+    scope: 'placements:read', module: 'Placements', method: 'listPlacementRegistry',
+    page: { rows: [], total: 0, page: 1, pageSize: 25, projectionReady: true },
+  });
+  const response = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/placements/bad%2Fid',
+    { headers: { Authorization: bearer } },
+  ), context);
+  assert.equal(response.status, 400);
+  assert.equal(context.placementRegistryDetail, null);
+  assert.equal(context.workspaceReads, 0);
 });
