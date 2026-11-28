@@ -181,9 +181,11 @@ paths:
     get:
       tags: [ATS]
       operationId: getPlacement
+      description: Returns one placement after complete tenant placement ID, snapshot, checklist, immutable history and guarantee reconciliation. Candidate name is included only with candidates:read and candidates:pii:read plus the current Candidates role/plan permission. Offer and replacement histories expose metadata only; actor IDs, candidate contact data, reasons, notes and resolution text are excluded. Only an explicit empty incomplete-projection marker permits the complete same-tenant compatibility fallback.
       parameters: [{$ref: '#/components/parameters/id'}]
       responses:
-        '200': {$ref: '#/components/responses/Item'}
+        '200': {$ref: '#/components/responses/PlacementItem'}
+        '400': {description: Invalid placement ID.}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: Resource not found.}
@@ -698,3 +700,85 @@ components:
                   createdAt: { type: string, format: date-time }
                   updatedAt: { type: string, format: date-time }
                 additionalProperties: true
+
+    PlacementItem:
+      description: Tenant-scoped placement detail. Candidate name is returned only with the separate candidate PII scopes and current Candidates role/plan permission. Nested histories are metadata-only and never include actor IDs, notes, reasons or resolution text.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [version, data, request_id]
+            properties:
+              version: { type: string, const: v1 }
+              request_id: { type: string, format: uuid }
+              data:
+                type: object
+                required: [id, placementCode, candidateId, clientId, status, currency, guaranteeDays, offerChecklist, offerChecklistHistory, replacementCaseStatus, replacementCaseHistory, createdAt, updatedAt]
+                properties:
+                  id: { type: string, maxLength: 100 }
+                  placementCode: { type: string, maxLength: 40 }
+                  recordCode: { type: string, maxLength: 40 }
+                  candidateId: { type: string, maxLength: 128 }
+                  candidateCode: { type: [string, 'null'], maxLength: 40 }
+                  candidateName: { type: string, maxLength: 200, description: Requires candidates:read and candidates:pii:read plus current Candidates role/plan permission. }
+                  clientId: { type: string, maxLength: 128 }
+                  clientName: { type: string, maxLength: 200, description: Company name only. }
+                  requirementId: { type: [string, 'null'], maxLength: 128 }
+                  role: { type: string, maxLength: 200 }
+                  recruiterId: { type: [string, 'null'], maxLength: 128 }
+                  vendorId: { type: [string, 'null'], maxLength: 128 }
+                  status: { type: string, enum: ['Offer Draft', 'Offer Extended', 'Offer Accepted', Joined, Replacement, Cancelled] }
+                  offeredCtc: { type: [number, 'null'], minimum: 0 }
+                  placementFee: { type: [number, 'null'], minimum: 0 }
+                  currency: { type: string, pattern: '^[A-Z]{3}$' }
+                  offerDate: { type: [string, 'null'], format: date }
+                  joiningDate: { type: [string, 'null'], format: date }
+                  guaranteeDays: { type: integer, minimum: 0, maximum: 3650 }
+                  guaranteeEndDate: { type: [string, 'null'], format: date }
+                  offerChecklist:
+                    type: array
+                    maxItems: 100
+                    items:
+                      type: object
+                      required: [id, label, required, done, completedAt]
+                      properties:
+                        id: { type: string, maxLength: 100 }
+                        label: { type: string, maxLength: 120 }
+                        required: { type: boolean }
+                        done: { type: boolean }
+                        completedAt: { type: [string, 'null'], format: date-time }
+                      additionalProperties: false
+                  offerChecklistHistory:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [eventId, documentId, action, label, occurredAt]
+                      properties:
+                        eventId: { type: string, format: uuid }
+                        documentId: { type: string, maxLength: 100 }
+                        action: { type: string, const: document_completed }
+                        label: { type: string, maxLength: 120 }
+                        occurredAt: { type: string, format: date-time }
+                      additionalProperties: false
+                  replacementCaseStatus: { type: string, enum: ['Not applicable', Reported, 'Under review', 'Replacement in progress', Resolved, Declined] }
+                  replacementCaseId: { type: [string, 'null'], maxLength: 100 }
+                  replacementReportedAt: { type: [string, 'null'], format: date }
+                  replacementOpenedAt: { type: [string, 'null'], format: date-time }
+                  replacementClosedAt: { type: [string, 'null'], format: date }
+                  replacementCaseHistory:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [eventId, action, fromStatus, toStatus, occurredAt]
+                      properties:
+                        eventId: { type: string, format: uuid }
+                        action: { type: string, enum: [reported, status_changed, note_added] }
+                        fromStatus: { type: string, enum: ['Not applicable', Reported, 'Under review', 'Replacement in progress', Resolved, Declined] }
+                        toStatus: { type: string, enum: ['Not applicable', Reported, 'Under review', 'Replacement in progress', Resolved, Declined] }
+                        occurredAt: { type: string, format: date-time }
+                      additionalProperties: false
+                  createdAt: { type: string, format: date-time }
+                  updatedAt: { type: string, format: date-time }
+                additionalProperties: false

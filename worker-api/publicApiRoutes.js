@@ -44,6 +44,8 @@ const RESOURCE_DEFINITIONS = Object.freeze({
   placements: {
     module: 'Placements', scope: 'placements:read', store: 'Placements',
     fields: ['id', 'placementCode', 'candidateId', 'requirementId', 'clientId', 'recruiterId', 'vendorId', 'status', 'offeredCtc', 'offerDate', 'joiningDate', 'placementFee', 'currency', 'guaranteeDays', 'guaranteeEndDate', 'replacementCaseStatus', 'createdAt', 'updatedAt'],
+    detailFields: ['id', 'placementCode', 'recordCode', 'candidateId', 'candidateCode', 'clientId', 'clientName', 'requirementId', 'role', 'recruiterId', 'vendorId', 'status', 'offeredCtc', 'offerDate', 'joiningDate', 'placementFee', 'currency', 'guaranteeDays', 'guaranteeEndDate', 'offerChecklist', 'offerChecklistHistory', 'replacementCaseStatus', 'replacementCaseId', 'replacementReportedAt', 'replacementOpenedAt', 'replacementClosedAt', 'replacementCaseHistory', 'createdAt', 'updatedAt'],
+    piiFields: ['candidateName'],
   },
   invoices: {
     module: 'Invoices', scope: 'invoices:read', store: 'Invoices',
@@ -269,6 +271,38 @@ function projectRecord(row, definition, allowPii, detail = false) {
           : Array.isArray(event?.changes) ? event.changes.slice(0, 20) : [],
         occurredAt: event?.occurredAt || event?.at,
       }))
+      : [];
+  }
+  if (detail && definition === RESOURCE_DEFINITIONS.placements) {
+    projected.offerChecklist = Array.isArray(projected.offerChecklist)
+      ? projected.offerChecklist.slice(0, 100).map((item) => ({
+        id: item?.id,
+        label: item?.label,
+        required: item?.required === true,
+        done: item?.done === true,
+        completedAt: item?.completedAt || item?.completed_at || null,
+      })).filter((item) => typeof item.id === 'string' && typeof item.label === 'string')
+      : [];
+    projected.offerChecklistHistory = Array.isArray(projected.offerChecklistHistory)
+      ? projected.offerChecklistHistory.slice(-20).map((event) => ({
+        eventId: event?.eventId || event?.event_id || event?.id,
+        documentId: event?.documentId || event?.document_id,
+        action: event?.action,
+        label: event?.label,
+        occurredAt: event?.occurredAt || event?.occurred_at || event?.at,
+      })).filter((event) => typeof event.eventId === 'string' && typeof event.documentId === 'string'
+        && typeof event.action === 'string' && typeof event.occurredAt === 'string')
+      : [];
+    projected.replacementCaseHistory = Array.isArray(projected.replacementCaseHistory)
+      ? projected.replacementCaseHistory.slice(-20).map((event) => ({
+        eventId: event?.eventId || event?.event_id || event?.id,
+        action: event?.action,
+        fromStatus: event?.fromStatus || event?.from_status,
+        toStatus: event?.toStatus || event?.to_status,
+        occurredAt: event?.occurredAt || event?.occurred_at || event?.at,
+      })).filter((event) => typeof event.eventId === 'string' && typeof event.action === 'string'
+        && typeof event.fromStatus === 'string' && typeof event.toStatus === 'string'
+        && typeof event.occurredAt === 'string')
       : [];
   }
   return projected;
@@ -564,7 +598,12 @@ function normalizePublicRecord(row, resource) {
   } else if (resource === 'interviews') {
     normalized.scheduledAt = normalized.scheduledAt || normalized.startAtUtc || null;
   } else if (resource === 'placements') {
+    normalized.recordCode = normalized.recordCode || normalized.placementCode || normalized.code || '';
     normalized.placementCode = normalized.placementCode || normalized.recordCode || '';
+    normalized.candidateName = normalized.candidateName || normalized.candidate || '';
+    normalized.clientName = normalized.clientName || normalized.client || '';
+    normalized.offeredCtc = normalized.offeredCtc ?? normalized.offerAmount ?? null;
+    normalized.placementFee = normalized.placementFee ?? normalized.fee ?? null;
     normalized.guaranteeEndDate = normalized.guaranteeEndDate || normalized.guaranteeUntil || null;
   } else if (resource === 'agreements') {
     normalized.agreementCode = normalized.agreementCode || normalized.recordCode || '';
@@ -708,7 +747,7 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
   if (settings?.billing?.enforcementEnabled === true && !isModuleEnabled(plan.entitlements, definition.module)) {
     return errorResponse('PLAN_RESTRICTED', 'This module is not available on the tenant plan.', 403, requestId, rateHeaders);
   }
-  const allowPii = ['candidates', 'submissions', 'interviews'].includes(resource)
+  const allowPii = ['candidates', 'submissions', 'interviews', 'placements'].includes(resource)
     && authenticated.scopes.includes('candidates:read') && authenticated.scopes.includes('candidates:pii:read')
     && role.modules.includes('Candidates')
     && (settings?.billing?.enforcementEnabled !== true || isModuleEnabled(plan.entitlements, 'Candidates'));
@@ -810,6 +849,31 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
         return json({ version: 'v1', data: record, request_id: requestId }, 200, rateHeaders);
       }
       // Only an explicit empty incomplete-projection marker permits the complete same-tenant compatibility snapshot fallback.
+    }
+    if (resource === 'placements') {
+      if (!id || id.length > 100 || id !== id.trim() || id.includes('/') || id.includes('\\')
+        || [...id].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+        return errorResponse('INVALID_ID', 'Placement ID is invalid.', 400, requestId, rateHeaders);
+      }
+      let detail;
+      try {
+        if (typeof stores.getPlacementRegistryRecord !== 'function') throw new Error('Placement detail adapter is unavailable.');
+        detail = await stores.getPlacementRegistryRecord(id, { includeCandidatePii: allowPii });
+      } catch {
+        return errorResponse('REGISTRY_UNAVAILABLE', 'The placement detail registry could not be loaded. Retry after the registry is available.', 503, requestId, rateHeaders);
+      }
+      if (!detail || typeof detail !== 'object' || typeof detail.projectionReady !== 'boolean'
+        || (detail.projectionReady && detail.record !== null && (!detail.record || typeof detail.record !== 'object' || Array.isArray(detail.record)))
+        || (!detail.projectionReady && detail.record !== null)) {
+        return errorResponse('REGISTRY_UNAVAILABLE', 'The placement detail registry returned an invalid response.', 503, requestId, rateHeaders);
+      }
+      if (detail.projectionReady) {
+        if (!detail.record) return errorResponse('NOT_FOUND', 'Resource was not found.', 404, requestId, rateHeaders);
+        if (detail.record.id !== id) return errorResponse('REGISTRY_UNAVAILABLE', 'The placement detail registry returned a different record ID.', 503, requestId, rateHeaders);
+        const record = projectRecord(normalizePublicRecord(detail.record, resource), definition, allowPii, true);
+        return json({ version: 'v1', data: record, request_id: requestId }, 200, rateHeaders);
+      }
+      // Only the explicit empty incomplete-projection marker permits the complete same-tenant compatibility fallback.
     }
     if (resource === 'clients') {
       let detail;
