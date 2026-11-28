@@ -17,6 +17,9 @@ import { createAiEntitlementRepository, createAiConsentRepository, createAiBilli
 import { handleAiGenerationRoute } from './worker-api/aiGenerationRoutes.js'
 import { createGeminiProvider } from './worker-api/geminiProvider.js'
 import { handleAiBillingRoute } from './worker-api/aiBillingRoutes.js'
+import { createPublicApiRepository } from './worker-api/publicApiRepository.js'
+import { handlePublicApiRoute } from './worker-api/publicApiRoutes.js'
+import { deliverDueWebhooks } from './worker-api/webhookDelivery.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -185,6 +188,51 @@ async function platformReadiness(env, tenantId) {
         missingBindings: routeConfig.missingBindings,
         invalidBindings: routeConfig.invalidBindings,
       }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
+
+    const isPublicApiPath = incomingUrl.pathname === '/api/v1' || incomingUrl.pathname.startsWith('/api/v1/')
+      || incomingUrl.pathname === '/api/integrations' || incomingUrl.pathname.startsWith('/api/integrations/');
+    if (isPublicApiPath && env.RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED !== 'true') {
+      return Response.json({
+        error: 'The RecruitOS public API is not enabled in this Worker environment.',
+        code: 'PUBLIC_API_ROUTES_DISABLED',
+      }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
+    }
+    if (isPublicApiPath && routeConfig?.group === 'public-api') {
+      try {
+        const repositoryConfig = {
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+          tenantId: runtimeTenantId,
+        };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        const repository = createPublicApiRepository({
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+        });
+        const nativeResponse = await handlePublicApiRoute(request, {
+          tenantId: runtimeTenantId,
+          runtimeTenantId,
+          isPreview: isPreviewHost,
+          sessions,
+          stores,
+          repository,
+          createStoresForTenant: (tenantId) => createTenantStoreRepository({ ...repositoryConfig, tenantId }),
+          env,
+          cryptoImpl: globalThis.crypto,
+          now: () => Date.now(),
+        });
+        return nativeResponse || Response.json({ error: 'RecruitOS integration route was not found.' }, {
+          status: 404,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      } catch {
+        return Response.json({ error: 'RecruitOS public API service is not configured correctly.' }, {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
     }
 
     if (incomingUrl.pathname === '/api/platform-readiness') {
@@ -520,5 +568,24 @@ async function platformReadiness(env, tenantId) {
     const assetResponse = await env.ASSETS.fetch(request);
     if (assetResponse.status !== 404 || request.method !== 'GET' || incomingUrl.pathname.includes('.')) return assetResponse;
     return env.ASSETS.fetch(new Request(new URL('/index.html', request.url), request));
+  },
+  async scheduled(controller, env, ctx) {
+    if (env.RECRUITOS_WEBHOOK_DELIVERY_ENABLED !== 'true'
+      || !env.SUPABASE_URL
+      || !env.SUPABASE_SECRET_KEY
+      || !env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY) return;
+    const task = (async () => {
+      const repository = createPublicApiRepository({
+        supabaseUrl: env.SUPABASE_URL,
+        serviceRoleKey: env.SUPABASE_SECRET_KEY,
+      });
+      await deliverDueWebhooks({
+        repository,
+        encryptionKey: env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY,
+        limit: 20,
+      });
+    })().catch(() => {});
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(task);
+    else await task;
   },
 };
