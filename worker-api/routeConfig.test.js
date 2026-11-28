@@ -162,12 +162,14 @@ test('does not validate disabled routes or similarly prefixed unrelated paths', 
     env: { ...baseEnv, RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true' },
     tenantId,
   }).group, 'billing-read');
-  assert.equal(resolveEnabledRouteConfig({
+  const unsupportedBillingReadMethod = resolveEnabledRouteConfig({
     pathname: '/api/billing/ai-ledger',
     method: 'POST',
     env: { ...baseEnv, RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true' },
     tenantId,
-  }), null);
+  });
+  assert.equal(unsupportedBillingReadMethod.group, 'billing-read');
+  assert.equal(unsupportedBillingReadMethod.ready, true, 'known billing-read paths stay in the Worker for a 405 response');
 });
 
 
