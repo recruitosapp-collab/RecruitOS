@@ -1,5 +1,5 @@
 const INVOICE_STATUSES = new Set(['Draft', 'Pending Approval', 'Approved', 'Sent', 'Partially Paid', 'Overdue', 'Paid', 'Credited']);
-const COLLECTION_STATUSES = new Set(['Pending', 'Partial', 'Collected', 'Overdue']);
+const COLLECTION_STATUSES = new Set(['Pending', 'Partial', 'Collected', 'Overdue', 'Voided']);
 const MAX_QUERY_LENGTH = 120;
 const MAX_ID_LENGTH = 128;
 const MAX_PAGE_SIZE = 50;
@@ -223,7 +223,7 @@ export function normalizeFinanceRegistryPage(data, query) {
     seen.add(idOf(row));
     return row;
   });
-  return { rows, total: data.total, page: query.page, pageSize: query.pageSize, projectionReady: true, source: 'workspace_jsonb' };
+  return { rows, total: data.total, page: query.page, pageSize: query.pageSize, projectionReady: true, source: 'normalized_finance' };
 }
 
 
