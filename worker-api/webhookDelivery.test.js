@@ -61,6 +61,7 @@ test('parses exact platform egress hostnames and rejects wildcard or malformed e
   assert.equal(parseWebhookAllowedHosts('https://hooks.partner.com'), null);
   assert.equal(parseWebhookAllowedHosts('hooks.partner.com:443'), null);
   assert.equal(parseWebhookAllowedHosts('127.0.0.1'), null);
+  assert.equal(parseWebhookAllowedHosts('hooks.example.com'), null);
   assert.equal(parseWebhookAllowedHosts('hooks.partner.com,hooks.partner.com'), null);
   assert.equal(parseWebhookAllowedHosts('hooks.partner.com,metadata.internal'), null);
   assert.equal(isSafeWebhookEndpoint('https://hooks.partner.com/events', allowed), true);
