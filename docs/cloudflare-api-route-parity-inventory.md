@@ -240,3 +240,31 @@ The fallback and workflow references are intentionally retained until the full i
 ### Final team-body scan
 
 The five existing native route modules now contain zero direct `request.text()` and zero `request.json()` calls. Auth/session, documents, settings, users/roles and workspace all delegate to the shared bounded streaming reader. This includes the remaining Role PATCH branch that was found during a post-integration scan.
+## Run 11 — route-parity and dispatcher recheck (2026-11-28 15:02 IST)
+
+The authoritative Node baseline was re-read from server/index.js, blob 3c88910bdd8b1a3c3adacecf091836c0f36818ec (1,350 lines). The route families present on main are:
+
+| Node family | Exact main paths/methods | PR #188 Worker state |
+|---|---|---|
+| Health | GET /api/health | Local Worker response; additive runtime metadata |
+| Auth/session | GET /api/auth/setup-status, GET /api/auth/session, POST /api/auth/setup, POST /api/auth/login, POST /api/auth/logout | Native, default-off |
+| Audit | GET /api/audit | Native GET, default-off |
+| Roles | GET/POST /api/roles, PATCH/DELETE /api/roles/:id | Native, default-off |
+| Users | GET/POST /api/users, PATCH/DELETE /api/users/:id | Native, default-off |
+| Platform Admin | GET /api/platform-admin/status, GET /api/platform-admin/workspaces, GET/PATCH /api/platform-admin/workspaces/:id/controls, PATCH .../plan, PATCH .../trial, POST .../credits, GET .../audit, GET .../details | Not integrated |
+| Backup | GET /api/backup, POST /api/backup/restore | Not integrated; exporter polish deferred because no customer production data was found/confirmed |
+| Billing/Cashfree | POST /api/billing/cashfree/webhook, GET/POST /api/billing/subscription, GET/POST /api/billing/ai-ledger, GET /api/billing/entitlements | Not integrated |
+| Settings | GET/PUT /api/settings | Native, default-off |
+| AI | GET /api/ai/models, POST /api/ai/generate | Not integrated; Node uses local Ollama, Worker needs its own provider |
+| Workspace | GET/PUT /api/workspace | Native, default-off |
+| Documents/private files | GET/PUT/POST /api/documents, PATCH /api/documents/:id/retention, DELETE /api/documents/:id | Native, default-off |
+
+Main's Node GET /api/workspace has no view= query branches. Registry query variants in Core ATS sibling PRs are additional product routes, not part of the current main baseline. /api/v1/* and /api/integrations/* are reserved from Render by PR #188 but are not Node-baseline routes and do not yet have a complete native Worker dispatcher in the clean integration branch.
+
+### Exact dispatcher review
+
+The PR #188 branch has one canonical routeConfig.js resolver and one switch(routeConfig.group) in worker.js. The five native route modules each use the shared bounded JSON reader; source scan found zero direct request.text() or request.json() calls. No duplicate handler registration was found for the five integrated families.
+
+### Release workflow dependency
+
+The Render service event on 22 November 2026 records deletion of production-readiness and service branch change to main. The current .github/workflows/cloudflare-production-deploy.yml still requires production-readiness for both push trigger and job condition. This must be reconciled in a controlled release workflow change; do not make a production deployment or fallback change as part of this documentation update.
