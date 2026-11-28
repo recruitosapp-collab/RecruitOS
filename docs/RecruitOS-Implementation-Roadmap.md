@@ -271,3 +271,10 @@ Two automatic PR checks failed (Quality checks #1076 and RecruitOS CI #477); the
 ### Clarification after the four-argument owner-session extension
 
 The earlier 3/3 static migration-contract result applies to the prior three-argument owner+membership+audit function only. The current four-argument RPC also inserts a Worker session digest and has additional route/adapter/session tests; those updated tests have not been executed yet. Do not treat the earlier 3/3 result as validation of the current migration.
+
+
+### Fresh branch ancestry confirmation — 2026-11-28 17:03 IST
+
+- [x] Recompare all 50 Worker-named branches previously classified as main-ancestor branches against the exact main SHA; every comparison returned main as merge base and zero commits behind.
+- [x] Recompare all 11 diverged Worker branches; all remain diverged and excluded from wholesale integration.
+- [ ] Do not integrate source branches solely because they share main ancestry; reconcile file overlap, route ownership, migrations and tests before selective cherry-pick/port.

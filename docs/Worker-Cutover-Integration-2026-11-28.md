@@ -611,3 +611,12 @@ No production DB writes/migrations, Preview-to-production copies, Render mutatio
 - Production workflow still has three production-readiness branch references and two direct Render health/setup-status curls.
 - Render standby remains active and unchanged; the latest 12-hour metrics and log query returned no samples, so upstream traffic volume is unknown.
 - No full repository tests/build/lint, PostgreSQL replay or current-head Cloudflare edge HTTP has been executed. No production or Render changes occurred.
+
+
+## Final exact branch recheck — 2026-11-28 17:03 IST
+
+All 50 Worker branches previously classified as main-ancestor branches were re-compared individually with GitHub's compare endpoint. Every one returned status ahead, behind 0, and merge_base b714c7a6840ca05a1760b106e3437d2c2667beba. The 11 diverged branches were also re-compared and all retained their distinct merge bases and nonzero behind counts. The branch search still returns exactly 61 Worker-named branches.
+
+This ancestry does not make 50 branches safe to merge wholesale: many are long stacked descendants and several modify the same Worker dispatcher, route registry, tenant store, migration filenames or UI surfaces. File/route ownership and tests remain the integration criteria.
+
+The latest exact route source audit found one route-family switch, five family registrations, zero inline family predicates, one generic upstream fetch and one hard-coded Render origin reference. The five native route modules have no direct request.json() or request.text() calls. The Node source has 22 exact pathname equality routes; the Worker inventory marks 12 covered. The production deploy workflow still has three production-readiness references and two direct Render health/setup-status curls.

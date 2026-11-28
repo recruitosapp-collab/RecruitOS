@@ -565,3 +565,63 @@ PR #188 remains the only clean integration branch in this cutover effort: main b
 PR #188 is at head 04c1be0312ff6ac37e3f12210f72a928172643de, 96 commits ahead / 0 behind main SHA b714c7a6840ca05a1760b106e3437d2c2667beba. It remains the single main-based Draft integration PR. The four-argument owner bootstrap RPC now includes the prepared Worker session digest; the adapter and auth route require explicit session-persistence confirmation before returning the cookie. These changes are not yet test-executed or PostgreSQL-compiled.
 
 The 11 diverged Worker branches remain excluded. No source PR was merged, closed, rebased or force-pushed.
+
+
+## Recheck of all 50 main-ancestor Worker branches — 2026-11-28 17:03 IST
+
+Every branch below was compared individually against main at b714c7a6840ca05a1760b106e3437d2c2667beba. All 50 returned ahead with zero commits behind and the exact main SHA as merge base. Ahead counts range from 10 to 623, demonstrating why main ancestry alone is not a safe integration signal.
+
+| Branch | Ahead | Behind |
+|---|---:|---:|
+| agreement-registry-worker-read-api-20261128 | 368 | 0 |
+| agreement-ui-export-worker-20261128 | 400 | 0 |
+| ai-worker-legacy-fallback-guard-20261127 | 346 | 0 |
+| candidate-consent-ledger-worker-parity-20261128 | 496 | 0 |
+| cashfree-contract-fix-on-worker-route-chain-20261128 | 361 | 0 |
+| core-ats-crm-on-worker-platform-20261127 | 210 | 0 |
+| data-portability-worker-import-export-20261128-r1 | 623 | 0 |
+| exhaustive-worker-route-parity-and-tenant-inventory-20261127 | 205 | 0 |
+| finance-registry-worker-read-api-20261127 | 331 | 0 |
+| fix-worker-route-parity-test-20261127 | 206 | 0 |
+| integrations-role-catalog-worker-20261128 | 614 | 0 |
+| interview-registry-ui-worker-pagination-20261128 | 280 | 0 |
+| open-api-webhooks-worker-foundation-20261128 | 610 | 0 |
+| partner-registry-worker-read-api-20261127 | 261 | 0 |
+| privacy-request-worker-api-20261128 | 499 | 0 |
+| public-api-webhooks-worker-20261128 | 499 | 0 |
+| register-ai-credit-admin-adjustment-worker-route-20261128-r11 | 446 | 0 |
+| submission-pipeline-registry-worker-read-20261128 | 407 | 0 |
+| submission-pipeline-ui-worker-pagination-20261128 | 419 | 0 |
+| tenant-scoped-worker-login-throttle | 150 | 0 |
+| vendor-payout-worker-integration-20261127 | 293 | 0 |
+| verify-worker-session-response-identity | 160 | 0 |
+| wire-ai-credit-reservation-worker-flow | 229 | 0 |
+| worker-ai-billing-native-integration-20261127-r2 | 241 | 0 |
+| worker-ai-billing-native-integration-20261127 | 313 | 0 |
+| worker-ai-billing-rpc-routes-20261127 | 291 | 0 |
+| worker-ai-consent-grant-withdraw-20261128-r1 | 493 | 0 |
+| worker-ai-credit-ledger-adjustment | 117 | 0 |
+| worker-ai-entitlements-consent-integration-20261127 | 286 | 0 |
+| worker-ai-resume-text-extraction-20261128-r1 | 488 | 0 |
+| worker-backup-ledger-integrity | 116 | 0 |
+| worker-backup-restore | 109 | 0 |
+| worker-billing-lifecycle-cashfree-sandbox-20261127 | 295 | 0 |
+| worker-billing-lifecycle-integrated-20261128 | 413 | 0 |
+| worker-billing-read-api | 10 | 0 |
+| worker-billing-route-registration-20261128-r1 | 356 | 0 |
+| worker-concurrent-tenant-context-regression | 144 | 0 |
+| worker-cross-tenant-store-session-tests | 118 | 0 |
+| worker-cutover-integration-main-20261128-r11 | 97 | 0 |
+| worker-gemini-model-discovery-20261128-r12 | 474 | 0 |
+| worker-native-ai-gemini-reservations-20261127 | 261 | 0 |
+| worker-native-fallback-guard-and-ai-route-registry-20261127 | 247 | 0 |
+| worker-no-fallback-rollback-contract | 117 | 0 |
+| worker-platform-admin-readonly-readiness-20261127 | 201 | 0 |
+| worker-preview-config-validation | 138 | 0 |
+| worker-preview-tenant-isolation-guard | 117 | 0 |
+| worker-request-scoped-tenant-selector | 141 | 0 |
+| worker-route-config-fail-closed | 127 | 0 |
+| worker-route-method-fail-closed-20261128-r11 | 442 | 0 |
+| worker-streaming-json-body-limits-20261128-r11 | 458 | 0 |
+
+The 11 diverged branch merge bases and ahead/behind counts are recorded in the preceding section. Total remains 61 Worker-named branches.
