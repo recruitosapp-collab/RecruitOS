@@ -115,10 +115,13 @@ begin
   if jsonb_array_length(p_request->'events') <> 1 then
     raise exception 'RecruitOS privacy request must begin with exactly one received event' using errcode = '22023';
   end if;
-  if (p_request->>'tenantId')::uuid is distinct from p_tenant_id
+  if (p_request->>'tenantId') is null or (p_request->>'tenantId')::uuid is distinct from p_tenant_id
+     or p_request->>'id' is null
      or p_request->>'status' is distinct from 'received'
      or p_request->>'verificationStatus' is distinct from 'pending'
+     or p_request->>'requestType' is null
      or p_request->>'requestType' not in ('access', 'correction', 'erasure', 'consent_withdrawal', 'grievance')
+     or p_request->>'requesterType' is null
      or p_request->>'requesterType' not in ('data_subject', 'authorised_representative', 'agency_initiated') then
     raise exception 'RecruitOS privacy request scope or initial state is invalid' using errcode = '22023';
   end if;
@@ -146,6 +149,13 @@ begin
   );
 
   v_event := p_request->'events'->0;
+  if jsonb_typeof(v_event) is distinct from 'object'
+     or v_event->>'id' is null or v_event->>'type' is null
+     or v_event->>'actorId' is null or v_event->>'at' is null
+     or (v_event->>'at')::timestamptz is distinct from (p_request->>'updatedAt')::timestamptz
+     or (v_event->>'at')::timestamptz is distinct from (p_request->>'createdAt')::timestamptz then
+    raise exception 'RecruitOS privacy request received event is invalid' using errcode = '22023';
+  end if;
   insert into public.privacy_request_events (
     tenant_id, request_id, event_id, event_type, actor_id, actor_role,
     changed_fields, reason_code, evidence_ref, completion_ref, occurred_at, event_payload
@@ -297,6 +307,12 @@ begin
   end if;
 
   v_event := p_events->0;
+  if jsonb_typeof(v_event) is distinct from 'object'
+     or v_event->>'id' is null or v_event->>'type' is null
+     or v_event->>'actorId' is null or v_event->>'at' is null
+     or p_request->>'updatedAt' is null then
+    raise exception 'RecruitOS privacy transition event is invalid' using errcode = '22023';
+  end if;
   if exists (
     select 1 from public.privacy_request_events
     where tenant_id = p_tenant_id and event_id = (v_event->>'id')::uuid
