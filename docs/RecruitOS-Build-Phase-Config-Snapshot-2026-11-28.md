@@ -81,3 +81,12 @@ Supabase project `smabksaqfsnycavanyyv` remains `ACTIVE_HEALTHY` (PostgreSQL 17.
 - Applied project migrations: 10; development branches: 0.
 
 This is an aggregate inventory only. No row payloads, user identities, secrets, private files or Preview tenant data were read/copied. No production SQL or data mutation was performed.
+
+
+## Read-only recheck — 2026-11-28 08:03 IST
+
+- Supabase project `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, PostgreSQL 17.12, region `ap-south-1`.
+- Applied migrations: 10 (latest applied version `20261125063811`); the proposed settings/audit migration is not applied.
+- Public tables: 8; agency rows: 2; workspace-store rows: 7; private Storage objects remain 0 in the last owner-authorized inventory.
+- No row payloads, user identities, secret values or Preview data were read/copied for this recheck.
+- No production data/schema/configuration was changed. A disposable Supabase branch was not created because the branch compute-cost gate has not been approved.
