@@ -122,7 +122,7 @@ test('candidate PII is excluded unless the separate PII scope is granted', async
   const context = makeContext({
     repository: {
       ...makeContext().repository,
-      authenticateCredential: async () => ({ tenant_id: tenantId, key_id: keyId, scopes: ['candidates:read'], role_id: 'owner', rate_limit_per_minute: 60 }),
+      authenticateCredential: async () => ({ tenant_id: tenantId, key_id: keyId, scopes: ['candidates:read'], role_id: 'owner', rate_limit_per_minute: 60, environment: 'production' }),
     },
   });
   const hidden = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/candidates', { headers: { Authorization: bearer } }), context);
