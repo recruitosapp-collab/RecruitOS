@@ -42,7 +42,7 @@ begin
   end if;
 
   v_email := lower(trim(coalesce(p_user->>'email', '')));
-  if v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$'
+  if v_email !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'
      or p_user->>'email' is distinct from v_email then
     raise exception 'RecruitOS owner email is invalid' using errcode = '22023';
   end if;
