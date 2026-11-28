@@ -57,6 +57,12 @@ test('import commit atomically checks workspace, documents and audit versions', 
   assert.match(body, /import_committed/);
 });
 
+test('migration has balanced SQL dollar quoting and no duplicate RPC definitions', () => {
+  assert.equal((sql.match(/\\$\\$/g) || []).length % 2, 0);
+  const definitions = [...sql.matchAll(/create or replace function public\\.(recruitos_[a-z0-9_]+)/g)].map((match) => match[1]);
+  assert.equal(definitions.length, new Set(definitions).size);
+});
+
 test('migration contains no seed data and exposes only tenant-scoped persistence RPCs', () => {
   assert.doesNotMatch(sql, /insert into public\\.(agencies|workspace_stores|data_migration_jobs)\\s*values/i);
   assert.match(sql, /p_tenant_id uuid/);
