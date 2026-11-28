@@ -54,7 +54,7 @@ Mapping is a JSON object from source header to RecruitOS field, for example:
 
 The Generic ATS/HRMS/CRM templates supply common aliases; a custom mapping overrides those defaults. Matching field names are accepted without an explicit mapping. Nested record data may be supplied in `record_json`. Unknown entity collections and protected fields are rejected.
 
-When an external row has no RecruitOS `id` but supplies a mapped `externalId`, that external ID becomes its stable local ID and is also stored under `externalRefs[sourceSystem]`. This lets related rows resolve against the same imported source IDs. Relationship IDs must resolve either inside the import or in the destination tenant's existing workspace. If the source system does not provide stable IDs, import related collections together or resolve references before commit.
+When an external row has no RecruitOS `id` but supplies a mapped `externalId`, that external ID becomes its stable local ID and is also stored under `externalRefs[sourceSystem]`. Stable IDs must be printable strings or numbers up to 128 characters; control characters are rejected so identifiers survive CSV/XLSX and cross-system transfers predictably. This lets related rows resolve against the same imported source IDs. Relationship IDs must resolve either inside the import or in the destination tenant's existing workspace. If the source system does not provide stable IDs, import related collections together or resolve references before commit.
 
 ## Worker API
 

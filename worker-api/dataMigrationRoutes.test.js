@@ -201,7 +201,7 @@ test('generic ATS external IDs accept hyphens and preserve stable external refer
   const h = harness();
   const job = await createImportJob(h, 'csv', 'candidates', {}, 'generic-ats');
   await uploadText(h, job.id,
-    'Candidate ID,Candidate Name,Email Address\\nATS-123,Asha Rao,asha@example.test\\n');
+    'Candidate ID,Candidate Name,Email Address\nATS-123,Asha Rao,asha@example.test\n');
   const preview = await handleDataMigrationRoute(
     request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
     h.deps,
@@ -221,13 +221,13 @@ test('generic ATS external IDs accept hyphens and preserve stable external refer
 
 test('stable and external IDs reject control characters without rejecting ordinary hyphens', async () => {
   const cases = [
-    { sourceSystem: 'generic-ats', header: 'Candidate ID,Candidate Name,Email Address', value: 'ATS-\\u0001-123', expected: 'external record ID' },
-    { sourceSystem: 'generic', header: 'id,name,email', value: 'candidate-\\u0001', expected: 'stable record ID' },
+    { sourceSystem: 'generic-ats', header: 'Candidate ID,Candidate Name,Email Address', value: 'ATS-\u0001-123', expected: 'external record ID' },
+    { sourceSystem: 'generic', header: 'id,name,email', value: 'candidate-\u0001', expected: 'stable record ID' },
   ];
   for (const item of cases) {
     const h = harness();
     const job = await createImportJob(h, 'csv', 'candidates', {}, item.sourceSystem);
-    await uploadText(h, job.id, item.header + '\\n' + item.value + ',Asha Rao,asha@example.test\\n');
+    await uploadText(h, job.id, item.header + '\n' + item.value + ',Asha Rao,asha@example.test\n');
     const preview = await handleDataMigrationRoute(
       request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
       h.deps,
