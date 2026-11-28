@@ -205,7 +205,7 @@ test('XLSX parser preserves sparse worksheet row numbers and infers omitted row 
   const xml = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>candidate-1</t></is></c></row><row r="4"><c r="A4" t="inlineStr"><is><t>candidate-2</t></is></c></row></sheetData></worksheet>';
   const parsed = await parseXlsx(makeDeflatedZip('xl/worksheets/sheet1.xml', xml));
   assert.deepEqual(parsed.records.map((row) => row.rowNumber), [2, 4]);
-  const implicit = '<worksheet><sheetData><row><c r="A1" t="inlineStr"><is><t>id</t></is></c></row><row><c r="A2" t="inlineStr"><is><t>candidate-3</t></is></c></row></sheetData></worksheet>';
+  const implicit = '<worksheet><sheetData><row custom-r="7"><c r="A1" t="inlineStr"><is><t>id</t></is></c></row><row custom-r="9"><c r="A2" t="inlineStr"><is><t>candidate-3</t></is></c></row></sheetData></worksheet>';
   const inferred = await parseXlsx(makeDeflatedZip('xl/worksheets/sheet1.xml', implicit));
   assert.deepEqual(inferred.records.map((row) => row.rowNumber), [2]);
 });
