@@ -11,6 +11,9 @@ test('placement row trigger emits registered lifecycle events in the placement t
   assert.match(sql, /placement\.updated/);
   assert.match(sql, /placement\.joined/);
   assert.match(sql, /recruitos_enqueue_webhook_event/);
+  assert.match(sql, /recruitos_enqueue_webhook_event\\(uuid,uuid,uuid,text,text,text,text,jsonb\\)/);
+  assert.match(sql, /p_tenant_id, null::uuid, v_event_id/);
+  assert.match(sql, /new\.tenant_id, null::uuid, v_event_id/);
   assert.match(sql, /placement-row:/);
 });
 
