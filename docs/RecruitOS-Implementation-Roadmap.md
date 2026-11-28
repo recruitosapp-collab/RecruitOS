@@ -587,3 +587,16 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [x] Webhook subscription creation and test enqueue require a platform-controlled exact-host `RECRUITOS_WEBHOOK_ALLOWED_HOSTS` allowlist; the scheduled dispatcher rechecks the destination before each delivery and fails closed when the binding is missing or invalid.
 - [ ] Exact-host allowlisting is not DNS pinning. Before enabling production webhook delivery, deploy and test a Cloudflare egress firewall/controlled proxy or dedicated gateway that blocks private, loopback, link-local and reserved IPv4/IPv6 destinations at connection time, including DNS-rebinding scenarios.
 - [ ] Add direct transactional outbox hooks to every normalized ATS/CRM lifecycle RPC before claiming complete webhook event coverage; the current workspace-store trigger does not cover every specialized normalized write.
+
+
+## 2026-11-28 Public API v1 — normalized ATS read parity
+
+- [x] Route the list endpoints for /api/v1/requirements, /api/v1/candidates and /api/v1/interviews through the existing tenant-scoped relational registry read adapters instead of loading the full workspace snapshot for every list request.
+- [x] Preserve the registry's complete-ID-set reconciliation contract: use the full tenant compatibility register only when the registry explicitly returns projectionReady=false; fail closed with HTTP 503 for missing adapters, RPC errors or malformed pages.
+- [x] Map the existing registry query contracts to stable snake_case public filters, with bounded pagination (per_page 1–50) and resource-specific validation.
+- [x] Require candidates:pii:read for candidate and submission q searches because their indexed search includes candidate-identifying information; disable interview free-text search because its shared index also includes private feedback.
+- [ ] Execute the new Public API registry integration tests with the repository Node runner, then run the complete test/build/lint suite.
+- [ ] Replay the existing requirements, candidate and interview registry migrations in disposable PostgreSQL; verify query plans, exact projection readiness, two-tenant isolation and compatibility fallback under signed-in Worker staging.
+- [ ] Add normalized detail RPCs for requirements, candidates and interviews; their detail GET endpoints still use the complete workspace compatibility snapshot.
+- [ ] Add normalized public read adapters for clients/agreements, submissions/pipeline, placements, recruiter/vendor and finance registries as those projections and ownership contracts are reconciled.
+- [ ] Add write scopes/routes only after each domain has an idempotent, permission-checked atomic transaction and a transactional outbox event.

@@ -51,6 +51,11 @@ test('public v1 API authenticates against Supabase and scopes workspace reads to
       assert.equal(payload.p_tenant_id, tenantId);
       return Response.json({ allowed: true, remaining: 59, reset_at: '2026-11-28T04:00:00.000Z' });
     }
+    if (target.pathname === '/rest/v1/rpc/recruitos_list_requirement_registry') {
+      const payload = JSON.parse(init.body);
+      assert.equal(payload.p_tenant_id, tenantId);
+      return Response.json({ rows: [], total: 0, projection_ready: false });
+    }
     if (target.pathname === '/rest/v1/workspace_stores') {
       const store = target.searchParams.get('store_key');
       if (store === 'eq.roles') return Response.json([{ payload: [{ id: 'owner', active: true, modules: ['Requirements'] }] }]);
@@ -69,7 +74,7 @@ test('public v1 API authenticates against Supabase and scopes workspace reads to
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.data[0].id, 'req-1');
-    assert.equal(calls.length, 5);
+    assert.equal(calls.length, 6);
     const workspaceCalls = calls.filter((call) => call.target.pathname === '/rest/v1/workspace_stores');
     assert.equal(workspaceCalls.length, 3);
     assert.ok(workspaceCalls.every((call) => call.target.searchParams.get('tenant_id') === 'eq.' + tenantId));
