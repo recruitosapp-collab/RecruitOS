@@ -1228,12 +1228,51 @@ const server = createServer(async (request, response) => {
               failure = { status: 403, body: { error: 'Candidate consent management is not included in this workspace plan.' } }
               return
             }
-            const result = applyCandidateConsentAction(current, candidateId, input, actor, () => Date.now(), settings.timezone || 'Asia/Kolkata')
-            if (!result.ok) {
-              failure = { status: result.status || 400, body: { error: result.error } }
+            const consentResult = applyCandidateConsentAction(current, candidateId, input, actor, () => Date.now(), settings.timezone || 'Asia/Kolkata')
+            if (!consentResult.ok) {
+              failure = { status: consentResult.status || 400, body: { error: consentResult.error } }
               return
             }
-            const historyEvent = result.candidate.consentHistory?.at(-1)
+            const instant = new Date()
+            if (!Number.isFinite(instant.getTime())) {
+              failure = { status: 503, body: { error: 'Candidate consent clock is unavailable.' } }
+              return
+            }
+            let today
+            try { today = new Intl.DateTimeFormat('en-CA', { timeZone: settings.timezone || 'Asia/Kolkata' }).format(instant) }
+            catch {
+              failure = { status: 400, body: { error: 'Workspace time zone is invalid.' } }
+              return
+            }
+            const submissionResult = applyCandidateSubmissionLifecycle(consentResult.workspace, current, actor, {
+              at: instant.toISOString(), today, idFactory: randomUUID,
+            })
+            if (!submissionResult.ok) {
+              failure = { status: submissionResult.status || 400, body: { error: submissionResult.error } }
+              return
+            }
+            const interviewResult = applyInterviewLifecycle(submissionResult.workspace, current, actor, {
+              at: instant.toISOString(), today, timeZone: String(settings.timezone || 'Asia/Kolkata'), idFactory: randomUUID,
+            })
+            if (!interviewResult.ok) {
+              failure = { status: interviewResult.status || 400, body: { error: interviewResult.error } }
+              return
+            }
+            const candidateResult = applyCandidateRegistryLifecycle(interviewResult.workspace, current, actor, {
+              at: instant.toISOString(), idFactory: randomUUID, allowConsentEvidenceChange: true,
+            })
+            if (!candidateResult.ok) {
+              failure = { status: candidateResult.status || 400, body: { error: candidateResult.error } }
+              return
+            }
+            if (candidateResult.candidateEvents.length) {
+              const registry = await readCloudCandidateRegistry({ page: 1, pageSize: 1, offset: 0, query: '' })
+              if (!registry?.projectionReady) {
+                failure = { status: 503, body: { error: 'Candidate registry projection is incomplete. Reconcile it in staging before recording consent.', code: 'CANDIDATE_REGISTRY_INCOMPLETE' } }
+                return
+              }
+            }
+            const historyEvent = consentResult.candidate.consentHistory?.at(-1)
             if (!historyEvent || !['captured', 'withdrawn'].includes(historyEvent.action)
               || historyEvent.actorId !== actor.id || !historyEvent.id || !historyEvent.at) {
               failure = { status: 409, body: { error: 'Candidate consent event could not be verified.' } }
@@ -1253,19 +1292,32 @@ const server = createServer(async (request, response) => {
               actor_name: String(actor.name || 'Workspace member').slice(0, 120),
               occurred_at: historyEvent.at,
             }
+            const interviewAuditEvents = workspaceAuditDiff(current, candidateResult.workspace, actor)
+              .filter((event) => String(event.entityType || '').toLowerCase() === 'interview')
             const persisted = await recordCloudCandidateConsentAndAudit({
               expectedWorkspace: current,
-              workspace: result.workspace,
-              auditEvents: result.auditEvents,
+              workspace: candidateResult.workspace,
+              auditEvents: consentResult.auditEvents,
               consentEvent,
+              candidateRows: candidateResult.candidateRows,
+              candidateSkills: candidateResult.candidateSkills,
+              candidateEmployments: candidateResult.candidateEmployments,
+              candidateEducation: candidateResult.candidateEducation,
+              candidateEvents: candidateResult.candidateEvents,
+              submissions: submissionResult.changedSubmissions,
+              pipelineEvents: submissionResult.events,
+              interviews: interviewResult.changedInterviews,
+              interviewEvents: interviewResult.events,
+              interviewAuditEvents,
             })
             if (!persisted.saved) {
-              failure = { status: 409, body: { error: 'Candidate workspace changed while recording consent. Reload and retry.' } }
+              failure = { status: 409, body: { error: 'Candidate, consent, pipeline or interview data changed concurrently. Reload and retry.' } }
               return
             }
+            const finalCandidate = candidateResult.workspace.candidates.find((candidate) => String(candidate?.id ?? '') === candidateId)
             const canReadInterviews = roleCan(actor, 'Interviews')
               && (!enforcementEnabled || isModuleEnabled(entitlements, 'Interviews'))
-            saved = { candidate: result.candidate, interviews: canReadInterviews ? result.interviews : null }
+            saved = { candidate: finalCandidate, interviews: canReadInterviews ? candidateResult.workspace.interviews : null }
           })
         } catch {
           return send(response, 503, { error: 'Candidate consent could not be saved. Verify the consent ledger migration and retry.', code: 'CANDIDATE_CONSENT_PERSISTENCE_UNAVAILABLE' })
