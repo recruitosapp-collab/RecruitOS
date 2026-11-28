@@ -138,3 +138,5 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - [ ] Preserve the exact Render service srv-dbuut5jl550s73bocf9g as standby until a controlled Cloudflare-only cutover and rollback are verified.
 
 Owner-confirmed build-phase scope: no client/customer production data exists. Do not prioritize heavyweight customer-data export/restore polish or PR #194 for this cutover.
+
+- [x] Recheck essential RecruitOS configuration/test-data counts only and preserve a non-secret build-phase snapshot; no production writes or Preview-to-production data copy.
