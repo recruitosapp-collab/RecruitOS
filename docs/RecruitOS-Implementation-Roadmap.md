@@ -173,3 +173,24 @@ Owner-confirmed build-phase scope: no client/customer production data exists. Do
 
 - [x] Post-scan all five existing native Worker route modules and remove the final direct `request.json()` in Role PATCH; verify zero `request.json()` / `request.text()` calls remain.
 - [ ] Execute the team route no-write regression and the complete auth/document/settings/workspace test suites in a full checkout.
+## P0 Worker cutover checkpoint — 2026-11-28
+
+### Completed in the clean main-based integration PR #188
+
+- One canonical Worker route registry and one dispatcher for the five existing native families: auth/session, documents/private files, workspace, users/roles/audit and settings.
+- Worker-local health route, public API/integrations no-proxy reservation, bounded path normalization, opt-in fallback guard and shared bounded streaming JSON reader.
+- Strict JSON boolean validation for user active state and role canEdit/canManageTeam; invalid string/number/null values now return 400 before persistence. Regression tests added; V8 syntax parse passed, full route tests still pending.
+- Current branch: PR #188, base main SHA b714c7a6840ca05a1760b106e3437d2c2667beba, head 9722f296f392ba43d73e657027aaf6dc089f4dd7 at the time of this checkpoint, 58 commits ahead / 0 behind, Open/Draft/Mergeable.
+
+### P0 blockers before native flags or Render fallback changes
+
+1. Membership-aware authentication: workspace_memberships currently has 0 rows and is not wired into application routes. The current native routes use Worker-bound tenantId, tenant-scoped sessions/stores and active users, but do not verify membership on each read. Update owner bootstrap to create membership and add a shared membership-aware auth check; prove two-tenant isolation in staging.
+2. Atomic mutations: current minimal PR #188 user/role/settings/workspace handlers still write data and audit separately. Integrate the reviewed atomic RPC chain #177/#179/#183/#186 only after disposable PostgreSQL compilation, migration replay, rollback and concurrency tests. Do not enable the affected flags before this.
+3. Complete route parity: Platform Admin, billing/Cashfree, AI provider/model/generation, privacy requests, public API/webhooks and product import/export remain outside the clean dispatcher. Reconcile exact PR dependency chains and preserve one route registry/dispatcher. For import/export prefer #194/#196/#198/#199; exclude competing #190.
+4. Cloudflare preview freshness: the latest recorded successful PR #188 preview is old commit c6fa005; subsequent listed builds were skipped. Current integration head has no verified preview deployment or edge HTTP smoke. Use only the RecruitOS Cloudflare account; do not substitute Recruzant Preview.
+5. CI/build verification: two PR-triggered checks on an intermediate docs commit failed; job logs returned 404 BlobNotFound and steps were empty. No reruns were performed. Full npm test, Vite build and oxlint remain pending in a complete checkout.
+6. Render release workflow: Render service event evt-dc1ke660tbcc73arhrp0 records deletion of production-readiness on 22 November and service branch change to main. cloudflare-production-deploy.yml still requires production-readiness in its push trigger and job condition. Repair this only in the controlled release phase; no workflow or service change was made.
+
+### Release acceptance
+
+Keep all five native route flags default-off and keep Render service srv-dbuut5jl550s73bocf9g active as standby. Do not disable fallback or claim production switched until a current-head isolated RecruitOS Cloudflare deployment proves Node route parity, auth/session, membership and two-tenant isolation, CRUD, billing/Cashfree, documents/private storage compensation, synthetic imports/exports, webhook egress, frontend E2E, PostgreSQL migration replay/rollback/concurrency and real Worker HTTP/Observability smoke. Then disable fallback in controlled stages and verify rollback.
