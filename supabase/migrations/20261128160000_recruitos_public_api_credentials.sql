@@ -73,6 +73,15 @@ begin
   if p_tenant_id is null or p_actor_id is null then
     raise exception using errcode = '22023', message = 'invalid integration owner context';
   end if;
+  perform 1
+  from public.workspace_memberships
+  where tenant_id = p_tenant_id
+    and user_id = p_actor_id::text
+    and status = 'active'
+  for share;
+  if not found then
+    raise exception using errcode = '42501', message = 'active workspace membership is required';
+  end if;
   select exists (
     select 1
     from public.workspace_stores s
@@ -225,7 +234,8 @@ declare
 begin
   perform public.recruitos_assert_integration_owner(p_tenant_id, p_actor_id);
   select * into v_old from public.recruitos_public_api_keys
-  where tenant_id = p_tenant_id and id = p_old_key_id and revoked_at is null
+  where tenant_id = p_tenant_id and id = p_old_key_id and credential_type = 'api_key'
+    and revoked_at is null and (expires_at is null or expires_at > now())
   for update;
   if not found then return jsonb_build_object('revoked', false); end if;
   if p_new_key_id is null or p_new_key_prefix is null
