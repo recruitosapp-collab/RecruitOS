@@ -508,5 +508,20 @@
     "previewDataCopied": false,
     "secretsOrUserPayloadsExported": false,
     "productionDataMutated": false
+  },
+  "privacyRouteSourceState": {
+    "routeGroup": "privacy",
+    "routeFlag": "RECRUITOS_WORKER_PRIVACY_ROUTES_ENABLED",
+    "sourceDefault": "off",
+    "requiredServerBindings": [
+      "RECRUITOS_PRIVACY_POLICY_VERSION",
+      "RECRUITOS_PRIVACY_NOTICE_VERSION"
+    ],
+    "bindingValuesInspected": false,
+    "routeDeployed": false,
+    "migrationFile": "supabase/migrations/20261128070000_recruitos_privacy_request_worker_api.sql",
+    "migrationApplied": false,
+    "fulfillmentEnabled": false,
+    "fulfillmentBehavior": "HTTP 501 until atomic consent/access/correction/erasure executors are staged and verified"
   }
 }
