@@ -90,10 +90,9 @@ test('requires one appended event and sends the expected timestamp/count for opt
   assert.equal(args.p_events.length, 1);
 });
 
-test('rejects an oversized or malformed response and invalid tenant configuration', async () => {
-  const repository = createPrivacyRepository({
+test('rejects an invalid Supabase origin before creating a repository', () => {
+  assert.throws(() => createPrivacyRepository({
     supabaseUrl: 'http://recruitos-staging.supabase.co', serviceRoleKey: 'secret', tenantId,
     fetchImpl: async () => response(baseRequest),
-  });
-  assert.throws(() => repository.createRequest(baseRequest), /HTTPS project origin/i);
+  }), /HTTPS project origin/i);
 });
