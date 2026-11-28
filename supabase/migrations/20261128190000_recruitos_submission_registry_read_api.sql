@@ -7,7 +7,8 @@ begin
   if to_regclass('public.agencies') is null
      or to_regclass('public.workspace_stores') is null
      or to_regclass('public.submissions') is null
-     or to_regclass('public.pipeline_events') is null then
+     or to_regclass('public.pipeline_events') is null
+     or to_regprocedure('public.recruitos_record_candidate_pipeline(uuid,jsonb,jsonb,jsonb,jsonb,jsonb)') is null then
     raise exception 'Apply the RecruitOS tenant and candidate pipeline migrations before the submission read API.';
   end if;
 end;
@@ -142,7 +143,7 @@ begin
          from jsonb_array_elements(v_workspace_submissions) as item(value)
         where jsonb_typeof(item.value) is distinct from 'object'
            or nullif(trim(item.value ->> 'id'), '') is null
-           or nullif(trim(coalesce(item.value ->> 'candidateId', item.value ->> 'candidateRecordId')), '') is null
+           or coalesce(nullif(trim(item.value ->> 'candidateId'), ''), nullif(trim(item.value ->> 'candidateRecordId'), '')) is null
            or nullif(trim(coalesce(item.value ->> 'requirementId', item.value ->> 'requirementRecordId')), '') is null
            or coalesce(nullif(trim(coalesce(item.value ->> 'stage', item.value ->> 'status')), ''), '') = ''
      ) then
