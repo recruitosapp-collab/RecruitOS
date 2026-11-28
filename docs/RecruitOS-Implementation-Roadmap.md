@@ -485,7 +485,7 @@ The Worker team API now rejects non-boolean JSON values for role `canEdit` / `ca
 
 ## 2026-11-28 — Settings atomicity focused validation
 
-- [x] Run the focused Worker settings route and settings RPC/migration contract suites in an isolated Node 22.16 harness: 22/22 passed. The route handler, route tests, bounded JSON reader, migration and migration test files were checked against their exact committed Git blob IDs; the repository adapter method was exercised in a minimal isolated repository wrapper.
+- [x] Run the focused Worker settings route and settings RPC/migration contract suites in an isolated Node 22.16 harness: 23/23 passed. The route handler, route tests, bounded JSON reader, migration and migration test files were checked against their exact committed Git blob IDs; the repository adapter method was exercised in a minimal isolated repository wrapper.
 - [ ] Run the complete repository `npm test`, Vite build and oxlint from a full checkout; execute the SQL migration in disposable PostgreSQL staging with rollback, concurrent-update and two-tenant tests.
 - [ ] Do not apply migration `20261128130000_recruitos_atomic_settings_store_audit.sql` to the shared RecruitOS project; the disposable Supabase branch remains blocked by its explicit compute-cost confirmation gate.
 
