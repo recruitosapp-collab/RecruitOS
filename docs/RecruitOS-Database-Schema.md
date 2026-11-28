@@ -212,3 +212,15 @@ The Submission Pipeline register consumes the existing tenant-scoped `recruitos_
 ## Candidate duplicate review contract — 2026-11-28
 
 Candidate email remains unique within a tenant: a changed/new profile that introduces a duplicate normalized email is rejected with a conflict. Shared phone numbers are not a hard uniqueness violation because household or alternate contact numbers can legitimately be shared. The candidate workflow normalizes phone digits, marks every profile sharing the same normalized phone as `needs_review`, and clears the ambiguous `phone_normalized` projection key so downstream matching cannot treat it as a unique contact. Candidate Registry pages expose the review flag; the UI requires confirmation before adding another profile with a shared phone. This does not replace the separate server-mediated consent evidence workflow.
+
+
+## DPDP privacy request ledger (draft, not applied)
+
+Migration `20261128070000_recruitos_privacy_request_worker_api.sql` adds two tenant-scoped tables:
+
+- `privacy_requests`: request identity, opaque subject/requester references, request type, requester type, status, verification status, received/due/created/updated timestamps and the validated domain payload. The composite primary key is `(tenant_id, request_id)` and the tenant references `agencies(id)`.
+- `privacy_request_events`: append-only event identity, request link, actor/role, changed field names, bounded reason/evidence/completion references, UTC occurrence time and event payload. The composite foreign key `(tenant_id, request_id)` prevents cross-tenant request links. A trigger rejects event UPDATE/DELETE; a second trigger prevents request deletion or identity changes.
+
+The migration enables RLS on both tables, revokes direct privileges from `public`, `anon`, `authenticated` and `service_role`, and exposes only four SECURITY DEFINER RPCs to `service_role`: `recruitos_privacy_create_request`, `recruitos_privacy_get_request`, `recruitos_privacy_list_requests` and `recruitos_privacy_transition_request`. Every function pins `search_path = pg_catalog, public, pg_temp` and checks `auth.role() = 'service_role'`. Create/transition lock the agency row; transition also locks the request, verifies the expected `updated_at` and event count, and appends exactly one event atomically. List pages are capped at 50 rows and offset 500,000.
+
+The Worker API returns privacy summaries without subject/requester references. The route is disabled by default and the migration is source-only. No consent state, candidate profile, private file, access-export payload or erasure target is mutated by these RPCs. Fulfilment remains blocked until separate atomic executors are implemented and staged.
