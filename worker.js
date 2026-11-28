@@ -14,6 +14,7 @@ import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
 import { legacyApiFallbackDisabledResponse } from './worker-api/legacyFallback.js'
 import { createAiCreditReservationRepository } from './worker-api/aiCreditRepository.js'
 import { handleAiGenerationRoute } from './worker-api/aiGenerationRoutes.js'
+import { handleAiModelsRoute } from './worker-api/aiGenerationRoutes.js'
 import { createGeminiProvider } from './worker-api/geminiProvider.js'
 import { createCashfreeBillingRepository } from './worker-api/cashfreeBillingRepository.js'
 import { createCashfreeSandboxProvider } from './worker-api/cashfreeSandboxProvider.js'
@@ -387,7 +388,7 @@ async function platformReadiness(env, tenantId) {
     }
 
 
-    if (incomingUrl.pathname === '/api/ai/generate'
+    if ((incomingUrl.pathname === '/api/ai/generate' || incomingUrl.pathname === '/api/ai/models')
       && env.RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED === 'true') {
       try {
         const repositoryConfig = {
@@ -397,22 +398,27 @@ async function platformReadiness(env, tenantId) {
         };
         const stores = createTenantStoreRepository(repositoryConfig);
         const sessions = createSessionRepository(repositoryConfig);
-        const credits = createAiCreditReservationRepository(repositoryConfig);
         const provider = createGeminiProvider({
           apiKey: env.GEMINI_API_KEY,
           model: env.GEMINI_MODEL || 'gemini-2.5-flash',
         });
-        const nativeResponse = await handleAiGenerationRoute(request, {
-          sessions,
-          stores,
-          credits,
-          consent: credits,
-          entitlements: credits,
-          provider,
-        });
+        let nativeResponse;
+        if (incomingUrl.pathname === '/api/ai/models') {
+          nativeResponse = await handleAiModelsRoute(request, { sessions, stores, provider });
+        } else {
+          const credits = createAiCreditReservationRepository(repositoryConfig);
+          nativeResponse = await handleAiGenerationRoute(request, {
+            sessions,
+            stores,
+            credits,
+            consent: credits,
+            entitlements: credits,
+            provider,
+          });
+        }
         if (nativeResponse) return nativeResponse;
         return Response.json({
-          error: 'Worker AI generation route did not produce a response.',
+          error: 'Worker AI route did not produce a response.',
           code: 'AI_WORKER_ROUTE_UNHANDLED',
         }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
       } catch {
