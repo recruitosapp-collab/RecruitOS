@@ -505,7 +505,8 @@ async function parseImport(job, bytes, workspace, documents, isPreview, backupIn
   }
   if (normalized.documents.length && job.options?.includeDocuments !== true) throw new Error('Importing documents requires explicit document authorization.');
   if (normalized.documents.some((doc) => doc?.attachmentDataUrl) && (job.options?.includeAttachments !== true || job.options?.confirmSensitiveData !== true)) throw new Error('Importing document attachments requires explicit sensitive-data confirmation.');
-  const records = mapArchiveRecords(normalized.records, normalized.documents, job.mapping, job.source_system);
+  const isRecruitOsArchive = parsed.archiveType === 'recruitos-data-archive';
+  const records = mapArchiveRecords(normalized.records, normalized.documents, isRecruitOsArchive ? {} : job.mapping, isRecruitOsArchive ? 'RecruitOS' : job.source_system);
   return { records, documents: records.documents || [], rowCount: Object.values(records).reduce((sum, rows) => sum + rows.length, 0), errors: [], source: normalized.source };
 }
 
