@@ -3,6 +3,7 @@ import { normalizeRequirementRegistryPage } from '../server/requirementRegistryQ
 import { normalizeRequirementRegistryRecord } from '../server/requirementRegistryDetailQuery.js';
 import { buildCandidateWorkflowPayload } from '../server/candidateRegistryPersistence.js';
 import { normalizeCandidateRegistryPage } from '../server/candidateRegistryQuery.js';
+import { normalizeCandidateRegistryRecord } from '../server/candidateRegistryDetailQuery.js';
 import { normalizeInterviewRegistryPage } from '../server/interviewRegistryQuery.js';
 import { normalizePlacementRegistryPage } from '../server/placementRegistryQuery.js';
 import { normalizeFinanceRegistryPage } from '../server/financeRegistryQuery.js';
@@ -527,6 +528,26 @@ export function createTenantStoreRepository({
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS candidate registry returned an invalid response.'); }
       return normalizeCandidateRegistryPage(result, query);
+    },
+
+    async getCandidateRegistryRecord(recordId, options = {}) {
+      const id = String(recordId ?? '');
+      if (!id || id.length > 128 || id !== id.trim()
+        || [...id].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
+        || options == null || typeof options !== 'object' || Array.isArray(options)
+        || Object.keys(options).some((key) => key !== 'includePii')
+        || (options.includePii !== undefined && typeof options.includePii !== 'boolean')) {
+        throw new Error('RecruitOS candidate detail query is invalid.');
+      }
+      const includePii = options.includePii === true;
+      const response = await request('/rest/v1/rpc/recruitos_get_candidate_registry_record', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_tenant_id: tenant, p_record_id: id, p_include_pii: includePii }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS candidate detail registry returned an invalid response.'); }
+      return normalizeCandidateRegistryRecord(result, { includePii });
     },
 
     async listSubmissionRegistry(query) {
