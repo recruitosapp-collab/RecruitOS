@@ -46,3 +46,14 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 ## Accessibility and responsive behavior
 
 Keyboard-operable menus/dialogs, visible focus, labels and validation messages; do not encode status by color alone. On narrow screens, turn wide registers into compact cards or horizontally scrollable tables without hiding key actions.
+
+
+## Admin · Integrations & Data Migration
+
+- Owner-only panel inside Settings. Show recent jobs, operation, format, source label, status, progress, validation errors and duplicate counts.
+- Export choices: signed versioned JSON archive for all supported collections; CSV/XLSX template for one selected entity. JSON can optionally include document metadata and private attachments only after explicit sensitive-data confirmation.
+- Import choices: generic ATS/HRMS/CRM source label, CSV/XLSX/JSON format, entity selection for tabular files, source-header → RecruitOS-field mapping JSON, resumable chunk upload and dry-run preview.
+- Preview shows valid rows, duplicates to skip, relationship errors and a bounded row-level error report. No data changes during upload or preview. Commit requires a separate explicit confirmation and is merge-only; existing records are never overwritten.
+- Preserve stable IDs and relationship references. A concurrent workspace edit after preview blocks commit and requires a fresh import job/preview.
+- Never expose credentials, password hashes, sessions, tokens, API secrets, roles, settings or AI credit balances. Document metadata and attachments require separate explicit authorization. Preview-origin signed exports cannot be imported into production.
+- Generic templates are the only initial adapter. Do not label any ATS/HRMS/CRM vendor as connected until its field and relationship mappings have been verified.
