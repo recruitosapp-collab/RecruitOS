@@ -7,6 +7,7 @@ import { normalizePlacementRegistryPage } from '../server/placementRegistryQuery
 import { normalizeFinanceRegistryPage } from '../server/financeRegistryQuery.js';
 import { normalizeAgreementRegistryPage } from '../server/agreementRegistryQuery.js';
 import { normalizeClientRegistryPage } from '../server/clientRegistryQuery.js';
+import { normalizeSubmissionRegistryPage } from '../server/submissionRegistryQuery.js';
 
 const STORE_KEYS = new Set([
   'users',
@@ -524,6 +525,35 @@ export function createTenantStoreRepository({
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS candidate registry returned an invalid response.'); }
       return normalizeCandidateRegistryPage(result, query);
+    },
+
+    async listSubmissionRegistry(query) {
+      if (!query || typeof query !== 'object'
+        || !Number.isInteger(query.page) || query.page < 1
+        || !Number.isInteger(query.pageSize) || query.pageSize < 1 || query.pageSize > 50
+        || !Number.isInteger(query.offset) || query.offset < 0 || query.offset > 500000
+        || ['clientId', 'requirementId', 'candidateId', 'recruiterId', 'vendorId']
+          .some((key) => String(query[key] || '').length > 128)) {
+        throw new Error('RecruitOS submission registry query is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_list_submission_registry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenant,
+          p_status: query.status || null,
+          p_client_id: query.clientId || null,
+          p_requirement_id: query.requirementId || null,
+          p_candidate_id: query.candidateId || null,
+          p_recruiter_id: query.recruiterId || null,
+          p_vendor_id: query.vendorId || null,
+          p_limit: query.pageSize,
+          p_offset: query.offset,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS submission registry returned an invalid response.'); }
+      return normalizeSubmissionRegistryPage(result, query);
     },
 
     async listClientRegistry(query) {
