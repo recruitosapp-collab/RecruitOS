@@ -51,7 +51,7 @@ export default function DataMigrationPanel({ user }) {
   const [preview, setPreview] = useState(null)
 
   const refreshJobs = useCallback(async () => {
-    const result = await responseJson(await fetch('/api/data-migration/jobs?limit=20', { credentials: 'same-origin' }))
+    const result = await responseJson(await fetch('/api/integrations/data-migration/jobs?limit=20', { credentials: 'same-origin' }))
     setJobs(result.jobs || [])
   }, [])
 
@@ -60,7 +60,7 @@ export default function DataMigrationPanel({ user }) {
   }, [user?.isOwner, refreshJobs])
 
   const loadEvents = async (id) => {
-    const result = await responseJson(await fetch('/api/data-migration/jobs/' + id + '/events?limit=50', { credentials: 'same-origin' }))
+    const result = await responseJson(await fetch('/api/integrations/data-migration/jobs/' + id + '/events?limit=50', { credentials: 'same-origin' }))
     setJobEvents(result.events || [])
     setEventsJobId(id)
   }
@@ -84,7 +84,7 @@ export default function DataMigrationPanel({ user }) {
       options,
       idempotencyKey,
     }
-    const result = await responseJson(await fetch('/api/data-migration/jobs', {
+    const result = await responseJson(await fetch('/api/integrations/data-migration/jobs', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
@@ -98,7 +98,7 @@ export default function DataMigrationPanel({ user }) {
     const parts = []
     let after = -1
     while (true) {
-      const result = await responseJson(await fetch('/api/data-migration/jobs/' + exportJob.id + '/download?after=' + after, { credentials: 'same-origin' }))
+      const result = await responseJson(await fetch('/api/integrations/data-migration/jobs/' + exportJob.id + '/download?after=' + after, { credentials: 'same-origin' }))
       for (const chunk of result.chunks || []) {
         const binary = atob(chunk.payload.base64)
         const bytes = new Uint8Array(binary.length)
@@ -119,7 +119,7 @@ export default function DataMigrationPanel({ user }) {
   }
 
   const loadJob = async (id) => {
-    const result = await responseJson(await fetch('/api/data-migration/jobs/' + id, { credentials: 'same-origin' }))
+    const result = await responseJson(await fetch('/api/integrations/data-migration/jobs/' + id, { credentials: 'same-origin' }))
     setJob(result.job)
     if (result.job?.status === 'previewed') setPreview({ summary: result.job.result || {}, duplicates: result.job.result?.duplicateSamples || [], errors: result.job.error_report || [] })
     else setPreview(null)
@@ -128,7 +128,7 @@ export default function DataMigrationPanel({ user }) {
 
   const uploadAndPreview = async (targetJob) => {
     if (!file) throw new Error('Choose a CSV, XLSX or JSON file first.')
-    const status = await responseJson(await fetch('/api/data-migration/jobs/' + targetJob.id, { credentials: 'same-origin' }))
+    const status = await responseJson(await fetch('/api/integrations/data-migration/jobs/' + targetJob.id, { credentials: 'same-origin' }))
     setJob(status.job)
     const uploaded = new Set(status.uploadedChunkIndexes || [])
     const count = Math.ceil(file.size / CHUNK_BYTES)
@@ -137,7 +137,7 @@ export default function DataMigrationPanel({ user }) {
       if (uploaded.has(index)) continue
       const bytes = new Uint8Array(await file.slice(index * CHUNK_BYTES, Math.min(file.size, (index + 1) * CHUNK_BYTES)).arrayBuffer())
       try {
-        await responseJson(await fetch('/api/data-migration/jobs/' + targetJob.id + '/chunks', {
+        await responseJson(await fetch('/api/integrations/data-migration/jobs/' + targetJob.id + '/chunks', {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
@@ -146,12 +146,12 @@ export default function DataMigrationPanel({ user }) {
         setJob((current) => current ? { ...current, status: 'uploading' } : current)
         setNotice('Uploading import file: ' + (index + 1) + ' / ' + count + ' chunks')
       } catch (reason) {
-        const latest = await fetch('/api/data-migration/jobs/' + targetJob.id, { credentials: 'same-origin' }).then(responseJson).catch(() => null)
+        const latest = await fetch('/api/integrations/data-migration/jobs/' + targetJob.id, { credentials: 'same-origin' }).then(responseJson).catch(() => null)
         if (latest?.job) setJob(latest.job)
         throw reason
       }
     }
-    const result = await responseJson(await fetch('/api/data-migration/jobs/' + targetJob.id + '/preview', {
+    const result = await responseJson(await fetch('/api/integrations/data-migration/jobs/' + targetJob.id + '/preview', {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}',
     }))
     setJob(result.job)
@@ -165,7 +165,7 @@ export default function DataMigrationPanel({ user }) {
     try {
       if (operation === 'export') {
         const created = await createJob('export')
-        const refreshed = created?.status === 'completed' ? created : (await responseJson(await fetch('/api/data-migration/jobs/' + created.id, { credentials: 'same-origin' }))).job
+        const refreshed = created?.status === 'completed' ? created : (await responseJson(await fetch('/api/integrations/data-migration/jobs/' + created.id, { credentials: 'same-origin' }))).job
         setJob(refreshed)
         await downloadExport(refreshed)
         setNotice('Export downloaded. Keep the file in a secure location.')
@@ -191,7 +191,7 @@ export default function DataMigrationPanel({ user }) {
     if (!job?.id || !confirmImport) return
     setBusy(true); setError(''); setNotice('')
     try {
-      const result = await responseJson(await fetch('/api/data-migration/jobs/' + job.id + '/commit', {
+      const result = await responseJson(await fetch('/api/integrations/data-migration/jobs/' + job.id + '/commit', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: true }),
       }))
       setJob(result.job)
