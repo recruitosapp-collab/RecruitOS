@@ -46,6 +46,7 @@ let documentsQueue = Promise.resolve()
 let aiUsageQueue = Promise.resolve()
 let subscriptionQueue = Promise.resolve()
 const aiCreditReservations = new Map()
+const aiCreditReservationKeys = new Set()
 const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors']
 const allModules = ['Dashboard', 'Leads & CRM', 'Agreements', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Documents', 'Collections', 'Recruiters', 'Vendors', 'Reports', 'AI Assistant', 'Settings']
 const defaultRoles = [
@@ -368,12 +369,17 @@ async function reserveAiCredit(month, task, generationId, actorId) {
     const usage = normalizeAiMonthlyUsage(billing, month)
     const reserved = aiCreditReservations.get(month) || 0
     const ledger = normalizeAiCreditLedger(billing.aiCreditLedger || [])
+    if (aiCreditReservationKeys.has(generationId)) {
+      return { allowed: false, blocked: false, duplicate: true, status: 'reserved', usage,
+        check: evaluateAiCreditLimit(entitlements.includedAiCredits, usage.creditsUsed, reserved) }
+    }
     if (ledger.some((entry) => entry.idempotencyKey === 'ai-generation:' + generationId)) {
       return { allowed: false, blocked: false, duplicate: true, status: 'committed', usage,
         check: evaluateAiCreditLimit(entitlements.includedAiCredits, usage.creditsUsed, reserved) }
     }
     const check = evaluateAiCreditLimit(entitlements.includedAiCredits, usage.creditsUsed, reserved)
     if (billing.enforcementEnabled === true && !check.allowed) return { allowed: false, blocked: true, duplicate: false, usage, check, enforced: true }
+    aiCreditReservationKeys.add(generationId)
     aiCreditReservations.set(month, reserved + 1)
     return { allowed: true, blocked: false, duplicate: false, usage, check, enforced: billing.enforcementEnabled === true }
   })
@@ -386,6 +392,7 @@ async function releaseAiCreditReservation(month, generationId) {
     if (cloudPersistenceEnabled) {
       return await settleCloudAiCreditReservation({ generationId, outcome: 'failure' })
     }
+    aiCreditReservationKeys.delete(generationId)
     const current = aiCreditReservations.get(month) || 0
     if (current <= 1) aiCreditReservations.delete(month)
     else aiCreditReservations.set(month, current - 1)
@@ -408,16 +415,18 @@ async function commitAiCreditUsage(month, task, generationId) {
     const billing = settings.billing || {}
     const ledger = normalizeAiCreditLedger(billing.aiCreditLedger || [])
     const existing = ledger.find((entry) => entry.idempotencyKey === 'ai-generation:' + generationId)
-    if (existing) return { duplicate: true, entry: existing }
+    if (existing) { aiCreditReservationKeys.delete(generationId); return { duplicate: true, entry: existing } }
     const { entitlements } = resolveWorkspaceEntitlements(settings)
     const ledgerResult = createAiUsageLedgerEntries({ ledger, month, task, generationId, includedCredits: entitlements.includedAiCredits, priorUsageCredits: normalizeAiMonthlyUsage(billing, month).creditsUsed, at: new Date(), idFactory: randomUUID })
     settings.billing = { ...recordAiCreditUsage(billing, task, month), aiCreditLedger: ledgerResult.ledger }
     await writeStore(settingsFile, settings)
+    aiCreditReservationKeys.delete(generationId)
     return { duplicate: ledgerResult.duplicate, entry: ledgerResult.usageEntry }
   })
   aiUsageQueue = next.catch(() => {})
   const result = await next
   if (!cloudPersistenceEnabled) {
+    aiCreditReservationKeys.delete(generationId)
     const current = aiCreditReservations.get(month) || 0
     if (current <= 1) aiCreditReservations.delete(month)
     else aiCreditReservations.set(month, current - 1)
