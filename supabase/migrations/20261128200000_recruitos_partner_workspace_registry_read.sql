@@ -80,7 +80,7 @@ begin
       select 1 from jsonb_array_elements(v_records) as entry(value)
       where (value ? 'specialties' and jsonb_typeof(value->'specialties') not in ('array', 'string', 'null'))
         or (jsonb_typeof(value->'specialties') = 'array' and exists (
-          select 1 from jsonb_array_elements(value->'specialties') as specialty(item)
+          select 1 from jsonb_array_elements(case when jsonb_typeof(value->'specialties') = 'array' then value->'specialties' else '[]'::jsonb end) as specialty(item)
           where jsonb_typeof(specialty.item) is distinct from 'string'
             or char_length(specialty.item #>> '{}') > 64
         ))
