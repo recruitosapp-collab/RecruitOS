@@ -81,7 +81,9 @@ test('rejects invalid settings values and oversized payloads', async () => {
 test('fails closed when users have not migrated and rejects cross-origin requests', async () => {
   const h = harness();
   h.stores.readStore = async (key) => key === 'users' ? null : h.data[key] ?? null;
-  const unavailable = await handleSettingsRoute(request(), h);\n  assert.equal(unavailable.status, 503);\n  assert.equal((await unavailable.json()).code, 'WORKER_AUTH_STORE_UNAVAILABLE');
+  const unavailable = await handleSettingsRoute(request(), h);
+  assert.equal(unavailable.status, 503);
+  assert.equal((await unavailable.json()).code, 'WORKER_AUTH_STORE_UNAVAILABLE');
   const blocked = await handleSettingsRoute(request('GET', owner, undefined, { Origin: 'https://attacker.example' }), harness());
   assert.equal(blocked.status, 403);
 });
