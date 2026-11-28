@@ -4,7 +4,7 @@ const ALLOWED_STATUSES = new Set([
 ]);
 const ALLOWED_PRIORITIES = new Set(['High', 'Medium', 'Low']);
 const ALLOWED_EVENT_TYPES = new Set(['created', 'updated', 'status_changed']);
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function text(value, maximum, nullable = false, requireTrim = false) {
   if (value == null && nullable) return null;
