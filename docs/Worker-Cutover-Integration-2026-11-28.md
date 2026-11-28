@@ -535,7 +535,7 @@ The authoritative wrangler.jsonc compatibility date is 2026-11-19. Cloudflare do
 ## Fresh read-only inventory refresh
 
 - 61 Worker-named branches compared against main SHA b714c7a6840ca05a1760b106e3437d2c2667beba: 50 have main as exact merge base; 11 diverged.
-- The repository had 182 open PRs across two REST pages. 80 matched the explicit Worker/Cloudflare/cutover/Render/Supabase-tenant title-or-branch filter. Matching base/head SHA relationships yielded 63 direct parent-head edges; these edges are recorded in the ancestry ledger.
+- The repository had 183 open PRs across two REST pages. 80 matched the explicit Worker/Cloudflare/cutover/Render/Supabase-tenant title-or-branch filter. Following exact base/head SHA relationships through the open-PR set yielded a 114-PR transitive dependency closure and 104 direct parent-head edges; the complete SHA table is in the ancestry ledger.
 - Render recruitos-api remains active, Node/main, one instance, unsuspended, maintenance disabled, auto-deploy off. Latest live deployment remains dep-dc09s6l6e07s73c4e5pg at commit f39904e4f33bd94b488033fe808fb56ef0f3e59a. Five 18-Nov deployment attempts failed with nonZeroExit: 1 despite successful build events; a later attempt for the same commit succeeded. No eviction/OOM is recorded. 28-Nov metrics returned no samples, so upstream traffic volume is unknown.
 - The previously deployed preview used application commit 3c0397e679808aeac97ef892636b28007bf97395. The owner-bootstrap changes in this update are newer and are not deployed to that preview. Direct workers.dev HTTP remained inaccessible to the execution client; no edge route smoke is claimed.
 - Render service and production Cloudflare settings remain unchanged. No production DB writes/migrations or Preview-to-production data copies occurred.
@@ -550,3 +550,14 @@ The new migration-contract test was executed in an isolated Node 22.16 harness: 
 Two automatic PR checks were triggered by earlier branch commits: Quality checks run 1076 and RecruitOS CI run 477. Both failed. Their job-log downloads returned 404 BlobNotFound, so the failure cause is unknown. No workflow was manually dispatched or rerun. Subsequent documentation commits use [skip ci].
 
 The last recorded Cloudflare preview predates this owner-bootstrap code update; current-head edge execution remains unverified.
+
+
+## Current integration checkpoint — 2026-11-28
+
+PR #188 remains the only clean main-based Worker integration branch. Latest verified head: 7b78bbd836510561b7456797a0df355506c87663; 87 commits ahead / 0 behind exact main SHA b714c7a6840ca05a1760b106e3437d2c2667beba; 34 files changed; 3,286 additions / 200 deletions; Open/Draft/Mergeable.
+
+The exact Node route scan found 22 equality routes in server/index.js; 12 have Worker-native coverage in the current five families plus local health. Platform Admin, backup, billing/Cashfree, AI, privacy, public API/webhooks and import/export remain missing or unintegrated. The full exact-path table is in docs/cloudflare-api-route-parity-inventory.md.
+
+The owner-bootstrap audit migration contract test passed 3/3 in isolated Node 22.16. V8 syntax parsing passed for modified Worker/Node modules. New auth-route/adapter integration tests, PostgreSQL compilation/replay/rollback/concurrency, full npm test, Vite build, oxlint and current-head edge HTTP remain pending. Two automatic Actions checks failed with unavailable job logs (404 BlobNotFound); no rerun was performed. The latest docs-only head uses [skip ci] and has no workflow runs/status.
+
+The last recorded Cloudflare preview is stale relative to the owner-bootstrap code update. Render recruitos-api remains active standby and unchanged; production fallback remains unchanged. No production DB write/migration, Preview-to-production copy or production Cloudflare change occurred.
