@@ -567,7 +567,7 @@ export async function handleDataMigrationRoute(request, {
   now = () => Date.now(),
 } = {}) {
   const url = new URL(request.url);
-  if (url.pathname !== '/api/data-migration' && !url.pathname.startsWith('/api/data-migration/')) return null;
+  if (url.pathname !== '/api/integrations/data-migration' && !url.pathname.startsWith('/api/integrations/data-migration/')) return null;
   const currentTenant = String(tenantId || '').trim().toLowerCase();
   if (!UUID_PATTERN.test(currentTenant) || repository?.tenantId !== currentTenant
     || typeof backupIntegrity?.sign !== 'function' || typeof backupIntegrity?.verify !== 'function') {
@@ -581,12 +581,12 @@ export async function handleDataMigrationRoute(request, {
   const actor = auth.actor;
   const path = url.pathname;
 
-  if (path === '/api/data-migration/jobs' && request.method === 'GET') {
+  if (path === '/api/integrations/data-migration/jobs' && request.method === 'GET') {
     try { return json({ jobs: await repository.listJobs(Number(url.searchParams.get('limit')) || 25) }); }
     catch { return json({ error: 'Could not load data migration jobs.' }, 503); }
   }
 
-  if (path === '/api/data-migration/jobs' && request.method === 'POST') {
+  if (path === '/api/integrations/data-migration/jobs' && request.method === 'POST') {
     const parsed = await readBoundedJson(request, 32_768);
     if (parsed.error) return json({ error: parsed.error }, parsed.status);
     const body = parsed.value;
