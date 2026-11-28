@@ -5,7 +5,17 @@ export function isApiRequestPath(pathname) {
 function isWorkerOnlyPublicApiPath(pathname) {
   const raw = String(pathname || '').toLowerCase();
   const candidates = [raw];
-  try { candidates.push(decodeURIComponent(raw)); } catch { /* malformed paths are checked in raw form */ }
+  let decoded = raw;
+  for (let pass = 0; pass < 2; pass += 1) {
+    try {
+      const next = decodeURIComponent(decoded);
+      if (next === decoded) break;
+      candidates.push(next);
+      decoded = next;
+    } catch {
+      break;
+    }
+  }
   return candidates.some((candidate) => {
     const normalized = '/' + candidate.replaceAll(String.fromCharCode(92), '/').split('/').filter(Boolean).join('/');
     return normalized.startsWith('/api/v1') || normalized.startsWith('/api/integrations');

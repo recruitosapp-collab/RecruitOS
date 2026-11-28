@@ -11,7 +11,7 @@ test('public API v1 and integration management routes are Worker-only even when 
 });
 
 test('public API reservation handles encoded and case-variant path prefixes', async () => {
-  for (const pathname of ['/api/%76%31/candidates', '/API/INTEGRATIONS/api-keys']) {
+  for (const pathname of ['/api/%76%31/candidates', '/api/%2576%2531/candidates', '/API/INTEGRATIONS/api-keys', '/api//v1/candidates']) {
     const response = legacyApiFallbackDisabledResponse(new Request('https://recruitos.example' + pathname), {});
     assert.equal(response.status, 501, pathname);
     assert.equal((await response.json()).code, 'WORKER_PUBLIC_API_NOT_ENABLED', pathname);
