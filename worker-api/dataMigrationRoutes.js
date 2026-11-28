@@ -6,8 +6,10 @@ const CHUNK_BYTES = 256 * 1024;
 const MAX_CHUNKS = 200;
 const MAX_IMPORT_RECORDS = 100_000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-function isForbiddenField(key) {
+function isForbiddenField(key, allowAttachmentData = false) {
   const normalized = String(key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const attachmentField = /(attachmentdataurl|filedata|filebytes|contentbase64|base64data|binarydata)/.test(normalized);
+  if (attachmentField) return !(allowAttachmentData && normalized === 'attachmentdataurl');
   return /(password|passhash|salt|session|token|apikey|credential|authorization|privatekey|servicerolekey|signingkey|encryptionkey|privatefilekey|storagepath)/.test(normalized)
     || normalized === 'secret' || normalized.endsWith('secret') || normalized.includes('secretkey');
 }
@@ -138,16 +140,16 @@ function stripSensitive(value) {
   return result;
 }
 
-function rejectSensitive(value, path = 'record', depth = 0) {
+function rejectSensitive(value, path = 'record', depth = 0, allowAttachmentData = false) {
   if (depth > 32) throw new Error('Imported record nesting exceeds the supported depth.');
   if (Array.isArray(value)) {
-    value.forEach((item, index) => rejectSensitive(item, path + '[' + index + ']', depth + 1));
+    value.forEach((item, index) => rejectSensitive(item, path + '[' + index + ']', depth + 1, allowAttachmentData));
     return;
   }
   if (!value || typeof value !== 'object') return;
   for (const [key, item] of Object.entries(value)) {
-    if (isForbiddenField(key)) throw new Error('Sensitive credential/session field is not importable: ' + path + '.' + key);
-    rejectSensitive(item, path + '.' + key, depth + 1);
+    if (isForbiddenField(key, allowAttachmentData)) throw new Error('Sensitive credential/session or attachment field is not authorized: ' + path + '.' + key);
+    rejectSensitive(item, path + '.' + key, depth + 1, allowAttachmentData);
   }
 }
 
@@ -259,7 +261,7 @@ function normalizeArchiveRecords(parsed, job) {
   return { records, documents, source: { system: job.source_system || 'generic', environment: 'external' } };
 }
 
-function mapArchiveRecords(records, documents, mapping, sourceSystem) {
+function mapArchiveRecords(records, documents, mapping, sourceSystem, options = {}) {
   const normalized = {};
   const totalRows = Object.values(records || {}).reduce((sum, rows) => sum + (Array.isArray(rows) ? rows.length : 0), 0) + documents.length;
   if (totalRows > MAX_IMPORT_RECORDS) throw new Error('JSON archive exceeds the 100,000 record limit.');
@@ -520,7 +522,7 @@ async function parseImport(job, bytes, workspace, documents, isPreview, backupIn
   if (normalized.documents.length && job.options?.includeDocuments !== true) throw new Error('Importing documents requires explicit document authorization.');
   if (normalized.documents.some((doc) => doc?.attachmentDataUrl) && (job.options?.includeAttachments !== true || job.options?.confirmSensitiveData !== true)) throw new Error('Importing document attachments requires explicit sensitive-data confirmation.');
   const isRecruitOsArchive = parsed.archiveType === 'recruitos-data-archive';
-  const records = mapArchiveRecords(normalized.records, normalized.documents, isRecruitOsArchive ? {} : job.mapping, isRecruitOsArchive ? 'RecruitOS' : job.source_system);
+  const records = mapArchiveRecords(normalized.records, normalized.documents, isRecruitOsArchive ? {} : job.mapping, isRecruitOsArchive ? 'RecruitOS' : job.source_system, job.options);
   return { records, documents: records.documents || [], rowCount: Object.values(records).reduce((sum, rows) => sum + rows.length, 0), errors: [], source: normalized.source };
 }
 
