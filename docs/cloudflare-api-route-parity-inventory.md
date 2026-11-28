@@ -102,3 +102,8 @@ PR #188 now blocks `/api/v1` and `/api/integrations` from the legacy proxy even 
 
 Local validation: 9/9 Node tests passed for the exact committed fallback helper/test pair. An isolated RecruitOS Cloudflare Worker deployment was accepted (deployment `9e7811b4-aa0e-471c-927e-cd554160d1d5`, version `32dc8c14-d6a9-4497-863a-e4a7fa178dc5`, zero bindings). Public HTTP invocation remained inaccessible from the available clients, so edge execution remains unverified.
 
+
+
+### Health payload compatibility note
+
+Node `GET /api/health` currently returns `{ status: 'ok' }`. The Worker health alias returns the same `status: 'ok'` plus additive `service` and `runtime` fields, with `Cache-Control: no-store`; non-GET methods return 405 with `Allow: GET`. This is backward-compatible for status consumers but not byte-for-byte payload parity. Keep the additive metadata documented rather than claiming identical response bodies.
