@@ -46,6 +46,52 @@ export function createAiCreditReservationRepository({ supabaseUrl, serviceRoleKe
       if (!data || typeof data.allowed !== 'boolean' || !UUID.test(String(data.auditReference || ''))) throw new Error('AI processing consent audit result is invalid.');
       return { allowed: data.allowed, auditReference: data.auditReference, reason: typeof data.reason === 'string' ? data.reason.slice(0, 120) : null };
     },
+    async readConsent({ actorId, subjectRef = null }) {
+      const actor = boundedText(actorId, 'AI consent actor ID', 128);
+      const subject = subjectRef == null ? null : boundedText(subjectRef, 'AI consent subject reference', 64);
+      if (subject !== null && !UUID.test(subject)) throw new TypeError('AI consent subject reference is invalid.');
+      const data = await rpc('recruitos_read_ai_processing_consent', { p_tenant_id: tenant, p_actor_id: actor, p_subject_ref: subject });
+      const validStatus = (value) => value && ['missing', 'granted', 'withdrawn'].includes(value.status);
+      if (!data || !validStatus(data.tenant)
+        || (subject !== null && (!validStatus(data.candidate) || String(data.candidate.subjectRef || '').toLowerCase() !== subject.toLowerCase()))) {
+        throw new Error('AI consent read RPC returned an invalid result.');
+      }
+      return {
+        tenant: { status: data.tenant.status, consentVersion: data.tenant.consentVersion || null,
+          grantedAt: data.tenant.grantedAt || null, withdrawnAt: data.tenant.withdrawnAt || null, updatedAt: data.tenant.updatedAt || null },
+        candidate: subject === null ? null : { subjectRef: subject, status: data.candidate.status,
+          consentVersion: data.candidate.consentVersion || null, grantedAt: data.candidate.grantedAt || null,
+          withdrawnAt: data.candidate.withdrawnAt || null, updatedAt: data.candidate.updatedAt || null },
+      };
+    },
+    async setConsent({ actorId, scope, subjectRef = null, action, consentVersion, evidenceRef, evidenceRefHash, idempotencyKey, requestHash }) {
+      const actor = boundedText(actorId, 'AI consent actor ID', 128);
+      const version = boundedText(consentVersion, 'AI consent version', 64);
+      const evidence = boundedText(evidenceRef, 'AI consent evidence reference', 128);
+      const key = boundedText(idempotencyKey, 'AI consent idempotency key', 128);
+      const evidenceHash = boundedText(evidenceRefHash, 'AI consent evidence hash', 64);
+      const hash = boundedText(requestHash, 'AI consent request hash', 64);
+      const subject = subjectRef == null ? null : boundedText(subjectRef, 'AI consent subject reference', 64);
+      if (!['tenant', 'candidate'].includes(scope) || !['grant', 'withdraw'].includes(action)
+        || (scope === 'tenant' && subject !== null) || (scope === 'candidate' && (!subject || !UUID.test(subject)))
+        || !/^[A-Za-z0-9._:-]{1,64}$/.test(version) || !/^[A-Za-z0-9._:-]{3,128}$/.test(evidence)
+        || !/^[A-Za-z0-9._:-]{8,128}$/.test(key) || !/^[0-9a-f]{64}$/.test(evidenceHash) || !/^[0-9a-f]{64}$/.test(hash)) {
+        throw new TypeError('AI consent mutation details are invalid.');
+      }
+      const data = await rpc('recruitos_set_ai_processing_consent', {
+        p_tenant_id: tenant, p_actor_id: actor, p_scope: scope, p_subject_ref: subject,
+        p_action: action, p_consent_version: version, p_evidence_ref: evidence,
+        p_evidence_ref_hash: evidenceHash, p_idempotency_key: key, p_request_hash: hash,
+      });
+      const expectedStatus = action === 'grant' ? 'granted' : 'withdrawn';
+      if (!data || data.allowed !== true || typeof data.duplicate !== 'boolean' || data.status !== expectedStatus
+        || data.scope !== scope || String(data.subjectRef || '').toLowerCase() !== String(subject || '').toLowerCase()
+        || !UUID.test(String(data.auditReference || '')) || !Number.isFinite(Date.parse(String(data.recordedAt || '')))) {
+        throw new Error('AI consent mutation RPC returned an invalid result.');
+      }
+      return { allowed: true, duplicate: data.duplicate, scope, subjectRef: subject,
+        status: expectedStatus, consentVersion: version, auditReference: data.auditReference, recordedAt: data.recordedAt };
+    },
     async reserve(input) {
       const normalized = normalizeAiCreditReservationInput(input);
       const data = await rpc('recruitos_ai_credit_reserve_versioned', { p_tenant_id: tenant, p_snapshot_id: normalized.snapshotId, p_task: normalized.task, p_generation_id: normalized.generationId, p_actor_id: normalized.actorId, p_ttl_seconds: normalized.ttlSeconds });

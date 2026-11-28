@@ -14,6 +14,7 @@ import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
 import { legacyApiFallbackDisabledResponse } from './worker-api/legacyFallback.js'
 import { createAiCreditReservationRepository } from './worker-api/aiCreditRepository.js'
 import { handleAiGenerationRoute, handleAiModelsRoute, handleAiResumeExtractionRoute } from './worker-api/aiGenerationRoutes.js'
+import { handleAiConsentRoute } from './worker-api/aiConsentRoutes.js'
 import { createGeminiProvider } from './worker-api/geminiProvider.js'
 import { createCashfreeBillingRepository } from './worker-api/cashfreeBillingRepository.js'
 import { createCashfreeSandboxProvider } from './worker-api/cashfreeSandboxProvider.js'
@@ -202,6 +203,13 @@ async function platformReadiness(env, tenantId) {
   }
 }
 
+  if (incomingUrl.pathname === '/api/ai/consent' && env.RECRUITOS_WORKER_AI_CONSENT_ROUTES_ENABLED !== 'true') {
+    return Response.json({
+      error: 'Worker AI consent management is disabled in this environment.',
+      code: 'AI_CONSENT_ROUTES_DISABLED',
+    }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
+  }
+
   const routeConfig = resolveEnabledRouteConfig({
       pathname: incomingUrl.pathname,
       method: request.method,
@@ -386,6 +394,30 @@ async function platformReadiness(env, tenantId) {
       }
     }
 
+
+    if (routeConfig?.group === 'ai-consent') {
+      try {
+        const repositoryConfig = {
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+          tenantId: runtimeTenantId,
+        };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        const consent = createAiCreditReservationRepository(repositoryConfig);
+        const nativeResponse = await handleAiConsentRoute(request, {
+          sessions, stores, consent, cryptoImpl: globalThis.crypto,
+        });
+        if (nativeResponse) return nativeResponse;
+        return Response.json({ error: 'Worker AI consent route did not produce a response.' }, {
+          status: 503, headers: { 'Cache-Control': 'no-store' },
+        });
+      } catch {
+        return Response.json({ error: 'Worker AI consent management is unavailable.' }, {
+          status: 503, headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
 
     if ((incomingUrl.pathname === '/api/ai/generate' || incomingUrl.pathname === '/api/ai/models')
       && env.RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED === 'true') {

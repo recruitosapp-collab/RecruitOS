@@ -19,6 +19,8 @@ const routeCases = [
   { group: 'documents', flag: 'RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED', path: '/api/documents', method: 'GET' },
   { group: 'backup', flag: 'RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED', path: '/api/backup', method: 'GET' },
   { group: 'ai-generation', flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED', path: '/api/ai/generate', method: 'POST' },
+  { group: 'ai-consent', flag: 'RECRUITOS_WORKER_AI_CONSENT_ROUTES_ENABLED', path: '/api/ai/consent', method: 'GET' },
+  { group: 'ai-consent', flag: 'RECRUITOS_WORKER_AI_CONSENT_ROUTES_ENABLED', path: '/api/ai/consent', method: 'POST' },
   { group: 'ai-resume-extraction', flag: 'RECRUITOS_WORKER_AI_RESUME_EXTRACTION_ROUTES_ENABLED', path: '/api/ai/extract-resume', method: 'POST' },
   { group: 'ai-usage', flag: 'RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED', path: '/api/ai/usage', method: 'POST' },
   { group: 'platform-admin', flag: 'RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED', path: '/api/platform-admin/workspaces', method: 'GET' },
@@ -378,4 +380,23 @@ test('unsupported methods on Gemini model discovery remain in the enabled Worker
   });
   assert.equal(result?.group, 'ai-generation');
   assert.equal(result?.ready, true);
+});
+
+
+test('AI consent management is separately gated and does not require a Gemini secret', () => {
+  const enabled = resolveEnabledRouteConfig({
+    pathname: '/api/ai/consent',
+    method: 'POST',
+    env: { ...baseEnv, GEMINI_API_KEY: '', RECRUITOS_WORKER_AI_CONSENT_ROUTES_ENABLED: 'true' },
+    tenantId,
+  });
+  assert.equal(enabled?.group, 'ai-consent');
+  assert.equal(enabled?.ready, true);
+  assert.deepEqual(enabled?.missingBindings, []);
+  assert.equal(resolveEnabledRouteConfig({
+    pathname: '/api/ai/consent',
+    method: 'POST',
+    env: { ...baseEnv, RECRUITOS_WORKER_AI_CONSENT_ROUTES_ENABLED: 'false' },
+    tenantId,
+  }), null);
 });

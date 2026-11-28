@@ -34,9 +34,22 @@ The migration creates proposed plans/plan_versions/subscriptions foundations, im
 
 - The last recorded inventory in PR #135 reported `GEMINI_API_KEY` absent. Its current Worker binding-name presence was not reverified in this route-integration run; treat it as unavailable. No secret value was read or changed.
 - No disposable PostgreSQL branch exists. The migration has not been applied. Reservation migrations #118/#132 are still Draft and not part of the Platform Foundation ancestry.
-- No DPDP consent-grant workflow currently populates tenant_ai_processing_consents or ai_processing_consents; all Gemini calls remain denied until tenant-level approval and (for candidate tasks) per-subject consent are recorded through a reviewed workflow.
+- Owner-managed tenant/candidate grant and withdrawal RPCs, an append-only consent-change audit table, an internal Worker route and an owner UI are now authored in a separate default-off increment. No consent records are seeded; all Gemini calls remain denied until actual consent is explicitly recorded and verified.
 - The Gemini handler is registered in the coordinated PR #139 → #157 → #160 → #164 chain behind `RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED`. All AI/billing route flags remain off. No production or Preview Worker deployment, external Gemini call, Cashfree call, payment or route-flag change was performed.
 
 ## Verification
 
 Provider-independent Node regression tests are added for repository, route handler, provider adapter, Worker dispatch and migration source contracts. Exact committed route-handler source was also executed in an isolated V8 harness for success/settlement ordering, consent-denial release, provider-failure release and duplicate-generation rejection (4/4). Adapter/provider source checks passed (10/10), JavaScript syntax checks passed (13/13), and SQL source-contract assertions passed (8/8). Full Node tests/build/lint and actual PostgreSQL/Cloudflare runtime tests remain release gates.
+
+
+## Owner-managed external-AI consent lifecycle
+
+- `GET /api/ai/consent` and `POST /api/ai/consent` are internal owner-session routes, not Public API v1 and not API-key scopes.
+- Gate: `RECRUITOS_WORKER_AI_CONSENT_ROUTES_ENABLED=true` (default off). Consent administration does not require a Gemini secret; generation still requires `GEMINI_API_KEY`.
+- Only an authenticated active workspace owner can read or change tenant-level or candidate-level external-AI consent.
+- Mutations require same-origin POST, explicit grant/withdraw confirmation, a matching `Idempotency-Key` header/body, a consent version and a non-PII evidence reference.
+- Tenant-scoped RPCs bind to the Worker tenant, require active membership, serialize with the AI authorization lock, persist idempotent changes and append an immutable consent event. Audit events retain a SHA-256 hash of the evidence reference, not consent document content.
+- Candidate grants are accepted only for a candidate UUID currently present in that tenant's workspace. AI authorization rechecks current candidate existence, so stale consent for a deleted candidate cannot authorize processing.
+- The owner UI records a previously obtained consent; it does not collect consent from candidates. No consent is seeded or presumed. Gemini generation remains denied until the tenant grant and, for candidate tasks, every referenced candidate grant are active.
+- Withdrawing tenant consent blocks later Gemini authorization; withdrawing candidate consent blocks tasks that reference that candidate. Existing generation audit events are append-only.
+- Consent route, migration and UI remain default-off/unvalidated until disposable PostgreSQL and authenticated Cloudflare staging tests pass.
