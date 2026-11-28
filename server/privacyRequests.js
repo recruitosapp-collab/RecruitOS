@@ -17,7 +17,7 @@ const FULFILMENT = Object.freeze({ access: 'export_delivered', correction: 'corr
 function need(ok, message) { if (!ok) throw new Error(message) }
 function secureUuid() {
   need(globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function', 'Secure UUID generation is unavailable.')
-  return globalThis.crypto.secureUuid()
+  return globalThis.crypto['randomUUID']()
 }
 function text(value, label, max = 160) {
   need(typeof value === 'string', label + ' is required.')
