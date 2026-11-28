@@ -78,6 +78,7 @@ export default function DataMigrationPanel({ user }) {
   const [errorDone, setErrorDone] = useState(true)
   const [errorLoading, setErrorLoading] = useState(false)
   const [errorDownloading, setErrorDownloading] = useState(false)
+  const [pendingIdempotency, setPendingIdempotency] = useState(null)
 
   const refreshJobs = useCallback(async () => {
     const result = await responseJson(await fetch('/api/integrations/data-migration/jobs?limit=20', { credentials: 'same-origin' }))
@@ -155,7 +156,6 @@ export default function DataMigrationPanel({ user }) {
   const createJob = async (kind, sourceManifest = null) => {
     const mapping = JSON.parse(mappingText || '{}')
     if (!mapping || typeof mapping !== 'object' || Array.isArray(mapping)) throw new Error('Field mapping must be a JSON object.')
-    const idempotencyKey = randomKey()
     const body = {
       operation: kind,
       format,
@@ -163,14 +163,20 @@ export default function DataMigrationPanel({ user }) {
       sourceSystem: sourceSystem.trim() || 'generic',
       mapping,
       options: sourceManifest ? { ...options, sourceManifest } : options,
-      idempotencyKey,
     }
+    const requestFingerprint = JSON.stringify(body)
+    const idempotencyKey = pendingIdempotency?.fingerprint === requestFingerprint
+      ? pendingIdempotency.key
+      : randomKey()
+    setPendingIdempotency({ fingerprint: requestFingerprint, key: idempotencyKey })
+    body.idempotencyKey = idempotencyKey
     const result = await responseJson(await fetch('/api/integrations/data-migration/jobs', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify(body),
     }))
+    setPendingIdempotency(null)
     setJob(result.job || null)
     return result.job
   }
