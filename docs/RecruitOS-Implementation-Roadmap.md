@@ -690,3 +690,14 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [ ] Run focused Node tests and the full npm test, build and lint suites.
 - [ ] Replay the ordered interview lifecycle, list-read and detail-read migrations in disposable PostgreSQL; verify postflight, rollback, query plans, event-history reconciliation, concurrency and two-tenant signed-in Worker E2E.
 - [ ] Keep Public API and webhook production flags default-off until the complete staging/security acceptance gate passes.
+
+
+## 2026-11-29 — Transactional interview webhook outbox parity
+
+- [x] Add an AFTER INSERT trigger on append-only public.interview_events that emits interview.scheduled, interview.updated or interview.completed through the existing tenant-scoped webhook outbox.
+- [x] Keep payloads minimized to stable IDs, changed fields, status/outcome, round and date; omit candidate name/contact data, feedback, meeting links, actor data and event snapshots.
+- [x] Replace the generic workspace Interview emitter with a per-record compatibility fallback that detects an already-emitted precise event and avoids duplicate deliveries.
+- [x] Handle both atomic write orderings: event-first writes suppress the generic workspace event; pipeline-first writes replace the uncommitted generic event/deliveries with the precise event in the same transaction.
+- [x] Add migration contract tests and read-only preflight/postflight plus disposable-only rollback.
+- [ ] Replay the webhook delivery, workspace outbox and interview lifecycle migrations in disposable PostgreSQL; verify no duplicate delivery rows in both transaction orderings, rollback, concurrent writes and signed-in two-tenant delivery.
+- [ ] Keep webhook delivery production flags default-off until staging confirms the event-to-delivery transaction and receiver replay tests.
