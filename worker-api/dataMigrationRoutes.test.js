@@ -161,6 +161,16 @@ test('CSV preview skips duplicate candidate emails without overwriting existing 
   assert.equal(h.storePayloads.workspace.candidates.length, 1);
 });
 
+test('credential-like source headers and mapped credential targets are validation errors', async () => {
+  const h = harness();
+  const job = await createImportJob(h);
+  await uploadText(h, job.id, 'id,API Key\\ncandidate-1,secret-value\\n');
+  const preview = await handleDataMigrationRoute(request('/api/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps);
+  const body = await preview.json();
+  assert.equal(body.summary.errorRows, 1);
+  assert.equal(h.storePayloads.workspace.candidates.length, 0);
+});
+
 test('signed Preview JSON archive cannot be imported into a production Worker', async () => {
   const h = harness({ isPreview: false });
   const job = await createImportJob(h, 'json', null);
@@ -179,7 +189,7 @@ test('signed Preview JSON archive cannot be imported into a production Worker', 
 test('JSON export removes credentials and session-like fields and signs tenant provenance', async () => {
   const h = harness({ workspace: {
     clients: [], requirements: [], interviews: [],
-    candidates: [{ id: 'candidate-1', name: 'Asha', passwordHash: 'never-export', sessionToken: 'never-export', email: 'asha@example.test' }],
+    candidates: [{ id: 'candidate-1', name: 'Asha', passwordHash: 'never-export', sessionToken: 'never-export', secretaryName: 'Operations', email: 'asha@example.test' }],
     workspaceData: {},
   } });
   const response = await handleDataMigrationRoute(request('/api/data-migration/jobs', 'POST', {
@@ -195,6 +205,7 @@ test('JSON export removes credentials and session-like fields and signs tenant p
   assert.equal(archive.source.environment, 'production');
   assert.equal(archive.records.candidates[0].passwordHash, undefined);
   assert.equal(archive.records.candidates[0].sessionToken, undefined);
+  assert.equal(archive.records.candidates[0].secretaryName, 'Operations');
   assert.equal(archive.integrity.signature, 'test-signature');
 });
 
