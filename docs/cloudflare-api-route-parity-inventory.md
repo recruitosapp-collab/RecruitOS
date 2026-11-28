@@ -27,9 +27,9 @@ The main branch does not contain `worker-api/routeConfig.js`; route selection is
 |---|---|---|---|
 | Health | `GET /api/health` | Yes, direct Worker response | Health parity added by PR #188 |
 | Auth/session | `GET /api/auth/setup-status`, `POST /api/auth/setup`, `POST /api/auth/login`, `GET /api/auth/session`, `POST /api/auth/logout` | Yes, behind auth flag | Full authenticated staging still required |
-| Audit | `GET /api/audit` | Yes, behind team flag | Unsupported methods are not explicitly dispatched by the main condition |
-| Roles | `GET/POST /api/roles`, `PATCH/DELETE /api/roles/:id` | Yes, behind team flag | Full role CRUD and session-revocation E2E pending |
-| Users | `GET/POST /api/users`, `PATCH/DELETE /api/users/:id` | Yes, behind team flag | Full user CRUD and membership E2E pending |
+| Audit | `GET /api/audit` | Yes, behind team flag | Non-GET methods now return native 405; audit writes for team mutations are included in the atomic user/role RPC. Migration remains source-only and staging-gated |
+| Roles | `GET/POST /api/roles`, `PATCH/DELETE /api/roles/:id` | Yes, behind team flag | Worker mutations now use atomic role+audit RPC with optimistic conflict handling; PostgreSQL replay and role CRUD E2E pending |
+| Users | `GET/POST /api/users`, `PATCH/DELETE /api/users/:id` | Yes, behind team flag | Worker mutations now use atomic user+audit RPC; membership reconciliation and durable-session deletion share the transaction. PostgreSQL replay and two-tenant CRUD E2E pending |
 | Platform Admin | `GET /api/platform-admin/status`, `GET /api/platform-admin/workspaces`, `GET/PATCH /api/platform-admin/workspaces/:tenantId/controls`, `PATCH .../plan`, `PATCH .../trial`, `POST .../credits`, `GET .../audit`, `GET .../details` | No | Legacy Render path on main; open PR chain is not yet staging-accepted |
 | Backup | `GET /api/backup`, `POST /api/backup/restore` | No | Keep separate; owner confirmed no customer data and no need for exporter polish absent new local assets |
 | Billing | `POST /api/billing/cashfree/webhook`, `GET/POST /api/billing/subscription`, `GET/POST /api/billing/ai-ledger`, `GET /api/billing/entitlements` | No | Billing/Cashfree PR chain remains default-off and staging-gated |
@@ -71,8 +71,8 @@ Source refs: `server/index.js` blob `3c88910bdd8b1a3c3adacecf091836c0f36818ec`; 
 | `/api/health` | GET | Only `/api/edge-health` on main; #188 adds the health alias | Compatible port in #188 |
 | `/api/auth/setup-status`, `/api/auth/setup`, `/api/auth/login`, `/api/auth/session`, `/api/auth/logout` | GET/POST | Native session handler behind `RECRUITOS_WORKER_AUTH_ROUTES_ENABLED` | Implemented, flag/staging gated |
 | `/api/audit` | GET | Team handler behind `RECRUITOS_WORKER_TEAM_ROUTES_ENABLED` | Read path implemented, flag gated |
-| `/api/roles`, `/api/roles/:id` | GET/POST/PATCH/DELETE | Team handler behind team flag | Implemented in source chain; atomic/audit and full staging still gated |
-| `/api/users`, `/api/users/:id` | GET/POST/PATCH/DELETE | Team handler behind team flag | Implemented in source chain; full membership/session E2E pending |
+| `/api/roles`, `/api/roles/:id` | GET/POST/PATCH/DELETE | Team handler behind team flag | Atomic role+audit RPC adapter integrated; migration source-only; full staging still gated |
+| `/api/users`, `/api/users/:id` | GET/POST/PATCH/DELETE | Team handler behind team flag | Atomic user+audit RPC adapter integrates membership reconciliation and session deletion; migration source-only; full membership/session E2E pending |
 | `/api/platform-admin/*` | GET/PATCH/POST | No native handler on main | Open dependency chain; not integrated |
 | `/api/backup`, `/api/backup/restore` | GET/POST | No native handler on main | Deferred; no customer data discovered/confirmed |
 | `/api/billing/cashfree/webhook` | POST | No native handler on main | Cashfree source chain remains default-off and staging gated |
@@ -175,7 +175,7 @@ Source baseline: `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`. Node rout
 
 ### Clean main-based Worker parity
 
-PR #188 is the single clean main-based cutover branch (36 commits ahead, 0 behind at this checkpoint). It adds one canonical `worker-api/routeConfig.js` and one `switch(routeConfig.group)` dispatcher in `worker.js`. The five native families on this branch are auth/session, documents/private files, workspace, users/roles/audit and settings. Health is a direct Worker response. Route flags remain default-off.
+PR #188 is the single clean main-based cutover branch (106 commits ahead, 0 behind at the latest checkpoint; head `61f1a1ec40c1342ec0888fd90b00a70bf20fea6e`). It adds one canonical `worker-api/routeConfig.js` and one `switch(routeConfig.group)` dispatcher in `worker.js`. The five native families on this branch are auth/session, documents/private files, workspace, users/roles/audit and settings. Health is a direct Worker response. Route flags remain default-off.
 
 The global fallback guard remains opt-in and runs after native dispatch but before origin validation/upstream fetch. The branch permanently reserves `/api/v1` and `/api/integrations` from the Render proxy, returning no-store 501 until their native handlers are integrated. This reservation is not equivalent to a public API implementation.
 
@@ -352,3 +352,8 @@ A fresh source scan of main server/index.js found 22 exact url.pathname equality
 Additional Node dynamic prefix handlers cover Platform Admin workspace controls/plan/trial/credits/audit/details and nested document retention/item operations. Worker documents already cover collection GET/PUT/POST, item DELETE and retention PATCH. The five Worker route flags remain default-off.
 
 This is source-level route parity, not proof that every Node response body or side effect is identical. Remaining release gates include authenticated two-tenant CRUD, platform-admin authorization, billing/Cashfree, private-file Storage compensation, migration replay/rollback, imports/exports if in release scope, frontend E2E and real Cloudflare edge smoke.
+
+
+## Latest atomic team integration — 2026-11-28
+
+The clean main-based PR #188 now selectively ports the compatible #177/#179 team-mutation contract without importing their stacked histories. `teamReadRoutes.js` uses `replaceUsersWithAudit` and `replaceRolesWithAudit`; it no longer calls `persistAudit` or `writeStore('roles')` for user/role mutations. The proposed `20261128120000` migration locks the actor's active membership `FOR SHARE`, appends audit in the same transaction, reconciles memberships through the existing user RPC and deletes sessions for users without active membership. A native 405 is returned for non-GET audit requests. Route and adapter tests are authored; no Node test suite or PostgreSQL migration replay has been executed. Team routes remain default-off.
