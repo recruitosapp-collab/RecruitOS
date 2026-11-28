@@ -85,6 +85,13 @@ export function createDataMigrationRepository({
       return result;
     },
 
+    async listEvents(jobId, limit = 100) {
+      if (!UUID_PATTERN.test(String(jobId || ''))) throw new Error('RecruitOS data migration job ID is invalid.');
+      const result = await rpc('recruitos_read_data_migration_job_events', { p_tenant_id: tenant, p_job_id: jobId, p_limit: limit });
+      if (!Array.isArray(result)) throw new Error('RecruitOS data migration audit history is invalid.');
+      return result;
+    },
+
     async appendChunk(jobId, kind, index, checksum, payload) {
       return await rpc('recruitos_append_data_migration_chunk', {
         p_tenant_id: tenant,
