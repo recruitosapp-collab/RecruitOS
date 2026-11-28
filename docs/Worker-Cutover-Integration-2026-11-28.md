@@ -700,8 +700,31 @@ No Render setting, deployment, suspension or deletion was performed. The hard-co
 
 ### PR and ancestry
 
-- PR #188 is Open / Draft / mergeable. Exact base and merge base: b714c7a6840ca05a1760b106e3437d2c2667beba. Runtime-code snapshot: a8aa01565874819f1a9cd1c7d5fda8d07c5cfde8. Documentation-only commits were added after that runtime snapshot; use live PR metadata for the final branch head, ahead count and file totals.
+- PR #188 remains Open / Draft / mergeable. Exact base and merge base: b714c7a6840ca05a1760b106e3437d2c2667beba. Runtime-code snapshot: a8aa01565874819f1a9cd1c7d5fda8d07c5cfde8. Documentation-only commits were added after that runtime snapshot; use live PR metadata for the final branch head, ahead count and file totals.
 - Fresh open-PR inventory: 192 open PRs, 190 broad Worker/cutover matches, 169 exact parent-head/base-SHA edges, 23 roots. Fresh branch comparison: 61 Worker branches, 50 exact-main-ancestor / zero-behind, 11 diverged. The formerly unresolved billing-lifecycle branch now compares 413 ahead / 0 behind.
 - Exact active dependency chains: Public API #187 → #191 → #192 → #189 → #193 → #195 → #200 → #201 → #202 → #203 → #205 → #207 → #210 → #212; Admin import/export #189 → #194 → #196 → #198 → #199 → #204 → #206 → #208 → #211; AI consent #185 → #197 → #209; Core ATS #143 → #145 → #151. Do not merge the competing #190 importer. Reconcile #151/#186 workspace route/store overlap and #187/#197 registry ownership before integrating those stacks.
 
-NaNNaNNaNNaNNaNNaNNaNNaNNaNNaNNaNNaNNaNNaN
+### Current Worker architecture
+
+- One worker-api/routeConfig.js resolver and one switch(routeConfig.group) dispatcher in worker.js; five native families (auth/session, documents, workspace, team, settings), all default-off.
+- One generic upstream fetch remains behind the native dispatcher and global fallback guard. The hard-coded rollback origin remains https://recruitos-api.onrender.com; validApiOrigin accepts HTTPS only.
+- Registered route handlers returning no Response fail closed with 501 WORKER_ROUTE_HANDLER_UNAVAILABLE; malformed/unregistered subpaths within an enabled family return 404; neither calls upstream.
+- Node route coverage remains source-level 12/22. Platform Admin, billing/Cashfree, AI, privacy, Public API/webhooks and Admin import/export remain unintegrated. Generic document CRUD still separates metadata/audit writes and external private-file side effects; Documents flag stays off.
+
+### Production deploy workflow in this PR branch
+
+The branch changes .github/workflows/cloudflare-production-deploy.yml to manual workflow_dispatch only, with required boolean confirm_cloudflare_only; the job is restricted to main, runs npm ci, npm test, npm run build, deploys Worker/assets, then checks /api/health and /api/edge-health. It removes the deleted production-readiness push/checkout dependency and direct Render health/setup-status preflight curls. This workflow has not been dispatched and is not production cutover evidence.
+
+### Current preview evidence
+
+Cloudflare's PR bot confirms Build Success and Deployment Success for runtime-code commit a8aa015: deployment 6e605bf4-d232-4966-bcd3-4c2be13d2279, URL https://codex-worker-cutover-integration-main-20261128-r11-recruitos.recruitos-app.workers.dev. Direct GETs to /api/health and /api/edge-health were inaccessible to the available web client; no route execution/auth/CRUD E2E is claimed. Preview binding isolation must be confirmed before sensitive testing.
+
+### Validation and CI
+
+The current PR head has no combined status entries or workflow runs. Earlier associated PR workflows Quality checks #1112 and RecruitOS CI #513 completed failed; job-log downloads returned 404 BlobNotFound, so root cause is unknown. No manual workflow dispatch, rerun or retry was made. Full npm test, Vite build, oxlint and PostgreSQL migration compile/replay/rollback/concurrency remain pending; a complete local checkout/dependency tree is unavailable in this execution environment.
+
+### Render standby
+
+Fresh read-only service state: recruitos-api / srv-dbuut5jl550s73bocf9g, Node, main, one instance, unsuspended, maintenance off, auto-deploy off. Latest live deployment dep-dc09s6l6e07s73c4e5pg from f39904e4f33bd94b488033fe808fb56ef0f3e59a. Six 18-Nov attempts for 49da3a27bcbf6578707fc375585223d3f5024480 failed after successful builds with nonZeroExit: 1 and evicted=false; later retry succeeded; failure-window logs unavailable. 28-Nov 00:00–16:00 UTC logs and HTTP/CPU/memory/instance metrics returned no samples, so upstream traffic volume is unknown.
+
+No Render service change, production Worker binding/deployment, production DB write/migration, Preview-to-production copy, source PR closure, force-push or Recruzant AI work occurred.
