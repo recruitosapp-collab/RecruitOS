@@ -17,7 +17,7 @@ const created = {
 };
 const owner = { id: userId, name: 'Owner', roleId: 'owner', isOwner: true, active: true };
 const recruiter = { id: '7d2aa51c-c29c-4602-8d2c-60a19c482218', name: 'Recruiter', roleId: 'recruiter', active: true, isOwner: false };
-const roles = [{ id: 'recruiter', name: 'Recruiter', modules: ['Candidates'], canEdit: true }, { id: 'owner', name: 'Owner', modules: ['Candidates'], canEdit: true }];
+const roles = [{ id: 'recruiter', name: 'Recruiter', modules: ['Candidates'], canEdit: true }, { id: 'candidate-reader', name: 'Candidate Reader', modules: ['Candidates'], canEdit: false }, { id: 'owner', name: 'Owner', modules: ['Candidates'], canEdit: true }];
 
 function deps({ user = owner, request = created } = {}) {
   const saved = { ...request };
@@ -153,7 +153,7 @@ test('rejects cookie-authenticated writes without an Origin header', async () =>
   assert.equal(response.status, 403);
 });
 test('Candidate readers receive summaries but not evidence event history', async () => {
-  const reader = { ...recruiter, roleId: 'reader' };
+  const reader = { ...recruiter, roleId: 'candidate-reader' };
   const d = deps(reader);
   const response = await handlePrivacyRoute(request('/api/privacy/requests/' + requestId, 'GET'), { ...d, tenantId, now });
   const body = await response.json();
