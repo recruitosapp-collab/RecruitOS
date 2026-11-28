@@ -3,10 +3,21 @@ import assert from 'node:assert/strict';
 import { applyCandidateSubmissionLifecycle } from './candidateSubmissionLifecycle.js';
 
 const actor = { id: 'user-1', name: 'Recruiter One' };
+const capturedConsent = (eventId = '4a20d13b-1e3d-4d7f-9f9d-43b0c2a3b781') => ({
+  consentStatus: 'Captured',
+  consentDate: '2026-11-20',
+  consentCapturedAt: '2026-11-20T09:00:00.000Z',
+  consentCapturedBy: 'owner-1',
+  consentHistory: [{
+    id: eventId, action: 'captured', at: '2026-11-20T09:00:00.000Z', actorId: 'owner-1',
+    consentDate: '2026-11-20', method: 'Email',
+    purposes: ['recruitment_and_job_matching'], noticeVersion: 'privacy-notice-v1',
+  }],
+});
 const baseWorkspace = () => ({
   clients: [{ id: 'client-1', company: 'Acme India' }],
   requirements: [{ id: 'requirement-1', recordCode: 'REQ-1', role: 'Software Engineer', clientId: 'client-1', client: 'Acme India', status: 'Active', openings: 1 }],
-  candidates: [{ id: 'candidate-1', name: 'Asha Rao', consentStatus: 'Captured', consentDate: '2026-11-20', source: 'Referral', submissions: [] }],
+  candidates: [{ id: 'candidate-1', name: 'Asha Rao', ...capturedConsent(), source: 'Referral', submissions: [] }],
   interviews: [],
   workspaceData: { Recruiters: [{ id: 'recruiter-1', name: 'Recruiter One', status: 'Active' }], Vendors: [{ id: 'vendor-1', name: 'Vendor One', status: 'Active' }], Placements: [] },
 });
@@ -65,7 +76,7 @@ test('rejects duplicate candidate-requirement submissions', () => {
 test('generates unique submission IDs on the server instead of trusting browser IDs', () => {
   const input = baseWorkspace();
   input.candidates[0].submissions = [submission()];
-  input.candidates.push({ id: 'candidate-2', consentStatus: 'Captured', consentDate: '2026-11-20', submissions: [submission()] });
+  input.candidates.push({ id: 'candidate-2', ...capturedConsent('4a20d13b-1e3d-4d7f-9f9d-43b0c2a3b782'), submissions: [submission()] });
   const result = applyCandidateSubmissionLifecycle(input, baseWorkspace(), actor, fixed);
   assert.equal(result.ok, true);
   const ids = result.workspace.candidates.map((candidate) => candidate.submissions[0].id);
