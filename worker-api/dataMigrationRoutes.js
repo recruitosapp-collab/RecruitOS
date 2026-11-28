@@ -4,6 +4,7 @@ const MAX_BODY_BYTES = 420_000;
 const MAX_FILE_BYTES = 50_000_000;
 const CHUNK_BYTES = 256 * 1024;
 const MAX_CHUNKS = 200;
+const MAX_IMPORT_RECORDS = 100_000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function isForbiddenField(key) {
   const normalized = String(key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -137,15 +138,16 @@ function stripSensitive(value) {
   return result;
 }
 
-function rejectSensitive(value, path = 'record') {
+function rejectSensitive(value, path = 'record', depth = 0) {
+  if (depth > 32) throw new Error('Imported record nesting exceeds the supported depth.');
   if (Array.isArray(value)) {
-    value.forEach((item, index) => rejectSensitive(item, path + '[' + index + ']'));
+    value.forEach((item, index) => rejectSensitive(item, path + '[' + index + ']', depth + 1));
     return;
   }
   if (!value || typeof value !== 'object') return;
   for (const [key, item] of Object.entries(value)) {
     if (isForbiddenField(key)) throw new Error('Sensitive credential/session field is not importable: ' + path + '.' + key);
-    rejectSensitive(item, path + '.' + key);
+    rejectSensitive(item, path + '.' + key, depth + 1);
   }
 }
 
@@ -255,6 +257,8 @@ function normalizeArchiveRecords(parsed, job) {
 
 function mapArchiveRecords(records, documents, mapping, sourceSystem) {
   const normalized = {};
+  const totalRows = Object.values(records || {}).reduce((sum, rows) => sum + (Array.isArray(rows) ? rows.length : 0), 0) + documents.length;
+  if (totalRows > MAX_IMPORT_RECORDS) throw new Error('JSON archive exceeds the 100,000 record limit.');
   const allowed = new Set([...DATA_MIGRATION_ENTITY_TYPES.filter((value) => value !== 'documents'), 'documents']);
   if (Object.keys(records || {}).some((key) => !allowed.has(key))) throw new Error('JSON import contains unsupported entity collections.');
   for (const entityType of DATA_MIGRATION_ENTITY_TYPES.filter((value) => value !== 'documents')) {
