@@ -68,6 +68,16 @@ test('normalizes agreement detail, commercial terms and bounded version/event hi
   assert.equal(result.record.history[0].eventId, eventId);
 });
 
+test('accepts optional client/payment metadata without inventing values', () => {
+  const result = normalizeAgreementRegistryRecord({
+    projection_ready: true,
+    record: { ...record, client_name: '', payment_terms: '', notice_period: '' },
+  });
+  assert.equal(result.record.clientName, '');
+  assert.equal(result.record.paymentTerms, '');
+  assert.equal(result.record.noticePeriod, '');
+});
+
 test('accepts only an empty explicit incomplete-projection marker', () => {
   assert.deepEqual(normalizeAgreementRegistryRecord({ projection_ready: false, record: null }), {
     projectionReady: false, record: null,
