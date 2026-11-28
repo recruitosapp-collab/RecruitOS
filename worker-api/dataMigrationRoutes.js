@@ -638,12 +638,14 @@ export async function handleDataMigrationRoute(request, {
         await repository.appendChunk(job.id, 'preview', index, await sha256(new TextEncoder().encode(canonicalJson(part))), { items: part });
       }
       const counts = Object.fromEntries(Object.entries(parsedImport.records).map(([key, rows]) => [key, rows.length]));
+      const duplicateSamples = duplicates.slice(0, 200).map(({ row, entityType, id, action }) => ({ row, entityType, id, action }));
       const summary = {
         totalRows: parsedImport.rowCount,
         validRows: previewItems.length,
         duplicateRows: duplicates.length,
         errorRows: errors.length,
         counts,
+        duplicateSamples,
         duplicatePolicy: 'skip',
         sourceSystem: job.source_system,
         sourceEnvironment: parsedImport.source?.environment || 'external',
