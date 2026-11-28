@@ -273,7 +273,7 @@ test('source manifest rejects chunk substitution and incomplete uploads remain r
 
   const mismatchHarness = harness();
   const mismatchJob = await createImportJob(mismatchHarness);
-  const completeBytes = new TextEncoder().encode('id,name,email\\ncandidate-9,Test,test@example.test\\n');
+  const completeBytes = new TextEncoder().encode('id,name,email\ncandidate-9,Test,test@example.test\n');
   const wrongWholeDigest = await sourceManifest(completeBytes);
   wrongWholeDigest.sha256 = '0'.repeat(64);
   mismatchHarness.jobs.get(mismatchJob.id).options.sourceManifest = wrongWholeDigest;
