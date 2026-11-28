@@ -299,7 +299,12 @@ export function createTenantStoreRepository({
         notes: row.notes || '',
         occurred_at: row.at,
       }));
-      const { interviewRows, interviewEventRows } = toInterviewPersistenceRows({ interviews, events: interviewEvents });
+      let interviewRows = [];
+      let interviewEventRows = [];
+      if (interviews.length || interviewEvents.length) {
+        if (!interviews.length || !interviewEvents.length) throw new Error('RecruitOS interview persistence requires changed interviews and append-only events together.');
+        ({ interviewRows, interviewEventRows } = toInterviewPersistenceRows({ interviews, events: interviewEvents }));
+      }
       const response = await request('/rest/v1/rpc/recruitos_record_recruitment_workflow', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
