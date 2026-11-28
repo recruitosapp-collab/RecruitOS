@@ -109,6 +109,10 @@ test('CSV parser preserves physical source lines across blank rows and quoted ne
   const parsed = parseCsv('id,note\r\n\r\ncandidate-1,"first\r\nsecond"\r\ncandidate-2,plain\r\n');
   assert.deepEqual(parsed.records.map((row) => row.rowNumber), [3, 5]);
   assert.equal(parsed.records[0].record.note, 'first\r\nsecond');
+  assert.throws(
+    () => parseCsv('name,email\n\nAsha,asha@example.test,unexpected'),
+    /CSV row 3 contains more columns/,
+  );
 });
 
 test('CSV parser rejects unterminated quotes and duplicate headers', () => {
