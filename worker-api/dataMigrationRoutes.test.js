@@ -17,11 +17,19 @@ function harness({ owner = true, isPreview = false, workspace = null, documents 
   const repository = {
     tenantId,
     async createJob(input) {
+      const existing = [...jobs.values()].find((item) => item.idempotency_key === input.idempotencyKey);
+      if (existing) {
+        if (existing.request_hash !== input.requestHash) {
+          throw Object.assign(new Error('Idempotency key was already used for a different data migration request.'), { status: 409 });
+        }
+        return { ...existing, created: false };
+      }
       const job = {
         id: jobId, tenant_id: tenantId, actor_user_id: input.actorUserId,
         operation: input.operation, format: input.format, entity_type: input.entityType,
         source_system: input.sourceSystem, status: 'created', mapping: input.mapping,
-        options: input.options, progress: {}, error_report: [], result: {},
+        options: input.options, idempotency_key: input.idempotencyKey, request_hash: input.requestHash,
+        progress: {}, error_report: [], result: {},
         expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(), created_at: new Date().toISOString(),
       };
       jobs.set(jobId, job);
@@ -102,22 +110,45 @@ function request(path, method = 'GET', body = undefined, extraHeaders = {}) {
 }
 
 async function createImportJob(h, format = 'csv', entityType = 'candidates', options = {}, sourceSystem = 'generic', mapping = {}) {
+  const placeholderManifest = {
+    totalBytes: 1, chunkCount: 1, chunkSha256s: ['a'.repeat(64)], sha256: 'a'.repeat(64),
+  };
   const response = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs', 'POST', {
-    operation: 'import', format, entityType, sourceSystem, mapping, options, idempotencyKey: 'import-job-12345678',
+    operation: 'import', format, entityType, sourceSystem, mapping,
+    options: { ...options, sourceManifest: placeholderManifest },
+    idempotencyKey: 'import-job-12345678',
   }, { 'idempotency-key': 'import-job-12345678' }), h.deps);
   assert.equal(response.status, 200);
   return (await response.json()).job;
 }
 
+async function digest(bytes) {
+  const value = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return [...value].map((part) => part.toString(16).padStart(2, '0')).join('');
+}
+
+async function sourceManifest(bytes) {
+  const chunkBytes = 256 * 1024;
+  const chunkCount = Math.ceil(bytes.length / chunkBytes);
+  const chunkSha256s = [];
+  for (let index = 0; index < chunkCount; index += 1) {
+    chunkSha256s.push(await digest(bytes.slice(index * chunkBytes, Math.min(bytes.length, (index + 1) * chunkBytes))));
+  }
+  return { totalBytes: bytes.length, chunkCount, chunkSha256s, sha256: await digest(bytes) };
+}
+
 async function uploadText(h, id, text) {
   const bytes = new TextEncoder().encode(text);
+  const manifest = await sourceManifest(bytes);
+  const job = h.jobs.get(id);
+  job.options = { ...job.options, sourceManifest: manifest };
   const chunkBytes = 256 * 1024;
-  const count = Math.ceil(bytes.length / chunkBytes);
+  const count = manifest.chunkCount;
   for (let index = 0; index < count; index += 1) {
     const part = bytes.slice(index * chunkBytes, Math.min(bytes.length, (index + 1) * chunkBytes));
     const binary = [...part].map((value) => String.fromCharCode(value)).join('');
     const response = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs/' + id + '/chunks', 'POST', {
-      chunkIndex: index, contentBase64: btoa(binary),
+      chunkIndex: index, contentBase64: btoa(binary), sha256: manifest.chunkSha256s[index],
     }), h.deps);
     assert.ok([200, 201].includes(response.status));
   }
@@ -143,6 +174,75 @@ async function prepareAuthorizedAttachmentImport(h) {
   assert.equal((await preview.json()).summary.errorRows, 0);
   return job;
 }
+
+test('import jobs require a bounded immutable source manifest and bind it to idempotency', async () => {
+  const h = harness();
+  const base = {
+    operation: 'import', format: 'csv', entityType: 'candidates', sourceSystem: 'generic',
+    mapping: {}, options: {}, idempotencyKey: 'manifest-job-12345678',
+  };
+  const missing = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs', 'POST', base, { 'idempotency-key': base.idempotencyKey }),
+    h.deps,
+  );
+  assert.equal(missing.status, 400);
+
+  const bytesA = new TextEncoder().encode('id,name,email\\ncandidate-1,Asha,asha@example.test\\n');
+  const manifestA = await sourceManifest(bytesA);
+  const firstBody = { ...base, options: { sourceManifest: manifestA } };
+  const first = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs', 'POST', firstBody, { 'idempotency-key': base.idempotencyKey }),
+    h.deps,
+  );
+  assert.equal(first.status, 200);
+
+  const bytesB = new TextEncoder().encode('id,name,email\\ncandidate-2,Neha,neha@example.test\\n');
+  const secondBody = { ...base, options: { sourceManifest: await sourceManifest(bytesB) } };
+  const second = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs', 'POST', secondBody, { 'idempotency-key': base.idempotencyKey }),
+    h.deps,
+  );
+  assert.equal(second.status, 409);
+});
+
+test('source manifest rejects chunk substitution and incomplete uploads remain resumable', async () => {
+  const h = harness();
+  const job = await createImportJob(h);
+  const expected = new TextEncoder().encode('expected file contents');
+  h.jobs.get(job.id).options.sourceManifest = await sourceManifest(expected);
+  const wrong = new TextEncoder().encode('different file contents');
+  const wrongBinary = [...wrong].map((value) => String.fromCharCode(value)).join('');
+  const rejected = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/chunks', 'POST', {
+      chunkIndex: 0, contentBase64: btoa(wrongBinary), sha256: await digest(wrong),
+    }),
+    h.deps,
+  );
+  assert.equal(rejected.status, 400);
+  assert.equal((await rejected.json()).code, 'DATA_MIGRATION_SOURCE_CHUNK_MISMATCH');
+
+  const multi = harness();
+  const multiJob = await createImportJob(multi);
+  const large = new Uint8Array(300_000).fill(65);
+  const manifest = await sourceManifest(large);
+  multi.jobs.get(multiJob.id).options.sourceManifest = manifest;
+  const firstPart = large.slice(0, 256 * 1024);
+  const firstBinary = [...firstPart].map((value) => String.fromCharCode(value)).join('');
+  const upload = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + multiJob.id + '/chunks', 'POST', {
+      chunkIndex: 0, contentBase64: btoa(firstBinary), sha256: manifest.chunkSha256s[0],
+    }),
+    multi.deps,
+  );
+  assert.equal(upload.status, 201);
+  const preview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + multiJob.id + '/preview', 'POST', {}),
+    multi.deps,
+  );
+  assert.equal(preview.status, 409);
+  assert.equal((await preview.json()).code, 'DATA_MIGRATION_SOURCE_UPLOAD_INCOMPLETE');
+  assert.equal(multi.jobs.get(multiJob.id).status, 'uploading');
+});
 
 test('data migration routes are owner-only and same-origin for mutations', async () => {
   const nonOwner = harness({ owner: false });
@@ -337,7 +437,7 @@ test('field mapping rejects reserved record_json metadata targets', async () => 
         entityType: 'candidates',
         sourceSystem: 'generic',
         mapping: { 'Source payload': target },
-        options: {},
+        options: { sourceManifest: { totalBytes: 1, chunkCount: 1, chunkSha256s: ['a'.repeat(64)], sha256: 'a'.repeat(64) } },
         idempotencyKey,
       }, { 'idempotency-key': idempotencyKey }),
       h.deps,
