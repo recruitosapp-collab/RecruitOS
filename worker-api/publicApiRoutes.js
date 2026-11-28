@@ -221,7 +221,7 @@ const RESOURCE_QUERY_KEYS = Object.freeze({
   requirements: ['q', 'page', 'per_page', 'status', 'priority', 'client_id', 'recruiter_id', 'account_manager_id', 'due_from', 'due_to'],
   candidates: ['q', 'page', 'per_page', 'status', 'recruiter_id', 'vendor_id'],
   submissions: ['q', 'page', 'per_page', 'status', 'client_id', 'requirement_id'],
-  interviews: ['q', 'page', 'per_page', 'status', 'outcome', 'type', 'candidate_id', 'requirement_id', 'interviewer', 'date_from', 'date_to'],
+  interviews: ['page', 'per_page', 'status', 'outcome', 'type', 'candidate_id', 'requirement_id', 'interviewer', 'date_from', 'date_to'],
   placements: ['q', 'page', 'per_page', 'status', 'client_id'],
   invoices: ['q', 'page', 'per_page', 'status', 'client_id'],
   collections: ['q', 'page', 'per_page', 'status', 'client_id'],
@@ -248,7 +248,7 @@ const REGISTRY_READERS = Object.freeze({
   },
 });
 
-const PII_SEARCH_RESOURCES = new Set(['candidates', 'submissions', 'interviews']);
+const PII_SEARCH_RESOURCES = new Set(['candidates', 'submissions']);
 
 function parseListQuery(url, resource) {
   const allowed = new Set(RESOURCE_QUERY_KEYS[resource] || ['q', 'page', 'per_page', 'status']);
