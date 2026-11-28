@@ -98,36 +98,36 @@ const migration = await readFile(
 );
 
 test('settings migration defines exactly one SECURITY DEFINER RPC with a pinned search path', () => {
-  assert.equal((migration.match(/create or replace function public\\.recruitos_replace_workspace_settings_with_audit/gi) || []).length, 1);
-  assert.match(migration, /security definer\\s+set search_path = pg_catalog, pg_temp/i);
-  assert.equal((migration.match(/\\$function\\$/g) || []).length, 2);
+  assert.equal((migration.match(/create or replace function public\.recruitos_replace_workspace_settings_with_audit/gi) || []).length, 1);
+  assert.match(migration, /security definer\s+set search_path = pg_catalog, pg_temp/i);
+  assert.equal((migration.match(/\$function\$/g) || []).length, 2);
 });
 
 test('settings migration locks the tenant and verifies an active owner before mutation', () => {
-  assert.match(migration, /from public\\.agencies where id = p_tenant_id for update/i);
-  assert.match(migration, /store_key = 'users'[\\s\\S]*?for update/i);
-  assert.match(migration, /coalesce\\(member->>'active', 'false'\\) = 'true'/i);
-  assert.match(migration, /coalesce\\(member->>'isOwner', 'false'\\) = 'true'/i);
+  assert.match(migration, /from public\.agencies where id = p_tenant_id for update/i);
+  assert.match(migration, /store_key = 'users'[\s\S]*?for update/i);
+  assert.match(migration, /coalesce\(member->>'active', 'false'\) = 'true'/i);
+  assert.match(migration, /coalesce\(member->>'isOwner', 'false'\) = 'true'/i);
 });
 
 test('settings migration preserves every non-editable settings key', () => {
-  assert.match(migration, /p_expected_settings - v_allowed_fields\\) is distinct from \\(p_settings - v_allowed_fields/i);
+  assert.match(migration, /p_expected_settings - v_allowed_fields\) is distinct from \(p_settings - v_allowed_fields/i);
   assert.match(migration, /'workspace'.*'followUpReminder'/s);
 });
 
 test('settings migration validates changed fields against the exact audit event', () => {
   assert.match(migration, /v_changed_fields_sorted is distinct from v_event_fields/i);
-  assert.match(migration, /entityType', ''\\) <> 'Agency settings'/i);
-  assert.match(migration, /jsonb_array_length\\(v_event->'changedFields'\\) <> cardinality\\(v_changed_fields\\)/i);
+  assert.match(migration, /entityType', ''\) <> 'Agency settings'/i);
+  assert.match(migration, /jsonb_array_length\(v_event->'changedFields'\) <> cardinality\(v_changed_fields\)/i);
 });
 
 test('settings migration writes settings and audit in the same SECURITY DEFINER transaction', () => {
-  assert.match(migration, /insert into public\\.workspace_stores \\(tenant_id, store_key, payload, updated_at\\)[\\s\\S]*?values \\(p_tenant_id, 'settings'/i);
-  assert.match(migration, /values \\(p_tenant_id, 'audit-events', v_current_audit \\|\\| p_audit_events/i);
-  assert.match(migration, /on conflict \\(tenant_id, store_key\\) do update/i);
+  assert.match(migration, /insert into public\.workspace_stores \(tenant_id, store_key, payload, updated_at\)[\s\S]*?values \(p_tenant_id, 'settings'/i);
+  assert.match(migration, /values \(p_tenant_id, 'audit-events', v_current_audit \|\| p_audit_events/i);
+  assert.match(migration, /on conflict \(tenant_id, store_key\) do update/i);
 });
 
 test('settings migration grants execution only to the service role', () => {
-  assert.match(migration, /revoke all on function public\\.recruitos_replace_workspace_settings_with_audit[\\s\\S]*?from public, anon, authenticated/i);
-  assert.match(migration, /grant execute on function public\\.recruitos_replace_workspace_settings_with_audit[\\s\\S]*?to service_role/i);
+  assert.match(migration, /revoke all on function public\.recruitos_replace_workspace_settings_with_audit[\s\S]*?from public, anon, authenticated/i);
+  assert.match(migration, /grant execute on function public\.recruitos_replace_workspace_settings_with_audit[\s\S]*?to service_role/i);
 });
