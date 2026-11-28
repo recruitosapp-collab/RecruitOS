@@ -2,7 +2,7 @@ const STATUSES = new Set(['Draft', 'Pending', 'Active', 'Expired']);
 const TYPES = new Set(['MSA', 'NDA', 'SOW', 'Retainer', 'Contingency', 'Contract Staffing', 'Other']);
 const FEE_MODELS = new Set(['Contingency percentage', 'Fixed fee per placement', 'Retained search', 'Contract staffing', 'Custom']);
 const CURRENCIES = /^[A-Z]{3}$/;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function fail(field) {
   throw new Error('RecruitOS agreement detail registry returned invalid ' + field + '.');
