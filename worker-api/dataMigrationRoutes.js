@@ -1,16 +1,18 @@
 import { DATA_MIGRATION_ENTITY_TYPES, parseCsv, parseXlsx, serializeCsv, serializeXlsx } from './dataMigrationFormats.js';
+import { DATA_MIGRATION_SOURCE_SYSTEMS, resolveDataMigrationFieldMapping } from '../shared/dataMigrationTemplates.js';
 
 const MAX_BODY_BYTES = 420_000;
 const MAX_FILE_BYTES = 50_000_000;
 const CHUNK_BYTES = 256 * 1024;
 const MAX_CHUNKS = 200;
 const MAX_IMPORT_RECORDS = 100_000;
+const MAX_PREVIEW_CHUNK_BYTES = 220_000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function isForbiddenField(key, allowAttachmentData = false) {
   const normalized = String(key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const attachmentField = /(attachmentdataurl|filedata|filebytes|contentbase64|base64data|binarydata)/.test(normalized);
   if (attachmentField) return !(allowAttachmentData && normalized === 'attachmentdataurl');
-  return /(password|passhash|salt|session|token|jwt|cookie|apikey|credential|authorization|privatekey|servicerolekey|signingkey|encryptionkey|privatefilekey|storagepath)/.test(normalized)
+  return /(password|passhash|salt|session|token|jwt|cookie|apikey|credential|authorization|privatekey|servicerolekey|signingkey|encryptionkey|privatefilekey|storagepath|tenantid|userid|actorid|isowner|permissions|membership|platformadmin|rolekey|workspaceid)/.test(normalized)
     || normalized === 'secret' || normalized.endsWith('secret') || normalized.includes('secretkey');
 }
 const RELATIONSHIP_FIELDS = {
@@ -205,9 +207,9 @@ function recordId(record) {
   return record?.id === undefined || record?.id === null ? '' : String(record.id);
 }
 
-function makeRecord(raw, mapping, sourceSystem, preserveId = false) {
+function makeRecord(raw, mapping, sourceSystem, preserveId = false, allowAttachmentData = false) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Each imported row must be an object.');
-  rejectSensitive(raw);
+  rejectSensitive(raw, 'record', 0, allowAttachmentData);
   const recordJson = raw.record_json || raw.recordJson;
   const recordJsonPresent = typeof recordJson === 'string' && recordJson.trim().length > 0;
   const relationshipIdFields = new Set(Object.keys(RELATIONSHIP_FIELDS));
@@ -216,7 +218,7 @@ function makeRecord(raw, mapping, sourceSystem, preserveId = false) {
     const text = recordJson.startsWith('json:') ? recordJson.slice(5) : recordJson;
     try { result = JSON.parse(text); } catch { throw new Error('record_json is not valid JSON.'); }
     if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('record_json must contain an object.');
-    rejectSensitive(result);
+    rejectSensitive(result, 'record_json', 0, allowAttachmentData);
   }
   for (const [source, value] of Object.entries(raw)) {
     if (source === 'record_json' || source === 'recordJson') continue;
@@ -240,8 +242,21 @@ function makeRecord(raw, mapping, sourceSystem, preserveId = false) {
     [sourceSystem || 'generic']: String(result.externalId || result.id),
   };
   delete result.externalId;
-  rejectSensitive(result);
+  rejectSensitive(result, 'record', 0, allowAttachmentData);
   return result;
+}
+
+function validateArchiveProvenance(source, isPreview) {
+  if (source?.system !== 'RecruitOS' || !UUID_PATTERN.test(String(source?.tenantId || ''))
+    || !['preview','production'].includes(source?.environment)) {
+    throw new Error('RecruitOS archive provenance is invalid or unsupported.');
+  }
+  if (source.environment === 'preview' && !isPreview) {
+    const error = new Error('Preview tenant archives cannot be imported into a production Worker.');
+    error.status = 403;
+    error.code = 'PREVIEW_ARCHIVE_TO_PRODUCTION_BLOCKED';
+    throw error;
+  }
 }
 
 function normalizeArchiveRecords(parsed, job) {
@@ -261,7 +276,7 @@ function normalizeArchiveRecords(parsed, job) {
   return { records, documents, source: { system: job.source_system || 'generic', environment: 'external' } };
 }
 
-function mapArchiveRecords(records, documents, mapping, sourceSystem, options = {}) {
+function mapArchiveRecords(records, documents, mapping, sourceSystem, options = {}, isRecruitOsArchive = false) {
   const normalized = {};
   const totalRows = Object.values(records || {}).reduce((sum, rows) => sum + (Array.isArray(rows) ? rows.length : 0), 0) + documents.length;
   if (totalRows > MAX_IMPORT_RECORDS) throw new Error('JSON archive exceeds the 100,000 record limit.');
@@ -271,9 +286,15 @@ function mapArchiveRecords(records, documents, mapping, sourceSystem, options = 
     const rows = records?.[entityType];
     if (rows === undefined) continue;
     if (!Array.isArray(rows)) throw new Error('Archive entity ' + entityType + ' must be an array.');
-    normalized[entityType] = rows.map((record) => makeRecord(record, mapping, sourceSystem, true));
+    const fieldMapping = resolveDataMigrationFieldMapping(sourceSystem, entityType, mapping);
+    normalized[entityType] = rows.map((record) => makeRecord(record, fieldMapping, sourceSystem, true, false));
   }
-  if (documents.length) normalized.documents = documents.map((record) => makeRecord(record, mapping, sourceSystem, true));
+  if (documents.length) {
+    const fieldMapping = resolveDataMigrationFieldMapping(sourceSystem, 'documents', mapping);
+    const allowAttachmentData = isRecruitOsArchive && options.includeDocuments === true
+      && options.includeAttachments === true && options.confirmSensitiveData === true;
+    normalized.documents = documents.map((record) => makeRecord(record, fieldMapping, sourceSystem, true, allowAttachmentData));
+  }
   return normalized;
 }
 
@@ -469,18 +490,16 @@ async function verifyTabularManifest(rows, isPreview, backupIntegrity) {
   let verified = false;
   try { verified = await backupIntegrity.verify(manifest, integrity); } catch { verified = false; }
   if (!verified || manifest?.archiveType !== 'recruitos-tabular-manifest' || manifest.schemaVersion !== '1.0.0') throw new Error('RecruitOS tabular export signature is invalid.');
-  if (manifest.source?.environment === 'preview' && !isPreview) {
-    const error = new Error('Preview tenant exports cannot be imported into a production Worker.');
-    error.status = 403; error.code = 'PREVIEW_ARCHIVE_TO_PRODUCTION_BLOCKED'; throw error;
-  }
+  validateArchiveProvenance(manifest.source, isPreview);
   return rows.slice(1);
 }
 
 function mapTabularRows(rows, job) {
   const records = [];
   const errors = [];
+  const mapping = resolveDataMigrationFieldMapping(job.source_system, job.entity_type, job.mapping);
   for (const item of rows) {
-    try { records.push(makeRecord(item.record, job.mapping, job.source_system)); }
+    try { records.push(makeRecord(item.record, mapping, job.source_system)); }
     catch (error) { errors.push({ row: item.rowNumber, entityType: job.entity_type, message: error.message || 'Invalid row.' }); }
   }
   return { records, errors };
@@ -512,17 +531,12 @@ async function parseImport(job, bytes, workspace, documents, isPreview, backupIn
     let verified = false;
     try { verified = await backupIntegrity.verify(payload, integrity); } catch { verified = false; }
     if (!verified) throw new Error('RecruitOS archive signature is invalid.');
-    if (normalized.source.environment === 'preview' && !isPreview) {
-      const error = new Error('Preview tenant archives cannot be imported into a production Worker.');
-      error.status = 403;
-      error.code = 'PREVIEW_ARCHIVE_TO_PRODUCTION_BLOCKED';
-      throw error;
-    }
+    validateArchiveProvenance(normalized.source, isPreview);
   }
   if (normalized.documents.length && job.options?.includeDocuments !== true) throw new Error('Importing documents requires explicit document authorization.');
   if (normalized.documents.some((doc) => doc?.attachmentDataUrl) && (job.options?.includeAttachments !== true || job.options?.confirmSensitiveData !== true)) throw new Error('Importing document attachments requires explicit sensitive-data confirmation.');
   const isRecruitOsArchive = parsed.archiveType === 'recruitos-data-archive';
-  const records = mapArchiveRecords(normalized.records, normalized.documents, isRecruitOsArchive ? {} : job.mapping, isRecruitOsArchive ? 'RecruitOS' : job.source_system, job.options);
+  const records = mapArchiveRecords(normalized.records, normalized.documents, isRecruitOsArchive ? {} : job.mapping, isRecruitOsArchive ? 'RecruitOS' : job.source_system, job.options, isRecruitOsArchive);
   return { records, documents: records.documents || [], rowCount: Object.values(records).reduce((sum, rows) => sum + rows.length, 0), errors: [], source: normalized.source };
 }
 
@@ -572,17 +586,32 @@ export async function handleDataMigrationRoute(request, {
     const operation = body.operation;
     const format = body.format;
     const entityType = body.entityType || null;
-    const sourceSystem = String(body.sourceSystem || 'generic').trim().slice(0, 80);
-    const idempotencyKey = String(request.headers.get('idempotency-key') || body.idempotencyKey || '').trim();
-    const mapping = body.mapping && typeof body.mapping === 'object' && !Array.isArray(body.mapping) ? body.mapping : {};
+    const requestedSourceSystem = String(body.sourceSystem || 'generic').trim();
+    const sourceSystem = operation === 'export' ? 'generic' : requestedSourceSystem;
+    const headerKey = String(request.headers.get('idempotency-key') || '').trim();
+    const bodyKey = String(body.idempotencyKey || '').trim();
+    const idempotencyKey = headerKey || bodyKey;
+    let mapping = body.mapping && typeof body.mapping === 'object' && !Array.isArray(body.mapping) ? body.mapping : {};
     const options = body.options && typeof body.options === 'object' && !Array.isArray(body.options) ? body.options : {};
     if (!['import','export'].includes(operation) || !['csv','xlsx','json'].includes(format)
       || (format !== 'json' && (!entityType || !DATA_MIGRATION_ENTITY_TYPES.includes(entityType)))
       || (entityType && !DATA_MIGRATION_ENTITY_TYPES.includes(entityType))
       || !/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)
-      || sourceSystem.length < 1) {
-      return json({ error: 'Operation, format, entity type and idempotency key are invalid.' }, 400);
+      || (headerKey && bodyKey && headerKey !== bodyKey)
+      || (operation === 'import' && !DATA_MIGRATION_SOURCE_SYSTEMS.includes(sourceSystem))
+      || (operation === 'export' && requestedSourceSystem && requestedSourceSystem !== 'generic' && requestedSourceSystem !== 'RecruitOS')
+      || (format !== 'json' && (options.includeDocuments === true || options.includeAttachments === true))
+      || (options.confirmSensitiveData === true && options.includeAttachments !== true)) {
+      return json({ error: 'Operation, format, entity type, generic source adapter, options or idempotency key are invalid.' }, 400);
     }
+    const mappingEntries = Object.entries(mapping);
+    if (mappingEntries.length > 200 || mappingEntries.some(([source, target]) =>
+      !source.trim() || source.length > 120 || source === 'record_json' || source === 'recordJson'
+      || typeof target !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(target.trim())
+      || isForbiddenField(target))) {
+      return json({ error: 'Field mapping contains an invalid or protected source/target field.' }, 400);
+    }
+    mapping = Object.fromEntries(mappingEntries.map(([source, target]) => [source, target.trim()]));
     if (options.includeAttachments === true && (options.includeDocuments !== true || options.confirmSensitiveData !== true)) {
       return json({ error: 'Attachment export requires explicit document and sensitive-data confirmation.' }, 400);
     }
@@ -682,9 +711,26 @@ export async function handleDataMigrationRoute(request, {
         rows.forEach((record) => items.push({ entityType, record }));
       }
       const previewItems = items;
-      const previewChunks = Math.ceil(previewItems.length / 100);
-      for (let index = 0; index < previewChunks; index += 1) {
-        const part = previewItems.slice(index * 100, (index + 1) * 100);
+      const previewParts = [];
+      let currentPart = [];
+      for (const item of previewItems) {
+        const candidate = [...currentPart, item];
+        const candidateBytes = new TextEncoder().encode(canonicalJson(candidate)).length;
+        if (candidate.length > 100 || candidateBytes > MAX_PREVIEW_CHUNK_BYTES) {
+          if (!currentPart.length) throw new Error('A single imported record exceeds the safe preview chunk limit.');
+          previewParts.push(currentPart);
+          currentPart = [item];
+          if (new TextEncoder().encode(canonicalJson(currentPart)).length > MAX_PREVIEW_CHUNK_BYTES) {
+            throw new Error('A single imported record exceeds the safe preview chunk limit.');
+          }
+        } else {
+          currentPart = candidate;
+        }
+      }
+      if (currentPart.length) previewParts.push(currentPart);
+      const previewChunks = previewParts.length;
+      for (let index = 0; index < previewParts.length; index += 1) {
+        const part = previewParts[index];
         await repository.appendChunk(job.id, 'preview', index, await sha256(new TextEncoder().encode(canonicalJson(part))), { items: part });
       }
       const counts = Object.fromEntries(Object.entries(parsedImport.records).map(([key, rows]) => [key, rows.length]));
