@@ -384,7 +384,25 @@ export async function parseXlsx(bytes) {
       if (type === 'inlineStr') value = [...body.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/gi)].map((part) => decodeXml(part[1])).join('');
       else {
         const raw = body.match(/<v>([\s\S]*?)<\/v>/i)?.[1] ?? '';
-        value = type === 's' ? (sharedStrings[Number(raw)] ?? '') : type === 'b' ? raw === '1' : decodeXml(raw);
+        if (type === 's') {
+          const sharedIndexText = raw.trim();
+          if (!/^(0|[1-9]\d*)$/.test(sharedIndexText)) {
+            throw new Error('XLSX shared-string cell index is invalid.');
+          }
+          const sharedIndex = Number(sharedIndexText);
+          if (!Number.isSafeInteger(sharedIndex) || sharedIndex >= sharedStrings.length) {
+            throw new Error('XLSX shared-string cell index is out of range.');
+          }
+          value = sharedStrings[sharedIndex];
+        } else if (type === 'b') {
+          const booleanValue = raw.trim();
+          if (booleanValue !== '0' && booleanValue !== '1') {
+            throw new Error('XLSX boolean cell value is invalid.');
+          }
+          value = booleanValue === '1';
+        } else {
+          value = decodeXml(raw);
+        }
       }
       cells.set(index, value);
     }
