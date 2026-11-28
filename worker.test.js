@@ -486,3 +486,29 @@ test('enabled Worker route rejects noncanonical encoded paths without proxying',
     globalThis.fetch = originalFetch;
   }
 });
+
+test('blocks normalized API prefix variants before asset or upstream fallback when disabled', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  let assetCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; throw new Error('Render must not be called'); };
+  try {
+    for (const pathname of [
+      '/API/not-yet-native',
+      '/%61pi/not-yet-native',
+      '/api%2fnot-yet-native',
+      '/api//not-yet-native',
+    ]) {
+      const response = await worker.fetch(new Request('https://' + productionHost + pathname), {
+        RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+        RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+        ASSETS: { fetch: () => { assetCalls += 1; return Response.error(); } },
+      });
+      assert.equal(response.status, 501, pathname);
+      assert.equal(response.headers.get('cache-control'), 'no-store', pathname);
+      assert.equal((await response.json()).code, 'WORKER_LEGACY_FALLBACK_DISABLED', pathname);
+    }
+    assert.equal(upstreamCalls, 0);
+    assert.equal(assetCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});

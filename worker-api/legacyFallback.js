@@ -1,5 +1,7 @@
 export function isApiRequestPath(pathname) {
-  return pathname === '/api' || pathname.startsWith('/api/');
+  return normalizedPathCandidates(pathname).some((candidate) => (
+    candidate === '/api' || candidate.startsWith('/api/')
+  ));
 }
 
 const WORKER_ONLY_PUBLIC_API_ROOTS = ['/api/v1', '/api/integrations'];

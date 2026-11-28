@@ -11,6 +11,10 @@ test('recognizes only /api and its path descendants', () => {
   assert.equal(isApiRequestPath('/api'), true);
   assert.equal(isApiRequestPath('/api/health'), true);
   assert.equal(isApiRequestPath('/api/workspace'), true);
+  assert.equal(isApiRequestPath('/API/not-yet-native'), true);
+  assert.equal(isApiRequestPath('/%61pi/not-yet-native'), true);
+  assert.equal(isApiRequestPath('/api%2fnot-yet-native'), true);
+  assert.equal(isApiRequestPath('/api//not-yet-native'), true);
   assert.equal(isApiRequestPath('/apix'), false);
   assert.equal(isApiRequestPath('/apiary'), false);
   assert.equal(isApiRequestPath('/health'), false);
@@ -90,6 +94,24 @@ test('returns a no-store 501 for any other API path when fallback is explicitly 
     error: 'This API route is not available on the Worker yet.',
     code: 'WORKER_LEGACY_FALLBACK_DISABLED',
   });
+});
+
+
+test('returns a no-store 501 for normalized API prefix variants when fallback is disabled', async () => {
+  for (const pathname of [
+    '/API/not-yet-native',
+    '/%61pi/not-yet-native',
+    '/api%2fnot-yet-native',
+    '/api//not-yet-native',
+  ]) {
+    const response = legacyApiFallbackDisabledResponse(
+      new Request('https://recruitos.example' + pathname),
+      { RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true' },
+    );
+    assert.equal(response.status, 501, pathname);
+    assert.equal(response.headers.get('cache-control'), 'no-store', pathname);
+    assert.equal((await response.json()).code, 'WORKER_LEGACY_FALLBACK_DISABLED', pathname);
+  }
 });
 
 test('Worker invokes the fallback guard after native handlers and before origin validation or proxying', () => {
