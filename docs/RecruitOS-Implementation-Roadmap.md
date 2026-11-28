@@ -211,6 +211,16 @@ Coordination comments were posted on #118, #132, #136, #110, #113, #71 and Platf
 
 ## AI credit UI compatibility blocker — 2026-11-28
 
-- [ ] Migrate `src/WorkspaceModules.jsx` owner credit-adjustment form from legacy `POST /api/billing/ai-ledger` (`creditsDelta`) to the explicit FIFO grant/revoke contract. Include grant expiry, selected grant lot for revocation, explicit confirmation and idempotency header; add frontend/API contract tests.
+- [x] Migrate `src/WorkspaceModules.jsx` owner credit-adjustment form to the explicit FIFO grant/revoke contract with future grant expiry, selected grant lot, explicit confirmation and matching idempotency header; retain the legacy form only when the Node API explicitly identifies itself by the absence of Worker runtime metadata.
 - [ ] Keep `RECRUITOS_WORKER_AI_CREDIT_ADJUSTMENT_ROUTES_ENABLED` off until the UI contract migration is reviewed and staging passes. The Worker intentionally returns 409 for legacy arbitrary-delta POST; this is not yet compatible with the current UI.
 - [ ] Implement Worker-native `GET /api/ai/models` and `POST /api/ai/extract-resume` under AI Billing ownership; Node's models route calls local Ollama and requires a Worker-compatible provider contract.
+
+
+## AI credit adjustment UI compatibility — 2026-11-28
+
+- [x] Add a Worker-only capability marker to GET /api/billing/ai-ledger; advertise fifo-grant-revoke-v1 only while the separate adjustment route flag is enabled.
+- [x] Normalize durable ledger entry and bucket-balance field names to the existing frontend contract.
+- [x] Migrate the owner UI to positive grant/revoke actions, future grant expiry, selected grant lot, explicit confirmation and a matching Idempotency-Key header.
+- [x] Keep the legacy signed-delta form only for the Node rollback API; if a Worker is detected without the new contract, show a disabled state and never send a legacy balance-changing request.
+- [ ] Execute the new UI contract and billing lifecycle tests with Node, then run the full test/build/lint suite.
+- [ ] Keep the adjustment feature flag off until the UI child PR is integrated into the registered Worker route chain and isolated PostgreSQL/Worker staging passes.
