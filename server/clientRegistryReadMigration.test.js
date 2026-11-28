@@ -26,8 +26,8 @@ test('client read filters and search exclude private contact and billing fields'
   assert.match(migration, /p_owner_id/);
   assert.match(migration, /p_follow_up_from/);
   assert.match(migration, /clients_tenant_search_gin_idx/);
-  const outputStart = migration.lastIndexOf('jsonb_build_object(');
-  const outputEnd = migration.indexOf(') as row_data', outputStart);
+  const outputEnd = migration.indexOf(') as row_data');
+  const outputStart = migration.lastIndexOf('jsonb_build_object(', outputEnd);
   assert.ok(outputStart >= 0 && outputEnd > outputStart);
   const output = migration.slice(outputStart, outputEnd);
   for (const field of ['primary_contact_email', 'primary_contact_phone', 'gstin', 'billing_address', 'notes']) {
