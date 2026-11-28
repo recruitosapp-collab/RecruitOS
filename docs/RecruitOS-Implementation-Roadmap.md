@@ -265,7 +265,7 @@ No database migration was applied and no production deployment was performed in 
 
 - [x] Remove the Node-only crypto dependency from the privacy domain helper; request and event IDs now use WebCrypto `randomUUID`, available in Workers and the supported Node runtime.
 - [x] Add Worker-only `GET/POST /api/privacy/requests` and `GET/PATCH /api/privacy/requests/:id`, with durable-session authentication, server-derived tenant, Candidate read/intake role gates, owner-only transitions, summary redaction and bounded pagination.
-- [x] Add tenant-scoped `privacy_requests` and append-only `privacy_request_events` tables with RLS, revoked direct table privileges, service-role-only RPCs, tenant locks, optimistic timestamp/event-count checks and duplicate retry handling.
+- [x] Add tenant-scoped `privacy_requests` and append-only `privacy_request_events` tables with RLS, revoked direct table privileges, service-role-only RPCs, tenant locks, optimistic timestamp/event-count checks, immutable SHA-256 request fingerprints and tenant-scoped idempotency keys.
 - [x] Ensure disabled privacy routes return a Worker 501 and never proxy to Render; route configuration remains disabled by default.
 - [ ] Run focused Node tests, full `npm test`, build/lint, disposable PostgreSQL replay/rollback and signed-in two-tenant Worker E2E.
 - [ ] Implement atomic consent-withdrawal executor that updates candidate consent evidence and linked CV retention state; keep privacy fulfilment blocked until access, correction and erasure executors are also proven.
