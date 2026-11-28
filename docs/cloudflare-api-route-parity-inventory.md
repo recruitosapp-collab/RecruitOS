@@ -357,3 +357,37 @@ This is source-level route parity, not proof that every Node response body or si
 ## Latest atomic team integration — 2026-11-28
 
 The clean main-based PR #188 now selectively ports the compatible #177/#179 team-mutation contract without importing their stacked histories. `teamReadRoutes.js` uses `replaceUsersWithAudit` and `replaceRolesWithAudit`; it no longer calls `persistAudit` or `writeStore('roles')` for user/role mutations. The proposed `20261128120000` migration locks the actor's active membership `FOR SHARE`, appends audit in the same transaction, reconciles memberships through the existing user RPC and deletes sessions for users without active membership. A native 405 is returned for non-GET audit requests. Route and adapter tests are authored; no Node test suite or PostgreSQL migration replay has been executed. Team routes remain default-off.
+
+
+## Run 11 follow-up — atomic settings/workspace and current-head preview (2026-11-28)
+
+The main-based integration PR #188 now selectively ports the compatible atomic Settings and Workspace contracts from #183 and #186 without merging their stacked histories or replacing the existing route handlers.
+
+- `settingsRoutes.js` no longer writes settings and audit separately. It requires `replaceSettingsWithAudit`, returns 409 on optimistic conflict, skips no-op writes, and fails closed when the users store or atomic adapter is unavailable. The matching source-only migration is `20261128130000_recruitos_atomic_settings_store_audit.sql`.
+- `workspaceRoutes.js` no longer calls `persistAudit` or `writeStore('workspace')`. It uses `replaceWorkspaceWithAudit` for compare-and-swap plus audit in one RPC, returns 409 on conflict, 503 on missing/failing persistence, and records top-level workspace metadata changes as owner-only Workspace audit events. Missing users now fail closed instead of returning null to the legacy proxy. The matching source-only migration is `20261128140000_recruitos_atomic_workspace_store_audit.sql`.
+- Team user/role mutations use `replaceUsersWithAudit` and `replaceRolesWithAudit`; owner bootstrap uses `bootstrapOwner` with user, membership, durable session and audit in one transaction.
+- `tenantStore.js` now exposes five atomic adapters: owner bootstrap, user replacement, role replacement, settings replacement and workspace replacement.
+- Migration source order in this branch is team `20261128120000`, settings `20261128130000`, workspace `20261128140000`, owner/session bootstrap `20261128150000`. All four are source-only and unapplied; disposable PostgreSQL compilation, replay, rollback and concurrency tests are mandatory before merge.
+- Focused regression tests are authored: Settings route 10 + adapter/migration 13; Workspace route 12 + adapter/migration 11. They have not been executed in a complete checkout. Full repository tests, Vite build, oxlint and database tests remain pending.
+
+### Current isolated RecruitOS Cloudflare preview
+
+The exact PR #188 code snapshot `73f7445809453b95c8c00212c9f88618d02ad148` was uploaded as 18 modules to the isolated script `recruitos-cutover-pr188-20261128-run11`.
+
+- Deployment record: `6f9507f2-514f-4c61-ad32-d2ffb2912a43`
+- Version: `95b75c35-6cfb-452a-88ea-3d87aa2c190f`
+- Created: 2026-11-28 14:40:45 UTC
+- Allocation: 100%
+- Startup: 8 ms
+- Compatibility: `2026-11-19`, `nodejs_compat`
+- Bindings are synthetic placeholders only; Supabase URL uses an invalid staging domain, global legacy fallback is disabled, all five native route flags remain absent/default-off, and there are no production secrets or data bindings.
+
+The Workers.dev HTTP smoke returned platform HTTP 403 before Worker execution. Therefore deployment acceptance and module compilation are confirmed, but no successful edge request, authenticated route, CRUD, document, billing or frontend behavior is claimed. This preview is not production.
+
+### Production and Render snapshot
+
+The production Worker `recruitos` remains on its 25 November deployment/version; `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`, and no native route flags are enabled. No production binding or deployment was changed.
+
+The Render service `srv-dbuut5jl550s73bocf9g` remains active, unsuspended, one-instance standby on `main`, auto-deploy off. The hard-coded `https://recruitos-api.onrender.com` remains as the rollback target, but `validApiOrigin` now accepts HTTPS only, preventing cookie-bearing upstream requests over plaintext HTTP. Current 28 November request logs and HTTP/CPU/memory metrics returned no samples, so actual upstream traffic remains unknown.
+
+No production database write/migration, Preview-to-production copy, Render mutation or source-PR closure occurred.
