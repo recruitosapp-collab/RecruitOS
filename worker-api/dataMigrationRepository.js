@@ -146,18 +146,23 @@ export function createDataMigrationRepository({
     },
 
     async applyImport(jobId, actorUserId, snapshots, workspace, documents, auditEvents, result) {
-      return await rpc('recruitos_apply_data_migration_import', {
-        p_tenant_id: tenant,
-        p_job_id: jobId,
-        p_actor_user_id: String(actorUserId),
-        p_expected_workspace_updated_at: snapshots.workspace.updatedAt,
-        p_expected_documents_updated_at: snapshots.documents.updatedAt,
-        p_expected_audit_updated_at: snapshots.audit.updatedAt,
-        p_workspace: workspace,
-        p_documents: documents,
-        p_audit_events: auditEvents,
-        p_result: result,
-      });
+      try {
+        return await rpc('recruitos_apply_data_migration_import', {
+          p_tenant_id: tenant,
+          p_job_id: jobId,
+          p_actor_user_id: String(actorUserId),
+          p_expected_workspace_updated_at: snapshots.workspace.updatedAt,
+          p_expected_documents_updated_at: snapshots.documents.updatedAt,
+          p_expected_audit_updated_at: snapshots.audit.updatedAt,
+          p_workspace: workspace,
+          p_documents: documents,
+          p_audit_events: auditEvents,
+          p_result: result,
+        });
+      } catch (error) {
+        if (error.status === 400) { error.status = 409; error.code = 'DATA_MIGRATION_CONCURRENT_MODIFICATION'; }
+        throw error;
+      }
     },
   });
 }
