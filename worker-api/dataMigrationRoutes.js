@@ -466,7 +466,7 @@ function detectDuplicates(records, workspace, documents) {
       const recordKeys = duplicateKeys(entityType, record);
       const matchingKey = recordKeys.find((key) => keys.has(key));
       if ((id && ids.has(id)) || matchingKey) {
-        duplicates.push({ row: index + 1, entityType, id, duplicateKey: matchingKey || recordKeys[0] || null, action: 'skipped' });
+        duplicates.push({ row: record?.[SOURCE_ROW_NUMBER] ?? index + 1, entityType, id, duplicateKey: matchingKey || recordKeys[0] || null, action: 'skipped' });
         continue;
       }
       if (id) ids.add(id);
