@@ -540,6 +540,7 @@ Implementation source is staged in the Open API & Webhooks branch. Delivered in 
 - OAuth-compatible opaque Bearer credential introspection contract; OAuth authorization server/token issuance remains unimplemented.
 - Tenant- and environment-scoped webhook subscriptions, AES-GCM encrypted signing secrets, HMAC-SHA256 delivery signatures, event outbox, idempotency, delivery attempts, claim leases and bounded retry/backoff. Membership suspension/deletion/role change revokes that member's integration credentials and subscriptions. Production/Preview claim and expired-lease cleanup are environment-filtered; the Cron dispatcher is inert without an explicit environment binding and honors 429 Retry-After. The workspace trigger emits `collection.received` only for actual received-state/amount transitions. The trigger currently covers generic snapshot writes only; direct event hooks for specialized normalized lifecycle RPCs remain a P0 completion item.
 - Workspace-store trigger emits minimized events in the same database transaction as the workspace write.
+- Recruiter/vendor detail GET routes now use a bounded tenant-scoped recruitos_get_partner_workspace_record RPC with complete source-register identity/code validation and the same non-contact projection as list routes. Only the explicit empty incomplete-projection marker permits the complete compatibility fallback; this is still JSONB compatibility persistence, not normalized partner profile/ownership storage.
 - OpenAPI 3.1 spec and integration guide.
 
 Not release-ready yet:
@@ -573,6 +574,15 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [ ] Execute focused Node tests, full `npm test`, Vite build and oxlint from a complete checkout.
 - [ ] Complete disposable PostgreSQL migration replay/rollback, two-tenant authorization, production/Preview isolation, webhook receiver E2E and egress/DNS controls before enabling the UI in production.
 
+
+## 2026-11-28 — Bounded recruiter/vendor detail API reads
+
+- [x] Add recruitos_get_partner_workspace_record for exact recruiter/vendor IDs using the Worker-bound tenant ID.
+- [x] Reconcile the complete source register's IDs and tenant-local codes before returning a single row.
+- [x] Return only the same non-contact projection as list reads; reject extra fields in the Worker normalizer.
+- [x] Use the compatibility snapshot only for the explicit empty projection_ready=false marker; RPC errors and malformed responses return 503.
+- [ ] Replace partner JSONB compatibility persistence with normalized recruiter/vendor profile, owner and agreement relations; add transactional write/outbox parity.
+- [ ] Replay the source migration, run postflight/rollback and verify signed-in two-tenant Worker detail E2E in disposable staging.
 
 ## 2026-11-28 — Worker-native integration role catalog
 

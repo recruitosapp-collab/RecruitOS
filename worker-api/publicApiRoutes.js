@@ -628,14 +628,35 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
   }
   const allowPii = ['candidates', 'submissions'].includes(resource) && authenticated.scopes.includes('candidates:pii:read');
   if (match[2]) {
+    let id;
+    try { id = decodeURIComponent(match[2]); } catch { return errorResponse('INVALID_ID', 'Resource ID is invalid.', 400, requestId, rateHeaders); }
+    if (resource === 'recruiters' || resource === 'vendors') {
+      let detail;
+      try {
+        if (typeof stores.getPartnerRegistryRecord !== 'function') throw new Error('Partner detail adapter is unavailable.');
+        detail = await stores.getPartnerRegistryRecord(resource, id);
+      } catch {
+        return errorResponse('REGISTRY_UNAVAILABLE', 'The partner detail registry could not be loaded. Retry after the registry is available.', 503, requestId, rateHeaders);
+      }
+      if (!detail || typeof detail !== 'object' || typeof detail.projectionReady !== 'boolean'
+        || (detail.projectionReady && detail.record !== null && (!detail.record || typeof detail.record !== 'object' || Array.isArray(detail.record)))
+        || (!detail.projectionReady && detail.record !== null)) {
+        return errorResponse('REGISTRY_UNAVAILABLE', 'The partner detail registry returned an invalid response.', 503, requestId, rateHeaders);
+      }
+      if (detail.projectionReady) {
+        if (!detail.record) return errorResponse('NOT_FOUND', 'Resource was not found.', 404, requestId, rateHeaders);
+        const record = projectRecord(normalizePublicRecord(detail.record, resource), definition, allowPii);
+        return json({ version: 'v1', data: record, request_id: requestId }, 200, rateHeaders);
+      }
+      // Only the explicit empty projection marker permits the complete same-tenant
+      // compatibility snapshot fallback. RPC errors and malformed responses fail closed.
+    }
     let workspace;
     try { workspace = await stores.readStore('workspace'); }
     catch { return errorResponse('TENANT_DATA_UNAVAILABLE', 'Tenant resource data could not be loaded.', 503, requestId, rateHeaders); }
     if (!workspace || typeof workspace !== 'object' || Array.isArray(workspace)) {
       return errorResponse('TENANT_DATA_UNAVAILABLE', 'Tenant workspace is not initialized for API access.', 503, requestId, rateHeaders);
     }
-    let id;
-    try { id = decodeURIComponent(match[2]); } catch { return errorResponse('INVALID_ID', 'Resource ID is invalid.', 400, requestId, rateHeaders); }
     const record = resourceRows(workspace, definition)
       .map((row) => projectRecord(normalizePublicRecord(row, resource), definition, allowPii))
       .find((row) => String(row.id || row.submissionId || '') === id);

@@ -345,7 +345,7 @@ test('integration role catalog rejects non-owner sessions and non-GET methods', 
 });
 
 
-function makeRegistryContext({ scope, module, method, page, workspace = { workspaceData: {} } }) {
+function makeRegistryContext({ scope, module, method, page, detail = { projectionReady: false, record: null }, workspace = { workspaceData: {} } }) {
   const context = makeContext();
   context.repository.authenticateCredential = async () => ({
     tenant_id: tenantId,
@@ -356,6 +356,7 @@ function makeRegistryContext({ scope, module, method, page, workspace = { worksp
     environment: 'production',
   });
   context.registryQuery = null;
+  context.registryDetail = null;
   context.workspaceReads = 0;
   context.createStoresForTenant = () => ({
     readStore: async (key) => {
@@ -371,6 +372,11 @@ function makeRegistryContext({ scope, module, method, page, workspace = { worksp
       context.registryQuery = query;
       if (page instanceof Error) throw page;
       return page;
+    },
+    getPartnerRegistryRecord: async (view, id) => {
+      context.registryDetail = { view, id };
+      if (detail instanceof Error) throw detail;
+      return detail;
     },
   });
   return context;
@@ -736,4 +742,86 @@ test('partner compatibility fallback remains field-minimized and duplicate filte
   ), context);
   assert.equal(repeated.status, 400);
   assert.equal(context.registryQuery, null);
+});
+
+test('public v1 recruiter detail uses the bounded partner RPC and never loads the workspace snapshot', async () => {
+  const context = makeRegistryContext({
+    scope: 'recruiters:read', module: 'Recruiters', method: 'listPartnerRegistry',
+    detail: {
+      projectionReady: true,
+      record: { id: 'recruiter-1', recruiterCode: 'REC-001', status: 'Active', specialties: ['SaaS'], target: 8, createdAt: null, updatedAt: null },
+    },
+  });
+  const response = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/recruiters/recruiter-1',
+    { headers: { Authorization: bearer } },
+  ), context);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.recruiterCode, 'REC-001');
+  assert.equal(body.data.name, undefined);
+  assert.deepEqual(context.registryDetail, { view: 'recruiters', id: 'recruiter-1' });
+  assert.equal(context.workspaceReads, 0);
+});
+
+test('public v1 vendor detail uses the bounded partner RPC and omits contact and tax data', async () => {
+  const context = makeRegistryContext({
+    scope: 'vendors:read', module: 'Vendors', method: 'listPartnerRegistry',
+    detail: {
+      projectionReady: true,
+      record: { id: 'vendor-1', vendorCode: 'VEN-001', companyName: 'Northstar Talent', status: 'Active', specialty: 'IT', commissionPercent: 50, createdAt: null, updatedAt: null },
+    },
+  });
+  const response = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/vendors/vendor-1',
+    { headers: { Authorization: bearer } },
+  ), context);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.companyName, 'Northstar Talent');
+  assert.equal(body.data.email, undefined);
+  assert.equal(body.data.gstin, undefined);
+  assert.equal(context.workspaceReads, 0);
+});
+
+test('partner detail uses compatibility snapshot only for the explicit incomplete marker', async () => {
+  const context = makeRegistryContext({
+    scope: 'vendors:read', module: 'Vendors', method: 'listPartnerRegistry',
+    detail: { projectionReady: false, record: null },
+    workspace: { workspaceData: { Vendors: [{ id: 'vendor-1', vendorCode: 'VEN-001', companyName: 'Northstar Talent', status: 'Active', email: 'private@example.test' }] } },
+  });
+  const response = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/vendors/vendor-1',
+    { headers: { Authorization: bearer } },
+  ), context);
+  assert.equal(response.status, 200);
+  const row = (await response.json()).data;
+  assert.equal(row.companyName, 'Northstar Talent');
+  assert.equal(row.email, undefined);
+  assert.equal(context.workspaceReads, 1);
+});
+
+test('partner detail RPC errors and missing records fail closed without snapshot fallback', async () => {
+  const failed = makeRegistryContext({
+    scope: 'recruiters:read', module: 'Recruiters', method: 'listPartnerRegistry',
+    detail: new Error('database unavailable'),
+  });
+  const failedResponse = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/recruiters/recruiter-1',
+    { headers: { Authorization: bearer } },
+  ), failed);
+  assert.equal(failedResponse.status, 503);
+  assert.equal((await failedResponse.json()).error.code, 'REGISTRY_UNAVAILABLE');
+  assert.equal(failed.workspaceReads, 0);
+
+  const missing = makeRegistryContext({
+    scope: 'vendors:read', module: 'Vendors', method: 'listPartnerRegistry',
+    detail: { projectionReady: true, record: null },
+  });
+  const missingResponse = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/vendors/missing',
+    { headers: { Authorization: bearer } },
+  ), missing);
+  assert.equal(missingResponse.status, 404);
+  assert.equal(missing.workspaceReads, 0);
 });
