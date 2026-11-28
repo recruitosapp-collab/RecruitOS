@@ -456,3 +456,20 @@ A route-registry edge case was found for encoded separators inside single-segmen
 - `worker-api/routeConfig.test.js` adds single- and multi-encoded slash/backslash cases for Documents and Team resource IDs.
 - Focused isolated Node harness: **13/13 route-shape cases passed**, including valid document item DELETE and retention PATCH controls. This is not the full repository test runner.
 - Node/Worker source-level coverage remains **12/22 path families**. This fix does not increase route parity. Generic document metadata/audit and private-file side effects remain non-atomic; the Documents route flag stays default-off.
+
+
+## Run 11 late integration dependency check — 2026-11-28 23:03 IST
+
+Current PR #188 is still the main-based five-family Worker foundation. Its canonical `routeConfig.js` and `worker.js` do **not** yet register a `public-api` or `data-migration` route family. The Node/Worker source inventory remains 12/22 path families; public API, webhook delivery and Admin import/export must not be described as native parity yet.
+
+Fresh branch comparison against the PR #188 head:
+
+- Public API foundation #187: 610 commits ahead / 166 behind PR #188, common merge base is exact `main`; both `worker.js` and `worker-api/routeConfig.js` change. It cannot be merged wholesale without replacing the clean dispatcher.
+- Admin Data Migration #194: 684 commits ahead / 166 behind PR #188, same common merge base; it changes `worker.js` and `routeConfig.js`, and adds both `publicApiRoutes.js` and `dataMigrationRoutes.js`. Selective integration is required.
+- The #194 Data Migration implementation is the preferred candidate over competing #190, but keep it out of PR #188 until the exact owner-session route, tenant derivation, independent default-off `RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED` flag, archive signing/encryption bindings, no-Render reservation and authenticated two-tenant E2E are proven.
+- The Data Migration validation chain now extends through #214 (reject malformed/lossy CSV rows) and #216 (symmetric CSV/XLSX tabular bounds). These are source PRs, not proof of a working Worker endpoint.
+- Public API child #215 adds a bounded Requirements detail read on the #213 Client detail stack. It does not modify the PR #188 entrypoint or register a route there.
+- Keep one `/api/integrations/*` family if/when internal Data Migration is ported. Do not create a second `/api/data-migration/*` dispatcher, and do not send owner-session Data Migration requests through public API-key authentication.
+- Generic document CRUD remains separately release-gated because metadata/audit persistence and private-file side effects are not yet one recoverable transaction.
+
+The 196-open-PR / 132-filtered-PR / 96-edge / 36-root checkpoint and the 61-branch exact ancestry table are recorded in `docs/Worker-Open-PR-Ancestry-2026-11-28.md`.
