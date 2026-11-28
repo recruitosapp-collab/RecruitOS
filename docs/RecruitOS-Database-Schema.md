@@ -208,3 +208,10 @@ Migration `20261128120000_recruitos_atomic_team_store_audit.sql` adds service-ro
 - `recruitos_append_workspace_audit_events`: validates event shape and active tenant membership, locks the tenant's audit store, and appends the event.
 
 The Worker no longer performs a separate `writeStore('roles')` followed by `writeStore('audit-events')` for role changes, or a user replacement followed by a separate audit write. Any audit failure rolls back the associated store mutation. The migration is source-only and unapplied; verify in disposable PostgreSQL before any route flag is enabled.
+
+
+## Worker settings atomic persistence — 2026-11-28
+
+The Worker-native `PUT /api/settings` contract uses `public.recruitos_replace_workspace_settings_with_audit(uuid, uuid, jsonb, jsonb, jsonb)` rather than independent settings and audit writes. The RPC locks the tenant agency row, verifies the actor is still an active workspace owner, compares the expected settings snapshot, preserves all non-editable metadata, validates the exact allowlisted settings diff against one audit event, and upserts both `settings` and `audit-events` in the same transaction. Only `service_role` may execute it; its SECURITY DEFINER search path is pinned to `pg_catalog, pg_temp`.
+
+The migration is proposed source only and has not been applied. PostgreSQL compilation, rollback, same-tenant concurrency and two-tenant staging remain release gates.
