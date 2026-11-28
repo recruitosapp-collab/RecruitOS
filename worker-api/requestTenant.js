@@ -28,6 +28,14 @@ export function resolveRequestTenant({
   const pathname = new URL(request.url).pathname;
 
   if (selector !== null) {
+    if (pathname === '/api/v1' || pathname.startsWith('/api/v1/')) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'PUBLIC_API_TENANT_SELECTOR_NOT_ALLOWED',
+        error: 'Public API tenant identity is resolved only from the verified bearer credential.',
+      };
+    }
     if (isPreview) {
       return {
         ok: false,
