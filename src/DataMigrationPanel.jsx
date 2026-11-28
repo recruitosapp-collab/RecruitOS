@@ -223,7 +223,7 @@ export default function DataMigrationPanel({ user }) {
           </select>
         </label>
         <label>Format
-          <select value={format} onChange={(event) => setFormat(event.target.value)} disabled={busy}>
+          <select value={format} onChange={(event) => { setFormat(event.target.value); if (event.target.value !== 'json') { setIncludeDocuments(false); setIncludeAttachments(false); setConfirmSensitiveData(false) } }} disabled={busy}>
             <option value="json">Versioned JSON archive</option>
             <option value="csv">CSV template</option>
             <option value="xlsx">Excel workbook (.xlsx)</option>
