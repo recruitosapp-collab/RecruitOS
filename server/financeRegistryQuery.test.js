@@ -71,11 +71,17 @@ test('matches multi-field invoice search terms across client and invoice number'
   assert.equal(result.rows[0].id, 'invoice-1');
 });
 
-test('filters collections by invoice, owner, due date and follow-up date', () => {
-  const parsed = parseFinanceRegistryQuery(new URLSearchParams('invoiceId=invoice-1&ownerId=finance-1&owner=Finance%20Team&dateFrom=2026-11-01&followUpFrom=2026-11-28'), 'collections');
+test('filters collections by invoice, owner ID, due date and follow-up date', () => {
+  const parsed = parseFinanceRegistryQuery(new URLSearchParams('invoiceId=invoice-1&ownerId=finance-1&dateFrom=2026-11-01&followUpFrom=2026-11-28'), 'collections');
   const result = listFinanceRegistryFromWorkspace(workspace([], [collection(), collection({ id: 'receipt-2', followUpOwnerId: 'finance-2' })]), parsed.value);
   assert.equal(result.total, 1);
   assert.equal(result.rows[0].id, 'receipt-1');
+});
+
+test('collection search does not match private owner names or follow-up notes', () => {
+  const parsed = parseFinanceRegistryQuery(new URLSearchParams('q=Finance%20Team'), 'collections');
+  const result = listFinanceRegistryFromWorkspace(workspace([], [collection({ followUpNote: 'private collection escalation' })]), parsed.value);
+  assert.equal(result.total, 0);
 });
 
 test('rejects missing and duplicate record IDs before pagination', () => {
