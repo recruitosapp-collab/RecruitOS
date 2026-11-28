@@ -44,6 +44,20 @@ test('normalizes case, repeated separators, backslashes and encoded prefixes', (
   }
 });
 
+
+test('applies the reservation after URL parsing of percent-encoded request paths', async () => {
+  for (const pathname of [
+    '/api/%76%31/candidates',
+    '/api/%2576%2531/candidates',
+    '/api%2fv1%2fcandidates',
+    '/api%252fv1%252fcandidates',
+  ]) {
+    const response = legacyApiFallbackDisabledResponse(new Request('https://recruitos.example' + pathname), {});
+    assert.equal(response.status, 501, pathname);
+    assert.equal((await response.json()).code, 'WORKER_PUBLIC_API_NOT_ENABLED', pathname);
+  }
+});
+
 test('uses path-segment boundaries and does not over-reserve similarly named routes', () => {
   for (const pathname of [
     '/api/v10',
