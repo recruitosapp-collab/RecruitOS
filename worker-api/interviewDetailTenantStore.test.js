@@ -58,6 +58,7 @@ test('interview detail adapter rejects invalid IDs and unknown options before ne
     fetchImpl: async () => { called = true; return Response.json({ projection_ready: true, total: 0, rows: [] }); },
   });
   await assert.rejects(repository.getInterviewRegistryRecord(' bad '), /detail query is invalid/);
+  await assert.rejects(repository.getInterviewRegistryRecord('interview/1'), /detail query is invalid/);
   await assert.rejects(repository.getInterviewRegistryRecord('interview-1', { tenantId: 'other' }), /detail query is invalid/);
   await assert.rejects(repository.getInterviewRegistryRecord('interview-1', { includeCandidatePii: 'yes' }), /detail query is invalid/);
   assert.equal(called, false);
