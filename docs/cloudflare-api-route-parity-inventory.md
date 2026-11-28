@@ -152,3 +152,6 @@ The clean main-based PR still does not integrate the stacked Platform Admin, bac
 
 
 Build-phase configuration counts and applied migration versions are preserved in docs/RecruitOS-Build-Phase-Config-Snapshot-2026-11-28.md. The snapshot contains counts only; no row payloads, identities, filenames, object keys or secrets.
+
+
+Current clean integration PR checkpoint: #188 head 14648346fd049523834f606e4a7de1d5cf15389b (base main at b714c7a6840ca05a1760b106e3437d2c2667beba). The PR is Open/Draft/Mergeable; no production route flags or fallback settings were changed.
