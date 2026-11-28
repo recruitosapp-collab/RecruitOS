@@ -89,9 +89,9 @@ begin
     raise exception using errcode = '42501', message = 'workspace role store is unavailable';
   end if;
 
-  select role.value into v_role
-  from jsonb_array_elements(v_current_roles) as role(value)
-  where role.value->>'id' = p_actor_role_id
+  select role_row.value into v_role
+  from jsonb_array_elements(v_current_roles) as role_row(value)
+  where role_row.value->>'id' = p_actor_role_id
   limit 1;
   if not found
     or (coalesce(v_actor->>'roleId', '') <> p_actor_role_id

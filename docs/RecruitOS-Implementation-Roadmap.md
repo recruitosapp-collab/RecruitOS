@@ -512,3 +512,7 @@ The Worker team API now rejects non-boolean JSON values for role `canEdit` / `ca
 - [ ] Run focused Node suites from a complete repository checkout, full `npm test`, Vite build and oxlint.
 - [ ] Compile/replay/rollback and concurrency-test the migration in disposable PostgreSQL staging; verify active-role revocation and two-tenant isolation.
 - [ ] Do not apply the migration to the shared RecruitOS Supabase project or enable the production workspace flag before staging acceptance.
+
+
+- [x] Upload the six-scenario generic workspace atomicity harness to the isolated RecruitOS Cloudflare account (19 local modules, zero bindings/secrets, workers.dev enabled, Preview URLs disabled).
+- [ ] Obtain direct HTTP or scheduled-invocation evidence for the six scenarios; the deployment was accepted, but available clients returned HTTP 403 and Observability showed no matching invocations. Temporary Cron was removed and schedules are empty.
