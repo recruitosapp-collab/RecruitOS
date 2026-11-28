@@ -726,6 +726,6 @@ The current PR head has no combined status entries or workflow runs. Earlier ass
 
 ### Render standby
 
-Fresh read-only service state: recruitos-api / srv-dbuut5jl550s73bocf9g, Node, main, one instance, unsuspended, maintenance off, auto-deploy off. Latest live deployment dep-dc09s6l6e07s73c4e5pg from f39904e4f33bd94b488033fe808fb56ef0f3e59a. Six 18-Nov attempts for 49da3a27bcbf6578707fc375585223d3f5024480 failed after successful builds with nonZeroExit: 1 and evicted=false; later retry succeeded; failure-window logs unavailable. 28-Nov 00:00–16:00 UTC logs and HTTP/CPU/memory/instance metrics returned no samples, so upstream traffic volume is unknown.
+Fresh read-only service state: recruitos-api / srv-dbuut5jl550s73bocf9g, Node, main, one instance, unsuspended, maintenance off, auto-deploy off. Latest live deployment dep-dc09s6l6e07s73c4e5pg from f39904e4f33bd94b488033fe808fb56ef0f3e59a. Six 18-Nov attempts for 49da3a27bcbf6578707fc375585223d3f5024480 failed after successful builds with nonZeroExit: 1 and evicted=false; later retry succeeded; failure-window logs unavailable. 28-Nov 00:00–15:30 UTC logs and HTTP/CPU/memory/instance metrics returned no samples, so upstream traffic volume is unknown.
 
 No Render service change, production Worker binding/deployment, production DB write/migration, Preview-to-production copy, source PR closure, force-push or Recruzant AI work occurred.
