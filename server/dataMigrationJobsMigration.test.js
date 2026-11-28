@@ -4,6 +4,9 @@ import { readFileSync } from 'node:fs';
 
 const sql = readFileSync(new URL('../supabase/migrations/20261128100000_recruitos_data_migration_jobs.sql', import.meta.url), 'utf8');
 const worker = readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
+const publicApi = readFileSync(new URL('../worker-api/publicApiRoutes.js', import.meta.url), 'utf8');
+const routeConfig = readFileSync(new URL('../worker-api/routeConfig.js', import.meta.url), 'utf8');
+const integrationsUi = readFileSync(new URL('../src/Integrations.jsx', import.meta.url), 'utf8');
 const wrangler = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
 
 test('migration creates tenant-scoped job, chunk and append-only event tables', () => {
@@ -121,12 +124,18 @@ test('migration dollar-quote tags remain balanced', () => {
 });
 
 
-test('Worker registers tenant-scoped data migration routes and encrypted retention cleanup', () => {
-  assert.match(worker, /isDataMigrationRoute/);
-  assert.match(worker, /handleDataMigrationRoute/);
+test('data migration is registered inside the public integrations route family with hourly retention', () => {
+  assert.match(worker, /isDataMigrationPath/);
+  assert.match(worker, /handlePublicApiRoute/);
   assert.match(worker, /createDataMigrationRepository/);
-  assert.match(worker, /encryptionKey: env\.RECRUITOS_DOCUMENT_ENCRYPTION_KEY/);
+  assert.match(worker, /encryptionKey: documentEncryptionKey/);
+  assert.match(worker, /createPrivateDocumentRepository/);
+  assert.match(worker, /createBackupIntegrityService/);
   assert.match(worker, /async scheduled\(controller, env, ctx\)/);
   assert.match(worker, /purgeExpiredDataMigrationPayloads/);
-  assert.match(wrangler, /"crons": \["0 \* \* \* \*"/);
+  assert.match(publicApi, /handleDataMigrationRoute/);
+  assert.match(publicApi, /DATA_MIGRATION_ROUTES_DISABLED/);
+  assert.match(routeConfig, /RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED/);
+  assert.match(integrationsUi, /tab === 'data-migration'/);
+  assert.match(wrangler, /"crons": \["\* \* \* \* \*", "0 \* \* \* \*"/);
 });
