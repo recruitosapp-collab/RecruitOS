@@ -550,3 +550,84 @@ test('agreement registry RPC failure returns 503 without reading a compatibility
   assert.equal((await response.json()).error.code, 'REGISTRY_UNAVAILABLE');
   assert.equal(context.workspaceReads, 0);
 });
+
+
+test('public v1 submission list uses the normalized tenant registry and exposes only safe pipeline history', async () => {
+  const context = makeRegistryContext({
+    scope: 'submissions:read',
+    module: 'Candidates',
+    method: 'listSubmissionRegistry',
+    page: {
+      rows: [{
+        id: 'submission-1', submissionId: 'submission-1', candidateId: 'candidate-1',
+        requirementId: 'requirement-1', clientId: 'client-1', recruiterId: 'recruiter-1',
+        vendorId: 'vendor-1', stage: 'Screening', status: 'Screening',
+        pipelineHistory: [{
+          eventId: '00000000-0000-4000-8000-000000000001', fromStage: 'Submitted', toStage: 'Screening',
+          action: 'stage_changed', occurredAt: '2026-11-27T10:00:00.000Z', notes: 'private note',
+        }],
+      }],
+      total: 1, page: 1, pageSize: 25, projectionReady: true, source: 'relational',
+    },
+  });
+  const response = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/submissions?status=Screening&client_id=client-1&requirement_id=requirement-1&candidate_id=candidate-1&recruiter_id=recruiter-1&vendor_id=vendor-1',
+    { headers: { Authorization: bearer } },
+  ), context);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data[0].submissionId, 'submission-1');
+  assert.equal(body.data[0].status, 'Screening');
+  assert.equal(body.data[0].candidateName, undefined);
+  assert.equal(body.data[0].pipelineHistory.length, 1);
+  assert.equal(body.data[0].pipelineHistory[0].toStage, 'Screening');
+  assert.equal(body.data[0].pipelineHistory[0].notes, undefined);
+  assert.equal(context.registryQuery.candidateId, 'candidate-1');
+  assert.equal(context.registryQuery.vendorId, 'vendor-1');
+  assert.equal(context.workspaceReads, 0);
+});
+
+test('submission list uses the complete compatibility register only for the explicit empty projection marker', async () => {
+  const context = makeRegistryContext({
+    scope: 'submissions:read',
+    module: 'Candidates',
+    method: 'listSubmissionRegistry',
+    page: { rows: [], total: 0, page: 1, pageSize: 25, projectionReady: false, source: 'workspace_compatibility' },
+    workspace: {
+      candidates: [{
+        id: 'candidate-1',
+        name: 'Private Candidate',
+        submissions: [{
+          id: 'submission-1', requirementId: 'requirement-1', clientId: 'client-1',
+          stage: 'Submitted', updatedAt: '2026-11-27T10:00:00.000Z',
+          stageHistory: [{ id: '00000000-0000-4000-8000-000000000001', stage: 'Submitted', action: 'submitted', at: '2026-11-27T10:00:00.000Z', notes: 'private note' }],
+        }],
+      }],
+    },
+  });
+  const response = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/submissions?candidate_id=candidate-1',
+    { headers: { Authorization: bearer } },
+  ), context);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data[0].candidateId, 'candidate-1');
+  assert.equal(body.data[0].candidateName, undefined);
+  assert.equal(body.data[0].pipelineHistory[0].notes, undefined);
+  assert.equal(context.workspaceReads, 1);
+});
+
+test('submission list rejects unknown and repeated query parameters before registry access', async () => {
+  const context = makeRegistryContext({
+    scope: 'submissions:read', module: 'Candidates', method: 'listSubmissionRegistry',
+    page: { rows: [], total: 0, page: 1, pageSize: 25, projectionReady: true },
+  });
+  for (const query of ['q=private', 'status=Screening&status=Joined', 'unknown=value']) {
+    const response = await handlePublicApiRoute(new Request(
+      'https://api.recruitos.test/api/v1/submissions?' + query,
+      { headers: { Authorization: bearer } },
+    ), context);
+    assert.equal(response.status, 400, query);
+  }
+  assert.equal(context.registryQuery, null);
+});

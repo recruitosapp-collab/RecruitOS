@@ -9,6 +9,7 @@ import { listPlacementsFromWorkspace, parsePlacementListQuery } from '../server/
 import { listAgreementsFromWorkspace, parseAgreementListQuery } from '../server/agreementRegistryQuery.js';
 import { listFinanceRegistryFromWorkspace, parseFinanceRegistryQuery } from '../server/financeRegistryQuery.js';
 import { listClientsFromWorkspace, parseClientListQuery } from '../server/clientRegistryQuery.js';
+import { listSubmissionsFromWorkspace, parseSubmissionListQuery } from '../server/submissionRegistryQuery.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RESOURCE_DEFINITIONS = Object.freeze({
@@ -27,7 +28,7 @@ const RESOURCE_DEFINITIONS = Object.freeze({
   },
   submissions: {
     module: 'Candidates', scope: 'submissions:read', store: 'submissions',
-    fields: ['id', 'submissionId', 'candidateId', 'requirementId', 'requirementCode', 'clientId', 'recruiterId', 'vendorId', 'source', 'stage', 'status', 'submittedAt', 'updatedAt'],
+    fields: ['id', 'submissionId', 'candidateId', 'requirementId', 'requirementCode', 'clientId', 'recruiterId', 'vendorId', 'source', 'stage', 'status', 'submittedAt', 'updatedAt', 'pipelineHistory'],
     piiFields: ['candidateName'],
   },
   interviews: {
@@ -224,7 +225,7 @@ const RESOURCE_QUERY_KEYS = Object.freeze({
   clients: ['q', 'page', 'per_page', 'status', 'lead_stage', 'owner_id', 'follow_up_from', 'follow_up_to'],
   requirements: ['q', 'page', 'per_page', 'status', 'priority', 'client_id', 'recruiter_id', 'account_manager_id', 'due_from', 'due_to'],
   candidates: ['q', 'page', 'per_page', 'status', 'recruiter_id', 'vendor_id'],
-  submissions: ['q', 'page', 'per_page', 'status', 'client_id', 'requirement_id'],
+  submissions: ['page', 'per_page', 'status', 'client_id', 'requirement_id', 'candidate_id', 'recruiter_id', 'vendor_id'],
   interviews: ['page', 'per_page', 'status', 'outcome', 'type', 'candidate_id', 'requirement_id', 'interviewer', 'date_from', 'date_to'],
   placements: ['q', 'page', 'per_page', 'status', 'case_status', 'client_id', 'candidate_id', 'requirement_id', 'recruiter_id', 'vendor_id', 'date_from', 'date_to'],
   invoices: ['q', 'page', 'per_page', 'status', 'client_id', 'invoice_id', 'agreement_id', 'candidate_id', 'date_from', 'date_to'],
@@ -245,6 +246,11 @@ const REGISTRY_READERS = Object.freeze({
     method: 'listCandidateRegistry',
     parse: parseCandidateListQuery,
     fallback: listCandidatesFromWorkspace,
+  },
+  submissions: {
+    method: 'listSubmissionRegistry',
+    parse: parseSubmissionListQuery,
+    fallback: listSubmissionsFromWorkspace,
   },
   interviews: {
     method: 'listInterviewRegistry',
@@ -357,6 +363,13 @@ function registrySearchParams(resource, filters) {
       recruiterId: filters.recruiterId,
       vendorId: filters.vendorId,
     },
+    submissions: {
+      clientId: filters.clientId,
+      requirementId: filters.requirementId,
+      candidateId: filters.candidateId,
+      recruiterId: filters.recruiterId,
+      vendorId: filters.vendorId,
+    },
     interviews: {
       outcome: filters.outcome,
       type: filters.type,
@@ -451,6 +464,10 @@ function normalizePublicRecord(row, resource) {
   } else if (resource === 'candidates') {
     normalized.candidateCode = normalized.candidateCode || normalized.recordCode || '';
     normalized.code = normalized.code || normalized.recordCode || '';
+  } else if (resource === 'submissions') {
+    normalized.submissionId = normalized.submissionId || normalized.id || '';
+    normalized.stage = normalized.stage || normalized.status || '';
+    normalized.status = normalized.status || normalized.stage;
   } else if (resource === 'interviews') {
     normalized.scheduledAt = normalized.scheduledAt || normalized.startAtUtc || null;
   } else if (resource === 'placements') {

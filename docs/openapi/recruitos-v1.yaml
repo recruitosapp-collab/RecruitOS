@@ -116,8 +116,8 @@ paths:
     get:
       tags: [ATS]
       operationId: listSubmissions
-      description: Free-text search is not exposed because the shared interview index includes private feedback.
-      parameters: [{$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}, {$ref: '#/components/parameters/requirementId'}]
+      description: Free-text search is disabled to avoid candidate-identifying compatibility indexes. Filter by stable relationship IDs. Candidate names are omitted unless candidates:pii:read is granted; pipeline history contains stage/action/time metadata only.
+      parameters: [{$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}, {$ref: '#/components/parameters/requirementId'}, {$ref: '#/components/parameters/candidateId'}, {$ref: '#/components/parameters/recruiterId'}, {$ref: '#/components/parameters/vendorId'}]
       responses:
         '200': {$ref: '#/components/responses/Paginated'}
         '401': {$ref: '#/components/responses/Unauthorized'}
