@@ -482,3 +482,9 @@ The Worker team API now rejects non-boolean JSON values for role `canEdit` / `ca
 - [x] Restrict RPC execution to `service_role`, revoke default/client execution, and pin the SECURITY DEFINER search path to `pg_catalog, pg_temp`.
 - [x] Add route tests for atomic failure, optimistic conflict, no-op updates and missing-adapter fail-closed behavior, plus repository-adapter and migration-contract tests.
 - [ ] Execute the focused Node suites and full repository test/build/lint checks; compile, replay, rollback and concurrency-test the migration in disposable PostgreSQL staging. Supabase branch creation remains cost-gated; no branch or migration was created/applied in this run.
+
+## 2026-11-28 — Settings atomicity focused validation
+
+- [x] Run the focused Worker settings route and settings RPC/migration contract suites in an isolated Node 22.16 harness: 21/21 passed. The route handler, route tests, bounded JSON reader, migration and migration test files were checked against their exact committed Git blob IDs; the repository adapter method was exercised in a minimal isolated repository wrapper.
+- [ ] Run the complete repository `npm test`, Vite build and oxlint from a full checkout; execute the SQL migration in disposable PostgreSQL staging with rollback, concurrent-update and two-tenant tests.
+- [ ] Do not apply migration `20261128130000_recruitos_atomic_settings_store_audit.sql` to the shared RecruitOS project; the disposable Supabase branch remains blocked by its explicit compute-cost confirmation gate.
