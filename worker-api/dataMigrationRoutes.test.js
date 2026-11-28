@@ -145,6 +145,30 @@ test('CSV import supports preview, duplicate detection and explicit atomic commi
   assert.equal(h.storePayloads['audit-events'].length, 1);
 });
 
+test('JSON archive preserves stable nested submission IDs and validates cross-entity relationships', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'json', null);
+  const archive = {
+    archiveType: 'recruitos-data-archive', schemaVersion: '1.0.0',
+    source: { system: 'RecruitOS', tenantId, environment: 'production' },
+    records: {
+      clients: [{ id: 'client-1', company: 'Acme' }],
+      requirements: [{ id: 'requirement-1', title: 'Engineer', clientId: 'client-1' }],
+      candidates: [{ id: 'candidate-1', name: 'Asha', submissions: [{ id: 'submission-1', requirementId: 'requirement-1', clientId: 'client-1' }] }],
+      interviews: [{ id: 'interview-1', candidateId: 'candidate-1', requirementId: 'requirement-1', submissionId: 'submission-1' }],
+    },
+    documents: [], integrity: { signature: 'test-signature' },
+  };
+  await uploadText(h, job.id, JSON.stringify(archive));
+  const preview = await handleDataMigrationRoute(request('/api/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps);
+  const body = await preview.json();
+  assert.equal(body.summary.errorRows, 0);
+  const commit = await handleDataMigrationRoute(request('/api/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps);
+  assert.equal(commit.status, 200);
+  assert.equal(h.storePayloads.workspace.candidates[0].submissions[0].id, 'submission-1');
+  assert.equal(h.storePayloads.workspace.interviews[0].submissionId, 'submission-1');
+});
+
 test('CSV preview skips duplicate candidate emails without overwriting existing records', async () => {
   const h = harness({ workspace: {
     clients: [], requirements: [], candidates: [{ id: 'existing-1', name: 'Asha Rao', email: 'asha@example.test' }],
