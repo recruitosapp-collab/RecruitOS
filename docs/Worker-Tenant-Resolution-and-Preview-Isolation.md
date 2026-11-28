@@ -45,3 +45,8 @@ Regression tests were added for tenant normalization, production/Preview default
 - Production fallback defaults to the exact host `recruitos-api.onrender.com`. If `RECRUITOS_API_ORIGIN` is overridden, `RECRUITOS_API_ORIGIN_ALLOWED_HOST` must exactly match the configured URL hostname.
 - Preview fallback requires both `RECRUITOS_PREVIEW_API_ORIGIN` and `RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST`; the host comparison is exact and HTTPS-only.
 - No wildcard, arbitrary host, port, credentials, path, query or fragment is accepted. This constrains the single generic upstream fetch without removing the Render rollback path.
+
+
+## Health endpoints and Preview isolation — 2026-11-29
+
+Preview credential isolation now runs before both `/api/health` and `/api/edge-health`. If a Preview request carries any production-named Supabase, document-encryption or setup binding, the Worker returns HTTP 503 with the corresponding collision code before reporting healthy status, proxying upstream or accessing static assets. Production health remains a local Worker response and never proxies to Render. Regression coverage was added for both Preview health paths; the full repository test suite remains pending.
