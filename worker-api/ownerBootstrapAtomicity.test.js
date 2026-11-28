@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 const migration = await readFile(new URL('../supabase/migrations/20261128150000_recruitos_atomic_owner_setup_audit.sql', import.meta.url), 'utf8')
 
 test('owner bootstrap migration writes user, membership and audit inside one transaction function', () => {
-  assert.match(migration, /create or replace function public\.recruitos_bootstrap_workspace_owner_with_audit\(p_tenant_id uuid, p_user jsonb, p_audit_event jsonb\)/)
+  assert.match(migration, /create or replace function public\.recruitos_bootstrap_workspace_owner_with_audit\(\s*p_tenant_id uuid,\s*p_user jsonb,\s*p_audit_event jsonb\s*\)/)
   assert.match(migration, /perform 1 from public\.agencies where id = p_tenant_id for update/)
   assert.match(migration, /select payload into v_users from public\.workspace_stores[\s\S]*?store_key = 'users' for update/)
   assert.match(migration, /select payload into v_audit_events from public\.workspace_stores[\s\S]*?store_key = 'audit-events' for update/)
