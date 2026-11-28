@@ -51,7 +51,7 @@ test('postflight is read-only and verifies ACL/search_path while rollback remove
 
 
 test('OpenAPI documents the bounded partner detail operations', () => {
-  assert.match(openapi, /operationId: getRecruiter[\\s\\S]*bounded tenant-scoped detail RPC/i);
+  assert.match(openapi, /operationId: getRecruiter[\s\S]*bounded tenant-scoped detail RPC/i);
   assert.match(openapi, /operationId: getVendor[\\s\\S]*bounded tenant-scoped detail RPC/i);
   assert.match(openapi, /\/api\/v1\/recruiters\/\{id\}/);
   assert.match(openapi, /\/api\/v1\/vendors\/\{id\}/);
