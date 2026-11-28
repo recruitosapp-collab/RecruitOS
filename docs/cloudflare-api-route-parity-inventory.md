@@ -445,3 +445,14 @@ The current generic `documentRoutes.js` still performs separate document-store a
 - Current head has no combined status entries or workflow runs. Associated earlier PR runs Quality checks #1112 and RecruitOS CI #513 failed; job-log retrieval returned 404 BlobNotFound, so the failure cause is unknown. No manual dispatch or retry was made. Full npm test, Vite build, oxlint and PostgreSQL migration replay/rollback/concurrency remain pending. Two new worker.test.js regressions cover 404 for malformed subpaths and 405 for unsupported methods before binding-readiness errors; they are authored but unexecuted.
 - Render recruitos-api (srv-dbuut5jl550s73bocf9g) remains active, unsuspended, one instance, main, auto-deploy off; latest live deployment dep-dc09s6l6e07s73c4e5pg from f39904e4f33bd94b488033fe808fb56ef0f3e59a. The six 18-Nov failures were post-build nonZeroExit: 1, evicted=false; later retry succeeded. 28-Nov 00:00–15:30 UTC logs/HTTP/CPU/memory/instance metrics returned no samples; upstream volume is unknown.
 - The hard-coded HTTPS Render origin and one guarded generic upstream fetch remain. The last production fallback snapshot was historical (disable=false, so fallback permitted), not re-read in this checkpoint. No production Worker binding/deployment, production DB write/migration, Preview-to-production copy, Render mutation, source PR closure or Recruzant AI work occurred.
+
+
+## Run 11 route-parameter hardening — 2026-11-28 22:02 IST
+
+A route-registry edge case was found for encoded separators inside single-segment document, user and role IDs. For example, a path such as `/api/documents/a%2fb` could pass the one-segment method check even though a downstream decode changes the ID into multiple path segments. Double-encoded variants had the same ambiguity.
+
+- `worker-api/routeConfig.js` now rejects slash/backslash separators encoded at any nested `%25` depth using the raw pathname check `/%(?:25)*(?:2f|5c)/i`.
+- The route remains captured by its native family but is marked unsupported, so the Worker returns 404 before binding access or any legacy upstream request.
+- `worker-api/routeConfig.test.js` adds single- and multi-encoded slash/backslash cases for Documents and Team resource IDs.
+- Focused isolated Node harness: **13/13 route-shape cases passed**, including valid document item DELETE and retention PATCH controls. This is not the full repository test runner.
+- Node/Worker source-level coverage remains **12/22 path families**. This fix does not increase route parity. Generic document metadata/audit and private-file side effects remain non-atomic; the Documents route flag stays default-off.
