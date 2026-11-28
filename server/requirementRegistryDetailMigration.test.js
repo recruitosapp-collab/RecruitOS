@@ -11,7 +11,7 @@ test('Requirements detail RPC is service-role-only, tenant-scoped and search-pat
   assert.match(migration, /set search_path = pg_catalog, pg_temp/i);
   assert.match(migration, /coalesce\(auth\.role\(\), ''\) <> 'service_role'/i);
   assert.match(migration, /from public\.agencies where id = p_tenant_id for share/i);
-  assert.match(migration, /where tenant_id = p_tenant_id and store_key = 'workspace'\s+for share/i);
+  assert.match(migration, /from public\.workspace_stores\s+where tenant_id = p_tenant_id and store_key = 'workspace'\s+for share/i);
   assert.match(migration, /where r\.tenant_id = p_tenant_id\s+and r\.requirement_id = p_record_id/i);
   assert.match(migration, /r\.source_snapshot = item\.value/i);
   assert.match(migration, /recruitos_list_requirement_registry/i);
