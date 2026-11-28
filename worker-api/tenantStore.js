@@ -644,6 +644,35 @@ export function createTenantStoreRepository({
       return normalizeFinanceRegistryPage(result, query);
     },
 
+
+    async writeCandidateConsentAndAudit(expectedWorkspace, workspace, auditEvents, consentEvent) {
+      if (!expectedWorkspace || typeof expectedWorkspace !== 'object' || Array.isArray(expectedWorkspace)
+        || !workspace || typeof workspace !== 'object' || Array.isArray(workspace)
+        || !Array.isArray(auditEvents)
+        || !consentEvent || typeof consentEvent !== 'object' || Array.isArray(consentEvent)) {
+        throw new Error('RecruitOS candidate consent transaction is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_record_candidate_consent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenant,
+          p_expected_workspace: expectedWorkspace,
+          p_workspace: workspace,
+          p_audit_events: auditEvents,
+          p_consent_event: consentEvent,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch {
+        throw new Error('RecruitOS candidate consent transaction returned an invalid response.');
+      }
+      if (!result || typeof result.saved !== 'boolean') {
+        throw new Error('RecruitOS candidate consent transaction returned an unexpected result.');
+      }
+      return { saved: result.saved, reason: result.reason || null, duplicate: result.duplicate === true };
+    },
+
     async writeStore(storeKey, payload) {
       validateStoreKey(storeKey);
       const url = new URL('/rest/v1/workspace_stores', projectUrl);
