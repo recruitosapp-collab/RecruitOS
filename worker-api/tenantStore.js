@@ -703,7 +703,7 @@ export function createTenantStoreRepository({
 
     async getInterviewRegistryRecord(recordId, options = {}) {
       const id = String(recordId ?? '');
-      if (!id || id.length > 100 || id !== id.trim()
+      if (!id || id.length > 100 || id !== id.trim() || id.includes('/') || id.includes('\\\\')
         || [...id].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
         || options == null || typeof options !== 'object' || Array.isArray(options)
         || Object.keys(options).some((key) => key !== 'includeCandidatePii')
