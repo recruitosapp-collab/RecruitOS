@@ -30,6 +30,7 @@ const routeCases = [
   { group: 'cashfree', flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED', path: '/api/billing/cashfree/webhook', method: 'POST' },
   { group: 'billing-read', flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED', path: '/api/billing/entitlements', method: 'GET' },
   { group: 'public-api', flag: 'RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED', path: '/api/v1/requirements', method: 'GET' },
+  { group: 'public-api', flag: 'RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED', path: '/api/integrations/data-migration/jobs', method: 'GET' },
 ];
 
 test('recognizes every enabled Worker-native route group and accepts complete configuration', () => {
@@ -206,4 +207,33 @@ test('requires a canonical 32-byte webhook encryption key only for webhook manag
   });
   assert.equal(api.group, 'public-api');
   assert.equal(api.ready, true);
+});
+
+
+test('data migration adds document-encryption and archive-signing readiness only when its own flag is enabled', () => {
+  const path = '/api/integrations/data-migration/jobs';
+  const disabled = resolveEnabledRouteConfig({
+    pathname: path,
+    env: { ...baseEnv, RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED: 'true', RECRUITOS_DOCUMENT_ENCRYPTION_KEY: '', RECRUITOS_BACKUP_SIGNING_KEY: '' },
+    tenantId,
+  });
+  assert.equal(disabled.group, 'public-api');
+  assert.equal(disabled.ready, true);
+
+  const missing = resolveEnabledRouteConfig({
+    pathname: path,
+    env: { ...baseEnv, RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED: 'true', RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED: 'true', RECRUITOS_DOCUMENT_ENCRYPTION_KEY: '', RECRUITOS_BACKUP_SIGNING_KEY: '' },
+    tenantId,
+  });
+  assert.equal(missing.ready, false);
+  assert.ok(missing.missingBindings.includes('RECRUITOS_DOCUMENT_ENCRYPTION_KEY'));
+  assert.ok(missing.missingBindings.includes('RECRUITOS_BACKUP_SIGNING_KEY'));
+
+  const invalid = resolveEnabledRouteConfig({
+    pathname: path,
+    env: { ...baseEnv, RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED: 'true', RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED: 'true', RECRUITOS_DOCUMENT_ENCRYPTION_KEY: 'not-base64', RECRUITOS_BACKUP_SIGNING_KEY: 'not-base64' },
+    tenantId,
+  });
+  assert.ok(invalid.invalidBindings.includes('RECRUITOS_DOCUMENT_ENCRYPTION_KEY'));
+  assert.ok(invalid.invalidBindings.includes('RECRUITOS_BACKUP_SIGNING_KEY'));
 });
