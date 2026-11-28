@@ -11,7 +11,6 @@ import { listFinanceRegistryFromWorkspace, parseFinanceRegistryQuery } from '../
 import { listClientsFromWorkspace, parseClientListQuery } from '../server/clientRegistryQuery.js';
 import { listSubmissionsFromWorkspace, parseSubmissionListQuery } from '../server/submissionRegistryQuery.js';
 import { listPartnerRegistryFromWorkspace, parsePartnerRegistryQuery } from '../server/partnerRegistryQuery.js';
-import { normalizeRequirementRegistryRecord } from '../server/requirementRegistryDetailQuery.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RESOURCE_DEFINITIONS = Object.freeze({
@@ -223,15 +222,17 @@ function projectRecord(row, definition, allowPii, detail = false) {
   const baseFields = detail && Array.isArray(definition.detailFields) ? definition.detailFields : definition.fields;
   const fields = allowPii && definition.piiFields ? [...baseFields, ...definition.piiFields] : baseFields;
   const projected = Object.fromEntries(fields.filter((field) => Object.prototype.hasOwnProperty.call(row || {}, field)).map((field) => [field, row[field]]));
-  if (detail && definition === RESOURCE_DEFINITIONS.requirements && Array.isArray(projected.history)) {
-    projected.history = projected.history.slice(0, 50).map((event) => ({
-      eventId: event?.eventId,
-      type: event?.type,
-      fromStatus: event?.fromStatus,
-      toStatus: event?.toStatus,
-      changedFields: Array.isArray(event?.changedFields) ? event.changedFields.slice(0, 80) : [],
-      occurredAt: event?.occurredAt,
-    }));
+  if (detail && definition === RESOURCE_DEFINITIONS.requirements && Object.prototype.hasOwnProperty.call(projected, 'history')) {
+    projected.history = Array.isArray(projected.history)
+      ? projected.history.slice(0, 50).map((event) => ({
+        eventId: event?.eventId,
+        type: event?.type,
+        fromStatus: event?.fromStatus,
+        toStatus: event?.toStatus,
+        changedFields: Array.isArray(event?.changedFields) ? event.changedFields.slice(0, 80) : [],
+        occurredAt: event?.occurredAt,
+      }))
+      : undefined;
   }
   return projected;
 }
