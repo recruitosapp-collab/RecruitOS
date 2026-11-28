@@ -268,3 +268,10 @@ The PR #188 branch has one canonical routeConfig.js resolver and one switch(rout
 ### Release workflow dependency
 
 The Render service event on 22 November 2026 records deletion of production-readiness and service branch change to main. The current .github/workflows/cloudflare-production-deploy.yml still requires production-readiness for both push trigger and job condition. This must be reconciled in a controlled release workflow change; do not make a production deployment or fallback change as part of this documentation update.
+## Run 11 security delta — team booleans and membership enforcement
+
+PR #188 now rejects non-boolean values for user active state and role canEdit/canManageTeam flags before any mutation. This closes the string-'false' coercion path. Two regression tests cover five invalid user-active values and four invalid role-permission values. V8 syntax parsing passed for the updated route and test file; the Node tests were not executed in a complete checkout.
+
+The main Worker session store is tenant-scoped by the configured Worker tenant ID, and store/RPC calls include that tenant ID. However, a fresh count-only Supabase check shows workspace_memberships has zero rows, and its table comment states it is not yet wired into application routes. Current native route authentication checks a tenant-scoped durable session plus an active user in the tenant users store, but does not read workspace_memberships. Therefore membership revocation is not enforced on GET/read requests. Owner bootstrap must create the membership row and a shared membership-aware auth check must be integrated before multi-tenant cutover.
+
+Separate user/role/settings/workspace data and audit writes also remain in the minimal PR #188 route handlers. The atomic RPC work in #177/#179/#183/#186 has not been ported or staging-verified. Keep all five route flags default-off until the corresponding atomic migrations and two-tenant PostgreSQL/Worker tests pass.
