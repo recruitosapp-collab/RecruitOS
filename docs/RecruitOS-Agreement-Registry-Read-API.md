@@ -41,3 +41,20 @@ A tenant-scoped GIN full-text index supports agreement/client/code/type/commerci
 ## Release validation
 
 Apply `20261128010000_recruitos_agreement_registry_read_api.sql` only in a disposable PostgreSQL/Supabase environment after the existing client/agreement write-side migrations. Run `supabase/verification/agreement_registry_read_postflight.sql`, migration replay/rollback, query-plan checks and two-tenant signed-in Worker tests. No production migration or route switch is part of this increment.
+
+
+## Public API v1 agreement detail
+
+- Endpoint: GET /api/v1/agreements/{id}.
+- Tenant identity is fixed by the verified API credential and the Worker-created tenant repository closure; the path contains only the agreement record ID.
+- The service-role RPC verifies the complete tenant agreement ID set, exact source snapshot and normalized commercial columns. It also verifies all immutable version rows and append-only approval-history event snapshots before returning a detail.
+- The detail contains allowlisted commercial terms, current version, at most 50 safe version summaries and at most 50 status/time history entries. It excludes client address/GSTIN, private document asset IDs, actor identifiers, event/source snapshots and document bytes.
+- The explicit empty projection_ready=false marker is the only compatibility fallback path. RPC errors or malformed responses fail closed with HTTP 503.
+- Apply 20261129070000_recruitos_agreement_registry_detail_read.sql only in disposable PostgreSQL/Supabase. Run supabase/verification/agreement_registry_detail_read_postflight.sql; rollback only in disposable staging with the supplied rollback script.
+
+## Agreement lifecycle webhooks
+
+- 20261129080000_recruitos_agreement_webhook_outbox.sql emits agreement.created, agreement.updated and agreement.status_changed from the normalized agreement write transaction.
+- The workspace compatibility trigger suppresses a generic event when the precise row event exists; the row trigger replaces only an unattempted generic event if the workspace write ran first.
+- Payloads contain agreement/client IDs, code, allowlisted commercial fields, version/status and changed-field names. Client address/GSTIN, private document IDs, actor IDs/names, notes and source snapshots are excluded.
+- Verify both event orderings, duplicate idempotency, rollback and two-tenant delivery in disposable staging before enabling delivery.
