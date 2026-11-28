@@ -36,22 +36,41 @@ export function parseCsv(text) {
   let row = [];
   let field = '';
   let quoted = false;
+  let afterQuote = false;
+
+  function finishRow() {
+    row.push(field);
+    if (row.some((value) => value !== '')) rows.push(row);
+    row = [];
+    field = '';
+    afterQuote = false;
+  }
+
   for (let i = 0; i < source.length; i += 1) {
     const char = source[i];
     if (quoted) {
       if (char === '"') {
         if (source[i + 1] === '"') { field += '"'; i += 1; }
-        else quoted = false;
+        else { quoted = false; afterQuote = true; }
       } else field += char;
       continue;
     }
+    if (afterQuote) {
+      if (char === ',') { row.push(field); field = ''; afterQuote = false; }
+      else if (char === '\n' || char === '\r') {
+        if (char === '\r' && source[i + 1] === '\n') i += 1;
+        finishRow();
+      } else {
+        throw new Error('CSV contains unexpected characters after a closing quote.');
+      }
+      continue;
+    }
     if (char === '"' && field.length === 0) quoted = true;
+    else if (char === '"') throw new Error('CSV quote must begin at the start of a field.');
     else if (char === ',') { row.push(field); field = ''; }
     else if (char === '\n' || char === '\r') {
       if (char === '\r' && source[i + 1] === '\n') i += 1;
-      row.push(field); field = '';
-      if (row.some((value) => value !== '')) rows.push(row);
-      row = [];
+      finishRow();
     } else field += char;
   }
   if (quoted) throw new Error('CSV contains an unterminated quoted field.');
@@ -65,6 +84,9 @@ export function parseCsv(text) {
   return {
     headers,
     records: rows.map((values, index) => {
+      if (values.length > headers.length) {
+        throw new Error('CSV row ' + (index + 2) + ' contains more columns than the header row.');
+      }
       const record = {};
       headers.forEach((header, column) => { record[header] = values[column] ?? ''; });
       return { rowNumber: index + 2, record };

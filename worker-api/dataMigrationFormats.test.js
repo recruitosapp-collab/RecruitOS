@@ -64,6 +64,20 @@ test('CSV parser rejects unterminated quotes and duplicate headers', () => {
   assert.throws(() => parseCsv('Name,name\nA,B'), /unique/);
 });
 
+test('CSV parser rejects malformed quote placement instead of silently changing fields', () => {
+  assert.throws(() => parseCsv('name,note\nAsha,ab"cd'), /quote must begin/);
+  assert.throws(() => parseCsv('name,note\nAsha,"ok"x'), /after a closing quote/);
+});
+
+test('CSV parser rejects overflow columns and pads omitted trailing values', () => {
+  assert.throws(
+    () => parseCsv('name,email\nAsha,asha@example.test,unexpected'),
+    /CSV row 2 contains more columns/,
+  );
+  const parsed = parseCsv('name,email\nAsha\n');
+  assert.equal(parsed.records[0].record.email, '');
+});
+
 test('CSV serializer includes record_json for stable relationship and field preservation', () => {
   const records = [{ id: 'candidate-1', name: 'Asha', clientId: 'client-1', skills: ['SQL', 'React'], amount: 25000, formula: '=1+1' }];
   const csv = serializeCsv(records);
