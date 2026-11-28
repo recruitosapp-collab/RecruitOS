@@ -637,3 +637,14 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [ ] Execute the new focused Node tests and full repository test/build/lint suite.
 - [ ] Replay the candidate pipeline prerequisites and submission read migration in disposable PostgreSQL; run postflight, rollback, query-plan, same-tenant consistency and two-tenant isolation tests.
 - [ ] Add normalized detail GET adapters and remaining recruiter/vendor/finance relational reads; keep all public API and webhook flags default-off until staging acceptance.
+
+
+## 2026-11-28 — Public API v1 bounded Recruiter/Vendor list parity
+
+- [x] Add a fixed-tenant `recruitos_list_partner_workspace_registry` RPC for recruiter/vendor lists with bounded status/search/pagination and tenant-local GIN prefilter.
+- [x] Return only recruiter code/status/specialties/target and vendor code/company/status/specialty/commission fields; omit personal recruiter names, vendor contacts, tax/address data and notes.
+- [x] Add Worker tenant-store adapter, public route integration, compatibility fallback only for an explicit empty incomplete marker, and fail-closed behavior on RPC errors/malformed pages.
+- [x] Add parser, Worker route, tenant-store, migration-contract tests, OpenAPI, integration guide and read-only postflight SQL.
+- [ ] Execute focused Node tests and full repository test/build/lint suite; replay migration in disposable PostgreSQL, run postflight/query-plan/rollback and signed-in two-tenant E2E.
+- [ ] Replace the JSONB compatibility source with normalized recruiter/vendor profile tables, owner/user foreign keys, assignment ownership and vendor agreement relations; add normalized detail RPCs and atomic lifecycle write/outbox integration.
+- [ ] Keep public API/webhook flags default-off until all staging and security gates pass.
