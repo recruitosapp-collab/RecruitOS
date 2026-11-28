@@ -89,5 +89,5 @@ Data Migration is a first-class tab in the existing Admin > Integrations screen;
 - Export workflow: stable record IDs, external references, nested fields and relationship IDs are preserved in CSV/XLSX record_json or versioned signed JSON archive. Download is resumable by artifact chunk.
 - Document metadata and attachments are separate opt-ins. Attachment transfer requires include-documents, include-attachments and explicit sensitive-data confirmation; source keys are never exported.
 - The UI explains that passwords/hashes, sessions/tokens, API secrets, tenant/user/actor IDs, owner permissions, roles, memberships, settings, audit history and AI credit/payment balances are excluded.
-- Source, preview and export job chunks are encrypted at rest and purged after seven days; minimal job/audit history remains.
+- Source, preview and export job chunks use tenant-derived AES-256-GCM at rest and are purged after seven days; minimal job/audit history remains.
 - The data-migration route flag is separate and default-off. HTTP 501 means disabled; HTTP 503 means configuration/persistence unavailable. Never fall back to Node/Render.
