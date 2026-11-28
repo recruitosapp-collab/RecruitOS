@@ -13,8 +13,9 @@ const key = 'adjustment-test-0001';
 test('Worker UI contract is enabled only when the Worker advertises the FIFO grant/revoke version', () => {
   assert.equal(getAiCreditAdjustmentMode('cloudflare-worker', 'fifo-grant-revoke-v1'), 'worker');
   assert.equal(getAiCreditAdjustmentMode('cloudflare-worker', null), 'disabled');
-  assert.equal(getAiCreditAdjustmentMode('legacy', null), 'legacy');
+  assert.equal(getAiCreditAdjustmentMode('node-api', null), 'legacy');
   assert.equal(getAiCreditAdjustmentMode('loading', null), 'loading');
+  assert.equal(getAiCreditAdjustmentMode('unknown', null), 'disabled');
 });
 
 test('grant options include only positive admin grant ledger entries with valid IDs', () => {
