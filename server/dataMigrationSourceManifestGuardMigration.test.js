@@ -67,3 +67,24 @@ test('guard migration changes only migration-job/chunk enforcement and has balan
   assert.ok(baseSql.includes('create table if not exists public.data_migration_jobs'));
   assert.ok(baseSql.includes('create table if not exists public.data_migration_job_chunks'));
 });
+
+test('export jobs cannot carry import source manifests', () => {
+  const start = guardSql.indexOf('create or replace function public.recruitos_guard_data_migration_source_manifest');
+  const end = guardSql.indexOf('$$;', start);
+  const body = guardSql.slice(start, end);
+  assert.match(body, /if new\\.operation = 'export' then[\\s\\S]*?new\\.options \\? 'sourceManifest'/);
+  assert.match(body, /if new\\.operation <> 'import' then/);
+});
+
+test('source chunks are immutable after append except for the privileged expiry purge', () => {
+  const start = baseSql.indexOf('create or replace function public.recruitos_reject_data_migration_history_mutation');
+  const end = baseSql.indexOf('$$;', start);
+  assert.ok(start >= 0 && end > start);
+  const body = baseSql.slice(start, end);
+  assert.match(body, /tg_op = 'DELETE'/);
+  assert.match(body, /current_setting\\('app\\.recruitos_data_migration_purge', true\\) = 'on'/);
+  assert.match(body, /raise exception 'RecruitOS data migration history is append-only'/);
+  assert.match(baseSql, /before update or delete on public\\.data_migration_job_chunks/i);
+  assert.match(baseSql, /data_migration_job_chunks_append_only/);
+  assert.match(baseSql, /chunk_index integer not null check \\(chunk_index >= 0 and chunk_index < 1000\\)/);
+});
