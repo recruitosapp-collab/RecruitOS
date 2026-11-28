@@ -250,3 +250,8 @@ RPCs include public API credential authenticate/create/list/rotate/revoke, atomi
 The SQL is source-only. Do not mark these tables or functions as applied until a disposable PostgreSQL replay and rollback succeeds.
 
 Webhook subscription creation stores the trusted Worker environment; the scheduled claim RPC requires `p_environment` and returns only matching subscriptions. The production Worker cannot select the configured Preview tenant, and a production/Preview tenant-binding collision fails closed. The workspace outbox emits `collection.received` only for a positive received amount, a received timestamp, or a transition into a received/collected/paid state; unrelated collection edits do not emit payment-received events.
+
+
+## Admin Integrations UI — 2026-11-28
+
+The owner-only Admin > Integrations screen is a client of the existing Worker management RPCs and introduces no tables, columns, migrations or direct database access. It calls the existing API key and webhook management routes with same-origin session credentials; tenant identity and actor authorization remain server-derived. Plaintext API tokens and webhook signing secrets are displayed once in ephemeral component state only. The UI never receives the Supabase service-role key, credential hash, encrypted signing secret, webhook payload body or delivery claim token. HTTP 501 means the Worker feature flag is disabled; HTTP 503 is an unavailable persistence/configuration state and must not fall back to Node/Render.
