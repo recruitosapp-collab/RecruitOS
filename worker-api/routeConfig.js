@@ -65,7 +65,7 @@ function dataMigrationMethods(path) {
   const prefix = jobs + '/';
   if (!path.startsWith(prefix)) return null;
   const match = /^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?:\/(events|errors|chunks|preview|commit|download|cancel))?$/i.exec(path.slice(prefix.length));
-  if (!match) return null;
+  if (!match || (match[2] && match[2] !== match[2].toLowerCase())) return null;
   switch (match[2] || '') {
     case 'events':
     case 'errors':
