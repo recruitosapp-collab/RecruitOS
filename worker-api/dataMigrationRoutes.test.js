@@ -98,9 +98,9 @@ function request(path, method = 'GET', body = undefined, extraHeaders = {}) {
   });
 }
 
-async function createImportJob(h, format = 'csv', entityType = 'candidates', options = {}) {
+async function createImportJob(h, format = 'csv', entityType = 'candidates', options = {}, sourceSystem = 'generic', mapping = {}) {
   const response = await handleDataMigrationRoute(request('/api/data-migration/jobs', 'POST', {
-    operation: 'import', format, entityType, sourceSystem: 'generic', mapping: {}, options, idempotencyKey: 'import-job-12345678',
+    operation: 'import', format, entityType, sourceSystem, mapping, options, idempotencyKey: 'import-job-12345678',
   }, { 'idempotency-key': 'import-job-12345678' }), h.deps);
   assert.equal(response.status, 200);
   return (await response.json()).job;
@@ -213,7 +213,7 @@ test('signed Preview JSON archive cannot be imported into a production Worker', 
 test('JSON export removes credentials and session-like fields and signs tenant provenance', async () => {
   const h = harness({ workspace: {
     clients: [], requirements: [], interviews: [],
-    candidates: [{ id: 'candidate-1', name: 'Asha', passwordHash: 'never-export', sessionToken: 'never-export', serviceRoleKey: 'never-export', privateKey: 'never-export', secretaryName: 'Operations', email: 'asha@example.test' }],
+    candidates: [{ id: 'candidate-1', name: 'Asha', passwordHash: 'never-export', sessionToken: 'never-export', serviceRoleKey: 'never-export', privateKey: 'never-export', tenantId, userId: 'owner-1', actorId: 'owner-1', isOwner: true, permissions: ['admin'], secretaryName: 'Operations', email: 'asha@example.test' }],
     workspaceData: {},
   } });
   const response = await handleDataMigrationRoute(request('/api/data-migration/jobs', 'POST', {
@@ -231,6 +231,11 @@ test('JSON export removes credentials and session-like fields and signs tenant p
   assert.equal(archive.records.candidates[0].sessionToken, undefined);
   assert.equal(archive.records.candidates[0].serviceRoleKey, undefined);
   assert.equal(archive.records.candidates[0].privateKey, undefined);
+  assert.equal(archive.records.candidates[0].tenantId, undefined);
+  assert.equal(archive.records.candidates[0].userId, undefined);
+  assert.equal(archive.records.candidates[0].actorId, undefined);
+  assert.equal(archive.records.candidates[0].isOwner, undefined);
+  assert.equal(archive.records.candidates[0].permissions, undefined);
   assert.equal(archive.records.candidates[0].secretaryName, 'Operations');
   assert.equal(archive.integrity.signature, 'test-signature');
 });
@@ -302,4 +307,109 @@ test('document attachment export requires explicit authorization', async () => {
     idempotencyKey: 'export-doc-12345678',
   }, { 'idempotency-key': 'export-doc-12345678' }), h.deps);
   assert.equal(response.status, 400);
+});
+
+
+test('generic ATS adapter maps common headers and preserves external candidate IDs for relationships', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'csv', 'candidates', {}, 'generic-ats');
+  await uploadText(h, job.id, 'Candidate ID,Candidate Name,Email Address\\nATS-C-100,Asha Rao,asha@example.test\\n');
+  const preview = await handleDataMigrationRoute(request('/api/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps);
+  const previewBody = await preview.json();
+  assert.equal(previewBody.summary.errorRows, 0);
+  assert.equal(previewBody.summary.validRows, 1);
+  const commit = await handleDataMigrationRoute(request('/api/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps);
+  assert.equal(commit.status, 200);
+  assert.equal(h.storePayloads.workspace.candidates[0].id, 'ATS-C-100');
+  assert.equal(h.storePayloads.workspace.candidates[0].name, 'Asha Rao');
+  assert.equal(h.storePayloads.workspace.candidates[0].email, 'asha@example.test');
+  assert.equal(h.storePayloads.workspace.candidates[0].externalRefs['generic-ats'], 'ATS-C-100');
+});
+
+test('generic ATS JSON adapter preserves stable IDs and resolves imported relationships', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'json', null, {}, 'generic-ats');
+  const archive = {
+    records: {
+      candidates: [{ externalId: 'ATS-C-1', name: 'Asha' }],
+      requirements: [{ externalId: 'ATS-J-1', title: 'Engineer' }],
+      interviews: [{ externalId: 'ATS-I-1', candidateId: 'ATS-C-1', requirementId: 'ATS-J-1', status: 'scheduled' }],
+    },
+  };
+  await uploadText(h, job.id, JSON.stringify(archive));
+  const preview = await handleDataMigrationRoute(request('/api/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps);
+  const previewBody = await preview.json();
+  assert.equal(previewBody.summary.errorRows, 0);
+  const commit = await handleDataMigrationRoute(request('/api/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps);
+  assert.equal(commit.status, 200);
+  assert.equal(h.storePayloads.workspace.candidates[0].id, 'ATS-C-1');
+  assert.equal(h.storePayloads.workspace.requirements[0].id, 'ATS-J-1');
+  assert.equal(h.storePayloads.workspace.interviews[0].candidateId, 'ATS-C-1');
+  assert.equal(h.storePayloads.workspace.interviews[0].requirementId, 'ATS-J-1');
+});
+
+test('vendor-specific source labels and protected field mappings are rejected', async () => {
+  const h = harness();
+  const vendor = await handleDataMigrationRoute(request('/api/data-migration/jobs', 'POST', {
+    operation: 'import', format: 'csv', entityType: 'candidates', sourceSystem: 'salesforce',
+    mapping: {}, options: {}, idempotencyKey: 'vendor-job-12345678',
+  }, { 'idempotency-key': 'vendor-job-12345678' }), h.deps);
+  assert.equal(vendor.status, 400);
+  const protectedMapping = await handleDataMigrationRoute(request('/api/data-migration/jobs', 'POST', {
+    operation: 'import', format: 'csv', entityType: 'candidates', sourceSystem: 'generic',
+    mapping: { 'Tenant': 'tenantId' }, options: {}, idempotencyKey: 'protected-job-12345678',
+  }, { 'idempotency-key': 'protected-job-12345678' }), h.deps);
+  assert.equal(protectedMapping.status, 400);
+});
+
+test('header and body idempotency keys must match', async () => {
+  const h = harness();
+  const response = await handleDataMigrationRoute(request('/api/data-migration/jobs', 'POST', {
+    operation: 'import', format: 'csv', entityType: 'candidates', sourceSystem: 'generic',
+    mapping: {}, options: {}, idempotencyKey: 'body-key-12345678',
+  }, { 'idempotency-key': 'header-key-12345678' }), h.deps);
+  assert.equal(response.status, 400);
+});
+
+test('signed RecruitOS archive provenance requires a valid source tenant and environment', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'json', null);
+  const archive = {
+    archiveType: 'recruitos-data-archive', schemaVersion: '1.0.0',
+    source: { system: 'RecruitOS', tenantId: 'not-a-uuid', environment: 'production' },
+    records: { clients: [], requirements: [], candidates: [], interviews: [] },
+    documents: [], integrity: { signature: 'test-signature' },
+  };
+  await uploadText(h, job.id, JSON.stringify(archive));
+  const response = await handleDataMigrationRoute(request('/api/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps);
+  assert.equal(response.status, 400);
+});
+
+test('generic JSON imports cannot smuggle private attachment data URLs', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'json', null, { includeDocuments: true, includeAttachments: true, confirmSensitiveData: true }, 'generic');
+  const archive = {
+    records: { candidates: [] },
+    documents: [{ id: 'external-doc-1', title: 'Resume', attachmentDataUrl: 'data:text/plain;base64,QQ==' }],
+  };
+  await uploadText(h, job.id, JSON.stringify(archive));
+  const response = await handleDataMigrationRoute(request('/api/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps);
+  assert.equal(response.status, 400);
+});
+
+test('preview chunks are split by encrypted payload byte budget, not only row count', async () => {
+  const h = harness();
+  const job = await createImportJob(h);
+  const rows = Array.from({ length: 180 }, (_, index) => ({
+    id: 'candidate-' + index, name: 'Candidate ' + index, notes: 'x'.repeat(1800),
+  }));
+  await uploadText(h, job.id, 'record_json\\n' + rows.map((row) => '"' + JSON.stringify(row).replace(/"/g, '""') + '"').join('\\n') + '\\n');
+  const response = await handleDataMigrationRoute(request('/api/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps);
+  assert.equal(response.status, 200);
+  const previewChunks = [...h.chunks.entries()].filter(([key]) => key.endsWith(':preview:0') || key.includes(':preview:'));
+  assert.ok(previewChunks.length > 1);
+  for (const [, chunk] of previewChunks) {
+    assert.ok(new TextEncoder().encode(JSON.stringify(chunk.payload)).length < 450_000);
+    assert.ok(chunk.payload.items.length <= 100);
+  }
 });
