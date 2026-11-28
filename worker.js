@@ -253,7 +253,8 @@ async function platformReadiness(env, tenantId) {
       }
     }
 
-    if (incomingUrl.pathname === '/api/workspace'
+    const isCandidateConsentRoute = /^\/api\/candidates\/[^/]+\/consent$/.test(incomingUrl.pathname);
+    if ((incomingUrl.pathname === '/api/workspace' || isCandidateConsentRoute)
       && env.RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED === 'true'
       && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && runtimeTenantId) {
       try {
@@ -272,6 +273,13 @@ async function platformReadiness(env, tenantId) {
           headers: { 'Cache-Control': 'no-store' },
         });
       }
+    }
+
+    if (isCandidateConsentRoute) {
+      return Response.json({
+        error: 'Candidate consent is Worker-native and cannot use the legacy API fallback. Enable and configure the Worker workspace route before accepting consent changes.',
+        code: 'CANDIDATE_CONSENT_WORKER_ROUTE_DISABLED',
+      }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
 
     if ((incomingUrl.pathname === '/api/roles' || incomingUrl.pathname.startsWith('/api/roles/') || (incomingUrl.pathname === '/api/users' || incomingUrl.pathname.startsWith('/api/users/')) || (incomingUrl.pathname === '/api/audit' && request.method === 'GET'))
