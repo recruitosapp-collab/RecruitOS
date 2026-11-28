@@ -137,3 +137,13 @@ test('settings migration rejects field removal and validates only changed allowl
   assert.match(migration, /p_expected_settings \? field\.key and not \(p_settings \? field\.key\)/i);
   assert.match(migration, /p_expected_settings -> v_key\) is distinct from \(p_settings -> v_key/i);
 });
+
+const settingsRouteSource = await readFile(new URL('./settingsRoutes.js', import.meta.url), 'utf8');
+
+test('settings route and database RPC use the same ordered allowlist', () => {
+  const routeBlock = settingsRouteSource.match(/const SETTINGS_FIELDS = \[([\s\S]*?)\];/);
+  const sqlBlock = migration.match(/v_allowed_fields text\[\] := array\[([\s\S]*?)\];/);
+  assert.ok(routeBlock && sqlBlock);
+  const values = (block) => [...block[1].matchAll(/'([^']+)'/g)].map((match) => match[1]);
+  assert.deepEqual(values(routeBlock), values(sqlBlock));
+});
