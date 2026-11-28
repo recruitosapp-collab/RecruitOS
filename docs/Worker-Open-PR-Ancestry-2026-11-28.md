@@ -1131,3 +1131,33 @@ The fresh read-only GitHub REST recheck used the same exact main SHA `b714c7a684
 ### Ancestry graph correction — full open-PR set
 
 A follow-up calculation matched every open PR head SHA against every open PR base SHA (not only the Worker/cutover keyword subset). The complete 196-open-PR set has **173 exact parent-head to child-base SHA edges and 23 roots**. The earlier 132-PR / 96-edge / 36-root figure is the narrower title/head/base keyword subset only; it is not the complete graph. All 196 open PRs are retained in the full dependency inventory, with exact SHA matching and no merge instruction implied.
+
+## Fresh verification — 2026-11-29 00:02 IST
+
+This addendum supersedes the earlier PR-count/head snapshots in this file where they differ.
+
+### Worker branch comparison
+- Exact main SHA used: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- All **61 Worker-named branches** were compared individually against `main`.
+- **50 branches** have main as the exact merge base and zero commits behind.
+- **11 branches** remain diverged with nonzero behind counts; the existing diverged-branch table and exact merge-base evidence remain applicable.
+- The integration branch `codex/worker-cutover-integration-main-20261128-r11` is now **173 ahead / 0 behind** after the latest selective route-parity fix and documentation commits.
+
+### Open Worker PR inventory
+- A date-partitioned search for `repo:recruitosapp-collab/RecruitOS is:open worker updated:YYYY-MM-DD` across 2026-11-18 through 2026-11-28 returned **163 unique open Worker-matching PRs**.
+- A separate six-query search across Worker, Cloudflare, Render, billing, webhook and migration terms found 144 unique PRs; the union with the date-partitioned Worker set is **183 unique open PRs**.
+- Exact base branch, base SHA, head branch and head SHA metadata was fetched for all 183. This search union is the reproducible scope used for the current review; it is not a claim that every unrelated open repository PR was included.
+- Key exact SHA-linked dependency chains verified from PR base/head metadata:
+  - Worker platform/auth/atomic persistence: #170 → #175 → #177 → #179 → #183 → #186 → #187 → #191 → #192 → #189.
+  - Public API reads: #193 → #195 → #200 → #201 → #202 → #203 → #205 → #207 → #210 → #212 → #213 → #215 → #217.
+  - Admin Data Migration: #189 → #194 → #196 → #198 → #199 → #204 → #206 → #208 → #211 → #214 → #216 → #218.
+  - AI consent: #182 → #185 → #197 → #209.
+  - Core ATS: #143 → #145 → #151 → #155 → #158 → #162 → #165 → #168 → #171 → #174 → #178 → #181.
+- PR #151 and #186 both affect Workspace/Placement ownership; #187 and #197 require one route registry; #194 remains the preferred Admin Integrations migration implementation over #190. These source stacks were not merged into PR #188.
+
+### Current integration PR
+- PR #188: [RecruitOS Worker Cutover Integration](https://github.com/recruitosapp-collab/RecruitOS/pull/188)
+- Base `main` SHA: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Current head at this audit: `afcc497966547bfd4aa590cccc1696eca0f685f8`.
+- **173 ahead / 0 behind**, 42 files, +6,246 / -323, Open / Draft, GitHub `mergeable=true`.
+- No source PR was merged or closed, no force-push/history rewrite occurred, and no other open PR head was introduced by a blind merge.
