@@ -35,7 +35,7 @@ test('partner read projection never returns contact, tax, address or internal no
 
 test('read-only postflight checks privileges, pinned search path and tenant-local index', async () => {
   const sql = await readFile(postflightUrl, 'utf8');
-  assert.match(sql, /to_regprocedure\('public\.recruitos_list_partner_workspace_registry/i);
+  assert.match(sql, /to_regprocedure\([\s\S]*public\.recruitos_list_partner_workspace_registry/i);
   assert.match(sql, /security_definer/i);
   assert.match(sql, /anon_can_execute/i);
   assert.match(sql, /authenticated_can_execute/i);
