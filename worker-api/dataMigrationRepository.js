@@ -1,4 +1,5 @@
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
 function projectOrigin(value) {
   let url;
@@ -9,23 +10,124 @@ function projectOrigin(value) {
   return url;
 }
 
+function decodeBase64(value) {
+  if (typeof value !== 'string' || !BASE64_PATTERN.test(value)) throw new Error('Migration chunk base64 is invalid.');
+  const binary = atob(value);
+  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  if (encodeBase64(bytes) !== value) throw new Error('Migration chunk base64 is not canonical.');
+  return bytes;
+}
+
+function encodeBase64(bytes) {
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return btoa(binary);
+}
+
+function canonicalJson(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return '[' + value.map((item) => canonicalJson(item)).join(',') + ']';
+  return '{' + Object.keys(value).sort().map((key) => JSON.stringify(key) + ':' + canonicalJson(value[key])).join(',') + '}';
+}
+
+async function digestHex(bytes, cryptoImpl) {
+  const digest = new Uint8Array(await cryptoImpl.subtle.digest('SHA-256', bytes));
+  return [...digest].map((value) => value.toString(16).padStart(2, '0')).join('');
+}
+
+function decodeEncryptionKey(value) {
+  const encoded = String(value || '').trim();
+  if (!BASE64_PATTERN.test(encoded)) throw new Error('RecruitOS data migration encryption key must be a base64-encoded 32-byte key.');
+  const raw = decodeBase64(encoded);
+  if (raw.length !== 32) throw new Error('RecruitOS data migration encryption key must be a base64-encoded 32-byte key.');
+  return raw;
+}
+
+async function loadEncryptionKey(value, cryptoImpl) {
+  if (!cryptoImpl?.subtle || typeof cryptoImpl.subtle.importKey !== 'function'
+    || typeof cryptoImpl.subtle.encrypt !== 'function' || typeof cryptoImpl.subtle.decrypt !== 'function'
+    || typeof cryptoImpl.getRandomValues !== 'function') {
+    throw new Error('RecruitOS data migration requires WebCrypto AES-GCM.');
+  }
+  return await cryptoImpl.subtle.importKey('raw', decodeEncryptionKey(value), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+function chunkPlaintext(kind, payload) {
+  if (kind === 'source' || kind === 'artifact') {
+    if (!payload || typeof payload.base64 !== 'string') throw new Error('File migration chunk payload is invalid.');
+    return { encoding: 'base64', bytes: decodeBase64(payload.base64) };
+  }
+  if (kind === 'preview') {
+    if (!payload || !Array.isArray(payload.items)) throw new Error('Preview migration chunk payload is invalid.');
+    return { encoding: 'json', bytes: new TextEncoder().encode(canonicalJson(payload.items)) };
+  }
+  throw new Error('Unsupported data migration chunk kind.');
+}
+
+async function encryptChunk(kind, payload, key, cryptoImpl) {
+  const plain = chunkPlaintext(kind, payload);
+  const iv = cryptoImpl.getRandomValues(new Uint8Array(12));
+  const ciphertext = new Uint8Array(await cryptoImpl.subtle.encrypt(
+    { name: 'AES-GCM', iv, tagLength: 128 }, key, plain.bytes,
+  ));
+  return {
+    encryptionVersion: 1,
+    algorithm: 'AES-256-GCM',
+    encoding: plain.encoding,
+    iv: encodeBase64(iv),
+    ciphertext: encodeBase64(ciphertext),
+  };
+}
+
+async function decryptChunk(kind, encrypted, checksum, key, cryptoImpl) {
+  if (!encrypted || encrypted.encryptionVersion !== 1 || encrypted.algorithm !== 'AES-256-GCM'
+    || !['base64','json'].includes(encrypted.encoding)) {
+    throw new Error('Stored data migration chunk is not encrypted with a supported version.');
+  }
+  let plaintext;
+  try {
+    const iv = decodeBase64(encrypted.iv);
+    const ciphertext = decodeBase64(encrypted.ciphertext);
+    if (iv.length !== 12) throw new Error('Invalid AES-GCM IV.');
+    plaintext = new Uint8Array(await cryptoImpl.subtle.decrypt(
+      { name: 'AES-GCM', iv, tagLength: 128 }, key, ciphertext,
+    ));
+  } catch {
+    throw new Error('Stored data migration chunk failed authenticated decryption.');
+  }
+  let payload;
+  let checksumBytes;
+  if (kind === 'source' || kind === 'artifact') {
+    if (encrypted.encoding !== 'base64') throw new Error('Stored file chunk encoding is invalid.');
+    payload = { base64: encodeBase64(plaintext) };
+    checksumBytes = plaintext;
+  } else if (kind === 'preview') {
+    if (encrypted.encoding !== 'json') throw new Error('Stored preview chunk encoding is invalid.');
+    let items;
+    try { items = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext)); }
+    catch { throw new Error('Stored preview chunk JSON is invalid.'); }
+    if (!Array.isArray(items)) throw new Error('Stored preview chunk is not an array.');
+    payload = { items };
+    checksumBytes = new TextEncoder().encode(canonicalJson(items));
+  } else {
+    throw new Error('Unsupported data migration chunk kind.');
+  }
+  if (await digestHex(checksumBytes, cryptoImpl) !== String(checksum || '')) {
+    throw new Error('Stored data migration chunk checksum does not match its plaintext.');
+  }
+  return payload;
+}
+
 async function readJson(response, label) {
   try { return await response.json(); } catch { throw new Error(label + ' returned an invalid response.'); }
 }
 
-/** RPC-only tenant-scoped persistence for resumable data migration jobs. */
-export function createDataMigrationRepository({
-  supabaseUrl,
-  serviceRoleKey,
-  tenantId,
-  fetchImpl = globalThis.fetch,
-  now = () => new Date(),
-} = {}) {
+function createRequestClient({ supabaseUrl, serviceRoleKey, fetchImpl = globalThis.fetch }) {
   const origin = projectOrigin(supabaseUrl);
   const secret = String(serviceRoleKey || '').trim();
-  const tenant = String(tenantId || '').trim().toLowerCase();
   if (!secret) throw new Error('RecruitOS Supabase service key is required.');
-  if (!UUID_PATTERN.test(tenant)) throw new Error('RecruitOS tenant ID must be a valid UUID.');
   if (typeof fetchImpl !== 'function') throw new Error('RecruitOS data migration fetch implementation is unavailable.');
 
   async function request(path, init = {}) {
@@ -56,11 +158,28 @@ export function createDataMigrationRepository({
     return await readJson(response, 'RecruitOS data migration RPC');
   }
 
+  return { request, rpc };
+}
+
+/** RPC-only tenant-scoped persistence. All source, preview and export chunks are AES-GCM encrypted before Postgres storage. */
+export function createDataMigrationRepository({
+  supabaseUrl,
+  serviceRoleKey,
+  tenantId,
+  encryptionKey,
+  fetchImpl = globalThis.fetch,
+  cryptoImpl = globalThis.crypto,
+} = {}) {
+  const tenant = String(tenantId || '').trim().toLowerCase();
+  if (!UUID_PATTERN.test(tenant)) throw new Error('RecruitOS tenant ID must be a valid UUID.');
+  const client = createRequestClient({ supabaseUrl, serviceRoleKey, fetchImpl });
+  const keyPromise = loadEncryptionKey(encryptionKey, cryptoImpl);
+
   return Object.freeze({
     tenantId: tenant,
 
     async createJob(input) {
-      return await rpc('recruitos_create_data_migration_job', {
+      return await client.rpc('recruitos_create_data_migration_job', {
         p_tenant_id: tenant,
         p_actor_user_id: String(input.actorUserId),
         p_operation: input.operation,
@@ -76,35 +195,41 @@ export function createDataMigrationRepository({
 
     async getJob(jobId) {
       if (!UUID_PATTERN.test(String(jobId || ''))) return null;
-      return await rpc('recruitos_get_data_migration_job', { p_tenant_id: tenant, p_job_id: jobId });
+      return await client.rpc('recruitos_get_data_migration_job', { p_tenant_id: tenant, p_job_id: jobId });
     },
 
     async listJobs(limit = 25) {
-      const result = await rpc('recruitos_list_data_migration_jobs', { p_tenant_id: tenant, p_limit: limit });
+      const result = await client.rpc('recruitos_list_data_migration_jobs', { p_tenant_id: tenant, p_limit: limit });
       if (!Array.isArray(result)) throw new Error('RecruitOS data migration job list is invalid.');
       return result;
     },
 
     async listEvents(jobId, limit = 100) {
       if (!UUID_PATTERN.test(String(jobId || ''))) throw new Error('RecruitOS data migration job ID is invalid.');
-      const result = await rpc('recruitos_read_data_migration_job_events', { p_tenant_id: tenant, p_job_id: jobId, p_limit: limit });
+      const result = await client.rpc('recruitos_read_data_migration_job_events', { p_tenant_id: tenant, p_job_id: jobId, p_limit: limit });
       if (!Array.isArray(result)) throw new Error('RecruitOS data migration audit history is invalid.');
       return result;
     },
 
     async appendChunk(jobId, kind, index, checksum, payload) {
-      return await rpc('recruitos_append_data_migration_chunk', {
+      const key = await keyPromise;
+      const plain = chunkPlaintext(kind, payload);
+      if (await digestHex(plain.bytes, cryptoImpl) !== String(checksum || '')) {
+        throw new Error('Migration chunk checksum does not match its plaintext.');
+      }
+      const encrypted = await encryptChunk(kind, payload, key, cryptoImpl);
+      return await client.rpc('recruitos_append_data_migration_chunk', {
         p_tenant_id: tenant,
         p_job_id: jobId,
         p_chunk_kind: kind,
         p_chunk_index: index,
         p_checksum: checksum,
-        p_payload: payload,
+        p_payload: encrypted,
       });
     },
 
     async readChunks(jobId, kind, afterIndex = -1, limit = 100) {
-      const result = await rpc('recruitos_read_data_migration_chunks', {
+      const result = await client.rpc('recruitos_read_data_migration_chunks', {
         p_tenant_id: tenant,
         p_job_id: jobId,
         p_chunk_kind: kind,
@@ -112,11 +237,15 @@ export function createDataMigrationRepository({
         p_limit: limit,
       });
       if (!Array.isArray(result)) throw new Error('RecruitOS data migration chunks are invalid.');
-      return result;
+      const key = await keyPromise;
+      return await Promise.all(result.map(async (chunk) => ({
+        ...chunk,
+        payload: await decryptChunk(kind, chunk.payload, chunk.checksum, key, cryptoImpl),
+      })));
     },
 
     async updateJob(jobId, actorUserId, status, progress = null, errorReport = null, result = null, eventType = 'job_updated') {
-      return await rpc('recruitos_update_data_migration_job', {
+      return await client.rpc('recruitos_update_data_migration_job', {
         p_tenant_id: tenant,
         p_job_id: jobId,
         p_actor_user_id: String(actorUserId),
@@ -130,24 +259,19 @@ export function createDataMigrationRepository({
 
     async readStoreSnapshot(storeKey) {
       if (!['workspace', 'documents', 'audit-events'].includes(storeKey)) throw new Error('Unsupported data migration store.');
-      const url = new URL('/rest/v1/workspace_stores', origin);
-      url.searchParams.set('select', 'tenant_id,store_key,payload,updated_at');
-      url.searchParams.set('tenant_id', 'eq.' + tenant);
-      url.searchParams.set('store_key', 'eq.' + storeKey);
-      url.searchParams.set('limit', '1');
-      const response = await request(url.pathname + url.search, { method: 'GET' });
-      const rows = await readJson(response, 'RecruitOS workspace store');
-      if (!Array.isArray(rows) || rows.length > 1) throw new Error('RecruitOS workspace store returned an unexpected result.');
-      const row = rows[0] || null;
-      if (row && (String(row.tenant_id).toLowerCase() !== tenant || row.store_key !== storeKey)) {
-        throw new Error('RecruitOS workspace store escaped tenant scope.');
+      const snapshot = await client.rpc('recruitos_read_data_migration_store_snapshot', {
+        p_tenant_id: tenant,
+        p_store_key: storeKey,
+      });
+      if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
+        throw new Error('RecruitOS workspace store snapshot is invalid.');
       }
-      return { payload: row?.payload ?? null, updatedAt: row?.updated_at ?? null };
+      return { payload: snapshot.payload ?? null, updatedAt: snapshot.updatedAt ?? null };
     },
 
     async applyImport(jobId, actorUserId, snapshots, workspace, documents, auditEvents, result) {
       try {
-        return await rpc('recruitos_apply_data_migration_import', {
+        return await client.rpc('recruitos_apply_data_migration_import', {
           p_tenant_id: tenant,
           p_job_id: jobId,
           p_actor_user_id: String(actorUserId),
@@ -165,4 +289,15 @@ export function createDataMigrationRepository({
       }
     },
   });
+}
+
+/** Platform-only retention RPC. It purges expired encrypted payload chunks, never reads or exports tenant records. */
+export async function purgeExpiredDataMigrationPayloads({
+  supabaseUrl,
+  serviceRoleKey,
+  fetchImpl = globalThis.fetch,
+  limit = 100,
+} = {}) {
+  const client = createRequestClient({ supabaseUrl, serviceRoleKey, fetchImpl });
+  return await client.rpc('recruitos_purge_expired_data_migration_payloads', { p_limit: limit });
 }
