@@ -154,3 +154,18 @@ Owner-confirmed build-phase scope: no client/customer production data exists. Do
 - [ ] Integrate Platform Admin, AI/Billing/Cashfree, public API/webhooks, privacy and import/export in exact dependency order after tests and isolated staging.
 - [ ] Verify authenticated CRUD, two-tenant isolation, billing, private documents, synthetic import/export and frontend/browser E2E on an isolated RecruitOS Cloudflare environment.
 - [ ] Keep Render `srv-dbuut5jl550s73bocf9g` alive as standby. Do not change the production fallback until all release gates pass and rollback is proven.
+
+
+## Worker cutover consolidation — 2026-11-28 13:58 IST
+
+- [x] Compare all 61 Worker-named branches to exact main: 50 main-ancestor / zero-behind; 11 diverged.
+- [x] Record exact base/head SHAs and parent matching for 116 open Worker/cutover-filtered PRs across 180 open PRs.
+- [x] Selectively integrate PR #175's bounded JSON streaming parser into the clean main-based PR #188 without importing its unrelated stacked ATS/retention/login changes.
+- [x] Normalize the global fallback guard using bounded path candidates; add helper and Worker-level tests for case/encoded API prefixes.
+- [x] Preserve the exact Render standby service and document six 18 Nov non-zero-exit deployment attempts after successful builds; root cause remains unconfirmed due empty logs.
+- [ ] Execute all focused route tests and full repository `npm test`, Vite build and oxlint in a complete local checkout.
+- [ ] Reconcile #151 Placement Registry with #186 atomic Workspace+Audit.
+- [ ] Integrate Platform Admin, Billing/Cashfree, AI, Privacy, Public API/webhooks and one selected synthetic import/export implementation in exact dependency order.
+- [ ] Replace the deployment workflow's direct Render preflight only after isolated Cloudflare staging and rollback evidence; its `production-readiness` ref currently returns 404.
+- [ ] Prove authenticated CRUD, two-tenant isolation, billing, documents, synthetic import/export, webhook egress and frontend E2E on an isolated RecruitOS Cloudflare environment.
+- [ ] Keep Render live and fallback unchanged until every release gate passes.

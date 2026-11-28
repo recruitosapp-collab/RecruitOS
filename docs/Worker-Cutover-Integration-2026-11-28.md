@@ -397,3 +397,14 @@ No production database writes, migrations, Preview-to-production data copy, Rend
 - Render read-only inspection still shows the exact `recruitos-api` service active, unsuspended, maintenance disabled, one instance, auto-deploy off. No HTTP/CPU/memory metric samples were returned in the queried interval, so zero upstream traffic is not established.
 - Production Cloudflare control-plane access was not available in this run; production fallback binding was not changed or newly verified. Keep fallback enabled until all staging gates pass.
 - No production DB writes/migrations, Preview-to-production copy, Render changes, Cloudflare production changes, source PR closure or GitHub Actions rerun/dispatch occurred.
+
+
+## Fresh fallback-normalization and Render diagnosis — 2026-11-28 13:58 IST
+
+- [x] Updated `isApiRequestPath` to use the same bounded, case-insensitive, percent-decoding path candidates as the route registry and Worker-only public-path reservation.
+- [x] Added helper regressions for uppercase, encoded-prefix, encoded-separator and repeated-separator API paths. The fallback-disabled response is a no-store 501 rather than allowing the request to be served as SPA assets.
+- [x] Added Worker-level regression coverage asserting these noncanonical API paths produce 501 before either ASSETS or upstream fetch.
+- [x] Locally executed the exact shared JSON-reader test logic: 10/10 passed. Locally executed the fallback helper tests excluding the two repository-source assertions that require a complete checkout: 8/8 passed.
+- [ ] Execute the Worker-level test and all repository tests/build/lint in a complete checkout.
+- [ ] Replace the workflow's direct Render health/setup-status preflight only after Cloudflare staging has authenticated route parity and rollback evidence.
+- [ ] Keep the hard-coded Render origin and fallback unchanged until release gates pass.

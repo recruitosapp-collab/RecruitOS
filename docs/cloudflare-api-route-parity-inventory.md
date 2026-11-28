@@ -221,3 +221,17 @@ The clean main-based integration now uses one shared `worker-api/readJsonBody.js
 The reader rejects malformed `Content-Length`, oversized declared or streamed bodies, invalid UTF-8, malformed JSON and non-object JSON. It cancels the stream as soon as the byte limit is exceeded. The two role mutations that previously used unbounded `request.json()` now use the same 16 KiB reader.
 
 Focused parser tests are included in the normal `npm test` glob. The team route test asserts oversized role/user requests return 413 before any persistence write. These tests still require execution in a complete repository checkout; the parser-only local harness result is recorded in the cutover ledger when available.
+
+
+## Normalized global fallback guard
+
+When `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`, the global guard now recognizes case-variant, percent-encoded, encoded-separator and repeated-separator API prefixes using the same bounded normalization as route resolution. Unknown/noncanonical API paths return no-store 501 before static-asset handling or upstream fetch. This prevents malformed API paths from receiving an SPA response during a future controlled fallback-disabled stage.
+
+## Remaining Render dependencies — default branch inventory
+
+- `worker.js`: hard-coded `https://recruitos-api.onrender.com` standby origin, `RECRUITOS_API_ORIGIN` override and one generic upstream fetch.
+- `.github/workflows/cloudflare-production-deploy.yml`: direct Render health and auth setup-status preflight calls before Worker deployment; trigger/job guard both require `production-readiness`. GitHub ref lookup for that branch returned 404 at the time of this inventory.
+- `worker.test.js`: explicit fallback regression assertion.
+- README, recovery documentation, online launch checklist and production launch plan still describe Render as the current API runtime.
+
+The fallback and workflow references are intentionally retained until the full isolated staging gates pass.

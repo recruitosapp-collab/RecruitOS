@@ -89,3 +89,39 @@ Project `RecruitOS` (`smabksaqfsnycavanyyv`) is `ACTIVE_HEALTHY`, PostgreSQL 17.
 Workspace-store row counts by key (no payloads read): `audit-events=1`, `roles=2`, `sessions=1`, `settings=1`, `users=1`, `workspace=1`; no `documents` store row. Ten application migrations are applied. No migration was applied during this check.
 
 No production writes, Preview data copies or data exports were performed. The owner-confirmed build-phase/no-customer-data scope remains in effect; the two agency rows and seven workspace-store rows were not inspected or classified by content.
+
+
+## Fresh read-only configuration and standby check — 2026-11-28 13:58 IST
+
+Supabase project `RecruitOS` (`smabksaqfsnycavanyyv`) remains `ACTIVE_HEALTHY`, PostgreSQL 17.12, `ap-south-1`. Ten application migrations are applied; no migration was applied during this check.
+
+| Count-only inventory | Rows |
+|---|---:|
+| `public.agencies` | 2 |
+| `public.workspace_stores` | 7 |
+| `public.ai_credit_ledger` | 0 |
+| `public.workspace_memberships` | 0 |
+| `public.platform_admins` | 1 (identity not read) |
+| `public.platform_admin_audit_events` | 0 |
+| `public.platform_workspace_controls` | 0 |
+| `public.recruitos_sessions` | 0 |
+| `auth.users` / `auth.identities` / `auth.sessions` | 0 / 0 / 0 |
+| `storage.objects` | 0 |
+
+Workspace-store counts by key only: `audit-events=1`, `roles=2`, `sessions=1`, `settings=1`, `users=1`, `workspace=1`; no documents store row. No payloads, identities, email addresses, filenames, object keys or secrets were read.
+
+Supabase Security Advisor reports eight RLS-enabled public tables with no policies (INFO). These tables are currently intended for service-role-only server access; no direct browser access or new policy was enabled. Performance Advisor reports three unused indexes on memberships, platform-admin audit events and durable sessions; no index was removed in this build-phase/low-traffic state.
+
+### Render read-only status
+
+The exact `recruitos-api` service remains active, unsuspended, maintenance disabled, one instance, auto-deploy off, Node runtime, branch `main`, region Oregon. Latest live deployment is `dep-dc09s6l6e07s73c4e5pg` on `f39904e4f33bd94b488033fe808fb56ef0f3e59a` (20 Nov 2026).
+
+Last-24-hour HTTP request logs and HTTP/CPU/memory/instance metrics returned no samples. This does not prove zero upstream traffic. Six deployments for commit `49da3a27bcbf6578707fc375585223d3f5024480` on 18 Nov had successful build events but ended `nonZeroExit: 1` with `evicted: false`; a later attempt for the same commit succeeded at 18:57 UTC. Exact-window build/app logs were empty, so the non-zero exit source remains unconfirmed.
+
+### Remaining Render references
+
+- `worker.js` still defines `PRODUCTION_API_ORIGIN = https://recruitos-api.onrender.com`, with `RECRUITOS_API_ORIGIN` override and `RECRUITOS_PREVIEW_API_ORIGIN` for preview. The Worker has one generic upstream `fetch(upstreamRequest)` path after native dispatch and fallback guard.
+- `.github/workflows/cloudflare-production-deploy.yml` directly curls Render `/api/health` and `/api/auth/setup-status` before deploying the Worker. It triggers on push to `production-readiness` and has a job-level ref guard for that branch. A GitHub ref lookup for `production-readiness` returned 404, so this workflow is not currently usable through that branch push; a `workflow_dispatch` from another ref would also fail the job-level guard. Do not change this release workflow until the isolated staging and rollback contract are accepted.
+- `worker.test.js` deliberately asserts the Render rollback origin. README, recovery/launch checklists and production launch plan still describe the outstanding Render dependency.
+
+No production Cloudflare setting was read or changed in this run. The previously recorded fallback switch value remains historical evidence only; it was not rechecked live. No Render setting/deployment, production DB write, migration, Preview-to-production copy or secret read occurred.
