@@ -5,6 +5,7 @@ const ALLOWED_STAGES = new Set([
 const MAX_ID_LENGTH = 128;
 const MAX_PAGE_SIZE = 50;
 const MAX_OFFSET = 500_000;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const text = (value) => String(value ?? '').trim();
 const normalized = (value) => text(value).toLowerCase();
@@ -18,9 +19,11 @@ function pipelineHistoryRows(value) {
     toStage: text(event?.toStage ?? event?.stage ?? event?.to_stage),
     action: text(event?.action),
     occurredAt: event?.occurredAt ?? event?.at ?? event?.occurred_at ?? null,
-  })).filter((event) => event.toStage && ALLOWED_STAGES.has(event.toStage)
+  })).filter((event) => UUID_PATTERN.test(event.eventId)
+    && event.toStage && ALLOWED_STAGES.has(event.toStage)
+    && (!event.fromStage || ALLOWED_STAGES.has(event.fromStage))
     && ['submitted', 'stage_changed', 'notes_updated', 'consent_withdrawn'].includes(event.action)
-    && event.occurredAt);
+    && event.occurredAt && Number.isFinite(Date.parse(event.occurredAt)));
 }
 
 function integerParam(value, fallback, minimum, maximum, label) {
