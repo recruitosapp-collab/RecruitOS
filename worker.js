@@ -13,7 +13,7 @@ import { normalizeTenantId, resolveRequestTenant } from './worker-api/requestTen
 import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
 import { legacyApiFallbackDisabledResponse } from './worker-api/legacyFallback.js'
 import { createAiCreditReservationRepository } from './worker-api/aiCreditRepository.js'
-import { handleAiGenerationRoute, handleAiModelsRoute } from './worker-api/aiGenerationRoutes.js'
+import { handleAiGenerationRoute, handleAiModelsRoute, handleAiResumeExtractionRoute } from './worker-api/aiGenerationRoutes.js'
 import { createGeminiProvider } from './worker-api/geminiProvider.js'
 import { createCashfreeBillingRepository } from './worker-api/cashfreeBillingRepository.js'
 import { createCashfreeSandboxProvider } from './worker-api/cashfreeSandboxProvider.js'
@@ -403,7 +403,10 @@ async function platformReadiness(env, tenantId) {
         });
         let nativeResponse;
         if (incomingUrl.pathname === '/api/ai/models') {
-          nativeResponse = await handleAiModelsRoute(request, { sessions, stores, provider });
+          nativeResponse = await handleAiModelsRoute(request, {
+            sessions, stores, provider,
+            capabilities: { resumeTextExtraction: env.RECRUITOS_WORKER_AI_RESUME_EXTRACTION_ROUTES_ENABLED === 'true' },
+          });
         } else {
           const credits = createAiCreditReservationRepository(repositoryConfig);
           nativeResponse = await handleAiGenerationRoute(request, {
@@ -424,6 +427,28 @@ async function platformReadiness(env, tenantId) {
         return Response.json({ error: 'RecruitOS Worker AI service is not configured correctly.' }, {
           status: 503,
           headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
+
+    if (incomingUrl.pathname === '/api/ai/extract-resume'
+      && env.RECRUITOS_WORKER_AI_RESUME_EXTRACTION_ROUTES_ENABLED === 'true') {
+      try {
+        const repositoryConfig = {
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+          tenantId: runtimeTenantId,
+        };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        const nativeResponse = await handleAiResumeExtractionRoute(request, { sessions, stores });
+        if (nativeResponse) return nativeResponse;
+        return Response.json({ error: 'Worker resume extraction route did not produce a response.', code: 'AI_RESUME_EXTRACTION_ROUTE_UNHANDLED' }, {
+          status: 503, headers: { 'Cache-Control': 'no-store' },
+        });
+      } catch {
+        return Response.json({ error: 'RecruitOS Worker resume extraction service is not configured correctly.' }, {
+          status: 503, headers: { 'Cache-Control': 'no-store' },
         });
       }
     }
