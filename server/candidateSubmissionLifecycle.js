@@ -1,3 +1,4 @@
+import { hasCurrentCandidateConsentEvidence } from '../src/candidateConsent.js';
 const STAGES = new Set(['Submitted', 'Screening', 'Shortlisted', 'Interview', 'Selected', 'Offer', 'Offered', 'Placed', 'Rejected', 'Withdrawn', 'Joined']);
 const ACTIVE_STAGES = new Set(['Submitted', 'Screening', 'Shortlisted', 'Interview', 'Selected', 'Offer', 'Offered']);
 const TERMINAL_STAGES = new Set(['Placed', 'Rejected', 'Withdrawn', 'Joined']);
@@ -158,7 +159,7 @@ export function applyCandidateSubmissionLifecycle(nextWorkspace, previousWorkspa
           return fail('Submission audit fields are server-generated and cannot be supplied by the browser.');
         }
         if (stage !== 'Submitted') return fail('A new candidate submission must start in Submitted stage.');
-        if (candidate.consentStatus !== 'Captured' || !validDateOnly(candidate.consentDate) || candidate.consentDate > today) {
+        if (!hasCurrentCandidateConsentEvidence(candidate) || !validDateOnly(candidate.consentDate) || candidate.consentDate > today) {
           return fail('A valid, dated Captured candidate consent is required before a recruitment submission.');
         }
         if (!requirementIsOpen(requirement)) return fail('Candidates can only be submitted to an open requirement.');
