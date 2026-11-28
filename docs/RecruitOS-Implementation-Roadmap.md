@@ -93,3 +93,17 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - [ ] Complete authenticated Worker HTTP CRUD, private-file, billing, import/export, webhook and frontend E2E before disabling the production fallback.
 - [ ] Keep the exact Render service `srv-dbuut5jl550s73bocf9g` alive as standby until Cloudflare cutover and rollback are verified.
 - [ ] Remove the hard-coded Render origin/fallback only after staging acceptance; verify no route performs an upstream Render call before any later service deletion decision.
+
+
+## Cloudflare cutover consolidation refresh — 2026-11-28
+
+- [x] Revalidate the clean main-based integration PR (#188) against exact main SHA `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- [x] Compare all 60 Worker-named branches against main: 49 main-ancestor branches (zero behind) and 11 diverged branches; keep diverged branches out of the integration tree.
+- [x] Review the 100 results returned by the open Worker PR search and capture current exact parent/head SHAs for the active dependency chains.
+- [x] Verify PR #153 remains parse-invalid; exclude it rather than copying its Worker entrypoint.
+- [x] Port the public API/integration no-legacy-proxy reservation from #191 with strict path-segment boundaries and encoded/case-variant regression coverage.
+- [ ] Reconcile one canonical Worker dispatcher after the Platform Admin, Core ATS/CRM, AI/Billing, Privacy and Public API source chains are jointly tested; main currently has inline dispatch and no `routeConfig.js`.
+- [ ] Run full repository `npm test`, Vite build and oxlint locally; do not dispatch or retry GitHub Actions for duplicate validation.
+- [ ] Verify disposable PostgreSQL migration replay/rollback/concurrency and two-tenant authenticated Worker CRUD, private files, billing, imports/exports and frontend E2E.
+- [ ] Keep the exact Render service `srv-dbuut5jl550s73bocf9g` live as standby. Do not modify or delete it.
+- [ ] Keep production fallback enabled until all route-parity and staging gates pass; then disable in controlled steps with a verified rollback.
