@@ -257,3 +257,79 @@ test('XLSX parser accepts bounded DEFLATE worksheets and preserves cell values',
   assert.equal(parsed.records[0].record.id, 'candidate-1');
   assert.equal(parsed.records[0].record.name, 'Asha Rao');
 });
+
+
+test('XLSX parser rejects comments, CDATA and DTD/entity declarations before reading rows', async () => {
+  const fakeRow = '<row r="2"><c r="A2" t="inlineStr"><is><t>injected-candidate</t></is></c></row>';
+  const markup = [
+    '<!-- ' + fakeRow + ' -->',
+    '<![CDATA[' + fakeRow + ']]>',
+    '<!DOCTYPE worksheet [<!ENTITY injected "candidate">]>',
+  ];
+  for (const unsupported of markup) {
+    const xml = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c></row>'
+      + unsupported + '</sheetData></worksheet>';
+    await assert.rejects(
+      () => parseXlsx(makeStoredZip({ 'xl/worksheets/sheet1.xml': xml })),
+      /unsupported XML markup/,
+    );
+  }
+  const sharedStrings = '<sst><!-- <si><t>injected-candidate</t></si> --><si><t>safe</t></si></sst>';
+  const worksheet = '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData></worksheet>';
+  await assert.rejects(
+    () => parseXlsx(makeStoredZip({
+      'xl/sharedStrings.xml': sharedStrings,
+      'xl/worksheets/sheet1.xml': worksheet,
+    })),
+    /unsupported XML markup/,
+  );
+});
+
+test('XLSX parser accepts single-quoted attributes and infers omitted cell references left-to-right', async () => {
+  const xml = "<worksheet><sheetData>"
+    + "<row r = '1'><c t = 'inlineStr'><is><t>id</t></is></c><c r = 'B1' t = 'inlineStr'><is><t>name</t></is></c></row>"
+    + "<row r = '2'><c t = 'inlineStr'><is><t>candidate-1</t></is></c><c t = 'inlineStr'><is><t>Asha Rao</t></is></c></row>"
+    + '</sheetData></worksheet>';
+  const parsed = await parseXlsx(makeStoredZip({ 'xl/worksheets/sheet1.xml': xml }));
+  assert.deepEqual(parsed.headers, ['id', 'name']);
+  assert.deepEqual(parsed.records[0].record, { id: 'candidate-1', name: 'Asha Rao' });
+});
+
+test('XLSX parser rejects unknown entities and invalid XML character references', async () => {
+  for (const text of ['A&unknown;B', 'A&#x1;B', 'A&#55296;B']) {
+    const xml = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>name</t></is></c></row>'
+      + '<row r="2"><c r="A2" t="inlineStr"><is><t>' + text + '</t></is></c></row>'
+      + '</sheetData></worksheet>';
+    await assert.rejects(
+      () => parseXlsx(makeStoredZip({ 'xl/worksheets/sheet1.xml': xml })),
+      /XML entity reference|XML character reference/,
+    );
+  }
+  const invalidCharacter = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>bad'
+    + String.fromCharCode(1) + '</t></is></c></row></sheetData></worksheet>';
+  await assert.rejects(
+    () => parseXlsx(makeStoredZip({ 'xl/worksheets/sheet1.xml': invalidCharacter })),
+    /invalid XML character/,
+  );
+});
+
+test('XLSX parser rejects duplicate XML attributes and rows outside sheetData', async () => {
+  const duplicateAttribute = '<worksheet><sheetData><row r="1" r="2"><c r="A1" t="inlineStr"><is><t>id</t></is></c></row></sheetData></worksheet>';
+  const outsideRows = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c></row></sheetData>'
+    + '<extLst><row r="2"><c r="A2" t="inlineStr"><is><t>candidate-1</t></is></c></row></extLst></worksheet>';
+  await assert.rejects(
+    () => parseXlsx(makeStoredZip({ 'xl/worksheets/sheet1.xml': duplicateAttribute })),
+    /duplicate XML attribute/,
+  );
+  await assert.rejects(
+    () => parseXlsx(makeStoredZip({ 'xl/worksheets/sheet1.xml': outsideRows })),
+    /rows outside sheetData/,
+  );
+});
+
+
+test('XLSX parser accepts an empty self-closing sheetData element', async () => {
+  const xml = '<worksheet><sheetData/></worksheet>';
+  const parsed = await parseXlsx(makeStoredZip({ 'xl/worksheets/sheet1.xml': xml }));
+  assert.deepEqual(parsed, { headers: [], records: [] });
+});

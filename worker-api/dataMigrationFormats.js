@@ -10,19 +10,54 @@ const MAX_XML_BYTES = 25_000_000;
 const MAX_COLUMNS = 256;
 const MAX_CELLS = 500_000;
 
+function isValidXmlCodePoint(codePoint) {
+  return codePoint === 0x9 || codePoint === 0xa || codePoint === 0xd
+    || (codePoint >= 0x20 && codePoint <= 0xd7ff)
+    || (codePoint >= 0xe000 && codePoint <= 0xfffd)
+    || (codePoint >= 0x10000 && codePoint <= 0x10ffff);
+}
+
+function assertSupportedXml(xml) {
+  const source = String(xml ?? '');
+  const withoutDeclaration = source.replace(/^\uFEFF?\s*<\?xml\b[^?]*\?>/i, '');
+  if (/<[!?]/.test(withoutDeclaration)) {
+    throw new Error('XLSX contains unsupported XML markup (comments, CDATA, DTDs and processing instructions are not accepted).');
+  }
+  for (const character of source) {
+    if (!isValidXmlCodePoint(character.codePointAt(0))) {
+      throw new Error('XLSX contains an invalid XML character.');
+    }
+  }
+}
+
+function readXmlAttribute(attributes, name) {
+  const pattern = new RegExp('(?:^|\\s)' + name + '\\s*=\\s*(?:"([^"]*)"|\\x27([^\\x27]*)\\x27)', 'g');
+  const matches = [...String(attributes || '').matchAll(pattern)];
+  if (matches.length > 1) throw new Error('XLSX contains a duplicate XML attribute.');
+  return matches.length ? (matches[0][1] ?? matches[0][2]) : null;
+}
+
 function decodeXml(value) {
-  return String(value || '').replace(/&(#x[0-9a-f]+|#\d+|lt|gt|quot|apos|amp);/gi, (match, entity) => {
+  const source = String(value ?? '');
+  const entityPattern = /&([^;\s<&]+);/g;
+  const decoded = source.replace(entityPattern, (match, entity) => {
     if (entity === 'lt') return '<';
     if (entity === 'gt') return '>';
     if (entity === 'quot') return '"';
     if (entity === 'apos') return "'";
     if (entity === 'amp') return '&';
-    if (entity[0] === '#') {
-      const number = entity[1].toLowerCase() === 'x' ? parseInt(entity.slice(2), 16) : parseInt(entity.slice(1), 10);
-      return Number.isInteger(number) && number >= 0 && number <= 0x10ffff ? String.fromCodePoint(number) : match;
+    let number = null;
+    if (/^#x[0-9a-f]+$/i.test(entity)) number = Number.parseInt(entity.slice(2), 16);
+    else if (/^#[0-9]+$/.test(entity)) number = Number.parseInt(entity.slice(1), 10);
+    if (!Number.isSafeInteger(number) || !isValidXmlCodePoint(number)) {
+      throw new Error('XLSX contains an invalid XML character reference.');
     }
-    return match;
+    return String.fromCodePoint(number);
   });
+  if (source.replace(entityPattern, '').includes('&')) {
+    throw new Error('XLSX contains an invalid or unsupported XML entity reference.');
+  }
+  return decoded;
 }
 
 function encodeXml(value) {
@@ -338,17 +373,32 @@ export async function parseXlsx(bytes) {
   if (!sheetName) throw new Error('XLSX does not contain a worksheet.');
   const decoder = new TextDecoder('utf-8', { fatal: true });
   const sharedXml = entries.has('xl/sharedStrings.xml') ? decoder.decode(entries.get('xl/sharedStrings.xml')) : '';
+  if (sharedXml) assertSupportedXml(sharedXml);
   const sharedStrings = [...sharedXml.matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/gi)].map((match) =>
     [...match[1].matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/gi)].map((part) => decodeXml(part[1])).join(''));
   const xml = decoder.decode(entries.get(sheetName));
+  assertSupportedXml(xml);
+  const sheetDataMatches = [...xml.matchAll(/<sheetData\b([^>]*?)(?:\/>|>([\s\S]*?)<\/sheetData>)/gi)];
+  if (sheetDataMatches.length !== 1) {
+    throw new Error('XLSX worksheet must contain exactly one sheetData element.');
+  }
+  const sheetDataMatch = sheetDataMatches[0];
+  const outsideSheetData = xml.slice(0, sheetDataMatch.index)
+    + xml.slice(sheetDataMatch.index + sheetDataMatch[0].length);
+  if (/<row\b/i.test(outsideSheetData)) {
+    throw new Error('XLSX worksheet contains rows outside sheetData.');
+  }
+  const sheetData = sheetDataMatch[2] ?? '';
+  const rowMatches = [...sheetData.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/gi)];
+  const remainingSheetData = sheetData.replace(/<row\b[^>]*?(?:\/>|>[\s\S]*?<\/row>)/gi, '').trim();
+  if (remainingSheetData) throw new Error('XLSX sheetData contains unsupported or malformed row markup.');
   const matrix = [];
   let totalCells = 0;
   let previousWorksheetRow = 0;
-  for (const rowMatch of xml.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/gi)) {
+  for (const rowMatch of rowMatches) {
     const rowAttributes = rowMatch[1];
-    const rowContent = rowMatch[2];
-    const rowAttribute = rowAttributes.match(/\sr\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
-    const declaredRow = rowAttribute ? (rowAttribute[1] ?? rowAttribute[2]) : null;
+    const rowContent = rowMatch[2] ?? '';
+    const declaredRow = readXmlAttribute(rowAttributes, 'r');
     if (declaredRow !== null && !/^[1-9]\d*$/.test(declaredRow)) {
       throw new Error('XLSX contains an invalid worksheet row reference.');
     }
@@ -359,16 +409,26 @@ export async function parseXlsx(bytes) {
     }
     previousWorksheetRow = worksheetRow;
     const cells = new Map();
-    for (const cellMatch of rowContent.matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/gi)) {
+    const cellMatches = [...rowContent.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/gi)];
+    const remainingRowContent = rowContent.replace(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/gi, '').trim();
+    if (remainingRowContent) throw new Error('XLSX worksheet row contains unsupported or malformed cell markup.');
+    let previousCellColumn = -1;
+    for (const cellMatch of cellMatches) {
       totalCells += 1;
       if (totalCells > MAX_CELLS) throw new Error('XLSX exceeds the 500,000 cell limit.');
       const attributes = cellMatch[1];
-      const body = cellMatch[2];
-      const reference = attributes.match(/\sr="([^"]+)"/i)?.[1] || 'A1';
-      const referenceMatch = /^([A-Z]{1,3})([1-9]\d*)$/i.exec(reference);
-      if (!referenceMatch) throw new Error('XLSX contains an invalid cell reference.');
-      const cellWorksheetRow = Number(referenceMatch[2]);
-      const index = columnIndex(reference);
+      const body = cellMatch[2] ?? '';
+      const declaredReference = readXmlAttribute(attributes, 'r');
+      let cellWorksheetRow = worksheetRow;
+      let index;
+      if (declaredReference === null) {
+        index = previousCellColumn + 1;
+      } else {
+        const referenceMatch = /^([A-Z]{1,3})([1-9]\d*)$/i.exec(declaredReference);
+        if (!referenceMatch) throw new Error('XLSX contains an invalid cell reference.');
+        cellWorksheetRow = Number(referenceMatch[2]);
+        index = columnIndex(declaredReference);
+      }
       if (!Number.isSafeInteger(cellWorksheetRow) || cellWorksheetRow > MAX_ROWS + 1) {
         throw new Error('XLSX exceeds the 100,000 row limit.');
       }
@@ -378,8 +438,10 @@ export async function parseXlsx(bytes) {
       if (!Number.isInteger(index) || index < 0 || index >= MAX_COLUMNS) {
         throw new Error('XLSX exceeds the 256 column limit.');
       }
+      if (index <= previousCellColumn) throw new Error('XLSX cell references must be strictly increasing without duplicates.');
+      previousCellColumn = index;
       if (cells.has(index)) throw new Error('XLSX contains a duplicate cell reference.');
-      const type = attributes.match(/\st="([^"]+)"/i)?.[1] || '';
+      const type = readXmlAttribute(attributes, 't') || '';
       let value = '';
       if (type === 'inlineStr') value = [...body.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/gi)].map((part) => decodeXml(part[1])).join('');
       else {
