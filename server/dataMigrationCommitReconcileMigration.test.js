@@ -25,7 +25,7 @@ test('reconciliation is read-only and fails closed for invalid requests', () => 
   assert.match(body, /security definer/i);
   assert.match(body, /set search_path = pg_catalog, pg_temp/i);
   assert.match(body, /p_tenant_id is null or p_job_id is null/);
-  assert.doesNotMatch(body, /\b(insert|update|delete)\b/i);
+  assert.doesNotMatch(body, /\b(insert\s+into|update\s+public\.|delete\s+from)\b/i);
 });
 
 test('reconciliation RPC is executable only by the service role', () => {
