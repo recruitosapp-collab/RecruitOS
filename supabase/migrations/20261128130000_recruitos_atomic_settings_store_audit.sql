@@ -107,7 +107,7 @@ begin
     or coalesce(v_event->>'entityType', '') <> 'Agency settings'
     or coalesce(v_event->>'entityId', '') <> 'main'
     or jsonb_typeof(v_event->'changedFields') is distinct from 'array'
-    or coalesce(v_event->>'at', '') !~ '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$' then
+    or coalesce(v_event->>'at', '') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$' then
     raise exception using errcode = '22023', message = 'settings audit event is invalid';
   end if;
 
