@@ -7,8 +7,8 @@ create table if not exists public.data_migration_jobs (
   operation text not null check (operation in ('import','export')),
   format text not null check (format in ('csv','xlsx','json')),
   entity_type text,
-  source_system text not null default 'generic',
-  schema_version text not null default 'recruitos-data-archive/1.0',
+  source_system text not null default 'generic' check (source_system in ('generic','generic-ats','generic-hrms','generic-crm')),
+  schema_version text not null default 'recruitos-data-archive/1.0.0',
   status text not null default 'created' check (status in ('created','uploading','previewed','committing','completed','failed','cancelled','expired')),
   idempotency_key text not null,
   request_hash text not null check (request_hash ~ '^[0-9a-f]{64}$'),
@@ -124,7 +124,7 @@ begin
     or coalesce(trim(p_idempotency_key),'') = ''
     or char_length(p_idempotency_key) > 128
     or coalesce(p_request_hash,'') !~ '^[0-9a-f]{64}$'
-    or coalesce(trim(p_source_system),'') = ''
+    or p_source_system not in ('generic','generic-ats','generic-hrms','generic-crm')
     or char_length(p_source_system) > 80
     or jsonb_typeof(coalesce(p_mapping,'{}'::jsonb)) <> 'object'
     or jsonb_typeof(coalesce(p_options,'{}'::jsonb)) <> 'object'
