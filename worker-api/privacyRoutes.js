@@ -110,7 +110,7 @@ function routeMatch(pathname) {
 }
 
 /** Worker-native DPDP privacy request intake and append-only state transitions. */
-export async function handlePrivacyRoute(request, { sessions, stores, privacy, tenantId, now = () => Date.now() }) {
+export async function handlePrivacyRoute(request, { sessions, stores, privacy, tenantId, policyVersion, privacyNoticeVersion, now = () => Date.now() }) {
   const url = new URL(request.url);
   if (!url.pathname.startsWith('/api/privacy/requests')) return null;
   const route = routeMatch(url.pathname);
@@ -160,11 +160,22 @@ export async function handlePrivacyRoute(request, { sessions, stores, privacy, t
     const parsed = await readJson(request);
     if (parsed.error) return json({ error: parsed.error }, parsed.status);
     if (!parsed.value || typeof parsed.value !== 'object' || Array.isArray(parsed.value)
-      || Object.hasOwn(parsed.value, 'tenantId') || Object.hasOwn(parsed.value, 'id')) {
-      return json({ error: 'Tenant and request identifiers are server-generated and cannot be supplied by the browser.' }, 400);
+      || ['tenantId', 'id', 'policyVersion', 'privacyNoticeVersion', 'dueAt', 'receivedAt', 'createdAt', 'updatedAt', 'status', 'verificationStatus', 'events']
+        .some((field) => Object.hasOwn(parsed.value, field))) {
+      return json({ error: 'Tenant, request state, dates and privacy policy versions are server-controlled.' }, 400);
+    }
+    if (typeof policyVersion !== 'string' || !policyVersion.trim()
+      || typeof privacyNoticeVersion !== 'string' || !privacyNoticeVersion.trim()) {
+      return json({ error: 'Approved privacy policy and notice versions are not configured.', code: 'PRIVACY_POLICY_NOT_CONFIGURED' }, 503);
     }
     try {
-      const created = createPrivacyRequest({ ...parsed.value, tenantId }, actor, new Date(now()).toISOString());
+      const created = createPrivacyRequest({
+        ...parsed.value,
+        tenantId,
+        policyVersion,
+        privacyNoticeVersion,
+        dueAt: null,
+      }, actor, new Date(now()).toISOString());
       const saved = await privacy.createRequest(created);
       return json({ request: summarizePrivacyRequest(saved) }, 201);
     } catch (error) {
