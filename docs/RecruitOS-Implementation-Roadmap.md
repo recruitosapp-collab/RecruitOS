@@ -107,3 +107,13 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 - [ ] Verify disposable PostgreSQL migration replay/rollback/concurrency and two-tenant authenticated Worker CRUD, private files, billing, imports/exports and frontend E2E.
 - [ ] Keep the exact Render service `srv-dbuut5jl550s73bocf9g` live as standby. Do not modify or delete it.
 - [ ] Keep production fallback enabled until all route-parity and staging gates pass; then disable in controlled steps with a verified rollback.
+
+
+## Public API path reservation validation — 2026-11-28
+
+- [x] Add a Worker-only 501 reservation for `/api/v1` and `/api/integrations` before the legacy proxy.
+- [x] Enforce exact segment boundaries and cover case variants, repeated separators, backslashes and bounded percent-decoding.
+- [x] Run the focused Node helper suite: 9/9 passed against exact committed blobs; syntax checks passed.
+- [x] Deploy an isolated RecruitOS Cloudflare smoke Worker with zero bindings and no production connections.
+- [ ] Obtain an actual HTTP invocation and Cloudflare edge log for the new smoke Worker; the public endpoint was inaccessible from available clients in this run.
+- [ ] Continue to keep Render fallback enabled until all authenticated CRUD, tenant isolation, billing, documents, import/export and frontend E2E gates pass.
