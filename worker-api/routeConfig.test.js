@@ -14,6 +14,7 @@ const baseEnv = {
   CASHFREE_ENV: 'sandbox',
   GEMINI_API_KEY: 'fake-gemini-secret',
   RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+  RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'hooks.example.com',
 };
 
 const routeCases = [
@@ -206,4 +207,38 @@ test('requires a canonical 32-byte webhook encryption key only for webhook manag
   });
   assert.equal(api.group, 'public-api');
   assert.equal(api.ready, true);
+});
+
+test('requires an exact platform webhook egress allowlist for create and test enqueue routes', () => {
+  const missing = resolveEnabledRouteConfig({
+    pathname: '/api/integrations/webhooks',
+    method: 'POST',
+    env: { ...baseEnv, RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED: 'true', RECRUITOS_WEBHOOK_ALLOWED_HOSTS: '' },
+    tenantId,
+  });
+  assert.ok(missing.missingBindings.includes('RECRUITOS_WEBHOOK_ALLOWED_HOSTS'));
+
+  const invalid = resolveEnabledRouteConfig({
+    pathname: '/api/integrations/webhooks',
+    method: 'POST',
+    env: { ...baseEnv, RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED: 'true', RECRUITOS_WEBHOOK_ALLOWED_HOSTS: '*.example.com' },
+    tenantId,
+  });
+  assert.ok(invalid.invalidBindings.includes('RECRUITOS_WEBHOOK_ALLOWED_HOSTS'));
+
+  const valid = resolveEnabledRouteConfig({
+    pathname: '/api/integrations/webhooks',
+    method: 'POST',
+    env: { ...baseEnv, RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED: 'true' },
+    tenantId,
+  });
+  assert.equal(valid.ready, true);
+
+  const readOnly = resolveEnabledRouteConfig({
+    pathname: '/api/integrations/webhooks',
+    method: 'GET',
+    env: { ...baseEnv, RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED: 'true', RECRUITOS_WEBHOOK_ALLOWED_HOSTS: '' },
+    tenantId,
+  });
+  assert.equal(readOnly.ready, true);
 });
