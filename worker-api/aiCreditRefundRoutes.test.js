@@ -96,7 +96,7 @@ test('refund rejects a declared oversized body before invoking the repository', 
   let calls = 0;
   const oversized = new Request(path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', cookie: 'recruitos_session=session', 'Content-Length': '9000' },
+    headers: { 'Content-Type': 'application/json', origin: 'https://api.example.test', cookie: 'recruitos_session=session', 'Content-Length': '9000' },
     body: '{}',
   });
   const response = await handleAiCreditRefundRoute(oversized, {
