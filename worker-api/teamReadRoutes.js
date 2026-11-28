@@ -204,6 +204,9 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
       const parsed = await readJson(request);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
       const input = parsed.value;
+      if (input.active !== undefined && typeof input.active !== 'boolean') {
+        return json({ error: 'User active state must be a boolean.' }, 400);
+      }
       const updated = { ...target };
       const previous = { roleId: target.roleId, reportsToId: target.reportsToId || null, active: target.active };
       if (input.roleId !== undefined) {
@@ -270,13 +273,18 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
     const parsed = await readJson(request);
     if (parsed.error) return json({ error: parsed.error }, parsed.status);
     const input = parsed.value;
+    if ((input.modules !== undefined && (!Array.isArray(input.modules) || input.modules.some((item) => !allModules.includes(item))))
+      || (input.canEdit !== undefined && typeof input.canEdit !== 'boolean')
+      || (input.canManageTeam !== undefined && typeof input.canManageTeam !== 'boolean')) {
+      return json({ error: 'Role modules and permission flags are invalid.' }, 400);
+    }
     const name = String(input.name || '').trim().slice(0, 80);
-    const modules = Array.isArray(input.modules) ? [...new Set(input.modules.filter((item) => allModules.includes(item)))] : [];
+    const modules = input.modules === undefined ? [] : [...new Set(input.modules)];
     if (!name || roles.some((role) => role.name.toLowerCase() === name.toLowerCase())) return json({ error: 'Enter a unique role name.' }, 400);
     const role = {
       id: globalThis.crypto.randomUUID(), name,
       description: String(input.description || '').trim().slice(0, 240),
-      modules, canEdit: Boolean(input.canEdit), canManageTeam: Boolean(input.canManageTeam), builtIn: false,
+      modules, canEdit: input.canEdit ?? false, canManageTeam: input.canManageTeam ?? false, builtIn: false,
     };
     const nextRoles = [...roles, role];
     try {
@@ -297,6 +305,10 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
     const parsed = await readJson(request);
     if (parsed.error) return json({ error: parsed.error }, parsed.status);
     const input = parsed.value;
+    if ((input.canEdit !== undefined && typeof input.canEdit !== 'boolean')
+      || (input.canManageTeam !== undefined && typeof input.canManageTeam !== 'boolean')) {
+      return json({ error: 'Role permission flags must be booleans.' }, 400);
+    }
     const previous = { ...role, modules: [...role.modules] };
     if (input.name !== undefined) {
       const name = String(input.name).trim().slice(0, 80);
