@@ -197,6 +197,49 @@ test('JSON archive preserves stable nested submission IDs and validates cross-en
   assert.equal(h.storePayloads.workspace.interviews[0].submissionId, 'submission-1');
 });
 
+test('generic ATS external IDs accept hyphens and preserve stable external references', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'csv', 'candidates', {}, 'generic-ats');
+  await uploadText(h, job.id,
+    'Candidate ID,Candidate Name,Email Address\\nATS-123,Asha Rao,asha@example.test\\n');
+  const preview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
+    h.deps,
+  );
+  const body = await preview.json();
+  assert.equal(preview.status, 200);
+  assert.equal(body.summary.validRows, 1);
+  assert.equal(body.summary.errorRows, 0);
+  const commit = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }),
+    h.deps,
+  );
+  assert.equal(commit.status, 200);
+  assert.equal(h.storePayloads.workspace.candidates[0].id, 'ATS-123');
+  assert.equal(h.storePayloads.workspace.candidates[0].externalRefs['generic-ats'], 'ATS-123');
+});
+
+test('stable and external IDs reject control characters without rejecting ordinary hyphens', async () => {
+  const cases = [
+    { sourceSystem: 'generic-ats', header: 'Candidate ID,Candidate Name,Email Address', value: 'ATS-\\u0001-123', expected: 'external record ID' },
+    { sourceSystem: 'generic', header: 'id,name,email', value: 'candidate-\\u0001', expected: 'stable record ID' },
+  ];
+  for (const item of cases) {
+    const h = harness();
+    const job = await createImportJob(h, 'csv', 'candidates', {}, item.sourceSystem);
+    await uploadText(h, job.id, item.header + '\\n' + item.value + ',Asha Rao,asha@example.test\\n');
+    const preview = await handleDataMigrationRoute(
+      request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
+      h.deps,
+    );
+    const body = await preview.json();
+    assert.equal(preview.status, 200);
+    assert.equal(body.summary.validRows, 0);
+    assert.equal(body.summary.errorRows, 1);
+    assert.match(body.errors[0].message, new RegExp(item.expected));
+  }
+});
+
 test('CSV preview skips duplicate candidate emails without overwriting existing records', async () => {
   const h = harness({ workspace: {
     clients: [], requirements: [], candidates: [{ id: 'existing-1', name: 'Asha Rao', email: 'asha@example.test' }],
