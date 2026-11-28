@@ -347,7 +347,7 @@ export async function parseXlsx(bytes) {
   for (const rowMatch of xml.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/gi)) {
     const rowAttributes = rowMatch[1];
     const rowContent = rowMatch[2];
-    const rowAttribute = rowAttributes.match(/\br\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+    const rowAttribute = rowAttributes.match(/\sr\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
     const declaredRow = rowAttribute ? (rowAttribute[1] ?? rowAttribute[2]) : null;
     if (declaredRow !== null && !/^[1-9]\d*$/.test(declaredRow)) {
       throw new Error('XLSX contains an invalid worksheet row reference.');
