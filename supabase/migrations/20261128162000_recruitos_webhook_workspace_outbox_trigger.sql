@@ -99,7 +99,7 @@ begin
     where v_old->field_name is distinct from v_new->field_name;
 
     v_event_id := gen_random_uuid();
-    v_idempotency_key := 'workspace:' || p_updated_at::text || ':' || p_resource_type || ':' || v_id || ':' || v_event_type;
+    v_idempotency_key := 'ws:' || md5(concat_ws(':', p_tenant_id::text, p_updated_at::text, p_resource_type, v_id, v_event_type));
     perform public.recruitos_enqueue_webhook_event(
       p_tenant_id,
       null,
