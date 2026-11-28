@@ -1257,3 +1257,23 @@ test('client recruiter-owner exception never permits nested user owner IDs', asy
   assert.match(body.error, /record\\.metadata\\.ownerId/);
   assert.equal(h.storePayloads.workspace.clients.length, 0);
 });
+
+
+test('ambiguous CRM Owner ID is not assumed to be a RecruitOS recruiter link', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'json', null, {}, 'generic-crm');
+  await uploadText(h, job.id, JSON.stringify({
+    records: {
+      clients: [{ id: 'client-1', company: 'Acme', 'Owner ID': 'crm-user-1' }],
+      recruiters: [{ id: 'recruiter-1', name: 'Asha' }],
+    },
+  }));
+  const response = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
+    h.deps,
+  );
+  const body = await response.json();
+  assert.equal(response.status, 400);
+  assert.match(body.error, /record\\.Owner ID/);
+  assert.equal(h.storePayloads.workspace.clients.length, 0);
+});
