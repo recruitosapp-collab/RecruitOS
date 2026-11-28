@@ -10,15 +10,19 @@ function isForbiddenField(key) {
   return /(password|passhash|salt|session|token|apikey|credential|authorization|privatefilekey|storagepath)/.test(normalized)
     || normalized === 'secret' || normalized.endsWith('secret') || normalized.includes('secretkey');
 }
-const RELATIONSHIPS = {
-  requirements: { clientId: 'clients', recruiterId: 'recruiters', accountManagerId: 'recruiters' },
-  candidates: { recruiterId: 'recruiters', ownerId: 'recruiters' },
-  interviews: { candidateId: 'candidates', requirementId: 'requirements' },
-  agreements: { clientId: 'clients' },
-  placements: { candidateId: 'candidates', requirementId: 'requirements', clientId: 'clients', recruiterId: 'recruiters', vendorId: 'vendors' },
-  invoices: { clientId: 'clients', agreementId: 'agreements' },
-  collections: { invoiceId: 'invoices', clientId: 'clients' },
-  documents: { candidateId: 'candidates', clientId: 'clients', vendorId: 'vendors' },
+const RELATIONSHIP_FIELDS = {
+  clientId: 'clients', candidateId: 'candidates', requirementId: 'requirements',
+  recruiterId: 'recruiters', vendorId: 'vendors', agreementId: 'agreements',
+  invoiceId: 'invoices', placementId: 'placements', submissionId: 'candidates',
+  interviewId: 'interviews', documentId: 'documents', replacementPlacementId: 'placements',
+};
+const RELATED_TYPE_MAP = {
+  client: 'clients', clients: 'clients', candidate: 'candidates', candidates: 'candidates',
+  requirement: 'requirements', requirements: 'requirements', recruiter: 'recruiters',
+  recruiters: 'recruiters', vendor: 'vendors', vendors: 'vendors', agreement: 'agreements',
+  agreements: 'agreements', invoice: 'invoices', invoices: 'invoices', placement: 'placements',
+  placements: 'placements', interview: 'interviews', interviews: 'interviews', document: 'documents',
+  documents: 'documents',
 };
 
 function json(body, status = 200) {
@@ -257,22 +261,48 @@ function mapArchiveRecords(records, documents, mapping, sourceSystem) {
   return normalized;
 }
 
+function collectNestedIds(value, set) {
+  if (Array.isArray(value)) { value.forEach((item) => collectNestedIds(item, set)); return; }
+  if (!value || typeof value !== 'object') return;
+  if (value.id !== undefined && value.id !== null && value.id !== '') set.add(String(value.id));
+  Object.values(value).forEach((item) => collectNestedIds(item, set));
+}
+
 function validateRelationships(records, workspace, documents) {
   const existing = {};
-  for (const entityType of DATA_MIGRATION_ENTITY_TYPES) existing[entityType] = new Set(getRows(workspace, documents, entityType).map(recordId).filter(Boolean));
   const incoming = {};
-  for (const entityType of DATA_MIGRATION_ENTITY_TYPES) incoming[entityType] = new Set((records[entityType] || []).map(recordId).filter(Boolean));
+  for (const entityType of DATA_MIGRATION_ENTITY_TYPES) {
+    existing[entityType] = new Set();
+    incoming[entityType] = new Set();
+    collectNestedIds(getRows(workspace, documents, entityType), existing[entityType]);
+    collectNestedIds(records[entityType] || [], incoming[entityType]);
+  }
   const errors = [];
-  for (const [entityType, relations] of Object.entries(RELATIONSHIPS)) {
-    for (const [index, record] of (records[entityType] || []).entries()) {
-      for (const [field, targetType] of Object.entries(relations)) {
-        const value = record[field];
-        if (value === undefined || value === null || value === '') continue;
-        if (!existing[targetType].has(String(value)) && !incoming[targetType].has(String(value))) {
-          errors.push({ row: index + 1, entityType, field, message: 'Related ' + targetType + ' record ' + String(value) + ' was not found in this import or workspace.' });
+  const allTypes = DATA_MIGRATION_ENTITY_TYPES;
+  function inspect(value, entityType, rowNumber, path) {
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => inspect(item, entityType, rowNumber, path + '[' + index + ']'));
+      return;
+    }
+    if (!value || typeof value !== 'object') return;
+    for (const [field, child] of Object.entries(value)) {
+      if (field === 'relatedId' && child !== undefined && child !== null && child !== '') {
+        const relatedType = RELATED_TYPE_MAP[String(value.relatedType || '').toLowerCase()];
+        const valid = relatedType
+          ? existing[relatedType].has(String(child)) || incoming[relatedType].has(String(child))
+          : allTypes.some((type) => existing[type].has(String(child)) || incoming[type].has(String(child)));
+        if (!valid) errors.push({ row: rowNumber, entityType, field: path ? path + '.relatedId' : 'relatedId', message: 'Related record ' + String(child) + ' was not found in this import or workspace.' });
+      } else if (RELATIONSHIP_FIELDS[field] && child !== undefined && child !== null && child !== '') {
+        const targetType = RELATIONSHIP_FIELDS[field];
+        if (!existing[targetType].has(String(child)) && !incoming[targetType].has(String(child))) {
+          errors.push({ row: rowNumber, entityType, field: path ? path + '.' + field : field, message: 'Related ' + targetType + ' record ' + String(child) + ' was not found in this import or workspace.' });
         }
       }
+      if (child && typeof child === 'object') inspect(child, entityType, rowNumber, path ? path + '.' + field : field);
     }
+  }
+  for (const [entityType, rows] of Object.entries(records)) {
+    rows.forEach((record, index) => inspect(record, entityType, index + 1, ''));
   }
   return errors;
 }
