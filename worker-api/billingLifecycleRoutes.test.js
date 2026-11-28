@@ -10,6 +10,7 @@ const request = (path, method = 'GET', body, headers = {}) => new Request('https
   method,
   headers: {
     ...(method !== 'GET' ? { 'Content-Type': 'application/json' } : {}),
+    origin: 'https://api.example.test',
     cookie: 'recruitos_session=valid',
     ...headers,
   },
@@ -41,8 +42,28 @@ test('subscription GET reconciles expiry before reading durable state', async ()
   assert.deepEqual(order, ['reconcile', 'read']);
 });
 
+test('subscription mutations require an explicit same-origin Origin header before billing writes', async () => {
+  let mutations = 0;
+  const billing = baseBilling();
+  billing.cancel = async () => { mutations += 1; return { ok: true }; };
+  const missingOrigin = new Request('https://api.example.test/api/billing/subscription', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', cookie: 'recruitos_session=valid', 'Idempotency-Key': 'cancel-origin-01' },
+    body: JSON.stringify({ action: 'cancel', cancelAtPeriodEnd: false }),
+  });
+  const missing = await handleBillingLifecycleRoute(missingOrigin, { sessions, stores, billing });
+  assert.equal(missing.status, 403);
+  assert.equal(mutations, 0);
+
+  const crossOrigin = await handleBillingLifecycleRoute(request('/api/billing/subscription', 'POST', {
+    action: 'cancel', cancelAtPeriodEnd: false,
+  }, { origin: 'https://evil.example.test', 'Idempotency-Key': 'cancel-origin-02' }), { sessions, stores, billing });
+  assert.equal(crossOrigin.status, 403);
+  assert.equal(mutations, 0);
+});
+
 test('subscription mutation requires an owner session', async () => {
-  const noSession = await handleBillingLifecycleRoute(new Request('https://api.example.test/api/billing/subscription', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'trial-0001' }, body: JSON.stringify({ action: 'start_trial', planVersionId: '123e4567-e89b-42d3-a456-426614174000' }) }), { sessions, stores, billing: baseBilling() });
+  const noSession = await handleBillingLifecycleRoute(new Request('https://api.example.test/api/billing/subscription', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'trial-0001', origin: 'https://api.example.test' }, body: JSON.stringify({ action: 'start_trial', planVersionId: '123e4567-e89b-42d3-a456-426614174000' }) }), { sessions, stores, billing: baseBilling() });
   assert.equal(noSession.status, 401);
   const notOwnerStores = { readStore: async () => [{ ...owner, isOwner: false }] };
   const notOwner = await handleBillingLifecycleRoute(request('/api/billing/subscription', 'POST', { action: 'cancel', cancelAtPeriodEnd: false }, { 'Idempotency-Key': 'cancel-0001' }), { sessions, stores: notOwnerStores, billing: baseBilling() });
