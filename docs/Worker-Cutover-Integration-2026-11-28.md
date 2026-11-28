@@ -588,3 +588,13 @@ The branch has no workflow runs or combined status entries at the latest code he
 Render service srv-dbuut5jl550s73bocf9g remains active standby and unchanged. Its last live deployment is still dep-dc09s6l6e07s73c4e5pg at f39904e4f33bd94b488033fe808fb56ef0f3e59a; the 28-Nov metrics/log query returned no samples, so upstream traffic volume is unknown. The hard-coded Render origin and generic fallback fetch remain in Worker source. Production fallback and production Cloudflare bindings were not changed.
 
 No production DB writes/migrations, Preview-to-production copies, Render mutations or Recruzant AI changes occurred.
+
+
+## Latest source and ancestry recheck — 2026-11-28 17:03 IST
+
+- PR #188 latest code head: c8f88d83461d6ab930e0316197dd0a0344c46896; 94 commits ahead / 0 behind exact main SHA b714c7a6840ca05a1760b106e3437d2c2667beba; 34 files changed; 3,512 additions / 221 deletions. Open/Draft/Mergeable.
+- The tenant-store adapter now requires the RPC response to confirm session_created=true before it returns a successful owner bootstrap. The auth route independently checks sessionCreated before issuing the cookie. This prevents a false-success response from delivering a cookie whose digest was not persisted.
+- A regression test was added for the RPC returning created=true but session_created=false. The route, adapter and session tests remain unexecuted locally.
+- Current open-PR inventory: 184 open PRs; 99 matched the explicit Worker/Cloudflare/Render/Supabase-tenant/webhook/billing/import-export/privacy/document filter; 78 exact parent-head SHA edges within that filtered set.
+- Current Worker branch search returns 61 names. The 11 previously diverged branches were re-compared with main and all remain diverged; the remaining 50 had previously been verified with main as exact merge base.
+- No workflow was dispatched. The latest commit used [skip ci], so no Actions quota was spent. Full local tests/build/lint and current-head Cloudflare edge smoke remain pending.

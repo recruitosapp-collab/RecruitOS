@@ -533,3 +533,28 @@ The open-PR list contains 183 PRs. The direct Worker/Cloudflare/cutover/Render/S
 | #202 | #203 | `92dff5cb84a5ca44958d3c92239c972a5d0d5289` | `4cb47aee4adec521ae3db35aecda437b48948deb` |
 
 The clean release integration PR #188 is separate and based directly on main SHA b714c7a6840ca05a1760b106e3437d2c2667beba. Do not import the backup/export descendants solely because they are in the graph; owner-confirmed build-phase/no-customer-data scope remains in force.
+
+
+## Fresh exact ancestry recheck — 2026-11-28 17:03 IST
+
+The open-PR REST inventory returned 184 open PRs across two pages. The explicit Worker/Cloudflare/Render/Supabase-tenant/webhook/billing/import-export/privacy/document filter matched 99 PRs. Matching child base SHA to parent head SHA yielded 78 direct dependency edges inside this filtered set. This is a scoped graph count, not a claim that unrelated open PRs have no dependencies.
+
+The Worker branch search returned 61 names. The 11 previously diverged branches were re-compared with main and remain:
+
+| Branch | Ahead | Behind | Exact merge base |
+|---|---:|---:|---|
+| codex/worker-api-origin-hardening | 2 | 14 | 0cd97f2836372dc1ab495c0718feb73c46d7b749 |
+| codex/worker-auth-session-routes | 8 | 7 | c0c2e4ff5eb0769bccf07afb0688b88a7efa70be |
+| codex/worker-document-api | 7 | 4 | c48b519249a2c467da38671e75799c68a61b5c56 |
+| codex/worker-native-login | 23 | 5 | 844b43e158036f92c7ba70dda871f8fa6e41b03e |
+| codex/worker-password-compatibility | 2 | 6 | 9eec0319f74ac692be08160dc9e5e212ae7a3e40 |
+| codex/worker-private-document-storage | 7 | 9 | 6213e82fe23ce3970be7962d68431e0f17903bd3 |
+| codex/worker-session-store | 3 | 8 | 651b3edc45803db6bd2fff5a0c914da281cb518a |
+| codex/worker-settings-api | 3 | 1 | dc1c55e057bad5e3959deab03a0c4fb7a8de751d |
+| codex/worker-supabase-tenant-store | 3 | 10 | da13155dd5d87ddb37da4762bd0fc71655c70c1d |
+| codex/worker-team-read-routes | 16 | 2 | 12140fa9835e581b6b1420c02e3e6257a7abf3e4 |
+| codex/worker-workspace-api | 4 | 3 | a417a537283ea4959e5bf259a9c57b60d063eabd |
+
+The other 50 Worker-named branches were previously compared against the same main SHA and had main as exact merge base (zero behind). No source PR was merged, closed, rebased or force-pushed.
+
+PR #188 remains the only clean integration branch in this cutover effort: main base SHA b714c7a6840ca05a1760b106e3437d2c2667beba; head c8f88d83461d6ab930e0316197dd0a0344c46896; 94 ahead / 0 behind. The new owner setup transaction now includes a prepared Worker session digest and requires session_created=true before the cookie is returned. Tests and PostgreSQL replay remain pending.
