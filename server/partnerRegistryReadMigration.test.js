@@ -24,7 +24,7 @@ test('partner read projection never returns contact, tax, address or internal no
   for (const field of ['recruiterCode', 'vendorCode', 'companyName', 'specialties', 'commissionPercent']) {
     assert.ok(sql.includes("'" + field + "'"), 'missing safe projection field ' + field);
   }
-  for (const field of ['email', 'phone', 'mobile', 'gstin', 'billingAddress', 'address', 'notes', 'contactName', 'contactEmail']) {
+  for (const field of ['name', 'email', 'phone', 'mobile', 'gstin', 'billingAddress', 'address', 'notes', 'contactName', 'contactEmail']) {
     assert.equal(sql.includes("'" + field + "'"), false, 'unexpected PII projection field ' + field);
   }
   assert.match(sql, /to_tsvector[\s\S]*recruiterCode/);
