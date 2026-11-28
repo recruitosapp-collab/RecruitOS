@@ -177,3 +177,35 @@ test('rejects oversized role and user mutation bodies before any persistence wri
   assert.equal(h.data.roles.length, 2);
   assert.equal(h.data.users.length, 1);
 });
+
+
+test('rejects non-boolean user active flags before any persistence write', async () => {
+  const member = { id: '9d2aa51c-c29c-4602-8d2c-60a19c482218', name: 'Recruiter', email: 'r@example.test', roleId: 'recruiter', isOwner: false, active: true };
+  const h = harness({ users: [owner, member] });
+  for (const active of ['false', 'true', 0, 1, null]) {
+    const response = await handleTeamReadRoute(request('/api/users/' + member.id, 'PATCH', { active }), h);
+    assert.equal(response.status, 400);
+  }
+  assert.equal(h.data.users.find((user) => user.id === member.id).active, true);
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.data['audit-events'], []);
+  assert.deepEqual(h.revokedUsers, []);
+});
+
+test('rejects string role permission flags without mutating role or audit stores', async () => {
+  const h = harness();
+  const before = structuredClone(h.data.roles);
+  const cases = [
+    request('/api/roles', 'POST', { name: 'Bad canEdit', modules: [], canEdit: 'false' }),
+    request('/api/roles', 'POST', { name: 'Bad canManageTeam', modules: [], canManageTeam: 'false' }),
+    request('/api/roles/recruiter', 'PATCH', { canEdit: 'false' }),
+    request('/api/roles/recruiter', 'PATCH', { canManageTeam: 'false' }),
+  ];
+  for (const item of cases) {
+    const response = await handleTeamReadRoute(item, h);
+    assert.equal(response.status, 400);
+  }
+  assert.deepEqual(h.data.roles, before);
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.data['audit-events'], []);
+});
