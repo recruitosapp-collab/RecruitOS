@@ -802,3 +802,52 @@ test('Preview Data Migration rejects a production backup-signing key collision',
     assert.equal(calls, 0);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test('Data Migration retention cron is disabled unless its separate flag is explicitly enabled', async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; return Response.json({ deletedChunks: 0, expiredJobs: 0 }); };
+  try {
+    await worker.scheduled({ cron: '0 * * * *' }, {
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'test-service-role-key',
+    }, { waitUntil: (promise) => promise });
+    assert.equal(called, false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('enabled Data Migration retention cron calls only the platform expiry RPC', async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (request) => {
+    captured = request;
+    return Response.json({ deletedChunks: 0, expiredJobs: 0 });
+  };
+  try {
+    const tasks = [];
+    await worker.scheduled({ cron: '0 * * * *' }, {
+      RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'test-service-role-key',
+    }, { waitUntil: (promise) => tasks.push(promise) });
+    await Promise.all(tasks);
+    assert.equal(captured.url, 'https://recruitos-test.supabase.co/rest/v1/rpc/recruitos_purge_expired_data_migration_payloads');
+    assert.equal(captured.method, 'POST');
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('Data Migration retention cron never runs with Preview Supabase bindings present', async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; return Response.json({ deletedChunks: 0, expiredJobs: 0 }); };
+  try {
+    await worker.scheduled({ cron: '0 * * * *' }, {
+      RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'test-service-role-key',
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+    }, { waitUntil: (promise) => promise });
+    assert.equal(called, false);
+  } finally { globalThis.fetch = originalFetch; }
+});
