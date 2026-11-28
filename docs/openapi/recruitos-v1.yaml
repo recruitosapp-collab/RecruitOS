@@ -1,0 +1,253 @@
+openapi: 3.1.0
+info:
+  title: RecruitOS Public API
+  version: 1.0.0
+  summary: Tenant-scoped read API for RecruitOS ATS and CRM records.
+  description: >
+    Initial v1 release is read-only. API credentials are opaque Bearer tokens.
+    Candidate contact PII requires the separate candidates:pii:read scope.
+servers:
+  - url: https://recruitos.recruitos-app.workers.dev
+    description: RecruitOS Cloudflare Worker
+security:
+  - RecruitOSBearer: []
+tags:
+  - name: Discovery
+  - name: ATS
+  - name: CRM
+  - name: Finance
+paths:
+  /api/v1:
+    get:
+      tags: [Discovery]
+      operationId: listAvailableResources
+      summary: List resources visible to the credential
+      responses:
+        '200':
+          description: Available resources for the credential's scopes and role.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, resources, request_id]
+                properties:
+                  version: { type: string, const: v1 }
+                  resources:
+                    type: array
+                    items:
+                      type: string
+                      enum: [clients, requirements, candidates, submissions, interviews, placements, invoices, collections, agreements, recruiters, vendors]
+                  request_id: { type: string, format: uuid }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/clients:
+    get:
+      tags: [CRM]
+      operationId: listClients
+      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}]
+      responses: {$ref: '#/components/responses/ListResponse'}
+  /api/v1/clients/{id}:
+    get:
+      tags: [CRM]
+      operationId: getClient
+      parameters: [{$ref: '#/components/parameters/id'}]
+      responses: {$ref: '#/components/responses/ItemResponse'}
+  /api/v1/requirements:
+    get:
+      tags: [ATS]
+      operationId: listRequirements
+      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}]
+      responses: {$ref: '#/components/responses/ListResponse'}
+  /api/v1/requirements/{id}:
+    get:
+      tags: [ATS]
+      operationId: getRequirement
+      parameters: [{$ref: '#/components/parameters/id'}]
+      responses: {$ref: '#/components/responses/ItemResponse'}
+  /api/v1/candidates:
+    get:
+      tags: [ATS]
+      operationId: listCandidates
+      description: Email and phone are omitted unless candidates:pii:read is granted.
+      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}]
+      responses: {$ref: '#/components/responses/ListResponse'}
+  /api/v1/candidates/{id}:
+    get:
+      tags: [ATS]
+      operationId: getCandidate
+      description: Email and phone are omitted unless candidates:pii:read is granted.
+      parameters: [{$ref: '#/components/parameters/id'}]
+      responses: {$ref: '#/components/responses/ItemResponse'}
+  /api/v1/submissions:
+    get:
+      tags: [ATS]
+      operationId: listSubmissions
+      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}, {$ref: '#/components/parameters/requirementId'}]
+      responses: {$ref: '#/components/responses/ListResponse'}
+  /api/v1/submissions/{id}:
+    get:
+      tags: [ATS]
+      operationId: getSubmission
+      parameters: [{$ref: '#/components/parameters/id'}]
+      responses: {$ref: '#/components/responses/ItemResponse'}
+  /api/v1/interviews:
+    get:
+      tags: [ATS]
+      operationId: listInterviews
+      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}, {$ref: '#/components/parameters/requirementId'}]
+      responses: {$ref: '#/components/responses/ListResponse'}
+  /api/v1/interviews/{id}:
+    get:
+      tags: [ATS]
+      operationId: getInterview
+      parameters: [{$ref: '#/components/parameters/id'}]
+      responses: {$ref: '#/components/responses/ItemResponse'}
+  /api/v1/placements:
+    get:
+      tags: [ATS]
+      operationId: listPlacements
+      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}]
+      responses: {$ref: '#/components/responses/ListResponse'}
+  /api/v1/placements/{id}:
+    get:
+      tags: [ATS]
+      operationId: getPlacement
+      parameters: [{$ref: '#/components/parameters/id'}]
+      responses: {$ref: '#/components/responses/ItemResponse'}
+  /api/v1/invoices:
+    get:
+      tags: [Finance]
+      operationId: listInvoices
+      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}]
+      responses: {$ref: '#/components/responses/ListResponse'}
+  /api/v1/invoices/{id}:
+    get:
+      tags: [Finance]
+      operationId: getInvoice
+      parameters: [{$ref: '#/components/parameters/id'}]
+      responses: {$ref: '#/components/responses/ItemResponse'}
+  /api/v1/collections:
+    get:
+      tags: [Finance]
+      operationId: listCollections
+      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}]
+      responses: {$ref: '#/components/responses/ListResponse'}
+  /api/v1/collections/{id}:
+    get:
+      tags: [Finance]
+      operationId: getCollection
+      parameters: [{$ref: '#/components/parameters/id'}]
+      responses: {$ref: '#/components/responses/ItemResponse'}
+  /api/v1/agreements:
+    get:
+      tags: [CRM]
+      operationId: listAgreements
+      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}]
+      responses: {$ref: '#/components/responses/ListResponse'}
+  /api/v1/agreements/{id}:
+    get:
+      tags: [CRM]
+      operationId: getAgreement
+      parameters: [{$ref: '#/components/parameters/id'}]
+      responses: {$ref: '#/components/responses/ItemResponse'}
+  /api/v1/recruiters:
+    get:
+      tags: [ATS]
+      operationId: listRecruiters
+      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}]
+      responses: {$ref: '#/components/responses/ListResponse'}
+  /api/v1/recruiters/{id}:
+    get:
+      tags: [ATS]
+      operationId: getRecruiter
+      parameters: [{$ref: '#/components/parameters/id'}]
+      responses: {$ref: '#/components/responses/ItemResponse'}
+  /api/v1/vendors:
+    get:
+      tags: [ATS]
+      operationId: listVendors
+      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}]
+      responses: {$ref: '#/components/responses/ListResponse'}
+  /api/v1/vendors/{id}:
+    get:
+      tags: [ATS]
+      operationId: getVendor
+      parameters: [{$ref: '#/components/parameters/id'}]
+      responses: {$ref: '#/components/responses/ItemResponse'}
+components:
+  securitySchemes:
+    RecruitOSBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: Opaque RecruitOS API key or OAuth-compatible access token
+  parameters:
+    q:
+      name: q
+      in: query
+      schema: { type: string, maxLength: 120 }
+    page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100000 }
+    perPage:
+      name: per_page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+    status:
+      name: status
+      in: query
+      schema: { type: string, maxLength: 64 }
+    clientId:
+      name: client_id
+      in: query
+      schema: { type: string, maxLength: 128 }
+    requirementId:
+      name: requirement_id
+      in: query
+      schema: { type: string, maxLength: 128 }
+    id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, maxLength: 256 }
+  responses:
+    Unauthorized:
+      description: Missing, invalid, expired or revoked Bearer credential.
+    RateLimited:
+      description: Per-key rate limit reached. Retry-After is returned.
+    ListResponse:
+      '200':
+        description: Paginated tenant resource list.
+        headers:
+          X-RateLimit-Limit: { schema: { type: integer } }
+          X-RateLimit-Remaining: { schema: { type: integer } }
+          X-RateLimit-Reset: { schema: { type: integer } }
+          X-Request-Id: { schema: { type: string, format: uuid } }
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, data, pagination, request_id]
+              properties:
+                version: { type: string, const: v1 }
+                data: { type: array, items: { type: object, additionalProperties: true } }
+                pagination:
+                  type: object
+                  properties:
+                    page: { type: integer }
+                    per_page: { type: integer }
+                    total: { type: integer }
+                    total_pages: { type: integer }
+                request_id: { type: string, format: uuid }
+    ItemResponse:
+      '200':
+        description: Tenant resource detail.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, data, request_id]
+              properties:
+                version: { type: string, const: v1 }
+                data: { type: object, additionalProperties: true }
+                request_id: { type: string, format: uuid }
