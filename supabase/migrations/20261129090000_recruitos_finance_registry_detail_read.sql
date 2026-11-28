@@ -38,7 +38,10 @@ begin
     select ws.payload #> '{workspaceData,Collections}' into v_rows
       from public.workspace_stores ws where ws.tenant_id=p_tenant_id and ws.store_key='workspace' for share;
   end if;
-  if not found or jsonb_typeof(v_rows) is distinct from 'array' or jsonb_array_length(v_rows)>10000 then
+  if not found or jsonb_typeof(v_rows) is distinct from 'array' then
+    return jsonb_build_object('projection_ready',false,'record',null);
+  end if;
+  if jsonb_array_length(v_rows)>10000 then
     return jsonb_build_object('projection_ready',false,'record',null);
   end if;
   select count(*)::integer,count(distinct nullif(btrim(item.value->>'id'),''))::integer
