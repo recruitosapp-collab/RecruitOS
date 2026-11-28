@@ -15,7 +15,11 @@ function withCapturedConsent(candidate, eventId = '4a20d13b-1e3d-4d7f-9f9d-43b0c
     ...candidate,
     consentStatus: 'Captured',
     consentDate: '2026-11-20',
-    consentCapturedAt: '2026-11-20T09:00:00.000Z',
+      consentMethod: 'Email',
+      consentPurposes: ['recruitment_and_job_matching'],
+      consentNoticeVersion: 'privacy-notice-v1',
+      consentEvidenceReference: '',
+        consentCapturedAt: '2026-11-20T09:00:00.000Z',
     consentCapturedBy: owner.id,
     consentHistory: [{
       id: eventId, action: 'captured', at: '2026-11-20T09:00:00.000Z', actorId: owner.id,
