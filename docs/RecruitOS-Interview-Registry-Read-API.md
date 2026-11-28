@@ -49,6 +49,14 @@ Migration: `20261127072000_recruitos_interview_registry_read_api.sql`
 - Returns at most 50 rows and at most 20 history events per row.
 - Grants RPC execution only to `service_role`; application roles receive no direct table access.
 
+## Browser UI integration — 2026-11-28
+
+`src/interviewRegistryApi.js` builds same-origin, `credentials: 'same-origin' requests and validates page metadata, duplicate IDs, relational event history and compatibility defaults. `src/Interviews.jsx` uses it only when `VITE_INTERVIEW_REGISTRY_SERVER_PAGINATION=true`; the flag is absent/default-off in normal builds.
+
+The register supports search, status, outcome, interview type, candidate, requirement, exact interviewer and inclusive date filters. Filter changes reset page one; the browser uses 25 rows by default and the API's maximum of 50. Loading, retry and safe unavailable states are explicit. A 503 never falls back to the workspace snapshot.
+
+The existing schedule/edit form still writes through the atomic `PUT /api/workspace` recruitment workflow. Server rows are editable only when the matching full workspace snapshot record is present, preserving the complete history instead of resubmitting the read API's latest-20-event projection. After a write, users explicitly refresh the server register after the workspace save completes. This is a gated UI integration, not evidence of staging or production cutover.
+
 ## Validation
 
 Focused command (not executed during this change):
