@@ -1337,6 +1337,6 @@ test('JSON custom owner mapping remains limited to root-level client records', a
     request('/api/integrations/data-migration/jobs/' + invalidJob.id + '/preview', 'POST', {}), invalid.deps,
   );
   assert.equal(invalidPreview.status, 400);
-  assert.match((await invalidPreview.json()).error, /ownerId/);
+  assert.match((await invalidPreview.json()).error, /cannot be imported without authorization/i);
   assert.equal(invalid.storePayloads.workspace.candidates.length, 0);
 });
