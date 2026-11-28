@@ -360,7 +360,7 @@ function mapArchiveRecords(records, documents, mapping, sourceSystem, options = 
   const allowed = new Set([...DATA_MIGRATION_ENTITY_TYPES.filter((value) => value !== 'documents'), 'documents']);
   if (Object.keys(records || {}).some((key) => !allowed.has(key))) throw new Error('JSON import contains unsupported entity collections.');
   const nestedSubmissions = [];
-  for (const entityType of DATA_MIGRATION_ENTITY_TYPES.filter((value) => value !== 'documents')) {
+  for (const entityType of DATA_MIGRATION_ENTITY_TYPES.filter((value) => value !== 'documents' && value !== 'submissions')) {
     const rows = records?.[entityType];
     if (rows === undefined) continue;
     if (!Array.isArray(rows)) throw new Error('Archive entity ' + entityType + ' must be an array.');
@@ -368,6 +368,9 @@ function mapArchiveRecords(records, documents, mapping, sourceSystem, options = 
     const mappedRows = rows.map((record) => makeRecord(record, fieldMapping, sourceSystem, true, false));
     if (entityType === 'candidates') {
       for (const candidate of mappedRows) {
+        if (candidate.submissions !== undefined && !Array.isArray(candidate.submissions)) {
+          throw new Error('Candidate submissions must be an array.');
+        }
         if (!Array.isArray(candidate.submissions)) continue;
         for (const submission of candidate.submissions) {
           if (!submission || typeof submission !== 'object' || Array.isArray(submission)) {
