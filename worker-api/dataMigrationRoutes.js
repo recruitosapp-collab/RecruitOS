@@ -5,7 +5,11 @@ const MAX_FILE_BYTES = 50_000_000;
 const CHUNK_BYTES = 256 * 1024;
 const MAX_CHUNKS = 200;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const FORBIDDEN_FIELD = /(password|passhash|salt|session|token|secret|apikey|credential|authorization|privatefilekey|storagepath)/i;
+function isForbiddenField(key) {
+  const normalized = String(key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return /(password|passhash|salt|session|token|apikey|credential|authorization|privatefilekey|storagepath)/.test(normalized)
+    || normalized === 'secret' || normalized.endsWith('secret') || normalized.includes('secretkey');
+}
 const RELATIONSHIPS = {
   requirements: { clientId: 'clients', recruiterId: 'recruiters', accountManagerId: 'recruiters' },
   candidates: { recruiterId: 'recruiters', ownerId: 'recruiters' },
@@ -123,7 +127,7 @@ function stripSensitive(value) {
   if (!value || typeof value !== 'object') return value;
   const result = {};
   for (const [key, item] of Object.entries(value)) {
-    if (FORBIDDEN_FIELD.test(key)) continue;
+    if (isForbiddenField(key)) continue;
     result[key] = stripSensitive(item);
   }
   return result;
@@ -136,7 +140,7 @@ function rejectSensitive(value, path = 'record') {
   }
   if (!value || typeof value !== 'object') return;
   for (const [key, item] of Object.entries(value)) {
-    if (FORBIDDEN_FIELD.test(key)) throw new Error('Sensitive credential/session field is not importable: ' + path + '.' + key);
+    if (isForbiddenField(key)) throw new Error('Sensitive credential/session field is not importable: ' + path + '.' + key);
     rejectSensitive(item, path + '.' + key);
   }
 }
@@ -207,7 +211,8 @@ function makeRecord(raw, mapping, sourceSystem, preserveId = false) {
   for (const [source, value] of Object.entries(raw)) {
     if (source === 'record_json' || source === 'recordJson') continue;
     const target = mapping?.[source] || source.replace(/[_\s-]+([a-z0-9])/gi, (_, letter) => letter.toUpperCase());
-    if (!/^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(target) || FORBIDDEN_FIELD.test(target)) continue;
+    if (!/^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(target)) throw new Error('Mapped field ' + source + ' has an invalid RecruitOS field name.');
+    if (isForbiddenField(target)) throw new Error('Credential/session fields cannot be imported.');
     if (value === '' || value === undefined) continue;
     let normalized = value;
     if (typeof value === 'string' && value.startsWith('json:')) {
