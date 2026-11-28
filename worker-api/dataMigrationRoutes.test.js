@@ -463,7 +463,7 @@ test('private attachment import requires explicit authorization and re-encrypts 
     archiveType: 'recruitos-data-archive', schemaVersion: '1.0.0',
     source: { system: 'RecruitOS', environment: 'production' },
     records: { clients: [], requirements: [], candidates: [], interviews: [] },
-    documents: [{ id: 'doc-1', title: 'Resume', privateFile: true, attachmentDataUrl: 'data:text/plain;base64,QQ==' }],
+    documents: [{ id: 'doc-1', title: 'Resume', privateFile: true, attachmentAvailable: false, attachmentMissing: true, attachmentDataUrl: 'data:text/plain;base64,QQ==' }],
     integrity: { signature: 'test-signature' },
   };
   await uploadText(h, job.id, JSON.stringify(archive));
@@ -474,6 +474,8 @@ test('private attachment import requires explicit authorization and re-encrypts 
   assert.equal(commit.status, 200);
   assert.equal(h.storePayloads.documents[0].privateFileKey, '00000000-0000-4000-8000-000000000099');
   assert.equal(h.storePayloads.documents[0].attachmentDataUrl, undefined);
+  assert.equal(h.storePayloads.documents[0].attachmentAvailable, true);
+  assert.equal(h.storePayloads.documents[0].attachmentMissing, undefined);
 });
 
 test('import commit reconciles a lost RPC response before cleaning staged private files', async () => {
@@ -541,6 +543,35 @@ test('import commit cleans staged files after a confirmed transaction conflict',
   assert.equal(response.status, 409);
   assert.equal(removeCalls, 1);
   assert.equal(h.storePayloads.documents.length, 0);
+});
+
+test('authorized JSON export marks included private attachments available', async () => {
+  const h = harness({ documents: [{
+    id: 'doc-1', title: 'Resume', privateFile: true,
+    privateFileKey: '00000000-0000-4000-8000-000000000099',
+    mimeType: 'text/plain', fileSize: 1,
+  }] });
+  const idempotencyKey = 'export-attachment-12345678';
+  const response = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs', 'POST', {
+      operation: 'export', format: 'json', sourceSystem: 'RecruitOS', mapping: {},
+      options: { includeDocuments: true, includeAttachments: true, confirmSensitiveData: true },
+      idempotencyKey,
+    }, { 'idempotency-key': idempotencyKey }),
+    h.deps,
+  );
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.job.status, 'completed');
+  const chunk = h.chunks.get(jobId + ':artifact:0');
+  assert.ok(chunk);
+  const binary = atob(chunk.payload.base64);
+  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  const archive = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  assert.equal(archive.documents[0].attachmentAvailable, true);
+  assert.equal(archive.documents[0].attachmentMissing, false);
+  assert.equal(archive.documents[0].attachmentDataUrl, 'data:text/plain;base64,QQ==');
+  assert.equal(archive.documents[0].privateFileKey, undefined);
 });
 
 test('document attachment export requires explicit authorization', async () => {

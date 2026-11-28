@@ -96,7 +96,7 @@ Document metadata is excluded unless `includeDocuments` is explicitly true. Atta
 - `includeAttachments: true`
 - `confirmSensitiveData: true`
 
-Export reads the source file only through the current tenant's private document repository. Attachment bytes travel inside the signed archive and are stored in migration job chunks encrypted at rest. Import writes a new encrypted object under the destination tenant's storage derivation and replaces the source key. Source storage paths/keys are never exported. If attachment transfer is not authorized or no attachment bytes are present, imported metadata is marked as needing a re-upload; a source tenant storage key is never reused.
+Export reads the source file only through the current tenant's private document repository. Attachment bytes travel inside the signed archive and are stored in migration job chunks encrypted at rest. The exported document metadata marks an included attachment as available; importing the authorized data URL re-encrypts it in the destination tenant and restores `attachmentAvailable: true` without carrying the source storage key. Import writes a new encrypted object under the destination tenant's storage derivation and replaces the source key. Source storage paths/keys are never exported. If attachment transfer is not authorized or no attachment bytes are present, imported metadata is marked as needing a re-upload; a source tenant storage key is never reused.
 
 ## Persistence, encryption and retention
 

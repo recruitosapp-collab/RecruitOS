@@ -476,7 +476,7 @@ async function buildExport(job, repository, stores, files, isPreview, backupInte
           const source = documents[index];
           if (!source.privateFile || !source.privateFileKey) return doc;
           const fileData = await files.read(source.privateFileKey, source.mimeType || 'application/octet-stream');
-          return { ...doc, attachmentDataUrl: fileData };
+          return { ...doc, attachmentDataUrl: fileData, attachmentAvailable: true, attachmentMissing: false };
         }));
       }
       recordCount += exportedDocuments.length;
@@ -907,6 +907,8 @@ export async function handleDataMigrationRoute(request, {
           document.privateFileKey = metadata.privateFileKey;
           document.fileSize = metadata.fileSize;
           document.mimeType = metadata.mimeType;
+          document.attachmentAvailable = true;
+          delete document.attachmentMissing;
           delete document.attachmentDataUrl;
         } else if (document.privateFile || document.privateFileKey || document.attachmentAvailable) {
           document.privateFile = false;
