@@ -138,6 +138,7 @@ test('data migration is registered inside the public integrations route family w
   assert.match(worker, /createBackupIntegrityService/);
   assert.match(worker, /async scheduled\(controller, env, ctx\)/);
   assert.match(worker, /purgeExpiredDataMigrationPayloads/);
+  assert.match(worker, /RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED/);
   assert.match(publicApi, /handleDataMigrationRoute/);
   assert.match(publicApi, /DATA_MIGRATION_ROUTES_DISABLED/);
   assert.match(routeConfig, /RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED/);
