@@ -14,5 +14,5 @@ test('OpenAPI event type schema documents collection.voided without exposing pay
   const yaml = await readFile(new URL('../docs/openapi/recruitos-v1.yaml', import.meta.url), 'utf8');
   assert.match(yaml, /WebhookEventType:/);
   assert.match(yaml, /collection\.voided/);
-  assert.match(yaml, /collection\\.voided is emitted/);
+  assert.match(yaml, /collection\.voided is emitted/);
 });
