@@ -580,9 +580,9 @@ test('signed Preview JSON archive cannot be imported into a production Worker', 
 
 test('JSON export removes protected identifiers and signs provenance without tenant IDs', async () => {
   const h = harness({ workspace: {
-    clients: [], requirements: [], interviews: [],
+    clients: [{ id: 'client-1', company: 'Acme', ownerId: 'recruiter-1', ownerName: 'Asha', metadata: { ownerId: 'private-user-1' } }], requirements: [], interviews: [],
     candidates: [{ id: 'candidate-1', name: 'Asha', passwordHash: 'never-export', sessionToken: 'never-export', serviceRoleKey: 'never-export', privateKey: 'never-export', privateFileUrl: 'https://private.example/file?token=never-export', signedUrl: 'https://private.example/signed', objectKey: 'tenant/private/file', tenantId, userId: 'owner-1', actorId: 'owner-1', ownerId: 'owner-1', agencyId: 'agency-1', externalAgencyId: 'external-agency-1', organizationId: 'org-1', workspaceId: 'workspace-1', roleId: 'admin', jobRoleId: 'job-role-1', jobRoleKey: 'job-role-sdr', membershipId: 'membership-1', createdBy: 'owner-1', updatedBy: 'owner-1', assignedToUserId: 'owner-1', isOwner: true, permissions: ['admin'], secretaryName: 'Operations', email: 'asha@example.test' }],
-    workspaceData: {},
+    workspaceData: { Recruiters: [{ id: 'recruiter-1', name: 'Asha' }] },
   } });
   const response = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs', 'POST', {
     operation: 'export', format: 'json', sourceSystem: 'RecruitOS', mapping: {}, options: {}, idempotencyKey: 'export-job-12345678',
@@ -620,6 +620,10 @@ test('JSON export removes protected identifiers and signs provenance without ten
   assert.equal(archive.records.candidates[0].assignedToUserId, undefined);
   assert.equal(archive.records.candidates[0].isOwner, undefined);
   assert.equal(archive.records.candidates[0].permissions, undefined);
+  assert.equal(archive.records.candidates[0].ownerId, undefined);
+  assert.equal(archive.records.clients[0].ownerId, 'recruiter-1');
+  assert.equal(archive.records.clients[0].ownerName, 'Asha');
+  assert.equal(archive.records.clients[0].metadata.ownerId, undefined);
   assert.equal(archive.records.candidates[0].secretaryName, 'Operations');
   assert.equal(archive.integrity.signature, 'test-signature');
 });
@@ -1141,4 +1145,135 @@ test('JSON archive rejects a nested submission linked to a different parent cand
   assert.notEqual(preview.status, 200);
   assert.match(body.error, /does not match its parent candidate/);
   assert.equal(h.storePayloads.workspace.candidates.length, 0);
+});
+
+
+test('client owner and requirement recruiter relationships are validated against recruiter records', async () => {
+  const invalid = harness();
+  const invalidJob = await createImportJob(invalid, 'json', null);
+  await uploadText(invalid, invalidJob.id, JSON.stringify({
+    records: {
+      clients: [{ id: 'client-1', company: 'Acme', ownerId: 'missing-recruiter' }],
+      requirements: [{
+        id: 'requirement-1', title: 'Engineer',
+        recruiterId: 'missing-recruiter',
+        assignedRecruiterId: 'missing-assignee',
+        accountManagerId: 'missing-manager',
+      }],
+      recruiters: [],
+    },
+  }));
+  const invalidPreview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + invalidJob.id + '/preview', 'POST', {}),
+    invalid.deps,
+  );
+  const invalidBody = await invalidPreview.json();
+  assert.equal(invalidPreview.status, 200);
+  assert.equal(invalidBody.summary.errorRows, 4);
+  assert.deepEqual(
+    invalidBody.errors.map((item) => item.field).sort(),
+    ['accountManagerId', 'assignedRecruiterId', 'ownerId', 'recruiterId'],
+  );
+  assert.equal(invalid.storePayloads.workspace.clients.length, 0);
+
+  const valid = harness();
+  const validJob = await createImportJob(valid, 'json', null);
+  await uploadText(valid, validJob.id, JSON.stringify({
+    records: {
+      recruiters: [{ id: 'recruiter-1', name: 'Asha' }],
+      clients: [{ id: 'client-1', company: 'Acme', ownerId: 'recruiter-1', ownerName: 'Asha' }],
+      requirements: [{
+        id: 'requirement-1', title: 'Engineer',
+        recruiterId: 'recruiter-1',
+        assignedRecruiterId: 'recruiter-1',
+        accountManagerId: 'recruiter-1',
+      }],
+    },
+  }));
+  const validPreview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + validJob.id + '/preview', 'POST', {}),
+    valid.deps,
+  );
+  const validBody = await validPreview.json();
+  assert.equal(validPreview.status, 200);
+  assert.equal(validBody.summary.errorRows, 0);
+  const commit = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + validJob.id + '/commit', 'POST', { confirm: true }),
+    valid.deps,
+  );
+  assert.equal(commit.status, 200);
+  assert.equal(valid.storePayloads.workspace.clients[0].ownerId, 'recruiter-1');
+  assert.equal(valid.storePayloads.workspace.requirements[0].assignedRecruiterId, 'recruiter-1');
+  assert.equal(valid.storePayloads.workspace.requirements[0].accountManagerId, 'recruiter-1');
+});
+
+test('generic CRM recruiter-owner alias preserves a client-to-recruiter relationship', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'json', null, {}, 'generic-crm');
+  await uploadText(h, job.id, JSON.stringify({
+    records: {
+      clients: [{ externalId: 'CRM-C-1', 'Company Name': 'Acme', 'Recruiter Owner ID': 'CRM-R-1' }],
+      recruiters: [{ externalId: 'CRM-R-1', name: 'Asha Rao' }],
+    },
+  }));
+  const preview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
+    h.deps,
+  );
+  const previewBody = await preview.json();
+  assert.equal(preview.status, 200);
+  assert.equal(previewBody.summary.errorRows, 0);
+  const commit = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }),
+    h.deps,
+  );
+  assert.equal(commit.status, 200);
+  assert.equal(h.storePayloads.workspace.clients[0].id, 'CRM-C-1');
+  assert.equal(h.storePayloads.workspace.clients[0].ownerId, 'CRM-R-1');
+  assert.equal(h.storePayloads.workspace.workspaceData.Recruiters[0].id, 'CRM-R-1');
+});
+
+
+test('client recruiter-owner exception never permits nested user owner IDs', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'json', null);
+  await uploadText(h, job.id, JSON.stringify({
+    records: {
+      clients: [{
+        id: 'client-1',
+        company: 'Acme',
+        ownerId: 'recruiter-1',
+        metadata: { ownerId: 'private-user-1' },
+      }],
+      recruiters: [{ id: 'recruiter-1', name: 'Asha' }],
+    },
+  }));
+  const response = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
+    h.deps,
+  );
+  const body = await response.json();
+  assert.equal(response.status, 400);
+  assert.match(body.error, /record\\.metadata\\.ownerId/);
+  assert.equal(h.storePayloads.workspace.clients.length, 0);
+});
+
+
+test('ambiguous CRM Owner ID is not assumed to be a RecruitOS recruiter link', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'json', null, {}, 'generic-crm');
+  await uploadText(h, job.id, JSON.stringify({
+    records: {
+      clients: [{ id: 'client-1', company: 'Acme', 'Owner ID': 'crm-user-1' }],
+      recruiters: [{ id: 'recruiter-1', name: 'Asha' }],
+    },
+  }));
+  const response = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
+    h.deps,
+  );
+  const body = await response.json();
+  assert.equal(response.status, 400);
+  assert.match(body.error, /record\\.Owner ID/);
+  assert.equal(h.storePayloads.workspace.clients.length, 0);
 });

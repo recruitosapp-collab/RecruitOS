@@ -15,12 +15,12 @@ These adapters map common header names; they are not verified connectors to any 
 
 Supported workspace collections:
 
-- Clients, requirements, candidates, submissions and interviews. Candidate-embedded legacy submissions are normalized to a standalone collection with stable `candidateId` links in versioned archives.
+- Clients, requirements, candidates, submissions and interviews. Candidate-embedded legacy submissions are normalized to a standalone collection with stable `candidateId` links in versioned archives. Client `ownerId` is preserved only as a recruiter-record relationship; requirement `recruiterId`, `assignedRecruiterId` and `accountManagerId` are likewise validated against recruiter records.
 - Agreements, placements, invoices, collections, recruiters and vendors.
 - Optional document metadata.
 - Optional private document attachments in signed RecruitOS JSON archives only.
 
-The portable contract deliberately excludes user accounts, password hashes, sessions, authentication tokens, API keys, provider credentials, tenant/user/actor IDs, owner permissions, role definitions, memberships, workspace settings, audit history and AI credit/subscription/payment balances. AI credits and payments are not transferable business records.
+The portable contract deliberately excludes user accounts, password hashes, sessions, authentication tokens, API keys, provider credentials, tenant/user/actor IDs, owner permissions, role definitions, memberships, workspace settings, audit history and AI credit/subscription/payment balances. The client `ownerId` exception is strictly a business foreign key to a recruiter record; user and platform-owner identities remain excluded. AI credits and payments are not transferable business records.
 
 ## Formats
 

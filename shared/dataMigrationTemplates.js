@@ -29,6 +29,8 @@ export const DATA_MIGRATION_ADAPTERS = Object.freeze({
         'Primary Skills': 'skills',
         'Client ID': 'clientId',
         'Requirement ID': 'requirementId',
+        'Recruiter ID': 'recruiterId',
+        'Vendor ID': 'vendorId',
         'External Candidate ID': 'externalId',
       }),
       requirements: Object.freeze({
@@ -36,6 +38,9 @@ export const DATA_MIGRATION_ADAPTERS = Object.freeze({
         'Job Title': 'title',
         'Position Title': 'title',
         'Client ID': 'clientId',
+        'Recruiter ID': 'recruiterId',
+        'Assigned Recruiter ID': 'assignedRecruiterId',
+        'Account Manager ID': 'accountManagerId',
         'Job Description': 'description',
         'Required Skills': 'skills',
         'Minimum Experience': 'experienceMin',
@@ -100,6 +105,7 @@ export const DATA_MIGRATION_ADAPTERS = Object.freeze({
     mappings: Object.freeze({
       clients: Object.freeze({
         'Company Name': 'company',
+        'Recruiter Owner ID': 'ownerId',
         'Account ID': 'externalId',
         'Account Name': 'company',
         'Organization Name': 'company',
@@ -148,15 +154,15 @@ export function getDataMigrationTemplateMapping(sourceSystem, entityType) {
 }
 
 const GENERIC_ENTITY_HEADERS = Object.freeze({
-  clients: ['id','company','gstin','contact','email','phone','city','status'],
-  requirements: ['id','title','clientId','description','skills','location','status'],
-  candidates: ['id','name','email','phone','currentCompany','skills','clientId','requirementId','status'],
-  interviews: ['id','candidateId','requirementId','scheduledAt','round','interviewer','status'],
+  clients: ['id','company','gstin','contact','email','phone','city','ownerId','status'],
+  requirements: ['id','title','clientId','agreementId','recruiterId','assignedRecruiterId','accountManagerId','description','skills','location','status'],
+  candidates: ['id','name','email','phone','currentCompany','skills','clientId','requirementId','recruiterId','vendorId','status'],
+  interviews: ['id','candidateId','requirementId','submissionId','scheduledAt','round','interviewer','status'],
   submissions: ['id','candidateId','requirementId','clientId','recruiterId','vendorId','stage','status','submittedAt'],
   agreements: ['id','clientId','title','status','startDate','endDate'],
-  placements: ['id','candidateId','requirementId','clientId','recruiterId','joiningDate','status'],
-  invoices: ['id','clientId','invoiceNumber','amount','status','dueDate'],
-  collections: ['id','invoiceId','amount','collectedAt','status'],
+  placements: ['id','candidateId','requirementId','clientId','recruiterId','vendorId','joiningDate','status'],
+  invoices: ['id','clientId','agreementId','invoiceNumber','amount','status','dueDate'],
+  collections: ['id','invoiceId','clientId','amount','collectedAt','status'],
   recruiters: ['id','name','email','phone','department','designation','status'],
   vendors: ['id','name','email','phone','status'],
   documents: ['id','title','relatedType','relatedId','mimeType','fileSize'],

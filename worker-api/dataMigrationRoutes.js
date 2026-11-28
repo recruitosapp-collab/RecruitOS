@@ -11,10 +11,15 @@ const MAX_PREVIEW_CHUNK_BYTES = 220_000;
 const MAX_ERROR_CHUNK_BYTES = 220_000;
 const MAX_ERROR_CHUNK_ITEMS = 500;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-function isForbiddenField(key, allowAttachmentData = false) {
+function isForbiddenField(key, allowAttachmentData = false, entityType = null, root = false) {
   const normalized = String(key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const attachmentField = /(attachmentdataurl|filedata|filebytes|contentbase64|base64data|binarydata)/.test(normalized);
   if (attachmentField) return !(allowAttachmentData && normalized === 'attachmentdataurl');
+  // clients.ownerId is a business link to a RecruitOS recruiter record, not an
+  // authentication owner/user identity. Keep this exception entity- and root-scoped.
+  const sourceKey = String(key || '').trim();
+  if (entityType === 'clients' && root
+    && (sourceKey === 'ownerId' || sourceKey.toLowerCase() === 'recruiter owner id')) return false;
   const exactProtectedIds = new Set(['agencyid','organizationid','orgid','tenantuserid','tenantuuid','workspaceuuid','useruuid','actoruserid','actoruuid','owneruserid','owneruuid','membershipid','roleid','rolekey','userroleid','userrolekey','ownerroleid','ownerrolekey','assigneeid']);
   return exactProtectedIds.has(normalized)
     || /(password|passhash|salt|session|token|jwt|cookie|apikey|credential|authorization|privatekey|servicerolekey|signingkey|encryptionkey|privatefilekey|privatefileurl|signedurl|fileurl|downloadurl|storageurl|objectkey|filepath|documentpath|storagepath|tenantid|userid|workspaceid|actorid|ownerid|createdby|updatedby|assignedtouserid|isowner|permissions|membership|platformadmin)/.test(normalized)
@@ -22,7 +27,8 @@ function isForbiddenField(key, allowAttachmentData = false) {
 }
 const RELATIONSHIP_FIELDS = {
   clientId: 'clients', candidateId: 'candidates', requirementId: 'requirements',
-  recruiterId: 'recruiters', vendorId: 'vendors', agreementId: 'agreements',
+  recruiterId: 'recruiters', assignedRecruiterId: 'recruiters', accountManagerId: 'recruiters',
+  ownerId: 'recruiters', vendorId: 'vendors', agreementId: 'agreements',
   invoiceId: 'invoices', placementId: 'placements', submissionId: 'submissions',
   interviewId: 'interviews', documentId: 'documents', replacementPlacementId: 'placements',
 };
@@ -149,27 +155,27 @@ function concatBytes(parts) {
   return result;
 }
 
-function stripSensitive(value) {
-  if (Array.isArray(value)) return value.map(stripSensitive);
+function stripSensitive(value, entityType = null, depth = 0) {
+  if (Array.isArray(value)) return value.map((item) => stripSensitive(item, entityType, depth + 1));
   if (!value || typeof value !== 'object') return value;
   const result = {};
   for (const [key, item] of Object.entries(value)) {
-    if (isForbiddenField(key)) continue;
-    result[key] = stripSensitive(item);
+    if (isForbiddenField(key, false, entityType, depth === 0)) continue;
+    result[key] = stripSensitive(item, entityType, depth + 1);
   }
   return result;
 }
 
-function rejectSensitive(value, path = 'record', depth = 0, allowAttachmentData = false) {
+function rejectSensitive(value, path = 'record', depth = 0, allowAttachmentData = false, entityType = null) {
   if (depth > 32) throw new Error('Imported record nesting exceeds the supported depth.');
   if (Array.isArray(value)) {
-    value.forEach((item, index) => rejectSensitive(item, path + '[' + index + ']', depth + 1, allowAttachmentData));
+    value.forEach((item, index) => rejectSensitive(item, path + '[' + index + ']', depth + 1, allowAttachmentData, entityType));
     return;
   }
   if (!value || typeof value !== 'object') return;
   for (const [key, item] of Object.entries(value)) {
-    if (isForbiddenField(key, allowAttachmentData)) throw new Error('Sensitive credential/session or attachment field is not authorized: ' + path + '.' + key);
-    rejectSensitive(item, path + '.' + key, depth + 1, allowAttachmentData);
+    if (isForbiddenField(key, allowAttachmentData, entityType, depth === 0)) throw new Error('Sensitive credential/session or attachment field is not authorized: ' + path + '.' + key);
+    rejectSensitive(item, path + '.' + key, depth + 1, allowAttachmentData, entityType);
   }
 }
 
@@ -263,9 +269,9 @@ function recordId(record) {
   return record?.id === undefined || record?.id === null ? '' : String(record.id);
 }
 
-function makeRecord(raw, mapping, sourceSystem, preserveId = false, allowAttachmentData = false) {
+function makeRecord(raw, mapping, sourceSystem, preserveId = false, allowAttachmentData = false, entityType = null) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Each imported row must be an object.');
-  rejectSensitive(raw, 'record', 0, allowAttachmentData);
+  rejectSensitive(raw, 'record', 0, allowAttachmentData, entityType);
   const recordJson = raw.record_json || raw.recordJson;
   const recordJsonPresent = typeof recordJson === 'string' && recordJson.trim().length > 0;
   const relationshipIdFields = new Set(Object.keys(RELATIONSHIP_FIELDS));
@@ -274,7 +280,7 @@ function makeRecord(raw, mapping, sourceSystem, preserveId = false, allowAttachm
     const text = recordJson.startsWith('json:') ? recordJson.slice(5) : recordJson;
     try { result = JSON.parse(text); } catch { throw new Error('record_json is not valid JSON.'); }
     if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('record_json must contain an object.');
-    rejectSensitive(result, 'record_json', 0, allowAttachmentData);
+    rejectSensitive(result, 'record_json', 0, allowAttachmentData, entityType);
   }
   for (const [source, value] of Object.entries(raw)) {
     if (source === 'record_json' || source === 'recordJson') continue;
@@ -282,7 +288,7 @@ function makeRecord(raw, mapping, sourceSystem, preserveId = false, allowAttachm
     const target = mapping?.[source] || source.replace(/[_\s-]+([a-z0-9])/gi, (_, letter) => letter.toUpperCase());
     if (recordJsonPresent && !explicitMapping && (target === 'id' || relationshipIdFields.has(target)) && Object.prototype.hasOwnProperty.call(result, target)) continue;
     if (!/^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(target)) throw new Error('Mapped field ' + source + ' has an invalid RecruitOS field name.');
-    if (isForbiddenField(target, allowAttachmentData)) throw new Error('Credential/session or attachment fields cannot be imported without authorization.');
+    if (isForbiddenField(target, allowAttachmentData, entityType, true)) throw new Error('Credential/session or attachment fields cannot be imported without authorization.');
     if (value === '' || value === undefined) continue;
     let normalized = value;
     if (typeof value === 'string' && value.startsWith('json:')) {
@@ -311,7 +317,7 @@ function makeRecord(raw, mapping, sourceSystem, preserveId = false, allowAttachm
     [sourceSystem || 'generic']: String(result.externalId || result.id),
   };
   delete result.externalId;
-  rejectSensitive(result, 'record', 0, allowAttachmentData);
+  rejectSensitive(result, 'record', 0, allowAttachmentData, entityType);
   return result;
 }
 
@@ -366,7 +372,7 @@ function mapArchiveRecords(records, documents, mapping, sourceSystem, options = 
     if (rows === undefined) continue;
     if (!Array.isArray(rows)) throw new Error('Archive entity ' + entityType + ' must be an array.');
     const fieldMapping = resolveDataMigrationFieldMapping(sourceSystem, entityType, mapping);
-    const mappedRows = rows.map((record) => makeRecord(record, fieldMapping, sourceSystem, true, false));
+    const mappedRows = rows.map((record) => makeRecord(record, fieldMapping, sourceSystem, true, false, entityType));
     if (entityType === 'candidates') {
       for (const candidate of mappedRows) {
         if (candidate.submissions !== undefined && !Array.isArray(candidate.submissions)) {
@@ -397,13 +403,13 @@ function mapArchiveRecords(records, documents, mapping, sourceSystem, options = 
     normalized.submissions = [
       ...(Array.isArray(topLevelSubmissions) ? topLevelSubmissions : []),
       ...nestedSubmissions,
-    ].map((record) => makeRecord(record, fieldMapping, sourceSystem, true, false));
+    ].map((record) => makeRecord(record, fieldMapping, sourceSystem, true, false, 'submissions'));
   }
   if (documents.length) {
     const fieldMapping = resolveDataMigrationFieldMapping(sourceSystem, 'documents', mapping);
     const allowAttachmentData = isRecruitOsArchive && options.includeDocuments === true
       && options.includeAttachments === true && options.confirmSensitiveData === true;
-    normalized.documents = documents.map((record) => makeRecord(record, fieldMapping, sourceSystem, true, allowAttachmentData));
+    normalized.documents = documents.map((record) => makeRecord(record, fieldMapping, sourceSystem, true, allowAttachmentData, 'documents'));
   }
   return normalized;
 }
@@ -477,8 +483,8 @@ function detectDuplicates(records, workspace, documents) {
   return { accepted, duplicates };
 }
 
-function encodeDownloadRecord(record) {
-  const safe = stripSensitive(record);
+function encodeDownloadRecord(record, entityType = null) {
+  const safe = stripSensitive(record, entityType);
   const result = { ...safe };
   if (result.privateFileKey) delete result.privateFileKey;
   if (result.privateFile === true) result.attachmentAvailable = false;
@@ -486,7 +492,7 @@ function encodeDownloadRecord(record) {
 }
 
 function exportRows(workspace, documents, entityType) {
-  return getRows(workspace, documents, entityType).map(encodeDownloadRecord);
+  return getRows(workspace, documents, entityType).map((record) => encodeDownloadRecord(record, entityType));
 }
 
 async function assembleChunks(repository, jobId, kind) {
@@ -543,7 +549,7 @@ async function buildExport(job, repository, stores, files, isPreview, backupInte
     const records = {};
     for (const entityType of DATA_MIGRATION_ENTITY_TYPES.filter((value) => value !== 'documents')) {
       records[entityType] = getRows(workspace, documents, entityType).map((record) => {
-        const safe = encodeDownloadRecord(record);
+        const safe = encodeDownloadRecord(record, entityType);
         if (entityType === 'candidates') delete safe.submissions;
         return safe;
       });
@@ -551,7 +557,7 @@ async function buildExport(job, repository, stores, files, isPreview, backupInte
     }
     let exportedDocuments = [];
     if (options.includeDocuments === true) {
-      exportedDocuments = documents.map((doc) => encodeDownloadRecord(doc));
+      exportedDocuments = documents.map((doc) => encodeDownloadRecord(doc, 'documents'));
       if (options.includeAttachments === true) {
         exportedDocuments = await Promise.all(exportedDocuments.map(async (doc, index) => {
           const source = documents[index];
@@ -630,7 +636,7 @@ function mapTabularRows(rows, job) {
   const mapping = resolveDataMigrationFieldMapping(job.source_system, job.entity_type, job.mapping);
   for (const item of rows) {
     try {
-      const record = makeRecord(item.record, mapping, job.source_system);
+      const record = makeRecord(item.record, mapping, job.source_system, false, false, job.entity_type);
       Object.defineProperty(record, SOURCE_ROW_NUMBER, { value: item.rowNumber, enumerable: false });
       records.push(record);
     } catch (error) {
@@ -905,7 +911,7 @@ export async function handleDataMigrationRoute(request, {
           && job.options?.includeAttachments === true
           && job.options?.confirmSensitiveData === true;
         rows.forEach((record, index) => rejectSensitive(
-          record, 'records.' + entityType + '[' + index + ']', 0, allowAttachmentData,
+          record, 'records.' + entityType + '[' + index + ']', 0, allowAttachmentData, entityType,
         ));
       }
       const { accepted, duplicates } = detectDuplicates(parsedImport.records, workspace, documents);
