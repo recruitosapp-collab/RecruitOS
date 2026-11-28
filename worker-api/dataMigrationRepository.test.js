@@ -1,63 +1,180 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDataMigrationRepository } from './dataMigrationRepository.js';
+import { webcrypto } from 'node:crypto';
+import { createDataMigrationRepository, purgeExpiredDataMigrationPayloads } from './dataMigrationRepository.js';
 
 const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+const encryptionKey = Buffer.alloc(32, 7).toString('base64');
+const sourceChecksum = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
 
-test('repository requires a valid tenant and server credential', () => {
-  assert.throws(() => createDataMigrationRepository({ supabaseUrl: 'https://example.supabase.co', serviceRoleKey: '', tenantId }), /service key/);
-  assert.throws(() => createDataMigrationRepository({ supabaseUrl: 'https://example.supabase.co', serviceRoleKey: 'server', tenantId: 'other' }), /tenant ID/);
-  assert.throws(() => createDataMigrationRepository({ supabaseUrl: 'http://example.supabase.co', serviceRoleKey: 'server', tenantId }), /HTTPS/);
+function repository(fetchImpl, overrides = {}) {
+  return createDataMigrationRepository({
+    supabaseUrl: 'https://example.supabase.co',
+    serviceRoleKey: 'server-only',
+    tenantId,
+    encryptionKey,
+    fetchImpl,
+    cryptoImpl: webcrypto,
+    ...overrides,
+  });
+}
+
+function canonicalJson(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']';
+  return '{' + Object.keys(value).sort().map((key) => JSON.stringify(key) + ':' + canonicalJson(value[key])).join(',') + '}';
+}
+
+async function checksum(value) {
+  const bytes = new TextEncoder().encode(value);
+  const digest = new Uint8Array(await webcrypto.subtle.digest('SHA-256', bytes));
+  return [...digest].map((part) => part.toString(16).padStart(2, '0')).join('');
+}
+
+test('repository requires a valid tenant, server credential and 32-byte AES key', () => {
+  assert.throws(() => createDataMigrationRepository({ supabaseUrl: 'https://example.supabase.co', serviceRoleKey: '', tenantId, encryptionKey }), /service key/);
+  assert.throws(() => createDataMigrationRepository({ supabaseUrl: 'https://example.supabase.co', serviceRoleKey: 'server', tenantId: 'other', encryptionKey }), /tenant ID/);
+  assert.throws(() => createDataMigrationRepository({ supabaseUrl: 'http://example.supabase.co', serviceRoleKey: 'server', tenantId, encryptionKey }), /HTTPS/);
+  assert.throws(() => createDataMigrationRepository({ supabaseUrl: 'https://example.supabase.co', serviceRoleKey: 'server', tenantId, encryptionKey: 'not-a-key' }), /32-byte key/);
 });
 
-test('job creation and chunk persistence use tenant-scoped RPC arguments', async () => {
+test('job and chunk persistence use tenant RPCs and AES-GCM encrypt source bytes at rest', async () => {
   const calls = [];
+  let encryptedPayload;
   const fetchImpl = async (url, init) => {
-    calls.push({ url: new URL(url), init });
+    const parsed = new URL(url);
+    const body = init?.body ? JSON.parse(init.body) : null;
+    calls.push({ url: parsed, init, body });
+    if (parsed.pathname.endsWith('recruitos_append_data_migration_chunk')) {
+      encryptedPayload = body.p_payload;
+      return Response.json({ stored: true, duplicate: false, chunkIndex: 0 });
+    }
+    if (parsed.pathname.endsWith('recruitos_read_data_migration_chunks')) {
+      return Response.json([{ chunkIndex: 0, checksum: sourceChecksum, payload: encryptedPayload }]);
+    }
     return Response.json({ id: '00000000-0000-4000-8000-000000000001', tenant_id: tenantId, status: 'created' });
   };
-  const repository = createDataMigrationRepository({ supabaseUrl: 'https://example.supabase.co', serviceRoleKey: 'server-only', tenantId, fetchImpl });
-  await repository.createJob({
+  const repo = repository(fetchImpl);
+  await repo.createJob({
     actorUserId: 'owner-1', operation: 'import', format: 'csv', entityType: 'candidates',
     sourceSystem: 'generic', idempotencyKey: 'migration-12345678', requestHash: 'a'.repeat(64), mapping: {}, options: {},
   });
-  await repository.appendChunk('00000000-0000-4000-8000-000000000001', 'source', 0, 'b'.repeat(64), { base64: 'YWJj' });
+  await repo.appendChunk('00000000-0000-4000-8000-000000000001', 'source', 0, sourceChecksum, { base64: 'YWJj' });
   assert.equal(calls[0].url.pathname, '/rest/v1/rpc/recruitos_create_data_migration_job');
-  assert.equal(JSON.parse(calls[0].init.body).p_tenant_id, tenantId);
+  assert.equal(calls[0].body.p_tenant_id, tenantId);
   assert.equal(calls[1].url.pathname, '/rest/v1/rpc/recruitos_append_data_migration_chunk');
-  assert.equal(JSON.parse(calls[1].init.body).p_tenant_id, tenantId);
+  assert.equal(calls[1].body.p_tenant_id, tenantId);
   assert.equal(calls[1].init.headers.Authorization, 'Bearer server-only');
+  assert.equal(encryptedPayload.encryptionVersion, 1);
+  assert.equal(encryptedPayload.algorithm, 'AES-256-GCM');
+  assert.notEqual(encryptedPayload.ciphertext, 'YWJj');
+  const chunks = await repo.readChunks('00000000-0000-4000-8000-000000000001', 'source');
+  assert.deepEqual(chunks[0].payload, { base64: 'YWJj' });
 });
 
-test('job event reads are tenant-scoped RPC calls', async () => {
+test('preview JSON chunks are encrypted and checksum-verified after decryption', async () => {
+  const items = [{ entityType: 'candidates', record: { id: 'candidate-1', name: 'Asha' } }];
+  const digest = await checksum(canonicalJson(items));
+  let encryptedPayload;
+  const fetchImpl = async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path.endsWith('recruitos_append_data_migration_chunk')) {
+      encryptedPayload = JSON.parse(init.body).p_payload;
+      return Response.json({ stored: true });
+    }
+    if (path.endsWith('recruitos_read_data_migration_chunks')) {
+      return Response.json([{ chunkIndex: 0, checksum: digest, payload: encryptedPayload }]);
+    }
+    return Response.json({});
+  };
+  const repo = repository(fetchImpl);
+  await repo.appendChunk('00000000-0000-4000-8000-000000000001', 'preview', 0, digest, { items });
+  assert.equal(encryptedPayload.encoding, 'json');
+  const chunks = await repo.readChunks('00000000-0000-4000-8000-000000000001', 'preview');
+  assert.deepEqual(chunks[0].payload, { items });
+});
+
+test('chunk retry uses the plaintext checksum for idempotency despite a fresh AES-GCM nonce', async () => {
+  const payloads = [];
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body);
+    payloads.push(body.p_payload);
+    return Response.json({ stored: payloads.length === 1, duplicate: payloads.length > 1, chunkIndex: 0 });
+  };
+  const repo = repository(fetchImpl);
+  const first = await repo.appendChunk('00000000-0000-4000-8000-000000000001', 'source', 0, sourceChecksum, { base64: 'YWJj' });
+  const second = await repo.appendChunk('00000000-0000-4000-8000-000000000001', 'source', 0, sourceChecksum, { base64: 'YWJj' });
+  assert.equal(first.stored, true);
+  assert.equal(second.duplicate, true);
+  assert.notEqual(payloads[0].iv, payloads[1].iv);
+});
+
+test('repository rejects plaintext checksum mismatch before persistence', async () => {
+  let calls = 0;
+  const repo = repository(async () => { calls += 1; return Response.json({}); });
+  await assert.rejects(() => repo.appendChunk('00000000-0000-4000-8000-000000000001', 'source', 0, '0'.repeat(64), { base64: 'YWJj' }), /checksum/);
+  assert.equal(calls, 0);
+});
+
+test('tampered ciphertext fails authenticated decryption and checksum verification', async () => {
+  let encryptedPayload;
+  const fetchImpl = async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path.endsWith('recruitos_append_data_migration_chunk')) {
+      encryptedPayload = JSON.parse(init.body).p_payload;
+      return Response.json({ stored: true });
+    }
+    if (path.endsWith('recruitos_read_data_migration_chunks')) {
+      const tampered = { ...encryptedPayload, ciphertext: encryptedPayload.ciphertext.slice(0, -4) + 'AAAA' };
+      return Response.json([{ chunkIndex: 0, checksum: sourceChecksum, payload: tampered }]);
+    }
+    return Response.json({});
+  };
+  const repo = repository(fetchImpl);
+  await repo.appendChunk('00000000-0000-4000-8000-000000000001', 'source', 0, sourceChecksum, { base64: 'YWJj' });
+  await assert.rejects(() => repo.readChunks('00000000-0000-4000-8000-000000000001', 'source'), /authenticated decryption/);
+});
+
+test('workspace snapshots are read through a tenant-scoped RPC, not direct table REST', async () => {
+  let call;
+  const fetchImpl = async (url, init) => {
+    call = { url: new URL(url), body: JSON.parse(init.body) };
+    return Response.json({ payload: { candidates: [] }, updatedAt: '2026-11-28T00:00:00Z' });
+  };
+  const repo = repository(fetchImpl);
+  const snapshot = await repo.readStoreSnapshot('workspace');
+  assert.equal(call.url.pathname, '/rest/v1/rpc/recruitos_read_data_migration_store_snapshot');
+  assert.equal(call.body.p_tenant_id, tenantId);
+  assert.equal(call.body.p_store_key, 'workspace');
+  assert.deepEqual(snapshot, { payload: { candidates: [] }, updatedAt: '2026-11-28T00:00:00Z' });
+  await assert.rejects(() => repo.readStoreSnapshot('users'), /Unsupported/);
+});
+
+test('job event reads remain tenant-scoped RPC calls', async () => {
   let call;
   const fetchImpl = async (url, init) => {
     call = { url: new URL(url), body: JSON.parse(init.body) };
     return Response.json([]);
   };
-  const repository = createDataMigrationRepository({ supabaseUrl: 'https://example.supabase.co', serviceRoleKey: 'server', tenantId, fetchImpl });
-  const events = await repository.listEvents('00000000-0000-4000-8000-000000000001', 50);
+  const repo = repository(fetchImpl);
+  const events = await repo.listEvents('00000000-0000-4000-8000-000000000001', 50);
   assert.deepEqual(events, []);
   assert.equal(call.url.pathname, '/rest/v1/rpc/recruitos_read_data_migration_job_events');
   assert.equal(call.body.p_tenant_id, tenantId);
 });
 
-test('store snapshot query is constrained by tenant and approved store key', async () => {
-  let requested;
-  const fetchImpl = async (url) => {
-    requested = new URL(url);
-    return Response.json([{ tenant_id: tenantId, store_key: 'workspace', payload: { candidates: [] }, updated_at: '2026-11-28T00:00:00Z' }]);
-  };
-  const repository = createDataMigrationRepository({ supabaseUrl: 'https://example.supabase.co', serviceRoleKey: 'server', tenantId, fetchImpl });
-  const snapshot = await repository.readStoreSnapshot('workspace');
-  assert.equal(requested.searchParams.get('tenant_id'), 'eq.' + tenantId);
-  assert.equal(requested.searchParams.get('store_key'), 'eq.workspace');
-  assert.deepEqual(snapshot.payload, { candidates: [] });
-  await assert.rejects(() => repository.readStoreSnapshot('users'), /Unsupported/);
-});
-
-test('repository rejects a response that escapes the requested tenant', async () => {
-  const fetchImpl = async () => Response.json([{ tenant_id: '00000000-0000-4000-8000-000000000099', store_key: 'workspace', payload: {} }]);
-  const repository = createDataMigrationRepository({ supabaseUrl: 'https://example.supabase.co', serviceRoleKey: 'server', tenantId, fetchImpl });
-  await assert.rejects(() => repository.readStoreSnapshot('workspace'), /tenant scope/);
+test('retention cleanup calls only the privileged payload-purge RPC', async () => {
+  let call;
+  const result = await purgeExpiredDataMigrationPayloads({
+    supabaseUrl: 'https://example.supabase.co',
+    serviceRoleKey: 'server-only',
+    fetchImpl: async (url, init) => {
+      call = { url: new URL(url), body: JSON.parse(init.body) };
+      return Response.json({ deletedChunks: 12, expiredJobs: 4 });
+    },
+    limit: 50,
+  });
+  assert.equal(call.url.pathname, '/rest/v1/rpc/recruitos_purge_expired_data_migration_payloads');
+  assert.deepEqual(call.body, { p_limit: 50 });
+  assert.deepEqual(result, { deletedChunks: 12, expiredJobs: 4 });
 });
