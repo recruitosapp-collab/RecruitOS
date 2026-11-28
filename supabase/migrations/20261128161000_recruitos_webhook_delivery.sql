@@ -122,7 +122,7 @@ declare
 begin
   perform public.recruitos_assert_integration_owner(p_tenant_id, p_actor_id);
   if p_subscription_id is null or p_name is null or char_length(trim(p_name)) not between 1 and 80
-    or p_endpoint_url is null or p_endpoint_url not like 'https://%' or char_length(p_endpoint_url) not between 9 and 2048
+    or p_endpoint_url is null or p_endpoint_url not like 'https://%' or p_endpoint_url like '%?%' or p_endpoint_url like '%#%' or char_length(p_endpoint_url) not between 9 and 2048
     or coalesce(cardinality(p_event_types), 0) not between 1 and 20
     or exists (select 1 from unnest(p_event_types) event_type where event_type <> all(v_allowed))
     or (select count(distinct event_type) from unnest(p_event_types) event_type) <> cardinality(p_event_types)
@@ -299,6 +299,7 @@ begin
     ) then
       raise exception using errcode = '23505', message = 'webhook idempotency key was reused with different event data';
     end if;
+    return jsonb_build_object('event_id', v_event_id, 'queued', 0, 'duplicate', true);
   end if;
 
   insert into public.recruitos_webhook_deliveries (id, tenant_id, subscription_id, event_id)
@@ -457,26 +458,30 @@ begin
     raise exception using errcode = 'P0002', message = 'webhook subscription not found';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object(
-      'id', d.id, 'event_id', d.event_id, 'event_type', e.event_type,
-      'status', d.status, 'attempt_count', d.attempt_count,
-      'next_attempt_at', d.next_attempt_at, 'last_http_status', d.last_http_status,
-      'last_error_code', d.last_error_code, 'delivered_at', d.delivered_at,
-      'created_at', d.created_at, 'updated_at', d.updated_at,
-      'attempts', coalesce((
-        select jsonb_agg(jsonb_build_object(
-          'attempt_number', a.attempt_number, 'attempted_at', a.attempted_at,
-          'response_status', a.response_status, 'error_code', a.error_code, 'duration_ms', a.duration_ms
-        ) order by a.attempt_number)
-        from public.recruitos_webhook_delivery_attempts a
-        where a.tenant_id = d.tenant_id and a.delivery_id = d.id
-      ), '[]'::jsonb)
-    ) order by d.created_at desc)
-    from public.recruitos_webhook_deliveries d
-    join public.recruitos_webhook_events e on e.id = d.event_id and e.tenant_id = d.tenant_id
-    where d.tenant_id = p_tenant_id and d.subscription_id = p_subscription_id
-    order by d.created_at desc
-    limit greatest(1, least(coalesce(p_limit, 50), 100))
+    select jsonb_agg(item.row_data order by item.created_at desc)
+    from (
+      select d.created_at,
+        jsonb_build_object(
+          'id', d.id, 'event_id', d.event_id, 'event_type', e.event_type,
+          'status', d.status, 'attempt_count', d.attempt_count,
+          'next_attempt_at', d.next_attempt_at, 'last_http_status', d.last_http_status,
+          'last_error_code', d.last_error_code, 'delivered_at', d.delivered_at,
+          'created_at', d.created_at, 'updated_at', d.updated_at,
+          'attempts', coalesce((
+            select jsonb_agg(jsonb_build_object(
+              'attempt_number', a.attempt_number, 'attempted_at', a.attempted_at,
+              'response_status', a.response_status, 'error_code', a.error_code, 'duration_ms', a.duration_ms
+            ) order by a.attempt_number)
+            from public.recruitos_webhook_delivery_attempts a
+            where a.tenant_id = d.tenant_id and a.delivery_id = d.id
+          ), '[]'::jsonb)
+        ) as row_data
+      from public.recruitos_webhook_deliveries d
+      join public.recruitos_webhook_events e on e.id = d.event_id and e.tenant_id = d.tenant_id
+      where d.tenant_id = p_tenant_id and d.subscription_id = p_subscription_id
+      order by d.created_at desc
+      limit greatest(1, least(coalesce(p_limit, 50), 100))
+    ) item
   ), '[]'::jsonb);
 end;
 $function$;
