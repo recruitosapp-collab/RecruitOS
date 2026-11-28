@@ -472,4 +472,4 @@ Fresh branch comparison against the PR #188 head:
 - Keep one `/api/integrations/*` family if/when internal Data Migration is ported. Do not create a second `/api/data-migration/*` dispatcher, and do not send owner-session Data Migration requests through public API-key authentication.
 - Generic document CRUD remains separately release-gated because metadata/audit persistence and private-file side effects are not yet one recoverable transaction.
 
-The 196-open-PR / 132-filtered-PR / 96-edge / 36-root checkpoint and the 61-branch exact ancestry table are recorded in `docs/Worker-Open-PR-Ancestry-2026-11-28.md`.
+The complete 196-open-PR graph has 173 exact parent-head to child-base SHA edges and 23 roots; the narrower 132-PR keyword subset has 96 edges and 36 roots. All 61 Worker branch comparisons are recorded in `docs/Worker-Open-PR-Ancestry-2026-11-28.md`.
