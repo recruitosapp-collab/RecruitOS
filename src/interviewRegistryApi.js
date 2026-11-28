@@ -30,6 +30,14 @@ function enumFilter(value, allowed, label) {
   return canonical
 }
 
+function canonicalEnum(value, allowed, label, required = false) {
+  const candidate = text(value)
+  if (!candidate && !required) return ''
+  const canonical = [...allowed].find((item) => item.toLowerCase() === candidate.toLowerCase())
+  if (!canonical) throw new Error('Interview registry returned an invalid ' + label + '.')
+  return canonical
+}
+
 export function buildInterviewRegistryRequest({
   query = '',
   status = 'All',
@@ -107,19 +115,19 @@ export function normalizeInterviewRegistryApiPage(payload, expected) {
   const ids = new Set()
   const rows = payload.rows.map((row) => {
     const id = text(row?.id)
-    const status = text(row?.status)
+    const status = canonicalEnum(row?.status, ALLOWED_STATUSES, 'status', true)
     const date = canonicalDate(row?.date, 'Interview date')
     const time = text(row?.time)
     const candidate = text(row?.candidate)
     const candidateRecordId = text(row?.candidateId)
-    const type = text(row?.type)
-    const outcome = text(row?.outcome)
+    const type = canonicalEnum(row?.type, ALLOWED_TYPES, 'type')
+    const outcome = canonicalEnum(row?.outcome, ALLOWED_OUTCOMES, 'outcome')
     const history = row?.history
 
     if (!row || typeof row !== 'object' || Array.isArray(row) || !id || ids.has(id)
-      || !ALLOWED_STATUSES.has(status) || !date || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time)
+      || !status || !date || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time)
       || !candidate || !Array.isArray(history) || history.length > 20
-      || (outcome && !ALLOWED_OUTCOMES.has(outcome))) {
+      ) {
       throw new Error('Interview registry returned an incomplete or duplicate interview record.')
     }
     if (payload.projectionReady) {
