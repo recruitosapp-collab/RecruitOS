@@ -1277,3 +1277,66 @@ test('ambiguous CRM Owner ID is not assumed to be a RecruitOS recruiter link', a
   assert.match(body.error, /record\\.Owner ID/);
   assert.equal(h.storePayloads.workspace.clients.length, 0);
 });
+
+
+test('custom client recruiter-owner mapping is accepted and preserves the stable relationship', async () => {
+  const h = harness({
+    workspace: {
+      clients: [], requirements: [], candidates: [], interviews: [],
+      workspaceData: { Recruiters: [{ id: 'recruiter-1', name: 'Asha Rao' }] },
+    },
+  });
+  const job = await createImportJob(
+    h, 'csv', 'clients', {}, 'generic-crm',
+    { 'CRM Account Owner': 'ownerId' },
+  );
+  await uploadText(h, job.id, 'Company Name,CRM Account Owner\\nAcme,recruiter-1');
+  const preview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps,
+  );
+  const previewBody = await preview.json();
+  assert.equal(preview.status, 200);
+  assert.equal(previewBody.summary.errorRows, 0);
+  const commit = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps,
+  );
+  assert.equal(commit.status, 200);
+  assert.equal(h.storePayloads.workspace.clients[0].ownerId, 'recruiter-1');
+});
+
+test('JSON custom owner mapping remains limited to root-level client records', async () => {
+  const valid = harness();
+  const validJob = await createImportJob(
+    valid, 'json', null, {}, 'generic-crm',
+    { 'CRM Account Owner': 'ownerId' },
+  );
+  await uploadText(valid, validJob.id, JSON.stringify({
+    records: {
+      clients: [{ id: 'client-1', company: 'Acme', 'CRM Account Owner': 'recruiter-1' }],
+      recruiters: [{ id: 'recruiter-1', name: 'Asha Rao' }],
+    },
+  }));
+  const validPreview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + validJob.id + '/preview', 'POST', {}), valid.deps,
+  );
+  assert.equal(validPreview.status, 200);
+  assert.equal((await validPreview.json()).summary.errorRows, 0);
+
+  const invalid = harness();
+  const invalidJob = await createImportJob(
+    invalid, 'json', null, {}, 'generic-crm',
+    { 'CRM Account Owner': 'ownerId' },
+  );
+  await uploadText(invalid, invalidJob.id, JSON.stringify({
+    records: {
+      candidates: [{ id: 'candidate-1', name: 'Asha Rao', 'CRM Account Owner': 'recruiter-1' }],
+      recruiters: [{ id: 'recruiter-1', name: 'Asha Rao' }],
+    },
+  }));
+  const invalidPreview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + invalidJob.id + '/preview', 'POST', {}), invalid.deps,
+  );
+  assert.equal(invalidPreview.status, 400);
+  assert.match((await invalidPreview.json()).error, /ownerId/);
+  assert.equal(invalid.storePayloads.workspace.candidates.length, 0);
+});
