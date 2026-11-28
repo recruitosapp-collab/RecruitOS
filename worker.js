@@ -62,6 +62,16 @@ export default {
     const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev')
       && incomingUrl.hostname !== PRODUCTION_HOST;
 
+    if (isPreviewHost) {
+      const isolationError = previewBindingCollision(env);
+      if (isolationError) {
+        return Response.json({
+          error: 'Preview must not receive production Supabase, document-encryption or setup credentials.',
+          code: isolationError,
+        }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      }
+    }
+
     // This endpoint reports only the Cloudflare Worker runtime. It deliberately
     // does not proxy to the legacy API, so it cannot mask an upstream outage.
     if (incomingUrl.pathname === '/api/edge-health' || incomingUrl.pathname === '/api/health') {
@@ -76,16 +86,6 @@ export default {
         runtime: 'cloudflare-workers',
         status: 'ok',
       }, { headers: { 'Cache-Control': 'no-store' } });
-    }
-
-    if (isPreviewHost) {
-      const isolationError = previewBindingCollision(env);
-      if (isolationError) {
-        return Response.json({
-          error: 'Preview must not receive production Supabase, document-encryption or setup credentials.',
-          code: isolationError,
-        }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
-      }
     }
 
     const routeConfig = resolveEnabledRouteConfig({
