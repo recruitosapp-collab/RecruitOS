@@ -21,7 +21,7 @@ const ROUTES = [
   {
     group: 'privacy',
     flag: 'RECRUITOS_WORKER_PRIVACY_ROUTES_ENABLED',
-    matches: (path) => path === '/api/privacy/requests' || /^\\/api\\/privacy\\/requests\\/[0-9a-f-]{36}$/i.test(path),
+    matches: (path) => path === '/api/privacy/requests' || /^\/api\/privacy\/requests\/[0-9a-f-]{36}$/i.test(path),
   },
   {
     group: 'backup',
