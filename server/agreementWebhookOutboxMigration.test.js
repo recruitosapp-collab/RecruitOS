@@ -26,14 +26,20 @@ test('agreement outbox covers create, update and status transitions in both writ
   assert.match(sql, /recruitos_workspace_webhook_outbox_trigger/);
 });
 
-test('agreement webhook payload excludes client address/GSTIN, documents, actors and source snapshots', () => {
-  const payload = sql.slice(sql.indexOf('v_payload := jsonb_build_object', sql.indexOf('recruitos_agreement_row_webhook_outbox_trigger')));
-  const end = payload.indexOf(');', payload.indexOf("'changed_fields'"));
-  const block = payload.slice(0, end + 2);
-  assert.doesNotMatch(block, /client_address|client_gstin|document_asset|source_snapshot|actor_id|actor_name|event_snapshot|notes/i);
-  assert.match(block, /agreement_code/);
-  assert.match(block, /client_id/);
-  assert.match(block, /changed_fields/);
+test('both agreement webhook payload paths exclude private client, document, actor and snapshot data', () => {
+  const genericStart = sql.indexOf('v_payload := jsonb_build_object');
+  const genericEnd = sql.indexOf(');', sql.indexOf("'changed_fields'", genericStart));
+  const generic = sql.slice(genericStart, genericEnd + 2);
+  const rowStart = sql.indexOf('v_payload := jsonb_build_object', sql.indexOf('recruitos_agreement_row_webhook_outbox_trigger'));
+  const rowEnd = sql.indexOf(');', sql.indexOf("'changed_fields'", rowStart));
+  const row = sql.slice(rowStart, rowEnd + 2);
+  for (const block of [generic, row]) {
+    assert.doesNotMatch(block, /client_address|client_gstin|document_asset|document_id|source_snapshot|actor_id|actor_name|event_snapshot|notes/i);
+    assert.match(block, /client_id/);
+    assert.match(block, /changed_fields/);
+  }
+  assert.match(row, /approved_at/);
+  assert.match(sql, /'approved_at'/);
 });
 
 test('agreement trigger functions pin search_path and revoke direct execution', () => {
