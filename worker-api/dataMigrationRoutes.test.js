@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handleDataMigrationRoute } from './dataMigrationRoutes.js';
+import { serializeXlsx } from './dataMigrationFormats.js';
 
 const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
 const jobId = '00000000-0000-4000-8000-000000000001';
@@ -137,8 +138,7 @@ async function sourceManifest(bytes) {
   return { totalBytes: bytes.length, chunkCount, chunkSha256s, sha256: await digest(bytes) };
 }
 
-async function uploadText(h, id, text) {
-  const bytes = new TextEncoder().encode(text);
+async function uploadBytes(h, id, bytes) {
   const manifest = await sourceManifest(bytes);
   const job = h.jobs.get(id);
   job.options = { ...job.options, sourceManifest: manifest };
@@ -152,6 +152,10 @@ async function uploadText(h, id, text) {
     }), h.deps);
     assert.ok([200, 201].includes(response.status));
   }
+}
+
+async function uploadText(h, id, text) {
+  await uploadBytes(h, id, new TextEncoder().encode(text));
 }
 
 
@@ -305,6 +309,57 @@ test('data migration routes are owner-only and same-origin for mutations', async
   });
   const csrf = await handleDataMigrationRoute(missingOrigin, owner.deps);
   assert.equal(csrf.status, 403);
+});
+
+test('XLSX relationship validation reports the original worksheet row number', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'xlsx', 'submissions');
+  await uploadBytes(h, job.id, serializeXlsx([
+    { id: 'submission-1', candidateId: 'missing-candidate' },
+  ]));
+  const preview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
+    h.deps,
+  );
+  const body = await preview.json();
+  assert.equal(preview.status, 200);
+  assert.equal(body.summary.errorRows, 1);
+  assert.equal(body.errors[0].row, 2);
+  assert.equal(body.errors[0].field, 'candidateId');
+});
+
+test('CSV relationship validation preserves physical line numbers after blank rows', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'csv', 'submissions');
+  await uploadText(h, job.id, 'id,candidateId\r\n\r\nsubmission-1,missing-candidate\r\n');
+  const preview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
+    h.deps,
+  );
+  const body = await preview.json();
+  assert.equal(preview.status, 200);
+  assert.equal(body.summary.errorRows, 1);
+  assert.equal(body.errors[0].row, 3);
+  assert.equal(body.errors[0].field, 'candidateId');
+});
+
+test('CSV duplicate samples preserve the original physical source line after blank rows', async () => {
+  const h = harness({ workspace: {
+    clients: [], requirements: [],
+    candidates: [{ id: 'existing-1', name: 'Existing', email: 'asha@example.test' }],
+    interviews: [], workspaceData: {},
+  } });
+  const job = await createImportJob(h, 'csv', 'candidates');
+  await uploadText(h, job.id, 'id,name,email\n\nnew-id,Asha Duplicate,asha@example.test\n');
+  const preview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
+    h.deps,
+  );
+  const body = await preview.json();
+  assert.equal(preview.status, 200);
+  assert.equal(body.summary.duplicateRows, 1);
+  assert.equal(body.summary.duplicateSamples[0].row, 3);
+  assert.equal(body.duplicates[0].row, 3);
 });
 
 test('CSV import supports preview, duplicate detection and explicit atomic commit', async () => {

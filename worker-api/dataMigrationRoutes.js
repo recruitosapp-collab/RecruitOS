@@ -6,6 +6,7 @@ const MAX_FILE_BYTES = 50_000_000;
 const CHUNK_BYTES = 256 * 1024;
 const MAX_CHUNKS = 200;
 const MAX_IMPORT_RECORDS = 100_000;
+const SOURCE_ROW_NUMBER = Symbol('dataMigrationSourceRowNumber');
 const MAX_PREVIEW_CHUNK_BYTES = 220_000;
 const MAX_ERROR_CHUNK_BYTES = 220_000;
 const MAX_ERROR_CHUNK_ITEMS = 500;
@@ -446,7 +447,9 @@ function validateRelationships(records, workspace, documents) {
       if (child && typeof child === 'object') inspect(child,entityType,rowNumber,path?path+'.'+field:field);
     }
   }
-  for (const [entityType, rows] of Object.entries(records)) rows.forEach((record,index)=>inspect(record,entityType,index+1,''));
+  for (const [entityType, rows] of Object.entries(records)) rows.forEach((record,index)=>inspect(
+    record, entityType, record?.[SOURCE_ROW_NUMBER] ?? index + 1, '',
+  ));
   return errors;
 }
 
@@ -463,7 +466,7 @@ function detectDuplicates(records, workspace, documents) {
       const recordKeys = duplicateKeys(entityType, record);
       const matchingKey = recordKeys.find((key) => keys.has(key));
       if ((id && ids.has(id)) || matchingKey) {
-        duplicates.push({ row: index + 1, entityType, id, duplicateKey: matchingKey || recordKeys[0] || null, action: 'skipped' });
+        duplicates.push({ row: record?.[SOURCE_ROW_NUMBER] ?? index + 1, entityType, id, duplicateKey: matchingKey || recordKeys[0] || null, action: 'skipped' });
         continue;
       }
       if (id) ids.add(id);
@@ -626,8 +629,13 @@ function mapTabularRows(rows, job) {
   const errors = [];
   const mapping = resolveDataMigrationFieldMapping(job.source_system, job.entity_type, job.mapping);
   for (const item of rows) {
-    try { records.push(makeRecord(item.record, mapping, job.source_system)); }
-    catch (error) { errors.push({ row: item.rowNumber, entityType: job.entity_type, message: error.message || 'Invalid row.' }); }
+    try {
+      const record = makeRecord(item.record, mapping, job.source_system);
+      Object.defineProperty(record, SOURCE_ROW_NUMBER, { value: item.rowNumber, enumerable: false });
+      records.push(record);
+    } catch (error) {
+      errors.push({ row: item.rowNumber, entityType: job.entity_type, message: error.message || 'Invalid row.' });
+    }
   }
   return { records, errors };
 }

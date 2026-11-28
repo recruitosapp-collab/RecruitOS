@@ -105,6 +105,16 @@ test('CSV parser preserves quoted commas, quotes, Unicode and embedded newlines'
   assert.equal(parsed.records[0].record.note, 'said "hello"\nthen joined');
 });
 
+test('CSV parser preserves physical source lines across blank rows and quoted newlines', () => {
+  const parsed = parseCsv('id,note\r\n\r\ncandidate-1,"first\r\nsecond"\r\ncandidate-2,plain\r\n');
+  assert.deepEqual(parsed.records.map((row) => row.rowNumber), [3, 5]);
+  assert.equal(parsed.records[0].record.note, 'first\r\nsecond');
+  assert.throws(
+    () => parseCsv('name,email\n\nAsha,asha@example.test,unexpected'),
+    /CSV row 3 contains more columns/,
+  );
+});
+
 test('CSV parser rejects unterminated quotes and duplicate headers', () => {
   assert.throws(() => parseCsv('name,note\nAsha,"unfinished'), /unterminated/);
   assert.throws(() => parseCsv('Name,name\nA,B'), /unique/);
