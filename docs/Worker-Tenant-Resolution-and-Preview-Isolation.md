@@ -8,10 +8,10 @@ worker.js resolves one tenant context before creating tenant-store, session-stor
 
 - Production uses RECRUITOS_TENANT_ID with SUPABASE_URL and SUPABASE_SECRET_KEY.
 - Preview uses RECRUITOS_PREVIEW_TENANT_ID with RECRUITOS_PREVIEW_SUPABASE_URL and RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY.
-- Preview never falls back to production Supabase URL, service key, document encryption key or setup token.
+- Preview never falls back to production Supabase URL, service key, document encryption key or setup token. Any production-named Supabase, document-encryption or setup binding present on a Preview request causes HTTP 503 before API routing, proxying or asset handling.
 - Preview documents require RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY and Preview owner setup requires RECRUITOS_PREVIEW_SETUP_TOKEN.
 - The Worker detects the configured production workers.dev host separately from other RecruitOS workers.dev preview hosts.
-- When both production and Preview tenant IDs are supplied, equal IDs fail closed. When both production and Preview Supabase credentials are supplied to Preview, identical project origins or service keys fail closed.
+- When both production and Preview tenant IDs are supplied, equal IDs fail closed. When both production and Preview Supabase credentials are supplied to Preview, identical project origins or service keys fail closed; Preview also rejects production-named credential bindings even when their values differ.
 - Preview requests cannot override the Preview tenant using x-recruitos-tenant-id.
 - Production request tenant selection is disabled by default. Enabling RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED=true also requires a configured Preview tenant ID. The selector is only an untrusted tenant hint; protected handlers must still verify the durable session and active membership in the selected tenant.
 - The selector is rejected for Public API v1, owner setup/setup-status, platform readiness/Admin and Cashfree webhooks. Public API tenant identity remains derived from its verified bearer credential.

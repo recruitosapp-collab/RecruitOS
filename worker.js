@@ -45,6 +45,10 @@ function previewBindingCollision(env) {
     && env.RECRUITOS_PREVIEW_SETUP_TOKEN === env.RECRUITOS_SETUP_TOKEN) {
     return 'PREVIEW_SETUP_TOKEN_COLLISION';
   }
+  if (env.SUPABASE_URL || env.SUPABASE_SECRET_KEY
+    || env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY || env.RECRUITOS_SETUP_TOKEN) {
+    return 'PREVIEW_PRODUCTION_BINDINGS_PRESENT';
+  }
   return '';
 }
 
@@ -68,6 +72,16 @@ export default {
         runtime: 'cloudflare-workers',
         status: 'ok',
       }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+
+    if (isPreviewHost) {
+      const isolationError = previewBindingCollision(env);
+      if (isolationError) {
+        return Response.json({
+          error: 'Preview must not receive production Supabase, document-encryption or setup credentials.',
+          code: isolationError,
+        }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      }
     }
 
     const routeConfig = resolveEnabledRouteConfig({
@@ -116,16 +130,6 @@ export default {
           status: tenantResolution.status,
           headers: { 'Cache-Control': 'no-store' },
         });
-      }
-
-      if (isPreviewHost) {
-        const collision = previewBindingCollision(env);
-        if (collision) {
-          return Response.json({
-            error: 'Preview must use isolated Supabase credentials and encryption bindings.',
-            code: collision,
-          }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
-        }
       }
 
       const runtimeBindings = isPreviewHost ? {
