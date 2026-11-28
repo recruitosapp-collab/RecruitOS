@@ -498,7 +498,7 @@ components:
               data: { type: object, additionalProperties: true }
               request_id: { type: string, format: uuid }
     InterviewItem:
-      description: Tenant-scoped interview detail. Candidate name requires candidates:pii:read. History excludes actor identifiers, snapshots and free-form reasons.
+      description: Tenant-scoped interview detail. Candidate name requires candidates:read and candidates:pii:read plus the current Candidates role/plan permission. History excludes actor identifiers, snapshots and free-form reasons.
       content:
         application/json:
           schema:
