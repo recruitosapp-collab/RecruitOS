@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
-import { parseCsv, serializeCsv, parseXlsx, serializeXlsx } from './dataMigrationFormats.js';
+import { DATA_MIGRATION_ENTITY_TYPES, parseCsv, serializeCsv, parseXlsx, serializeXlsx } from './dataMigrationFormats.js';
 function crc32(bytes) {
   let crc = 0xffffffff;
   for (const byte of bytes) {
@@ -332,4 +332,9 @@ test('XLSX parser accepts an empty self-closing sheetData element', async () => 
   const xml = '<worksheet><sheetData/></worksheet>';
   const parsed = await parseXlsx(makeStoredZip({ 'xl/worksheets/sheet1.xml': xml }));
   assert.deepEqual(parsed, { headers: [], records: [] });
+});
+
+
+test('submissions are a first-class portable entity type', () => {
+  assert.ok(DATA_MIGRATION_ENTITY_TYPES.includes('submissions'));
 });
