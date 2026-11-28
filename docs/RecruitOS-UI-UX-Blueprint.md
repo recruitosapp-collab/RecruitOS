@@ -52,12 +52,13 @@ Keyboard-operable menus/dialogs, visible focus, labels and validation messages; 
 
 - Candidate Directory uses the tenant-scoped `view=candidates` endpoint with search, status, recruiter and vendor filters and stable server pagination (25 rows by default).
 - Filter changes reset to page one. The list shows loading, refresh, empty, retry and safe unavailable states; profile detail/edit continues to use the authorized workspace snapshot until relational projection is complete.
-- Consent status/date remain read-only in profile editing; no client-side consent capture/withdrawal action is exposed until the server-mediated evidence-ledger workflow (#65/#67) is integrated. Candidate retention review dates remain separately validated; consent-linked CV review status is not changed by client-side profile editing.
+- Consent status/date remain read-only in profile editing. The profile exposes separate Capture/Verify and Record Withdrawal actions through `POST /api/candidates/:id/consent`; the API records method, purposes, notice version, optional evidence reference, agency-local consent date and server actor/time. The UI shows append-only event history and never writes consent fields through generic workspace updates.
 - A candidate profile edit cannot be combined in the same request with interview, placement or recruiter-incentive changes until the consolidated atomic RPC supports all projections; the API returns a conflict rather than partially persisting the profile.
 
 
-- Consent status/date are displayed read-only in the profile editor. No client-side consent capture or withdrawal button is exposed until the server-mediated evidence-ledger workflow (#65/#67) is integrated. Candidate submission still requires an existing dated consent snapshot; this compatibility snapshot is not itself evidence. Do not treat it as a completed consent workflow.
-- Retention review dates remain validated separately; no client-side action may mark a candidate's consent withdrawn or alter consent-linked CV review status.
+- Consent status/date are read-only in the profile editor; consent changes use the dedicated same-origin API. A current captured consent is accepted for submissions/interviews only when the latest server-stamped evidence event matches the candidate snapshot. A legacy status/date snapshot without an evidence event must be explicitly re-verified.
+- Withdrawal appends a reasoned event, cancels active interviews, blocks new submissions/progression and then requests the existing all-or-nothing linked-CV retention review batch. A failure to update linked CVs is shown as a retryable warning; the consent event itself is never rolled back or rewritten.
+- Capture/withdraw controls are gated by `VITE_CANDIDATE_CONSENT_LEDGER_ENABLED`, default false. Enable only after the consent migration is replayed in disposable PostgreSQL and signed-in two-tenant Worker E2E, rollback and backup-scope checks pass.
 
 ## Interviews directory read contract — 2026-11-27
 
@@ -111,3 +112,10 @@ The browser client uses same-origin credentials, no-store caching, abortable req
 - A duplicate normalized email is a blocking conflict; direct the user to the existing candidate profile rather than offering a misleading “save anyway” override.
 - A shared normalized phone number is a review warning, not an automatic identity match. Require explicit confirmation before saving a separate profile and show a “Needs review” flag for every affected candidate row.
 - The server is authoritative: it sets `needs_review` for all profiles sharing the normalized phone and removes the ambiguous `phone_normalized` key. Browser warnings never replace the server check.
+
+
+## Candidate consent evidence workflow — 2026-11-28
+
+The Candidate profile displays the current consent status/date and immutable history. Authorized Candidates editors use Capture/Verify to record consent date, method, one or more purposes, privacy notice version and optional evidence reference; the server stamps actor/time. Record Withdrawal requires a reason and appends a separate event. The UI never accepts actor IDs, timestamps or tenant IDs from the browser.
+
+The consent action is disabled by default through `VITE_CANDIDATE_CONSENT_LEDGER_ENABLED`. The API returns a safe unavailable response until the append-only ledger migration is deployed in staging. Submissions and interviews require the latest server-stamped capture event; a compatibility snapshot alone is insufficient.
