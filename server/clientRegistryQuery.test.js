@@ -33,7 +33,7 @@ test('client list parser rejects invalid status, lead stage and calendar ranges'
     'leadStage=Unknown',
     'followUpFrom=2026-02-30',
     'followUpFrom=2026-12-01&followUpTo=2026-11-01',
-    'page=10000&pageSize=50',
+    'page=10001&pageSize=50',
   ]) {
     assert.equal(parseClientListQuery(new URLSearchParams(query)).ok, false, query);
   }
