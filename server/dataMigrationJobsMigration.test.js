@@ -83,21 +83,21 @@ test('migration contains no seed data and exposes only tenant-scoped persistence
 
 
 test('request hash constraint is syntactically complete and chunk retry is checksum-idempotent', () => {
-  assert.match(sql, /request_hash ~ '\\^\\[0-9a-f\\]\\{64\\}\\$'/);
+  assert.ok(sql.includes("request_hash ~ '^[0-9a-f]{64}$'"));
   const start = sql.indexOf('create or replace function public.recruitos_append_data_migration_chunk');
   const end = sql.indexOf('$$;', start);
   const body = sql.slice(start, end);
-  assert.match(body, /v_existing\\.checksum <> p_checksum/);
-  assert.doesNotMatch(body, /v_existing\\.payload <> p_payload/);
+  assert.ok(body.includes('v_existing.checksum <> p_checksum'));
+  assert.equal(body.includes('v_existing.payload <> p_payload'), false);
 });
 
 test('workspace snapshots are restricted to tenant-scoped RPC store keys', () => {
   const start = sql.indexOf('create or replace function public.recruitos_read_data_migration_store_snapshot');
   const end = sql.indexOf('$migration_read$;', start);
   const body = sql.slice(start, end);
-  assert.match(body, /p_tenant_id uuid/);
-  assert.match(body, /p_store_key not in \\('workspace','documents','audit-events'\\)/);
-  assert.match(body, /where tenant_id = p_tenant_id and store_key = p_store_key/);
+  assert.ok(body.includes('p_tenant_id uuid'));
+  assert.ok(body.includes("p_store_key not in ('workspace','documents','audit-events')"));
+  assert.ok(body.includes('where tenant_id = p_tenant_id and store_key = p_store_key'));
   assert.match(body, /security definer/i);
   assert.match(body, /set search_path = pg_catalog, pg_temp/i);
 });
@@ -106,14 +106,14 @@ test('expired migration payloads can only be purged by the privileged retention 
   const triggerStart = sql.indexOf('create or replace function public.recruitos_reject_data_migration_history_mutation');
   const triggerEnd = sql.indexOf('$$;', triggerStart);
   const triggerBody = sql.slice(triggerStart, triggerEnd);
-  assert.match(triggerBody, /current_setting\\('app\\.recruitos_data_migration_purge', true\\) = 'on'/);
+  assert.ok(triggerBody.includes("current_setting('app.recruitos_data_migration_purge', true) = 'on'"));
   const purgeStart = sql.indexOf('create or replace function public.recruitos_purge_expired_data_migration_payloads');
   const purgeEnd = sql.indexOf('$migration_purge$;', purgeStart);
   const purgeBody = sql.slice(purgeStart, purgeEnd);
-  assert.match(purgeBody, /expires_at <= now\\(\\)/);
-  assert.match(purgeBody, /delete from public\\.data_migration_job_chunks/);
-  assert.match(purgeBody, /status = 'expired'/);
-  assert.match(purgeBody, /payload_purged/);
+  assert.ok(purgeBody.includes('expires_at <= now()'));
+  assert.ok(purgeBody.includes('delete from public.data_migration_job_chunks'));
+  assert.ok(purgeBody.includes("status = 'expired'"));
+  assert.ok(purgeBody.includes('payload_purged'));
   assert.ok(sql.includes('grant execute on function public.recruitos_purge_expired_data_migration_payloads(integer) to service_role'));
 });
 
@@ -122,7 +122,6 @@ test('migration dollar-quote tags remain balanced', () => {
     assert.equal((sql.split(tag).length - 1) % 2, 0, tag + ' must be balanced');
   }
 });
-
 
 test('data migration is registered inside the public integrations route family with hourly retention', () => {
   assert.match(worker, /isDataMigrationPath/);
@@ -137,5 +136,5 @@ test('data migration is registered inside the public integrations route family w
   assert.match(publicApi, /DATA_MIGRATION_ROUTES_DISABLED/);
   assert.match(routeConfig, /RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED/);
   assert.match(integrationsUi, /tab === 'data-migration'/);
-  assert.match(wrangler, /"crons": \["\* \* \* \* \*", "0 \* \* \* \*"/);
+  assert.ok(wrangler.includes('"crons": ["* * * * *", "0 * * * *"]'));
 });
