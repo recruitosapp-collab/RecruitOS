@@ -6,9 +6,9 @@ const ALLOWED_PRIORITIES = new Set(['High', 'Medium', 'Low']);
 const ALLOWED_EVENT_TYPES = new Set(['created', 'updated', 'status_changed']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function text(value, maximum, nullable = false) {
+function text(value, maximum, nullable = false, requireTrim = false) {
   if (value == null && nullable) return null;
-  if (typeof value !== 'string' || value.length > maximum || value !== value.trim()) {
+  if (typeof value !== 'string' || value.length > maximum || (requireTrim && value !== value.trim())) {
     throw new Error('RecruitOS requirement detail contains invalid text.');
   }
   return value;
@@ -42,7 +42,7 @@ function integer(value, minimum, maximum, label) {
 }
 
 function nullableId(value, maximum = 120) {
-  return value == null || value === '' ? null : text(value, maximum);
+  return value == null || value === '' ? null : text(value, maximum, false, true);
 }
 
 function normalizeHistory(value) {
@@ -103,14 +103,14 @@ export function normalizeRequirementRegistryRecord(data) {
     throw new Error('RecruitOS requirement detail registry returned an invalid record.');
   }
 
-  const id = text(row.id, 120);
+  const id = text(row.id, 120, false, true);
   const titleValue = row.title ?? row.role;
-  const title = text(titleValue, 160);
+  const title = text(titleValue, 160, false, true);
   if (!id || !title || !ALLOWED_STATUSES.has(row.status) || !ALLOWED_PRIORITIES.has(row.priority)) {
     throw new Error('RecruitOS requirement detail registry returned invalid identity or lifecycle fields.');
   }
   if (!Array.isArray(row.skills) || row.skills.length > 100
-    || !row.skills.every((skill) => typeof skill === 'string' && skill.trim().length > 0 && skill.length <= 80)) {
+    || !row.skills.every((skill) => typeof skill === 'string' && skill.trim().length > 0 && skill === skill.trim() && skill.length <= 80)) {
     throw new Error('RecruitOS requirement detail registry returned invalid skills.');
   }
   if (typeof row.openings !== 'number' || !Number.isSafeInteger(row.openings) || row.openings < 1 || row.openings > 10000
@@ -138,10 +138,10 @@ export function normalizeRequirementRegistryRecord(data) {
     projectionReady: true,
     record: {
       id,
-      recordCode: text(row.recordCode ?? '', 120),
+      recordCode: text(row.recordCode ?? '', 120, false, true),
       title,
       role: title,
-      clientId: text(row.clientId, 120),
+      clientId: text(row.clientId, 120, false, true),
       client: text(row.client ?? '', 200),
       agreementId: nullableId(row.agreementId),
       agreementVersion: row.agreementVersion == null ? null : integer(row.agreementVersion, 1, 100000, 'agreement version'),
