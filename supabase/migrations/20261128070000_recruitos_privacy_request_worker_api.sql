@@ -104,6 +104,9 @@ as $$
 declare
   v_request_id uuid;
   v_event jsonb;
+  v_existing jsonb;
+  v_event_count integer;
+  v_rows integer;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then
     raise exception 'RecruitOS privacy request RPC is service-role only' using errcode = '42501';
@@ -146,7 +149,18 @@ begin
     p_request->>'verificationStatus', (p_request->>'receivedAt')::timestamptz,
     nullif(p_request->>'dueAt', '')::timestamptz, (p_request->>'createdAt')::timestamptz,
     (p_request->>'updatedAt')::timestamptz, p_request
-  );
+  ) on conflict (tenant_id, request_id) do nothing;
+  get diagnostics v_rows = row_count;
+  if v_rows = 0 then
+    select payload into v_existing from public.privacy_requests
+    where tenant_id = p_tenant_id and request_id = v_request_id;
+    select count(*)::integer into v_event_count from public.privacy_request_events
+    where tenant_id = p_tenant_id and request_id = v_request_id;
+    if v_existing is not distinct from p_request and v_event_count = 1 then
+      return v_existing;
+    end if;
+    raise exception 'RecruitOS privacy request ID already exists with different content' using errcode = '23505';
+  end if;
 
   v_event := p_request->'events'->0;
   if jsonb_typeof(v_event) is distinct from 'object'
@@ -291,14 +305,16 @@ begin
     raise exception 'RecruitOS privacy request does not exist' using errcode = 'P0002';
   end if;
 
-  if v_current_payload = p_request then
-    return jsonb_build_object('saved', true, 'duplicate', true, 'request', v_current_payload);
-  end if;
-
   select jsonb_array_length(v_current_payload->'events') into v_current_event_count;
   select count(*)::integer into v_stored_event_count
   from public.privacy_request_events
   where tenant_id = p_tenant_id and request_id = p_request_id;
+  if v_current_event_count <> v_stored_event_count then
+    raise exception 'RecruitOS privacy request event ledger is inconsistent' using errcode = '55000';
+  end if;
+  if v_current_payload = p_request then
+    return jsonb_build_object('saved', true, 'duplicate', true, 'request', v_current_payload);
+  end if;
   if v_current_event_count <> p_expected_event_count or v_stored_event_count <> p_expected_event_count
      or v_current_updated_at is distinct from p_expected_updated_at
      or jsonb_array_length(p_request->'events') <> p_expected_event_count + 1
