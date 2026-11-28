@@ -176,3 +176,18 @@ The next billing migration, `20261128030000_recruitos_ai_credit_fifo_admin_adjus
 - The billing read projection calls the same per-lot availability helper as reservation spending, so displayed purchased/admin balances include expiry, revocation, refund and active-reservation accounting without double subtraction. No plan prices, grants, purchases or tenant data are seeded.
 
 The Worker adjustment handler and tenant-bound RPC adapter are drafted in the AI/Billing child PR. Route registration must be coordinated with Platform Foundation; no UI integration is included. This migration has not been applied or runtime-tested. Purchased-credit grant creation still requires a verified Cashfree top-up flow; the current Cashfree checkout is for subscription plan versions only.
+
+
+## External-AI consent lifecycle — draft, unapplied
+
+Migration `20261128050000_recruitos_ai_processing_consent_lifecycle.sql` adds explicit tenant and candidate consent grant/withdraw persistence for Worker Gemini processing. It must be applied only after the Cashfree AI top-up migration `20261128040000_recruitos_cashfree_ai_credit_topups.sql`; its preflight requires all four top-up tables so migration order cannot be skipped.
+
+- `tenant_ai_processing_consents` and `ai_processing_consents` remain current-state records for workspace-level and candidate-level `external_ai_processing` consent. They store status, consent version, a bounded non-PII evidence reference, actor and grant/withdraw timestamps.
+- `ai_processing_consent_events` is the append-only history of each grant/withdraw action. It stores tenant, scope, optional candidate UUID, action/status, consent version, actor, tenant-scoped idempotency key, request hash and SHA-256 evidence-reference hash. It never stores consent document contents.
+- `recruitos_set_ai_processing_consent` requires an active tenant member, tenant-scoped idempotency, a current candidate UUID for candidate scope and the shared AI authorization advisory lock. It is executable only by `service_role`.
+- `recruitos_read_ai_processing_consent` returns status/version/timestamps without returning evidence references. It is executable only by `service_role`.
+- `recruitos_authorize_ai_processing` rechecks that every candidate UUID still exists in the same tenant's `workspace` store before allowing external processing. It uses the same tenant AI lock as consent changes, so a withdrawal that commits first is observed by later generation authorization.
+- The event table has RLS + FORCE RLS, no direct browser/service-role table grants and an append-only trigger. Consent state changes are performed only through the tenant-bound Worker RPC adapter.
+- Worker routes are internal owner-session routes under the separate default-off flag `RECRUITOS_WORKER_AI_CONSENT_ROUTES_ENABLED`; they are not Public API v1 or API-key scopes. No consent is seeded or presumed.
+
+This migration is source-only and unapplied. No PostgreSQL compilation, concurrency or rollback test has been run; do not enable the route or apply the migration until the full AI/Billing dependency stack is consolidated and disposable staging verification passes.
