@@ -55,6 +55,7 @@ RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED
 - GET /api/data-migration/jobs?limit=20 — list recent tenant jobs.
 - POST /api/data-migration/jobs — create an import or export job; Idempotency-Key is mandatory.
 - GET /api/data-migration/jobs/:id — read status and contiguous upload/download progress.
+- GET /api/data-migration/jobs/:id/events — read tenant-scoped append-only audit events for the job.
 - POST /api/data-migration/jobs/:id/chunks — append one 256 KiB source chunk with SHA-256; upload is resumable and chunk indexes must be contiguous.
 - POST /api/data-migration/jobs/:id/preview — parse, map, validate and duplicate-check without mutating workspace data.
 - POST /api/data-migration/jobs/:id/commit — commit a previewed import with { "confirm": true }.
