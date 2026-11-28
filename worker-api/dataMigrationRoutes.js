@@ -182,7 +182,7 @@ function setRows(workspace, entityType, rows) {
 
 function duplicateKey(entityType, record) {
   const value = (item) => String(item ?? '').trim().toLowerCase();
-  if (entityType === 'candidates') return value(record.email) || value(record.phone).replace(/\\D/g, '') || (value(record.name) ? value(record.name) + '|' + value(record.currentCompany) : '');
+  if (entityType === 'candidates') return value(record.email) || value(record.phone).replace(/\D/g, '') || (value(record.name) ? value(record.name) + '|' + value(record.currentCompany) : '');
   if (entityType === 'clients') return value(record.gstin) || (value(record.company) ? value(record.company) + '|' + value(record.email) : '');
   if (entityType === 'requirements') return value(record.title) || value(record.clientId) ? value(record.title) + '|' + value(record.clientId) : '';
   if (entityType === 'documents') return value(record.id) || (value(record.title) ? value(record.title) + '|' + value(record.relatedTo) : '');
@@ -240,6 +240,8 @@ function normalizeArchiveRecords(parsed, job) {
 
 function mapArchiveRecords(records, documents, mapping, sourceSystem) {
   const normalized = {};
+  const allowed = new Set([...DATA_MIGRATION_ENTITY_TYPES.filter((value) => value !== 'documents'), 'documents']);
+  if (Object.keys(records || {}).some((key) => !allowed.has(key))) throw new Error('JSON import contains unsupported entity collections.');
   for (const entityType of DATA_MIGRATION_ENTITY_TYPES.filter((value) => value !== 'documents')) {
     const rows = records?.[entityType];
     if (rows === undefined) continue;
@@ -437,6 +439,8 @@ async function parseImport(job, bytes, workspace, documents, isPreview, backupIn
   if (job.format === 'csv') {
     const parsed = parseCsv(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     if (!job.entity_type || !DATA_MIGRATION_ENTITY_TYPES.includes(job.entity_type)) throw new Error('CSV import requires a supported entity type.');
+    if (job.entity_type === 'documents' && job.options?.includeDocuments !== true) throw new Error('Importing document metadata requires explicit document authorization.');
+    if (job.options?.includeAttachments === true) throw new Error('CSV cannot carry private attachments; use a signed JSON archive.');
     const rows = await verifyTabularManifest(parsed.records, isPreview, backupIntegrity);
     const mapped = mapTabularRows(rows, job);
     return { records: { [job.entity_type]: mapped.records }, documents: [], rowCount: rows.length, errors: mapped.errors, source: null };
@@ -444,6 +448,8 @@ async function parseImport(job, bytes, workspace, documents, isPreview, backupIn
   if (job.format === 'xlsx') {
     const parsed = await parseXlsx(bytes);
     if (!job.entity_type || !DATA_MIGRATION_ENTITY_TYPES.includes(job.entity_type)) throw new Error('XLSX import requires a supported entity type.');
+    if (job.entity_type === 'documents' && job.options?.includeDocuments !== true) throw new Error('Importing document metadata requires explicit document authorization.');
+    if (job.options?.includeAttachments === true) throw new Error('XLSX cannot carry private attachments; use a signed JSON archive.');
     const rows = await verifyTabularManifest(parsed.records, isPreview, backupIntegrity);
     const mapped = mapTabularRows(rows, job);
     return { records: { [job.entity_type]: mapped.records }, documents: [], rowCount: rows.length, errors: mapped.errors, source: null };
@@ -496,7 +502,7 @@ export async function handleDataMigrationRoute(request, {
     || typeof backupIntegrity?.sign !== 'function' || typeof backupIntegrity?.verify !== 'function') {
     return json({ error: 'Tenant-bound data migration is not configured.', code: 'DATA_MIGRATION_NOT_CONFIGURED' }, 503);
   }
-  if (!validOrigin(request, url)) return json({ error: 'Origin is not allowed.' }, 403);
+  if (!validOrigin(request, url) || (request.method === 'POST' && !request.headers.get('origin'))) return json({ error: 'A same-origin request is required.' }, 403);
   let auth;
   try { auth = await authenticateOwner(request, sessions, stores, now); }
   catch { return json({ error: 'Data migration access could not be verified.' }, 503); }
@@ -531,6 +537,7 @@ export async function handleDataMigrationRoute(request, {
       return json({ error: 'Attachment export requires explicit document and sensitive-data confirmation.' }, 400);
     }
     if (options.includeAttachments === true && format !== 'json') return json({ error: 'Document attachments are available only in signed JSON archives.' }, 400);
+    if (operation === 'import' && entityType === 'documents' && options.includeDocuments !== true) return json({ error: 'Document import requires explicit document authorization.' }, 400);
     const requestValue = { operation, format, entityType, sourceSystem, mapping, options };
     const requestHash = await sha256(new TextEncoder().encode(canonicalJson(requestValue)));
     let job;
@@ -641,6 +648,7 @@ export async function handleDataMigrationRoute(request, {
         errors.slice(0, 500), summary, 'import_previewed');
       return json({ job: updated, summary, duplicates: duplicates.slice(0, 200), errors: errors.slice(0, 200) });
     } catch (error) {
+      await repository.updateJob(job.id, actor.id, 'failed', job.progress || {}, [{ message: error.message || 'Import preview failed.' }], {}, 'import_preview_failed').catch(() => {});
       return json({ error: error.message || 'Import preview failed.', code: error.code || 'DATA_MIGRATION_PREVIEW_FAILED' }, error.status || 400);
     }
   }
@@ -680,6 +688,7 @@ export async function handleDataMigrationRoute(request, {
         if (document.attachmentDataUrl) {
           if (options.includeAttachments !== true || options.confirmSensitiveData !== true) throw new Error('Document attachment import requires explicit sensitive-data confirmation.');
           const metadata = await files.write(document.attachmentDataUrl);
+          if (metadata?.privateFile !== true || !UUID_PATTERN.test(String(metadata.privateFileKey || ''))) throw new Error('Imported private attachment storage returned invalid metadata.');
           stagedFiles.push(metadata.privateFileKey);
           document.privateFile = true;
           document.privateFileKey = metadata.privateFileKey;
