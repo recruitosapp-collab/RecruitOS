@@ -258,3 +258,8 @@ The owner-only Admin > Integrations screen is a client of the existing Worker ma
 
 
 The Admin > Integrations role selector reads the active tenant role catalog through `GET /api/integrations/roles`, returning only role ID, display name and module list. This adds no schema object and does not read or expose user rows.
+
+
+## Public API v1 normalized ATS read adapters (2026-11-28)
+
+The public Worker API uses the existing tenant-scoped recruitos_list_requirement_registry, recruitos_list_candidate_registry and recruitos_list_interview_registry read RPCs for those three list resources. The tenant is resolved from the verified API credential and supplied by the Worker-owned tenant store; no request field or header can override it. Each RPC retains its full workspace-ID-set reconciliation check and returns an explicit incomplete-projection marker. The API may use the complete compatibility workspace only for that marker; RPC failure, a missing adapter or an invalid page returns a safe 503. Candidate/submission/interview full-text query search requires the separate candidates:pii:read scope because the underlying indexes include candidate-identifying fields. These migrations remain source-only until disposable PostgreSQL replay, query-plan, rollback and two-tenant tests pass.
