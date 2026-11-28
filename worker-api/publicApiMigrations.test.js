@@ -13,6 +13,7 @@ test('API credentials schema stores only hashes, scopes and bounded rate-limit m
   assert.match(credentialsSql, /rate_limit_per_minute between 1 and 600/);
   assert.match(credentialsSql, /recruitos_public_api_rate_limits/);
   assert.match(credentialsSql, /recruitos_authenticate_public_api_credential/);
+  assert.match(credentialsSql, /workspace_memberships m where m\.tenant_id = v_key\.tenant_id/);
 });
 
 test('API credential and webhook persistence tables enable RLS and revoke direct client/service-role table access', () => {
@@ -34,6 +35,8 @@ test('webhook delivery uses claim leases, idempotent outbox, bounded retries and
   assert.match(webhooksSql, /for update of d skip locked/i);
   assert.match(webhooksSql, /attempt_count = d\.attempt_count \+ 1/);
   assert.match(webhooksSql, /v_delivery\.attempt_count < 8/);
+  assert.match(webhooksSql, /CLAIM_EXPIRED_MAX_ATTEMPTS/);
+  assert.match(webhooksSql, /status in \('pending', 'retrying', 'processing'\)/);
   assert.match(webhooksSql, /recruitos_webhook_delivery_attempts/);
   assert.match(webhooksSql, /response bodies and signing secrets are never persisted/i);
 });
@@ -43,5 +46,7 @@ test('workspace writes enqueue minimized webhook events transactionally', () => 
   assert.match(outboxSql, /when \(new\.store_key = 'workspace'\)/i);
   assert.match(outboxSql, /recruitos_enqueue_webhook_event/);
   assert.match(outboxSql, /changed_fields/);
+  assert.match(outboxSql, /recruitos_revoke_integrations_on_membership_change/);
+  assert.match(outboxSql, /after update or delete on public\.workspace_memberships/i);
   assert.doesNotMatch(outboxSql, /new->>'email'|new->>'phone'/i);
 });
