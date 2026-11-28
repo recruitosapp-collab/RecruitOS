@@ -9,7 +9,7 @@ test('interview detail RPC is tenant-scoped, SECURITY DEFINER and service-role-o
   assert.match(sql, /recruitos_get_interview_registry_record\s*\(\s*p_tenant_id\s+uuid\s*,\s*p_record_id\s+text\s*,\s*p_include_candidate_pii\s+boolean/i);
   assert.match(sql, /security definer/i);
   assert.match(sql, /set search_path\s*=\s*pg_catalog\s*,\s*pg_temp/i);
-  assert.match(sql, /auth\.role\(\)\s*<>\s*'service_role'/i);
+  assert.match(sql, /coalesce\s*\(\s*auth\.role\(\)\s*,\s*''\s*\)\s*<>\s*'service_role'/i);
   assert.match(sql, /where\s+tenant_id\s*=\s*p_tenant_id/i);
   assert.match(sql, /from public\.agencies[\s\S]*?for share/i);
   assert.match(sql, /from public\.workspace_stores[\s\S]*?for share/i);
@@ -32,7 +32,9 @@ test('interview detail RPC reconciles append-only event history and returns meta
   assert.match(sql, /to_snapshot/i);
   assert.match(sql, /changed_fields/i);
   assert.match(sql, /'eventId'[\s\S]*?'changedFields'[\s\S]*?'occurredAt'/i);
-  assert.doesNotMatch(sql, /'actorName'\s*,|'actorId'\s*,|'reason'\s*,|'from'\s*,|'to'\s*,/i);
+  const output = sql.slice(sql.indexOf('select coalesce(jsonb_agg(jsonb_build_object('), sql.indexOf("return jsonb_build_object('rows', jsonb_build_array(v_record)"));
+  assert.ok(output.length > 0);
+  assert.doesNotMatch(output, /'actorName'|'actorId'|'reason'|'from'|'to'/i);
 });
 
 test('candidate name is returned only through the explicit PII switch', async () => {
