@@ -631,3 +631,109 @@ test('submission list rejects unknown and repeated query parameters before regis
   }
   assert.equal(context.registryQuery, null);
 });
+
+
+test('public v1 recruiter list uses the bounded partner registry and omits personal names', async () => {
+  const context = makeRegistryContext({
+    scope: 'recruiters:read', module: 'Recruiters', method: 'listPartnerRegistry',
+    page: {
+      rows: [{
+        id: 'recruiter-1', recruiterCode: 'REC-001', status: 'Active',
+        specialties: ['SaaS'], target: 8, name: 'Private Recruiter', email: 'private@example.test',
+      }],
+      total: 1, page: 1, pageSize: 25, projectionReady: true,
+    },
+  });
+  const response = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/recruiters?q=REC-001&status=Active',
+    { headers: { Authorization: bearer } },
+  ), context);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data[0].recruiterCode, 'REC-001');
+  assert.deepEqual(body.data[0].specialties, ['SaaS']);
+  assert.equal(body.data[0].name, undefined);
+  assert.equal(body.data[0].email, undefined);
+  assert.equal(context.registryQuery.view, 'recruiters');
+  assert.equal(context.registryQuery.query, 'rec-001');
+  assert.equal(context.workspaceReads, 0);
+});
+
+test('public v1 vendor list uses the bounded partner registry and omits contact and tax data', async () => {
+  const context = makeRegistryContext({
+    scope: 'vendors:read', module: 'Vendors', method: 'listPartnerRegistry',
+    page: {
+      rows: [{
+        id: 'vendor-1', vendorCode: 'VEN-001', companyName: 'Northstar Talent',
+        status: 'Active', specialty: 'IT', commissionPercent: 50,
+        name: 'Private Contact', email: 'contact@example.test', gstin: 'PRIVATE',
+      }],
+      total: 1, page: 1, pageSize: 25, projectionReady: true,
+    },
+  });
+  const response = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/vendors?q=Northstar&status=Active',
+    { headers: { Authorization: bearer } },
+  ), context);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data[0].vendorCode, 'VEN-001');
+  assert.equal(body.data[0].companyName, 'Northstar Talent');
+  assert.equal(body.data[0].commissionPercent, 50);
+  assert.equal(body.data[0].name, undefined);
+  assert.equal(body.data[0].email, undefined);
+  assert.equal(body.data[0].gstin, undefined);
+  assert.equal(context.registryQuery.view, 'vendors');
+  assert.equal(context.workspaceReads, 0);
+});
+
+test('partner registry failures fail closed without loading the compatibility workspace', async () => {
+  for (const [resource, scope, module] of [
+    ['recruiters', 'recruiters:read', 'Recruiters'],
+    ['vendors', 'vendors:read', 'Vendors'],
+  ]) {
+    const context = makeRegistryContext({
+      scope, module, method: 'listPartnerRegistry', page: new Error('database unavailable'),
+    });
+    const response = await handlePublicApiRoute(new Request(
+      'https://api.recruitos.test/api/v1/' + resource,
+      { headers: { Authorization: bearer } },
+    ), context);
+    assert.equal(response.status, 503, resource);
+    assert.equal((await response.json()).error.code, 'REGISTRY_UNAVAILABLE', resource);
+    assert.equal(context.workspaceReads, 0, resource);
+  }
+});
+
+test('partner compatibility fallback remains field-minimized and duplicate filters are rejected', async () => {
+  const context = makeRegistryContext({
+    scope: 'vendors:read', module: 'Vendors', method: 'listPartnerRegistry',
+    page: { rows: [], total: 0, page: 1, pageSize: 25, projectionReady: false },
+    workspace: {
+      workspaceData: {
+        Vendors: [{
+          id: 'vendor-1', vendorCode: 'VEN-001', companyName: 'Northstar Talent',
+          name: 'Private Contact', email: 'private@example.test', status: 'Active',
+        }],
+      },
+    },
+  });
+  const fallback = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/vendors?q=Northstar',
+    { headers: { Authorization: bearer } },
+  ), context);
+  assert.equal(fallback.status, 200);
+  const row = (await fallback.json()).data[0];
+  assert.equal(row.companyName, 'Northstar Talent');
+  assert.equal(row.name, undefined);
+  assert.equal(row.email, undefined);
+  assert.equal(context.workspaceReads, 1);
+
+  context.registryQuery = null;
+  const repeated = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/vendors?status=Active&status=Pending',
+    { headers: { Authorization: bearer } },
+  ), context);
+  assert.equal(repeated.status, 400);
+  assert.equal(context.registryQuery, null);
+});

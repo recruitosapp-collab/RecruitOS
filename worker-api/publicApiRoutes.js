@@ -10,6 +10,7 @@ import { listAgreementsFromWorkspace, parseAgreementListQuery } from '../server/
 import { listFinanceRegistryFromWorkspace, parseFinanceRegistryQuery } from '../server/financeRegistryQuery.js';
 import { listClientsFromWorkspace, parseClientListQuery } from '../server/clientRegistryQuery.js';
 import { listSubmissionsFromWorkspace, parseSubmissionListQuery } from '../server/submissionRegistryQuery.js';
+import { listPartnerRegistryFromWorkspace, parsePartnerRegistryQuery } from '../server/partnerRegistryQuery.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RESOURCE_DEFINITIONS = Object.freeze({
@@ -53,11 +54,11 @@ const RESOURCE_DEFINITIONS = Object.freeze({
   },
   recruiters: {
     module: 'Recruiters', scope: 'recruiters:read', store: 'Recruiters',
-    fields: ['id', 'recruiterCode', 'name', 'status', 'specialties', 'target', 'createdAt', 'updatedAt'],
+    fields: ['id', 'recruiterCode', 'status', 'specialties', 'target', 'createdAt', 'updatedAt'],
   },
   vendors: {
     module: 'Vendors', scope: 'vendors:read', store: 'Vendors',
-    fields: ['id', 'vendorCode', 'companyName', 'name', 'status', 'specialty', 'commissionPercent', 'createdAt', 'updatedAt'],
+    fields: ['id', 'vendorCode', 'companyName', 'status', 'specialty', 'commissionPercent', 'createdAt', 'updatedAt'],
   },
 });
 
@@ -277,6 +278,16 @@ const REGISTRY_READERS = Object.freeze({
     parse: (params) => parseFinanceRegistryQuery(params, 'collections'),
     fallback: listFinanceRegistryFromWorkspace,
   },
+  recruiters: {
+    method: 'listPartnerRegistry',
+    parse: (params) => parsePartnerRegistryQuery(params, 'recruiters'),
+    fallback: listPartnerRegistryFromWorkspace,
+  },
+  vendors: {
+    method: 'listPartnerRegistry',
+    parse: (params) => parsePartnerRegistryQuery(params, 'vendors'),
+    fallback: listPartnerRegistryFromWorkspace,
+  },
 });
 
 const PII_SEARCH_RESOURCES = new Set(['candidates', 'submissions', 'placements', 'invoices']);
@@ -488,6 +499,11 @@ function normalizePublicRecord(row, resource) {
     normalized.method = normalized.method || normalized.paymentMethod || '';
     normalized.collectionOwnerId = normalized.collectionOwnerId || normalized.followUpOwnerId || normalized.ownerId || null;
     normalized.nextFollowUpAt = normalized.nextFollowUpAt || normalized.followUpDate || null;
+  } else if (resource === 'recruiters') {
+    normalized.recruiterCode = normalized.recruiterCode || normalized.recordCode || normalized.code || '';
+  } else if (resource === 'vendors') {
+    normalized.vendorCode = normalized.vendorCode || normalized.recordCode || normalized.code || '';
+    normalized.companyName = normalized.companyName || normalized.company || '';
   }
   return normalized;
 }

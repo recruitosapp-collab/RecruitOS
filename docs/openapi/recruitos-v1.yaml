@@ -256,6 +256,7 @@ paths:
     get:
       tags: [ATS]
       operationId: listRecruiters
+      description: Returns recruiter code, status, specialties and target only. Personal recruiter names and contact fields are omitted; q searches only non-contact fields. This is a bounded tenant workspace JSONB read, not normalized profile persistence.
       parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}]
       responses:
         '200': {$ref: '#/components/responses/Paginated'}
@@ -279,6 +280,7 @@ paths:
     get:
       tags: [ATS]
       operationId: listVendors
+      description: Returns vendor code, company name, status, specialty and commission percentage only. Contact names, email, phone, GSTIN, address and notes are omitted; q searches only non-contact fields. This is a bounded tenant workspace JSONB read, not normalized profile persistence.
       parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}]
       responses:
         '200': {$ref: '#/components/responses/Paginated'}
