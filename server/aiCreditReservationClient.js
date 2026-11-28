@@ -123,7 +123,7 @@ export function createAiCreditReservationClient({ tenantId, rpc } = {}) {
       const includedCredits = safeCount(input.includedCredits, 'Included AI credits', { nullable: true })
       const priorUsageCredits = safeCount(input.priorUsageCredits ?? 0, 'Prior AI usage credits')
       const enforcementEnabled = input.enforcementEnabled
-      const actorId = input.actorId == null ? null : boundedText(String(input.actorId), 'AI credit actor ID', 128)
+      const actorId = input.actorId == null ? null : boundedText(input.actorId, 'AI credit actor ID', 128)
       const ttlSeconds = safeCount(input.ttlSeconds ?? DEFAULT_TTL_SECONDS, 'AI reservation TTL', { min: 60, max: 1800 })
       if (!MONTH.test(month) || month.slice(0, 4) === '0000' || !TASKS.has(task)) {
         throw new TypeError('AI credit reservation month or task is invalid.')
