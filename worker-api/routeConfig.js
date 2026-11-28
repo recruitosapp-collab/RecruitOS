@@ -19,6 +19,11 @@ const ROUTES = [
     matches: (path) => path === '/api/documents' || path.startsWith('/api/documents/'),
   },
   {
+    group: 'privacy',
+    flag: 'RECRUITOS_WORKER_PRIVACY_ROUTES_ENABLED',
+    matches: (path) => path === '/api/privacy/requests' || /^\\/api\\/privacy\\/requests\\/[0-9a-f-]{36}$/i.test(path),
+  },
+  {
     group: 'backup',
     flag: 'RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED',
     requiresEncryptionKey: true,
