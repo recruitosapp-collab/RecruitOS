@@ -321,3 +321,40 @@ test('does not match an unsupported method when its route family flag is disable
     tenantId,
   }), null);
 });
+
+
+test('Gemini model discovery shares the generation route secret and tenant requirements', () => {
+  const missing = resolveEnabledRouteConfig({
+    pathname: '/api/ai/models',
+    method: 'GET',
+    env: {
+      SUPABASE_URL: baseEnv.SUPABASE_URL,
+      SUPABASE_SECRET_KEY: baseEnv.SUPABASE_SECRET_KEY,
+      RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED: 'true',
+    },
+    tenantId,
+  });
+  assert.equal(missing?.group, 'ai-generation');
+  assert.equal(missing?.ready, false);
+  assert.deepEqual(missing?.missingBindings, ['GEMINI_API_KEY']);
+
+  const ready = resolveEnabledRouteConfig({
+    pathname: '/api/ai/models',
+    method: 'GET',
+    env: { ...baseEnv, RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED: 'true' },
+    tenantId,
+  });
+  assert.equal(ready?.group, 'ai-generation');
+  assert.equal(ready?.ready, true);
+});
+
+test('unsupported methods on Gemini model discovery remain in the enabled Worker route family', () => {
+  const result = resolveEnabledRouteConfig({
+    pathname: '/api/ai/models',
+    method: 'POST',
+    env: { ...baseEnv, RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED: 'true' },
+    tenantId,
+  });
+  assert.equal(result?.group, 'ai-generation');
+  assert.equal(result?.ready, true);
+});
