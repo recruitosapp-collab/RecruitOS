@@ -369,3 +369,10 @@ Integration boundaries:
 - PR #179 contributes strict boolean/module request validation.
 
 These branches have overlapping `worker.js`, `routeConfig.js`, tests and roadmap files. Reconcile those exact files into one dependency chain; do not blind-merge or overwrite one sibling's registration/security behavior. Keep all feature flags off until disposable PostgreSQL and authenticated Worker staging pass.
+
+
+## 2026-11-28 — Worker settings atomicity
+
+The Worker-native `PUT /api/settings` handler no longer performs separate settings and audit-store writes. It calls `replaceSettingsWithAudit`, which dispatches to the tenant-bound `recruitos_replace_workspace_settings_with_audit` RPC. The handler fails closed when the adapter is missing, returns HTTP 409 for an optimistic snapshot conflict, and performs no write for a no-op update. The RPC rechecks the active owner inside the transaction, preserves non-editable settings metadata, validates the audit field list against the actual diff, and commits settings plus audit together.
+
+The migration `20261128130000_recruitos_atomic_settings_store_audit.sql` is source-only and unapplied. The `RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED` flag remains off; no production Worker or Render routing change was made. Focused Node execution and disposable PostgreSQL staging remain pending.
