@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { writeDocument } from './documentStorage'
+import AiConsentPanel from './AiConsentPanel.jsx'
 
 const taskLabels = {
   match: 'Match candidates to a requirement',
@@ -189,6 +190,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     <section className="panel ai-assistant-panel">
       <div className="workspace-module-heading"><div><h2>AI Assistant</h2><p>Review-first recruitment tools. Generated content remains an editable draft and never triggers a hiring or workflow decision.</p></div><button type="button" className="secondary-button" onClick={loadModels}>Refresh models</button></div>
       <div className="ai-local-notice"><strong>Provider and privacy</strong><span>Cloudflare Worker mode sends approved prompts to Google Gemini only after durable consent and AI-credit checks. Explicit Node rollback uses the configured local Ollama provider. Candidate matching omits names and contact details; every result requires human review.</span></div>
+      {user?.isOwner === true && <AiConsentPanel candidates={candidates} />}
       <div className="ai-model-row"><span>{modelStatus}</span><label>Configured model<select value={model} onChange={(event) => setModel(event.target.value)} disabled={!models.length}><option value="">Select a configured model</option>{models.map((name) => <option key={name}>{name}</option>)}</select></label></div>
       {!models.length && <p className="ai-setup-hint">For Cloudflare mode, configure GEMINI_API_KEY as a Worker secret and set GEMINI_MODEL to an approved model. Explicit Node rollback requires Ollama on the API host. Provider secrets are never sent to the browser.</p>}
       <form onSubmit={generate}>

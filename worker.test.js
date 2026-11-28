@@ -1397,3 +1397,23 @@ test('enabled Gemini model discovery fails closed before any upstream call when 
     assert.equal(calls.length, 0);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test('keeps AI consent management in the Worker and fails closed when its separate flag is disabled', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalled = false;
+  globalThis.fetch = async () => { upstreamCalled = true; return Response.json({ unexpected: true }); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/consent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://' + productionHost },
+      body: JSON.stringify({ action: 'grant' }),
+    }), {
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 501);
+    assert.equal((await response.json()).code, 'AI_CONSENT_ROUTES_DISABLED');
+    assert.equal(upstreamCalled, false);
+  } finally { globalThis.fetch = originalFetch; }
+});

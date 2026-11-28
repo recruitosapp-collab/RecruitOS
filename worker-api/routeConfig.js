@@ -33,6 +33,12 @@ const ROUTES = [
     matches: (path) => path === '/api/backup' || path === '/api/backup/restore',
   },
   {
+    group: 'ai-consent',
+    flag: 'RECRUITOS_WORKER_AI_CONSENT_ROUTES_ENABLED',
+    matchesPath: (path) => path === '/api/ai/consent',
+    matches: (path, method) => path === '/api/ai/consent' && ['GET', 'POST'].includes(method),
+  },
+  {
     group: 'ai-generation',
     flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED',
     requiresGemini: true,

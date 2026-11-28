@@ -46,3 +46,11 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 ## Accessibility and responsive behavior
 
 Keyboard-operable menus/dialogs, visible focus, labels and validation messages; do not encode status by color alone. On narrow screens, turn wide registers into compact cards or horizontally scrollable tables without hiding key actions.
+
+
+## AI Assistant — external processing consent
+
+- Workspace owners can review and record tenant-level external-AI consent and candidate-specific consent from the AI Assistant privacy panel.
+- Grant/withdraw actions require a consent-version label, a non-PII evidence reference and explicit confirmation; the screen records an existing consent and must never imply that it collected a candidate's consent.
+- Candidate choices are limited to records with stable UUID references. The panel shows current grant/withdraw/missing status without exposing evidence references.
+- Consent administration is separately feature-gated and does not require Gemini credentials. AI generation remains independently gated by tenant consent, candidate consent where applicable, published entitlements, credit reservation and the Gemini Worker secret.
