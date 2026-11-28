@@ -87,21 +87,47 @@ export async function recordCloudCandidatePipeline({
 }
 
 
-export async function recordCloudCandidateConsentAndAudit({ expectedWorkspace, workspace, auditEvents, consentEvent }) {
+export async function recordCloudCandidateConsentAndAudit({
+  expectedWorkspace, workspace, auditEvents, consentEvent,
+  candidateRows = [], candidateSkills = [], candidateEmployments = [],
+  candidateEducation = [], candidateEvents = [], submissions = [], pipelineEvents = [],
+  interviews = [], interviewEvents = [], interviewAuditEvents = [],
+}) {
   if (!cloudPersistenceEnabled) throw new Error('RecruitOS candidate consent transaction is unavailable.');
   if (!expectedWorkspace || typeof expectedWorkspace !== 'object' || Array.isArray(expectedWorkspace)
     || !workspace || typeof workspace !== 'object' || Array.isArray(workspace)
-    || !Array.isArray(auditEvents) || !consentEvent || typeof consentEvent !== 'object' || Array.isArray(consentEvent)) {
+    || !Array.isArray(auditEvents) || !Array.isArray(candidateRows) || !Array.isArray(candidateEvents)
+    || !Array.isArray(submissions) || !Array.isArray(pipelineEvents)
+    || !Array.isArray(interviews) || !Array.isArray(interviewEvents) || !Array.isArray(interviewAuditEvents)
+    || !consentEvent || typeof consentEvent !== 'object' || Array.isArray(consentEvent)) {
     throw new Error('RecruitOS candidate consent transaction payload is invalid.');
   }
+  const candidatePayload = buildCandidateWorkflowPayload({
+    tenantId, expectedWorkspace, workspace, auditEvents, submissions, pipelineEvents,
+    candidateRows, candidateSkills, candidateEmployments, candidateEducation, candidateEvents,
+  });
+  const { interviewRows, interviewEventRows } = toInterviewPersistenceRows({ interviews, events: interviewEvents });
+  const recruitment = {
+    candidates: candidatePayload.p_candidates,
+    candidate_skills: candidatePayload.p_candidate_skills,
+    candidate_employments: candidatePayload.p_candidate_employments,
+    candidate_education: candidatePayload.p_candidate_education,
+    candidate_events: candidatePayload.p_candidate_events,
+    submissions: candidatePayload.p_submissions,
+    pipeline_events: candidatePayload.p_pipeline_events,
+    interviews: interviewRows,
+    interview_events: interviewEventRows,
+    interview_audit_events: interviewAuditEvents,
+  };
   const { data, error } = await supabase.rpc('recruitos_record_candidate_consent', {
     p_tenant_id: tenantId,
     p_expected_workspace: expectedWorkspace,
     p_workspace: workspace,
     p_audit_events: auditEvents,
     p_consent_event: consentEvent,
+    p_recruitment: recruitment,
   });
-  if (error) throw new Error('Could not atomically save candidate consent evidence and audit events.');
+  if (error) throw new Error('Could not atomically save candidate consent, profile, pipeline and interview changes.');
   if (!data || typeof data.saved !== 'boolean') throw new Error('RecruitOS candidate consent RPC returned an invalid result.');
   return { saved: data.saved, reason: data.reason || null, duplicate: data.duplicate === true };
 }
