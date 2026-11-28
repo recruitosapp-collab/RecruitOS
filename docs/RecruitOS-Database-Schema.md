@@ -83,6 +83,8 @@ Candidate/client/requirement/recruiter/vendor references in these early relation
 | `vendor_agreements` | vendor, document/version, commission split, term and payout conditions |
 | `vendor_submissions` / `vendor_payouts` | vendor-candidate-requirement attribution, placement, commission, linked vendor invoice asset ID/reference, amount, due date and approval/payment state; prototype enforces the linked bill balance |
 
+Implementation status (2026-11-29): the current relational finance chain includes `payments`, `payment_allocations` and `payment_events`; invoice registers, invoice items/adjustments and collection follow-ups still use the workspace JSONB compatibility store. Public API invoice/collection detail uses a bounded single-record RPC over that source and is not evidence that the proposed normalized finance tables exist. Do not mark invoice/collection relational persistence complete until tenant-scoped tables, immutable financial history and atomic invoice/receipt reconciliation are implemented and staged.
+
 ## Shared services and reporting
 
 `document_assets` stores private file metadata; `notifications` stores event, recipient, channel, scheduled/delivered state; `import_jobs` and `export_jobs` track large transfers; `ai_jobs` stores task, input asset references, model/provider, review state and output provenance. AI results remain drafts until a user accepts them. Reports query indexed operational data and never treat demo seed figures as real totals.

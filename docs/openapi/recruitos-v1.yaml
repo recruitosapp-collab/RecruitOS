@@ -206,6 +206,7 @@ paths:
     get:
       tags: [Finance]
       operationId: getInvoice
+      description: Returns one exact tenant-scoped invoice through a bounded service-role RPC over the workspace JSONB compatibility source. The allowlisted detail includes invoice identity, client/agreement IDs, dates, currency, totals, balance and line-item/adjustment counts only. Client billing details, GSTIN, candidate names/IDs, line-item descriptions, document references and internal notes are excluded. This is not normalized invoice-table persistence.
       parameters: [{$ref: '#/components/parameters/id'}]
       responses:
         '200': {$ref: '#/components/responses/Item'}
@@ -229,6 +230,7 @@ paths:
     get:
       tags: [Finance]
       operationId: getCollection
+      description: Returns one exact tenant-scoped collection through a bounded service-role RPC over the workspace JSONB compatibility source. The allowlisted detail includes invoice/client IDs, payment reference, received amount, currency, method, status and follow-up owner ID/date only. Owner names, follow-up notes, client/contact details, candidate data and receipt document keys are excluded. This is not normalized collection-follow-up persistence.
       parameters: [{$ref: '#/components/parameters/id'}]
       responses:
         '200': {$ref: '#/components/responses/Item'}

@@ -225,3 +225,52 @@ export function normalizeFinanceRegistryPage(data, query) {
   });
   return { rows, total: data.total, page: query.page, pageSize: query.pageSize, projectionReady: true, source: 'workspace_jsonb' };
 }
+
+
+const FINANCE_DETAIL_FIELDS = Object.freeze({
+  invoices: new Set(['id','invoice','clientId','agreementId','issued','dueDate','currency','subtotal','tax','tds','total','balance','status','lineItemCount','adjustmentCount','createdAt','updatedAt']),
+  collections: new Set(['id','invoiceId','clientId','paymentReference','received','currency','paymentMethod','status','receivedAt','followUpOwnerId','followUpDate','createdAt','updatedAt']),
+});
+function validateFinanceDetailText(value, field, maximum, optional = true) {
+  if (value === null || value === undefined) { if (optional) return; throw new Error('RecruitOS finance detail returned invalid ' + field + '.'); }
+  if (typeof value !== 'string' || value.length > maximum || value.trim() !== value || /[\u0000-\u001f\u007f]/.test(value)) throw new Error('RecruitOS finance detail returned invalid ' + field + '.');
+}
+function validateFinanceDetailMoney(value, field) {
+  if (value === null || value === undefined) return;
+  const validNumber = typeof value === 'number' && Number.isFinite(value) && value >= 0;
+  const validString = typeof value === 'string' && /^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,4})?$/.test(value);
+  if (!validNumber && !validString) throw new Error('RecruitOS finance detail returned invalid ' + field + '.');
+}
+function validateFinanceDetailDate(value, field) {
+  if (value === null || value === undefined) return;
+  validateFinanceDetailText(value, field, 64);
+  if (!Number.isFinite(Date.parse(value))) throw new Error('RecruitOS finance detail returned invalid ' + field + '.');
+}
+/** Validates one allowlisted finance record returned by the tenant-bound detail RPC. */
+export function normalizeFinanceRegistryRecord(data, view, recordId) {
+  const id = text(recordId);
+  if (!['invoices','collections'].includes(view) || !id || id.length > MAX_ID_LENGTH || id !== recordId) throw new Error('RecruitOS finance detail query is invalid.');
+  if (!data || typeof data !== 'object' || Array.isArray(data) || typeof data.projection_ready !== 'boolean' || !Object.prototype.hasOwnProperty.call(data,'record')) throw new Error('RecruitOS finance detail registry returned an invalid response.');
+  if (!data.projection_ready) {
+    if (data.record !== null) throw new Error('RecruitOS finance detail returned an inconsistent compatibility marker.');
+    return { projectionReady:false, record:null };
+  }
+  if (data.record === null) return { projectionReady:true, record:null };
+  const row=data.record;
+  if (!row || typeof row !== 'object' || Array.isArray(row) || Object.keys(row).some(key=>!FINANCE_DETAIL_FIELDS[view].has(key)) || row.id !== id) throw new Error('RecruitOS finance detail registry returned an invalid or mismatched record.');
+  validateFinanceDetailText(row.id,'record ID',MAX_ID_LENGTH,false);
+  if (view==='invoices') {
+    validateFinanceDetailText(row.invoice,'invoice number',120,false);
+    for (const [key,max] of [['clientId',128],['agreementId',128],['status',64],['createdAt',64],['updatedAt',64]]) validateFinanceDetailText(row[key],key,max);
+    for (const key of ['issued','dueDate']) validateFinanceDetailDate(row[key],key);
+    for (const key of ['subtotal','tax','tds','total','balance']) validateFinanceDetailMoney(row[key],key);
+    if (typeof row.currency!=='string' || !/^[A-Z]{3}$/.test(row.currency)) throw new Error('RecruitOS finance detail returned invalid currency.');
+    for (const key of ['lineItemCount','adjustmentCount']) if (!Number.isSafeInteger(row[key]) || row[key]<0 || row[key]>10000) throw new Error('RecruitOS finance detail returned invalid '+key+'.');
+  } else {
+    for (const [key,max] of [['invoiceId',128],['clientId',128],['paymentReference',120],['paymentMethod',64],['status',64],['followUpOwnerId',128],['createdAt',64],['updatedAt',64]]) validateFinanceDetailText(row[key],key,max);
+    validateFinanceDetailMoney(row.received,'received amount');
+    for (const key of ['receivedAt','followUpDate']) validateFinanceDetailDate(row[key],key);
+    if (typeof row.currency!=='string' || !/^[A-Z]{3}$/.test(row.currency)) throw new Error('RecruitOS finance detail returned invalid currency.');
+  }
+  return { projectionReady:true, record:row };
+}

@@ -50,10 +50,12 @@ const RESOURCE_DEFINITIONS = Object.freeze({
   invoices: {
     module: 'Invoices', scope: 'invoices:read', store: 'Invoices',
     fields: ['id', 'invoiceNumber', 'clientId', 'agreementId', 'issueDate', 'dueDate', 'currency', 'subtotal', 'tax', 'tds', 'total', 'balance', 'status', 'createdAt', 'updatedAt'],
+    detailFields: ['id', 'invoiceNumber', 'clientId', 'agreementId', 'issueDate', 'dueDate', 'currency', 'subtotal', 'tax', 'tds', 'total', 'balance', 'status', 'lineItemCount', 'adjustmentCount', 'createdAt', 'updatedAt'],
   },
   collections: {
     module: 'Collections', scope: 'collections:read', store: 'Collections',
     fields: ['id', 'invoiceId', 'clientId', 'reference', 'amount', 'currency', 'method', 'status', 'receivedAt', 'collectionOwnerId', 'nextFollowUpAt', 'createdAt', 'updatedAt'],
+    detailFields: ['id', 'invoiceId', 'clientId', 'reference', 'amount', 'currency', 'method', 'status', 'receivedAt', 'collectionOwnerId', 'nextFollowUpAt', 'createdAt', 'updatedAt'],
   },
   agreements: {
     module: 'Agreements', scope: 'agreements:read', store: 'Agreements',
@@ -653,6 +655,8 @@ function normalizePublicRecord(row, resource) {
   } else if (resource === 'invoices') {
     normalized.invoiceNumber = normalized.invoiceNumber || normalized.invoice || '';
     normalized.issueDate = normalized.issueDate || normalized.issued || null;
+    normalized.lineItemCount = Number.isSafeInteger(normalized.lineItemCount) ? normalized.lineItemCount : (Array.isArray(normalized.lineItems) ? normalized.lineItems.length : 0);
+    normalized.adjustmentCount = Number.isSafeInteger(normalized.adjustmentCount) ? normalized.adjustmentCount : (Array.isArray(normalized.adjustments) ? normalized.adjustments.length : 0);
   } else if (resource === 'collections') {
     normalized.reference = normalized.reference || normalized.paymentReference || '';
     normalized.amount = normalized.amount ?? normalized.received ?? null;
@@ -938,6 +942,30 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
         return json({ version: 'v1', data: record, request_id: requestId }, 200, rateHeaders);
       }
       // Only an explicit empty incomplete-projection marker permits the complete same-tenant compatibility snapshot fallback.
+    }
+    if (resource === 'invoices' || resource === 'collections') {
+      if (!id || id.length > 128 || id !== id.trim() || id.includes('/') || id.includes('\\')
+        || [...id].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+        return errorResponse('INVALID_ID', 'Finance record ID is invalid.', 400, requestId, rateHeaders);
+      }
+      let detail;
+      try {
+        if (typeof stores.getFinanceRegistryRecord !== 'function') throw new Error('Finance detail adapter is unavailable.');
+        detail = await stores.getFinanceRegistryRecord(resource, id);
+      } catch {
+        return errorResponse('REGISTRY_UNAVAILABLE', 'The finance detail registry could not be loaded. Retry after the registry is available.', 503, requestId, rateHeaders);
+      }
+      if (!detail || typeof detail !== 'object' || typeof detail.projectionReady !== 'boolean'
+        || (detail.projectionReady && detail.record !== null && (!detail.record || typeof detail.record !== 'object' || Array.isArray(detail.record)))
+        || (!detail.projectionReady && detail.record !== null)) {
+        return errorResponse('REGISTRY_UNAVAILABLE', 'The finance detail registry returned an invalid response.', 503, requestId, rateHeaders);
+      }
+      // An incomplete finance marker is unavailable, not permission to load the full workspace.
+      if (!detail.projectionReady) return errorResponse('REGISTRY_UNAVAILABLE', 'The finance detail projection is not ready.', 503, requestId, rateHeaders);
+      if (!detail.record) return errorResponse('NOT_FOUND', 'Resource was not found.', 404, requestId, rateHeaders);
+      if (detail.record.id !== id) return errorResponse('REGISTRY_UNAVAILABLE', 'The finance detail registry returned a different record ID.', 503, requestId, rateHeaders);
+      const record = projectRecord(normalizePublicRecord(detail.record, resource), definition, false, true);
+      return json({ version: 'v1', data: record, request_id: requestId }, 200, rateHeaders);
     }
     if (resource === 'clients') {
       let detail;

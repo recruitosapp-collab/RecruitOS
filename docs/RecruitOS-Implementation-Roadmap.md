@@ -39,6 +39,12 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 - [x] Downloadable CSV export for the current business performance report.
 - Acceptance: invoice totals and balances reconcile to allocations; report values match source registers.
 
+### 2026-11-29 Public API finance detail parity
+
+- [x] Add `GET /api/v1/invoices/{id}` and `GET /api/v1/collections/{id}` using an exact-ID, tenant-bound RPC that returns only allowlisted scalar fields and counts.
+- [x] Reject incomplete/malformed finance detail projections and mismatched IDs without loading the full workspace snapshot into the Worker.
+- [ ] Implement normalized tenant-scoped invoice, invoice-item, adjustment and collection-follow-up persistence with immutable history and atomic reconciliation; current invoice/collection API reads remain workspace JSONB compatibility reads.
+
 ## Phase 3 — Workforce and vendor operations
 
 - [ ] Recruiter targets, assignments, incentives and productivity reporting. Monthly placement targets, requirement/candidate/placement recruiter links, assigned-candidate and submission counts, period-based joined/fee/incentive summaries, recruiter-linked incentive drafts/approvals/payments and paid-vs-estimated reporting are implemented. A tenant-scoped recruiter incentive/event ledger and atomic placement+incentive RPC overload are in source; isolated PostgreSQL migration/runtime verification and broader productivity measures remain.

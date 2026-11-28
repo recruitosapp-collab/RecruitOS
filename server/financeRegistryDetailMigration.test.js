@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+const root=new URL('../',import.meta.url);
+const migration=await readFile(new URL('supabase/migrations/20261129090000_recruitos_finance_registry_detail_read.sql',root),'utf8');
+const preflight=await readFile(new URL('supabase/verification/finance_registry_detail_preflight.sql',root),'utf8');
+const postflight=await readFile(new URL('supabase/verification/finance_registry_detail_postflight.sql',root),'utf8');
+const rollback=await readFile(new URL('supabase/verification/finance_registry_detail_rollback.sql',root),'utf8');
+test('finance detail RPC is service-role-only, tenant-bound and locked',()=>{assert.match(migration,/auth\.role\(\).*service_role/s);assert.match(migration,/set search_path = pg_catalog, pg_temp/i);assert.match(migration,/from public\.agencies where id=p_tenant_id for share/i);assert.match(migration,/ws\.tenant_id=p_tenant_id and ws\.store_key='workspace'[\s\S]*for share/i);assert.match(migration,/grant execute[\s\S]*to service_role/i);assert.match(migration,/revoke all[\s\S]*from public,anon,authenticated,service_role/i);});
+test('checks the JSONB type before calling array_length',()=>{assert.match(migration,/jsonb_typeof\(v_rows\) is distinct from 'array' then[\s\S]*?jsonb_array_length\(v_rows\)>10000/i);});
+test('finance detail returns one exact allowlisted row and safe counts',()=>{assert.match(migration,/where item\.value->>'id'=p_record_id/i);assert.match(migration,/v_total<>v_unique/i);assert.match(migration,/v_invoice_total<>v_invoice_unique/i);assert.match(migration,/'lineItemCount'/);assert.match(migration,/'adjustmentCount'/);assert.match(migration,/'followUpOwnerId'/);assert.match(migration,/'paymentReference'/);assert.doesNotMatch(migration,/'clientName'|'candidateName'|'candidateIds'|'gstin'|'billingAddress'|'followUpOwner'|'followUpNote'|'receiptDocumentId'/i);});
+test('verification SQL is read-only and rollback drops only the RPC',()=>{assert.doesNotMatch(preflight+postflight,/\b(insert|update|delete|truncate|alter|drop)\b/i);assert.match(postflight,/has_function_privilege\('service_role'/i);assert.match(postflight,/has_function_privilege\('anon'/i);assert.match(rollback,/^-- DISPOSABLE STAGING ONLY[\s\S]*drop function if exists public\.recruitos_get_finance_workspace_record/i);});
