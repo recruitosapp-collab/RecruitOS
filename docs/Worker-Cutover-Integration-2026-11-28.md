@@ -637,3 +637,12 @@ The latest exact route source audit found one route-family switch, five family r
 - 11/11 static SQL contract assertions passed against the current owner-bootstrap migration and existing session/membership schema: four-argument signature, SHA-256 digest-only session column, session insert, membership insert, audit ordering, session validation before writes, pinned search_path, four-argument revoke/grant and unique membership constraint.
 - 27/27 modified Worker/Node JavaScript source and test files passed syntax-only V8 parsing after ESM import/export declarations were removed.
 - These checks are focused harness/static checks only. No full Node test suite, Vite build, oxlint, PostgreSQL compile/replay/rollback/concurrency or real Cloudflare Worker edge HTTP was run.
+
+
+## Latest integration review — 2026-11-28 17:58 IST
+
+- Fixed a doubled-backslash in the owner-bootstrap SQL email-domain regex. The previous PostgreSQL pattern would require a literal backslash before the domain separator; the corrected POSIX `[.]` expression accepts ordinary dotted domains without escape ambiguity.
+- Added a regression assertion to `worker-api/ownerBootstrapAtomicity.test.js` for the exact SQL predicate and uniqueness.
+- Local Node equivalent-pattern check: 6/6 cases passed (valid dotted domains, malformed/no-dot addresses and surrounding whitespace). This does not substitute for PostgreSQL parser/replay testing.
+- The migration remains source-only and unapplied. Full repository tests/build/lint, PostgreSQL replay/rollback/concurrency and current-head Cloudflare edge smoke remain release blockers.
+- Render service `srv-dbuut5jl550s73bocf9g` remains active standby; no Render, production Cloudflare or production database mutation was performed.
