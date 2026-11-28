@@ -572,3 +572,11 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [x] Add helper validation and regression tests for scope dependencies, expiry/rate limits, unsafe webhook URL classes, same-origin request configuration and HTTP 501/503 handling.
 - [ ] Execute focused Node tests, full `npm test`, Vite build and oxlint from a complete checkout.
 - [ ] Complete disposable PostgreSQL migration replay/rollback, two-tenant authorization, production/Preview isolation, webhook receiver E2E and egress/DNS controls before enabling the UI in production.
+
+
+## 2026-11-28 — Worker-native integration role catalog
+
+- [x] Add owner-session-only `GET /api/integrations/roles` to return active tenant role IDs/names/modules for the Admin UI.
+- [x] Keep role catalog reads inside the existing public-api Worker route group; no `/api/roles` Node/Render dependency is added to the Integrations UI.
+- [x] Return only allowlisted role metadata; no users, role secrets or unrelated permissions.
+- [ ] Validate role catalog response and Admin UI against signed-in two-tenant Worker staging.

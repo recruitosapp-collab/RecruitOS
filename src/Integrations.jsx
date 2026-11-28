@@ -97,12 +97,7 @@ export default function Integrations({ user }) {
       integrationRequest('/api/integrations/api-keys'),
       integrationRequest('/api/integrations/webhooks'),
       integrationRequest('/api/integrations/webhooks/events'),
-      (async () => {
-        const response = await fetch('/api/roles', { credentials: 'same-origin' });
-        const result = await response.json().catch(() => null);
-        if (!response.ok || !result) throw new Error(result?.error || 'Workspace roles are unavailable.');
-        return result.roles || [];
-      })(),
+      integrationRequest('/api/integrations/roles').then((result) => result.roles || []),
     ]);
     if (!activeRef.current) return;
     const [keyResult, webhookResult, eventResult, roleResult] = results;

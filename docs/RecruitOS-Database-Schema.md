@@ -255,3 +255,6 @@ Webhook subscription creation stores the trusted Worker environment; the schedul
 ## Admin Integrations UI — 2026-11-28
 
 The owner-only Admin > Integrations screen is a client of the existing Worker management RPCs and introduces no tables, columns, migrations or direct database access. It calls the existing API key and webhook management routes with same-origin session credentials; tenant identity and actor authorization remain server-derived. Plaintext API tokens and webhook signing secrets are displayed once in ephemeral component state only. The UI never receives the Supabase service-role key, credential hash, encrypted signing secret, webhook payload body or delivery claim token. HTTP 501 means the Worker feature flag is disabled; HTTP 503 is an unavailable persistence/configuration state and must not fall back to Node/Render.
+
+
+The Admin > Integrations role selector reads the active tenant role catalog through `GET /api/integrations/roles`, returning only role ID, display name and module list. This adds no schema object and does not read or expose user rows.

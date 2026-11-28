@@ -184,3 +184,8 @@ The UI warns that URL parsing/HTTPS checks are not a complete SSRF defence. Prod
 ### Disabled route behavior and legacy proxy isolation
 
 `/api/v1` and `/api/integrations` are Worker-only path families. If `RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED` is not enabled, the Worker returns HTTP 501 with `WORKER_PUBLIC_API_NOT_ENABLED` before considering the legacy API proxy. These paths never fall through to Node/Render, even while the global legacy fallback remains available for other not-yet-migrated API families. When the public-api route flag is enabled but required Supabase or webhook-encryption bindings are missing, the Worker returns HTTP 503 without proxying.
+
+
+### Owner role catalog for credential management
+
+`GET /api/integrations/roles` is an owner-session-only management route used by Admin > Integrations. It returns only active tenant role IDs, display names and module lists so the UI can filter credential scopes before submission. It does not expose user records, internal role metadata or permissions outside the module list. The route is part of the existing Worker `public-api` route group and never falls through to Node/Render while disabled.
