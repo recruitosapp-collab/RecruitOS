@@ -13,6 +13,7 @@ export const DATA_MIGRATION_ADAPTERS = Object.freeze({
     description: 'Starter aliases for common applicant-tracking exports. Verify source meanings and relationship IDs.',
     mappings: Object.freeze({
       candidates: Object.freeze({
+        'Candidate ID': 'externalId',
         'Candidate Name': 'name',
         'Full Name': 'name',
         'Email Address': 'email',
@@ -31,6 +32,7 @@ export const DATA_MIGRATION_ADAPTERS = Object.freeze({
         'External Candidate ID': 'externalId',
       }),
       requirements: Object.freeze({
+        'Job ID': 'externalId',
         'Job Title': 'title',
         'Position Title': 'title',
         'Client ID': 'clientId',
@@ -47,6 +49,7 @@ export const DATA_MIGRATION_ADAPTERS = Object.freeze({
         'Candidate ID': 'candidateId',
         'Job ID': 'requirementId',
         'Requirement ID': 'requirementId',
+        'Interview ID': 'externalId',
         'Interview Date': 'scheduledAt',
         'Interview Round': 'round',
         'Interviewer Name': 'interviewer',
@@ -81,6 +84,7 @@ export const DATA_MIGRATION_ADAPTERS = Object.freeze({
     mappings: Object.freeze({
       clients: Object.freeze({
         'Company Name': 'company',
+        'Account ID': 'externalId',
         'Account Name': 'company',
         'Organization Name': 'company',
         'Industry': 'industry',
@@ -99,6 +103,7 @@ export const DATA_MIGRATION_ADAPTERS = Object.freeze({
         'External Account ID': 'externalId',
       }),
       vendors: Object.freeze({
+        'Vendor ID': 'externalId',
         'Vendor Name': 'name',
         'Agency Name': 'name',
         'Contact Name': 'contact',
