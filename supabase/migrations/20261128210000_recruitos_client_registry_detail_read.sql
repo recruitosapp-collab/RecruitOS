@@ -81,7 +81,7 @@ begin
             and c.client_id = trim(item.value ->> 'id')
             and c.source_snapshot = item.value
             and c.client_code is not distinct from nullif(trim(item.value ->> 'recordCode'), '')
-            and c.company_name is not distinct from nullif(item.value ->> 'company', '')
+            and c.company_name is not distinct from nullif(trim(item.value ->> 'company'), '')
             and c.industry is not distinct from coalesce(item.value ->> 'industry', '')
             and c.company_size is not distinct from coalesce(item.value ->> 'companySize', '')
             and c.gstin is not distinct from coalesce(item.value ->> 'gstin', '')
