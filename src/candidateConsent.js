@@ -323,4 +323,5 @@ export function applyCandidateConsentAction(workspace, candidateId, input, actor
     interviews: Array.isArray(interviews) ? interviews : [],
     auditEvents,
     duplicate: false,
-  }
+  };
+}
