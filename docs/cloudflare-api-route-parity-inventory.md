@@ -275,3 +275,12 @@ PR #188 now rejects non-boolean values for user active state and role canEdit/ca
 The main Worker session store is tenant-scoped by the configured Worker tenant ID, and store/RPC calls include that tenant ID. However, a fresh count-only Supabase check shows workspace_memberships has zero rows, and its table comment states it is not yet wired into application routes. Current native route authentication checks a tenant-scoped durable session plus an active user in the tenant users store, but does not read workspace_memberships. Therefore membership revocation is not enforced on GET/read requests. Owner bootstrap must create the membership row and a shared membership-aware auth check must be integrated before multi-tenant cutover.
 
 Separate user/role/settings/workspace data and audit writes also remain in the minimal PR #188 route handlers. The atomic RPC work in #177/#179/#183/#186 has not been ported or staging-verified. Keep all five route flags default-off until the corresponding atomic migrations and two-tenant PostgreSQL/Worker tests pass.
+
+## Run 11 — membership-aware sessions and strict permissions
+
+The Worker integration now uses a shared authorization helper. Owner, canEdit and canManageTeam are granted only for actual JSON boolean `true`; string values such as `"false"` cannot become truthy permissions. Module access requires an actual array containing the requested module.
+
+The shared durable session repository checks `workspace_memberships` for an active row scoped by both the configured tenant UUID and session user UUID before creating a session, and rechecks that active membership on every session lookup. Missing, invited or suspended membership denies the request and revokes the stale session.
+
+The current main schema already creates `workspace_memberships(tenant_id, user_id, role_key, status)`; owner bootstrap and user replacement synchronize these rows. No migration is added for this code-level check. Current live inventory has zero memberships and zero auth users, so no existing signed-in test user is available. PostgreSQL concurrency/atomic membership-disable plus session-create remains a staging gate; no production database write or migration was performed.
+

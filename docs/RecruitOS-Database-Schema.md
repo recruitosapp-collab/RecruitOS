@@ -109,3 +109,13 @@ These structures are a design target only; the current local JSON prototype does
 - Subscription, invoice, payment, credit, override and plan-change events are auditable.
 - Gateway webhooks require signature verification, idempotency and safe retry handling.
 - Plan deletion should be soft/deactivation only when subscriptions or historical invoices reference it.
+
+
+## Worker session and membership enforcement
+
+The platform foundation includes `workspace_memberships(tenant_id, user_id, role_key, status)` with server-only service-role access. Owner bootstrap creates the active owner membership; user-store replacement synchronizes active/suspended membership rows.
+
+The Worker session repository treats that table as an authorization source: session creation requires an active row matching both the configured tenant and user, and every durable-session lookup rechecks the same pair. Missing or suspended membership denies the request and revokes the stale session. A membership in another tenant must never satisfy the check.
+
+These code-level checks do not replace disposable PostgreSQL concurrency tests. Atomic membership disable/session revocation and session creation still require staged transaction design and two-tenant race tests before route flags can be enabled.
+

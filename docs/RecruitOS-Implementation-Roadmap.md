@@ -194,3 +194,13 @@ Owner-confirmed build-phase scope: no client/customer production data exists. Do
 ### Release acceptance
 
 Keep all five native route flags default-off and keep Render service srv-dbuut5jl550s73bocf9g active as standby. Do not disable fallback or claim production switched until a current-head isolated RecruitOS Cloudflare deployment proves Node route parity, auth/session, membership and two-tenant isolation, CRUD, billing/Cashfree, documents/private storage compensation, synthetic imports/exports, webhook egress, frontend E2E, PostgreSQL migration replay/rollback/concurrency and real Worker HTTP/Observability smoke. Then disable fallback in controlled stages and verify rollback.
+
+## Run 11 — Worker authorization hardening (2026-11-28)
+
+- [x] Replace truthiness-based Worker owner/edit/team permission checks with one shared strict-boolean authorization helper.
+- [x] Require active tenant/user membership before Worker durable-session creation and recheck it on every session lookup; revoke stale sessions when membership is absent or inactive.
+- [x] Add regressions for legacy string-valued owner/edit flags and missing/suspended membership.
+- [ ] Execute the focused auth/session, team, workspace, settings and document tests in a complete checkout.
+- [ ] Validate membership/session concurrency and disable/revoke behavior in disposable PostgreSQL staging; do not apply migrations to the connected production project.
+- [ ] Keep all Worker route flags default-off until full authenticated two-tenant CRUD and route-parity staging passes.
+

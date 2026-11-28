@@ -289,3 +289,10 @@ The current PR #188 head has no GitHub combined status entries and no workflow r
 Current PR #188 head after the documentation updates is 2bddd5ddc9bd027c4e66322bdc9cbf0dbf8fcce7 (51 ahead / 0 behind main; 19 files; 2,184 additions; 118 deletions). Two automatically associated PR checks failed: RecruitOS CI run 454 / job 140937313201 and Quality checks run 1053 / job 140937313427. Step summaries were empty and log downloads returned 404 BlobNotFound; failure cause remains unknown. No rerun was performed.
 
 Cloudflare bot evidence on PR #188 shows the latest successful preview is the older c6fa005 commit, deployment efe6b9a9-b392-4938-adb7-43a99e10812e. Subsequent listed commits through 9f16c89 were Build: Skipped, and the current 2bddd5d docs head has no recorded preview. The older preview is not current-head validation. Direct HTTP access to the preview was unavailable from this execution environment; no edge smoke claim is made.
+
+## Membership-session PR compatibility review — 2026-11-28
+
+PR #105 is based on `codex/tenant-isolation-foundation`, not main; its draft SQL targets `platform_tenants` and `platform_tenant_memberships`. PR #111 is based on `codex/harden-tenant-membership-sync-search-path-20261127` and is further stacked on the tenant-isolation/membership chain. Those schemas and RPC contracts are not the current main foundation, which uses `agencies`, `workspace_memberships` and `recruitos_sessions`. Neither branch was merged or cherry-picked into the clean main-based integration.
+
+Instead, PR #188 adds a code-level check against the existing main-schema `workspace_memberships` table. This does not claim the database race is solved; atomic membership/session RPC work remains a disposable PostgreSQL staging gate.
+

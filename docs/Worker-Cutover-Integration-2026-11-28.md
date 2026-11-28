@@ -474,3 +474,12 @@ The clean integration branch now rejects non-boolean user active flags and role 
 The atomic persistence stack #177/#179/#183/#186 remains separate. The minimal PR #188 team, settings and workspace handlers still have separate data/audit writes. Do not enable those route flags until atomic RPC migrations, rollback/concurrency tests and disposable PostgreSQL staging pass.
 
 Fresh Supabase count-only inventory also confirms public.workspace_memberships has 0 rows. The table comment says it is not yet wired into application routes. Current auth/session, team, settings, workspace and document handlers validate a session through the Worker-bound tenant-scoped session store and active user in the tenant users store; they do not query workspace_memberships. This is tenant-bound storage isolation, but membership revocation is not yet enforced on read requests. Before multi-tenant cutover, integrate membership creation during owner bootstrap and a shared membership-aware authentication check; validate it in two-tenant staging. No membership rows were inserted.
+
+## Run 11 — strict permissions and active membership revalidation
+
+The shared Worker authorization helper treats owner, canEdit and canManageTeam as strict JSON booleans and validates module access from an array. Auth/session, team, workspace, settings and documents handlers use this helper rather than JavaScript truthiness coercion.
+
+The durable session repository checks the active `workspace_memberships` row scoped by `tenant_id` and `user_id` before session creation and on every session read. Missing/inactive membership causes denial and stale-session revocation. The existing owner-bootstrap and user-replacement RPCs already create/synchronize this table, so this increment adds no SQL migration.
+
+Validation remains incomplete: regression tests are authored but not run in a complete repository checkout; database concurrency, membership disable/session creation race, full two-tenant E2E and current-head Cloudflare edge tests remain release gates. All production route flags and fallback settings remain unchanged.
+
