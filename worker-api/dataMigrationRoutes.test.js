@@ -187,7 +187,7 @@ test('import jobs require a bounded immutable source manifest and bind it to ide
   );
   assert.equal(missing.status, 400);
 
-  const bytesA = new TextEncoder().encode('id,name,email\\ncandidate-1,Asha,asha@example.test\\n');
+  const bytesA = new TextEncoder().encode('id,name,email\ncandidate-1,Asha,asha@example.test\n');
   const manifestA = await sourceManifest(bytesA);
   const firstBody = { ...base, options: { sourceManifest: manifestA } };
   const first = await handleDataMigrationRoute(
@@ -213,7 +213,7 @@ test('import jobs require a bounded immutable source manifest and bind it to ide
   );
   assert.equal(invalidManifest.status, 400);
 
-  const bytesB = new TextEncoder().encode('id,name,email\\ncandidate-2,Neha,neha@example.test\\n');
+  const bytesB = new TextEncoder().encode('id,name,email\ncandidate-2,Neha,neha@example.test\n');
   const secondBody = { ...base, options: { sourceManifest: await sourceManifest(bytesB) } };
   const second = await handleDataMigrationRoute(
     request('/api/integrations/data-migration/jobs', 'POST', secondBody, { 'idempotency-key': base.idempotencyKey }),
