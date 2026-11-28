@@ -344,7 +344,9 @@ test('JSON archive preserves stable nested submission IDs and validates cross-en
   assert.equal(body.summary.errorRows, 0);
   const commit = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps);
   assert.equal(commit.status, 200);
-  assert.equal(h.storePayloads.workspace.candidates[0].submissions[0].id, 'submission-1');
+  assert.equal(h.storePayloads.workspace.submissions[0].id, 'submission-1');
+  assert.equal(h.storePayloads.workspace.submissions[0].candidateId, 'candidate-1');
+  assert.equal(h.storePayloads.workspace.candidates[0].submissions, undefined);
   assert.equal(h.storePayloads.workspace.interviews[0].submissionId, 'submission-1');
 });
 
@@ -979,4 +981,109 @@ test('attachment authorization applies only to document records, never candidate
   );
   assert.equal(response.status, 400);
   assert.match((await response.json()).error, /Sensitive credential\/session or attachment field/);
+});
+
+
+test('top-level submissions import with stable candidate, requirement and interview relationships', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'json', null);
+  const archive = { records: {
+    clients: [{ id: 'client-1', company: 'Acme' }],
+    requirements: [{ id: 'requirement-1', title: 'Engineer', clientId: 'client-1' }],
+    candidates: [{ id: 'candidate-1', name: 'Asha' }],
+    submissions: [{
+      id: 'submission-1', candidateId: 'candidate-1', requirementId: 'requirement-1',
+      clientId: 'client-1', stage: 'screening', status: 'active',
+    }],
+    interviews: [{
+      id: 'interview-1', candidateId: 'candidate-1', requirementId: 'requirement-1',
+      submissionId: 'submission-1', status: 'scheduled',
+    }],
+  } };
+  await uploadText(h, job.id, JSON.stringify(archive));
+  const preview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps,
+  );
+  const previewBody = await preview.json();
+  assert.equal(preview.status, 200);
+  assert.equal(previewBody.summary.errorRows, 0);
+  const commit = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps,
+  );
+  assert.equal(commit.status, 200);
+  assert.equal(h.storePayloads.workspace.submissions.length, 1);
+  assert.equal(h.storePayloads.workspace.submissions[0].id, 'submission-1');
+  assert.equal(h.storePayloads.workspace.submissions[0].candidateId, 'candidate-1');
+  assert.equal(h.storePayloads.workspace.interviews[0].submissionId, 'submission-1');
+  assert.equal(h.storePayloads.workspace.candidates[0].submissions, undefined);
+});
+
+test('generic ATS CSV submission imports retain source IDs and validate candidate/job relationships', async () => {
+  const h = harness({ workspace: {
+    clients: [], requirements: [{ id: 'requirement-1', title: 'Engineer' }],
+    candidates: [{ id: 'candidate-1', name: 'Asha' }], interviews: [], workspaceData: {},
+  } });
+  const job = await createImportJob(h, 'csv', 'submissions', {}, 'generic-ats');
+  await uploadText(h, job.id,
+    'Submission ID,Candidate ID,Job ID,Submission Stage,Submission Status\n'
+    + 'ATS-S-100,candidate-1,requirement-1,screening,active\n');
+  const preview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps,
+  );
+  const previewBody = await preview.json();
+  assert.equal(preview.status, 200);
+  assert.equal(previewBody.summary.errorRows, 0);
+  const commit = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps,
+  );
+  assert.equal(commit.status, 200);
+  assert.equal(h.storePayloads.workspace.submissions[0].id, 'ATS-S-100');
+  assert.equal(h.storePayloads.workspace.submissions[0].externalRefs['generic-ats'], 'ATS-S-100');
+});
+
+test('JSON export emits one top-level submissions collection and stable candidate links', async () => {
+  const h = harness({ workspace: {
+    clients: [], requirements: [{ id: 'requirement-1', title: 'Engineer' }],
+    candidates: [{
+      id: 'candidate-1', name: 'Asha',
+      submissions: [{ id: 'submission-1', requirementId: 'requirement-1', stage: 'screening' }],
+    }],
+    interviews: [], workspaceData: {},
+  } });
+  const response = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs', 'POST', {
+    operation: 'export', format: 'json', sourceSystem: 'RecruitOS', mapping: {}, options: {},
+    idempotencyKey: 'submission-export-12345678',
+  }, { 'idempotency-key': 'submission-export-12345678' }), h.deps);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  const downloaded = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + body.job.id + '/download'), h.deps,
+  );
+  const chunkBody = await downloaded.json();
+  const bytes = Uint8Array.from(atob(chunkBody.chunks[0].payload.base64), (character) => character.charCodeAt(0));
+  const archive = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  assert.equal(archive.records.submissions.length, 1);
+  assert.equal(archive.records.submissions[0].id, 'submission-1');
+  assert.equal(archive.records.submissions[0].candidateId, 'candidate-1');
+  assert.equal(archive.records.candidates[0].submissions, undefined);
+  assert.equal(archive.recordCounts.submissions, 1);
+});
+
+
+test('JSON archive rejects a nested submission linked to a different parent candidate', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'json', null);
+  await uploadText(h, job.id, JSON.stringify({ records: {
+    candidates: [{
+      id: 'candidate-1', name: 'Asha',
+      submissions: [{ id: 'submission-1', candidateId: 'candidate-2' }],
+    }],
+  } }));
+  const preview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps,
+  );
+  const body = await preview.json();
+  assert.notEqual(preview.status, 200);
+  assert.match(body.error, /does not match its parent candidate/);
+  assert.equal(h.storePayloads.workspace.candidates.length, 0);
 });

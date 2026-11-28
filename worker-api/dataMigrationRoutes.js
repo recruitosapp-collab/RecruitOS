@@ -195,6 +195,21 @@ function workspaceDefaults(value) {
 
 function getRows(workspace, documents, entityType) {
   const normalized = workspaceDefaults(workspace);
+  if (entityType === 'submissions') {
+    const topLevel = Array.isArray(normalized.submissions) ? normalized.submissions : [];
+    const nested = normalized.candidates.flatMap((candidate) => (
+      Array.isArray(candidate?.submissions)
+        ? candidate.submissions.map((submission) => ({
+          ...submission,
+          candidateId: submission?.candidateId || candidate.id,
+        }))
+        : []
+    ));
+    if (!topLevel.length) return nested;
+    if (!nested.length) return topLevel;
+    const seen = new Set(topLevel.map(recordId).filter(Boolean));
+    return [...topLevel, ...nested.filter((submission) => !recordId(submission) || !seen.has(recordId(submission)))];
+  }
   if (['clients','requirements','candidates','interviews'].includes(entityType)) return normalized[entityType];
   if (entityType === 'documents') return Array.isArray(documents) ? documents : [];
   const key = entityType[0].toUpperCase() + entityType.slice(1);
@@ -203,8 +218,17 @@ function getRows(workspace, documents, entityType) {
 
 function setRows(workspace, entityType, rows) {
   const next = workspaceDefaults(workspace);
-  if (['clients','requirements','candidates','interviews'].includes(entityType)) next[entityType] = rows;
-  else {
+  if (entityType === 'submissions') {
+    next.submissions = rows;
+    next.candidates = next.candidates.map((candidate) => {
+      if (!candidate || typeof candidate !== 'object' || !Array.isArray(candidate.submissions)) return candidate;
+      const normalized = { ...candidate };
+      delete normalized.submissions;
+      return normalized;
+    });
+  } else if (['clients','requirements','candidates','interviews'].includes(entityType)) {
+    next[entityType] = rows;
+  } else {
     const key = entityType[0].toUpperCase() + entityType.slice(1);
     next.workspaceData[key] = rows;
   }
@@ -323,16 +347,56 @@ function normalizeArchiveRecords(parsed, job) {
 
 function mapArchiveRecords(records, documents, mapping, sourceSystem, options = {}, isRecruitOsArchive = false) {
   const normalized = {};
-  const totalRows = Object.values(records || {}).reduce((sum, rows) => sum + (Array.isArray(rows) ? rows.length : 0), 0) + documents.length;
+  let totalRows = documents.length;
+  for (const [entityType, rows] of Object.entries(records || {})) {
+    if (!Array.isArray(rows)) throw new Error('Archive entity ' + entityType + ' must be an array.');
+    totalRows += rows.length;
+  }
+  for (const candidate of Array.isArray(records?.candidates) ? records.candidates : []) {
+    totalRows += Array.isArray(candidate?.submissions) ? candidate.submissions.length : 0;
+    if (totalRows > MAX_IMPORT_RECORDS) throw new Error('JSON archive exceeds the 100,000 record limit.');
+  }
   if (totalRows > MAX_IMPORT_RECORDS) throw new Error('JSON archive exceeds the 100,000 record limit.');
   const allowed = new Set([...DATA_MIGRATION_ENTITY_TYPES.filter((value) => value !== 'documents'), 'documents']);
   if (Object.keys(records || {}).some((key) => !allowed.has(key))) throw new Error('JSON import contains unsupported entity collections.');
-  for (const entityType of DATA_MIGRATION_ENTITY_TYPES.filter((value) => value !== 'documents')) {
+  const nestedSubmissions = [];
+  for (const entityType of DATA_MIGRATION_ENTITY_TYPES.filter((value) => value !== 'documents' && value !== 'submissions')) {
     const rows = records?.[entityType];
     if (rows === undefined) continue;
     if (!Array.isArray(rows)) throw new Error('Archive entity ' + entityType + ' must be an array.');
     const fieldMapping = resolveDataMigrationFieldMapping(sourceSystem, entityType, mapping);
-    normalized[entityType] = rows.map((record) => makeRecord(record, fieldMapping, sourceSystem, true, false));
+    const mappedRows = rows.map((record) => makeRecord(record, fieldMapping, sourceSystem, true, false));
+    if (entityType === 'candidates') {
+      for (const candidate of mappedRows) {
+        if (candidate.submissions !== undefined && !Array.isArray(candidate.submissions)) {
+          throw new Error('Candidate submissions must be an array.');
+        }
+        if (!Array.isArray(candidate.submissions)) continue;
+        for (const submission of candidate.submissions) {
+          if (!submission || typeof submission !== 'object' || Array.isArray(submission)) {
+            throw new Error('Nested candidate submissions must be objects.');
+          }
+          if (submission.candidateId !== undefined && submission.candidateId !== null
+            && String(submission.candidateId) !== String(candidate.id)) {
+            throw new Error('Nested submission candidateId does not match its parent candidate.');
+          }
+          nestedSubmissions.push({ ...submission, candidateId: candidate.id });
+        }
+        delete candidate.submissions;
+      }
+    }
+    normalized[entityType] = mappedRows;
+  }
+  const topLevelSubmissions = records?.submissions;
+  if (topLevelSubmissions !== undefined && !Array.isArray(topLevelSubmissions)) {
+    throw new Error('Archive entity submissions must be an array.');
+  }
+  if (topLevelSubmissions !== undefined || nestedSubmissions.length) {
+    const fieldMapping = resolveDataMigrationFieldMapping(sourceSystem, 'submissions', mapping);
+    normalized.submissions = [
+      ...(Array.isArray(topLevelSubmissions) ? topLevelSubmissions : []),
+      ...nestedSubmissions,
+    ].map((record) => makeRecord(record, fieldMapping, sourceSystem, true, false));
   }
   if (documents.length) {
     const fieldMapping = resolveDataMigrationFieldMapping(sourceSystem, 'documents', mapping);
@@ -360,12 +424,9 @@ function validateRelationships(records, workspace, documents) {
     collectTopLevelIds(getRows(workspace, documents, entityType), existing[entityType]);
     collectTopLevelIds(records[entityType] || [], incoming[entityType]);
   }
-  existing.submissions = new Set();
-  incoming.submissions = new Set();
-  collectSubmissionIds(getRows(workspace, documents, 'candidates'), existing.submissions);
-  collectSubmissionIds(records.candidates || [], incoming.submissions);
+  if (!incoming.submissions.size) collectSubmissionIds(records.candidates || [], incoming.submissions);
   const errors = [];
-  const allTypes = [...DATA_MIGRATION_ENTITY_TYPES, 'submissions'];
+  const allTypes = DATA_MIGRATION_ENTITY_TYPES;
   function inspect(value, entityType, rowNumber, path) {
     if (Array.isArray(value)) { value.forEach((item,index)=>inspect(item,entityType,rowNumber,path+'['+index+']')); return; }
     if (!value || typeof value !== 'object') return;
@@ -478,7 +539,11 @@ async function buildExport(job, repository, stores, files, isPreview, backupInte
   if (job.format === 'json') {
     const records = {};
     for (const entityType of DATA_MIGRATION_ENTITY_TYPES.filter((value) => value !== 'documents')) {
-      records[entityType] = getRows(workspace, documents, entityType).map(encodeDownloadRecord);
+      records[entityType] = getRows(workspace, documents, entityType).map((record) => {
+        const safe = encodeDownloadRecord(record);
+        if (entityType === 'candidates') delete safe.submissions;
+        return safe;
+      });
       recordCount += records[entityType].length;
     }
     let exportedDocuments = [];

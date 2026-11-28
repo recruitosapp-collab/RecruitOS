@@ -3,7 +3,7 @@ import { DATA_MIGRATION_ADAPTERS, getDataMigrationTemplateHeaders, getDataMigrat
 
 const ENTITY_TYPES = [
   ['clients', 'Clients'], ['requirements', 'Requirements'], ['candidates', 'Candidates'],
-  ['interviews', 'Interviews'], ['agreements', 'Agreements'], ['placements', 'Placements'],
+  ['submissions', 'Submissions'], ['interviews', 'Interviews'], ['agreements', 'Agreements'], ['placements', 'Placements'],
   ['invoices', 'Invoices'], ['collections', 'Collections'], ['recruiters', 'Recruiters'],
   ['vendors', 'Vendors'],
 ]

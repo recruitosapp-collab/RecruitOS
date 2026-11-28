@@ -15,7 +15,7 @@ These adapters map common header names; they are not verified connectors to any 
 
 Supported workspace collections:
 
-- Clients, requirements, candidates and interviews.
+- Clients, requirements, candidates, submissions and interviews. Candidate-embedded legacy submissions are normalized to a standalone collection with stable `candidateId` links in versioned archives.
 - Agreements, placements, invoices, collections, recruiters and vendors.
 - Optional document metadata.
 - Optional private document attachments in signed RecruitOS JSON archives only.

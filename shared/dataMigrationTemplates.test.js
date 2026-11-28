@@ -46,3 +46,15 @@ test('blank CSV template headers are available for generic custom imports', () =
   ]);
   assert.ok(getDataMigrationTemplateHeaders('generic-crm', 'clients').includes('Company Name'));
 });
+
+
+test('Generic ATS submission mapping preserves stable candidate and requirement relationships', () => {
+  const submissions = getDataMigrationTemplateMapping('generic-ats', 'submissions');
+  assert.equal(submissions['Submission ID'], 'externalId');
+  assert.equal(submissions['Candidate ID'], 'candidateId');
+  assert.equal(submissions['Job ID'], 'requirementId');
+  assert.equal(submissions['Applied At'], 'submittedAt');
+  assert.deepEqual(getDataMigrationTemplateHeaders('generic', 'submissions'), [
+    'id','candidateId','requirementId','clientId','recruiterId','vendorId','stage','status','submittedAt',
+  ]);
+});

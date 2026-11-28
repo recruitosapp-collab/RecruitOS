@@ -1,5 +1,5 @@
 export const DATA_MIGRATION_ENTITY_TYPES = Object.freeze([
-  'clients', 'requirements', 'candidates', 'interviews',
+  'clients', 'requirements', 'candidates', 'submissions', 'interviews',
   'agreements', 'placements', 'invoices', 'collections',
   'recruiters', 'vendors', 'documents',
 ]);
