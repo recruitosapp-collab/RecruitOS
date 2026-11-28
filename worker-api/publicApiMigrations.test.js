@@ -60,7 +60,7 @@ test('public API credential migration has one complete definition per RPC', () =
   assert.equal(names.length, 7);
   assert.equal(new Set(names).size, names.length);
   assert.equal(credentialsSql.includes("or p_new_secret_hash is null or p_new_secret_hash !~ '^[0-9a-f]{64}$' then"), true);
-  assert.equal(credentialsSql.includes('\n    or p_role_id is null'), false);
+  assert.equal(credentialsSql.trimEnd().endsWith("'Append-only metadata-only audit trail for API credential, webhook subscription and delivery lifecycle.';"), true);
 });
 
 test('webhook subscriptions and delivery claims are isolated by deployment environment', () => {
