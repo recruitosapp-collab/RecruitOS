@@ -85,7 +85,7 @@ begin
   select exists (
     select 1
     from public.workspace_stores s
-    cross join lateral jsonb_array_elements(s.payload) member(value)
+    cross join lateral jsonb_array_elements(case when jsonb_typeof(s.payload) = 'array' then s.payload else '[]'::jsonb end) member(value)
     where s.tenant_id = p_tenant_id
       and s.store_key = 'users'
       and jsonb_typeof(s.payload) = 'array'
@@ -144,7 +144,7 @@ begin
 
   select member.value->'modules' into v_modules
   from public.workspace_stores s
-  cross join lateral jsonb_array_elements(s.payload) member(value)
+  cross join lateral jsonb_array_elements(case when jsonb_typeof(s.payload) = 'array' then s.payload else '[]'::jsonb end) member(value)
   where s.tenant_id = p_tenant_id and s.store_key = 'roles'
     and member.value->>'id' = p_role_id
     and member.value->'active' is distinct from 'false'::jsonb
@@ -312,8 +312,7 @@ begin
     and k.credential_type = p_credential_type
     and k.environment = p_environment
     and k.revoked_at is null
-    and (k.expires_at is null or k.expires_at > now())
-  for update;
+    and (k.expires_at is null or k.expires_at > now());
   if not found then return null; end if;
   if not exists (select 1 from public.agencies a where a.id = v_key.tenant_id) then return null; end if;
   update public.recruitos_public_api_keys set last_used_at = now() where id = v_key.id;
@@ -345,8 +344,7 @@ begin
   select rate_limit_per_minute into v_stored_limit
   from public.recruitos_public_api_keys
   where tenant_id = p_tenant_id and id = p_key_id and revoked_at is null
-    and (expires_at is null or expires_at > now())
-  for update;
+    and (expires_at is null or expires_at > now());
   if not found then raise exception using errcode = '42501', message = 'active API credential is required'; end if;
   v_effective_limit := least(v_stored_limit, greatest(1, least(coalesce(p_limit, v_stored_limit), 600)));
   insert into public.recruitos_public_api_rate_limits (tenant_id, key_id, window_start, request_count)
