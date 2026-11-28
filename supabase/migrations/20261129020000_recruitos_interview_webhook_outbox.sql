@@ -59,6 +59,11 @@ begin
           where e.tenant_id = p_tenant_id
             and e.interview_id = v_id
             and e.event_id::text = history.value->>'id'
+            and exists (
+              select 1 from public.recruitos_webhook_events w
+              where w.tenant_id = p_tenant_id
+                and w.idempotency_key = 'interview-event:' || e.event_id::text
+            )
         )
     ) then
       continue;
