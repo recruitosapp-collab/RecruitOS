@@ -130,6 +130,31 @@ test('encoded, case-variant and repeated-separator paths are recognized but nonc
   }
 });
 
+test('rejects single- and multi-encoded path separators inside native resource IDs', () => {
+  const documentEnv = enabled('RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED', {
+    RECRUITOS_DOCUMENT_ENCRYPTION_KEY: 'test-document-key',
+  });
+  for (const pathname of [
+    '/api/documents/a%2fb',
+    '/api/documents/a%252fb',
+    '/api/documents/a%5cb',
+    '/api/documents/a%255cb',
+  ]) {
+    const config = resolveEnabledRouteConfig({ pathname, method: 'DELETE', env: documentEnv });
+    assert.equal(config.group, 'documents', pathname);
+    assert.equal(config.pathSupported, false, pathname);
+    assert.equal(config.methodAllowed, false, pathname);
+  }
+
+  const teamEnv = enabled('RECRUITOS_WORKER_TEAM_ROUTES_ENABLED');
+  for (const pathname of ['/api/users/a%2fb', '/api/roles/a%252fb']) {
+    const config = resolveEnabledRouteConfig({ pathname, method: 'DELETE', env: teamEnv });
+    assert.equal(config.group, 'team', pathname);
+    assert.equal(config.pathSupported, false, pathname);
+    assert.equal(config.methodAllowed, false, pathname);
+  }
+});
+
 test('path-family matching does not capture similarly named routes', () => {
   const env = enabled('RECRUITOS_WORKER_TEAM_ROUTES_ENABLED');
   for (const pathname of ['/api/roles-extra', '/api/usersx', '/api/audit-log']) {
