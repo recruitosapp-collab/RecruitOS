@@ -374,7 +374,7 @@ export default function DataMigrationPanel({ user }) {
         </div>}
         {preview.duplicates?.length > 0 && <details><summary>Duplicate rows ({preview.duplicates.length})</summary><pre>{JSON.stringify(preview.duplicates.slice(0, 20), null, 2)}</pre></details>}
         <label><input type="checkbox" checked={confirmImport} onChange={(event) => setConfirmImport(event.target.checked)} disabled={busy || preview.summary?.errorRows > 0} /> I reviewed the preview and confirm importing valid records. Existing duplicates will be skipped.</label>
-        {job?.status === 'previewed' && {job?.status === 'previewed' && <button type="button" className="primary-button" onClick={commit} disabled={busy || !confirmImport || preview.summary?.errorRows > 0}>Commit import</button>}}
+        {job?.status === 'previewed' && <button type="button" className="primary-button" onClick={commit} disabled={busy || !confirmImport || preview.summary?.errorRows > 0}>Commit import</button>}
       </section>}
       <section className="billing-plan-section">
         <div className="workspace-module-heading"><div><h3>Recent migration jobs</h3><p>Job access expires after seven days. Encrypted source, preview and export payload chunks are purged hourly after seven days; minimal job and audit metadata is retained.</p></div></div>
