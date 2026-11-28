@@ -14,6 +14,9 @@ alter table public.payment_allocations drop constraint if exists payment_allocat
 drop function if exists public.recruitos_workspace_finance_registry_sync_trigger();
 drop function if exists public.recruitos_sync_finance_workspace_registry(uuid,jsonb,timestamptz);
 drop function if exists public.recruitos_finance_to_minor(text,boolean);
+drop trigger if exists invoice_events_append_only on public.invoice_events;
+drop trigger if exists invoice_adjustment_events_append_only on public.invoice_adjustment_events;
+drop trigger if exists collection_followup_events_append_only on public.collection_followup_events;
 drop function if exists public.recruitos_reject_finance_history_mutation();
 drop function if exists public.recruitos_list_finance_workspace_registry(uuid,text,text,text,text,text,text,text,text,text,date,date,date,date,integer,integer);
 drop function if exists public.recruitos_get_finance_workspace_record(uuid,text,text);
