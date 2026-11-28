@@ -67,6 +67,8 @@ begin
     select 1 from jsonb_array_elements(v_records) as entry(value)
     where jsonb_typeof(value) is distinct from 'object'
       or coalesce(btrim(value->>'id'), '') = ''
+      or jsonb_typeof(value->'id') is distinct from 'string'
+      or value->>'id' <> btrim(value->>'id')
       or char_length(value->>'id') > 128
       or char_length(coalesce(value->>'status', '')) > 64
       or (value ? 'status' and jsonb_typeof(value->'status') not in ('string', 'null'))
@@ -87,6 +89,8 @@ begin
         or char_length(coalesce(value->>'recruiterCode', value->>'recordCode', value->>'code', '')) > 64
         or (value ? 'target' and jsonb_typeof(value->'target') not in ('number', 'string', 'null'))
         or char_length(coalesce(value->>'target', '')) > 80
+        or (value ? 'createdAt' and jsonb_typeof(value->'createdAt') not in ('string', 'null'))
+        or (value ? 'updatedAt' and jsonb_typeof(value->'updatedAt') not in ('string', 'null'))
     ) then
       return jsonb_build_object('projection_ready', false, 'rows', '[]'::jsonb, 'total', 0);
     end if;
@@ -100,7 +104,12 @@ begin
       where char_length(coalesce(value->>'vendorCode', value->>'recordCode', value->>'code', '')) > 64
         or char_length(coalesce(value->>'companyName', value->>'company', '')) > 180
         or char_length(coalesce(value->>'specialty', '')) > 120
+        or (value ? 'companyName' and jsonb_typeof(value->'companyName') not in ('string', 'null'))
+        or (value ? 'company' and jsonb_typeof(value->'company') not in ('string', 'null'))
+        or (value ? 'specialty' and jsonb_typeof(value->'specialty') not in ('string', 'null'))
         or (value ? 'commissionPercent' and jsonb_typeof(value->'commissionPercent') not in ('number', 'string', 'null'))
+        or (value ? 'createdAt' and jsonb_typeof(value->'createdAt') not in ('string', 'null'))
+        or (value ? 'updatedAt' and jsonb_typeof(value->'updatedAt') not in ('string', 'null'))
         or (coalesce(value->>'commissionPercent', '') <> ''
           and (char_length(value->>'commissionPercent') > 18
             or value->>'commissionPercent' !~ '^[0-9]+([.][0-9]+)?$'
