@@ -319,3 +319,65 @@ The RecruitOS Supabase project was rechecked count-only: 2 agencies, 7 workspace
 
 
 PR #188 remains based on main at SHA b714c7a6840ca05a1760b106e3437d2c2667beba and is Open/Draft/Mergeable. The live PR metadata is authoritative for its current head SHA and commit/file counts. No source PRs were closed.
+
+
+## Automation run 11 — full Worker ancestry and cutover review (2026-11-28 13:00 IST)
+
+### Open PR and branch search scope
+
+- Queried the first 100 open PR results for `worker` and the first 100 for `cloudflare` (122 unique PR numbers across the two search windows).
+- Compared exact base/head metadata for 59 Worker-title matches and 22 additional Cloudflare-only matches (81 unique PRs). Thirteen older dependency PRs (#3, #20, #21, #22, #23, #28, #31, #36, #38, #41, #44, #49, #57) were also inspected and compared.
+- Queried Worker-named branches: 60 branches total; no additional page results. Compared each branch against current `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- 49 branches have `main` as merge-base and 0 commits behind. 11 branches are diverged and excluded from blind integration:
+
+| Diverged branch | Ahead | Behind |
+|---|---:|---:|
+| `worker-api-origin-hardening` | 2 | 14 |
+| `worker-auth-session-routes` | 8 | 7 |
+| `worker-document-api` | 7 | 4 |
+| `worker-native-login` | 23 | 5 |
+| `worker-password-compatibility` | 2 | 6 |
+| `worker-private-document-storage` | 7 | 9 |
+| `worker-session-store` | 3 | 8 |
+| `worker-settings-api` | 3 | 1 |
+| `worker-supabase-tenant-store` | 3 | 10 |
+| `worker-team-read-routes` | 16 | 2 |
+| `worker-workspace-api` | 4 | 3 |
+
+### Exact dependency and collision findings
+
+- PR #188 remains the one clean main-based integration branch: base SHA `b714c7a6840ca05a1760b106e3437d2c2667beba`, head `35a33119a0201dac96545e83e091c1a2a156f7f6`, 36 ahead / 0 behind, 10 files. It remains Open/Draft/Mergeable.
+- Public API/webhook stack: #187 → #191 → #192 → #189 → #193 → #195. PR #187 itself is based on #186. #195 adds exact-host webhook egress checks and must follow #193.
+- AI/billing stack: #169 → #173 → #180 → #182 → #185 → #197, with the earlier reservation/lifecycle chain #157 → #160 → #164 → #167 → #169 → #172 → #176. PR #187 and #197 share base #139 head `09ad1bf5d185ca62aee1c692d3513f1a4b0ad047` but diverge substantially (292 vs 409 commits from the common base) and both replace `worker.js` / `routeConfig.js`.
+- The #187 and #197 registries already use exact-method match before path-family fallback. Keep that precedence for GET vs POST on `/api/billing/ai-ledger` and `/api/billing/subscription`; consolidate into one registry and one dispatcher, not two handlers.
+- Core ATS/CRM stack includes #143 → #145 → #151. PR #151 and #186 diverge from common base `ce3b671a5d766088a08924b1702dcd78464fb2fb` and overlap `worker-api/workspaceRoutes.js` and `worker-api/tenantStore.js`. Reconcile Placement Registry reads with atomic Workspace+Audit persistence explicitly.
+- Import/export collision: #190 and #194 both add migration `20261128100000_recruitos_data_migration_jobs.sql` and `worker-api/dataMigrationRoutes.js`, but use different route roots and dispatcher ownership. #190 uses `/api/data-migration` as a separate route group; #194 uses `/api/integrations/data-migration` within the public integrations family. Do not integrate both. Preferred candidate is #194 plus #196's XLSX decompression/worksheet bounds, subject to Node/SQL/isolated Worker tests. This is not a reason to build a heavyweight customer backup/restore workflow; synthetic import/export acceptance remains required if this product capability is in release scope.
+- PR #153 current head `612233c317e47e7d2e92ac3ac618d2413bccdf17` still fails V8 parse with `Unexpected identifier 'isApiRequest'`; it contains `if isApiRequest {` and use before declaration. Excluded.
+- PR #188 includes the compatible health alias from #137 and safe public path reservations. No source PR was closed, rebased or force-pushed.
+
+### PR #188 validation and CI
+
+- 10/10 source assertions passed: one resolver import, one route-family switch, five native families, shared path normalizer, permanent public-path reservation, fallback guard ordering, zero upstream ordering, retained standby origin and regression test presence.
+- Exact committed `worker.js`, `worker-api/routeConfig.js` and `worker-api/legacyFallback.js` parsed in the V8 syntax harness. Test and source blob SHAs were recorded in the run output.
+- Existing PR-triggered runs for head `35a33119a0201dac96545e83e091c1a2a156f7f6`: RecruitOS CI run 430 (run ID `46118477183`) failed; Quality checks run 1029 (run ID `46118477182`) failed. Each had one failed job. Job-log downloads returned 404/BlobNotFound and step summaries were empty, so failure causes remain unknown. No workflow dispatch, rerun or retry was performed.
+- Full `npm test`, Vite build and oxlint were not run: the private repository is not mounted in the local execution environment. Do not mark full suite green based on source assertions.
+
+### Cloudflare preview access
+
+No new deployment was made in this run. The only Cloudflare connector visible in this session is explicitly named for Recruzant Preview; it was not used because the user restricts work to RecruitOS. No RecruitOS-specific Cloudflare control-plane tool is exposed here. The previously recorded isolated RecruitOS smoke deployment remains deployment-only evidence; direct HTTP edge invocation was not verified. Production Worker and bindings were not changed.
+
+### Render standby — fresh read-only evidence
+
+Service `recruitos-api` (`srv-dbuut5jl550s73bocf9g`) in workspace `tea-dbuj5hdg1s2s73c16n20` remains active, unsuspended, maintenance mode disabled, one instance, auto-deploy off, branch `main`, plan `free`. Latest live deployment remains `dep-dc09s6l6e07s73c4e5pg`, commit `f39904e4f33bd94b488033fe808fb56ef0f3e59a`, completed 2026-11-20 19:23:43 UTC.
+
+- On 2026-11-18, five deployment attempts for commit `49da3a27bcbf6578707fc375585223d3f5024480` ended `update_failed` with `nonZeroExit: 1`; corresponding build events were succeeded and no OOM/eviction was reported. Exact-window logs were empty, so the exit source remains unproven.
+- Later 18 Nov and 20 Nov deployments succeeded.
+- Last-24-hour HTTP request count, latency, CPU, memory and instance metrics returned empty arrays; request/app logs were empty. This does not prove zero traffic or upstream volume.
+- Worker source still contains `https://recruitos-api.onrender.com` as standby origin. The last recorded Cloudflare dashboard snapshot had `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; the live Cloudflare setting was not rechecked in this run.
+- No Render service settings, deploys, suspension or deletion were performed.
+
+### Cutover decision
+
+Do not disable fallback. Do not claim production switched. Remaining release gates: integrate Platform Admin, billing/Cashfree, AI, privacy, public API/webhooks and the selected import/export path; run full Node tests/build/lint; replay and rollback migrations in disposable PostgreSQL; deploy the full application to isolated RecruitOS Cloudflare staging; prove auth, two-tenant isolation, CRUD, billing, documents, imports/exports, webhook egress and frontend E2E; obtain real edge HTTP/Observability evidence; then test controlled fallback disablement and rollback. Keep Render live as standby.
+
+No production database writes, migrations, Preview-to-production data copy, Render modifications, or Recruzant AI changes occurred.
