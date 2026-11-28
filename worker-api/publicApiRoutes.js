@@ -2,6 +2,9 @@ import { readJsonObject } from './readJsonBody.js';
 import { resolveWorkspaceEntitlements, isModuleEnabled } from '../server/entitlementService.js';
 import { encryptWebhookSecret, isSafeWebhookEndpoint, parseWebhookAllowedHosts } from './webhookDelivery.js';
 import { normalizeTenantId } from './requestTenant.js';
+import { listRequirementsFromWorkspace, parseRequirementListQuery } from '../server/requirementRegistryQuery.js';
+import { listCandidatesFromWorkspace, parseCandidateListQuery } from '../server/candidateRegistryQuery.js';
+import { listInterviewsFromWorkspace, parseInterviewListQuery } from '../server/interviewRegistryQuery.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RESOURCE_DEFINITIONS = Object.freeze({
@@ -213,8 +216,42 @@ function projectRecord(row, definition, allowPii) {
   return Object.fromEntries(fields.filter((field) => Object.prototype.hasOwnProperty.call(row || {}, field)).map((field) => [field, row[field]]));
 }
 
-function parseListQuery(url) {
-  const allowed = new Set(['q', 'page', 'per_page', 'status', 'client_id', 'requirement_id']);
+const RESOURCE_QUERY_KEYS = Object.freeze({
+  clients: ['q', 'page', 'per_page', 'status'],
+  requirements: ['q', 'page', 'per_page', 'status', 'priority', 'client_id', 'recruiter_id', 'account_manager_id', 'due_from', 'due_to'],
+  candidates: ['q', 'page', 'per_page', 'status', 'recruiter_id', 'vendor_id'],
+  submissions: ['q', 'page', 'per_page', 'status', 'client_id', 'requirement_id'],
+  interviews: ['q', 'page', 'per_page', 'status', 'outcome', 'type', 'candidate_id', 'requirement_id', 'interviewer', 'date_from', 'date_to'],
+  placements: ['q', 'page', 'per_page', 'status', 'client_id'],
+  invoices: ['q', 'page', 'per_page', 'status', 'client_id'],
+  collections: ['q', 'page', 'per_page', 'status', 'client_id'],
+  agreements: ['q', 'page', 'per_page', 'status', 'client_id'],
+  recruiters: ['q', 'page', 'per_page', 'status'],
+  vendors: ['q', 'page', 'per_page', 'status'],
+});
+
+const REGISTRY_READERS = Object.freeze({
+  requirements: {
+    method: 'listRequirementRegistry',
+    parse: parseRequirementListQuery,
+    fallback: listRequirementsFromWorkspace,
+  },
+  candidates: {
+    method: 'listCandidateRegistry',
+    parse: parseCandidateListQuery,
+    fallback: listCandidatesFromWorkspace,
+  },
+  interviews: {
+    method: 'listInterviewRegistry',
+    parse: parseInterviewListQuery,
+    fallback: listInterviewsFromWorkspace,
+  },
+});
+
+const PII_SEARCH_RESOURCES = new Set(['candidates', 'submissions', 'interviews']);
+
+function parseListQuery(url, resource) {
+  const allowed = new Set(RESOURCE_QUERY_KEYS[resource] || ['q', 'page', 'per_page', 'status']);
   for (const key of url.searchParams.keys()) {
     if (!allowed.has(key)) return { error: 'Unsupported query parameter: ' + key };
     if (url.searchParams.getAll(key).length !== 1) {
@@ -223,15 +260,118 @@ function parseListQuery(url) {
   }
   const pageRaw = url.searchParams.get('page') || '1';
   const sizeRaw = url.searchParams.get('per_page') || '25';
-  if (!/^[1-9]\d{0,5}$/.test(pageRaw) || !/^(?:[1-9]|[1-9]\d|100)$/.test(sizeRaw)) return { error: 'Pagination values are invalid.' };
+  if (!/^[1-9]\d{0,4}$/.test(pageRaw) || !/^(?:[1-9]|[1-4]\d|50)$/.test(sizeRaw)) {
+    return { error: 'Pagination values are invalid. page must be 1–10000 and per_page must be 1–50.' };
+  }
   const page = Number(pageRaw);
   const perPage = Number(sizeRaw);
-  const query = String(url.searchParams.get('q') || '').trim();
-  const status = String(url.searchParams.get('status') || '').trim();
-  const clientId = String(url.searchParams.get('client_id') || '').trim();
-  const requirementId = String(url.searchParams.get('requirement_id') || '').trim();
-  if (query.length > 120 || status.length > 64 || clientId.length > 128 || requirementId.length > 128) return { error: 'A filter exceeds its length limit.' };
-  return { value: { page, perPage, query: query.toLowerCase(), status, clientId, requirementId } };
+  if (page > 10_000) return { error: 'Requested page exceeds the supported range.' };
+  const offset = (page - 1) * perPage;
+  if (!Number.isSafeInteger(offset) || offset > 500_000) return { error: 'Requested page exceeds the supported range.' };
+  const value = {
+    page,
+    perPage,
+    query: String(url.searchParams.get('q') || '').trim().toLowerCase(),
+    status: String(url.searchParams.get('status') || '').trim(),
+    priority: String(url.searchParams.get('priority') || '').trim(),
+    clientId: String(url.searchParams.get('client_id') || '').trim(),
+    recruiterId: String(url.searchParams.get('recruiter_id') || '').trim(),
+    accountManagerId: String(url.searchParams.get('account_manager_id') || '').trim(),
+    vendorId: String(url.searchParams.get('vendor_id') || '').trim(),
+    requirementId: String(url.searchParams.get('requirement_id') || '').trim(),
+    candidateId: String(url.searchParams.get('candidate_id') || '').trim(),
+    outcome: String(url.searchParams.get('outcome') || '').trim(),
+    type: String(url.searchParams.get('type') || '').trim(),
+    interviewer: String(url.searchParams.get('interviewer') || '').trim(),
+    dueFrom: String(url.searchParams.get('due_from') || '').trim(),
+    dueTo: String(url.searchParams.get('due_to') || '').trim(),
+    dateFrom: String(url.searchParams.get('date_from') || '').trim(),
+    dateTo: String(url.searchParams.get('date_to') || '').trim(),
+  };
+  if (value.query.length > 120 || value.status.length > 64 || value.priority.length > 32
+    || [value.clientId, value.recruiterId, value.accountManagerId, value.vendorId, value.requirementId, value.candidateId].some((item) => item.length > 128)
+    || value.outcome.length > 32 || value.type.length > 32 || value.interviewer.length > 120
+    || [value.dueFrom, value.dueTo, value.dateFrom, value.dateTo].some((item) => item.length > 10)) {
+    return { error: 'A filter exceeds its length limit.' };
+  }
+  return { value };
+}
+
+function registrySearchParams(resource, filters) {
+  const params = new URLSearchParams();
+  const values = {
+    q: filters.query,
+    status: filters.status,
+    page: String(filters.page),
+    pageSize: String(filters.perPage),
+  };
+  const resourceValues = {
+    requirements: {
+      priority: filters.priority,
+      clientId: filters.clientId,
+      recruiterId: filters.recruiterId,
+      accountManagerId: filters.accountManagerId,
+      dueFrom: filters.dueFrom,
+      dueTo: filters.dueTo,
+    },
+    candidates: {
+      recruiterId: filters.recruiterId,
+      vendorId: filters.vendorId,
+    },
+    interviews: {
+      outcome: filters.outcome,
+      type: filters.type,
+      candidateId: filters.candidateId,
+      requirementId: filters.requirementId,
+      interviewer: filters.interviewer,
+      dateFrom: filters.dateFrom,
+      dateTo: filters.dateTo,
+    },
+  }[resource] || {};
+  for (const [key, value] of Object.entries({ ...values, ...resourceValues })) {
+    if (value !== '' && value != null) params.set(key, value);
+  }
+  return params;
+}
+
+async function readNormalizedRegistryPage(resource, stores, filters) {
+  const definition = REGISTRY_READERS[resource];
+  if (!definition) return null;
+  const parsed = definition.parse(registrySearchParams(resource, filters));
+  if (!parsed.ok) return { invalid: parsed.error };
+  const reader = stores?.[definition.method];
+  if (typeof reader !== 'function') throw new Error('The tenant registry read adapter is unavailable.');
+  const page = await reader.call(stores, parsed.value);
+  if (!page || typeof page !== 'object' || !Array.isArray(page.rows)
+    || !Number.isSafeInteger(page.total) || page.total < 0
+    || typeof page.projectionReady !== 'boolean') {
+    throw new Error('The tenant registry returned an invalid page.');
+  }
+  if (page.projectionReady) return page;
+  if (page.rows.length !== 0 || page.total !== 0) throw new Error('The tenant registry returned an inconsistent compatibility marker.');
+  const workspace = await stores.readStore('workspace');
+  if (!workspace || typeof workspace !== 'object' || Array.isArray(workspace)) {
+    throw new Error('The tenant compatibility workspace is unavailable.');
+  }
+  return definition.fallback(workspace, parsed.value);
+}
+
+function normalizePublicRecord(row, resource) {
+  const normalized = { ...(row || {}) };
+  if (resource === 'requirements') {
+    normalized.requirementCode = normalized.requirementCode || normalized.recordCode || '';
+    normalized.code = normalized.code || normalized.recordCode || '';
+    normalized.title = normalized.title || normalized.role || '';
+    normalized.minSalary = normalized.minSalary ?? normalized.salaryMin;
+    normalized.maxSalary = normalized.maxSalary ?? normalized.salaryMax;
+    normalized.assignedRecruiterId = normalized.assignedRecruiterId || normalized.recruiterId || null;
+  } else if (resource === 'candidates') {
+    normalized.candidateCode = normalized.candidateCode || normalized.recordCode || '';
+    normalized.code = normalized.code || normalized.recordCode || '';
+  } else if (resource === 'interviews') {
+    normalized.scheduledAt = normalized.scheduledAt || normalized.startAtUtc || null;
+  }
+  return normalized;
 }
 
 function matchesFilters(row, filters) {
@@ -333,21 +473,17 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
 
   let stores;
   let roles;
-  let workspace;
   let settings;
   try {
     stores = createStoresForTenant(tenantId);
-    [roles, workspace, settings] = await Promise.all([
+    [roles, settings] = await Promise.all([
       stores.readStore('roles'),
-      stores.readStore('workspace'),
       stores.readStore('settings'),
     ]);
   } catch {
-    return errorResponse('TENANT_DATA_UNAVAILABLE', 'Tenant data could not be loaded.', 503, requestId, rateHeaders);
+    return errorResponse('TENANT_DATA_UNAVAILABLE', 'Tenant role configuration could not be loaded.', 503, requestId, rateHeaders);
   }
-  if (!Array.isArray(roles) || !workspace || typeof workspace !== 'object' || Array.isArray(workspace)) {
-    return errorResponse('TENANT_DATA_UNAVAILABLE', 'Tenant workspace is not initialized for API access.', 503, requestId, rateHeaders);
-  }
+  if (!Array.isArray(roles)) return errorResponse('TENANT_DATA_UNAVAILABLE', 'Tenant role configuration is unavailable.', 503, requestId, rateHeaders);
   const role = roles.find((item) => item?.id === authenticated.role_id && item.active !== false);
   if (!role || !Array.isArray(role.modules) || !role.modules.includes(definition.module)) {
     return errorResponse('ROLE_FORBIDDEN', 'The API credential role does not permit this module.', 403, requestId, rateHeaders);
@@ -356,21 +492,61 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
   if (settings?.billing?.enforcementEnabled === true && !isModuleEnabled(plan.entitlements, definition.module)) {
     return errorResponse('PLAN_RESTRICTED', 'This module is not available on the tenant plan.', 403, requestId, rateHeaders);
   }
-  const allRows = resourceRows(workspace, definition);
   const allowPii = ['candidates', 'submissions'].includes(resource) && authenticated.scopes.includes('candidates:pii:read');
-  const projected = allRows.map((row) => projectRecord(row, definition, allowPii));
   if (match[2]) {
+    let workspace;
+    try { workspace = await stores.readStore('workspace'); }
+    catch { return errorResponse('TENANT_DATA_UNAVAILABLE', 'Tenant resource data could not be loaded.', 503, requestId, rateHeaders); }
+    if (!workspace || typeof workspace !== 'object' || Array.isArray(workspace)) {
+      return errorResponse('TENANT_DATA_UNAVAILABLE', 'Tenant workspace is not initialized for API access.', 503, requestId, rateHeaders);
+    }
     let id;
     try { id = decodeURIComponent(match[2]); } catch { return errorResponse('INVALID_ID', 'Resource ID is invalid.', 400, requestId, rateHeaders); }
-    const record = projected.find((row) => String(row.id || row.submissionId || '') === id);
+    const record = resourceRows(workspace, definition)
+      .map((row) => projectRecord(normalizePublicRecord(row, resource), definition, allowPii))
+      .find((row) => String(row.id || row.submissionId || '') === id);
     if (!record) return errorResponse('NOT_FOUND', 'Resource was not found.', 404, requestId, rateHeaders);
     return json({ version: 'v1', data: record, request_id: requestId }, 200, rateHeaders);
   }
-  const parsed = parseListQuery(url);
+
+  const parsed = parseListQuery(url, resource);
   if (parsed.error) return errorResponse('INVALID_QUERY', parsed.error, 400, requestId, rateHeaders);
+  if (parsed.value.query && PII_SEARCH_RESOURCES.has(resource) && !authenticated.scopes.includes('candidates:pii:read')) {
+    return errorResponse('PII_SEARCH_SCOPE_REQUIRED', 'Searching candidate names or interview/submission details requires candidates:pii:read.', 403, requestId, rateHeaders);
+  }
+
+  const registryReader = REGISTRY_READERS[resource];
+  if (registryReader) {
+    let page;
+    try { page = await readNormalizedRegistryPage(resource, stores, parsed.value); }
+    catch {
+      return errorResponse('REGISTRY_UNAVAILABLE', 'The normalized tenant registry could not be loaded. Retry after the registry is available.', 503, requestId, rateHeaders);
+    }
+    if (page?.invalid) return errorResponse('INVALID_QUERY', page.invalid, 400, requestId, rateHeaders);
+    const data = page.rows.map((row) => projectRecord(normalizePublicRecord(row, resource), definition, allowPii));
+    return json({
+      version: 'v1',
+      data,
+      pagination: {
+        page: parsed.value.page,
+        per_page: parsed.value.perPage,
+        total: page.total,
+        total_pages: Math.ceil(page.total / parsed.value.perPage),
+      },
+      request_id: requestId,
+    }, 200, rateHeaders);
+  }
+
+  let workspace;
+  try { workspace = await stores.readStore('workspace'); }
+  catch { return errorResponse('TENANT_DATA_UNAVAILABLE', 'Tenant resource data could not be loaded.', 503, requestId, rateHeaders); }
+  if (!workspace || typeof workspace !== 'object' || Array.isArray(workspace)) {
+    return errorResponse('TENANT_DATA_UNAVAILABLE', 'Tenant workspace is not initialized for API access.', 503, requestId, rateHeaders);
+  }
+  const allRows = resourceRows(workspace, definition);
+  const projected = allRows.map((row) => projectRecord(normalizePublicRecord(row, resource), definition, allowPii));
   const filtered = projected.filter((row) => matchesFilters(row, parsed.value));
   const offset = (parsed.value.page - 1) * parsed.value.perPage;
-  if (!Number.isSafeInteger(offset) || offset > 500_000) return errorResponse('INVALID_QUERY', 'Requested page exceeds the supported range.', 400, requestId, rateHeaders);
   const data = filtered.slice(offset, offset + parsed.value.perPage);
   return json({
     version: 'v1',
