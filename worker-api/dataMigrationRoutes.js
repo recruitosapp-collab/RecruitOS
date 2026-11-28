@@ -234,7 +234,14 @@ function makeRecord(raw, mapping, sourceSystem, preserveId = false, allowAttachm
     }
     result[target] = normalized;
   }
-  if (!result.id) result.id = crypto.randomUUID();
+  const stableId = result.id ?? result.externalId;
+  if (stableId !== undefined && stableId !== null
+    && (!['string','number'].includes(typeof stableId) || !String(stableId).trim()
+      || String(stableId).length > 128 || /[\\u0000-\\u001f]/.test(String(stableId)))) {
+    throw new Error('Imported stable or external record ID is invalid.');
+  }
+  if (!result.id) result.id = result.externalId !== undefined && result.externalId !== null && String(result.externalId).trim()
+    ? String(result.externalId) : crypto.randomUUID();
   else if (!preserveId && !recordJsonPresent) result.id = String(result.id);
   if (!result.recordCode) result.recordCode = 'IMP-' + String(result.id).replace(/[^a-z0-9]/gi, '').slice(0, 10).toUpperCase();
   result.externalRefs = {
