@@ -204,3 +204,20 @@ Keep all five native route flags default-off and keep Render service srv-dbuut5j
 - [ ] Validate membership/session concurrency and disable/revoke behavior in disposable PostgreSQL staging; do not apply migrations to the connected production project.
 - [ ] Keep all Worker route flags default-off until full authenticated two-tenant CRUD and route-parity staging passes.
 
+
+
+## Run 11 final cutover gates — 2026-11-28
+
+- [x] Strict-boolean owner/edit/team authorization helper used by auth/session, documents, workspace, users/roles and settings.
+- [x] Worker durable sessions require an active tenant/user membership at create time and recheck membership on every lookup; stale sessions are revoked.
+- [x] All 61 Worker-named branches compared against exact main SHA; 50 main ancestors and 11 diverged branches recorded with merge-base SHAs.
+- [x] Full application Worker module graph uploaded to an isolated RecruitOS Cloudflare preview with synthetic-only bindings and fallback disabled.
+- [ ] Obtain real HTTP/Observability edge smoke for the current preview; current execution client cannot access workers.dev.
+- [ ] Verify Cloudflare Node compatibility: production has no `nodejs_compat` flag, while password verification imports Node `crypto.scrypt`; prove the exact runtime or replace it before auth cutover.
+- [ ] Integrate #151/#186 workspace changes and atomic #177/#179/#183/#186 persistence in dependency order; validate SQL in disposable PostgreSQL.
+- [ ] Integrate Platform Admin, Billing/Cashfree, AI, privacy, public API/webhooks and one import/export chain.
+- [ ] Run full repository Node tests, Vite build and oxlint locally; current runtime has no complete repository checkout/dependency tree. Existing PR checks failed with unavailable job logs; no rerun.
+- [ ] Verify authenticated two-tenant CRUD, billing, private documents, synthetic imports/exports, webhook egress and frontend E2E.
+- [ ] Repair the production deployment workflow's deleted `production-readiness` branch dependency.
+- [ ] Only after all above pass, disable fallback in controlled steps and verify rollback. Keep Render service active as standby.
+

@@ -148,3 +148,18 @@ Supabase project smabksaqfsnycavanyyv is ACTIVE_HEALTHY (PostgreSQL 17.12, ap-so
 | Supabase development branches | 0 |
 
 Workspace-store key counts: audit-events 1, roles 2, sessions 1, settings 1, users 1, workspace 1. No documents store row. All queries were SELECT/count-only; no migration, data write or Preview-to-production copy occurred.
+
+## Run 11 final read-only refresh — 2026-11-28
+
+### Supabase RecruitOS
+Project `smabksaqfsnycavanyyv`, ACTIVE_HEALTHY, PostgreSQL 17.12, region ap-south-1. Count-only inventory: 10 applied migrations; 2 agencies; 7 workspace-store rows; 0 Auth users, identities, refresh tokens and sessions; 0 `workspace_memberships`; 0 `recruitos_sessions`; 0 AI-credit rows; 0 platform-admin audit events; 0 workspace controls; 1 platform-admin allowlist row (identity not read); 1 Storage bucket and 0 objects; 0 development branches. Workspace-store keys: audit-events 1, roles 2, sessions 1, settings 1, users 1, workspace 1. No payloads, identities, filenames or secrets read.
+
+### Production Cloudflare Worker
+Worker `recruitos` remains unchanged. Read-only settings: compatibility date 2026-11-19; compatibility flags empty; `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; no `RECRUITOS_WORKER_*` flags. Binding names include ASSETS, Supabase URL/service key, tenant ID, setup token, document encryption key and private-document bucket. Secret values were not read. Observability is not configured on production.
+
+### Isolated Cloudflare preview
+`recruitos-cutover-staging-20261128-r11`: deployment `057fcbf8-c518-4a5d-bcc3-133e330c4dc5`, version `dfc348db-9350-4635-8c9e-326992dcbb61`, 18 application modules, workers.dev enabled, preview URLs disabled, Observability enabled. Only synthetic bindings are present (invalid Supabase hostname, synthetic tenant and fake keys); no production DB, secret or storage binding. Fallback is disabled in this preview and the five route flags are enabled for dispatch testing. Real edge HTTP execution remains unverified.
+
+### Render standby
+Exact service `srv-dbuut5jl550s73bocf9g` remains active, unsuspended, maintenance disabled, one instance, branch main, auto-deploy off, health check `/api/health`. Event `evt-dc1ke660tbcc73arhrp0` records deletion of `production-readiness` on 22 Nov 2026 and service branch switch to main. 27–28 Nov request logs and HTTP/CPU/memory/instance metrics returned no samples; traffic volume is unknown. No Render setting/deployment changed.
+

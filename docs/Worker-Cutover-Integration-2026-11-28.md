@@ -483,3 +483,19 @@ The durable session repository checks the active `workspace_memberships` row sco
 
 Validation remains incomplete: regression tests are authored but not run in a complete repository checkout; database concurrency, membership disable/session creation race, full two-tenant E2E and current-head Cloudflare edge tests remain release gates. All production route flags and fallback settings remain unchanged.
 
+
+
+## Run 11 final — current integration and release evidence
+
+PR #188 now contains the strict-boolean authorization helper and membership-aware session repository. Owner/edit/team permissions require actual JSON boolean true; active membership is checked by tenant and user before session creation and on every session lookup, with stale-session revocation. Regression tests are authored but not executed in a complete checkout.
+
+All 61 Worker branches were compared with main: 50 main ancestors and 11 diverged. 129 unique open PR search candidates were identified across worker/cloudflare/cutover searches; exact base/head SHAs were refreshed for the critical dependency chains. The 11 diverged branch merge bases and PR dependency order are in the ancestry ledger.
+
+Isolated full application preview deployment: `recruitos-cutover-staging-20261128-r11`, deployment `057fcbf8-c518-4a5d-bcc3-133e330c4dc5`, version `dfc348db-9350-4635-8c9e-326992dcbb61`. It uses only synthetic bindings and has fallback disabled. Observability is enabled. Direct edge HTTP access was blocked by the execution client; no real request/route smoke is claimed. The temporary scheduled smoke worker yielded no telemetry; its cron schedule and temporary worker were removed.
+
+Production Worker read-only state: fallback-disable flag is `false`, no native route flags enabled, compatibility flags empty. `passwordAuth.js` imports Node crypto/scrypt; the preview used `nodejs_compat` but production does not. Prove scrypt in the exact Cloudflare runtime or replace it before enabling auth. The production Worker was not changed.
+
+Render `recruitos-api` remains active standby: Node, main branch, one instance, unsuspended, maintenance disabled, auto-deploy off. The service's production-readiness branch was deleted 22 Nov 2026; the Cloudflare production deployment workflow still references it. Recent logs/metrics have no samples, so actual upstream traffic is unknown.
+
+No production database writes/migrations, Preview-to-production data copy, Render mutations, production Cloudflare changes, source PR closures, force-pushes or Actions reruns. Full repository tests/build/lint and current-head real edge E2E remain release gates.
+

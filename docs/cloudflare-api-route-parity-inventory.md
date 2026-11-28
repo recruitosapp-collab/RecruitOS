@@ -284,3 +284,17 @@ The shared durable session repository checks `workspace_memberships` for an acti
 
 The current main schema already creates `workspace_memberships(tenant_id, user_id, role_key, status)`; owner bootstrap and user replacement synchronize these rows. No migration is added for this code-level check. Current live inventory has zero memberships and zero auth users, so no existing signed-in test user is available. PostgreSQL concurrency/atomic membership-disable plus session-create remains a staging gate; no production database write or migration was performed.
 
+
+
+## Run 11 final — live Cloudflare and auth compatibility findings
+
+The current integration branch contains one canonical resolver/dispatcher for health plus the five existing native families: auth/session, documents/private files, workspace, users/roles/audit and settings. All five route flags remain default-off. Platform Admin, backup, billing/Cashfree, AI, privacy, public API/webhooks, normalized registry reads and import/export still require dependency-ordered integration and staging.
+
+Worker authorization now uses strict JSON booleans for owner, canEdit and canManageTeam. Durable session creation and every session lookup recheck `workspace_memberships` by both tenant UUID and user UUID; missing/inactive membership denies access and revokes stale sessions. This is code-only; no migration was applied. The live table has zero rows, and no test user exists in Auth.
+
+**Node compatibility is an additional release blocker.** `worker-api/passwordAuth.js` statically imports `node:crypto` and `node:util` and calls `scrypt`/Buffer APIs. Production Worker settings currently report `compatibility_flags=[]`; main `wrangler.jsonc` has no `nodejs_compat` flag. The isolated preview was deployed with `nodejs_compat` solely to resolve the module graph, but no real edge login/scrypt invocation was observed. Prove legacy scrypt hash compatibility in an isolated Worker or replace the adapter with a tested Worker-compatible implementation before enabling auth routes or changing production flags.
+
+The full application preview is deployed as `recruitos-cutover-staging-20261128-r11` (deployment `057fcbf8-c518-4a5d-bcc3-133e330c4dc5`, version `dfc348db-9350-4635-8c9e-326992dcbb61`). It has workers.dev enabled, preview URLs disabled, synthetic-only Supabase bindings pointing at `example.invalid`, all five route flags enabled for dispatch testing, and fallback disabled in the preview. Observability is enabled. Direct HTTP requests to workers.dev were inaccessible from the execution client; the temporary scheduled smoke worker produced no telemetry and was removed. Deployment acceptance is not edge smoke acceptance.
+
+Live production Worker `recruitos` was read-only checked: `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`, no `RECRUITOS_WORKER_*` flags, `compatibility_flags=[]`, no production observability configuration. Production deployment/bindings were not changed.
+

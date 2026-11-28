@@ -296,3 +296,33 @@ PR #105 is based on `codex/tenant-isolation-foundation`, not main; its draft SQL
 
 Instead, PR #188 adds a code-level check against the existing main-schema `workspace_memberships` table. This does not claim the database race is solved; atomic membership/session RPC work remains a disposable PostgreSQL staging gate.
 
+
+
+## Run 11 final exact ancestry refresh — 2026-11-28
+
+All 61 Worker-named branches returned by the repository branch search were compared against main SHA `b714c7a6840ca05a1760b106e3437d2c2667beba`. 50 have that exact main commit as merge base (0 behind); 11 are diverged and excluded from wholesale integration:
+
+| Branch | Ahead | Behind | Exact merge-base SHA |
+|---|---:|---:|---|
+| `codex/worker-api-origin-hardening` | 2 | 14 | `0cd97f2836372dc1ab495c0718feb73c46d7b749` |
+| `codex/worker-auth-session-routes` | 8 | 7 | `c0c2e4ff5eb0769bccf07afb0688b88a7efa70be` |
+| `codex/worker-document-api` | 7 | 4 | `c48b519249a2c467da38671e75799c68a61b5c56` |
+| `codex/worker-native-login` | 23 | 5 | `844b43e158036f92c7ba70dda871f8fa6e41b03e` |
+| `codex/worker-password-compatibility` | 2 | 6 | `9eec0319f74ac692be08160dc9e5e212ae7a3e40` |
+| `codex/worker-private-document-storage` | 7 | 9 | `6213e82fe23ce3970be7962d68431e0f17903bd3` |
+| `codex/worker-session-store` | 3 | 8 | `651b3edc45803db6bd2fff5a0c914da281cb518a` |
+| `codex/worker-settings-api` | 3 | 1 | `dc1c55e057bad5e3959deab03a0c4fb7a8de751d` |
+| `codex/worker-supabase-tenant-store` | 3 | 10 | `da13155dd5d87ddb37da4762bd0fc71655c70c1d` |
+| `codex/worker-team-read-routes` | 16 | 2 | `12140fa9835e581b6b1420c02e3e6257a7abf3e4` |
+| `codex/worker-workspace-api` | 4 | 3 | `a417a537283ea4959e5bf259a9c57b60d063eabd` |
+
+Three open-PR searches (`worker`, `cloudflare`, `cutover`) produced 129 unique candidate PRs. Exact base/head SHA metadata was rechecked for the cutover-critical dependency set #105, #111, #151, #177, #179, #183, #186, #187, #188–#202. The full open-PR candidate set is broader than the release chain; do not treat every search match as a Worker handler.
+
+Current dependency order:
+- Public API/webhooks: #187 → #191 → #192 → #189 → #193 → #195 → #200 → #201 → #202.
+- Admin import/export: #194 → #196 → #198 → #199; #190 is the competing route/migration implementation and remains excluded.
+- AI/Billing: #157 → #160 → #164 → #167 → #169 → #172 → #176; parallel AI chain #169 → #173 → #180 → #182 → #185 → #197.
+- Workspace: #151 Placement Registry and #186 atomic Workspace+Audit share route/store files and must be reconciled, not independently merged.
+
+PR #105 is based on `codex/tenant-isolation-foundation`; PR #111 is based on `codex/harden-tenant-membership-sync-search-path-20261127`. Their `platform_tenants/platform_tenant_memberships` schema differs from main's `agencies/workspace_memberships/recruitos_sessions`; neither is compatible as a direct cherry-pick.
+
