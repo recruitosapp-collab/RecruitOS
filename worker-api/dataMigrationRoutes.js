@@ -909,7 +909,7 @@ export async function handleDataMigrationRoute(request, {
           && job.options?.includeAttachments === true
           && job.options?.confirmSensitiveData === true;
         rows.forEach((record, index) => rejectSensitive(
-          record, 'records.' + entityType + '[' + index + ']', 0, allowAttachmentData,
+          record, 'records.' + entityType + '[' + index + ']', 0, allowAttachmentData, entityType,
         ));
       }
       const { accepted, duplicates } = detectDuplicates(parsedImport.records, workspace, documents);
