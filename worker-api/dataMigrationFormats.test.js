@@ -326,3 +326,10 @@ test('XLSX parser rejects duplicate XML attributes and rows outside sheetData', 
     /rows outside sheetData/,
   );
 });
+
+
+test('XLSX parser accepts an empty self-closing sheetData element', async () => {
+  const xml = '<worksheet><sheetData/></worksheet>';
+  const parsed = await parseXlsx(makeStoredZip({ 'xl/worksheets/sheet1.xml': xml }));
+  assert.deepEqual(parsed, { headers: [], records: [] });
+});
