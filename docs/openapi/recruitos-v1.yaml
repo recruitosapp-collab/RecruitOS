@@ -80,7 +80,7 @@ paths:
     get:
       tags: [ATS]
       operationId: getRequirement
-      parameters: [{$ref: '#/components/parameters/id'}]
+      description: Returns one requirement through a bounded tenant-scoped detail RPC after exact source-snapshot and key normalized-column reconciliation. Includes the job description, billing terms, salary minor-unit values, workflow counts and up to 50 metadata-only requirement history events; actor IDs and event snapshots are excluded. Only an explicit empty incomplete-projection marker permits the complete same-tenant compatibility fallback.
       responses:
         '200': {$ref: '#/components/responses/Item'}
         '401': {$ref: '#/components/responses/Unauthorized'}
