@@ -135,7 +135,8 @@ No database migration was applied and no production deployment was performed in 
 - [x] Preserve consent evidence restrictions and vendor/source attribution immutability after submissions; candidate profile edits cannot self-assert captured/withdrawn consent.
 - [x] Add GIN full-text indexes for candidate profile and skill search; retain deterministic created-at/ID ordering.
 - [x] Preserve PR #115 interview consent, overlap/conflict, placement and incentive workflows. Mixed candidate-profile plus interview/placement/incentive changes fail with HTTP 409 until a single combined RPC exists; save those changes separately.
-- [ ] Integrate the separate candidate consent evidence ledger and document-retention workflow (PRs #65/#67); profile consent snapshots are not proof of consent.
+- [x] Port the server-mediated candidate consent evidence/withdrawal workflow into the current ATS branch: dated method/purpose/notice evidence, server actor/time, append-only history, generic workspace-write boundary and atomic tenant RPC. Profile snapshots are not proof of consent.
+- [ ] Replay the consent migration in disposable staging, run signed-in two-tenant capture/withdrawal tests, and include `candidate_consent_events` in the platform backup scope before enabling the UI flag.
 - [ ] Reconcile/backfill legacy candidates, duplicate contacts and orphan submissions; only then validate the two candidate foreign keys.
 - [ ] Run disposable PostgreSQL migration replay, rollback/idempotency, concurrency and two-tenant authorization tests before merge.
 
@@ -257,5 +258,18 @@ No database migration was applied and no production deployment was performed in 
 
 - [x] Align candidate duplicate UX with server rules: duplicate normalized email is blocked; shared normalized phone can be saved only after confirmation and flags every matching profile for review.
 - [x] Exclude ambiguous duplicate phone values from the normalized phone projection while preserving the original profile contact value for authorized review.
-- [ ] Complete and verify the separate server-mediated consent evidence/withdrawal workflow before enabling consent edits or submission creation for newly captured consent.
+- [x] Implement server-mediated consent capture/withdrawal in Node compatibility and Cloudflare Worker source; UI is gated by `VITE_CANDIDATE_CONSENT_LEDGER_ENABLED` (default off).
+- [ ] Execute PostgreSQL migration replay/rollback and signed-in two-tenant Worker E2E; verify consent events and audit append atomically, confirm withdrawal cancels active interviews and linked CV review remains all-or-nothing, then enable the UI flag only after staging pass.
 - [ ] Run focused Node tests, full test/build/lint and signed-in two-tenant staging verification.
+
+
+## 2026-11-28 — Candidate Consent Evidence Ledger / Worker parity
+
+- [x] Add `POST /api/candidates/:id/consent` to Node compatibility and the existing Cloudflare workspace route group; no new Render-dependent upstream path.
+- [x] Add owner/editor and Candidates entitlement checks, same-origin validation, strict request-field allowlist, server-generated actor/time, consent capture/withdrawal history and audit events.
+- [x] Add tenant-bound `recruitos_record_candidate_consent` RPC and append-only `candidate_consent_events`; agency/workspace locking, optimistic snapshot comparison, event idempotency and audit persistence share one transaction.
+- [x] Prevent generic workspace PUT from forging, erasing or re-keying consent evidence; submission and interview creation/progression now require a current server-stamped evidence event, not only a legacy status/date snapshot.
+- [x] Consent withdrawal cancels active interviews; the UI then calls the existing all-or-nothing linked-CV retention review batch.
+- [x] Add consent capture/withdrawal UI, history display, same-origin API client and default-off `VITE_CANDIDATE_CONSENT_LEDGER_ENABLED` flag.
+- [ ] Run the repository Node test suite, PostgreSQL migration replay/rollback and signed-in two-tenant Cloudflare staging E2E. Migration is source-only and not applied; keep the UI flag off until these gates pass.
+- [ ] Coordinate inclusion of `candidate_consent_events` in backup/export/restore scope before production cutover.
