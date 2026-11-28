@@ -1,5 +1,8 @@
 const ledgerEntryTypes = new Set(['included_grant', 'usage', 'refund', 'purchase', 'admin_adjustment', 'expiration'])
 const ledgerBuckets = new Set(['included', 'purchased', 'admin', 'unmetered'])
+const validMonth = (value) => typeof value === 'string'
+  && /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(value)
+  && value.slice(0, 4) !== '0000'
 
 export function normalizeAiCreditLedger(ledger = []) {
   if (!Array.isArray(ledger)) return []
@@ -35,14 +38,22 @@ export function getAiCreditLedgerBalances(ledger = [], { month, at = new Date() 
 }
 
 export function createIncludedGrant({ month, credits, id, idempotencyKey, at = new Date() }) {
-  if (!Number.isInteger(credits) || credits < 0) throw new TypeError('Included AI credits must be a non-negative integer.')
+  if (!validMonth(month)) throw new TypeError('Included AI credit month must be a valid YYYY-MM value.')
+  if (!Number.isSafeInteger(credits) || credits < 0) throw new TypeError('Included AI credits must be a non-negative safe integer.')
   const [year, monthNumber] = month.split('-').map(Number)
-  const expiresAt = new Date(Date.UTC(year, monthNumber, 1)).toISOString()
+  const expiresAtDate = new Date(0)
+  expiresAtDate.setUTCHours(0, 0, 0, 0)
+  expiresAtDate.setUTCFullYear(year, monthNumber, 1)
+  const expiresAt = expiresAtDate.toISOString()
   return { id, type: 'included_grant', bucket: 'included', creditsDelta: credits, month, idempotencyKey,
     reason: 'Monthly plan included credits', createdAt: at.toISOString(), expiresAt }
 }
 
 export function createAiUsageLedgerEntries({ ledger = [], month, task, generationId, includedCredits, priorUsageCredits = 0, at = new Date(), idFactory }) {
+  if (!validMonth(month)) throw new TypeError('AI usage month must be a valid YYYY-MM value.')
+  if (includedCredits !== null && (!Number.isSafeInteger(includedCredits) || includedCredits < 0)) {
+    throw new TypeError('Included AI credits must be a non-negative safe integer or explicit null for unlimited.')
+  }
   let nextLedger = normalizeAiCreditLedger(ledger)
   const grantKey = 'included-grant:' + month
   const hasGrant = nextLedger.some((entry) => entry.idempotencyKey === grantKey)
