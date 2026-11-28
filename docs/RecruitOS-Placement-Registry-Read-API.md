@@ -1,10 +1,11 @@
 # RecruitOS Placement Registry Read API
 
-Status: source implementation in Draft PR #151; migration is not applied.
+Status: source implementation included in Public API follow-up PR #203; migration is not applied.
 
-## Endpoint
+## Endpoints
 
-GET /api/workspace?view=placements
+- Existing workspace registry: `GET /api/workspace?view=placements`.
+- Public integration API: `GET /api/v1/placements` (tenant selected only from the verified API credential; bounded filters are documented in `docs/RecruitOS-Public-API-and-Webhooks.md`).
 
 The endpoint is available through the existing workspace route in both the Node compatibility API and Cloudflare Worker workspace handler. It does not add a Render-dependent endpoint or change Worker routing.
 
