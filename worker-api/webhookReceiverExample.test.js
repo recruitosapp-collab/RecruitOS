@@ -45,6 +45,13 @@ test('verifies exact raw request bytes and returns stable event and delivery ide
   assert.equal(verified.eventId, request.eventId);
   assert.equal(verified.deliveryId, request.deliveryId);
   assert.equal(verified.attempt, 1);
+
+  // Node IncomingMessage exposes lower-case header names on a plain object.
+  const nodeHeaders = Object.fromEntries(request.headers);
+  const fromNodeHeaders = verifyRecruitOSWebhook({
+    rawBody: request.body, headers: nodeHeaders, secret, now: () => now,
+  });
+  assert.equal(fromNodeHeaders.eventId, request.eventId);
 });
 
 test('rejects a body changed after signing', () => {
