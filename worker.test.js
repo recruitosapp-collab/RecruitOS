@@ -68,6 +68,28 @@ test('returns a no-store JSON gateway error when the API connection fails', asyn
   } finally { globalThis.fetch = originalFetch }
 })
 
+
+test('fails closed for candidate consent when Worker workspace routing is disabled instead of proxying to Render', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; throw new Error('candidate consent must never proxy to Render'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/candidates/candidate-1/consent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://' + productionHost },
+      body: JSON.stringify({ action: 'capture' }),
+    }), {
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'CANDIDATE_CONSENT_WORKER_ROUTE_DISABLED');
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(upstreamCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test('serves non-API assets through the Cloudflare assets binding', async () => {
   const request = new Request('https://' + productionHost + '/')
   const expected = new Response('frontend asset', { status: 200 })
