@@ -392,3 +392,35 @@ test('blocks unhandled preview API routes before the missing-preview-origin resp
   } finally { globalThis.fetch = originalFetch }
 })
 
+
+
+test('reserves public API and integration paths from Render while the global rollback fallback remains available', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => {
+    upstreamCalls += 1;
+    throw new Error('Worker-only public API paths must never reach Render');
+  };
+  try {
+    for (const pathname of [
+      '/api/v1',
+      '/api/v1/candidates',
+      '/api/integrations/api-keys',
+      '/api/integrations/webhooks/events',
+      '/api/%76%31/candidates',
+      '/api/%2576%2531/candidates',
+      '/API/INTEGRATIONS/api-keys',
+    ]) {
+      const response = await worker.fetch(new Request('https://' + productionHost + pathname), {
+        RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+        ASSETS: { fetch: () => Response.error() },
+      });
+      assert.equal(response.status, 501, pathname);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.equal((await response.json()).code, 'WORKER_PUBLIC_API_NOT_ENABLED', pathname);
+    }
+    assert.equal(upstreamCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
