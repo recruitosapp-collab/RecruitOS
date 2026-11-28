@@ -439,7 +439,6 @@ async function parseImport(job, bytes, workspace, documents, isPreview, backupIn
   if (job.format === 'csv') {
     const parsed = parseCsv(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     if (!job.entity_type || !DATA_MIGRATION_ENTITY_TYPES.includes(job.entity_type)) throw new Error('CSV import requires a supported entity type.');
-    if (job.entity_type === 'documents' && job.options?.includeDocuments !== true) throw new Error('Importing document metadata requires explicit document authorization.');
     if (job.options?.includeAttachments === true) throw new Error('CSV cannot carry private attachments; use a signed JSON archive.');
     const rows = await verifyTabularManifest(parsed.records, isPreview, backupIntegrity);
     const mapped = mapTabularRows(rows, job);
@@ -537,7 +536,6 @@ export async function handleDataMigrationRoute(request, {
       return json({ error: 'Attachment export requires explicit document and sensitive-data confirmation.' }, 400);
     }
     if (options.includeAttachments === true && format !== 'json') return json({ error: 'Document attachments are available only in signed JSON archives.' }, 400);
-    if (operation === 'import' && entityType === 'documents' && options.includeDocuments !== true) return json({ error: 'Document import requires explicit document authorization.' }, 400);
     const requestValue = { operation, format, entityType, sourceSystem, mapping, options };
     const requestHash = await sha256(new TextEncoder().encode(canonicalJson(requestValue)));
     let job;
