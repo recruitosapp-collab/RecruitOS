@@ -45,13 +45,19 @@ function decodeEncryptionKey(value) {
   return raw;
 }
 
-async function loadEncryptionKey(value, cryptoImpl) {
+async function loadEncryptionKey(value, tenantId, cryptoImpl) {
   if (!cryptoImpl?.subtle || typeof cryptoImpl.subtle.importKey !== 'function'
-    || typeof cryptoImpl.subtle.encrypt !== 'function' || typeof cryptoImpl.subtle.decrypt !== 'function'
-    || typeof cryptoImpl.getRandomValues !== 'function') {
-    throw new Error('RecruitOS data migration requires WebCrypto AES-GCM.');
+    || typeof cryptoImpl.subtle.deriveKey !== 'function' || typeof cryptoImpl.subtle.encrypt !== 'function'
+    || typeof cryptoImpl.subtle.decrypt !== 'function' || typeof cryptoImpl.getRandomValues !== 'function') {
+    throw new Error('RecruitOS data migration requires WebCrypto HKDF and AES-GCM.');
   }
-  return await cryptoImpl.subtle.importKey('raw', decodeEncryptionKey(value), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  const material = await cryptoImpl.subtle.importKey('raw', decodeEncryptionKey(value), 'HKDF', false, ['deriveKey']);
+  return await cryptoImpl.subtle.deriveKey({
+    name: 'HKDF',
+    hash: 'SHA-256',
+    salt: new TextEncoder().encode('recruitos-data-migration:' + tenantId),
+    info: new TextEncoder().encode('chunk-encryption:v1'),
+  }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 
 function chunkPlaintext(kind, payload) {
@@ -173,7 +179,7 @@ export function createDataMigrationRepository({
   const tenant = String(tenantId || '').trim().toLowerCase();
   if (!UUID_PATTERN.test(tenant)) throw new Error('RecruitOS tenant ID must be a valid UUID.');
   const client = createRequestClient({ supabaseUrl, serviceRoleKey, fetchImpl });
-  const keyPromise = loadEncryptionKey(encryptionKey, cryptoImpl);
+  const keyPromise = loadEncryptionKey(encryptionKey, tenant, cryptoImpl);
 
   return Object.freeze({
     tenantId: tenant,
