@@ -520,3 +520,23 @@ test('blocks normalized API prefix variants before asset or upstream fallback wh
     assert.equal(assetCalls, 0);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('enabled Worker route rejects unregistered subpaths before the legacy upstream', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; return Response.json({ ok: true }); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/workspace/unregistered'), {
+      RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'test-service-role-key',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 404);
+    assert.equal(upstreamCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
