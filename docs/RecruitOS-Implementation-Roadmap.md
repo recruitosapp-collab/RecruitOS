@@ -538,16 +538,17 @@ Implementation source is staged in the Open API & Webhooks branch. Delivered in 
 - Worker-native /api/v1 read-only resource discovery, list and detail routes for the ATS/CRM/finance resource set.
 - Hashed API credentials, role/scope checks, environment binding, expiry/revocation/rotation metadata, owner-only management endpoints and atomic per-key minute rate limits.
 - OAuth-compatible opaque Bearer credential introspection contract; OAuth authorization server/token issuance remains unimplemented.
-- Tenant-scoped webhook subscriptions, AES-GCM encrypted signing secrets, HMAC-SHA256 delivery signatures, event outbox, idempotency, delivery attempts, claim leases and bounded retry/backoff. Membership suspension/deletion automatically revokes that member's integration credentials and subscriptions. The workspace trigger currently covers generic snapshot writes only; direct event hooks for specialized normalized lifecycle RPCs remain a P0 completion item.
+- Tenant- and environment-scoped webhook subscriptions, AES-GCM encrypted signing secrets, HMAC-SHA256 delivery signatures, event outbox, idempotency, delivery attempts, claim leases and bounded retry/backoff. Membership suspension/deletion/role change revokes that member's integration credentials and subscriptions. Production/Preview claim and expired-lease cleanup are environment-filtered; the Cron dispatcher is inert without an explicit environment binding and honors 429 Retry-After. The workspace trigger emits `collection.received` only for actual received-state/amount transitions. The trigger currently covers generic snapshot writes only; direct event hooks for specialized normalized lifecycle RPCs remain a P0 completion item.
 - Workspace-store trigger emits minimized events in the same database transaction as the workspace write.
 - OpenAPI 3.1 spec and integration guide.
 
 Not release-ready yet:
 - Three SQL migrations are source-only and not applied to any Supabase project.
 - No production API keys, OAuth tokens or webhook subscriptions have been created.
+- Production tenant selection/credentials reject the configured Preview tenant; a production/Preview tenant-binding collision fails closed. Webhook subscription environment is derived from the trusted Worker host, not request JSON.
 - Full Node test/build/lint and disposable PostgreSQL replay/rollback are pending.
 - The current public read adapter is a tenant-scoped compatibility snapshot projection; it must be reconciled with each normalized module registry before broad production use.
 - Admin > Integrations UI is deferred; owner-only management endpoints are implemented first.
 - Destination URL checks are a baseline; production egress allowlisting/DNS rebinding controls require a security review.
 
-Next gates: isolated owner + active membership fixtures, two-tenant API isolation, key expiry/revoke/rotation, rate-limit concurrency, webhook 2xx/4xx/5xx/timeout/retry/replay tests, egress policy, then Worker staging and route parity. Keep both route and delivery flags off until accepted.
+Next gates: isolated owner + active membership fixtures, two-tenant and production/Preview API isolation, environment-filtered webhook claims, key expiry/revoke/rotation, rate-limit concurrency, webhook 2xx/4xx/5xx/timeout/retry/replay tests, egress policy, then Worker staging and route parity. Keep both route and delivery flags off until accepted.
