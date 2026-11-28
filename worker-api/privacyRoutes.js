@@ -93,8 +93,9 @@ function eventForClient(event) {
 }
 
 function commandOf(input) {
-  const command = input?.command && typeof input.command === 'object' && !Array.isArray(input.command)
-    ? input.command : input;
+  const nested = input?.command && typeof input.command === 'object' && !Array.isArray(input.command);
+  if (nested && Object.keys(input).some((key) => key !== 'command')) return null;
+  const command = nested ? input.command : input;
   if (!command || typeof command !== 'object' || Array.isArray(command)) return null;
   const allowed = COMMAND_KEYS[command.type];
   if (!allowed || Object.keys(command).some((key) => !allowed.includes(key))) return null;
