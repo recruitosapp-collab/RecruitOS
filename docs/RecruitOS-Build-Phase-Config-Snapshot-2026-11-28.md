@@ -125,3 +125,26 @@ Last-24-hour HTTP request logs and HTTP/CPU/memory/instance metrics returned no 
 - `worker.test.js` deliberately asserts the Render rollback origin. README, recovery/launch checklists and production launch plan still describe the outstanding Render dependency.
 
 No production Cloudflare setting was read or changed in this run. The previously recorded fallback switch value remains historical evidence only; it was not rechecked live. No Render setting/deployment, production DB write, migration, Preview-to-production copy or secret read occurred.
+
+## Fresh read-only count check — 2026-11-28 15:02 IST
+
+Supabase project smabksaqfsnycavanyyv is ACTIVE_HEALTHY (PostgreSQL 17.12, ap-south-1). No row payloads, identities, filenames, object keys or secret values were read.
+
+| Inventory | Count |
+|---|---:|
+| Applied application migrations | 10 |
+| Agencies | 2 |
+| Workspace-store rows | 7 |
+| Workspace memberships | 0 |
+| Supabase Auth users | 0 |
+| Supabase Auth sessions | 0 |
+| RecruitOS durable sessions | 0 |
+| AI credit ledger rows | 0 |
+| Platform admins/allowlist rows | 1 |
+| Platform-admin audit events | 0 |
+| Platform workspace controls | 0 |
+| Storage buckets | 1 |
+| Storage objects | 0 |
+| Supabase development branches | 0 |
+
+Workspace-store key counts: audit-events 1, roles 2, sessions 1, settings 1, users 1, workspace 1. No documents store row. All queries were SELECT/count-only; no migration, data write or Preview-to-production copy occurred.
