@@ -166,9 +166,10 @@ begin
   if jsonb_typeof(v_versions) = 'null' then v_versions := '[]'::jsonb; end if;
   if jsonb_typeof(v_history) = 'null' then v_history := '[]'::jsonb; end if;
   if jsonb_typeof(v_versions) is distinct from 'array'
-    or jsonb_array_length(v_versions) > 1000
-    or jsonb_typeof(v_history) is distinct from 'array'
-    or jsonb_array_length(v_history) > 1000 then
+    or jsonb_typeof(v_history) is distinct from 'array' then
+    return jsonb_build_object('projection_ready', false, 'record', null);
+  end if;
+  if jsonb_array_length(v_versions) > 1000 or jsonb_array_length(v_history) > 1000 then
     return jsonb_build_object('projection_ready', false, 'record', null);
   end if;
 
