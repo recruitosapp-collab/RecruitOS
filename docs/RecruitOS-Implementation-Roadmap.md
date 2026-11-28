@@ -211,7 +211,7 @@ Coordination comments were posted on #118, #132, #136, #110, #113, #71 and Platf
 
 ## AI credit UI compatibility blocker — 2026-11-28
 
-- [x] Migrate `src/WorkspaceModules.jsx` owner credit-adjustment form to the explicit FIFO grant/revoke contract with future grant expiry, selected grant lot, explicit confirmation and matching idempotency header; retain the legacy form only when the Node API explicitly identifies itself by the absence of Worker runtime metadata.
+- [x] Migrate `src/WorkspaceModules.jsx` owner credit-adjustment form to the explicit FIFO grant/revoke contract with future grant expiry, selected grant lot, explicit confirmation and matching idempotency header; retain the legacy form only when the Node API explicitly returns `runtime: node-api`.
 - [ ] Keep `RECRUITOS_WORKER_AI_CREDIT_ADJUSTMENT_ROUTES_ENABLED` off until the UI contract migration is reviewed and staging passes. The Worker intentionally returns 409 for legacy arbitrary-delta POST; this is not yet compatible with the current UI.
 - [ ] Implement Worker-native `GET /api/ai/models` and `POST /api/ai/extract-resume` under AI Billing ownership; Node's models route calls local Ollama and requires a Worker-compatible provider contract.
 
