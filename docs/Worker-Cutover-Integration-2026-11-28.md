@@ -239,3 +239,75 @@ The remaining 49 branches all have merge base `b714c7a6840ca05a1760b106e3437d2c2
 - Observability and invocation logs enabled; no scheduled triggers were configured.
 - Direct HTTPS invocation was inaccessible from both the web and container clients (web client inaccessible; container DNS resolution failed). Therefore deployment is confirmed but Cloudflare edge execution is not claimed.
 
+
+## Run 11 — canonical route dispatcher and fresh Render diagnosis (2026-11-28)
+
+### Main-based integration branch
+
+PR #188 remains based directly on main at b714c7a6840ca05a1760b106e3437d2c2667beba. Its code checkpoint before this documentation refresh was c4528205cd213aefd78a502b616a73661a8a98d2; the branch now includes the following additional consolidation:
+
+- worker-api/routeConfig.js is the single path/method registry for the five Worker-native families already present on main: auth/session, documents/private files, workspace, users/roles/audit and settings.
+- worker.js now uses one route-family switch. Duplicate inline path predicates were removed from the entrypoint.
+- legacyFallback.js exports the shared bounded path normalizer used by both route resolution and /api/v1 + /api/integrations reservation.
+- Enabled route families fail closed for missing bindings (503), unsupported paths (404) and unsupported methods (405/Allow) without an upstream fetch.
+- Feature flags remain default-off. If an existing handler returns null because its tenant store is not yet migrated, the legacy fallback remains available until the global guard is enabled after staging.
+- Three Worker-level zero-upstream regression tests were added. Existing proxy tests were corrected to use non-health paths because GET /api/health is now intentionally local to Cloudflare.
+
+Current route registry covers only the native families already on main. It does not claim Platform Admin, billing/Cashfree, AI, privacy, public API/webhooks, backup or imports/exports parity.
+
+### Local validation
+
+- node --test worker-api/routeConfig.test.js: 11/11 passed in an isolated Node 22.16 test workspace using a local mirror of the committed route-registry implementation.
+- Exact committed legacyFallback.js, routeConfig.js, routeConfig.test.js, worker.js and worker.test.js blobs passed V8 syntax parsing after stripping module import/export wrappers.
+- The exact committed legacyFallback.js blob SHA was also matched in the isolated Node workspace.
+- Full worker.test.js, full repository npm test, Vite build and oxlint remain unexecuted because a complete local repository checkout/dependency tree is not available in this run. No GitHub Actions workflow was dispatched, rerun or retried.
+- This run did not deploy a new Cloudflare Worker: the available Cloudflare connector is tied to a different Recruzant Preview account and was intentionally not used. The previously recorded RecruitOS isolated public-path smoke deployment remains deployment-only evidence; its HTTP invocation was inaccessible, so edge execution is still unverified.
+
+### Open Worker PR/branch audit
+
+- 54 open PRs matched worker in the title; 8 additional/overlapping PRs matched cloudflare in the title.
+- 60 branches matched worker in the branch name. The branch search was paginated; the second page returned no additional branches. The preceding ancestry comparison classified 49 as main-ancestor branches and 11 as diverged.
+- Exact base/head metadata was re-fetched for the 54 Worker-titled PRs. Stacked PRs were kept separate; no blind merge, force-push, rebase or source-PR closure was performed.
+- PR #188 is the only clean integration PR in this set based directly on main.
+
+Verified active dependency chain (base SHA of each child equals the prior PR head SHA):
+
+| PR | Base SHA | Head SHA |
+|---|---|---|
+| #170 | d618b2224613af38dab26063f0f2c050eeb29478 | 932ccf663db70aab91751646b099f7c322ca67a5 |
+| #175 | 932ccf663db70aab91751646b099f7c322ca67a5 | c685c57a62b7b89743b0b8cf343421372aafa3e5 |
+| #177 | c685c57a62b7b89743b0b8cf343421372aafa3e5 | 7550840e8a92f98f7a11ebe04e92ccbf2ad5e730 |
+| #179 | 7550840e8a92f98f7a11ebe04e92ccbf2ad5e730 | cf875ce6d238e485cf7ff93ab6e9fe04f4b94307 |
+| #183 | cf875ce6d238e485cf7ff93ab6e9fe04f4b94307 | 73fe1351c1369ed3dae72b974d8ceb4770aea44c |
+| #186 | 73fe1351c1369ed3dae72b974d8ceb4770aea44c | 53a9bc5c9159a2d2aad3dabd5bba932be384d77f |
+| #187 | 53a9bc5c9159a2d2aad3dabd5bba932be384d77f | 6f04c9cd97a315e067e3cee4776b1de575094d85 |
+| #191 | 6f04c9cd97a315e067e3cee4776b1de575094d85 | a0453239972f0fa75cf55272ebfa2f358cd066da |
+| #192 | a0453239972f0fa75cf55272ebfa2f358cd066da | f94517eeee16bace259c322e8c0813f806b1b330 |
+| #189 | f94517eeee16bace259c322e8c0813f806b1b330 | 0bf5fd032aee55a3eaf4040517f8115931f2a1ba |
+| #193 | 0bf5fd032aee55a3eaf4040517f8115931f2a1ba | 3aa758c0a29bda8e5904696fe9193d13efc866f2 |
+
+Other important stacks remain separate:
+- Core ATS: #139 → #141 → #142 → #143 → #145 → #151, with #184 as a child of #151.
+- Billing/Cashfree: #157 → #160 → #164 → #167 → #169 → #172 → #176.
+- AI credit/admin: #169 → #173 → #180 → #182 → #185.
+- Privacy: #171 → #174 → #178 → #181.
+- #194 is a data-migration/import-export child of #189; excluded from cutover scope because no customer production data exists.
+- #153 remains excluded pending its parse-invalid if isApiRequest { and declaration-order defect.
+- #151/#186 workspace and tenant-store overlaps remain unresolved.
+
+### Render standby diagnosis
+
+Read-only inspection of the exact service srv-dbuut5jl550s73bocf9g in workspace tea-dbuj5hdg1s2s73c16n20:
+
+- Service remains active, unsuspended, maintenance mode disabled, one instance, auto-deploy off.
+- Latest live deploy: dep-dc09s6l6e07s73c4e5pg, commit f39904e4f33bd94b488033fe808fb56ef0f3e59a (Clean Billing React effect lint warnings), completed 2026-11-20T19:23:43Z.
+- Earlier 2026-11-18T18:30Z–18:54Z update attempts for commit 49da3a27bcbf6578707fc375585223d3f5024480 repeatedly ended update_failed with nonZeroExit: 1. The event payload did not report OOM/eviction. Build/app logs for that exact window were empty, so the exit cause is not established.
+- Later deploys on 18 Nov 18:57 UTC and 20 Nov 19:23 UTC succeeded. App logs show normal node server/index.js startup and “RecruitOS API listening on port 10000” messages through 24 Nov.
+- No request logs were returned for the last 30 days; HTTP request-count and latency metrics were empty. CPU/memory samples were present. This is insufficient to conclude that there was no Render traffic; upstream volume remains unmeasured.
+- No error/fatal app logs were returned for the last 30 days.
+
+The Worker still contains https://recruitos-api.onrender.com as its hard-coded standby origin. Production fallback remains enabled (RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false) and no production Worker route flags are enabled. No Render service setting, deployment, suspension or deletion was performed.
+
+### Cutover decision
+
+Do not disable fallback yet. The full Worker route surface, authenticated CRUD, two-tenant isolation, billing/Cashfree, private documents, imports/exports where required, webhook egress safety, frontend E2E and rollback drill are not all proven. The exact Render service remains live as standby.
