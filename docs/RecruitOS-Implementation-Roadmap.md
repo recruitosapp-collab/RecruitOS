@@ -580,3 +580,10 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [x] Keep role catalog reads inside the existing public-api Worker route group; no `/api/roles` Node/Render dependency is added to the Integrations UI.
 - [x] Return only allowlisted role metadata; no users, role secrets or unrelated permissions.
 - [ ] Validate role catalog response and Admin UI against signed-in two-tenant Worker staging.
+
+## External API and webhook release hardening
+
+- [ ] Public API v1 and owner-only API key/webhook management remain default-off until disposable PostgreSQL replay, two-tenant signed-in Worker E2E, full Node tests/build/lint and route parity acceptance pass.
+- [x] Webhook subscription creation and test enqueue require a platform-controlled exact-host `RECRUITOS_WEBHOOK_ALLOWED_HOSTS` allowlist; the scheduled dispatcher rechecks the destination before each delivery and fails closed when the binding is missing or invalid.
+- [ ] Exact-host allowlisting is not DNS pinning. Before enabling production webhook delivery, deploy and test a Cloudflare egress firewall/controlled proxy or dedicated gateway that blocks private, loopback, link-local and reserved IPv4/IPv6 destinations at connection time, including DNS-rebinding scenarios.
+- [ ] Add direct transactional outbox hooks to every normalized ATS/CRM lifecycle RPC before claiming complete webhook event coverage; the current workspace-store trigger does not cover every specialized normalized write.
