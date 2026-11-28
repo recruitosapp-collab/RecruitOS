@@ -499,3 +499,16 @@ Render `recruitos-api` remains active standby: Node, main branch, one instance, 
 
 No production database writes/migrations, Preview-to-production data copy, Render mutations, production Cloudflare changes, source PR closures, force-pushes or Actions reruns. Full repository tests/build/lint and current-head real edge E2E remain release gates.
 
+
+
+### Current-head preview deployment refresh
+
+After the explicit returned-tenant-ID check was added to `sessionStore.js`, the full application preview was uploaded again from PR #188 head `3c0397e679808aeac97ef892636b28007bf97395`:
+
+- Latest deployment: `61a5ad0d-4d9d-4e9b-8615-25a0aea1671c`.
+- Latest Worker version: `17dc47a0-ef63-4de7-9c07-81658e0e1ad2`.
+- 18 modules; 100% deployment; `nodejs_compat` enabled only in this isolated preview.
+- workers.dev enabled; preview URLs disabled; Observability enabled.
+- Synthetic bindings only; fallback disabled in preview.
+- Direct edge HTTP remains inaccessible to this execution client, so this is deployment/module-graph evidence only, not route-smoke acceptance.
+

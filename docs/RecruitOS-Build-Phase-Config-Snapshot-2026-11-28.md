@@ -163,3 +163,9 @@ Worker `recruitos` remains unchanged. Read-only settings: compatibility date 202
 ### Render standby
 Exact service `srv-dbuut5jl550s73bocf9g` remains active, unsuspended, maintenance disabled, one instance, branch main, auto-deploy off, health check `/api/health`. Event `evt-dc1ke660tbcc73arhrp0` records deletion of `production-readiness` on 22 Nov 2026 and service branch switch to main. 27–28 Nov request logs and HTTP/CPU/memory/instance metrics returned no samples; traffic volume is unknown. No Render setting/deployment changed.
 
+
+
+### Latest isolated preview version
+
+The current PR #188 source head `3c0397e679808aeac97ef892636b28007bf97395` is deployed to `recruitos-cutover-staging-20261128-r11` as deployment `61a5ad0d-4d9d-4e9b-8615-25a0aea1671c`, version `17dc47a0-ef63-4de7-9c07-81658e0e1ad2`. The preview uses 18 modules, synthetic-only bindings, `nodejs_compat`, fallback disabled, all five native route flags enabled, workers.dev enabled and preview URLs disabled. No real edge request was observed.
+

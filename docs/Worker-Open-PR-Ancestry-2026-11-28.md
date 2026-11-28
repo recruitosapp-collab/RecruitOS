@@ -326,3 +326,14 @@ Current dependency order:
 
 PR #105 is based on `codex/tenant-isolation-foundation`; PR #111 is based on `codex/harden-tenant-membership-sync-search-path-20261127`. Their `platform_tenants/platform_tenant_memberships` schema differs from main's `agencies/workspace_memberships/recruitos_sessions`; neither is compatible as a direct cherry-pick.
 
+
+
+### Exact membership-session PR ancestry
+
+| PR | Base ref | Base SHA | Head ref | Head SHA |
+|---|---|---|---|---|
+| #105 | `codex/tenant-isolation-foundation` | `669808e2373fc6a8729bff1a3ea7269cd6a061e9` | `codex/tenant-session-rpc-active-membership-guard-20261127` | `a2046f7af7a29dc949855c0726dbca8ad7715b31` |
+| #111 | `codex/harden-tenant-membership-sync-search-path-20261127` | `726bfad3e51273ae892ebf532ef68494804befb2` | `codex/membership-disable-durable-session-revocation-20261127` | `f5250dc514f72def1316857bb32fd77dbb992a1a` |
+
+The exact SQL confirms #105/#111 operate on `platform_tenants`, `platform_tenant_memberships` and `platform_tenant_sessions`. Main uses `agencies`, `workspace_memberships` and `recruitos_sessions`; importing those migrations would be schema-incompatible. PR #188's membership check deliberately targets the current main schema.
+

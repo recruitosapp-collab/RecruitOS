@@ -298,3 +298,9 @@ The full application preview is deployed as `recruitos-cutover-staging-20261128-
 
 Live production Worker `recruitos` was read-only checked: `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`, no `RECRUITOS_WORKER_*` flags, `compatibility_flags=[]`, no production observability configuration. Production deployment/bindings were not changed.
 
+
+
+### Tenant-row identity check refinement
+
+The active-membership query now selects `tenant_id,user_id,status` and verifies both returned UUIDs exactly, in addition to PostgREST filters for tenant, user and `status=active`. A regression explicitly returns an active membership for a different tenant and verifies that session creation is rejected before any session insert. This is still application-level checking; atomic membership-disable/session-create concurrency must be proven in disposable PostgreSQL staging.
+
