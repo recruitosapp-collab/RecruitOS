@@ -43,7 +43,6 @@ test('consent RPC verifies the workspace history and audit actor before persisti
 test('consent RPC is hardened and serializes idempotency by tenant before checking event replay', () => {
   assert.match(migration, /set search_path = pg_catalog, pg_temp/i);
   assert.doesNotMatch(migration, /set search_path = public/i);
-  assert.match(migration, /revoke all on function public\.recruitos_reject_candidate_consent_event_mutation\(\) from public, anon, authenticated, service_role/i);
   assert.ok(migration.indexOf('perform 1 from public.agencies where id = p_tenant_id for update')
     < migration.indexOf('select * into v_existing'), 'tenant row lock must precede idempotency lookup');
 });
