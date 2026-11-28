@@ -56,3 +56,10 @@ test('OpenAPI documents the bounded partner detail operations', () => {
   assert.match(openapi, /\/api\/v1\/recruiters\/\{id\}/);
   assert.match(openapi, /\/api\/v1\/vendors\/\{id\}/);
 });
+test('detail RPC rejects malformed IDs, specialties and partner field types before projection', () => {
+  assert.match(migration, /jsonb_typeof\(value->'id'\) is distinct from 'string'/i);
+  assert.match(migration, /value->>'id' <> btrim\(value->>'id'\)/i);
+  assert.match(migration, /jsonb_array_length\(value->'specialties'\) > 40/i);
+  assert.match(migration, /jsonb_typeof\(value->'commissionPercent'\) not in \('number', 'string', 'null'\)/i);
+  assert.match(migration, /char_length\(value->>'commissionPercent'\) > 18/i);
+});
