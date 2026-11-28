@@ -531,8 +531,8 @@ async function platformReadiness(env, tenantId) {
       }
     }
 
-    // Billing lifecycle, Cashfree webhooks and owner-approved AI credit operations must    // Billing lifecycle, Cashfree webhooks and owner-approved AI refunds must
-    // never fall through to the legacy Render API, even while their flags are off.
+    // Billing, Cashfree, AI-credit and data-migration routes must never fall through
+    // to the legacy Render API, even while their feature flags are off.
     if (isAiBillingRoute && !routeConfig) {
       return Response.json({ error: 'Worker-native AI/billing route is not enabled.', code: 'WORKER_AI_BILLING_ROUTE_DISABLED' }, {
         status: 503, headers: { 'Cache-Control': 'no-store' },
