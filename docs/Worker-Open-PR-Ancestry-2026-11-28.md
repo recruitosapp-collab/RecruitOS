@@ -316,7 +316,7 @@ All 61 Worker-named branches returned by the repository branch search were compa
 | `codex/worker-team-read-routes` | 16 | 2 | `12140fa9835e581b6b1420c02e3e6257a7abf3e4` |
 | `codex/worker-workspace-api` | 4 | 3 | `a417a537283ea4959e5bf259a9c57b60d063eabd` |
 
-Three open-PR searches (`worker`, `cloudflare`, `cutover`) produced 129 unique candidate PRs. Exact base/head SHA metadata was rechecked for the cutover-critical dependency set #105, #111, #151, #177, #179, #183, #186, #187, #188–#202. The full open-PR candidate set is broader than the release chain; do not treat every search match as a Worker handler.
+A fresh read-only GitHub REST inventory returned 182 open PRs total. The explicit Worker/Cloudflare/cutover/Render/Supabase-tenant title-or-branch filter matched 80 PRs. Matching exact base.sha to another relevant PR's head.sha yielded 63 direct dependency edges. Do not treat every search match as a Worker handler or safe merge candidate.
 
 Current dependency order:
 - Public API/webhooks: #187 → #191 → #192 → #189 → #193 → #195 → #200 → #201 → #202.
@@ -337,3 +337,12 @@ PR #105 is based on `codex/tenant-isolation-foundation`; PR #111 is based on `co
 
 The exact SQL confirms #105/#111 operate on `platform_tenants`, `platform_tenant_memberships` and `platform_tenant_sessions`. Main uses `agencies`, `workspace_memberships` and `recruitos_sessions`; importing those migrations would be schema-incompatible. PR #188's membership check deliberately targets the current main schema.
 
+
+
+## Fresh open-PR ancestry count — 2026-11-28
+
+A fresh read-only GitHub REST inventory returned 182 open PRs total. Applying the explicit Worker/Cloudflare/cutover/Render/Supabase-tenant title-or-branch filter yielded 80 relevant PRs. Matching each relevant PR's exact base.sha to another relevant PR's exact head.sha yielded 63 direct dependency edges. This supplements the 61-branch comparison above; it does not mean every relevant PR is safe to integrate.
+
+All 61 Worker-named branches were independently compared to main SHA b714c7a6840ca05a1760b106e3437d2c2667beba: 50 have that exact main commit as merge base and 11 are diverged. The 11 divergent branches and their exact merge-base SHAs are listed in the table above. No force-push, source-PR closure or blind merge was performed.
+
+The integration PR #188 remains the only clean main-based release/integration branch. Its current head and commit count must be read from live PR metadata; historical body snapshots are not authoritative.
