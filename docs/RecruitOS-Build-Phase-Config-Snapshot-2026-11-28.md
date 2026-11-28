@@ -17,12 +17,12 @@ This is an aggregate inventory only, not a data backup or restore artifact.
 | Source | Item | Count |
 |---|---|---:|
 | public | agencies | 2 |
-| public.workspace_stores | audit-events | 1 |
-| public.workspace_stores | roles | 2 |
-| public.workspace_stores | sessions | 1 |
-| public.workspace_stores | settings | 1 |
-| public.workspace_stores | users | 1 |
-| public.workspace_stores | workspace | 1 |
+| public.workspace_stores | audit-events | 1 row; 0 audit entries |
+| public.workspace_stores | roles | 2 rows; 9 role entries per payload |
+| public.workspace_stores | sessions | 1 row; 0 session entries |
+| public.workspace_stores | settings | 1 row; 1 top-level key (value not read) |
+| public.workspace_stores | users | 1 row; 0 user entries |
+| public.workspace_stores | workspace | 1 row; 0 top-level keys |
 | auth | auth.users | 0 |
 | auth | auth.identities | 0 |
 | auth | auth.sessions | 0 |
@@ -34,7 +34,7 @@ This is an aggregate inventory only, not a data backup or restore artifact.
 | storage | recruitos-private-documents bucket | 1 |
 | storage | storage.objects | 0 |
 
-Workspace-store counts are store rows, not user/session counts. Payload values, administrator identities, tenant identifiers and secrets were not read or copied.
+Workspace-store counts are store rows, not user/session counts. The users payload is an empty array; the sessions and audit-events payloads are empty arrays. The roles store has two rows with nine entries each. Settings payload values, administrator identities, tenant identifiers and secrets were not read or copied. No documents store row was present; the private Storage bucket contains zero objects.
 
 ## Applied migrations
 
