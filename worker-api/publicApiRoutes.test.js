@@ -23,7 +23,7 @@ function makeContext(overrides = {}) {
     rotateApiKey: async () => ({ revoked: true, key: { id: keyId } }),
     revokeApiKey: async () => ({ revoked: true }),
     createWebhookSubscription: async (input) => { calls.createWebhook = input; return { id: input.subscriptionId, name: input.name }; },
-    listWebhookSubscriptions: async () => [{ id: keyId, endpoint_url: 'https://hooks.example.com/recruitos' }],
+    listWebhookSubscriptions: async () => [{ id: keyId, endpoint_url: 'https://hooks.partner.com/recruitos' }],
     rotateWebhookSecret: async () => ({ rotated: true, subscription: { id: keyId } }),
     revokeWebhookSubscription: async () => ({ revoked: true }),
     enqueueWebhookEvent: async (input) => { calls.enqueue = input; return { queued: 1 }; },
@@ -54,7 +54,7 @@ function makeContext(overrides = {}) {
     createStoresForTenant: () => workspaceStores,
     isPreview: false, env: {
       RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-      RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'hooks.example.com',
+      RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'hooks.partner.com',
     },
     cryptoImpl: globalThis.crypto, now: () => Date.now(), calls,
     ...overrides,
@@ -171,7 +171,7 @@ test('webhook subscription encrypts its signing secret and only returns it once'
   const response = await handlePublicApiRoute(new Request('https://app.recruitos.test/api/integrations/webhooks', {
     method: 'POST',
     headers: { Cookie: 'recruitos_session=' + 's'.repeat(43), Origin: 'https://app.recruitos.test', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'ERP events', url: 'https://hooks.example.com/recruitos', events: ['requirement.created', 'candidate.updated'] }),
+    body: JSON.stringify({ name: 'ERP events', url: 'https://hooks.partner.com/recruitos', events: ['requirement.created', 'candidate.updated'] }),
   }), context);
   assert.equal(response.status, 201);
   const body = await response.json();
@@ -182,7 +182,7 @@ test('webhook subscription encrypts its signing secret and only returns it once'
 });
 
 test('webhook endpoint validation rejects private, localhost and non-HTTPS destinations', async () => {
-  for (const url of ['http://hooks.example.com', 'https://localhost/hook', 'https://127.0.0.1/hook', 'https://169.254.169.254/latest/meta-data', 'https://8.8.8.8/hook', 'https://hooks.example.com/hook?token=secret']) {
+  for (const url of ['http://hooks.partner.com', 'https://localhost/hook', 'https://127.0.0.1/hook', 'https://169.254.169.254/latest/meta-data', 'https://8.8.8.8/hook', 'https://hooks.partner.com/hook?token=secret']) {
     const response = await handlePublicApiRoute(new Request('https://app.recruitos.test/api/integrations/webhooks', {
       method: 'POST',
       headers: { Cookie: 'recruitos_session=' + 's'.repeat(43), Origin: 'https://app.recruitos.test', 'Content-Type': 'application/json' },
@@ -196,7 +196,7 @@ test('webhook creation fails closed when the platform egress allowlist is missin
   const baseRequest = () => new Request('https://app.recruitos.test/api/integrations/webhooks', {
     method: 'POST',
     headers: { Cookie: 'recruitos_session=' + 's'.repeat(43), Origin: 'https://app.recruitos.test', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'ERP events', url: 'https://hooks.example.com/recruitos', events: ['test.ping'] }),
+    body: JSON.stringify({ name: 'ERP events', url: 'https://hooks.partner.com/recruitos', events: ['test.ping'] }),
   });
   const missing = makeContext({ env: { RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' } });
   const missingResponse = await handlePublicApiRoute(baseRequest(), missing);
@@ -216,12 +216,12 @@ test('webhook creation fails closed when the platform egress allowlist is missin
 test('webhook creation rejects hosts outside the exact platform allowlist', async () => {
   const context = makeContext({ env: {
     RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-    RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'api.partner.example',
+    RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'api.partner.com',
   } });
   const response = await handlePublicApiRoute(new Request('https://app.recruitos.test/api/integrations/webhooks', {
     method: 'POST',
     headers: { Cookie: 'recruitos_session=' + 's'.repeat(43), Origin: 'https://app.recruitos.test', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'ERP events', url: 'https://hooks.example.com/recruitos', events: ['test.ping'] }),
+    body: JSON.stringify({ name: 'ERP events', url: 'https://hooks.partner.com/recruitos', events: ['test.ping'] }),
   }), context);
   assert.equal(response.status, 400);
   assert.equal(context.calls.createWebhook, undefined);
@@ -243,7 +243,7 @@ test('webhook test event is queued with a unique idempotency key', async () => {
 test('webhook test enqueue is blocked after a destination is removed from the platform allowlist', async () => {
   const context = makeContext({ env: {
     RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-    RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'api.partner.example',
+    RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'api.partner.com',
   } });
   const response = await handlePublicApiRoute(new Request('https://app.recruitos.test/api/integrations/webhooks/' + keyId + '/test', {
     method: 'POST',
@@ -285,7 +285,7 @@ test('webhook subscriptions inherit the trusted Worker environment, not request 
   const response = await handlePublicApiRoute(new Request('https://app.recruitos.test/api/integrations/webhooks', {
     method: 'POST',
     headers: { Cookie: 'recruitos_session=' + 's'.repeat(43), Origin: 'https://app.recruitos.test', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'Preview receiver', url: 'https://hooks.example.com/recruitos', events: ['test.ping'], environment: 'production' }),
+    body: JSON.stringify({ name: 'Preview receiver', url: 'https://hooks.partner.com/recruitos', events: ['test.ping'], environment: 'production' }),
   }), context);
   assert.equal(response.status, 201);
   assert.equal(context.calls.createWebhook.environment, 'preview');
