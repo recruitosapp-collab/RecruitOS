@@ -172,3 +172,63 @@ revoke all on function public.recruitos_workspace_webhook_outbox_trigger() from 
 
 comment on trigger recruitos_workspace_webhook_outbox on public.workspace_stores is
   'Creates minimized, idempotent tenant webhook outbox events inside the same transaction as workspace writes.';
+
+-- Revoking or deleting an owner/member automatically disables credentials and
+-- subscriptions created by that identity. This closes stale-session/API-key gaps.
+create or replace function public.recruitos_revoke_integrations_on_membership_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, pg_temp
+as $function$
+declare
+  v_tenant_id uuid;
+  v_user_id text;
+  v_id uuid;
+begin
+  if tg_op = 'UPDATE' and new.status = 'active' then return new; end if;
+  if tg_op = 'DELETE' then
+    v_tenant_id := old.tenant_id;
+    v_user_id := old.user_id;
+  else
+    v_tenant_id := new.tenant_id;
+    v_user_id := new.user_id;
+  end if;
+
+  for v_id in
+    update public.recruitos_public_api_keys
+    set revoked_at = now()
+    where tenant_id = v_tenant_id and created_by::text = v_user_id and revoked_at is null
+    returning id
+  loop
+    insert into public.recruitos_integration_audit_events (tenant_id, api_key_id, action, resource_id, metadata)
+    values (v_tenant_id, v_id, 'api_key.revoked', v_id, jsonb_build_object('reason', 'owner_membership_inactive'));
+  end loop;
+
+  for v_id in
+    update public.recruitos_webhook_subscriptions
+    set active = false, revoked_at = now(), updated_at = now()
+    where tenant_id = v_tenant_id and created_by::text = v_user_id and active = true and revoked_at is null
+    returning id
+  loop
+    update public.recruitos_webhook_deliveries
+    set status = 'failed', last_error_code = 'OWNER_MEMBERSHIP_INACTIVE',
+        claim_token = null, claimed_until = null, updated_at = now()
+    where tenant_id = v_tenant_id and subscription_id = v_id
+      and status in ('pending', 'retrying', 'processing');
+    insert into public.recruitos_integration_audit_events (tenant_id, action, resource_id, metadata)
+    values (v_tenant_id, 'webhook.revoked', v_id, jsonb_build_object('reason', 'owner_membership_inactive'));
+  end loop;
+
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists recruitos_revoke_integrations_on_membership_change on public.workspace_memberships;
+create trigger recruitos_revoke_integrations_on_membership_change
+after update or delete on public.workspace_memberships
+for each row
+execute function public.recruitos_revoke_integrations_on_membership_change();
+
+revoke all on function public.recruitos_revoke_integrations_on_membership_change() from public, anon, authenticated, service_role;
