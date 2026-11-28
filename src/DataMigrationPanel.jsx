@@ -117,22 +117,38 @@ export default function DataMigrationPanel({ user }) {
     URL.revokeObjectURL(url)
   }
 
+  const loadJob = async (id) => {
+    const result = await responseJson(await fetch('/api/data-migration/jobs/' + id, { credentials: 'same-origin' }))
+    setJob(result.job)
+    if (result.job?.status === 'previewed') setPreview({ summary: result.job.result || {}, duplicates: result.job.result?.duplicateSamples || [], errors: result.job.error_report || [] })
+    else setPreview(null)
+    setNotice('Loaded migration job ' + id + '. Re-select its original file to resume an interrupted upload.')
+  }
+
   const uploadAndPreview = async (targetJob) => {
     if (!file) throw new Error('Choose a CSV, XLSX or JSON file first.')
     const status = await responseJson(await fetch('/api/data-migration/jobs/' + targetJob.id, { credentials: 'same-origin' }))
+    setJob(status.job)
     const uploaded = new Set(status.uploadedChunkIndexes || [])
     const count = Math.ceil(file.size / CHUNK_BYTES)
     if (!count || count > 200) throw new Error('Import file must be between 1 byte and 50 MB.')
     for (let index = 0; index < count; index += 1) {
       if (uploaded.has(index)) continue
       const bytes = new Uint8Array(await file.slice(index * CHUNK_BYTES, Math.min(file.size, (index + 1) * CHUNK_BYTES)).arrayBuffer())
-      await responseJson(await fetch('/api/data-migration/jobs/' + targetJob.id + '/chunks', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chunkIndex: index, contentBase64: base64(bytes), sha256: await checksum(bytes) }),
-      }))
-      setNotice('Uploading import file: ' + (index + 1) + ' / ' + count + ' chunks')
+      try {
+        await responseJson(await fetch('/api/data-migration/jobs/' + targetJob.id + '/chunks', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chunkIndex: index, contentBase64: base64(bytes), sha256: await checksum(bytes) }),
+        }))
+        setJob((current) => current ? { ...current, status: 'uploading' } : current)
+        setNotice('Uploading import file: ' + (index + 1) + ' / ' + count + ' chunks')
+      } catch (reason) {
+        const latest = await fetch('/api/data-migration/jobs/' + targetJob.id, { credentials: 'same-origin' }).then(responseJson).catch(() => null)
+        if (latest?.job) setJob(latest.job)
+        throw reason
+      }
     }
     const result = await responseJson(await fetch('/api/data-migration/jobs/' + targetJob.id + '/preview', {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}',
@@ -224,7 +240,7 @@ export default function DataMigrationPanel({ user }) {
       </div>
       {operation === 'import' && <>
         <label className="team-access-add">Import file
-          <input type="file" accept=".csv,.xlsx,.json,application/json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => { setFile(event.target.files?.[0] || null); setJob(null); setPreview(null) }} disabled={busy} />
+          <input type="file" accept=".csv,.xlsx,.json,application/json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => { setFile(event.target.files?.[0] || null) }} disabled={busy} />
         </label>
         <label>Field mapping JSON (source header → RecruitOS field)
           <textarea rows={3} value={mappingText} onChange={(event) => setMappingText(event.target.value)} disabled={busy} />
@@ -259,7 +275,7 @@ export default function DataMigrationPanel({ user }) {
       </section>}
       <section className="billing-plan-section">
         <div className="workspace-module-heading"><div><h3>Recent migration jobs</h3><p>Jobs are tenant-scoped, idempotent and retained for seven days.</p></div></div>
-        {jobs.length ? <div className="table-wrap"><table className="workspace-register-table"><thead><tr><th>Created</th><th>Operation</th><th>Format</th><th>Status</th><th>Progress</th><th>Audit</th></tr></thead><tbody>{jobs.map((item) => <tr key={item.id}><td>{new Date(item.created_at).toLocaleString('en-IN')}</td><td>{item.operation}</td><td>{item.format}</td><td>{item.status}</td><td>{item.progress?.totalRows ?? item.progress?.recordCount ?? item.progress?.sourceChunks ?? '—'}</td><td><button type="button" className="text-button" onClick={() => loadEvents(item.id).catch((reason) => setError(reason.message))}>View audit</button></td></tr>)}</tbody></table></div> : <div className="related-empty">No migration jobs yet.</div>}
+        {jobs.length ? <div className="table-wrap"><table className="workspace-register-table"><thead><tr><th>Created</th><th>Operation</th><th>Format</th><th>Status</th><th>Progress</th><th>Audit</th></tr></thead><tbody>{jobs.map((item) => <tr key={item.id}><td>{new Date(item.created_at).toLocaleString('en-IN')}</td><td>{item.operation}</td><td>{item.format}</td><td>{item.status}</td><td>{item.progress?.totalRows ?? item.progress?.recordCount ?? item.progress?.sourceChunks ?? '—'}</td><td><button type="button" className="secondary-button" onClick={() => loadJob(item.id).catch((reason) => setError(reason.message))}>Open</button> <button type="button" className="text-button" onClick={() => loadEvents(item.id).catch((reason) => setError(reason.message))}>View audit</button></td></tr>)}</tbody></table></div> : <div className="related-empty">No migration jobs yet.</div>}
         {eventsJobId && <div className="team-access-note"><strong>Job audit · {eventsJobId}</strong>{jobEvents.length ? jobEvents.map((event) => <p key={event.id}>{new Date(event.created_at).toLocaleString('en-IN')} · {event.event_type} · {event.actor_user_id || 'System'}</p>) : <p>No audit events returned.</p>}</div>}
       </section>
     </section>
