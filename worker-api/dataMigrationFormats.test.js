@@ -39,7 +39,7 @@ function makeDeflatedZip(name, text, declaredSize = undefined) {
   central.writeUInt32LE(compressed.length, 20);
   central.writeUInt32LE(expectedSize, 24);
   central.writeUInt16LE(nameBytes.length, 28);
-  local.writeUInt32LE(0, 42);
+  central.writeUInt32LE(0, 42);
   nameBytes.copy(central, 46);
 
   const end = Buffer.alloc(22);
