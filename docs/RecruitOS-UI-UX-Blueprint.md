@@ -62,3 +62,15 @@ Keyboard-operable menus/dialogs, visible focus, labels and validation messages; 
 ## Interviews directory read contract — 2026-11-27
 
 The Interviews directory can request `GET /api/workspace?view=interviews` with search, status, outcome, interview type, candidate, requirement, interviewer and inclusive date filters. Use server pagination (default 25, maximum 50), preserve stable page ordering, reset to page 1 when filters change, and display loading/error/retry/empty states. Do not infer that a relational page is complete unless `projectionReady=true`; the API may return the complete workspace compatibility page while legacy interview IDs are being reconciled. Only users with Interviews module access and current plan entitlement may read it. The current UI cutover remains pending until signed-in Worker staging tests pass.
+
+
+## Admin > Integrations (planned UI; management API first)
+
+The first external integration increment intentionally does not add a UI while Worker entrypoint and settings navigation work is being consolidated. The owner-only Worker management endpoints are the contract for the later Admin > Integrations screen.
+
+Planned screen sections:
+- API Keys: create with name, role, scopes, expiry and rate limit; reveal token once; list prefix/last-used/expiry/status; rotate and revoke with confirmation.
+- Webhooks: create HTTPS endpoint, select event types, reveal signing secret once; rotate secret; send test event; view delivery attempts/status/retry metadata; disable/revoke.
+- Security: show environment (Production/Preview), scopes and role, rate-limit policy, last-used, and warning that secrets cannot be recovered after the create/rotate response.
+- No service-role key or encrypted signing-secret material is ever sent to the browser. Candidate PII scope is visibly separate and opt-in.
+- Display a clear disabled/unavailable state while the Worker integration feature flag is off or staging acceptance is incomplete.

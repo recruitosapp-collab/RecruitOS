@@ -129,3 +129,27 @@ test('rejects request tenant selectors for public platform readiness', () => {
   assert.equal(result.status, 400);
   assert.equal(result.code, 'TENANT_SELECTOR_NOT_ALLOWED');
 });
+
+
+test('production cannot select the isolated Preview tenant even when tenant selection is enabled', () => {
+  const result = resolveRequestTenant({
+    request: request('/api/workspace', tenantB),
+    env: { RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED: 'true' },
+    previewTenantId: tenantB,
+    productionTenantId: tenantA,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 403);
+  assert.equal(result.code, 'PREVIEW_TENANT_SELECTOR_FORBIDDEN');
+});
+
+test('production fails closed when its default tenant collides with the configured Preview tenant', () => {
+  const result = resolveRequestTenant({
+    request: request(),
+    previewTenantId: tenantA,
+    productionTenantId: tenantA,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 503);
+  assert.equal(result.code, 'PREVIEW_TENANT_CONFIGURATION_COLLISION');
+});

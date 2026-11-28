@@ -88,6 +88,18 @@ const ROUTES = [
     ),
   },
   {
+    group: 'public-api',
+    flag: 'RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED',
+    matchesPath: (path) => (
+      path === '/api/v1' || path.startsWith('/api/v1/')
+      || path === '/api/integrations' || path.startsWith('/api/integrations/')
+    ),
+    matches: (path) => (
+      path === '/api/v1' || path.startsWith('/api/v1/')
+      || path === '/api/integrations' || path.startsWith('/api/integrations/')
+    ),
+  },
+  {
     group: 'billing-read',
     flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED',
     matches: (path, method) => (
@@ -166,6 +178,19 @@ export function resolveEnabledRouteConfig({
   if (route.requiresBackupSigningKey) {
     if (!hasText(env.RECRUITOS_BACKUP_SIGNING_KEY)) missingBindings.push('RECRUITOS_BACKUP_SIGNING_KEY');
     else if (!validBackupSigningKey(env.RECRUITOS_BACKUP_SIGNING_KEY)) invalidBindings.push('RECRUITOS_BACKUP_SIGNING_KEY');
+  }
+
+  if (route.group === 'public-api' && pathname.startsWith('/api/integrations/webhooks')) {
+    const encoded = String(env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY || '').trim();
+    if (!encoded) missingBindings.push('RECRUITOS_WEBHOOK_ENCRYPTION_KEY');
+    else {
+      let valid = false;
+      try {
+        const binary = atob(encoded);
+        valid = /^[A-Za-z0-9+/]{43}=$/.test(encoded) && binary.length === 32 && btoa(binary) === encoded;
+      } catch { valid = false; }
+      if (!valid) invalidBindings.push('RECRUITOS_WEBHOOK_ENCRYPTION_KEY');
+    }
   }
 
   if (route.requiresGemini && !hasText(env.GEMINI_API_KEY)) missingBindings.push('GEMINI_API_KEY');
