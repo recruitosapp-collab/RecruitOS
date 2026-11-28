@@ -42,6 +42,8 @@ export default function DataMigrationPanel({ user }) {
   const [file, setFile] = useState(null)
   const [job, setJob] = useState(null)
   const [jobs, setJobs] = useState([])
+  const [jobEvents, setJobEvents] = useState([])
+  const [eventsJobId, setEventsJobId] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -55,6 +57,12 @@ export default function DataMigrationPanel({ user }) {
   useEffect(() => {
     if (user?.isOwner) refreshJobs().catch((reason) => setError(reason.message))
   }, [user?.isOwner, refreshJobs])
+
+  const loadEvents = async (id) => {
+    const result = await responseJson(await fetch('/api/data-migration/jobs/' + id + '/events?limit=50', { credentials: 'same-origin' }))
+    setJobEvents(result.events || [])
+    setEventsJobId(id)
+  }
 
   const options = useMemo(() => ({
     includeDocuments,
@@ -251,7 +259,8 @@ export default function DataMigrationPanel({ user }) {
       </section>}
       <section className="billing-plan-section">
         <div className="workspace-module-heading"><div><h3>Recent migration jobs</h3><p>Jobs are tenant-scoped, idempotent and retained for seven days.</p></div></div>
-        {jobs.length ? <div className="table-wrap"><table className="workspace-register-table"><thead><tr><th>Created</th><th>Operation</th><th>Format</th><th>Status</th><th>Progress</th></tr></thead><tbody>{jobs.map((item) => <tr key={item.id}><td>{new Date(item.created_at).toLocaleString('en-IN')}</td><td>{item.operation}</td><td>{item.format}</td><td>{item.status}</td><td>{item.progress?.totalRows ?? item.progress?.recordCount ?? item.progress?.sourceChunks ?? '—'}</td></tr>)}</tbody></table></div> : <div className="related-empty">No migration jobs yet.</div>}
+        {jobs.length ? <div className="table-wrap"><table className="workspace-register-table"><thead><tr><th>Created</th><th>Operation</th><th>Format</th><th>Status</th><th>Progress</th><th>Audit</th></tr></thead><tbody>{jobs.map((item) => <tr key={item.id}><td>{new Date(item.created_at).toLocaleString('en-IN')}</td><td>{item.operation}</td><td>{item.format}</td><td>{item.status}</td><td>{item.progress?.totalRows ?? item.progress?.recordCount ?? item.progress?.sourceChunks ?? '—'}</td><td><button type="button" className="text-button" onClick={() => loadEvents(item.id).catch((reason) => setError(reason.message))}>View audit</button></td></tr>)}</tbody></table></div> : <div className="related-empty">No migration jobs yet.</div>}
+        {eventsJobId && <div className="team-access-note"><strong>Job audit · {eventsJobId}</strong>{jobEvents.length ? jobEvents.map((event) => <p key={event.id}>{new Date(event.created_at).toLocaleString('en-IN')} · {event.event_type} · {event.actor_user_id || 'System'}</p>) : <p>No audit events returned.</p>}</div>}
       </section>
     </section>
   )
