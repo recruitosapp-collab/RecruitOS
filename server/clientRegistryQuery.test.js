@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   listClientsFromWorkspace,
   normalizeClientRegistryPage,
+  normalizeClientRegistryRecord,
   parseClientListQuery,
 } from './clientRegistryQuery.js';
 
@@ -97,4 +98,56 @@ test('RPC page normalization rejects missing metadata and over-sized pages', () 
     rows: Array.from({ length: 51 }, (_, index) => ({ id: 'client-' + index, companyName: 'Acme', status: 'Active' })),
     total: 51, projection_ready: true,
   }, query), /invalid page/);
+});
+
+
+test('client detail normalizer accepts only one safe tenant registry record', () => {
+  const result = normalizeClientRegistryRecord({
+    rows: [{
+      id: 'client-1', clientCode: 'CLI-001', companyName: 'Acme India', name: 'Acme India',
+      industry: 'Technology', companySize: '51-200', status: 'Active',
+      pipelineStage: 'Qualified', ownerId: 'owner-1', source: 'Referral',
+      createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-28T10:00:00.000Z',
+    }],
+    total: 1, projection_ready: true,
+  });
+  assert.equal(result.projectionReady, true);
+  assert.equal(result.record.companyName, 'Acme India');
+  assert.equal(result.record.email, undefined);
+  assert.equal(result.record.gstin, undefined);
+});
+
+test('client detail normalizer accepts only an empty incomplete marker or zero/one matching row', () => {
+  const marker = normalizeClientRegistryRecord({ rows: [], total: 0, projection_ready: false });
+  assert.equal(marker.projectionReady, false);
+  assert.equal(marker.record, null);
+  const missing = normalizeClientRegistryRecord({ rows: [], total: 0, projection_ready: true });
+  assert.equal(missing.projectionReady, true);
+  assert.equal(missing.record, null);
+  assert.throws(() => normalizeClientRegistryRecord({
+    rows: [{ id: 'client-1', companyName: 'Acme', status: 'Active' }],
+    total: 0, projection_ready: true,
+  }), /inconsistent record count/);
+});
+
+test('client detail normalizer rejects PII, unknown fields, duplicate rows and invalid status', () => {
+  assert.throws(() => normalizeClientRegistryRecord({
+    rows: [{ id: 'client-1', companyName: 'Acme', status: 'Active', email: 'private@example.test' }],
+    total: 1, projection_ready: true,
+  }), /outside the public projection/);
+  assert.throws(() => normalizeClientRegistryRecord({
+    rows: [
+      { id: 'client-1', companyName: 'Acme', status: 'Active' },
+      { id: 'client-2', companyName: 'Other', status: 'Active' },
+    ],
+    total: 2, projection_ready: true,
+  }), /inconsistent record count/);
+  assert.throws(() => normalizeClientRegistryRecord({
+    rows: [{ id: 'client-1', companyName: 'Acme', status: 'Deleted' }],
+    total: 1, projection_ready: true,
+  }), /invalid client record/);
+  assert.throws(() => normalizeClientRegistryRecord({
+    rows: [{ id: 'client-1', companyName: 'Acme', status: 'Active', updatedAt: 'not-a-date' }],
+    total: 1, projection_ready: true,
+  }), /invalid timestamp/);
 });
