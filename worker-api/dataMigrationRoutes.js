@@ -14,9 +14,9 @@ function isForbiddenField(key, allowAttachmentData = false) {
   const normalized = String(key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const attachmentField = /(attachmentdataurl|filedata|filebytes|contentbase64|base64data|binarydata)/.test(normalized);
   if (attachmentField) return !(allowAttachmentData && normalized === 'attachmentdataurl');
-  const exactProtectedIds = new Set(['agencyid','organizationid','orgid','tenantuserid','tenantuuid','workspaceuuid','useruuid','actoruserid','actoruuid','owneruserid','owneruuid','membershipid','roleid','userroleid','ownerroleid','assigneeid']);
+  const exactProtectedIds = new Set(['agencyid','organizationid','orgid','tenantuserid','tenantuuid','workspaceuuid','useruuid','actoruserid','actoruuid','owneruserid','owneruuid','membershipid','roleid','rolekey','userroleid','userrolekey','ownerroleid','ownerrolekey','assigneeid']);
   return exactProtectedIds.has(normalized)
-    || /(password|passhash|salt|session|token|jwt|cookie|apikey|credential|authorization|privatekey|servicerolekey|signingkey|encryptionkey|privatefilekey|privatefileurl|signedurl|fileurl|downloadurl|storageurl|objectkey|filepath|documentpath|storagepath|tenantid|userid|workspaceid|actorid|ownerid|createdby|updatedby|assignedtouserid|isowner|permissions|membership|platformadmin|rolekey)/.test(normalized)
+    || /(password|passhash|salt|session|token|jwt|cookie|apikey|credential|authorization|privatekey|servicerolekey|signingkey|encryptionkey|privatefilekey|privatefileurl|signedurl|fileurl|downloadurl|storageurl|objectkey|filepath|documentpath|storagepath|tenantid|userid|workspaceid|actorid|ownerid|createdby|updatedby|assignedtouserid|isowner|permissions|membership|platformadmin)/.test(normalized)
     || normalized === 'secret' || normalized.endsWith('secret') || normalized.includes('secretkey');
 }
 const RELATIONSHIP_FIELDS = {
