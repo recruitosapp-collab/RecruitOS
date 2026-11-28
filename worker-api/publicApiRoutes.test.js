@@ -296,9 +296,10 @@ test('owner-only data migration is dispatched inside the public integrations rou
   const dataMigration = {
     tenantId,
     isPreview: false,
-    sessions: { get: async () => ({ userId: ownerId, expiresAt: Date.now() + 60_000 }) },
+    sessions: { get: async () => ({ userId: ownerId, expiresAt: Date.now() + 60_000 }), revoke: async () => {} },
     stores: { readStore: async (key) => key === 'users' ? [{ id: ownerId, active: true, isOwner: true }] : [] },
-    repository: { listJobs: async () => [] },
+    repository: { tenantId, listJobs: async () => [] },
+    backupIntegrity: { sign: async () => ({ signature: 'test' }), verify: async () => true },
     now: () => Date.now(),
   };
   const enabledContext = makeContext({
