@@ -165,6 +165,7 @@ async function unzip(bytes) {
   if (!count || count > MAX_ZIP_ENTRIES) throw new Error('XLSX contains an unsupported number of files.');
   const decoder = new TextDecoder('utf-8', { fatal: true });
   const entries = new Map();
+  let totalUncompressed = 0;
   for (let index = 0; index < count; index += 1) {
     if (view.getUint32(cursor, true) !== 0x02014b50) throw new Error('XLSX ZIP directory is invalid.');
     const method = view.getUint16(cursor + 10, true);
@@ -177,11 +178,13 @@ async function unzip(bytes) {
     const localOffset = view.getUint32(cursor + 42, true);
     const name = decoder.decode(bytes.subarray(cursor + 46, cursor + 46 + nameLength));
     cursor += 46 + nameLength + extraLength + commentLength;
-    if (uncompressedSize > MAX_XML_BYTES || localOffset + 30 > bytes.length) throw new Error('XLSX entry exceeds the supported size.');
+    totalUncompressed += uncompressedSize;
+    if (uncompressedSize > MAX_XML_BYTES || totalUncompressed > 50_000_000 || localOffset + 30 > bytes.length) throw new Error('XLSX entry exceeds the supported size.');
     if (view.getUint32(localOffset, true) !== 0x04034b50) throw new Error('XLSX local file header is invalid.');
     const localNameLength = view.getUint16(localOffset + 26, true);
     const localExtraLength = view.getUint16(localOffset + 28, true);
     const start = localOffset + 30 + localNameLength + localExtraLength;
+    if (start + compressedSize > bytes.length) throw new Error('XLSX entry is truncated.');
     const compressed = bytes.subarray(start, start + compressedSize);
     let data;
     if (method === 0) data = new Uint8Array(compressed);
