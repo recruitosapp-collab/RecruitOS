@@ -720,30 +720,94 @@ The five native route families now fail closed when the tenant users store is mi
 A remaining document-specific integration blocker was found in the exact source: `documentRoutes.js` still separates `writeStore('documents')` from `persistAudit` and coordinates external private-file writes/deletes. The document route must not be enabled until #62/#64 and #127/#130/#133 are selectively reconciled with one atomic metadata/audit contract and staged-file compensation. These source PRs remain open and unmerged.
 
 
-## Fresh complete ancestry audit — 2026-11-28 20:23 IST
 
-This snapshot was rebuilt from the GitHub REST open-pull-request collection (both pages) and the repository branch collection. It supersedes earlier counts where the search filter/window differed.
 
-- Open PRs enumerated: **192** (page sizes 100 + 92).
-- PRs matching the broad Worker/Cloudflare/Render/tenant/billing/Cashfree/webhook/import/export/privacy/document scope: **190**.
-- Exact parent edges: **167**, determined only when a child PR's `base.sha` exactly equals another open PR's `head.sha`.
-- Dependency roots in the scoped set: **23**. PR #188 is a distinct direct-main root.
-- Worker-named branches: **6**; all were compared individually against main SHA `b714c7a6840ca05a1760b106e3437d2c2667beba`. **6** have main as exact merge base / zero behind; **0** are diverged.
+## Fresh complete ancestry audit — 2026-11-28 20:23 IST (corrected full branch pagination)
 
-### Exact Worker branch comparison
+This snapshot was rebuilt from both pages of the open-PR REST collection and all three populated repository branch pages. The branch-name search separately returned the same 61 Worker-named branches. The earlier 20:23 appendix attempt used only the first 100 alphabetical branch records; this corrected appendix replaces that incomplete branch table.
 
-| Branch | Head SHA | Ahead | Behind | Exact merge base |
-|---|---|---:|---:|---|
-| `codex/agreement-registry-worker-read-api-20261128` | `ae32fc4eb18e2bf8390e603803046e48d8a68a3d` | 368 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
-| `codex/agreement-ui-export-worker-20261128` | `305bcf1b879ec9119c9bd766458d62f6afcdc718` | 400 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
-| `codex/ai-worker-legacy-fallback-guard-20261127` | `faf2a7e8b6561f1670e06f6fed46ec9b7984b55b` | 346 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
-| `codex/candidate-consent-ledger-worker-parity-20261128` | `32f6780e167ee386847d51d5690650892241bf77` | 496 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
-| `codex/cashfree-contract-fix-on-worker-route-chain-20261128` | `a32d3836b08bbe576f63ed01304f33ed7e85799c` | 361 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
-| `codex/core-ats-crm-on-worker-platform-20261127` | `60505cc12a3e647306fbd5129b43eb8c7937924c` | 210 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+- Open PRs enumerated: **192** (100 + 92).
+- Broad Worker/Cloudflare/Render/tenant/billing/Cashfree/webhook/import/export/privacy/document scope: **190 PRs**.
+- Exact parent edges: **167**, where a child's base SHA exactly equals an open PR head SHA (parent lookup uses all open PRs, including the two outside the broad filter).
+- Dependency roots in the scoped set: **23**. PR #188 is an independent direct-main root.
+- Worker-named branches: **61**; all 61 were individually compared against main SHA `b714c7a6840ca05a1760b106e3437d2c2667beba`. **50** have exact main merge-base / zero behind; **11** are diverged.
+
+### Main-ancestor Worker branches
+
+Each branch below returned exact merge base `b714c7a6840ca05a1760b106e3437d2c2667beba` and zero commits behind main. Ahead counts are informational only; long ahead counts are stacked history, not mergeability evidence.
+
+| Branch | Ahead | Behind | Exact merge base |
+|---|---:|---:|---|
+| `codex/agreement-registry-worker-read-api-20261128` | 368 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/agreement-ui-export-worker-20261128` | 400 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/ai-worker-legacy-fallback-guard-20261127` | 346 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/candidate-consent-ledger-worker-parity-20261128` | 496 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/cashfree-contract-fix-on-worker-route-chain-20261128` | 361 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/core-ats-crm-on-worker-platform-20261127` | 210 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/data-portability-worker-import-export-20261128-r1` | 623 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/exhaustive-worker-route-parity-and-tenant-inventory-20261127` | 205 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/finance-registry-worker-read-api-20261127` | 331 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/fix-worker-route-parity-test-20261127` | 206 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/integrations-role-catalog-worker-20261128` | 614 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/interview-registry-ui-worker-pagination-20261128` | 280 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/open-api-webhooks-worker-foundation-20261128` | 610 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/partner-registry-worker-read-api-20261127` | 261 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/privacy-request-worker-api-20261128` | 499 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/public-api-webhooks-worker-20261128` | 499 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/register-ai-credit-admin-adjustment-worker-route-20261128-r11` | 446 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/submission-pipeline-registry-worker-read-20261128` | 407 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/submission-pipeline-ui-worker-pagination-20261128` | 419 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/tenant-scoped-worker-login-throttle` | 150 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/vendor-payout-worker-integration-20261127` | 293 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/verify-worker-session-response-identity` | 160 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/wire-ai-credit-reservation-worker-flow` | 229 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-ai-billing-native-integration-20261127-r2` | 241 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-ai-billing-native-integration-20261127` | 313 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-ai-billing-rpc-routes-20261127` | 291 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-ai-consent-grant-withdraw-20261128-r1` | 493 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-ai-credit-ledger-adjustment` | 117 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-ai-entitlements-consent-integration-20261127` | 286 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-ai-resume-text-extraction-20261128-r1` | 488 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-backup-ledger-integrity` | 116 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-backup-restore` | 109 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-billing-lifecycle-cashfree-sandbox-20261127` | 295 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-billing-lifecycle-integrated-20261128` | 413 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-billing-read-api` | 10 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-billing-route-registration-20261128-r1` | 356 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-concurrent-tenant-context-regression` | 144 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-cross-tenant-store-session-tests` | 118 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-cutover-integration-main-20261128-r11` | 133 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-gemini-model-discovery-20261128-r12` | 474 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-native-ai-gemini-reservations-20261127` | 261 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-native-fallback-guard-and-ai-route-registry-20261127` | 247 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-no-fallback-rollback-contract` | 117 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-platform-admin-readonly-readiness-20261127` | 201 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-preview-config-validation` | 138 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-preview-tenant-isolation-guard` | 117 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-request-scoped-tenant-selector` | 141 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-route-config-fail-closed` | 127 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-route-method-fail-closed-20261128-r11` | 442 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-streaming-json-body-limits-20261128-r11` | 458 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+
+### Diverged Worker branches — do not fast-forward or cherry-pick blindly
+
+| Branch | Ahead | Behind | Exact merge base |
+|---|---:|---:|---|
+| `codex/worker-api-origin-hardening` | 2 | 14 | `0cd97f2836372dc1ab495c0718feb73c46d7b749` |
+| `codex/worker-auth-session-routes` | 8 | 7 | `c0c2e4ff5eb0769bccf07afb0688b88a7efa70be` |
+| `codex/worker-document-api` | 7 | 4 | `c48b519249a2c467da38671e75799c68a61b5c56` |
+| `codex/worker-native-login` | 23 | 5 | `844b43e158036f92c7ba70dda871f8fa6e41b03e` |
+| `codex/worker-password-compatibility` | 2 | 6 | `9eec0319f74ac692be08160dc9e5e212ae7a3e40` |
+| `codex/worker-private-document-storage` | 7 | 9 | `6213e82fe23ce3970be7962d68431e0f17903bd3` |
+| `codex/worker-session-store` | 3 | 8 | `651b3edc45803db6bd2fff5a0c914da281cb518a` |
+| `codex/worker-settings-api` | 3 | 1 | `dc1c55e057bad5e3959deab03a0c4fb7a8de751d` |
+| `codex/worker-supabase-tenant-store` | 3 | 10 | `da13155dd5d87ddb37da4762bd0fc71655c70c1d` |
+| `codex/worker-team-read-routes` | 16 | 2 | `12140fa9835e581b6b1420c02e3e6257a7abf3e4` |
+| `codex/worker-workspace-api` | 4 | 3 | `a417a537283ea4959e5bf259a9c57b60d063eabd` |
 
 ### Exact PR ancestry ledger
 
-For each scoped PR, the parent column is populated only when an open PR head SHA exactly matches the child base SHA. `unmatched/external` means no currently open PR head matched that base; it is not an inferred dependency. Base and head SHAs are preserved verbatim.
+The parent column is populated only when a current open PR head SHA exactly matches the child's base SHA. `unmatched/external` means no current open PR head matched that base; it is not an inferred dependency. PR #188 is listed separately below because its head moves as this ledger commit is added.
 
 | PR | Exact parent | Base ref | Base SHA | Head ref | Head SHA |
 |---:|---|---|---|---|---|
@@ -771,7 +835,6 @@ For each scoped PR, the parent column is populated only when an open PR head SHA
 | [#191](https://github.com/recruitosapp-collab/RecruitOS/pull/191) | #187 | `codex/open-api-webhooks-worker-foundation-20261128` | `6f04c9cd97a315e067e3cee4776b1de575094d85` | `codex/public-api-no-legacy-proxy-guard-20261128` | `a0453239972f0fa75cf55272ebfa2f358cd066da` |
 | [#190](https://github.com/recruitosapp-collab/RecruitOS/pull/190) | #185 | `codex/worker-ai-resume-text-extraction-20261128-r1` | `a2d51392b335a5c448516ba82eae57de7a6af180` | `codex/data-migration-jobs-foundation-20261128-r1` | `7fb45b6e2774b0514aec9da2c792dcb94b12a0ec` |
 | [#189](https://github.com/recruitosapp-collab/RecruitOS/pull/189) | #192 | `codex/integrations-role-catalog-worker-20261128` | `f94517eeee16bace259c322e8c0813f806b1b330` | `codex/admin-integrations-ui-20261128` | `0bf5fd032aee55a3eaf4040517f8115931f2a1ba` |
-| [#188](https://github.com/recruitosapp-collab/RecruitOS/pull/188) | main | `main` | `b714c7a6840ca05a1760b106e3437d2c2667beba` | `codex/worker-cutover-integration-main-20261128-r11` | `843054271b25d117b3d6e39ab470b8f1008bda0f` |
 | [#187](https://github.com/recruitosapp-collab/RecruitOS/pull/187) | #186 | `codex/atomic-workspace-store-audit-20261128-r11` | `53a9bc5c9159a2d2aad3dabd5bba932be384d77f` | `codex/open-api-webhooks-worker-foundation-20261128` | `6f04c9cd97a315e067e3cee4776b1de575094d85` |
 | [#186](https://github.com/recruitosapp-collab/RecruitOS/pull/186) | #183 | `codex/atomic-settings-store-audit-20261128-r11` | `73fe1351c1369ed3dae72b974d8ceb4770aea44c` | `codex/atomic-workspace-store-audit-20261128-r11` | `53a9bc5c9159a2d2aad3dabd5bba932be384d77f` |
 | [#185](https://github.com/recruitosapp-collab/RecruitOS/pull/185) | #182 | `codex/worker-gemini-model-discovery-20261128-r12` | `5fb27698f816505fe0d03dc8adad8edeeca90627` | `codex/worker-ai-resume-text-extraction-20261128-r1` | `a2d51392b335a5c448516ba82eae57de7a6af180` |
@@ -938,21 +1001,20 @@ For each scoped PR, the parent column is populated only when an open PR head SHA
 | [#5](https://github.com/recruitosapp-collab/RecruitOS/pull/5) | main | `main` | `0cd97f2836372dc1ab495c0718feb73c46d7b749` | `codex/api-rate-limit-recovery` | `7259de3ecf9a1313948c981f7fc09dba52f88be3` |
 | [#3](https://github.com/recruitosapp-collab/RecruitOS/pull/3) | main | `main` | `0cd97f2836372dc1ab495c0718feb73c46d7b749` | `codex/tenant-isolation-foundation` | `669808e2373fc6a8729bff1a3ea7269cd6a061e9` |
 
-### Current clean integration PR #188
+### Clean integration PR #188
 
-- Base `main` SHA: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
-- Head SHA at this audit: `843054271b25d117b3d6e39ab470b8f1008bda0f`.
-- Compare result: **133 ahead / 0 behind**; exact merge base is main.
-- GitHub PR metadata: **40 files changed, 5,507 additions, 308 deletions; Open / Draft / mergeable=true**.
-- Head commit `8430542` is documentation-only and one commit ahead of the runtime code snapshot `7bb941cddb8af3f3bf966e164c4604e0388c57ff`. Blob SHA checks confirm the nine key runtime files (`worker.js`, `routeConfig.js`, fallback, auth, documents, workspace, team, settings and tenant store) are byte-identical between that runtime snapshot and the current branch head.
+- Base is `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba` (exact merge base, zero behind).
+- PR #188 remains Open / Draft / mergeable=true. Its live head SHA and ahead/file counts are authoritative in GitHub PR metadata because this appendix commit advances that branch.
+- This branch is the only clean integration root for the Worker cutover. All source PRs remain open and unmerged.
 
-### Current integration decisions
+### Current dependency decisions
 
-- Keep #151 Placement Registry and #186 atomic Workspace separate until their overlapping `workspaceRoutes.js` / `tenantStore.js` changes are reconciled in one handler.
-- Keep #187 Public API/webhooks and #197 AI consent separate until route ownership and exact-method dispatch are consolidated once.
-- Prefer the #194 → #196 → #198 → #199 → #204 → #206 → #208 → #211 Admin data-migration chain over competing #190, subject to synthetic import/export tests and SQL replay.
-- Public API registry reads continue through #193 → #195 → #200 → #201 → #202 → #203 → #205 → #207 → #210 → #212; these are not integrated into #188 yet.
-- The document route remains a cutover blocker: current Worker code still separates document metadata writes from audit writes and performs external private-file operations. Reconcile #62 → #64 and the #115 → #119 → #121 → #124 → #127 → #130 → #133 storage/compensation chain before enabling the document route flag.
+- Public API v1 read chain: #193 → #195 → #200 → #201 → #202 → #203 → #205 → #207 → #210 → #212. Keep exact-method routing and one public-api dispatcher; not integrated into #188.
+- Public API/webhook base: #187 → #191 → #192 → #189; keep the egress and transactional inbox descendants in order.
+- Admin data migration: #189 → #194 → #196 → #198 → #199 → #204 → #206 → #208 → #211. Prefer this chain over competing #190, subject to synthetic import/export tests and SQL replay.
+- AI consent: #185 → #197 → #209. Billing/Cashfree and AI credit routes remain a separate dependency stack.
+- Core ATS: #143 → #145 → #151; #151 still overlaps #186's Workspace route/store files. Preserve Placement Registry reads and atomic Workspace/Audit in one handler.
+- Documents remain a cutover blocker. The current Worker document route still separates metadata writes from audit writes and performs external private-file operations. Reconcile #62 → #64 and #115 → #119 → #121 → #124 → #127 → #130 → #133 before enabling the document route flag.
 - PR #153 remains excluded pending syntax repair. No source PR was merged, closed, rebased or force-pushed.
 
 No production DB writes/migrations, Preview-to-production copies, Render changes or production Worker binding changes occurred during this audit.
