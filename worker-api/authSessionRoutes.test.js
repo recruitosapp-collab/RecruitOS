@@ -142,15 +142,21 @@ test('native first-owner setup requires the configured setup token and validates
   assert.equal(badEmail.status, 400);
 });
 
-test('native first-owner setup atomically creates owner, membership and durable session', async () => {
+test('native first-owner setup sends owner and audit to one atomic RPC before issuing a session', async () => {
   let createdUser;
+  let createdAuditEvent;
   let createdSession;
+  let auditStoreTouched = false;
   const h = {
     setupToken: 'correct-secret',
+    now: () => Date.parse('2026-11-28T12:00:00.000Z'),
     stores: {
-      readStore: async (key) => key === 'users' ? [] : key === 'roles' ? roles : [],
-      writeStore: async (key, value) => { assert.equal(key, 'audit-events'); assert.equal(value.at(-1).entityType, 'WorkspaceOwner'); },
-      bootstrapOwner: async (user) => { createdUser = user; return { created: true, users: [user] }; },
+      readStore: async (key) => {
+        if (key === 'audit-events') auditStoreTouched = true;
+        return key === 'users' ? [] : key === 'roles' ? roles : [];
+      },
+      writeStore: async () => { auditStoreTouched = true; throw new Error('audit must be part of the bootstrap transaction'); },
+      bootstrapOwner: async (user, event) => { createdUser = user; createdAuditEvent = event; return { created: true, users: [user] }; },
     },
     sessions: { create: async (userId, ttl) => { createdSession = { userId, ttl }; return { token: 'z'.repeat(43) }; } },
   };
@@ -165,6 +171,31 @@ test('native first-owner setup atomically creates owner, membership and durable 
   assert.equal(createdUser.roleId, 'owner');
   assert.equal(createdUser.passwordHash.length, 128);
   assert.deepEqual(createdSession, { userId: createdUser.id, ttl: 8 * 60 * 60 * 1000 });
+  assert.equal(createdAuditEvent.actorId, createdUser.id);
+  assert.equal(createdAuditEvent.actorName, createdUser.name);
+  assert.equal(createdAuditEvent.action, 'initialized');
+  assert.equal(createdAuditEvent.entityType, 'WorkspaceOwner');
+  assert.equal(createdAuditEvent.entityId, createdUser.id);
+  assert.deepEqual(createdAuditEvent.changedFields, ['account', 'owner_role']);
+  assert.equal(createdAuditEvent.at, '2026-11-28T12:00:00.000Z');
+  assert.equal(auditStoreTouched, false);
+});
+
+test('does not issue a session when the atomic owner-plus-audit RPC fails', async () => {
+  let sessionCreated = false;
+  const h = {
+    setupToken: 'correct-secret',
+    stores: {
+      readStore: async (key) => key === 'users' ? [] : roles,
+      bootstrapOwner: async () => { throw new Error('database transaction failed'); },
+    },
+    sessions: { create: async () => { sessionCreated = true; return { token: 'x'.repeat(43) }; } },
+  };
+  const response = await handleAuthSessionRoute(request('/api/auth/setup', 'POST', {
+    setupToken: 'correct-secret', name: 'New Owner', email: 'new@example.test', password: 'long-password-123',
+  }), h);
+  assert.equal(response.status, 503);
+  assert.equal(sessionCreated, false);
 });
 
 test('native first-owner setup rejects a concurrent winner without issuing a session', async () => {
