@@ -142,7 +142,7 @@ test('rejects single- and multi-encoded path separators inside native resource I
     '/api/documents/a%25252fb',
     '/api/documents/a%2525252fb',
     '/api/documents/a%252525252fb',
-    '/api/documents/a%2525252cb',
+    '/api/documents/a%2525255cb',
   ]) {
     const config = resolveEnabledRouteConfig({ pathname, method: 'DELETE', env: documentEnv });
     assert.equal(config.group, 'documents', pathname);
