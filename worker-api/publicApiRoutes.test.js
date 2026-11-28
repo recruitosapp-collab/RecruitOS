@@ -1405,3 +1405,18 @@ test('placement detail rejects path separators and invalid IDs before registry a
   assert.equal(context.placementRegistryDetail, null);
   assert.equal(context.workspaceReads, 0);
 });
+
+
+test('placement detail rejects a mismatched registry ID without falling back', async () => {
+  const context = makeRegistryContext({
+    scope: 'placements:read', module: 'Placements', method: 'listPlacementRegistry',
+    detail: { projectionReady: true, record: { id: 'another-placement' } },
+  });
+  const response = await handlePublicApiRoute(new Request(
+    'https://api.recruitos.test/api/v1/placements/placement-1',
+    { headers: { Authorization: bearer } },
+  ), context);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error.code, 'REGISTRY_UNAVAILABLE');
+  assert.equal(context.workspaceReads, 0);
+});
