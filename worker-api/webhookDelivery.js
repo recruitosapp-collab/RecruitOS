@@ -56,7 +56,7 @@ export function isSafeWebhookEndpoint(value) {
   let url;
   try { url = new URL(String(value || '').trim()); } catch { return false; }
   const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (url.protocol !== 'https:' || url.username || url.password || url.hash) return false;
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return false;
   if (url.port && url.port !== '443') return false;
   if (!hostname || hostname === 'localhost' || hostname.includes(':')) return false;
   if (['.localhost', '.local', '.internal', '.test', '.invalid', '.example'].some((suffix) => hostname.endsWith(suffix))) return false;
@@ -173,8 +173,16 @@ export async function deliverDueWebhooks({
       retryable = !delivered && (response.status === 408 || response.status === 425 || response.status === 429 || response.status >= 500);
       if (!delivered) errorCode = 'HTTP_' + (httpStatus || 0);
     } catch (error) {
-      errorCode = ['INVALID_ENDPOINT', 'PAYLOAD_TOO_LARGE'].includes(error?.code) ? error.code : 'DELIVERY_NETWORK_ERROR';
-      retryable = error?.retryable === true || error?.name === 'TimeoutError' || error?.name === 'AbortError' || error?.code === 'ECONNRESET';
+      if (['INVALID_ENDPOINT', 'PAYLOAD_TOO_LARGE'].includes(error?.code)) {
+        errorCode = error.code;
+        retryable = false;
+      } else if (error?.name === 'OperationError' || error?.name === 'DataError') {
+        errorCode = 'SIGNING_SECRET_DECRYPTION_FAILED';
+        retryable = false;
+      } else {
+        errorCode = 'DELIVERY_NETWORK_ERROR';
+        retryable = true;
+      }
     }
     const durationMs = Math.max(0, Math.min(120_000, now() - startedAt));
     const nextAttemptAt = !delivered && retryable && attempt < 8
