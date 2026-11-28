@@ -148,7 +148,7 @@ begin
             else coalesce(value->>'vendorCode', value->>'recordCode', value->>'code') end,
           value->>'status',
           case when p_view = 'recruiters'
-            then coalesce(value->'specialties', '[]'::jsonb)::text || ' ' || value->>'target'
+            then coalesce(value->'specialties', '[]'::jsonb)::text || ' ' || (value->>'target')
             else concat_ws(' ', coalesce(value->>'companyName', value->>'company'), value->>'specialty', value->>'commissionPercent') end
         )) @@ plainto_tsquery('simple'::regconfig, btrim(p_query)))
   ),
