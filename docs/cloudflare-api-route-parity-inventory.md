@@ -107,3 +107,45 @@ Local validation: 9/9 Node tests passed for the exact committed fallback helper/
 ### Health payload compatibility note
 
 Node `GET /api/health` currently returns `{ status: 'ok' }`. The Worker health alias returns the same `status: 'ok'` plus additive `service` and `runtime` fields, with `Cache-Control: no-store`; non-GET methods return 405 with `Allow: GET`. This is backward-compatible for status consumers but not byte-for-byte payload parity. Keep the additive metadata documented rather than claiming identical response bodies.
+
+
+## Clean main-based route registry consolidation — 2026-11-28
+
+PR #188 remains the single main-based cutover integration branch. It now adds worker-api/routeConfig.js and changes worker.js to use one canonical route-family resolver plus one switch(routeConfig.group) dispatcher. The earlier inline path/method predicates have been removed from the Worker entrypoint. The public-path reservation and global fallback guard remain in worker-api/legacyFallback.js.
+
+### Current native families on the clean main branch
+
+All five route flags remain default-off. resolveEnabledRouteConfig() returns null when a flag is off, preserving the explicit legacy rollback path. When a family is enabled:
+- missing required bindings return HTTP 503 before any upstream request;
+- malformed/noncanonical or unknown nested paths in that enabled family return HTTP 404;
+- unsupported methods return HTTP 405 with a path-specific Allow header;
+- only one route group can dispatch the request.
+
+| Family | Node/Worker path and method contract | Required Worker bindings |
+|---|---|---|
+| Auth/session | /api/auth/setup POST; /api/auth/login POST; /api/auth/setup-status GET; /api/auth/session GET; /api/auth/logout POST | Supabase URL, service-role key, tenant ID |
+| Documents/private files | /api/documents GET/PUT/POST; /api/documents/:id/retention PATCH; /api/documents/:id DELETE | Common Supabase bindings plus document encryption key |
+| Workspace | /api/workspace GET/PUT | Common Supabase bindings |
+| Users/Roles/Audit | /api/users and /api/roles GET/POST; /api/users/:id and /api/roles/:id PATCH/DELETE; /api/audit GET | Common Supabase bindings |
+| Settings | /api/settings GET/PUT | Common Supabase bindings |
+| Health | /api/health GET and /api/edge-health GET are direct Worker responses, outside the tenant route registry | None |
+
+worker-api/legacyFallback.js owns shared bounded path normalization and the permanent /api/v1 + /api/integrations reservation. It is shared by the route registry, so the Worker does not maintain a second path-normalization implementation.
+
+### Deliberate compatibility behavior
+
+- Route flags remain default-off in production.
+- If an enabled handler returns null because its tenant store has not yet been migrated, the legacy Node/Render path remains available until the global fallback guard is enabled after staging.
+- The global RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true guard still runs after native dispatch and before origin validation/upstream fetch.
+- /api/v1 and /api/integrations are reserved from Render even while their public API handler is not yet integrated.
+- The hard-coded Render origin remains as standby; no production binding or deployment was changed.
+
+### Remaining Node-to-Worker gaps
+
+The clean main-based PR still does not integrate the stacked Platform Admin, backup, billing/Cashfree, AI, privacy, public API/webhook or import/export handlers. These are not represented as native handlers in this registry yet. Do not mark route parity complete. The owner confirmed there is no customer production data; heavyweight import/export/restore work is not a cutover prerequisite and PR #194 is deliberately excluded from this integration.
+
+### Source-stack reconciliation notes
+
+- PR #187 introduces a broader routeConfig.js on top of the Platform Foundation stack. Its AI-billing and billing-read route groups overlap on /api/billing/entitlements and /api/billing/ai-ledger; resolve one explicit owner/precedence contract before porting those groups.
+- PR #151 and #186 both change workspaceRoutes.js and tenantStore.js; preserve both Placement Registry reads and atomic Workspace+Audit persistence when the dependency chain is integrated.
+- PR #153 remains excluded until its current Worker entrypoint syntax/declaration-order defect is fixed.
