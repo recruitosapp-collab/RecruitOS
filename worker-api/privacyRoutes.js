@@ -116,6 +116,7 @@ export async function handlePrivacyRoute(request, { sessions, stores, privacy, t
   const route = routeMatch(url.pathname);
   if (!route) return json({ error: 'Privacy request route not found.' }, 404);
   const origin = request.headers.get('origin');
+  if (request.method !== 'GET' && !origin) return json({ error: 'Same-origin request verification is required.' }, 403);
   if (origin) {
     try {
       if (new URL(origin).origin !== url.origin) return json({ error: 'Origin is not allowed.' }, 403);
@@ -190,10 +191,9 @@ export async function handlePrivacyRoute(request, { sessions, stores, privacy, t
     try {
       const item = await privacy.getRequest(route.id);
       if (!item) return json({ error: 'Privacy request not found.' }, 404);
-      return json({
-        request: summarizePrivacyRequest(item),
-        events: item.events.map(eventForClient),
-      });
+      return json(actor.isOwner
+        ? { request: summarizePrivacyRequest(item), events: item.events.map(eventForClient) }
+        : { request: summarizePrivacyRequest(item) });
     } catch {
       return json({ error: 'Privacy request could not be loaded.', code: 'PRIVACY_REGISTRY_UNAVAILABLE' }, 503);
     }
