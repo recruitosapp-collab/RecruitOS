@@ -112,11 +112,11 @@ as $function$
 declare
   v_row public.recruitos_webhook_subscriptions%rowtype;
   v_allowed text[] := array[
-    'client.created', 'client.updated', 'agreement.created', 'agreement.status_changed',
+    'client.created', 'client.updated', 'agreement.created', 'agreement.updated', 'agreement.status_changed',
     'requirement.created', 'requirement.updated', 'candidate.created', 'candidate.updated',
     'candidate.consent_withdrawn', 'submission.created', 'submission.stage_changed',
     'interview.scheduled', 'interview.updated', 'interview.completed',
-    'placement.created', 'placement.joined', 'invoice.created', 'invoice.status_changed',
+    'placement.created', 'placement.updated', 'placement.joined', 'invoice.created', 'invoice.updated', 'invoice.status_changed',
     'collection.received', 'recruiter.updated', 'vendor.updated', 'test.ping'
   ];
 begin
@@ -261,11 +261,11 @@ declare
   v_event_id uuid;
   v_queued integer := 0;
   v_allowed text[] := array[
-    'client.created', 'client.updated', 'agreement.created', 'agreement.status_changed',
+    'client.created', 'client.updated', 'agreement.created', 'agreement.updated', 'agreement.status_changed',
     'requirement.created', 'requirement.updated', 'candidate.created', 'candidate.updated',
     'candidate.consent_withdrawn', 'submission.created', 'submission.stage_changed',
     'interview.scheduled', 'interview.updated', 'interview.completed',
-    'placement.created', 'placement.joined', 'invoice.created', 'invoice.status_changed',
+    'placement.created', 'placement.updated', 'placement.joined', 'invoice.created', 'invoice.updated', 'invoice.status_changed',
     'collection.received', 'recruiter.updated', 'vendor.updated', 'test.ping'
   ];
 begin
