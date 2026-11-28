@@ -5,6 +5,17 @@ import { applyInterviewLifecycle } from './interviewLifecycle.js';
 const owner = { id: 'owner-1', name: 'Agency Owner', isOwner: true };
 const actor = { id: 'interviewer-1', name: 'Interview Coordinator', isOwner: false };
 const at = '2026-11-26T09:00:00.000Z';
+const capturedConsent = (eventId = '4a20d13b-1e3d-4d7f-9f9d-43b0c2a3b781') => ({
+  consentStatus: 'Captured',
+  consentDate: '2026-11-20',
+  consentCapturedAt: '2026-11-20T09:00:00.000Z',
+  consentCapturedBy: 'owner-1',
+  consentHistory: [{
+    id: eventId, action: 'captured', at: '2026-11-20T09:00:00.000Z', actorId: 'owner-1',
+    consentDate: '2026-11-20', method: 'Email',
+    purposes: ['recruitment_and_job_matching'], noticeVersion: 'privacy-notice-v1',
+  }],
+});
 let sequence = 0;
 const workspace = () => ({
   clients: [{ id: 'client-1', company: 'Northstar' }, { id: 'client-2', company: 'Other Client' }],
@@ -12,8 +23,7 @@ const workspace = () => ({
     id: 'candidate-1',
     name: 'Asha Rao',
     recordCode: 'CAN-0001',
-    consentStatus: 'Captured',
-    consentDate: '2026-11-20',
+    ...capturedConsent(),
     submissions: [{ requirementId: 'requirement-1', stage: 'Interview' }],
   }],
   requirements: [{ id: 'requirement-1', clientId: 'client-1', client: 'Northstar', role: 'Engineer' }],
@@ -282,7 +292,7 @@ test('requires one active submission and an open requirement before a new interv
 });
 
 function secondCandidate(base) {
-  base.candidates.push({ id: 'candidate-2', name: 'Ravi Shah', consentStatus: 'Captured', consentDate: '2026-11-20', submissions: [] });
+  base.candidates.push({ id: 'candidate-2', name: 'Ravi Shah', ...capturedConsent('4a20d13b-1e3d-4d7f-9f9d-43b0c2a3b782'), submissions: [] });
   return base;
 }
 function secondInterview(overrides = {}) {
