@@ -150,7 +150,7 @@ Legacy import jobs without a source manifest cannot accept additional chunks or 
 
 ## Database-side source-manifest enforcement
 
-Migration `20261128130000_recruitos_data_migration_source_manifest_guard.sql` adds a second enforcement boundary for resumable source uploads:
+Migration `20261128210000_recruitos_data_migration_source_manifest_guard.sql` adds a second enforcement boundary for resumable source uploads:
 
 - New import jobs must persist exactly four canonical manifest fields: `totalBytes`, `chunkCount`, `chunkSha256s` and `sha256`.
 - PostgreSQL validates integer byte/chunk counts, the 50 MB / 200-chunk ceilings, the 256 KiB chunk-count formula, digest-array length and lowercase SHA-256 syntax before accepting the job.
