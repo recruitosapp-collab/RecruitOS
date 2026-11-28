@@ -9,8 +9,16 @@ begin
     or to_regclass('public.recruitos_webhook_events') is null
     or to_regclass('public.recruitos_webhook_deliveries') is null
     or to_regprocedure('public.recruitos_enqueue_webhook_event(uuid,uuid,uuid,text,text,text,text,jsonb)') is null
+    or to_regprocedure('public.recruitos_emit_webhook_array_changes(uuid,timestamptz,text,text,text,jsonb,jsonb)') is null
+    or to_regprocedure('public.recruitos_flatten_workspace_submissions(jsonb)') is null
     or to_regprocedure('public.recruitos_emit_interview_workspace_changes(uuid,timestamptz,jsonb,jsonb)') is null
-    or to_regprocedure('public.recruitos_emit_submission_workspace_changes(uuid,timestamptz,jsonb,jsonb)') is null then
+    or to_regprocedure('public.recruitos_emit_submission_workspace_changes(uuid,timestamptz,jsonb,jsonb)') is null
+    or not exists (
+      select 1 from pg_trigger
+      where tgrelid = 'public.workspace_stores'::regclass
+        and tgname = 'recruitos_workspace_webhook_outbox'
+        and not tgisinternal
+    ) then
     raise exception 'RecruitOS placement webhook prerequisites are missing';
   end if;
 end;
