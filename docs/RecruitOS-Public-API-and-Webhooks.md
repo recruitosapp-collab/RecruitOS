@@ -251,3 +251,23 @@ The Worker passes \`p_include_pii=true\` only when the authenticated API credent
 The response includes at most 50 recent profile events with event ID, \`created\`/\`updated\` action, changed field names and timestamp only. Actor IDs, actor names, free-form activity details, pipeline notes and document metadata are excluded. A missing candidate in a complete projection returns 404. Only an explicit empty \`projection_ready=false\` marker permits the complete same-tenant compatibility snapshot fallback; RPC errors, malformed envelopes or inconsistent non-empty projections return 503 without fallback.
 
 The source-only migration is \`20261128230000_recruitos_candidate_registry_detail_read.sql\`. Run \`supabase/verification/candidate_registry_detail_read_preflight.sql\` before replay, and use the metadata-only postflight plus disposable-staging-only rollback scripts afterward. The migration has not been applied to any shared or production database. PostgreSQL replay/rollback, query-plan/concurrency checks and signed-in two-tenant Worker E2E remain release gates.
+
+
+### Interview detail projection
+
+The versioned GET /api/v1/interviews/{id} endpoint uses the tenant-scoped recruitos_get_interview_registry_record(uuid,text,boolean) RPC when the complete interview projection and event history reconcile. It returns one bounded interview record, including schedule, round, interviewer, meeting link, outcome, feedback and up to 50 recent metadata-only history events.
+
+Candidate name is a PII field: it is omitted from both interview list and detail responses unless the verified credential has candidates:read and candidates:pii:read and the current workspace role and plan permit the Candidates module. The Worker passes the complete authorization decision to the RPC; the database omits the candidate-name key when the scope is absent. Candidate ID and candidate code remain available. History exposes only event ID, action, changed field names and timestamp; actor IDs/names, from/to snapshots and free-form reasons are excluded.
+
+The RPC locks the agency and workspace snapshot, reconciles the complete interview ID set, compares every persisted scalar field and reconciles all append-only interview_events with workspace history before returning the detail record. An incomplete projection returns only an empty projection_ready=false marker; only that marker permits a complete same-tenant compatibility fallback. RPC errors and malformed responses fail closed with HTTP 503.
+
+The source-only migration is supabase/migrations/20261129010000_recruitos_interview_registry_detail_read.sql. Its preflight, metadata-only postflight and disposable-staging-only rollback scripts are under supabase/verification/. The migration has not been applied to any shared or production database. PostgreSQL replay/rollback, query-plan/concurrency checks and signed-in two-tenant Worker E2E remain release gates.
+
+
+## Transactional interview webhook events
+
+The interview lifecycle event registry now has a specialized transactional outbox hook. Inserts into append-only public.interview_events are mapped to interview.scheduled, interview.updated or interview.completed and enqueued through the existing tenant-scoped webhook event/delivery tables. The payload contains interview ID/reference, candidate/requirement/client IDs, changed field names, status, outcome, round and date only; candidate name/contact data, feedback, meeting links, actor names and event snapshots are excluded.
+
+The compatibility workspace trigger now checks for a newly persisted interview event whose event-specific outbox idempotency key exists. It suppresses its generic interview event when the precise event was already emitted. If the workspace update occurs before the specialized interview event insert (the candidate-pipeline atomic path), the precise event trigger replaces the uncommitted generic row and its zero-attempt deliveries in the same transaction. This avoids duplicate deliveries while retaining a generic fallback for legacy workspace writes without a persisted interview event.
+
+The source-only migration is supabase/migrations/20261129020000_recruitos_interview_webhook_outbox.sql. Run the read-only preflight/postflight scripts in supabase/verification/ and use the rollback only in disposable staging. It has not been applied to a shared or production database.

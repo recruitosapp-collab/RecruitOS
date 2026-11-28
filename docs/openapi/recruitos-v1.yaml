@@ -142,8 +142,8 @@ paths:
     get:
       tags: [ATS]
       operationId: listInterviews
-      description: q search across candidate names requires candidates:pii:read.
-      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/outcome'}, {$ref: '#/components/parameters/type'}, {$ref: '#/components/parameters/candidateId'}, {$ref: '#/components/parameters/requirementId'}, {$ref: '#/components/parameters/interviewer'}, {$ref: '#/components/parameters/dateFrom'}, {$ref: '#/components/parameters/dateTo'}]
+      description: Candidate name is included only when the credential has candidates:read and candidates:pii:read and the current role/plan permits the Candidates module. Free-text search is not available.
+      parameters: [{$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/outcome'}, {$ref: '#/components/parameters/type'}, {$ref: '#/components/parameters/candidateId'}, {$ref: '#/components/parameters/requirementId'}, {$ref: '#/components/parameters/interviewer'}, {$ref: '#/components/parameters/dateFrom'}, {$ref: '#/components/parameters/dateTo'}]
       responses:
         '200': {$ref: '#/components/responses/Paginated'}
         '401': {$ref: '#/components/responses/Unauthorized'}
@@ -154,9 +154,11 @@ paths:
     get:
       tags: [ATS]
       operationId: getInterview
-      parameters: [{$ref: '#/components/parameters/id'}]
+      description: Candidate name is omitted unless the credential has candidates:read and candidates:pii:read and the current role/plan permits the Candidates module. History contains metadata only and excludes actor identifiers, snapshots and free-form reasons.
+      parameters: [{$ref: '#/components/parameters/interviewId'}]
       responses:
-        '200': {$ref: '#/components/responses/Item'}
+        '200': {$ref: '#/components/responses/InterviewItem'}
+        '400': {description: Invalid interview ID.}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: Resource not found.}
@@ -440,6 +442,11 @@ components:
       in: path
       required: true
       schema: { type: string, maxLength: 256 }
+    interviewId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, maxLength: 100 }
     candidateId:
       name: id
       in: path
@@ -490,6 +497,59 @@ components:
               version: { type: string, const: v1 }
               data: { type: object, additionalProperties: true }
               request_id: { type: string, format: uuid }
+    InterviewItem:
+      description: Tenant-scoped interview detail. Candidate name requires candidates:read and candidates:pii:read plus the current Candidates role/plan permission. History excludes actor identifiers, snapshots and free-form reasons.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [version, data, request_id]
+            properties:
+              version: { type: string, const: v1 }
+              request_id: { type: string, format: uuid }
+              data:
+                type: object
+                required: [id, recordCode, candidateId, date, time, timeZone, durationMinutes, type, status, history]
+                properties:
+                  id: { type: string, maxLength: 100 }
+                  recordCode: { type: string, maxLength: 40 }
+                  candidateId: { type: string, maxLength: 128 }
+                  candidateCode: { type: string, maxLength: 40 }
+                  candidate: { type: string, maxLength: 200, description: Requires candidates:read and candidates:pii:read plus the current Candidates role/plan permission. }
+                  requirementId: { type: [string, 'null'], maxLength: 128 }
+                  clientId: { type: [string, 'null'], maxLength: 128 }
+                  client: { type: string, maxLength: 200 }
+                  role: { type: string, maxLength: 200 }
+                  round: { type: string, maxLength: 80 }
+                  date: { type: string, format: date }
+                  time: { type: string, pattern: '^(?:[01]\d|2[0-3]):[0-5]\d$' }
+                  timeZone: { type: string, maxLength: 80 }
+                  durationMinutes: { type: integer, minimum: 15, maximum: 480, multipleOf: 5 }
+                  startAtUtc: { type: [string, 'null'], format: date-time }
+                  endAtUtc: { type: [string, 'null'], format: date-time }
+                  type: { type: string, enum: [Video, Phone, In-person] }
+                  interviewer: { type: string, maxLength: 200 }
+                  meetingLink: { type: string, maxLength: 2048, pattern: '^$|^https?://[^\s]+$' }
+                  status: { type: string, enum: [Scheduled, 'Awaiting Feedback', Completed, Cancelled] }
+                  outcome: { type: string, enum: ['', Positive, Hold, Negative, Reschedule] }
+                  feedback: { type: string, maxLength: 5000 }
+                  followUpDate: { type: [string, 'null'], format: date }
+                  cancelReason: { type: string, maxLength: 500 }
+                  history:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      required: [eventId, action, changedFields, occurredAt]
+                      properties:
+                        eventId: { type: string, format: uuid }
+                        action: { type: string, enum: [scheduled, rescheduled, feedback_recorded, status_changed, feedback_updated, updated, cancelled_consent] }
+                        changedFields: { type: array, maxItems: 19, items: { type: string, maxLength: 40 } }
+                        occurredAt: { type: string, format: date-time }
+                      additionalProperties: false
+                  createdAt: { type: string, format: date-time }
+                  updatedAt: { type: string, format: date-time }
+                additionalProperties: false
     CandidateItem:
       description: Tenant-scoped candidate detail. Extended personal profile fields are included only with candidates:pii:read; history never includes actor identifiers or notes.
       content:
