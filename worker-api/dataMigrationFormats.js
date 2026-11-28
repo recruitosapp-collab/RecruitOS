@@ -31,7 +31,7 @@ function encodeXml(value) {
 
 export function parseCsv(text) {
   if (typeof text !== 'string') throw new Error('CSV input must be UTF-8 text.');
-  const source = text.replace(/^\\uFEFF/, '');
+  const source = text.replace(/^\uFEFF/, '');
   const rows = [];
   let row = [];
   let field = '';
@@ -57,8 +57,8 @@ export function parseCsv(text) {
     }
     if (afterQuote) {
       if (char === ',') { row.push(field); field = ''; afterQuote = false; }
-      else if (char === '\\n' || char === '\\r') {
-        if (char === '\\r' && source[i + 1] === '\\n') i += 1;
+      else if (char === '\n' || char === '\r') {
+        if (char === '\r' && source[i + 1] === '\n') i += 1;
         finishRow();
       } else {
         throw new Error('CSV contains unexpected characters after a closing quote.');
@@ -68,8 +68,8 @@ export function parseCsv(text) {
     if (char === '"' && field.length === 0) quoted = true;
     else if (char === '"') throw new Error('CSV quote must begin at the start of a field.');
     else if (char === ',') { row.push(field); field = ''; }
-    else if (char === '\\n' || char === '\\r') {
-      if (char === '\\r' && source[i + 1] === '\\n') i += 1;
+    else if (char === '\n' || char === '\r') {
+      if (char === '\r' && source[i + 1] === '\n') i += 1;
       finishRow();
     } else field += char;
   }
