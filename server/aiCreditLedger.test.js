@@ -18,6 +18,38 @@ test('included grant is monthly, idempotent, and expires at next month UTC', () 
   const grant = createIncludedGrant({ month: '2026-11', credits: 50, id: 'grant-1', idempotencyKey: 'included-grant:2026-11', at: new Date('2026-11-20T00:00:00.000Z') })
   assert.equal(grant.creditsDelta, 50); assert.equal(grant.expiresAt, '2026-12-01T00:00:00.000Z')
 })
+test('rejects invalid calendar months before creating grants or usage entries', () => {
+  for (const month of ['2026-1', '2026-00', '2026-13', '0000-11', '26-11', '', null]) {
+    assert.throws(() => createIncludedGrant({
+      month, credits: 50, id: 'grant-invalid', idempotencyKey: 'invalid-month',
+      at: new Date('2026-11-20T00:00:00.000Z'),
+    }), /valid YYYY-MM/)
+    assert.throws(() => createAiUsageLedgerEntries({
+      ledger: [], month, task: 'cv', generationId: 'generation-invalid-month',
+      includedCredits: 0, at: new Date('2026-11-20T00:00:00.000Z'), idFactory: () => 'unused',
+    }), /valid YYYY-MM/)
+  }
+})
+test('calendar expiry handles years below 100 without Date.UTC year coercion', () => {
+  const grant = createIncludedGrant({
+    month: '0001-11', credits: 1, id: 'early-year-grant',
+    idempotencyKey: 'included-grant:0001-11', at: new Date('0001-11-15T00:00:00.000Z'),
+  })
+  assert.equal(grant.expiresAt, '0001-12-01T00:00:00.000Z')
+})
+test('included credit limit must be a safe integer or explicit null for unlimited', () => {
+  for (const includedCredits of [undefined, 'unlimited', -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => createAiUsageLedgerEntries({
+      ledger: [], month: '2026-11', task: 'cv', generationId: 'invalid-plan',
+      includedCredits, idFactory: () => 'unused',
+    }), /safe integer or explicit null/)
+  }
+  const unlimited = createAiUsageLedgerEntries({
+    ledger: [], month: '2026-11', task: 'cv', generationId: 'enterprise-unlimited',
+    includedCredits: null, idFactory: () => 'unlimited-entry',
+  })
+  assert.equal(unlimited.usageEntry.bucket, 'unmetered')
+})
 test('balances sum buckets and ignore expired credits', () => {
   const ledger = [
     makeEntry({ creditsDelta: 10, bucket: 'included', type: 'included_grant', idempotencyKey: 'g1', expiresAt: '2026-12-01T00:00:00.000Z' }),
