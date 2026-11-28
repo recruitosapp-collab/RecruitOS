@@ -13,6 +13,7 @@ test('client detail RPC is tenant-bound, service-role-only and read-only', () =>
   assert.match(migration, /where id = p_tenant_id for share/i);
   assert.match(migration, /where tenant_id = p_tenant_id and store_key = 'workspace'\s+for share/i);
   assert.match(migration, /set search_path = pg_catalog, pg_temp/i);
+  assert.match(migration, /char_length\(trim\(p_record_id\)\) not between 1 and 120/i);
   assert.match(migration, /revoke all on function public\.recruitos_get_client_registry_record[\s\S]*from public, anon, authenticated, service_role/i);
   assert.match(migration, /grant execute on function public\.recruitos_get_client_registry_record[\s\S]*to service_role/i);
   assert.doesNotMatch(migration, /\b(insert|update|delete)\s+into\s+public\./i);
