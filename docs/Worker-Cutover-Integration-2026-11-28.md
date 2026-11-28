@@ -629,3 +629,11 @@ The latest exact route source audit found one route-family switch, five family r
 - All 27 modified Worker/Node JavaScript source and test files then passed syntax-only parsing in the V8 harness after removing ESM import/export declarations. This is not test execution, module-resolution validation, a Vite build or oxlint.
 - The current four-argument owner bootstrap SQL remains uncompiled/unreplayed. The route, session and adapter test suites remain unexecuted.
 - No current-head Cloudflare deployment or real edge HTTP smoke has been performed. Production fallback, production Worker and Render standby remain unchanged.
+
+
+## Focused in-memory validation — 2026-11-28 17:03 IST
+
+- 7/7 focused V8 harness checks passed against the committed routeConfig and legacyFallback source, using minimal URL/Response shims: native auth route, method rejection, malformed path rejection, default-off behavior, noncanonical path rejection, global fallback-disabled 501/no-store and public API path reservation.
+- 11/11 static SQL contract assertions passed against the current owner-bootstrap migration and existing session/membership schema: four-argument signature, SHA-256 digest-only session column, session insert, membership insert, audit ordering, session validation before writes, pinned search_path, four-argument revoke/grant and unique membership constraint.
+- 27/27 modified Worker/Node JavaScript source and test files passed syntax-only V8 parsing after ESM import/export declarations were removed.
+- These checks are focused harness/static checks only. No full Node test suite, Vite build, oxlint, PostgreSQL compile/replay/rollback/concurrency or real Cloudflare Worker edge HTTP was run.

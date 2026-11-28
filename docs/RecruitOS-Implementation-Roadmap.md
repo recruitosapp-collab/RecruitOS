@@ -284,3 +284,10 @@ The earlier 3/3 static migration-contract result applies to the prior three-argu
 
 - [x] V8 parser accepted all 27 modified Worker/Node JavaScript source and test files after removing module import/export declarations for syntax-only parsing.
 - [ ] This does not execute tests or validate Node/Cloudflare module resolution. Full Node tests, Vite build, oxlint and PostgreSQL replay remain pending.
+
+
+### Focused validation harness — 2026-11-28 17:03 IST
+
+- [x] Execute 7/7 focused in-memory route resolver/fallback checks: native auth method, wrong method, malformed path, default-off flag, noncanonical path, global fallback-disabled 501 and public API no-fallback reservation.
+- [x] Execute 11/11 static SQL contract assertions for the four-argument owner bootstrap, session table compatibility, membership insert, write order, pinned search_path and service-role-only grant.
+- [ ] These focused checks do not replace full Node route tests, PostgreSQL compilation/replay/rollback/concurrency, Vite build or oxlint.
