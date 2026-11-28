@@ -235,3 +235,8 @@ When `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`, the global guard now recogniz
 - README, recovery documentation, online launch checklist and production launch plan still describe Render as the current API runtime.
 
 The fallback and workflow references are intentionally retained until the full isolated staging gates pass.
+
+
+### Final team-body scan
+
+The five existing native route modules now contain zero direct `request.text()` and zero `request.json()` calls. Auth/session, documents, settings, users/roles and workspace all delegate to the shared bounded streaming reader. This includes the remaining Role PATCH branch that was found during a post-integration scan.

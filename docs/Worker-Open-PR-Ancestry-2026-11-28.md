@@ -196,7 +196,7 @@ The branch `codex/worker-billing-lifecycle-integrated-20261128` is now resolvabl
 | #185 | Add separately gated Worker-native UTF-8 TXT resume extraction | #182 | `codex/worker-gemini-model-discovery-20261128-r12` | `5fb27698f816505fe0d03dc8adad8edeeca90627` | `codex/worker-ai-resume-text-extraction-20261128-r1` | `a2d51392b335a5c448516ba82eae57de7a6af180` |
 | #186 | Make generic Worker workspace and audit persistence atomic | #183 | `codex/atomic-settings-store-audit-20261128-r11` | `73fe1351c1369ed3dae72b974d8ceb4770aea44c` | `codex/atomic-workspace-store-audit-20261128-r11` | `53a9bc5c9159a2d2aad3dabd5bba932be384d77f` |
 | #187 | Add Worker-native public API v1 and webhook delivery foundation | #186 | `codex/atomic-workspace-store-audit-20261128-r11` | `53a9bc5c9159a2d2aad3dabd5bba932be384d77f` | `codex/open-api-webhooks-worker-foundation-20261128` | `6f04c9cd97a315e067e3cee4776b1de575094d85` |
-| #188 | Add clean main-based Worker cutover guard, public API reservations and health parity | main | `main` | `b714c7a6840ca05a1760b106e3437d2c2667beba` | `codex/worker-cutover-integration-main-20261128-r11` | `1c7746db58a3c4f93d441bf8ef61805a3d09bceb` |
+| #188 | Add clean main-based Worker cutover guard, public API reservations and health parity | main | `main` | `b714c7a6840ca05a1760b106e3437d2c2667beba` | `codex/worker-cutover-integration-main-20261128-r11` | `8cf5447c6022eada75a1dfd51317991d4b8c7481` |
 | #189 | Add owner-only Admin Integrations management UI | #192 | `codex/integrations-role-catalog-worker-20261128` | `f94517eeee16bace259c322e8c0813f806b1b330` | `codex/admin-integrations-ui-20261128` | `0bf5fd032aee55a3eaf4040517f8115931f2a1ba` |
 | #190 | Add tenant-scoped import/export jobs and Admin data migration UI | #185 | `codex/worker-ai-resume-text-extraction-20261128-r1` | `a2d51392b335a5c448516ba82eae57de7a6af180` | `codex/data-migration-jobs-foundation-20261128-r1` | `7fb45b6e2774b0514aec9da2c792dcb94b12a0ec` |
 | #191 | Reserve Public API routes from legacy proxy | #187 | `codex/open-api-webhooks-worker-foundation-20261128` | `6f04c9cd97a315e067e3cee4776b1de575094d85` | `codex/public-api-no-legacy-proxy-guard-20261128` | `a0453239972f0fa75cf55272ebfa2f358cd066da` |
@@ -217,7 +217,7 @@ The branch `codex/worker-billing-lifecycle-integrated-20261128` is now resolvabl
 - Import/export candidates: #194 is stacked on #189 and is the Admin Integrations path; #196 adds bounded XLSX decompression, #198 binds encrypted chunks to tenant/job context, and #199 fixes explicitly authorized document attachment preview. #190 is a separate competing import/export implementation on the AI extraction chain. Do not combine both route/migration implementations; select one only after synthetic import/export E2E. The owner-confirmed absence of customer production data means no heavyweight backup/restore exporter work is justified.
 - Privacy chain #66 → #68 → #71 → #74 is separate from the Worker privacy API branch #181; reconcile the shared privacy workflow before dispatch integration.
 - PR #153 remains excluded pending syntax repair. Its current Worker source has the malformed `if isApiRequest {` declaration/use-before-declaration defect.
-- PR #188 current head at this snapshot: `1c7746db58a3c4f93d441bf8ef61805a3d09bceb`, 45 commits ahead of main, 0 behind. Its base SHA remains the exact main SHA above.
+- PR #188 current head at this snapshot: `8cf5447c6022eada75a1dfd51317991d4b8c7481`, 47 commits ahead of main, 0 behind. Its base SHA remains the exact main SHA above.
 
 ## Safety and validation boundary
 
@@ -230,3 +230,6 @@ The branch `codex/worker-billing-lifecycle-integrated-20261128` is now resolvabl
 ## Latest integration delta
 
 PR #188 is now at `1c7746db58a3c4f93d441bf8ef61805a3d09bceb`, 45 commits ahead / 0 behind exact main. The additional fallback-path normalization change ensures case-variant and encoded API prefixes are still classified as API requests when the global fallback is disabled. New helper tests were locally executed 8/8; Worker-level no-upstream/no-assets assertions are authored but not executed in the full repository.
+
+
+Post-port source scan: `authSessionRoutes.js`, `documentRoutes.js`, `settingsRoutes.js`, `teamReadRoutes.js` and `workspaceRoutes.js` each have zero `request.text()` / `request.json()` calls and use the shared bounded reader.

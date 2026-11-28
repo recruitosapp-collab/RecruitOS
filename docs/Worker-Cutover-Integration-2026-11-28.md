@@ -408,3 +408,8 @@ No production database writes, migrations, Preview-to-production data copy, Rend
 - [ ] Execute the Worker-level test and all repository tests/build/lint in a complete checkout.
 - [ ] Replace the workflow's direct Render health/setup-status preflight only after Cloudflare staging has authenticated route parity and rollback evidence.
 - [ ] Keep the hard-coded Render origin and fallback unchanged until release gates pass.
+
+
+## Final bounded-body scan — 2026-11-28
+
+A post-port scan found one remaining direct `request.json()` in the Role PATCH handler. It was replaced with the shared 16 KiB reader and the existing oversized Role PATCH test now covers it. Final source scan of all five route modules confirms zero `request.text()` and zero `request.json()` calls; each imports/uses `readJsonObject`. The team route test file includes a no-write assertion for oversized role/user mutations, but that route suite has not yet been executed in a complete repository checkout. Current PR #188 head is `8cf5447c6022eada75a1dfd51317991d4b8c7481`, 47 ahead / 0 behind main.

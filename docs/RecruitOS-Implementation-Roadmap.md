@@ -169,3 +169,7 @@ Owner-confirmed build-phase scope: no client/customer production data exists. Do
 - [ ] Replace the deployment workflow's direct Render preflight only after isolated Cloudflare staging and rollback evidence; its `production-readiness` ref currently returns 404.
 - [ ] Prove authenticated CRUD, two-tenant isolation, billing, documents, synthetic import/export, webhook egress and frontend E2E on an isolated RecruitOS Cloudflare environment.
 - [ ] Keep Render live and fallback unchanged until every release gate passes.
+
+
+- [x] Post-scan all five existing native Worker route modules and remove the final direct `request.json()` in Role PATCH; verify zero `request.json()` / `request.text()` calls remain.
+- [ ] Execute the team route no-write regression and the complete auth/document/settings/workspace test suites in a full checkout.
