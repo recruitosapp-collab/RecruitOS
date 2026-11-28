@@ -103,7 +103,7 @@ test('bootstraps owner, membership, durable session and audit through one tenant
   })
   assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_bootstrap_workspace_owner_with_audit')
   assert.equal(captured.init.method, 'POST')
-  assert.equal(captured.init.headers.Authorization, \`Bearer \${config.serviceRoleKey}\`)
+  assert.equal(captured.init.headers.Authorization, 'Bearer ' + config.serviceRoleKey)
   assert.deepEqual(JSON.parse(captured.init.body), {
     p_tenant_id: config.tenantId,
     p_user: owner,
