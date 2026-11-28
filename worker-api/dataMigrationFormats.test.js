@@ -78,6 +78,25 @@ test('CSV parser rejects overflow columns and pads omitted trailing values', () 
   assert.equal(parsed.records[0].record.email, '');
 });
 
+test('CSV parser enforces column, row and total-cell limits while parsing', () => {
+  const tooWide = Array.from({ length: 257 }, (_, index) => 'field_' + index).join(',');
+  assert.throws(() => parseCsv(tooWide), /256 column limit/);
+
+  const tooManyRows = ['id', ...Array.from({ length: 100_001 }, (_, index) => 'row-' + index)].join('\n');
+  assert.throws(() => parseCsv(tooManyRows), /100,000 row limit/);
+
+  const header = Array.from({ length: 256 }, (_, index) => 'field_' + index).join(',');
+  const dataRows = Array.from({ length: 1_953 }, () => Array(256).fill('x').join(','));
+  assert.throws(() => parseCsv([header, ...dataRows].join('\n')), /500,000 cell limit/);
+});
+
+test('CSV and XLSX serializers refuse tabular output outside parser limits', () => {
+  const tooWide = Object.fromEntries(Array.from({ length: 256 }, (_, index) => ['field_' + index, 'x']));
+  assert.throws(() => serializeCsv([tooWide]), /256 column limit/);
+  assert.throws(() => serializeXlsx([tooWide]), /256 column limit/);
+  assert.throws(() => serializeCsv(Array.from({ length: 100_001 }, (_, index) => ({ id: 'row-' + index }))), /100,000 row limit/);
+});
+
 test('CSV serializer includes record_json for stable relationship and field preservation', () => {
   const records = [{ id: 'candidate-1', name: 'Asha', clientId: 'client-1', skills: ['SQL', 'React'], amount: 25000, formula: '=1+1' }];
   const csv = serializeCsv(records);

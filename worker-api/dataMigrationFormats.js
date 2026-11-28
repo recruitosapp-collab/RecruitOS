@@ -37,10 +37,21 @@ export function parseCsv(text) {
   let field = '';
   let quoted = false;
   let afterQuote = false;
+  let totalCells = 0;
+
+  function appendField() {
+    if (row.length >= MAX_COLUMNS) throw new Error('CSV exceeds the 256 column limit.');
+    totalCells += 1;
+    if (totalCells > MAX_CELLS) throw new Error('CSV exceeds the 500,000 cell limit.');
+    row.push(field);
+  }
 
   function finishRow() {
-    row.push(field);
-    if (row.some((value) => value !== '')) rows.push(row);
+    appendField();
+    if (row.some((value) => value !== '')) {
+      if (rows.length >= MAX_ROWS + 1) throw new Error('CSV exceeds the 100,000 row limit.');
+      rows.push(row);
+    }
     row = [];
     field = '';
     afterQuote = false;
@@ -56,7 +67,7 @@ export function parseCsv(text) {
       continue;
     }
     if (afterQuote) {
-      if (char === ',') { row.push(field); field = ''; afterQuote = false; }
+      if (char === ',') { appendField(); field = ''; afterQuote = false; }
       else if (char === '\n' || char === '\r') {
         if (char === '\r' && source[i + 1] === '\n') i += 1;
         finishRow();
@@ -67,20 +78,24 @@ export function parseCsv(text) {
     }
     if (char === '"' && field.length === 0) quoted = true;
     else if (char === '"') throw new Error('CSV quote must begin at the start of a field.');
-    else if (char === ',') { row.push(field); field = ''; }
+    else if (char === ',') { appendField(); field = ''; }
     else if (char === '\n' || char === '\r') {
       if (char === '\r' && source[i + 1] === '\n') i += 1;
       finishRow();
     } else field += char;
   }
   if (quoted) throw new Error('CSV contains an unterminated quoted field.');
-  row.push(field);
-  if (row.some((value) => value !== '')) rows.push(row);
+  if (row.length || field.length || afterQuote) {
+    appendField();
+    if (row.some((value) => value !== '')) {
+      if (rows.length >= MAX_ROWS + 1) throw new Error('CSV exceeds the 100,000 row limit.');
+      rows.push(row);
+    }
+  }
   if (!rows.length) return { headers: [], records: [] };
   const headers = rows.shift().map((value) => value.trim());
   if (!headers.length || headers.some((value) => !value)) throw new Error('CSV headers must be non-empty.');
   if (new Set(headers.map((value) => value.toLowerCase())).size !== headers.length) throw new Error('CSV headers must be unique.');
-  if (rows.length > MAX_ROWS) throw new Error('CSV exceeds the 100,000 row limit.');
   return {
     headers,
     records: rows.map((values, index) => {
@@ -93,11 +108,27 @@ export function parseCsv(text) {
     }),
   };
 }
-
-export function serializeCsv(records) {
+function collectTabularHeaders(records, format) {
   const safe = Array.isArray(records) ? records : [];
-  const headers = [...new Set(safe.flatMap((record) => Object.keys(record || {})))];
-  if (!headers.includes('record_json')) headers.push('record_json');
+  if (safe.length > MAX_ROWS) throw new Error(format + ' exceeds the 100,000 row limit.');
+  const headers = new Set();
+  for (const record of safe) {
+    for (const key of Object.keys(record || {})) {
+      headers.add(key);
+      if (headers.size > MAX_COLUMNS) throw new Error(format + ' exceeds the 256 column limit.');
+    }
+  }
+  if (!headers.has('record_json')) headers.add('record_json');
+  const columns = [...headers];
+  if (columns.length > MAX_COLUMNS) throw new Error(format + ' exceeds the 256 column limit.');
+  const totalCells = (safe.length + 1) * columns.length;
+  if (!Number.isSafeInteger(totalCells) || totalCells > MAX_CELLS) {
+    throw new Error(format + ' exceeds the 500,000 cell limit.');
+  }
+  return { safe, headers: columns };
+}
+export function serializeCsv(records) {
+  const { safe, headers } = collectTabularHeaders(records, 'CSV');
   const rows = [headers];
   for (const record of safe) {
     rows.push(headers.map((header) => {
@@ -280,9 +311,7 @@ function columnIndex(reference) {
 }
 
 export function serializeXlsx(records) {
-  const safe = Array.isArray(records) ? records : [];
-  const headers = [...new Set(safe.flatMap((record) => Object.keys(record || {})))];
-  if (!headers.includes('record_json')) headers.push('record_json');
+  const { safe, headers } = collectTabularHeaders(records, 'XLSX');
   const rows = [headers, ...safe.map((record) => headers.map((header) => {
     if (header === 'record_json') return JSON.stringify(record);
     const value = record?.[header];
