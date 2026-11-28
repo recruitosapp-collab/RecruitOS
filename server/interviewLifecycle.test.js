@@ -260,6 +260,17 @@ test('requires a named interview round and records round changes in the activity
 });
 
 
+test('rejects a legacy captured status/date snapshot without a server-stamped evidence event', () => {
+  const legacy = workspace();
+  legacy.candidates[0].consentHistory = [];
+  legacy.candidates[0].consentMethod = '';
+  legacy.candidates[0].consentPurposes = [];
+  legacy.candidates[0].consentNoticeVersion = '';
+  legacy.candidates[0].consentCapturedAt = '';
+  legacy.candidates[0].consentCapturedBy = '';
+  assert.match(run(withInterview(interview(), legacy)).error, /valid, dated Captured candidate consent/);
+});
+
 test('requires dated Captured consent before creating or rescheduling an interview', () => {
   const base = workspace();
   base.candidates[0].consentStatus = 'Not captured';
