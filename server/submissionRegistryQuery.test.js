@@ -77,6 +77,7 @@ test('RPC normalization accepts relational rows and omits compatibility markers 
     rows: [{
       id: 'submission-3', candidateId: 'candidate-3', requirementId: 'requirement-3',
       stage: 'Interview', status: 'Interview', source: 'Referral',
+      pipelineHistory: [{ eventId: 'event-1', fromStage: 'Submitted', toStage: 'Interview', action: 'stage_changed', occurredAt: '2026-11-23T10:00:00.000Z', notes: 'must-not-leak' }],
     }],
     total: 11,
     projection_ready: true,
@@ -85,6 +86,9 @@ test('RPC normalization accepts relational rows and omits compatibility markers 
   assert.equal(page.source, 'relational');
   assert.equal(page.page, 2);
   assert.equal(page.rows[0].candidateName, undefined);
+  assert.equal(page.rows[0].pipelineHistory.length, 1);
+  assert.equal(page.rows[0].pipelineHistory[0].toStage, 'Interview');
+  assert.equal(page.rows[0].pipelineHistory[0].notes, undefined);
   assert.throws(() => normalizeSubmissionRegistryPage({
     rows: [{ id: 'submission-3', candidateId: 'candidate-3', requirementId: 'requirement-3', stage: 'Interview' }],
     total: 0,
