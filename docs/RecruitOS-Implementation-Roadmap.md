@@ -612,3 +612,15 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [ ] Execute the new focused Node tests and full repository test/build/lint suite.
 - [ ] Replay the placement, agreement and finance read migrations in disposable PostgreSQL staging; run postflight, rollback, query-plan and two-tenant isolation tests.
 - [ ] Add normalized detail GET adapters and remaining client/submission/recruiter/vendor/finance relational read adapters; keep all public API flags default-off until staging acceptance.
+
+
+## 2026-11-28 — Public API v1 normalized Client CRM read parity
+
+- [x] Add a bounded tenant-scoped Client CRM list RPC over the existing normalized `public.clients` projection, with complete workspace ID and exact source-snapshot/normalized-field reconciliation.
+- [x] Route `GET /api/v1/clients` through the Worker tenant-store adapter; allow compatibility fallback only for an explicit empty `projection_ready=false` result, and fail closed on missing adapters, SQL errors or malformed pages.
+- [x] Add validated `lead_stage`, `owner_id`, `follow_up_from` and `follow_up_to` filters plus deterministic pagination and OpenAPI 3.1 documentation.
+- [x] Exclude contact name/email/phone, GSTIN, billing address and notes from the public client list and search index.
+- [x] Add parser, fallback, Worker route, tenant-store adapter, SQL contract and read-only postflight coverage.
+- [ ] Run the focused Node tests and full repository test/build/lint suite.
+- [ ] Replay the client read migration and its existing write-side prerequisites in disposable PostgreSQL; run postflight, query-plan, rollback and two-tenant signed-in Worker tests. Do not apply it to the shared/production Supabase project.
+- [ ] Continue with normalized Submissions/Pipeline, Recruiter/Vendor ownership and normalized Finance list/detail adapters; keep API flags default-off until staging acceptance.

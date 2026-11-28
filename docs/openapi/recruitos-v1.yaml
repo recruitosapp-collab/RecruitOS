@@ -44,7 +44,8 @@ paths:
     get:
       tags: [CRM]
       operationId: listClients
-      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}]
+      description: Client contact details, GSTIN, billing address and notes are not included in this list projection.
+      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/leadStage'}, {$ref: '#/components/parameters/ownerId'}, {$ref: '#/components/parameters/followUpFrom'}, {$ref: '#/components/parameters/followUpTo'}]
       responses:
         '200': {$ref: '#/components/responses/Paginated'}
         '401': {$ref: '#/components/responses/Unauthorized'}
@@ -320,6 +321,10 @@ components:
       name: status
       in: query
       schema: { type: string, maxLength: 64 }
+    leadStage:
+      name: lead_stage
+      in: query
+      schema: { type: string, enum: [New, Contacted, 'Meeting Scheduled', Qualified, 'Proposal Sent', 'Requirements Shared', Negotiation, 'Agreement Signed', Converted, Lost] }
     clientId:
       name: client_id
       in: query

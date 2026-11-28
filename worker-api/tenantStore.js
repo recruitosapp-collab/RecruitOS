@@ -6,6 +6,7 @@ import { normalizeInterviewRegistryPage } from '../server/interviewRegistryQuery
 import { normalizePlacementRegistryPage } from '../server/placementRegistryQuery.js';
 import { normalizeFinanceRegistryPage } from '../server/financeRegistryQuery.js';
 import { normalizeAgreementRegistryPage } from '../server/agreementRegistryQuery.js';
+import { normalizeClientRegistryPage } from '../server/clientRegistryQuery.js';
 
 const STORE_KEYS = new Set([
   'users',
@@ -523,6 +524,35 @@ export function createTenantStoreRepository({
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS candidate registry returned an invalid response.'); }
       return normalizeCandidateRegistryPage(result, query);
+    },
+
+    async listClientRegistry(query) {
+      if (!query || typeof query !== 'object'
+        || !Number.isInteger(query.page) || query.page < 1
+        || !Number.isInteger(query.pageSize) || query.pageSize < 1 || query.pageSize > 50
+        || !Number.isInteger(query.offset) || query.offset < 0 || query.offset > 500000
+        || String(query.query || '').length > 120
+        || String(query.ownerId || '').length > 128) {
+        throw new Error('RecruitOS client registry query is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_list_client_registry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenant,
+          p_query: String(query.query || ''),
+          p_status: query.status || null,
+          p_lead_stage: query.leadStage || null,
+          p_owner_id: query.ownerId || null,
+          p_follow_up_from: query.followUpFrom || null,
+          p_follow_up_to: query.followUpTo || null,
+          p_limit: query.pageSize,
+          p_offset: query.offset,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS client registry returned an invalid response.'); }
+      return normalizeClientRegistryPage(result, query);
     },
 
     async listRequirementRegistry(query) {

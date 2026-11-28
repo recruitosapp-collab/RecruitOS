@@ -280,3 +280,10 @@ All RPCs are SECURITY DEFINER, pin `search_path = pg_catalog, pg_temp`, require 
 The public API resolves tenant identity from the hashed API credential and passes that tenant through the Worker-owned repository closure. Candidate-identifying `q` searches for placements and invoices require `candidates:pii:read`; placement responses do not project candidate names.
 
 These migrations and postflight scripts are source-only and have not been applied. Disposable PostgreSQL replay/rollback, query-plan, concurrent-read and two-tenant signed-in Worker tests remain mandatory before any route flag is enabled.
+
+
+## Public API v1 — normalized Client CRM list read (source migration)
+
+Migration `20261128180000_recruitos_client_registry_read_api.sql` adds the service-role-only RPC `recruitos_list_client_registry` over the existing tenant-scoped `clients` projection. It locks the agency and compatibility workspace for a consistent read, verifies the complete client ID set and exact `source_snapshot`/normalized-field agreement, then applies bounded status, lead-stage, owner and follow-up filters with deterministic pagination.
+
+The public projection intentionally excludes primary/additional contact data, GSTIN, billing address and notes. Search is indexed only over company and non-contact metadata. The RPC pins `search_path = pg_catalog, pg_temp`, requires `auth.role() = service_role`, and grants execution only to `service_role`. An incomplete projection returns an empty `projection_ready=false` marker; API fallback is permitted only for that explicit marker. The migration and read-only postflight are source-only and have not been applied to the shared Supabase project.
