@@ -64,13 +64,16 @@ Keyboard-operable menus/dialogs, visible focus, labels and validation messages; 
 The Interviews directory can request `GET /api/workspace?view=interviews` with search, status, outcome, interview type, candidate, requirement, interviewer and inclusive date filters. Use server pagination (default 25, maximum 50), preserve stable page ordering, reset to page 1 when filters change, and display loading/error/retry/empty states. Do not infer that a relational page is complete unless `projectionReady=true`; the API may return the complete workspace compatibility page while legacy interview IDs are being reconciled. Only users with Interviews module access and current plan entitlement may read it. The current UI cutover remains pending until signed-in Worker staging tests pass.
 
 
-## Admin > Integrations (planned UI; management API first)
+## Admin > Integrations (owner-only UI; Worker management API)
 
-The first external integration increment intentionally does not add a UI while Worker entrypoint and settings navigation work is being consolidated. The owner-only Worker management endpoints are the contract for the later Admin > Integrations screen.
+The owner-only Admin > Integrations screen consumes the existing Worker management routes; it does not add or register API endpoints. Navigation is visible only to the authenticated workspace owner.
 
-Planned screen sections:
-- API Keys: create with name, role, scopes, expiry and rate limit; reveal token once; list prefix/last-used/expiry/status; rotate and revoke with confirmation.
-- Webhooks: create HTTPS endpoint, select event types, reveal signing secret once; rotate secret; send test event; view delivery attempts/status/retry metadata; disable/revoke.
-- Security: show environment (Production/Preview), scopes and role, rate-limit policy, last-used, and warning that secrets cannot be recovered after the create/rotate response.
-- No service-role key or encrypted signing-secret material is ever sent to the browser. Candidate PII scope is visibly separate and opt-in.
-- Display a clear disabled/unavailable state while the Worker integration feature flag is off or staging acceptance is incomplete.
+Implemented sections:
+- API Keys: create with name, active role, read scopes, optional expiry and rate limit; reveal the token once in an in-memory notice; list only prefix/metadata; rotate or revoke with confirmation.
+- Webhooks: create HTTPS destination and select event types; include `test.ping` for endpoint verification; reveal the signing secret once; rotate, send a test event, inspect metadata-only delivery attempts, and revoke.
+- Security & docs: explain tenant/environment binding, PII scope separation, HMAC/replay guidance, read-only v1 and the current release gates; link to the OpenAPI 3.1 spec and integration guide.
+- Browser requests use same-origin credentials and never send a tenant selector, service-role key, API bearer token, encrypted signing-secret material or webhook response body.
+- Raw API and webhook secrets are held only in component memory for the one-time display. They are not written to localStorage, workspace state, telemetry or logs. Closing the notice or leaving the page discards the display.
+- API management is owner-only. The Worker remains authoritative for owner/membership validation, scope/role checks, rate limiting, one-time secret generation and persistence. The role selector loads only the owner-scoped `GET /api/integrations/roles` catalog from the same Worker route group, not the legacy `/api/roles` route.
+- If the Worker feature flag is off, the screen shows an explicit HTTP 501 disabled state. HTTP 503 is shown as unavailable; the UI does not fall back to Node/Render or create credentials locally.
+- The webhook form warns that HTTPS/port checks are only a baseline; DNS-rebinding controls and production egress allowlisting remain release gates. Keep production delivery disabled until accepted.

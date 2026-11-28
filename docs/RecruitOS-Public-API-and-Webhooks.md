@@ -168,11 +168,24 @@ Before enabling the feature:
 - Run full Node tests, build and lint.
 - Keep production flags off until the above evidence is reviewed.
 
-## Admin UI
+## Admin > Integrations UI
 
-No Admin > Integrations UI is included in this increment. The owner-only management API is implemented first to avoid conflicting with parallel Worker entrypoint/UI branches. A later UI can consume these routes without exposing the service-role key or raw secrets after creation.
+The workspace owner can manage credentials and webhook subscriptions from the owner-only Integrations page in the RecruitOS sidebar. The screen uses the existing Worker routes listed above; it does not call Supabase directly and does not add a Node/Render endpoint.
+
+- API keys: choose a role, select only scopes included in that role's modules, optionally set an expiry (maximum 365 days), and set 1–600 requests/minute. Candidate contact details remain a separate opt-in scope and require `candidates:read`.
+- Webhooks: select event types and an HTTPS destination. The UI includes `test.ping` in new subscriptions so the owner can queue a test delivery. Delivery is asynchronous; a queued test is not proof of successful receiver delivery.
+- One-time display: the raw API token or signing secret appears only in the immediate create/rotate response and ephemeral page state. It is not persisted to localStorage, workspace JSON, logs or analytics. Closing the one-time notice or leaving the page discards the display.
+- Browser security: management calls use same-origin session credentials only. The browser does not send tenant IDs, API bearer tokens, service-role keys, encrypted signing-secret material or delivery response bodies.
+- Disabled/unavailable states: HTTP 501 means the Worker integration route flag is off; HTTP 503 means required configuration/persistence is unavailable. The UI does not fall back to the Node/Render API and does not create credentials locally.
+
+The UI warns that URL parsing/HTTPS checks are not a complete SSRF defence. Production webhook delivery must remain disabled until outbound egress allowlisting and DNS-rebinding controls are reviewed. Public API v1 remains read-only; OAuth token issuance remains unimplemented.
 
 
 ### Disabled route behavior and legacy proxy isolation
 
 `/api/v1` and `/api/integrations` are Worker-only path families. If `RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED` is not enabled, the Worker returns HTTP 501 with `WORKER_PUBLIC_API_NOT_ENABLED` before considering the legacy API proxy. These paths never fall through to Node/Render, even while the global legacy fallback remains available for other not-yet-migrated API families. When the public-api route flag is enabled but required Supabase or webhook-encryption bindings are missing, the Worker returns HTTP 503 without proxying.
+
+
+### Owner role catalog for credential management
+
+`GET /api/integrations/roles` is an owner-session-only management route used by Admin > Integrations. It returns only active tenant role IDs, display names and module lists so the UI can filter credential scopes before submission. It does not expose user records, internal role metadata or permissions outside the module list. The route is part of the existing Worker `public-api` route group and never falls through to Node/Render while disabled.
