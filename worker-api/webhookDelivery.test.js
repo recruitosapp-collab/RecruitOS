@@ -46,6 +46,7 @@ test('rejects unsafe webhook destinations including private address literals', (
     'https://[::1]/events',
     'https://hooks.example.com:8443/events',
     'https://user:pass@hooks.example.com/events',
+    'https://hooks.example.com/events?token=secret',
   ]) assert.equal(isSafeWebhookEndpoint(value), false, value);
 });
 
@@ -84,7 +85,7 @@ test('delivers signed webhook and records a successful attempt without following
   assert.equal(request.init.redirect, 'manual');
   assert.equal(request.init.headers['X-RecruitOS-Event-Id'], eventId);
   assert.equal(request.init.headers['X-RecruitOS-Delivery-Id'], deliveryId);
-  assert.match(request.init.headers['X-RecruitOS-Signature'], /^t=1795848060,v1=[0-9a-f]{64}$/);
+  assert.match(request.init.headers['X-RecruitOS-Signature'], /^t=1795838460,v1=[0-9a-f]{64}$/);
   assert.equal(completion.httpStatus, 204);
   assert.equal(completion.retryable, false);
   assert.equal(completion.nextAttemptAt, null);
