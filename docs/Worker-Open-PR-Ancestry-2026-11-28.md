@@ -776,7 +776,7 @@ Each branch below returned exact merge base `b714c7a6840ca05a1760b106e3437d2c266
 | `codex/worker-billing-route-registration-20261128-r1` | 356 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
 | `codex/worker-concurrent-tenant-context-regression` | 144 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
 | `codex/worker-cross-tenant-store-session-tests` | 118 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
-| `codex/worker-cutover-integration-main-20261128-r11` | 133 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/worker-cutover-integration-main-20261128-r11` | moving (see PR #188) | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
 | `codex/worker-gemini-model-discovery-20261128-r12` | 474 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
 | `codex/worker-native-ai-gemini-reservations-20261127` | 261 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
 | `codex/worker-native-fallback-guard-and-ai-route-registry-20261127` | 247 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
