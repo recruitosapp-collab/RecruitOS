@@ -552,3 +552,12 @@ Not release-ready yet:
 - Destination URL checks are a baseline; production egress allowlisting/DNS rebinding controls require a security review.
 
 Next gates: isolated owner + active membership fixtures, two-tenant and production/Preview API isolation, environment-filtered webhook claims, key expiry/revoke/rotation, rate-limit concurrency, webhook 2xx/4xx/5xx/timeout/retry/replay tests, egress policy, then Worker staging and route parity. Keep both route and delivery flags off until accepted.
+
+
+## 2026-11-28 — Reserve Public API paths from legacy proxy
+
+- [x] Always return HTTP 501 for `/api/v1` and `/api/integrations` when the Worker-native public-api route group is not enabled, independent of the global legacy rollback binding.
+- [x] Normalize case and percent-encoded path prefixes before applying the no-proxy reservation.
+- [x] Preserve the explicit legacy rollback path for unrelated API families while their migration remains incomplete.
+- [x] Add direct helper and Worker-level regressions proving that disabled public API paths never call the configured legacy upstream.
+- [ ] Enable the public-api route flag only after the API credential/webhook migrations and two-tenant Worker staging tests pass.
