@@ -5,6 +5,28 @@ import worker from './worker.js'
 const productionHost = 'recruitos.recruitos-app.workers.dev'
 const previewHost = 'pr-123.recruitos.recruitos-app.workers.dev'
 
+
+test('Preview health endpoints fail closed when production credentials are present', async () => {
+  const originalFetch = globalThis.fetch
+  let upstreamCalled = false
+  let assetsCalled = false
+  globalThis.fetch = async () => { upstreamCalled = true; throw new Error('Preview health must fail before upstream access') }
+  try {
+    for (const pathname of ['/api/health', '/api/edge-health']) {
+      const response = await worker.fetch(new Request('https://' + previewHost + pathname), {
+        SUPABASE_URL: 'https://production.supabase.co',
+        SUPABASE_SECRET_KEY: 'production-only-key',
+        RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+        ASSETS: { fetch: async () => { assetsCalled = true; return new Response('asset') } },
+      })
+      assert.equal(response.status, 503, pathname)
+      assert.equal((await response.json()).code, 'PREVIEW_PRODUCTION_BINDINGS_PRESENT', pathname)
+    }
+    assert.equal(upstreamCalled, false)
+    assert.equal(assetsCalled, false)
+  } finally { globalThis.fetch = originalFetch }
+})
+
 test('proxies API requests to configured preview API and preserves method, headers, body, and JSON response', async () => {
   const originalFetch = globalThis.fetch
   let captured
