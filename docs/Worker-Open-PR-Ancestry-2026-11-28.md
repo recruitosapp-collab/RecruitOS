@@ -558,3 +558,10 @@ The Worker branch search returned 61 names. The 11 previously diverged branches 
 The other 50 Worker-named branches were previously compared against the same main SHA and had main as exact merge base (zero behind). No source PR was merged, closed, rebased or force-pushed.
 
 PR #188 remains the only clean integration branch in this cutover effort: main base SHA b714c7a6840ca05a1760b106e3437d2c2667beba; head c8f88d83461d6ab930e0316197dd0a0344c46896; 94 ahead / 0 behind. The new owner setup transaction now includes a prepared Worker session digest and requires session_created=true before the cookie is returned. Tests and PostgreSQL replay remain pending.
+
+
+## Final integration-head checkpoint — 2026-11-28 17:03 IST
+
+PR #188 is at head 04c1be0312ff6ac37e3f12210f72a928172643de, 96 commits ahead / 0 behind main SHA b714c7a6840ca05a1760b106e3437d2c2667beba. It remains the single main-based Draft integration PR. The four-argument owner bootstrap RPC now includes the prepared Worker session digest; the adapter and auth route require explicit session-persistence confirmation before returning the cookie. These changes are not yet test-executed or PostgreSQL-compiled.
+
+The 11 diverged Worker branches remain excluded. No source PR was merged, closed, rebased or force-pushed.

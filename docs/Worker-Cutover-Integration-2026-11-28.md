@@ -598,3 +598,16 @@ No production DB writes/migrations, Preview-to-production copies, Render mutatio
 - Current open-PR inventory: 184 open PRs; 99 matched the explicit Worker/Cloudflare/Render/Supabase-tenant/webhook/billing/import-export/privacy/document filter; 78 exact parent-head SHA edges within that filtered set.
 - Current Worker branch search returns 61 names. The 11 previously diverged branches were re-compared with main and all remain diverged; the remaining 50 had previously been verified with main as exact merge base.
 - No workflow was dispatched. The latest commit used [skip ci], so no Actions quota was spent. Full local tests/build/lint and current-head Cloudflare edge smoke remain pending.
+
+
+## Final source checkpoint — 2026-11-28 17:03 IST
+
+- PR #188 current head: 04c1be0312ff6ac37e3f12210f72a928172643de; 96 commits ahead / 0 behind main SHA b714c7a6840ca05a1760b106e3437d2c2667beba; 34 files changed; 3,581 additions / 221 deletions.
+- The tenant-store adapter now rejects created=true unless the RPC explicitly returns session_created=true. The auth route also checks sessionCreated before returning the HttpOnly cookie.
+- Tests were added for RPC session persistence confirmation, missing session preparation and no cookie when persistence is unconfirmed. They have not been executed.
+- The previous 3/3 owner migration contract test predates the four-argument session extension and is not evidence for the current migration.
+- Static route audit: one Worker route-family switch, five registered families, zero inline route-family predicates, one generic upstream fetch, one hard-coded Render origin reference, and no direct request.json()/request.text() calls in the five native route modules.
+- Node server/index.js still has 22 exact pathname equality routes; Worker covers 12/22. Platform Admin, backup, billing/Cashfree, AI, privacy, public API/webhooks and Admin import/export remain incomplete.
+- Production workflow still has three production-readiness branch references and two direct Render health/setup-status curls.
+- Render standby remains active and unchanged; the latest 12-hour metrics and log query returned no samples, so upstream traffic volume is unknown.
+- No full repository tests/build/lint, PostgreSQL replay or current-head Cloudflare edge HTTP has been executed. No production or Render changes occurred.

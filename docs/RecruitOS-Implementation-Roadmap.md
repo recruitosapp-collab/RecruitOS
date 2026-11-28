@@ -266,3 +266,8 @@ Two automatic PR checks failed (Quality checks #1076 and RecruitOS CI #477); the
 - [ ] Compile/replay the four-argument RPC migration in disposable PostgreSQL; verify rollback on session insert failure, audit failure, invalid expiry and concurrent first-owner attempts.
 - [ ] Deploy this exact integration head to isolated RecruitOS Cloudflare staging and verify first-owner setup returns a usable cookie, then login/logout and membership revocation on the real Worker runtime.
 - [ ] Keep production route flags, fallback and Render standby unchanged until all route parity, tenant isolation, CRUD, billing, documents, import/export and frontend E2E gates pass.
+
+
+### Clarification after the four-argument owner-session extension
+
+The earlier 3/3 static migration-contract result applies to the prior three-argument owner+membership+audit function only. The current four-argument RPC also inserts a Worker session digest and has additional route/adapter/session tests; those updated tests have not been executed yet. Do not treat the earlier 3/3 result as validation of the current migration.
