@@ -116,10 +116,15 @@ export default {
             }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
         }
 
-        // Some current handlers deliberately return null when their tenant store
-        // has not been migrated yet; keep Node/Render as the explicit rollback
-        // path until the global fallback guard is enabled after staging.
-        if (nativeResponse) return nativeResponse;
+        // routeConfig has already accepted the exact path and method. A handler
+        // that fails to return a Response is an implementation gap, not permission
+        // to run a second Node/Render handler for the same request.
+        if (nativeResponse instanceof Response) return nativeResponse;
+        return Response.json({
+          error: 'The registered Worker route did not produce a response.',
+          code: 'WORKER_ROUTE_HANDLER_UNAVAILABLE',
+          routeGroup: routeConfig.group,
+        }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
       } catch {
         const serviceName = routeConfig.group === 'auth-session'
           ? 'authentication'
