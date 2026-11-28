@@ -35,12 +35,12 @@ async function buildSourceManifest(file) {
   }
   const chunkCount = Math.ceil(file.size / CHUNK_BYTES)
   if (!chunkCount || chunkCount > 200) throw new Error('Import file exceeds the resumable chunk limit.')
+  const fileBytes = new Uint8Array(await file.arrayBuffer())
   const chunkSha256s = []
   for (let index = 0; index < chunkCount; index += 1) {
-    const bytes = new Uint8Array(await file.slice(index * CHUNK_BYTES, Math.min(file.size, (index + 1) * CHUNK_BYTES)).arrayBuffer())
+    const bytes = fileBytes.subarray(index * CHUNK_BYTES, Math.min(fileBytes.length, (index + 1) * CHUNK_BYTES))
     chunkSha256s.push(await checksum(bytes))
   }
-  const fileBytes = new Uint8Array(await file.arrayBuffer())
   return {
     totalBytes: file.size,
     chunkCount,
@@ -224,13 +224,14 @@ export default function DataMigrationPanel({ user }) {
       || manifest.chunkCount !== manifest.chunkSha256s.length) {
       throw new Error('This import job has no matching source manifest. Create a new import job before uploading.')
     }
-    const fileDigest = await checksum(new Uint8Array(await file.arrayBuffer()))
+    const fileBytes = new Uint8Array(await file.arrayBuffer())
+    const fileDigest = await checksum(fileBytes)
     if (fileDigest !== manifest.sha256) throw new Error('The selected file does not match this migration job. Re-select the exact original file to resume.')
     const count = manifest.chunkCount
     if (!count || count > 200) throw new Error('Import file exceeds the resumable chunk limit.')
     for (let index = 0; index < count; index += 1) {
       if (uploaded.has(index)) continue
-      const bytes = new Uint8Array(await file.slice(index * CHUNK_BYTES, Math.min(file.size, (index + 1) * CHUNK_BYTES)).arrayBuffer())
+      const bytes = fileBytes.subarray(index * CHUNK_BYTES, Math.min(fileBytes.length, (index + 1) * CHUNK_BYTES))
       const chunkDigest = await checksum(bytes)
       if (chunkDigest !== manifest.chunkSha256s[index]) throw new Error('Selected file chunk does not match the original migration manifest.')
       try {
