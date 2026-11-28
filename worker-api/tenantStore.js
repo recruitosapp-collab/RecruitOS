@@ -8,6 +8,7 @@ import { normalizeFinanceRegistryPage } from '../server/financeRegistryQuery.js'
 import { normalizeAgreementRegistryPage } from '../server/agreementRegistryQuery.js';
 import { normalizeClientRegistryPage } from '../server/clientRegistryQuery.js';
 import { normalizeSubmissionRegistryPage } from '../server/submissionRegistryQuery.js';
+import { normalizePartnerRegistryPage } from '../server/partnerRegistryQuery.js';
 
 const STORE_KEYS = new Set([
   'users',
@@ -744,6 +745,34 @@ export function createTenantStoreRepository({
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS finance registry returned an invalid response.'); }
       return normalizeFinanceRegistryPage(result, query);
+    },
+
+    async listPartnerRegistry(query) {
+      if (!query || typeof query !== 'object'
+        || !['recruiters', 'vendors'].includes(query.view)
+        || !Number.isInteger(query.page) || query.page < 1 || query.page > 10_000
+        || !Number.isInteger(query.pageSize) || query.pageSize < 1 || query.pageSize > 50
+        || !Number.isInteger(query.offset) || query.offset < 0 || query.offset > 500_000
+        || query.offset !== (query.page - 1) * query.pageSize
+        || String(query.query || '').length > 120
+        || String(query.status || '').length > 64) {
+        throw new Error('RecruitOS partner registry query is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_list_partner_workspace_registry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenant,
+          p_view: query.view,
+          p_query: String(query.query || ''),
+          p_status: query.status || null,
+          p_limit: query.pageSize,
+          p_offset: query.offset,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS partner registry returned an invalid response.'); }
+      return normalizePartnerRegistryPage(result, query);
     },
 
     async writeStore(storeKey, payload) {
