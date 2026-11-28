@@ -760,7 +760,10 @@ export async function handleDataMigrationRoute(request, {
     if (mappingEntries.length > 200 || mappingEntries.some(([source, target]) =>
       !source.trim() || source.length > 120 || source === 'record_json' || source === 'recordJson'
       || typeof target !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(target.trim())
-      || target === 'record_json' || target === 'recordJson' || isForbiddenField(target))) {
+      || target === 'record_json' || target === 'recordJson'
+      // ownerId is a business relationship only for root-level client records.
+      // JSON jobs defer this one target to makeRecord's per-entity check.
+      || isForbiddenField(target, false, format === 'json' ? 'clients' : entityType, true))) {
       return json({ error: 'Field mapping contains an invalid or protected source/target field.' }, 400);
     }
     mapping = Object.fromEntries(mappingEntries.map(([source, target]) => [source, target.trim()]));
