@@ -15,7 +15,7 @@ const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
 function validApiOrigin(value) {
   try {
     const url = new URL(value);
-    return ['https:', 'http:'].includes(url.protocol)
+    return url.protocol === 'https:'
       && !url.username && !url.password
       && url.pathname === '/' && !url.search && !url.hash;
   } catch {
