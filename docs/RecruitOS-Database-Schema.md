@@ -135,3 +135,8 @@ The Worker setup path uses the proposed RPC:
 - Security: SECURITY DEFINER, pinned search_path pg_catalog, pg_temp, explicit public schema qualification, execution revoked from public/anon/authenticated and granted only to service_role.
 
 The migration file is present in the integration branch but has not been applied. It must be compiled/replayed in disposable PostgreSQL, with invalid-session and invalid-audit rollback, concurrent-first-owner and cross-tenant tests before any production deployment.
+
+
+### Owner-bootstrap email validation correction — 2026-11-28
+
+The initial source-only owner-bootstrap migration used a doubled backslash before the domain dot in its PostgreSQL regular expression. That pattern would require a literal backslash in ordinary email addresses. The migration now uses the POSIX bracket expression `[.]`, which matches a literal dot without string-escape ambiguity. `worker-api/ownerBootstrapAtomicity.test.js` now asserts the corrected SQL pattern and uniqueness of the email-validation predicate. A local Node equivalent-pattern check passed 6/6 positive/negative cases. This is not PostgreSQL compilation or migration execution; the migration remains unapplied pending disposable PostgreSQL validation.
