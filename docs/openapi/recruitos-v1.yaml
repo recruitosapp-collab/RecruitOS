@@ -130,9 +130,11 @@ paths:
     get:
       tags: [ATS]
       operationId: getSubmission
+      description: Returns one reconciled tenant-scoped submission and up to 50 metadata-only pipeline events. Candidate name requires candidates:read and candidates:pii:read plus the current Candidates role/plan permission. Notes and actor identifiers are never returned.
       parameters: [{$ref: '#/components/parameters/id'}]
       responses:
-        '200': {$ref: '#/components/responses/Item'}
+        '200': {$ref: '#/components/responses/SubmissionItem'}
+        '400': {description: Invalid submission ID.}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: Resource not found.}
@@ -497,6 +499,48 @@ components:
               version: { type: string, const: v1 }
               data: { type: object, additionalProperties: true }
               request_id: { type: string, format: uuid }
+    SubmissionItem:
+      description: Tenant-scoped submission detail. Candidate name requires candidates:read and candidates:pii:read plus the current Candidates role/plan permission. Pipeline history excludes notes and actor identifiers.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [version, data, request_id]
+            properties:
+              version: { type: string, const: v1 }
+              request_id: { type: string, format: uuid }
+              data:
+                type: object
+                required: [id, submissionId, candidateId, requirementId, source, stage, status, pipelineHistory]
+                properties:
+                  id: { type: string, maxLength: 128 }
+                  submissionId: { type: string, maxLength: 128 }
+                  candidateId: { type: string, maxLength: 128 }
+                  requirementId: { type: string, maxLength: 128 }
+                  clientId: { type: [string, 'null'], maxLength: 128 }
+                  recruiterId: { type: [string, 'null'], maxLength: 128 }
+                  vendorId: { type: [string, 'null'], maxLength: 128 }
+                  source: { type: string, maxLength: 80 }
+                  stage: { type: string, enum: [Submitted, Screening, Shortlisted, Interview, Offer, Offered, Placed, Rejected, Withdrawn, Selected, Joined] }
+                  status: { type: string, enum: [Submitted, Screening, Shortlisted, Interview, Offer, Offered, Placed, Rejected, Withdrawn, Selected, Joined] }
+                  submittedAt: { type: [string, 'null'], format: date-time }
+                  createdAt: { type: [string, 'null'], format: date-time }
+                  updatedAt: { type: [string, 'null'], format: date-time }
+                  candidateName: { type: string, maxLength: 200, description: Requires candidates:read and candidates:pii:read plus the current Candidates role/plan permission. }
+                  pipelineHistory:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      required: [eventId, fromStage, toStage, action, occurredAt]
+                      properties:
+                        eventId: { type: string, format: uuid }
+                        fromStage: { type: [string, 'null'], enum: [Submitted, Screening, Shortlisted, Interview, Offer, Offered, Placed, Rejected, Withdrawn, Selected, Joined, null] }
+                        toStage: { type: string, enum: [Submitted, Screening, Shortlisted, Interview, Offer, Offered, Placed, Rejected, Withdrawn, Selected, Joined] }
+                        action: { type: string, enum: [submitted, stage_changed, notes_updated, consent_withdrawn] }
+                        occurredAt: { type: string, format: date-time }
+                      additionalProperties: false
+                additionalProperties: false
     InterviewItem:
       description: Tenant-scoped interview detail. Candidate name requires candidates:read and candidates:pii:read plus the current Candidates role/plan permission. History excludes actor identifiers, snapshots and free-form reasons.
       content:

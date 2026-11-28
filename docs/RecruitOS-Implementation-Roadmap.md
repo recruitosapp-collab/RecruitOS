@@ -701,3 +701,16 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [x] Add migration contract tests and read-only preflight/postflight plus disposable-only rollback.
 - [ ] Replay the webhook delivery, workspace outbox and interview lifecycle migrations in disposable PostgreSQL; verify no duplicate delivery rows in both transaction orderings, rollback, concurrent writes and signed-in two-tenant delivery.
 - [ ] Keep webhook delivery production flags default-off until staging confirms the event-to-delivery transaction and receiver replay tests.
+
+
+## 2026-11-29 — Public API v1 Submission detail and pipeline outbox parity
+
+- [x] Add recruitos_get_submission_registry_record with full tenant submission-ID, persisted-field and append-only pipeline-event reconciliation.
+- [x] Return one bounded submission detail record and up to 50 metadata-only pipeline events; exclude notes, actor identifiers/names and event snapshots.
+- [x] Gate candidateName in the database on the Worker-verified candidates:read + candidates:pii:read decision and current Candidates role/plan access.
+- [x] Route GET /api/v1/submissions/{id} through the fixed-tenant adapter; keep compatibility fallback limited to the explicit empty projection_ready=false marker and sanitize legacy pipeline history.
+- [x] Add direct transactional outbox hooks for submitted and stage_changed pipeline_events, with event-first suppression and workspace-first replacement of uncommitted generic events.
+- [x] Add OpenAPI SubmissionItem, integration documentation, schema/roadmap entries, focused normalizer/adapter/route/migration tests and read-only preflight/postflight plus disposable-only rollback scripts.
+- [ ] Execute focused repository tests, full npm test, build and lint.
+- [ ] Replay the ordered candidate pipeline, submission list/detail, webhook persistence/workspace outbox and submission outbox migrations in disposable PostgreSQL. Verify both write orderings, duplicate delivery suppression, rollback, tenant isolation, query plans and concurrency.
+- [ ] Keep Public API and webhook flags default-off until signed-in two-tenant Cloudflare Worker and receiver replay tests pass.
