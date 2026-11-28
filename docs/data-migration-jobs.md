@@ -106,7 +106,7 @@ The migration creates:
 
 All three tables use RLS + FORCE RLS; direct table access is revoked from browser roles and service_role. All reads/writes use tenant-parameterized SECURITY DEFINER RPCs with pinned search paths. Workspace/document/audit snapshots use `recruitos_read_data_migration_store_snapshot`; import commit uses `recruitos_apply_data_migration_import`.
 
-Source, preview and export-artifact chunks are AES-256-GCM encrypted in the Worker using the document-encryption key before JSONB persistence. The database stores the plaintext SHA-256 checksum for idempotency/integrity, a random 96-bit IV and ciphertext. Readback authenticates/decrypts and rechecks the plaintext checksum before parsing or downloading.
+Source, preview and export-artifact chunks are AES-256-GCM encrypted in the Worker using a tenant-derived key (HKDF-SHA-256 from the document-encryption master key and tenant UUID) before JSONB persistence. The database stores the plaintext SHA-256 checksum for idempotency/integrity, a random 96-bit IV and ciphertext. Readback authenticates/decrypts and rechecks the plaintext checksum before parsing or downloading.
 
 A Cloudflare Cron Trigger runs hourly when `RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED=true` and calls the service-role-only `recruitos_purge_expired_data_migration_payloads` RPC. This maintenance flag is independent of the route flag, so cleanup can continue after import/export routes are disabled. After seven days it deletes encrypted source/preview/export chunks, clears row-level error/mapping/result payloads and marks jobs expired. Minimal job metadata and append-only audit events remain. This retention RPC does not read or export tenant business records.
 
