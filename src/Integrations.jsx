@@ -7,6 +7,7 @@ import {
   validateWebhookDraft,
 } from './integrationsApi.js';
 import './Integrations.css';
+import DataMigrationPanel from './DataMigrationPanel.jsx';
 
 const EMPTY_KEY = { name: '', roleId: '', scopes: [], expiresAt: '', rateLimitPerMinute: 60 };
 const EMPTY_WEBHOOK = { name: '', url: '', events: [] };
@@ -277,7 +278,7 @@ export default function Integrations({ user }) {
       <div className="integration-overview panel">
         <div className="integration-overview-copy">
           <span className="integration-eyebrow">EXTERNAL ACCESS</span>
-          <h2>API & Webhook Management</h2>
+          <h2>Integrations</h2>
           <p>Manage tenant-scoped API credentials and event delivery. Raw secrets are displayed once and are never recoverable from this screen.</p>
         </div>
         <div className="integration-overview-meta">
@@ -295,6 +296,7 @@ export default function Integrations({ user }) {
       <div className="integration-tabs" role="tablist" aria-label="Integration settings">
         <button type="button" role="tab" aria-selected={tab === 'api-keys'} className={tab === 'api-keys' ? 'active' : ''} onClick={() => setTab('api-keys')}>API keys</button>
         <button type="button" role="tab" aria-selected={tab === 'webhooks'} className={tab === 'webhooks' ? 'active' : ''} onClick={() => setTab('webhooks')}>Webhooks</button>
+        <button type="button" role="tab" aria-selected={tab === 'data-migration'} className={tab === 'data-migration' ? 'active' : ''} onClick={() => setTab('data-migration')}>Data Migration</button>
         <button type="button" role="tab" aria-selected={tab === 'security'} className={tab === 'security' ? 'active' : ''} onClick={() => setTab('security')}>Security & docs</button>
         <button type="button" className="integration-refresh" onClick={() => loadData(true)} disabled={refreshing || loading}>↻ Refresh</button>
       </div>
@@ -395,6 +397,8 @@ export default function Integrations({ user }) {
               </section>
             </div>
           )}
+
+          {tab === 'data-migration' && <DataMigrationPanel user={user} />}
 
           {tab === 'security' && (
             <div className="integration-security-grid">
