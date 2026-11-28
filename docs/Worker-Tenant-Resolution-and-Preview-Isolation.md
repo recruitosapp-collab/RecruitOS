@@ -38,3 +38,10 @@ Do not bind the production Supabase service-role key to a Preview Worker. Use a 
 ## Verification status
 
 Regression tests were added for tenant normalization, production/Preview defaults, missing/colliding tenant bindings, selector restrictions, Preview-only Supabase access, Preview credential collision and production selector default-off behavior. They are authored but require execution in a complete local checkout. PostgreSQL migrations remain unapplied. No production DB write or Cloudflare binding change was performed.
+
+
+## Legacy upstream origin allowlist
+
+- Production fallback defaults to the exact host `recruitos-api.onrender.com`. If `RECRUITOS_API_ORIGIN` is overridden, `RECRUITOS_API_ORIGIN_ALLOWED_HOST` must exactly match the configured URL hostname.
+- Preview fallback requires both `RECRUITOS_PREVIEW_API_ORIGIN` and `RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST`; the host comparison is exact and HTTPS-only.
+- No wildcard, arbitrary host, port, credentials, path, query or fragment is accepted. This constrains the single generic upstream fetch without removing the Render rollback path.

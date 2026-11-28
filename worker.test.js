@@ -11,7 +11,7 @@ test('proxies API requests to configured preview API and preserves method, heade
   globalThis.fetch = async (request) => { captured = request; return Response.json({ setupRequired: false }) }
   try {
     const request = new Request('https://' + previewHost + '/api/auth/setup-status?check=1', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Test': 'proxy' }, body: JSON.stringify({ value: 1 }) })
-    const response = await worker.fetch(request, { RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test', ASSETS: { fetch: () => Response.error() } })
+    const response = await worker.fetch(request, { RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test', RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: 'preview-api.example.test', ASSETS: { fetch: () => Response.error() } })
     assert.equal(captured.url, 'https://preview-api.example.test/api/auth/setup-status?check=1')
     assert.equal(captured.method, 'POST')
     assert.equal(captured.headers.get('x-test'), 'proxy')
@@ -85,6 +85,7 @@ test('uses an explicitly configured production API origin instead of the legacy 
   try {
     const response = await worker.fetch(new Request('https://' + productionHost + '/api/legacy-origin-test'), {
       RECRUITOS_API_ORIGIN: 'https://api.recruitos.example',
+      RECRUITOS_API_ORIGIN_ALLOWED_HOST: 'api.recruitos.example',
       ASSETS: { fetch: () => Response.error() },
     })
     assert.equal(response.status, 200)
@@ -698,5 +699,42 @@ test('Preview rejects production credential bindings even when their values diff
     assert.equal(response.status, 503);
     assert.equal((await response.json()).code, 'PREVIEW_PRODUCTION_BINDINGS_PRESENT');
     assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test('production API origin overrides require an exact host allowlist', async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; return Response.json({ ok: true }); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/allowlist-test'), {
+      RECRUITOS_API_ORIGIN: 'https://unexpected.example',
+      RECRUITOS_API_ORIGIN_ALLOWED_HOST: 'api.recruitos.example',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).error, 'RecruitOS API origin is misconfigured.');
+    assert.equal(called, false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('Preview API origin requires an exact Preview host allowlist', async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; return Response.json({ ok: true }); };
+  try {
+    for (const env of [
+      { RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test' },
+      { RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test', RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: 'other.example.test' },
+    ]) {
+      const response = await worker.fetch(new Request('https://' + previewHost + '/api/allowlist-test'), {
+        ...env,
+        ASSETS: { fetch: () => Response.error() },
+      });
+      assert.equal(response.status, 503);
+      assert.equal((await response.json()).error, 'RecruitOS API origin is misconfigured.');
+    }
+    assert.equal(called, false);
   } finally { globalThis.fetch = originalFetch; }
 });

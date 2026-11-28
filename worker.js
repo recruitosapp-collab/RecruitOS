@@ -13,10 +13,14 @@ import { resolveRequestTenant } from './worker-api/requestTenant.js'
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
 
-function validApiOrigin(value) {
+function validApiOrigin(value, allowedHost) {
   try {
     const url = new URL(value);
+    const expectedHost = String(allowedHost || '').trim().toLowerCase();
     return url.protocol === 'https:'
+      && Boolean(expectedHost)
+      && url.hostname.toLowerCase() === expectedHost
+      && !url.port
       && !url.username && !url.password
       && url.pathname === '/' && !url.search && !url.hash;
   } catch {
@@ -215,8 +219,11 @@ export default {
     const configuredApiOrigin = isPreviewHost
       ? env.RECRUITOS_PREVIEW_API_ORIGIN
       : (env.RECRUITOS_API_ORIGIN || PRODUCTION_API_ORIGIN);
+    const allowedApiHost = isPreviewHost
+      ? env.RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST
+      : (env.RECRUITOS_API_ORIGIN_ALLOWED_HOST || new URL(PRODUCTION_API_ORIGIN).hostname);
 
-    if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && configuredApiOrigin && !validApiOrigin(configuredApiOrigin)) {
+    if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && configuredApiOrigin && !validApiOrigin(configuredApiOrigin, allowedApiHost)) {
       return Response.json({ error: 'RecruitOS API origin is misconfigured.' }, {
         status: 503,
         headers: { 'Cache-Control': 'no-store' },
