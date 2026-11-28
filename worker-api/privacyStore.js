@@ -73,14 +73,29 @@ export function createPrivacyRepository({
   }
 
   return Object.freeze({
-    async createRequest(request) {
+    async createRequest({ request, idempotencyKey, requestHash }) {
       validateRequestPayload(request, tenant);
       if (request.events.length !== 1) throw new Error('A new RecruitOS privacy request must have exactly one received event.');
       validateEvent(request.events[0]);
-      const saved = await rpc('recruitos_privacy_create_request', { p_tenant_id: tenant, p_request: request });
-      validateRequestPayload(saved, tenant);
-      if (saved.id !== request.id || saved.events.length !== 1) throw new Error('RecruitOS privacy create result does not match the submitted request.');
-      return saved;
+      const key = String(idempotencyKey || '').trim();
+      const hash = String(requestHash || '').trim().toLowerCase();
+      if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key) || !/^[0-9a-f]{64}$/.test(hash)) {
+        throw new Error('RecruitOS privacy request idempotency key or fingerprint is invalid.');
+      }
+      const result = await rpc('recruitos_privacy_create_request', {
+        p_tenant_id: tenant,
+        p_idempotency_key: key,
+        p_request_hash: hash,
+        p_request: request,
+      });
+      if (!result || typeof result !== 'object' || result.saved !== true || typeof result.duplicate !== 'boolean') {
+        throw new Error('RecruitOS privacy create result is invalid.');
+      }
+      const saved = validateRequestPayload(result.request, tenant);
+      if (!result.duplicate && (saved.id !== request.id || saved.events.length !== 1)) {
+        throw new Error('RecruitOS privacy create result does not match the submitted request.');
+      }
+      return { request: saved, duplicate: result.duplicate };
     },
 
     async listRequests({ status = null, requestType = null, limit = 25, offset = 0 } = {}) {
