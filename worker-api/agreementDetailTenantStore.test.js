@@ -7,7 +7,7 @@ const config = {
   serviceRoleKey: 'server-only-test-secret',
   tenantId: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
 };
-const eventId = '00000000-0000-4000-8000-000000000001';
+const eventId = '00000000-0000-0000-0000-000000000001';
 const terms = {
   agreement: 'Master Services Agreement', type: 'MSA', fee_model: 'Contingency percentage',
   fee_rate: 8.33, fixed_fee: 0, retainer_amount: 0, shortlist_amount: 0,
