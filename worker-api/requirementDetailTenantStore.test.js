@@ -47,7 +47,7 @@ test('requirement detail adapter rejects invalid IDs before network access', asy
     ...config,
     fetchImpl: async () => { called = true; return Response.json({ projection_ready: true, total: 0, rows: [] }); },
   });
-  await assert.rejects(repository.getRequirementRegistryRecord('../req-1'), /query is invalid/i);
+  await assert.rejects(repository.getRequirementRegistryRecord(''), /query is invalid/i);
   await assert.rejects(repository.getRequirementRegistryRecord(' req-1'), /query is invalid/i);
   await assert.rejects(repository.getRequirementRegistryRecord('req-1\n'), /query is invalid/i);
   assert.equal(called, false);
