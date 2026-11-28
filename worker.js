@@ -584,7 +584,9 @@ async function platformReadiness(env, tenantId) {
         encryptionKey: env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY,
         limit: 20,
       });
-    })().catch(() => {});
+    })().catch(() => {
+      console.warn('[RecruitOS webhook dispatcher]', { code: 'WEBHOOK_DELIVERY_BATCH_FAILED' });
+    });
     if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(task);
     else await task;
   },
