@@ -1,11 +1,12 @@
 # RecruitOS Placement Registry Read API
 
-Status: source implementation included in Public API follow-up PR #203; migration is not applied.
+Status: list and detail source implementations are included in the Public API placement follow-up; migrations are not applied.
 
 ## Endpoints
 
 - Existing workspace registry: `GET /api/workspace?view=placements`.
 - Public integration API: `GET /api/v1/placements` (tenant selected only from the verified API credential; bounded filters are documented in `docs/RecruitOS-Public-API-and-Webhooks.md`).
+- Public integration detail API: `GET /api/v1/placements/{id}` (exact placement ID; tenant selected only from the verified API credential; candidate name requires the separate candidate PII scopes and Candidates role/plan permission).
 
 The endpoint is available through the existing workspace route in both the Node compatibility API and Cloudflare Worker workspace handler. It does not add a Render-dependent endpoint or change Worker routing.
 
@@ -45,9 +46,18 @@ If any check fails, the RPC returns an explicit empty projection_ready=false mar
 
 The relational page reconstructs offer checklist state, checklist history, replacement guarantee state and replacement case history from tenant-matched child tables. Event history is capped at the latest 20 events per placement.
 
+## Detail projection and lifecycle events
+
+`GET /api/v1/placements/{id}` uses the service-role-only `recruitos_get_placement_registry_record(uuid,text,boolean)` RPC. It locates the exact workspace placement ID and reuses the full tenant list reconciliation before returning one allowlisted row. The response includes company/role/relationship IDs, compensation/fee, offer/joining dates, guarantee state, offer checklist and up to 20 metadata-only offer/replacement history events. Candidate name is included only with `candidates:read` + `candidates:pii:read` and current Candidates role/plan permission. Recruiter/vendor names, contact fields, actor IDs/names, replacement reasons, notes and resolution text are excluded. If exact relational projection cannot be proven, the RPC returns only an empty `projection_ready=false` marker; database errors never trigger compatibility fallback.
+
+`20261129060000_recruitos_placement_webhook_outbox.sql` emits `placement.created`, `placement.updated` and `placement.joined` from the normalized placement write transaction. It replaces unattempted generic workspace events or suppresses them when the precise row event already exists, covering both write orderings. Payloads contain safe IDs/status/date/guarantee metadata and changed field names only.
 ## Migration and verification
 
 Migration: supabase/migrations/20261127073000_recruitos_placement_registry_read_api.sql.
+
+Detail migration: supabase/migrations/20261129050000_recruitos_placement_registry_detail_read.sql.
+
+Transactional webhook migration: supabase/migrations/20261129060000_recruitos_placement_webhook_outbox.sql.
 
 It adds tenant-prefixed requirement/recruiter/vendor ordering indexes, a GIN search index and the service-role-only recruitos_list_placement_registry RPC. The read-only catalog verifier is supabase/verification/placement_registry_read_postflight.sql.
 
