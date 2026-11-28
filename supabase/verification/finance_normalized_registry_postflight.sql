@@ -9,9 +9,10 @@ select 'finance_tables_present' check_name,
   and to_regclass('public.collection_followup_events') is not null
   and to_regclass('public.recruitos_finance_registry_state') is not null passed;
 
-select 'workspace_registry_state_current' check_name,count(*) filter(where s.workspace_updated_at=ws.updated_at) affected_records
-from public.recruitos_finance_registry_state s
-join public.workspace_stores ws on ws.tenant_id=s.tenant_id and ws.store_key='workspace';
+select 'workspace_registry_state_stale_or_missing' check_name,count(*) affected_records
+from public.workspace_stores ws
+left join public.recruitos_finance_registry_state s on s.tenant_id=ws.tenant_id
+where ws.store_key='workspace' and (s.tenant_id is null or s.workspace_updated_at is distinct from ws.updated_at);
 
 select 'invoice_source_rows_reconciled' check_name,count(*) affected_records
 from public.workspace_stores ws
@@ -24,6 +25,22 @@ from public.workspace_stores ws
 cross join lateral jsonb_array_elements(case when jsonb_typeof(ws.payload #> '{workspaceData,Collections}')='array' then ws.payload #> '{workspaceData,Collections}' else '[]'::jsonb end) item(value)
 left join public.collection_followups f on f.tenant_id=ws.tenant_id and f.payment_id=item.value->>'id' and f.archived_at is null
 where ws.store_key='workspace' and (f.payment_id is null or f.source_digest<>md5(item.value::text));
+
+select 'orphaned_active_invoice_rows' check_name,count(*) affected_records
+from public.invoices i
+where i.archived_at is null and not exists (
+  select 1 from public.workspace_stores ws
+  cross join lateral jsonb_array_elements(case when jsonb_typeof(ws.payload #> '{workspaceData,Invoices}')='array' then ws.payload #> '{workspaceData,Invoices}' else '[]'::jsonb end) item(value)
+  where ws.tenant_id=i.tenant_id and ws.store_key='workspace' and item.value->>'id'=i.invoice_id
+);
+
+select 'orphaned_active_collection_followups' check_name,count(*) affected_records
+from public.collection_followups f
+where f.archived_at is null and not exists (
+  select 1 from public.workspace_stores ws
+  cross join lateral jsonb_array_elements(case when jsonb_typeof(ws.payload #> '{workspaceData,Collections}')='array' then ws.payload #> '{workspaceData,Collections}' else '[]'::jsonb end) item(value)
+  where ws.tenant_id=f.tenant_id and ws.store_key='workspace' and item.value->>'id'=f.payment_id
+);
 
 select 'payment_invoice_fk_validated' check_name,
   coalesce((select convalidated from pg_catalog.pg_constraint
