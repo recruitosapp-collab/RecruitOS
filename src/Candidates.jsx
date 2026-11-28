@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { nextRecordCode } from './recordIds'
 import { validateCandidatePrivacyDates } from './retentionDates'
+import { CONSENT_METHODS, CONSENT_PURPOSES, hasCurrentCandidateConsentEvidence } from './candidateConsent'
+import { updateCandidateConsent } from './candidateConsentStorage'
+import { updateDocumentsRetentionReviewRequired } from './documentStorage'
+import { linkedCandidateForDocument } from './candidateCvRetention'
 import SubmissionPipelineRegistry from './SubmissionPipelineRegistry'
 
 const timestampNow = () => Date.now()
@@ -26,7 +30,7 @@ const blankCandidate = {
   vendorName: '',
 }
 
-function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requirements = [], vendors = [], recruiters = [] }) {
+function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requirements = [], vendors = [], recruiters = [], interviews = [], setInterviews, documents = [], setDocuments, timeZone = 'Asia/Kolkata' }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [recruiterFilter, setRecruiterFilter] = useState('')
@@ -37,7 +41,10 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const [listLoading, setListLoading] = useState(false)
   const [listError, setListError] = useState('')
   const [listRevision, setListRevision] = useState(0)
-  const [retentionToday] = useState(() => new Date().toISOString().slice(0, 10))
+  const retentionToday = useMemo(() => {
+    try { return new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date()) }
+    catch { return new Date().toISOString().slice(0, 10) }
+  }, [timeZone])
 
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState(blankCandidate)
@@ -46,6 +53,10 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const [submissionForm, setSubmissionForm] = useState({ requirementId: '', notes: '' })
   const [submissionError, setSubmissionError] = useState('')
   const [retentionError, setRetentionError] = useState('')
+  const [consentDialogOpen, setConsentDialogOpen] = useState(false)
+  const [consentSaving, setConsentSaving] = useState(false)
+  const [consentError, setConsentError] = useState('')
+  const [consentForm, setConsentForm] = useState({ action: 'capture' })
   const submissionRegistryEnabled = import.meta.env?.VITE_SUBMISSION_REGISTRY_SERVER_PAGINATION === 'true'
   const [activeRegistry, setActiveRegistry] = useState('candidates')
 
@@ -125,8 +136,8 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
       setSubmissionError('Select a candidate and an open requirement before submitting.')
       return
     }
-    if (selected.consentStatus !== 'Captured' || !selected.consentDate) {
-      setSubmissionError('A dated candidate consent must be captured before submitting this profile.')
+    if (!hasCurrentCandidateConsentEvidence(selected) || selected.consentDate > retentionToday) {
+      setSubmissionError('Current server-stamped candidate consent evidence is required before submitting this profile.')
       return
     }
     const submission = {
@@ -149,6 +160,50 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
         submission.id === submissionId ? { ...submission, stage } : submission) }
       : person))
   }
+
+  const openConsentDialog = (action) => {
+    setConsentError('')
+    setConsentForm(action === 'capture'
+      ? { action, consentDate: retentionToday, method: 'Candidate Portal', purposes: ['recruitment_and_job_matching'], noticeVersion: '', evidenceReference: '', reason: '' }
+      : { action, reason: 'Candidate requested withdrawal' })
+    setConsentDialogOpen(true)
+  }
+
+  const reviewWithdrawnCandidateDocuments = async (person) => {
+    const linked = (documents || []).filter((document) => document.type === 'Candidate CV'
+      && String(linkedCandidateForDocument(document, candidates)?.id || '') === String(person.id))
+    const pending = linked.filter((document) => document.retentionStatus !== 'Review Required'
+      || document.retentionReason !== 'Candidate consent withdrawn'
+      || document.retentionReviewBy != null)
+    if (!pending.length || !setDocuments) return
+    try {
+      const reviewed = await updateDocumentsRetentionReviewRequired(pending.map((document) => document.id))
+      setDocuments((items) => items.map((document) => reviewed.find((next) => String(next.id) === String(document.id)) || document))
+      setRetentionError('')
+    } catch {
+      setRetentionError('Consent withdrawal was recorded, but linked CV review updates failed. No partial document updates were saved; retry the retention review.')
+    }
+  }
+
+  const submitConsentChange = async (event) => {
+    event.preventDefault()
+    if (!selected || consentSaving) return
+    setConsentSaving(true)
+    setConsentError('')
+    try {
+      const { action, ...details } = consentForm
+      const result = await updateCandidateConsent(selected.id, action, details)
+      setCandidates((items) => items.map((candidate) => String(candidate.id) === String(result.candidate.id) ? result.candidate : candidate))
+      if (setInterviews && Array.isArray(result.interviews)) setInterviews(result.interviews)
+      setConsentDialogOpen(false)
+      if (action === 'withdraw') await reviewWithdrawnCandidateDocuments(result.candidate)
+    } catch (error) {
+      setConsentError(error.message || 'Could not update candidate consent.')
+    } finally {
+      setConsentSaving(false)
+    }
+  }
+
   const openForm = (person = null) => {
     setEditing(person)
     setForm(person ? { ...blankCandidate, ...person, recruiterId: person.recruiterId || recruiters.find((item) => item.name === person.recruiter)?.id || '', workHistoryText: (person.workHistory || []).join('\n'), educationText: (person.education || []).join('\n') } : { ...blankCandidate, recordCode: nextRecordCode(candidates, 'CND') })
@@ -264,7 +319,10 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
             <>
               <div className="candidate-profile-top">
                 <div className="candidate-avatar">{selected.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</div>
-                <small role="status">Consent changes require the server-mediated evidence workflow.</small>
+                <small role="status">{hasCurrentCandidateConsentEvidence(selected) ? 'Current consent evidence recorded' : 'Current consent evidence required'}</small>
+                <button className="text-button" onClick={() => openConsentDialog(hasCurrentCandidateConsentEvidence(selected) ? 'withdraw' : 'capture')}>
+                  {hasCurrentCandidateConsentEvidence(selected) ? 'Record withdrawal' : selected.consentStatus === 'Captured' ? 'Verify consent evidence' : 'Capture consent'}
+                </button>
                 <button className="text-button" onClick={() => openForm(selected)}>Edit profile</button>
               </div>
               <h2>{selected.name}</h2><p className="candidate-role">{selected.role}</p>
@@ -278,7 +336,10 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
               <div className="candidate-detail"><span>Source</span><strong>{selected.source || '—'}</strong></div>
               <div className="candidate-submissions"><div className="candidate-submissions-heading"><span>Requirement submissions</span><strong>{(selected.submissions || []).length}</strong><button className="text-button" onClick={() => setSubmissionOpen((value) => !value)} disabled={!availableRequirements.length || selected.consentStatus === 'Withdrawn'}>{submissionOpen ? 'Cancel' : '+ Submit to role'}</button></div>{selected.consentStatus === 'Withdrawn' && <small role="status">Consent withdrawn{selected.consentWithdrawnAt ? ' · ' + new Date(selected.consentWithdrawnAt).toLocaleDateString('en-IN') : ''}. New submissions are blocked; review linked documents and retention obligations.</small>}{submissionError && <div className="document-error" role="alert">{submissionError}</div>}{submissionOpen && <form className="candidate-submission-form" onSubmit={submitCandidate}><select aria-label="Requirement" value={submissionForm.requirementId} onChange={(event) => setSubmissionForm({ ...submissionForm, requirementId: event.target.value })} required><option value="">Select active requirement</option>{availableRequirements.map((requirement) => <option key={requirement.id} value={requirement.id}>{requirement.recordCode || ''} · {requirement.role} · {requirement.client || 'Client not set'}</option>)}</select><textarea aria-label="Submission notes" rows="2" placeholder="Optional recruiter notes" value={submissionForm.notes} onChange={(event) => setSubmissionForm({ ...submissionForm, notes: event.target.value })} /><button className="secondary-button" type="submit">Save submission</button></form>}{(selected.submissions || []).length ? <div className="candidate-submission-list">{selected.submissions.map((submission) => <article key={submission.id}><div><strong>{submission.requirement}</strong><small>{[submission.requirementCode, submission.client].filter(Boolean).join(' · ')}</small></div><select aria-label={'Stage for ' + submission.requirement} value={submission.stage} disabled={!(submissionTransitions[submission.stage] || []).length} onChange={(event) => updateSubmissionStage(submission.id, event.target.value)}>{[submission.stage, ...(submissionTransitions[submission.stage] || [])].map((stage) => <option key={stage} value={stage}>{stage}</option>)}</select>{submission.notes && <p>{submission.notes}</p>}<details><summary>Stage history · {(submission.stageHistory || []).length}</summary><div>{(submission.stageHistory || []).map((entry, index) => <small key={index}>{entry.stage} · {entry.at ? new Date(entry.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Date not recorded'}{(entry.actorName || entry.by) ? ' · ' + (entry.actorName || entry.by) : ''}</small>)}</div></details></article>)}</div> : <small className="candidate-submissions-empty">No roles submitted yet.</small>}</div>
               <div className="candidate-skills"><span>Skills</span><div>{(Array.isArray(selected.skills) ? selected.skills : []).length ? (Array.isArray(selected.skills) ? selected.skills : []).map((skill) => <i key={skill}>{skill}</i>) : <small>No skills added</small>}</div></div>
-<div className="candidate-detail"><span>Consent</span><strong>{selected.consentStatus || 'Not captured'}{selected.consentDate ? ' · ' + selected.consentDate : ''}</strong></div>{selected.retentionUntil && <div className="candidate-detail"><span>Data retention review</span><strong>{selected.retentionUntil}</strong></div>}{(selected.workHistory?.length > 0 || selected.education?.length > 0) && <details className="candidate-activity"><summary>Work & education history</summary>{(selected.workHistory || []).map((item, index) => <small key={'work' + index}>Work · {item}</small>)}{(selected.education || []).map((item, index) => <small key={'edu' + index}>Education · {item}</small>)}</details>}{selected.activities?.length > 0 && <div className="candidate-activity"><span>Recent activity</span>{selected.activities.slice(0, 4).map((activity) => <small key={activity.id}>{activity.action} · {activity.at ? new Date(activity.at).toLocaleDateString('en-IN') : ''}</small>)}</div>}
+<div className="candidate-detail"><span>Consent</span><strong>{selected.consentStatus || 'Not captured'}{selected.consentDate ? ' · ' + selected.consentDate : ''}</strong></div>
+              {selected.consentWithdrawnAt && <div className="candidate-detail"><span>Consent withdrawn</span><strong>{new Date(selected.consentWithdrawnAt).toLocaleString('en-IN')}</strong></div>}
+              {(selected.consentHistory || []).length > 0 && <details className="candidate-activity"><summary>Consent evidence history</summary>{selected.consentHistory.slice().reverse().map((event) => <small key={event.id}>{event.action === 'captured' ? 'Consent captured' : 'Consent withdrawn'} · {event.at ? new Date(event.at).toLocaleString('en-IN') : 'Timestamp unavailable'}{event.method ? ' · ' + event.method : ''}</small>)}</details>}
+              {selected.retentionUntil && <div className="candidate-detail"><span>Data retention review</span><strong>{selected.retentionUntil}</strong></div>}{(selected.workHistory?.length > 0 || selected.education?.length > 0) && <details className="candidate-activity"><summary>Work & education history</summary>{(selected.workHistory || []).map((item, index) => <small key={'work' + index}>Work · {item}</small>)}{(selected.education || []).map((item, index) => <small key={'edu' + index}>Education · {item}</small>)}</details>}{selected.activities?.length > 0 && <div className="candidate-activity"><span>Recent activity</span>{selected.activities.slice(0, 4).map((activity) => <small key={activity.id}>{activity.action} · {activity.at ? new Date(activity.at).toLocaleDateString('en-IN') : ''}</small>)}</div>}
             </>
           ) : <div className="candidate-profile-empty"><div className="candidate-profile-icon">♙</div><strong>Select a candidate</strong><span>Choose a profile to see their details.</span></div>}
         </aside>
@@ -312,6 +373,47 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
           </section>
         </div>
       )}
+ 
+      {consentDialogOpen && (
+        <div className="crm-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !consentSaving) setConsentDialogOpen(false) }}>
+          <section className="crm-modal" role="dialog" aria-modal="true" aria-labelledby="candidate-consent-title">
+            <div className="candidate-heading">
+              <div><h2 id="candidate-consent-title">{consentForm.action === 'capture' ? 'Capture candidate consent' : 'Record consent withdrawal'}</h2><p>Evidence is recorded separately from editable candidate profile details.</p></div>
+              <button className="crm-row-action" aria-label="Close" disabled={consentSaving} onClick={() => setConsentDialogOpen(false)}>×</button>
+            </div>
+            <form onSubmit={submitConsentChange}>
+              {consentForm.action === 'capture' ? (
+                <div className="crm-form-grid">
+                  <label>Consent date<input required type="date" max={retentionToday} value={consentForm.consentDate || ''} onChange={(event) => setConsentForm({ ...consentForm, consentDate: event.target.value })} /></label>
+                  <label>Capture method<select required value={consentForm.method || ''} onChange={(event) => setConsentForm({ ...consentForm, method: event.target.value })}>{CONSENT_METHODS.map((method) => <option key={method}>{method}</option>)}</select></label>
+                  <label>Privacy notice version<input required maxLength={80} value={consentForm.noticeVersion || ''} onChange={(event) => setConsentForm({ ...consentForm, noticeVersion: event.target.value })} placeholder="e.g. privacy-notice-v1" /></label>
+                  <label>Evidence reference (optional)<input maxLength={120} value={consentForm.evidenceReference || ''} onChange={(event) => setConsentForm({ ...consentForm, evidenceReference: event.target.value })} placeholder="Document or ticket reference only" /></label>
+                  <div className="form-wide">
+                    <strong>Purpose(s) covered</strong>
+                    <div className="candidate-consent-purposes">
+                      {CONSENT_PURPOSES.map((purpose) => (
+                        <label key={purpose}>
+                          <input type="checkbox" checked={(consentForm.purposes || []).includes(purpose)} onChange={(event) => setConsentForm((current) => ({ ...current, purposes: event.target.checked ? [...(current.purposes || []), purpose] : (current.purposes || []).filter((item) => item !== purpose) }))} />
+                          {({ recruitment_and_job_matching: 'Recruitment and job matching', sharing_profile_with_prospective_employers: 'Sharing profile with prospective employers', retaining_profile_for_future_opportunities: 'Retaining profile for future opportunities' })[purpose]}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <p className="form-wide">Record the notice version and evidence reference used. Do not paste message contents or sensitive documents into the reference field.</p>
+                </div>
+              ) : (
+                <label className="form-wide">Withdrawal reason<textarea required minLength={10} maxLength={500} rows={4} value={consentForm.reason || ''} onChange={(event) => setConsentForm({ ...consentForm, reason: event.target.value })} /></label>
+              )}
+              {consentError && <div className="document-error" role="alert">{consentError}</div>}
+              <div className="crm-form-actions">
+                <button type="button" className="secondary-button" disabled={consentSaving} onClick={() => setConsentDialogOpen(false)}>Cancel</button>
+                <button type="submit" className="primary-button" disabled={consentSaving}>{consentSaving ? 'Saving…' : consentForm.action === 'capture' ? 'Record consent' : 'Record withdrawal'}</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
     </section>
   )
 }
