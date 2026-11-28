@@ -475,6 +475,41 @@ test('enabled Worker route fails closed when required runtime bindings are missi
   }
 });
 
+test('enabled Worker route returns 404 for an unregistered subpath before checking bindings', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; return Response.json({ ok: true }); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/settings/unregistered'), {
+      RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED: 'true',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 404);
+    assert.equal(upstreamCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('enabled Worker route returns 405 for an unsupported method before checking bindings', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; return Response.json({ ok: true }); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/settings', { method: 'POST' }), {
+      RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED: 'true',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 405);
+    assert.equal(response.headers.get('allow'), 'GET, PUT');
+    assert.equal(upstreamCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('enabled Worker route rejects noncanonical encoded paths without proxying', async () => {
   const originalFetch = globalThis.fetch;
   let upstreamCalls = 0;
