@@ -645,3 +645,52 @@ test('submission registry adapter rejects invalid bounds before making a request
   await assert.rejects(repository.listSubmissionRegistry({ page: 1, pageSize: 51, offset: 0 }), /query is invalid/);
   assert.equal(called, false);
 });
+
+
+test('lists Recruiters and Vendors through the fixed-tenant partner registry RPC', async () => {
+  const calls = [];
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      const body = JSON.parse(init.body);
+      calls.push({ path: new URL(url).pathname, body });
+      return Response.json({
+        projection_ready: true,
+        total: 1,
+        rows: body.p_view === 'recruiters'
+          ? [{ id: 'recruiter-1', recruiterCode: 'REC-001', status: 'Active', specialties: ['SaaS'], target: 8, createdAt: null, updatedAt: null }]
+          : [{ id: 'vendor-1', vendorCode: 'VEN-001', companyName: 'Northstar Talent', status: 'Active', specialty: 'IT', commissionPercent: 50, createdAt: null, updatedAt: null }],
+      });
+    },
+  });
+  const page = { page: 1, pageSize: 25, offset: 0, query: 'safe', status: 'Active' };
+  const recruiters = await repository.listPartnerRegistry({ ...page, view: 'recruiters' });
+  const vendors = await repository.listPartnerRegistry({ ...page, view: 'vendors' });
+  assert.equal(recruiters.rows[0].recruiterCode, 'REC-001');
+  assert.equal(vendors.rows[0].companyName, 'Northstar Talent');
+  assert.deepEqual(calls.map((call) => call.path.split('/').at(-1)), [
+    'recruitos_list_partner_workspace_registry',
+    'recruitos_list_partner_workspace_registry',
+  ]);
+  for (const call of calls) {
+    assert.equal(call.body.p_tenant_id, config.tenantId);
+    assert.equal(call.body.p_query, 'safe');
+    assert.equal(call.body.p_status, 'Active');
+    assert.equal(call.body.p_limit, 25);
+    assert.equal(call.body.p_offset, 0);
+  }
+  assert.equal(calls[0].body.p_view, 'recruiters');
+  assert.equal(calls[1].body.p_view, 'vendors');
+});
+
+test('rejects invalid partner registry bounds and view before calling Supabase', async () => {
+  let called = false;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => { called = true; return Response.json({ projection_ready: true, rows: [], total: 0 }); },
+  });
+  await assert.rejects(repository.listPartnerRegistry({ view: 'recruiters', page: 1, pageSize: 51, offset: 0 }), /query is invalid/i);
+  await assert.rejects(repository.listPartnerRegistry({ view: 'vendors', page: 2, pageSize: 25, offset: 0 }), /query is invalid/i);
+  await assert.rejects(repository.listPartnerRegistry({ view: 'invoices', page: 1, pageSize: 25, offset: 0 }), /query is invalid/i);
+  assert.equal(called, false);
+});
