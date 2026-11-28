@@ -405,7 +405,7 @@ All five native route families now fail closed when the tenant user store is abs
 
 The current `documentRoutes.js` still performs `stores.writeStore('documents')` and a separate `persistAudit`, with external `files.write` / `files.remove` operations around the metadata change. This is an explicit P0 release blocker: an audit or ambiguous storage failure can leave metadata, audit and private-file state out of sync.
 
-Do not enable the Documents route flag until the document/retention/storage dependency chain is reconciled selectively (not wholesale): #62/#64 for candidate-CV retention audit, then #127/#130/#133 for private-file staging/compensation and tenant-prefix isolation. Required tests include upload, replace, delete, retention review, audit failure rollback, ambiguous commit recovery, staged-file cleanup/retry and cross-tenant object isolation. The source PRs remain open and unmerged.
+Do not enable the Documents route flag until generic document create/replace/delete/retention operations use one atomic metadata+audit transaction and explicit staged-file compensation/recovery. PR #62 adds strict retention-date validation and a consent-withdrawal batch review endpoint; PR #64 makes only that batch operation atomic, not generic document CRUD. PRs #127/#130/#133 are backup/restore compensation and private-file tenant-prefix/RLS evidence, not direct generic document-route fixes. Test upload, replace, delete, retention, audit rollback, ambiguous commit recovery, staged-file cleanup/retry and cross-tenant object isolation separately. Keep document and backup route flags off until their own gates pass.
 
 ### Current isolated RecruitOS Cloudflare preview
 
@@ -420,3 +420,15 @@ Runtime code snapshot: `7bb941cddb8af3f3bf966e164c4604e0388c57ff`.
 Workers.dev HTTP smoke still returns platform 403 before Worker execution. Deployment acceptance/module compilation is confirmed; route execution is not.
 
 Production `recruitos` remains on its existing deployment with `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false` and native route flags off. Render `srv-dbuut5jl550s73bocf9g` remains active standby. No production deployment, binding change, DB write/migration or Preview-to-production copy occurred.
+
+
+## Run 11 dispatcher contract and document dependency correction — 2026-11-28 20:23 IST
+
+- The Worker dispatcher now treats a registered route handler that fails to return a `Response` as an implementation gap and returns HTTP 501 `WORKER_ROUTE_HANDLER_UNAVAILABLE` with `Cache-Control: no-store`; it no longer silently invokes a second Node/Render handler for the same route. This preserves the explicit global fallback only for routes that are not enabled/owned by the Worker.
+- `worker.test.js` adds a regression for an unregistered `/api/workspace/*` subpath: HTTP 404 and zero upstream calls when the Workspace family is enabled.
+- A focused V8 harness executed the exact committed `worker.js`, `routeConfig.js` and `legacyFallback.js` source with injected route-handler stubs: unregistered subpath returned 404; a registered route whose handler returned null returned 501 `WORKER_ROUTE_HANDLER_UNAVAILABLE`; both made zero upstream calls. This is not a full Node test suite or Cloudflare edge HTTP test.
+- The previously recorded isolated preview runtime snapshot `7bb941cddb8af3f3bf966e164c4604e0388c57ff` predates this `worker.js` change. The current code head has not been redeployed to Cloudflare; the old deployment is now stale for this latest dispatcher fix.
+
+### Document dependency scope correction
+
+The current generic `documentRoutes.js` still performs separate document-store and audit-store writes plus private-file side effects. PR #62 adds strict retention-date validation and a consent-withdrawal batch endpoint; PR #64 adds an atomic RPC for that specific batch only. It does not make generic upload/replace/delete/retention operations atomic. PRs #127/#130/#133 are primarily backup/restore staging compensation and private-file tenant-prefix/RLS evidence, not direct generic document-route fixes. Keep the Documents route flag off until generic CRUD metadata+audit atomicity and file staging/compensation/recovery are implemented and tested. Keep backup/restore as a separate release gate.
