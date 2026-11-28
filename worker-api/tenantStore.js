@@ -105,7 +105,10 @@ export function createTenantStoreRepository({
       if (!result || typeof result !== 'object' || typeof result.created !== 'boolean' || !Array.isArray(result.users)) {
         throw new Error('RecruitOS owner bootstrap returned an unexpected result.');
       }
-      return { created: result.created, reason: result.reason || null, users: result.users };
+      if (result.created && result.session_created !== true) {
+        throw new Error('RecruitOS owner bootstrap did not persist the prepared session.');
+      }
+      return { created: result.created, reason: result.reason || null, users: result.users, sessionCreated: result.session_created === true };
     },
 
 

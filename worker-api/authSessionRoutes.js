@@ -159,6 +159,7 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
       };
       const bootstrap = await stores.bootstrapOwner(user, ownerAuditEvent, preparedSession);
       if (!bootstrap.created) return json({ error: 'Workspace admin is already set up.' }, 409);
+      if (bootstrap.sessionCreated !== true) return json({ error: 'The owner session was not persisted.' }, 503);
       return json({ user: publicUser(user, roles) }, 201, { 'Set-Cookie': sessionCookie(preparedSession.token) });
     } catch {
       return json({ error: 'Workspace owner setup could not be completed. Try again.' }, 503);
