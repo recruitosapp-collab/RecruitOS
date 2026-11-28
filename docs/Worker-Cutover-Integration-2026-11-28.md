@@ -539,3 +539,14 @@ The authoritative wrangler.jsonc compatibility date is 2026-11-19. Cloudflare do
 - Render recruitos-api remains active, Node/main, one instance, unsuspended, maintenance disabled, auto-deploy off. Latest live deployment remains dep-dc09s6l6e07s73c4e5pg at commit f39904e4f33bd94b488033fe808fb56ef0f3e59a. Five 18-Nov deployment attempts failed with nonZeroExit: 1 despite successful build events; a later attempt for the same commit succeeded. No eviction/OOM is recorded. 28-Nov metrics returned no samples, so upstream traffic volume is unknown.
 - The previously deployed preview used application commit 3c0397e679808aeac97ef892636b28007bf97395. The owner-bootstrap changes in this update are newer and are not deployed to that preview. Direct workers.dev HTTP remained inaccessible to the execution client; no edge route smoke is claimed.
 - Render service and production Cloudflare settings remain unchanged. No production DB writes/migrations or Preview-to-production data copies occurred.
+
+
+## Owner bootstrap atomicity — implementation and focused validation (2026-11-28)
+
+The integration branch adds migration 20261128150000_recruitos_atomic_owner_setup_audit.sql and RPC recruitos_bootstrap_workspace_owner_with_audit. The Worker auth setup, Node cloud-persistence setup and tenant-store adapter now send the owner and its audit event together. The RPC locks the agency and user/audit store rows, validates strict JSON booleans and an audit event bound to the owner, then writes the user store, active membership and audit store in one PostgreSQL transaction. The old owner-bootstrap RPC remains for compatibility. No migration was applied.
+
+The new migration-contract test was executed in an isolated Node 22.16 harness: 3/3 passed. V8 syntax parsing passed for the changed Worker/Node source and test modules. This is not PostgreSQL compilation or transaction execution. Full auth/session route suites, full repository npm test, Vite build, oxlint and disposable-Postgres rollback/concurrency tests remain pending.
+
+Two automatic PR checks were triggered by earlier branch commits: Quality checks run 1076 and RecruitOS CI run 477. Both failed. Their job-log downloads returned 404 BlobNotFound, so the failure cause is unknown. No workflow was manually dispatched or rerun. Subsequent documentation commits use [skip ci].
+
+The last recorded Cloudflare preview predates this owner-bootstrap code update; current-head edge execution remains unverified.
