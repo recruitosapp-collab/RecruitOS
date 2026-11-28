@@ -893,8 +893,7 @@ begin
         and (p_follow_up_from is null or f.follow_up_date>=p_follow_up_from)
         and (p_follow_up_to is null or f.follow_up_date<=p_follow_up_to)
         and (coalesce(btrim(p_query),'')='' or
-          to_tsvector('simple'::regconfig,concat_ws(' ',p.payment_id,p.payment_reference,p.client_id,p.client_name_snapshot,p.payment_method,
-            f.owner_id,f.owner_name_snapshot,f.follow_up_note,f.outcome))
+          to_tsvector('simple'::regconfig,concat_ws(' ',p.payment_id,p.payment_reference,p.client_id,p.payment_method))
             @@ plainto_tsquery('simple'::regconfig,btrim(p_query))
           or exists(select 1 from public.payment_allocations a join public.invoices i
             on i.tenant_id=a.tenant_id and i.invoice_id=a.invoice_id
