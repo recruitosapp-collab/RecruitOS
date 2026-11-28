@@ -154,3 +154,26 @@ The clean main-based Worker integration selectively ports the compatible user/ro
 - Worker team routes no longer split user/role writes from audit persistence. User and role snapshots are passed as expected/current state for optimistic conflict handling. User session deletion is performed by the transaction.
 
 This migration is source-only and has not been applied. Compile/replay it in disposable PostgreSQL, then test audit-failure rollback, membership-revocation locking, concurrent user/role updates, session deletion and cross-tenant isolation before staging acceptance. No production DB write was made.
+
+
+## Atomic Worker settings and workspace audit transactions — proposed migrations 20261128130000 / 20261128140000
+
+The clean main-based Worker integration selectively ports the compatible settings and generic workspace transaction contracts from #183 and #186. These are separate from the atomic team migration and first-owner bootstrap migration.
+
+### Settings transaction
+
+- Function: `public.recruitos_replace_workspace_settings_with_audit(uuid, uuid, jsonb, jsonb, jsonb)`.
+- Locks the tenant agency row and active owner membership; verifies the active owner in the tenant user store.
+- Compare-and-swaps the expected settings snapshot, preserves all non-editable/server-owned keys, validates the ordered allowlist and requires exactly one audit event whose changed fields match the settings delta.
+- Upserts the settings snapshot and audit-events store in the same PostgreSQL transaction.
+- Worker route returns 409 for a stale snapshot, 503 if the atomic adapter is unavailable or fails, and performs no write for a no-op. Missing user store fails closed rather than returning null to the legacy proxy.
+
+### Workspace transaction
+
+- Function: `public.recruitos_replace_workspace_with_audit(uuid, uuid, text, jsonb, jsonb, jsonb)`.
+- Locks the tenant, active membership, actor user, role snapshot, workspace snapshot and audit store.
+- Verifies actor role identity, `canEdit`, module permissions, owner-only workspace metadata, audit actor/time/field constraints and unique event IDs.
+- Compare-and-swaps the expected workspace and appends all matching audit events in the same transaction. A no-op is accepted only with an empty audit batch.
+- Worker route returns 409 for a stale snapshot and 503 when atomic persistence is missing or fails; no separate workspace or audit write is permitted. Metadata changes receive an owner-only Workspace audit event even when entity changes occur in the same request.
+
+Both migrations use SECURITY DEFINER with pinned `search_path = pg_catalog, pg_temp`, explicit schema qualification, execution revoked from public/anon/authenticated and granted only to service_role. The source files are present in PR #188 but have not been applied. The migration order is team `20261128120000`, settings `20261128130000`, workspace `20261128140000`, owner/session bootstrap `20261128150000`. Compile/replay all four in disposable PostgreSQL and test rollback, optimistic conflicts, concurrent updates, membership revocation and two-tenant isolation before enabling any route flag.

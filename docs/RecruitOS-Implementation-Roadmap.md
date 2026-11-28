@@ -302,3 +302,22 @@ The earlier 3/3 static migration-contract result applies to the prior three-argu
 - [ ] Compile/replay migration `20261128120000_recruitos_atomic_team_store_audit.sql` in disposable PostgreSQL; verify audit-failure rollback, membership-revocation race, session deletion, concurrent updates and two-tenant isolation.
 - [ ] Execute `teamReadRoutes.test.js` and `teamAtomicPersistence.test.js` in a complete local checkout, then run the full repository test suite, Vite build and oxlint. These suites are authored but not executed in this run.
 - [ ] Deploy the current integration head to isolated RecruitOS Cloudflare staging and perform real authenticated team CRUD plus membership revocation smoke tests. The team flag remains default-off.
+
+
+## Run 11 follow-up — atomic Settings and Workspace integration (2026-11-28 20:15 IST)
+
+- [x] Selectively port the compatible #183 Settings/Audit transaction into PR #188 without merging the stacked source branch.
+- [x] Replace separate Worker settings and audit writes with `replaceSettingsWithAudit`; add fail-closed behavior for missing user store/atomic adapter, 409 optimistic conflict, no-op handling and allowlist parity.
+- [x] Add source-only migration `20261128130000_recruitos_atomic_settings_store_audit.sql`, 10 Settings route tests and 13 adapter/migration contract tests (authored, not executed).
+- [x] Selectively port the generic #186 Workspace/Audit transaction without replacing the existing workspace handler or importing the stacked branch.
+- [x] Replace separate Worker workspace and audit writes with `replaceWorkspaceWithAudit`; add fail-closed behavior, 409 optimistic conflict, no-op compare-and-swap and owner-only audit for workspace metadata changes.
+- [x] Add source-only migration `20261128140000_recruitos_atomic_workspace_store_audit.sql`, 12 Workspace route tests and 11 adapter/migration contract tests (authored, not executed).
+- [x] Preserve one canonical Worker dispatcher and one route resolver; all five route flags remain default-off.
+- [x] Harden the legacy API origin validator to HTTPS-only and add HTTP/localhost rejection cases. Keep the hard-coded HTTPS Render origin as the standby rollback target.
+- [x] Upload the exact application code snapshot to isolated RecruitOS Cloudflare preview `recruitos-cutover-pr188-20261128-run11` (18 modules; deployment `6f9507f2-514f-4c61-ad32-d2ffb2912a43`, version `95b75c35-6cfb-452a-88ea-3d87aa2c190f`, 100% allocation, 8 ms startup, synthetic-only bindings, fallback disabled).
+- [ ] The preview HTTP smoke is blocked by platform HTTP 403 before Worker execution; obtain an allowed edge request path and real route/Observability evidence before claiming runtime validation.
+- [ ] Execute the 10 + 13 Settings tests, 12 + 11 Workspace tests, team/auth/session/document suites and full repository tests in a complete local checkout.
+- [ ] Compile/replay migrations 20261128120000 through 20261128150000 in disposable PostgreSQL; test audit-failure rollback, optimistic conflicts, concurrent first-owner/settings/workspace/team updates, membership revocation and two-tenant isolation.
+- [ ] Run Vite production build and oxlint locally; do not spend GitHub Actions quota on retries.
+- [ ] Complete remaining Platform Admin, Public API/webhook, AI/Billing/Cashfree, privacy and Admin import/export integration in dependency order; reconcile Placement Registry with atomic Workspace without replacing the handler wholesale.
+- [ ] Keep production `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`, native route flags off, and Render service `srv-dbuut5jl550s73bocf9g` active as standby until route parity, auth, tenant isolation, CRUD, billing, documents, imports/exports and frontend E2E pass.
