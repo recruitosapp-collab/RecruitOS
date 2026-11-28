@@ -327,3 +327,10 @@ The new migration is not applied. Node route/repository tests are authored but m
 ## 2026-11-28 — Strict team mutation JSON types
 
 A source review of the PR #177 team handler found JavaScript truthiness coercion on security-sensitive booleans: values such as the string `"false"` became `true` for role `canEdit` / `canManageTeam`, and a string user `active` value was coerced rather than rejected. The Worker now requires JSON booleans for these fields. Role creation also rejects non-array/unknown module lists instead of silently filtering them. Regression tests cover string booleans, numeric/null active values, invalid modules, and no-persistence behavior. This is a request-contract hardening change only; no schema, tenant data, feature flags or production bindings change.
+
+
+## 2026-11-28 — Strict team mutation JSON types
+
+The Worker team API no longer coerces untrusted JSON values into authorization-sensitive booleans. Role create/update requires actual JSON booleans for `canEdit` and `canManageTeam`; user PATCH requires an actual JSON boolean for `active`. Role creation rejects non-array and unknown module values. Regression tests cover string `"false"`, numeric/null active values, invalid module lists and no-persistence behavior.
+
+An isolated Workers.dev harness, `worker-api/teamBooleanValidationPreviewSmoke.js`, exercises the exact committed `teamReadRoutes.js` handler with synthetic in-memory stores. It uses stubs only for unrelated password-hash and entitlement dependencies; no Supabase, production secret, or Render connection is present. Its results must be recorded only after an actual Cloudflare invocation or scheduled execution is observed.
