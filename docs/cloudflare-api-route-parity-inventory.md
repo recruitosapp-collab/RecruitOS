@@ -392,3 +392,12 @@ Confirmed Worker-native dispatch includes `authSessionRoutes`, `workspaceRoutes`
 Important remaining billing gaps on this platform base: `billingReadRoutes.js` exists but is not dispatched by `worker.js`; `GET/POST /api/billing/subscription` still returns explicit HTTP 501 placeholders. The `cashfree` route group is registered in `routeConfig.js`, but has no dedicated Worker handler in this base and is caught by the generic HTTP 501 fail-closed branch. The sibling AI Billing PRs #164/#167 must integrate the durable subscription lifecycle and raw-byte Cashfree webhook handler into the platform chain; until then these are not native parity.
 
 Known remaining AI route gaps: `GET /api/ai/models` is implemented in sibling PR #182 but not yet integrated into this chain; `POST /api/ai/extract-resume` remains unimplemented in Worker mode pending the consent-aware extraction contract. The hard-coded Render origin remains in `worker.js`; no fallback removal is authorized until all sibling routes and staging are accepted.
+
+## 2026-11-28 — additional platform write/audit gaps for next integration pass
+
+- `workspaceRoutes.js`: candidate, interview, submission and placement paths use their relational RPCs, but the generic workspace-update branch still calls `writeStore('workspace')` followed by a separate audit append. Add a tenant-bound expected-snapshot workspace+audit RPC before enabling the route in production.
+- `documentRoutes.js`: document metadata mutations still write the documents store and audit store separately. Some paths also delete Storage objects before the audit append. A safe follow-up needs a tenant-bound documents+audit transaction, staged uploads with compensating cleanup on RPC failure, and deletion of superseded Storage objects only after the metadata/audit commit succeeds. Keep the bucket private and never expose object keys.
+- `authSessionRoutes.js`: owner bootstrap uses an atomic `bootstrapOwner` repository call for the user but appends its audit event afterward. Move the initialization audit into the bootstrap RPC so owner creation and its audit cannot diverge.
+- `billingReadRoutes.js`: subscription/trial logic still has separate settings/audit writes and is not currently dispatched by `worker.js`; this remains sibling AI Billing ownership.
+
+These are recorded as follow-up P0 integration work, not marked complete by PR #183.
