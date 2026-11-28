@@ -206,10 +206,11 @@ export function applyCandidateRegistryLifecycle(nextWorkspace, previousWorkspace
       if (candidate.consentDate && !validDateOnly(candidate.consentDate)) return fail('Candidate consent date is invalid.');
       const previousConsentStatus = text(previous?.consentStatus || 'Not captured', 24);
       const previousConsentDate = text(previous?.consentDate || '', 10);
-      if (previous && (candidate.consentStatus !== previousConsentStatus || text(candidate.consentDate || '', 10) !== previousConsentDate)) {
+      if (previous && (candidate.consentStatus !== previousConsentStatus || text(candidate.consentDate || '', 10) !== previousConsentDate)
+        && options.allowConsentEvidenceChange !== true) {
         return fail('Candidate consent must be captured or withdrawn through the server-mediated consent evidence workflow, not the profile editor.', 409);
       }
-      if (!previous && (candidate.consentStatus !== 'Not captured' || candidate.consentDate)) {
+      if (!previous && (candidate.consentStatus !== 'Not captured' || candidate.consentDate) && options.allowConsentEvidenceChange !== true) {
         return fail('New candidate profiles cannot self-assert captured consent; use the server-mediated consent evidence workflow.', 409);
       }
       if (candidate.retentionUntil && !validDateOnly(candidate.retentionUntil)) return fail('Candidate retention date is invalid.');
