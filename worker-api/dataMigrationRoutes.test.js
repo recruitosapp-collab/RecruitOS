@@ -210,7 +210,7 @@ test('source manifest rejects chunk substitution and incomplete uploads remain r
   const job = await createImportJob(h);
   const expected = new TextEncoder().encode('expected file contents');
   h.jobs.get(job.id).options.sourceManifest = await sourceManifest(expected);
-  const wrong = new TextEncoder().encode('different file contents');
+  const wrong = new TextEncoder().encode('different file content');
   const wrongBinary = [...wrong].map((value) => String.fromCharCode(value)).join('');
   const rejected = await handleDataMigrationRoute(
     request('/api/integrations/data-migration/jobs/' + job.id + '/chunks', 'POST', {
@@ -226,6 +226,17 @@ test('source manifest rejects chunk substitution and incomplete uploads remain r
   const large = new Uint8Array(300_000).fill(65);
   const manifest = await sourceManifest(large);
   multi.jobs.get(multiJob.id).options.sourceManifest = manifest;
+  const secondPart = large.slice(256 * 1024);
+  const secondBinary = [...secondPart].map((value) => String.fromCharCode(value)).join('');
+  const outOfOrder = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + multiJob.id + '/chunks', 'POST', {
+      chunkIndex: 1, contentBase64: btoa(secondBinary), sha256: manifest.chunkSha256s[1],
+    }),
+    multi.deps,
+  );
+  assert.equal(outOfOrder.status, 409);
+  assert.equal((await outOfOrder.json()).code, 'DATA_MIGRATION_SOURCE_CHUNK_OUT_OF_ORDER');
+
   const firstPart = large.slice(0, 256 * 1024);
   const firstBinary = [...firstPart].map((value) => String.fromCharCode(value)).join('');
   const upload = await handleDataMigrationRoute(
