@@ -101,3 +101,5 @@ This is an aggregate inventory only. No row payloads, user identities, secrets, 
 ## Test-user and private-file counts — 2026-11-28
 
 A count-only SQL check returned: Auth users 0; agencies 2; workspace-store rows 7; private Storage objects in `recruitos-private-documents` 0; development branches 0. Array counts by store key: audit-events 0, sessions 0, users 0, and roles 9 per tenant (two role-store rows). No user identities, row payloads, filenames or object metadata were read.
+
+Safe non-secret Worker flag values rechecked through the dedicated RecruitOS Cloudflare account: `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; no `RECRUITOS_WORKER_*` route flags are bound. Only this non-secret fallback flag value was read; secret binding values were not accessed.
