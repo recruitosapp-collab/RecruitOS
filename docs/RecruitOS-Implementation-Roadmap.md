@@ -724,3 +724,12 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [ ] Execute focused repository tests, full npm test, build and lint.
 - [ ] Replay the ordered candidate pipeline, submission list/detail, webhook persistence/workspace outbox and submission outbox migrations in disposable PostgreSQL. Verify both write orderings, duplicate delivery suppression, rollback, tenant isolation, query plans and concurrency.
 - [ ] Keep Public API and webhook flags default-off until signed-in two-tenant Cloudflare Worker and receiver replay tests pass.
+
+
+## Public API agreement detail and lifecycle event parity — 2026-11-29
+
+- [x] Add GET /api/v1/agreements/{id} normalized detail adapter with strict commercial allowlist, immutable version summaries and metadata-only approval history.
+- [x] Reconcile full tenant agreement IDs, exact source snapshot, normalized fields, version rows and append-only approval events before serving the relational record.
+- [x] Emit agreement.created, agreement.updated and agreement.status_changed from the normalized agreement transaction; suppress/replace generic workspace duplicates in both write orderings.
+- [ ] Run the new migrations through disposable PostgreSQL replay/rollback and verify both webhook orderings under concurrent dispatch.
+- [ ] Run full Node tests/build/lint and signed-in two-tenant Cloudflare Worker E2E before enabling any integration flag.
