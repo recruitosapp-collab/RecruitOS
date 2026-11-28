@@ -54,7 +54,7 @@ Mapping is a JSON object from source header to RecruitOS field, for example:
 
 The Generic ATS/HRMS/CRM templates supply common aliases; a custom mapping overrides those defaults. Matching field names are accepted without an explicit mapping. Nested record data may be supplied in `record_json`. Unknown entity collections and protected fields are rejected.
 
-When an external row has no RecruitOS `id` but supplies a mapped `externalId`, that external ID becomes its stable local ID and is also stored under `externalRefs[sourceSystem]`. This lets related rows resolve against the same imported source IDs. Relationship IDs must resolve either inside the import or in the destination tenant's existing workspace. If the source system does not provide stable IDs, import related collections together or resolve references before commit.
+When an external row has no RecruitOS `id` but supplies a mapped `externalId`, that external ID becomes its stable local ID and is also stored under `externalRefs[sourceSystem]`. Stable IDs must be printable strings or numbers up to 128 characters; control characters are rejected so identifiers survive CSV/XLSX and cross-system transfers predictably. This lets related rows resolve against the same imported source IDs. Relationship IDs must resolve either inside the import or in the destination tenant's existing workspace. If the source system does not provide stable IDs, import related collections together or resolve references before commit.
 
 ## Worker API
 
@@ -79,11 +79,12 @@ Current limits: 50 MB source/artifact, 256 KiB source/artifact chunks, 200 sourc
 
 1. Create an idempotent tenant job.
 2. Upload ordered source chunks. Replaying an identical plaintext checksum is safe even though AES-GCM uses a fresh random nonce; a different checksum at an existing index is rejected.
-3. Preview parses the source, applies generic/custom field mapping, rejects credential-like/protected fields, validates relationship references and detects duplicates by stable ID and entity-specific natural keys.
+3. Preview parses the source, applies generic/custom field mapping, rejects credential-like/protected fields, validates relationship references and detects duplicates by stable ID and entity-specific natural keys. Candidate identity checks normalized email and phone independently; a populated email never masks a phone collision.
 4. Existing duplicates are skipped; they are never overwritten. Validation errors block commit. The job row retains only a 20-row sample; the complete report is stored in tenant-derived AES-256-GCM encrypted error chunks and retrieved through the paginated error endpoint.
 5. Preview chunks are encrypted before persistence. Preview is non-mutating.
-6. Commit re-reads the current workspace through a tenant-scoped snapshot RPC and uses optimistic `updated_at` checks. Workspace, document metadata and audit store writes occur in one database RPC transaction. A concurrent edit blocks the commit rather than overwriting newer workspace data.
+6. Preview records the workspace and document-store `updated_at` versions. Commit re-reads both stores and rejects a stale preview with `409 DATA_MIGRATION_PREVIEW_STALE` before staging private attachments if either changed. It then uses a second optimistic `updated_at` check inside the atomic import RPC to catch edits racing between the commit snapshot and transaction. Workspace, document metadata and audit store writes occur in one database RPC transaction.
 7. Successful commit is idempotent. The job and workspace audit event record the actor and imported collection counts.
+8. Private attachments are staged before the atomic Postgres apply. If the apply response is lost, the Worker re-reads the durable job before cleanup: a completed job is returned as success without deleting referenced files; a confirmed non-completed job permits cleanup. If the job cannot be re-read, staged files are retained and the API returns `503 DATA_MIGRATION_COMMIT_OUTCOME_UNKNOWN` rather than risk dangling document references. Retry/reconcile the same job before any manual cleanup.
 
 The first version is merge-only. It does not provide replace/delete semantics or destructive overwrite modes.
 
@@ -95,7 +96,7 @@ Document metadata is excluded unless `includeDocuments` is explicitly true. Atta
 - `includeAttachments: true`
 - `confirmSensitiveData: true`
 
-Export reads the source file only through the current tenant's private document repository. Attachment bytes travel inside the signed archive and are stored in migration job chunks encrypted at rest. Import writes a new encrypted object under the destination tenant's storage derivation and replaces the source key. Source storage paths/keys are never exported. If attachment transfer is not authorized or no attachment bytes are present, imported metadata is marked as needing a re-upload; a source tenant storage key is never reused.
+Export reads the source file only through the current tenant's private document repository. Attachment bytes travel inside the signed archive and are stored in migration job chunks encrypted at rest. The exported document metadata marks an included attachment as available; importing the authorized data URL re-encrypts it in the destination tenant and restores `attachmentAvailable: true` without carrying the source storage key. Import writes a new encrypted object under the destination tenant's storage derivation and replaces the source key. Source storage paths/keys are never exported. If attachment transfer is not authorized or no attachment bytes are present, imported metadata is marked as needing a re-upload; a source tenant storage key is never reused.
 
 ## Persistence, encryption and retention
 

@@ -207,6 +207,20 @@ function duplicateKey(entityType, record) {
   return value(record.id);
 }
 
+// Candidate identity has two independent matching signals. Prefer neither: an email
+// match must not hide a phone match (or vice versa) when the source contains both.
+function duplicateKeys(entityType, record) {
+  if (entityType === 'candidates') {
+    const email = String(record.email ?? '').trim().toLowerCase();
+    const phone = String(record.phone ?? '').replace(/\D/g, '');
+    return [
+      ...(email ? ['email:' + email] : []),
+      ...(phone ? ['phone:' + phone] : []),
+    ];
+  }
+  const key = duplicateKey(entityType, record);
+  return key ? [key] : [];
+}
 function recordId(record) {
   return record?.id === undefined || record?.id === null ? '' : String(record.id);
 }
@@ -241,14 +255,14 @@ function makeRecord(raw, mapping, sourceSystem, preserveId = false, allowAttachm
   const hasExternalId = result.externalId !== undefined && result.externalId !== null;
   if (hasExternalId && (!['string','number'].includes(typeof result.externalId)
     || !String(result.externalId).trim() || String(result.externalId).length > 128
-    || /[\\u0000-\\u001f]/.test(String(result.externalId)))) {
+    || /[\u0000-\u001f]/.test(String(result.externalId)))) {
     throw new Error('Imported external record ID is invalid.');
   }
   const hasId = result.id !== undefined && result.id !== null && String(result.id).trim() !== '';
   const stableId = hasId ? result.id : result.externalId;
   if (stableId !== undefined && stableId !== null
     && (!['string','number'].includes(typeof stableId) || !String(stableId).trim()
-      || String(stableId).length > 128 || /[\\u0000-\\u001f]/.test(String(stableId)))) {
+      || String(stableId).length > 128 || /[\u0000-\u001f]/.test(String(stableId)))) {
     throw new Error('Imported stable record ID is invalid.');
   }
   if (!hasId) result.id = hasExternalId ? String(result.externalId) : crypto.randomUUID();
@@ -368,17 +382,18 @@ function detectDuplicates(records, workspace, documents) {
   for (const entityType of DATA_MIGRATION_ENTITY_TYPES) {
     const existingRows = getRows(workspace, documents, entityType);
     const ids = new Set(existingRows.map(recordId).filter(Boolean));
-    const keys = new Set(existingRows.map((record) => duplicateKey(entityType, record)).filter(Boolean));
+    const keys = new Set(existingRows.flatMap((record) => duplicateKeys(entityType, record)));
     accepted[entityType] = [];
     for (const [index, record] of (records[entityType] || []).entries()) {
       const id = recordId(record);
-      const key = duplicateKey(entityType, record);
-      if ((id && ids.has(id)) || (key && keys.has(key))) {
-        duplicates.push({ row: index + 1, entityType, id, duplicateKey: key || null, action: 'skipped' });
+      const recordKeys = duplicateKeys(entityType, record);
+      const matchingKey = recordKeys.find((key) => keys.has(key));
+      if ((id && ids.has(id)) || matchingKey) {
+        duplicates.push({ row: index + 1, entityType, id, duplicateKey: matchingKey || recordKeys[0] || null, action: 'skipped' });
         continue;
       }
       if (id) ids.add(id);
-      if (key) keys.add(key);
+      for (const key of recordKeys) keys.add(key);
       accepted[entityType].push(record);
     }
   }
@@ -461,7 +476,7 @@ async function buildExport(job, repository, stores, files, isPreview, backupInte
           const source = documents[index];
           if (!source.privateFile || !source.privateFileKey) return doc;
           const fileData = await files.read(source.privateFileKey, source.mimeType || 'application/octet-stream');
-          return { ...doc, attachmentDataUrl: fileData };
+          return { ...doc, attachmentDataUrl: fileData, attachmentAvailable: true, attachmentMissing: false };
         }));
       }
       recordCount += exportedDocuments.length;
@@ -648,7 +663,7 @@ export async function handleDataMigrationRoute(request, {
     if (mappingEntries.length > 200 || mappingEntries.some(([source, target]) =>
       !source.trim() || source.length > 120 || source === 'record_json' || source === 'recordJson'
       || typeof target !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(target.trim())
-      || isForbiddenField(target))) {
+      || target === 'record_json' || target === 'recordJson' || isForbiddenField(target))) {
       return json({ error: 'Field mapping contains an invalid or protected source/target field.' }, 400);
     }
     mapping = Object.fromEntries(mappingEntries.map(([source, target]) => [source, target.trim()]));
@@ -763,7 +778,13 @@ export async function handleDataMigrationRoute(request, {
       const parsedImport = await parseImport(job, bytes, workspace, documents, isPreview, backupIntegrity);
       for (const [entityType, rows] of Object.entries(parsedImport.records)) {
         if (!DATA_MIGRATION_ENTITY_TYPES.includes(entityType) || !Array.isArray(rows)) throw new Error('Import contains an unsupported entity type.');
-        rows.forEach(rejectSensitive);
+        const allowAttachmentData = entityType === 'documents'
+          && job.options?.includeDocuments === true
+          && job.options?.includeAttachments === true
+          && job.options?.confirmSensitiveData === true;
+        rows.forEach((record, index) => rejectSensitive(
+          record, 'records.' + entityType + '[' + index + ']', 0, allowAttachmentData,
+        ));
       }
       const { accepted, duplicates } = detectDuplicates(parsedImport.records, workspace, documents);
       const relationshipErrors = validateRelationships(accepted, workspace, documents);
@@ -816,7 +837,16 @@ export async function handleDataMigrationRoute(request, {
         errorChunks: errorParts.length,
       };
       const updated = await repository.updateJob(job.id, actor.id, 'previewed',
-        { ...summary, previewChunks, errorChunks: errorParts.length, sourceChunks: sourceChunks.length },
+        {
+          ...summary,
+          previewChunks,
+          errorChunks: errorParts.length,
+          sourceChunks: sourceChunks.length,
+          snapshotVersions: {
+            workspace: workspaceSnapshot.updatedAt ?? null,
+            documents: documentsSnapshot.updatedAt ?? null,
+          },
+        },
         errors.slice(0, 20), summary, 'import_previewed');
       return json({ job: updated, summary, duplicates: duplicates.slice(0, 200), errors: errors.slice(0, 20) });
     } catch (error) {
@@ -836,6 +866,7 @@ export async function handleDataMigrationRoute(request, {
     if (validationErrorCount > 0) return json({ error: 'Resolve all validation errors before committing this import.', code: 'DATA_MIGRATION_VALIDATION_ERRORS', errorCount: validationErrorCount, errorReportUrl: '/api/integrations/data-migration/jobs/' + job.id + '/errors' }, 409);
 
     const stagedFiles = [];
+    let applyStarted = false;
     try {
       const previewChunks = await assembleChunks(repository, job.id, 'preview');
       const previewItems = previewChunks.flatMap((chunk) => Array.isArray(chunk.payload.items) ? chunk.payload.items : []);
@@ -845,6 +876,15 @@ export async function handleDataMigrationRoute(request, {
         repository.readStoreSnapshot('documents'),
         repository.readStoreSnapshot('audit-events'),
       ]);
+      const previewVersions = job.progress?.snapshotVersions;
+      if (!previewVersions
+        || previewVersions.workspace !== (workspaceSnapshot.updatedAt ?? null)
+        || previewVersions.documents !== (documentsSnapshot.updatedAt ?? null)) {
+        const error = new Error('Workspace or document data changed after import preview. Create a fresh import job and run preview again.');
+        error.status = 409;
+        error.code = 'DATA_MIGRATION_PREVIEW_STALE';
+        throw error;
+      }
       let workspace = workspaceDefaults(workspaceSnapshot.payload);
       let documents = Array.isArray(documentsSnapshot.payload) ? [...documentsSnapshot.payload] : [];
       const counts = {};
@@ -867,6 +907,8 @@ export async function handleDataMigrationRoute(request, {
           document.privateFileKey = metadata.privateFileKey;
           document.fileSize = metadata.fileSize;
           document.mimeType = metadata.mimeType;
+          document.attachmentAvailable = true;
+          delete document.attachmentMissing;
           delete document.attachmentDataUrl;
         } else if (document.privateFile || document.privateFileKey || document.attachmentAvailable) {
           document.privateFile = false;
@@ -879,15 +921,15 @@ export async function handleDataMigrationRoute(request, {
         if (entityType === 'documents') continue;
         const current = getRows(workspace, documents, entityType);
         const ids = new Set(current.map(recordId));
-        const keySet = new Set(current.map((record) => duplicateKey(entityType, record)).filter(Boolean));
+        const keySet = new Set(current.flatMap((record) => duplicateKeys(entityType, record)));
         const additions = [];
         for (const record of seen[entityType]) {
           const id = recordId(record);
-          const key = duplicateKey(entityType, record);
-          if ((id && ids.has(id)) || (key && keySet.has(key))) continue;
+          const recordKeys = duplicateKeys(entityType, record);
+          if ((id && ids.has(id)) || recordKeys.some((key) => keySet.has(key))) continue;
           additions.push(record);
           if (id) ids.add(id);
-          if (key) keySet.add(key);
+          for (const key of recordKeys) keySet.add(key);
         }
         if (entityType === 'documents') documents = [...documents, ...additions];
         else workspace = setRows(workspace, entityType, [...current, ...additions]);
@@ -902,17 +944,47 @@ export async function handleDataMigrationRoute(request, {
       const auditEvents = Array.isArray(auditSnapshot.payload) ? [...auditSnapshot.payload] : [];
       auditEvents.push(makeAuditEvent(actor, job, counts));
       const result = { imported: counts, totalImported: Object.values(counts).reduce((sum, value) => sum + value, 0), skippedDuplicates: job.progress?.duplicateRows || 0 };
+      applyStarted = true;
       const applied = await repository.applyImport(job.id, actor.id, {
         workspace: workspaceSnapshot, documents: documentsSnapshot, audit: auditSnapshot,
       }, workspace, documents, auditEvents, result);
+      if (!applied || applied.status !== 'completed') {
+        throw Object.assign(new Error('Import transaction did not confirm completion.'), { code: 'DATA_MIGRATION_COMMIT_OUTCOME_UNKNOWN' });
+      }
       if (applied.duplicate === true && stagedFiles.length) await Promise.allSettled(stagedFiles.map((id) => files.remove(id)));
       return json({ job: applied, result: applied.result || result, duplicate: applied.duplicate === true });
     } catch (error) {
+      // Storage writes happen before the Postgres transaction. If its response is
+      // lost, first reconcile the durable job before deleting staged objects: the
+      // transaction may have committed document references successfully.
+      if (applyStarted) {
+        let observedJob = null;
+        try { observedJob = await repository.getJob(job.id); } catch {}
+        if (observedJob?.status === 'completed') {
+          return json({
+            job: observedJob,
+            result: observedJob.result || {},
+            duplicate: true,
+            recoveredCommitResponse: true,
+          });
+        }
+        if (!observedJob) {
+          return json({
+            error: 'Import commit outcome could not be confirmed. Staged private files were retained to avoid breaking a possibly committed document reference. Retry this same job or reconcile it before cleanup.',
+            code: 'DATA_MIGRATION_COMMIT_OUTCOME_UNKNOWN',
+            jobId: job.id,
+            stagedFileCount: stagedFiles.length,
+          }, 503);
+        }
+      }
       const cleanup = await Promise.allSettled(stagedFiles.map((id) => files.remove(id)));
       const cleanupFailed = cleanup.filter((result) => result.status === 'rejected').length;
       if (cleanupFailed) return json({ error: 'Import failed and some staged private files need reviewed cleanup.', code: 'DATA_MIGRATION_FILE_CLEANUP_PENDING', cleanupFailed }, 503);
+      if (error.code === 'DATA_MIGRATION_PREVIEW_STALE') {
+        return json({ error: error.message, code: error.code }, 409);
+      }
       if (error.code === 'DATA_MIGRATION_CONCURRENT_MODIFICATION' || String(error.message || '').includes('changed after import preview')) {
-        return json({ error: 'Workspace data changed after preview. Create a fresh import job and run preview again.', code: 'DATA_MIGRATION_CONCURRENT_MODIFICATION' }, 409);
+        return json({ error: 'Workspace data changed during import commit. Create a fresh import job and run preview again.', code: 'DATA_MIGRATION_CONCURRENT_MODIFICATION' }, 409);
       }
       if (error.status === 409) return json({ error: error.message }, 409);
       if (error.status === 400) return json({ error: error.message }, 400);
