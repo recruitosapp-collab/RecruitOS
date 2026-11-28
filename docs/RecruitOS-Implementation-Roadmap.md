@@ -461,3 +461,15 @@ The small operational snapshot is recorded in `docs/RecruitOS-Build-Phase-Config
 - Dispatch `/api/audit` to the Worker for every method, not only GET.
 - `GET` remains the only supported operation; unsupported methods return `405 Allow: GET` before reading tenant data.
 - Added route and Worker-level no-upstream regressions to prevent unsupported audit methods from reaching Render.
+
+
+## 2026-11-28 — Platform team API contract hardening
+
+The Worker team API now rejects non-boolean JSON values for role `canEdit` / `canManageTeam` and user `active`. This prevents JavaScript truthiness coercion such as `Boolean("false") === true` from unintentionally granting team-management capability or activating a user. Role creation also rejects non-array and unknown module lists. PR #179 is a Draft child of #177 and includes no-persistence regressions plus a no-binding Cloudflare smoke harness.
+
+### Validation gates
+
+- Static exact-source assertions: 9/9 passed.
+- Node regression cases authored: 2 additional tests (6 invalid role payloads and 5 invalid user active values); Node test execution still pending.
+- Isolated Cloudflare Worker upload accepted in the RecruitOS account. No binding/secret/Supabase/Render access. Direct HTTP and Observability invocation evidence remain unavailable for this specific harness.
+- Supabase project `smabksaqfsnycavanyyv` remains ACTIVE_HEALTHY with 10 migrations and no development branches. Creating a disposable Supabase branch was attempted but the connector requires an explicit branch-compute cost confirmation; no branch was created and no migration was applied. Obtain owner approval for the displayed branch cost before retrying.

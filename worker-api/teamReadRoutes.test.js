@@ -247,3 +247,35 @@ test('unsupported audit methods return a native 405 without reading or writing t
   assert.equal(auditReads, 0);
   assert.deepEqual(h.writes, []);
 });
+
+
+test('rejects non-boolean role permissions and invalid module payloads without persistence', async () => {
+  const h = harness();
+  const before = structuredClone(h.data.roles);
+  const cases = [
+    request('/api/roles', 'POST', { name: 'String Permission', modules: ['Candidates'], canEdit: 'false', canManageTeam: false }),
+    request('/api/roles', 'POST', { name: 'String Team Permission', modules: ['Candidates'], canEdit: false, canManageTeam: 'false' }),
+    request('/api/roles', 'POST', { name: 'Invalid Modules', modules: 'Candidates', canEdit: false, canManageTeam: false }),
+    request('/api/roles', 'POST', { name: 'Unknown Module', modules: ['Candidates', 'Unknown'], canEdit: false, canManageTeam: false }),
+    request('/api/roles/recruiter', 'PATCH', { canEdit: 'false' }),
+    request('/api/roles/recruiter', 'PATCH', { canManageTeam: 'false' }),
+  ];
+  for (const item of cases) {
+    const response = await handleTeamReadRoute(item, h);
+    assert.equal(response.status, 400);
+  }
+  assert.deepEqual(h.data.roles, before);
+  assert.deepEqual(h.data['audit-events'], []);
+});
+
+test('rejects string user active flags instead of coercing false to true', async () => {
+  const member = { id: '9d2aa51c-c29c-4602-8d2c-60a19c482218', name: 'Recruiter', email: 'r@example.test', roleId: 'recruiter', isOwner: false, active: true };
+  const h = harness({ users: [owner, member] });
+  for (const active of ['false', 'true', 0, 1, null]) {
+    const response = await handleTeamReadRoute(request('/api/users/' + member.id, 'PATCH', { active }), h);
+    assert.equal(response.status, 400);
+  }
+  assert.equal(h.data.users.find((user) => user.id === member.id).active, true);
+  assert.deepEqual(h.data['audit-events'], []);
+  assert.deepEqual(h.membershipRevokedUsers, []);
+});

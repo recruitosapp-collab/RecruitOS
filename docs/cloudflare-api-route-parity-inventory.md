@@ -322,3 +322,50 @@ The new migration is not applied. Node route/repository tests are authored but m
 ## Unsupported audit methods
 
 `/api/audit` is a known Worker team route family. The Worker dispatches the path for all methods; `GET` reads the tenant audit store and every other method returns a native `405 Allow: GET` before authentication/storage access. This prevents unsupported `POST/PUT/PATCH/DELETE /api/audit` requests from falling through to the legacy Render proxy while fallback is enabled.
+
+
+## 2026-11-28 — Strict team mutation JSON types
+
+A source review of the PR #177 team handler found JavaScript truthiness coercion on security-sensitive booleans: values such as the string `"false"` became `true` for role `canEdit` / `canManageTeam`, and a string user `active` value was coerced rather than rejected. The Worker now requires JSON booleans for these fields. Role creation also rejects non-array/unknown module lists instead of silently filtering them. Regression tests cover string booleans, numeric/null active values, invalid modules, and no-persistence behavior. This is a request-contract hardening change only; no schema, tenant data, feature flags or production bindings change.
+
+
+## 2026-11-28 — Strict team mutation JSON types
+
+The Worker team API no longer coerces untrusted JSON values into authorization-sensitive booleans. Role create/update requires actual JSON booleans for `canEdit` and `canManageTeam`; user PATCH requires an actual JSON boolean for `active`. Role creation rejects non-array and unknown module values. Regression tests cover string `"false"`, numeric/null active values, invalid module lists and no-persistence behavior.
+
+An isolated Workers.dev harness, `worker-api/teamBooleanValidationPreviewSmoke.js`, exercises the exact committed `teamReadRoutes.js` handler with synthetic in-memory stores. It uses stubs only for unrelated password-hash and entitlement dependencies; no Supabase, production secret, or Render connection is present. Its results must be recorded only after an actual Cloudflare invocation or scheduled execution is observed.
+
+
+### Strict team JSON validation preview — 2026-11-28
+
+A separate RecruitOS-account Worker was uploaded from the PR #179 branch:
+- Script: `recruitos-team-boolean-validation-smoke-20261128-r11`
+- Deployment: `15b776a1-2b50-4916-83d5-236ca881ff16`
+- Version: `c3739bb0-89d9-43b2-b917-08f58bb02012`
+- workers.dev enabled; Preview URLs disabled.
+- Zero bindings, zero secrets, no Supabase or Render connection.
+- The harness imports the exact committed `teamReadRoutes.js` and `readJsonBody.js`; only password-hash and entitlement helpers are stubbed because the tested invalid inputs return before those helpers are called.
+- A temporary one-minute Cron was configured and then removed; the schedules API now returns an empty list. Observability showed zero events for this script, and direct workers.dev access was blocked by the available HTTP clients. The deployment is confirmed, but the 11 synthetic scenarios are **not** marked as executed.
+
+
+## 2026-11-28 — Verified AI/Billing preview runtime and integration boundary
+
+A read-only Cloudflare Observability query independently verified the existing PR #173 preview:
+- Worker: `recruitos-app-migration-preview-20261128-r11b`
+- Deployment: `cfe7b66c-2b2a-46d1-9a31-ec6400541f72`
+- Version: `005844d6-2671-4f94-a686-7669ba668918`
+- Event timestamp: `2026-11-27T22:49:36.173Z`
+- Structured result: `RECRUITOS_APP_RUNTIME_SMOKE`, 16/16 route/method/auth-gate cases passed, `upstreamRequestCount=0`, `noUpstream=true`.
+
+Scope is synthetic route dispatch, method handling, unauthenticated gates and fallback prevention only. It does not prove authenticated CRUD, Supabase persistence, billing settlement, two-tenant isolation or frontend E2E.
+
+Integration boundaries:
+- PR #164/#167 register subscription, Cashfree and billing-read handlers.
+- PR #169/#173 add FIFO credit grant/revoke accounting and Worker registration; keep the legacy arbitrary-delta POST closed until the UI contract is migrated.
+- PR #172/#176 add AI-credit top-up settlement and exact raw-byte Cashfree webhook verification via a separate `readBillingBody.js` helper. Preserve it alongside PR #175's platform `readJsonBody.js`.
+- PR #170 contributes exact-method-first/path-family fail-closed routing.
+- PR #175 contributes bounded platform JSON reads.
+- PR #177 contributes atomic user/role + audit writes.
+- PR #179 contributes strict boolean/module request validation.
+
+These branches have overlapping `worker.js`, `routeConfig.js`, tests and roadmap files. Reconcile those exact files into one dependency chain; do not blind-merge or overwrite one sibling's registration/security behavior. Keep all feature flags off until disposable PostgreSQL and authenticated Worker staging pass.
