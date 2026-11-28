@@ -380,6 +380,23 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
   }, 200, rateHeaders);
 }
 
+async function handleIntegrationRoleList(request, context) {
+  const url = new URL(request.url);
+  if (url.pathname !== '/api/integrations/roles') return null;
+  const { sessions, stores, now } = context;
+  const owner = await ownerContext(request, { sessions, stores, now });
+  if (owner.response) return owner.response;
+  if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET' });
+  const roles = owner.roles
+    .filter((role) => role && role.active !== false && typeof role.id === 'string' && Array.isArray(role.modules))
+    .map((role) => ({
+      id: role.id,
+      name: typeof role.name === 'string' && role.name.trim() ? role.name.trim() : role.id,
+      modules: [...new Set(role.modules.filter((module) => typeof module === 'string' && module.length <= 80))],
+    }));
+  return json({ roles });
+}
+
 async function handleApiKeyManagement(request, context) {
   const { tenantId, sessions, stores, repository, cryptoImpl, now } = context;
   const url = new URL(request.url);
@@ -518,6 +535,7 @@ export async function handlePublicApiRoute(request, context) {
   if (url.pathname.startsWith('/api/v1')) {
     return handleVersionedApi(request, context);
   }
+  if (url.pathname === '/api/integrations/roles') return handleIntegrationRoleList(request, context);
   if (url.pathname.startsWith('/api/integrations/api-keys')) return handleApiKeyManagement(request, context);
   if (url.pathname.startsWith('/api/integrations/webhooks')) return handleWebhookManagement(request, context);
   return null;
