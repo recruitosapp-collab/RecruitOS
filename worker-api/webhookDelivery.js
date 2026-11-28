@@ -1,3 +1,11 @@
+function retryAfterDelayMs(response, nowMs) {
+  const value = String(response?.headers?.get?.('retry-after') || '').trim();
+  if (!value) return 0;
+  if (/^[0-9]+(?:[.][0-9]+)?$/.test(value)) return Math.min(43_200_000, Math.max(0, Math.ceil(Number(value) * 1000)));
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? Math.min(43_200_000, Math.max(0, parsed - nowMs)) : 0;
+}
+
 function decodeBase64(value) {
   const input = String(value || '').trim();
   if (!/^[A-Za-z0-9+/]{43}=$/.test(input)) throw new Error('Webhook encryption key must be canonical base64 for 32 bytes.');
@@ -110,13 +118,15 @@ export async function deliverDueWebhooks({
   now = () => Date.now(),
   random = Math.random,
   limit = 20,
+  environment,
 } = {}) {
   if (!repository || typeof repository.claimDueWebhookDeliveries !== 'function'
     || typeof repository.completeWebhookDelivery !== 'function') {
     throw new TypeError('Webhook delivery repository is incomplete.');
   }
   decodeBase64(encryptionKey);
-  const claimed = await repository.claimDueWebhookDeliveries(Math.max(1, Math.min(50, Number(limit) || 20)));
+  if (!['production', 'preview'].includes(String(environment))) throw new TypeError('Webhook delivery environment is invalid.');
+  const claimed = await repository.claimDueWebhookDeliveries(Math.max(1, Math.min(50, Number(limit) || 20)), environment);
   if (!Array.isArray(claimed)) throw new Error('Webhook delivery claim returned an invalid result.');
   const summary = { claimed: claimed.length, delivered: 0, retrying: 0, failed: 0 };
   for (const row of claimed) {
@@ -130,6 +140,7 @@ export async function deliverDueWebhooks({
     let httpStatus = null;
     let errorCode = null;
     let retryable = false;
+    let retryAfterMs = 0;
     let delivered = false;
     try {
       if (!isSafeWebhookEndpoint(row.endpoint_url)) throw Object.assign(new Error('Invalid webhook destination.'), { code: 'INVALID_ENDPOINT', retryable: false });
@@ -159,6 +170,8 @@ export async function deliverDueWebhooks({
         signal: AbortSignal.timeout(10_000),
       });
       httpStatus = Number(response.status) || null;
+      retryAfterMs = retryAfterDelayMs(response, now());
+      try { await response.body?.cancel(); } catch {}
       delivered = response.status >= 200 && response.status < 300;
       retryable = !delivered && (response.status === 408 || response.status === 425 || response.status === 429 || response.status >= 500);
       if (!delivered) errorCode = 'HTTP_' + (httpStatus || 0);
@@ -175,8 +188,9 @@ export async function deliverDueWebhooks({
       }
     }
     const durationMs = Math.max(0, Math.min(120_000, now() - startedAt));
+    const retryDelay = Math.max(webhookRetryDelayMs(attempt, random), retryAfterMs);
     const nextAttemptAt = !delivered && retryable && attempt < 8
-      ? new Date(now() + webhookRetryDelayMs(attempt, random)).toISOString()
+      ? new Date(now() + retryDelay).toISOString()
       : null;
     await repository.completeWebhookDelivery({
       deliveryId,

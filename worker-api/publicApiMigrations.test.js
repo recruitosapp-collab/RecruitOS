@@ -50,3 +50,30 @@ test('workspace writes enqueue minimized webhook events transactionally', () => 
   assert.match(outboxSql, /after update or delete on public\.workspace_memberships/i);
   assert.doesNotMatch(outboxSql, /new->>'email'|new->>'phone'/i);
 });
+
+
+test('public API credential migration has one complete definition per RPC', () => {
+  const prefix = 'create or replace function public.';
+  const names = credentialsSql.split('\n')
+    .filter((line) => line.startsWith(prefix))
+    .map((line) => line.slice(prefix.length).split('(')[0]);
+  assert.equal(names.length, 7);
+  assert.equal(new Set(names).size, names.length);
+  assert.equal(credentialsSql.includes("or p_new_secret_hash is null or p_new_secret_hash !~ '^[0-9a-f]{64}$' then"), true);
+  assert.equal(credentialsSql.includes('\n    or p_role_id is null'), false);
+});
+
+test('webhook subscriptions and delivery claims are isolated by deployment environment', () => {
+  assert.equal(webhooksSql.includes("environment text not null check (environment in ('production', 'preview'))"), true);
+  assert.equal(webhooksSql.includes('p_environment text'), true);
+  assert.equal(webhooksSql.includes('and s.environment = p_environment'), true);
+  assert.equal(webhooksSql.includes('recruitos_claim_due_webhook_deliveries(text, integer)'), true);
+  assert.equal(webhooksSql.includes("p_environment text default 'production'"), false);
+});
+
+test('collection.received emits only for received-state or received-amount transitions', () => {
+  assert.equal(outboxSql.includes("if p_resource_type = 'Collection' then"), true);
+  assert.equal(outboxSql.includes('v_new_received_amount > v_old_received_amount'), true);
+  assert.equal(outboxSql.includes("v_new_status in ('received', 'collected', 'paid', 'success', 'succeeded')"), true);
+  assert.equal(outboxSql.includes('new.role_key is not distinct from old.role_key'), true);
+});

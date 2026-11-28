@@ -41,3 +41,18 @@ test('repository errors expose only HTTP status, not Supabase response bodies', 
     (error) => error.message.includes('HTTP 500') && !error.message.includes('sensitive'),
   );
 });
+
+
+test('webhook subscription creation and dispatcher claims pass an explicit environment to Supabase', async () => {
+  const calls = [];
+  const api = createPublicApiRepository({
+    supabaseUrl: 'https://recruitos-test.supabase.co',
+    serviceRoleKey: 'synthetic-service-role-secret',
+    fetchImpl: async (url, init) => { calls.push({ url: new URL(url), body: JSON.parse(init.body) }); return Response.json({ ok: true }); },
+  });
+  await api.createWebhookSubscription({ tenantId: '9d2aa51c-c29c-4602-8d2c-60a19c482218', actorId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', subscriptionId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', environment: 'preview', name: 'Preview', endpointUrl: 'https://hooks.example.com', eventTypes: ['test.ping'], secretCiphertext: 'ciphertext', secretIv: '123456789012', secretFingerprint: 'a'.repeat(64), secretKeyVersion: 1 });
+  await api.claimDueWebhookDeliveries(20, 'preview');
+  assert.equal(calls[0].body.p_environment, 'preview');
+  assert.equal(calls[1].body.p_environment, 'preview');
+  assert.equal(calls[1].url.pathname, '/rest/v1/rpc/recruitos_claim_due_webhook_deliveries');
+});

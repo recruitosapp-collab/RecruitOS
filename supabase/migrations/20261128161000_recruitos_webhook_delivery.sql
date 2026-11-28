@@ -4,6 +4,7 @@
 create table if not exists public.recruitos_webhook_subscriptions (
   id uuid primary key,
   tenant_id uuid not null references public.agencies(id) on delete restrict,
+  environment text not null check (environment in ('production', 'preview')),
   name text not null check (char_length(trim(name)) between 1 and 80),
   endpoint_url text not null check (endpoint_url like 'https://%' and char_length(endpoint_url) between 9 and 2048),
   event_types text[] not null check (cardinality(event_types) between 1 and 20),
@@ -18,7 +19,7 @@ create table if not exists public.recruitos_webhook_subscriptions (
   revoked_at timestamptz
 );
 create index if not exists recruitos_webhook_subscriptions_tenant_created_idx
-  on public.recruitos_webhook_subscriptions (tenant_id, created_at desc);
+  on public.recruitos_webhook_subscriptions (tenant_id, environment, created_at desc);
 create index if not exists recruitos_webhook_subscriptions_active_events_idx
   on public.recruitos_webhook_subscriptions using gin (event_types)
   where active = true and revoked_at is null;
@@ -96,6 +97,7 @@ create or replace function public.recruitos_create_webhook_subscription(
   p_tenant_id uuid,
   p_actor_id uuid,
   p_subscription_id uuid,
+  p_environment text,
   p_name text,
   p_endpoint_url text,
   p_event_types text[],
@@ -121,7 +123,7 @@ declare
   ];
 begin
   perform public.recruitos_assert_integration_owner(p_tenant_id, p_actor_id);
-  if p_subscription_id is null or p_name is null or char_length(trim(p_name)) not between 1 and 80
+  if p_subscription_id is null or p_environment is null or p_environment not in ('production', 'preview') or p_name is null or char_length(trim(p_name)) not between 1 and 80
     or p_endpoint_url is null or p_endpoint_url not like 'https://%' or p_endpoint_url like '%?%' or p_endpoint_url like '%#%' or char_length(p_endpoint_url) not between 9 and 2048
     or coalesce(cardinality(p_event_types), 0) not between 1 and 20
     or exists (select 1 from unnest(p_event_types) event_type where event_type <> all(v_allowed))
@@ -133,17 +135,17 @@ begin
     raise exception using errcode = '22023', message = 'webhook subscription payload is invalid';
   end if;
   insert into public.recruitos_webhook_subscriptions (
-    id, tenant_id, name, endpoint_url, event_types, secret_ciphertext, secret_iv,
+    id, tenant_id, environment, name, endpoint_url, event_types, secret_ciphertext, secret_iv,
     secret_fingerprint, secret_key_version, created_by
   ) values (
-    p_subscription_id, p_tenant_id, trim(p_name), p_endpoint_url, p_event_types,
+    p_subscription_id, p_tenant_id, p_environment, trim(p_name), p_endpoint_url, p_event_types,
     p_secret_ciphertext, p_secret_iv, p_secret_fingerprint, p_secret_key_version, p_actor_id
   ) returning * into v_row;
   insert into public.recruitos_integration_audit_events (tenant_id, actor_id, action, resource_id, metadata)
   values (p_tenant_id, p_actor_id, 'webhook.created', p_subscription_id,
     jsonb_build_object('name', v_row.name, 'event_types', v_row.event_types, 'host', split_part(split_part(v_row.endpoint_url, '://', 2), '/', 1)));
   return jsonb_build_object(
-    'id', v_row.id, 'name', v_row.name, 'endpoint_url', v_row.endpoint_url,
+    'id', v_row.id, 'environment', v_row.environment, 'name', v_row.name, 'endpoint_url', v_row.endpoint_url,
     'event_types', v_row.event_types, 'secret_fingerprint', v_row.secret_fingerprint,
     'active', v_row.active, 'created_at', v_row.created_at
   );
@@ -160,7 +162,7 @@ begin
   perform public.recruitos_assert_integration_owner(p_tenant_id, p_actor_id);
   return coalesce((
     select jsonb_agg(jsonb_build_object(
-      'id', s.id, 'name', s.name, 'endpoint_url', s.endpoint_url,
+      'id', s.id, 'environment', s.environment, 'name', s.name, 'endpoint_url', s.endpoint_url,
       'event_types', s.event_types, 'secret_fingerprint', s.secret_fingerprint,
       'active', s.active, 'created_at', s.created_at, 'updated_at', s.updated_at,
       'revoked_at', s.revoked_at, 'last_delivery_at', (
@@ -208,7 +210,7 @@ begin
   values (p_tenant_id, p_actor_id, 'webhook.secret_rotated', p_subscription_id,
     jsonb_build_object('secret_fingerprint', p_secret_fingerprint));
   return jsonb_build_object('rotated', true, 'subscription', jsonb_build_object(
-    'id', v_row.id, 'name', v_row.name, 'endpoint_url', v_row.endpoint_url,
+    'id', v_row.id, 'environment', v_row.environment, 'name', v_row.name, 'endpoint_url', v_row.endpoint_url,
     'event_types', v_row.event_types, 'secret_fingerprint', v_row.secret_fingerprint,
     'active', v_row.active, 'updated_at', v_row.updated_at
   ));
@@ -320,13 +322,16 @@ begin
 end;
 $function$;
 
-create or replace function public.recruitos_claim_due_webhook_deliveries(p_limit integer default 20)
+create or replace function public.recruitos_claim_due_webhook_deliveries(p_environment text, p_limit integer default 20)
 returns setof jsonb
 language plpgsql
 security definer
 set search_path = pg_catalog, pg_temp
 as $function$
 begin
+  if p_environment is null or p_environment not in ('production', 'preview') then
+    raise exception using errcode = '22023', message = 'webhook delivery environment is invalid';
+  end if;
   update public.recruitos_webhook_deliveries
   set status = 'failed', last_error_code = 'CLAIM_EXPIRED_MAX_ATTEMPTS', claim_token = null, claimed_until = null, updated_at = now()
   where status = 'processing' and claimed_until <= now() and attempt_count >= 8;
@@ -341,6 +346,7 @@ begin
       and d.attempt_count < 8
       and d.next_attempt_at <= now()
       and (d.claimed_until is null or d.claimed_until <= now())
+      and s.environment = p_environment
       and s.active = true and s.revoked_at is null
     order by d.next_attempt_at, d.created_at
     limit greatest(1, least(coalesce(p_limit, 20), 50))
@@ -493,20 +499,20 @@ begin
 end;
 $function$;
 
-revoke all on function public.recruitos_create_webhook_subscription(uuid, uuid, uuid, text, text, text[], text, text, text, integer) from public, anon, authenticated;
+revoke all on function public.recruitos_create_webhook_subscription(uuid, uuid, uuid, text, text, text, text[], text, text, text, integer) from public, anon, authenticated;
 revoke all on function public.recruitos_list_webhook_subscriptions(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.recruitos_rotate_webhook_secret(uuid, uuid, uuid, text, text, text, integer) from public, anon, authenticated;
 revoke all on function public.recruitos_revoke_webhook_subscription(uuid, uuid, uuid) from public, anon, authenticated;
 revoke all on function public.recruitos_enqueue_webhook_event(uuid, uuid, uuid, text, text, text, text, jsonb) from public, anon, authenticated;
-revoke all on function public.recruitos_claim_due_webhook_deliveries(integer) from public, anon, authenticated;
+revoke all on function public.recruitos_claim_due_webhook_deliveries(text, integer) from public, anon, authenticated;
 revoke all on function public.recruitos_complete_webhook_delivery(uuid, uuid, integer, text, integer, boolean, timestamptz) from public, anon, authenticated;
 revoke all on function public.recruitos_list_webhook_deliveries(uuid, uuid, uuid, integer) from public, anon, authenticated;
-grant execute on function public.recruitos_create_webhook_subscription(uuid, uuid, uuid, text, text, text[], text, text, text, integer) to service_role;
+grant execute on function public.recruitos_create_webhook_subscription(uuid, uuid, uuid, text, text, text, text[], text, text, text, integer) to service_role;
 grant execute on function public.recruitos_list_webhook_subscriptions(uuid, uuid) to service_role;
 grant execute on function public.recruitos_rotate_webhook_secret(uuid, uuid, uuid, text, text, text, integer) to service_role;
 grant execute on function public.recruitos_revoke_webhook_subscription(uuid, uuid, uuid) to service_role;
 grant execute on function public.recruitos_enqueue_webhook_event(uuid, uuid, uuid, text, text, text, text, jsonb) to service_role;
-grant execute on function public.recruitos_claim_due_webhook_deliveries(integer) to service_role;
+grant execute on function public.recruitos_claim_due_webhook_deliveries(text, integer) to service_role;
 grant execute on function public.recruitos_complete_webhook_delivery(uuid, uuid, integer, text, integer, boolean, timestamptz) to service_role;
 grant execute on function public.recruitos_list_webhook_deliveries(uuid, uuid, uuid, integer) to service_role;
 

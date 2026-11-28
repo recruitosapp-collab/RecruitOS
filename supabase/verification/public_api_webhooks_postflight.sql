@@ -81,3 +81,19 @@ select version
 from supabase_migrations.schema_migrations
 where version in ('20261128160000', '20261128161000', '20261128162000')
 order by version;
+
+-- Environment isolation contract: the subscription environment column and claim RPC argument must exist.
+select
+  exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'recruitos_webhook_subscriptions'
+      and column_name = 'environment' and data_type = 'text' and is_nullable = 'NO'
+  ) as webhook_environment_column_present;
+
+select
+  p.proname,
+  pg_get_function_arguments(p.oid) as arguments
+from pg_proc p
+where p.pronamespace = 'public'::regnamespace
+  and p.proname in ('recruitos_create_webhook_subscription', 'recruitos_claim_due_webhook_deliveries')
+order by p.proname, arguments;

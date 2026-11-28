@@ -76,6 +76,7 @@ test('delivers signed webhook and records a successful attempt without following
   const result = await deliverDueWebhooks({
     repository,
     encryptionKey,
+    environment: 'production',
     now: () => Date.parse('2026-11-28T04:01:00.000Z'),
     fetchImpl: async (url, init) => {
       request = { url, init };
@@ -106,7 +107,7 @@ test('retries transient HTTP errors with a new bounded next-attempt time', async
     completeWebhookDelivery: async (input) => { completion = input; return { completed: true, status: 'retrying' }; },
   };
   const result = await deliverDueWebhooks({
-    repository, encryptionKey, now: () => Date.parse('2026-11-28T04:01:00.000Z'), random: () => 0,
+    repository, encryptionKey, environment: 'production', now: () => Date.parse('2026-11-28T04:01:00.000Z'), random: () => 0,
     fetchImpl: async () => new Response('ignored provider body', { status: 503 }),
   });
   assert.deepEqual(result, { claimed: 1, delivered: 0, retrying: 1, failed: 0 });
@@ -129,11 +130,20 @@ test('does not retry permanent 4xx responses and never persists provider respons
     completeWebhookDelivery: async (input) => { completion = input; return { completed: true, status: 'failed' }; },
   };
   const result = await deliverDueWebhooks({
-    repository, encryptionKey, now: () => Date.parse('2026-11-28T04:01:00.000Z'),
+    repository, encryptionKey, environment: 'production', now: () => Date.parse('2026-11-28T04:01:00.000Z'),
     fetchImpl: async () => new Response('sensitive receiver body', { status: 400 }),
   });
   assert.deepEqual(result, { claimed: 1, delivered: 0, retrying: 0, failed: 1 });
   assert.equal(completion.retryable, false);
   assert.equal(completion.errorCode, 'HTTP_400');
   assert.equal(Object.prototype.hasOwnProperty.call(completion, 'responseBody'), false);
+});
+
+
+test('refuses to claim webhook deliveries without an explicit environment', async () => {
+  const repository = {
+    claimDueWebhookDeliveries: async () => [],
+    completeWebhookDelivery: async () => ({ completed: true }),
+  };
+  await assert.rejects(deliverDueWebhooks({ repository, encryptionKey }), /environment is invalid/);
 });

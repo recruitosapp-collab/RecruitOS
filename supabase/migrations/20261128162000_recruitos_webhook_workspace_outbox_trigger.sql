@@ -44,6 +44,8 @@ declare
   v_fields jsonb;
   v_old_status text;
   v_new_status text;
+  v_old_received_amount numeric;
+  v_new_received_amount numeric;
   v_old_consent text;
   v_new_consent text;
   v_event_id uuid;
@@ -66,8 +68,29 @@ begin
     v_new_status := lower(coalesce(v_new->>'status', ''));
     v_old_consent := lower(coalesce(v_old->>'consentStatus', v_old->>'consent_status', ''));
     v_new_consent := lower(coalesce(v_new->>'consentStatus', v_new->>'consent_status', ''));
+    v_old_received_amount := case when coalesce(v_old->>'received', '') ~ '^-?[0-9]+([.][0-9]+)?$' then (v_old->>'received')::numeric else 0 end;
+    v_new_received_amount := case when coalesce(v_new->>'received', '') ~ '^-?[0-9]+([.][0-9]+)?$' then (v_new->>'received')::numeric else 0 end;
 
-    if v_old is null then
+    if p_resource_type = 'Collection' then
+      if v_old is null then
+        if v_new_status not in ('received', 'collected', 'paid', 'success', 'succeeded')
+          and coalesce(v_new->>'receivedAt', v_new->>'received_at') is null
+          and v_new_received_amount <= 0 then continue; end if;
+        v_event_type := p_created_event;
+      elsif v_old is distinct from v_new then
+        if (v_new_status in ('received', 'collected', 'paid', 'success', 'succeeded')
+            and v_old_status not in ('received', 'collected', 'paid', 'success', 'succeeded'))
+          or (coalesce(v_new->>'receivedAt', v_new->>'received_at') is not null
+              and coalesce(v_old->>'receivedAt', v_old->>'received_at') is null)
+          or v_new_received_amount > v_old_received_amount then
+          v_event_type := p_updated_event;
+        else
+          continue;
+        end if;
+      else
+        continue;
+      end if;
+    elsif v_old is null then
       v_event_type := p_created_event;
     elsif v_old is distinct from v_new then
       v_event_type := p_updated_event;
@@ -186,7 +209,8 @@ declare
   v_user_id text;
   v_id uuid;
 begin
-  if tg_op = 'UPDATE' and new.status = 'active' then return new; end if;
+  if tg_op = 'UPDATE' and new.status = 'active' and old.status = 'active'
+    and new.role_key is not distinct from old.role_key then return new; end if;
   if tg_op = 'DELETE' then
     v_tenant_id := old.tenant_id;
     v_user_id := old.user_id;

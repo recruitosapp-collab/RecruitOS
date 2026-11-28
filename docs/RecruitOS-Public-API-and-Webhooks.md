@@ -94,7 +94,7 @@ The Worker exposes the registry at GET /api/integrations/webhooks/events. The in
 
 client.created, client.updated, agreement.created, agreement.updated, agreement.status_changed, requirement.created, requirement.updated, candidate.created, candidate.updated, candidate.consent_withdrawn, submission.created, submission.stage_changed, interview.scheduled, interview.updated, interview.completed, placement.created, placement.updated, placement.joined, invoice.created, invoice.updated, invoice.status_changed, collection.received, recruiter.updated, vendor.updated, test.ping.
 
-A database trigger on the tenant's workspace snapshot emits minimized events into the outbox in the same PostgreSQL transaction as the workspace update. This first trigger covers writes that update the generic workspace_stores snapshot. Specialized normalized lifecycle RPCs that do not update that snapshot still need direct outbox hooks before their event coverage can be called complete. The payload contains record IDs, changed field names and selected non-PII status/reference fields, not candidate contact details or document contents. The outbox is idempotent per tenant and idempotent again per subscription/event delivery.
+A database trigger on the tenant's workspace snapshot emits minimized events into the outbox in the same PostgreSQL transaction as the workspace update. This first trigger covers writes that update the generic workspace_stores snapshot. Specialized normalized lifecycle RPCs that do not update that snapshot still need direct outbox hooks before their event coverage can be called complete. The payload contains record IDs, changed field names and selected non-PII status/reference fields, not candidate contact details or document contents. The outbox is idempotent per tenant and idempotent again per subscription/event delivery. Collection events are emitted only when a collection is created with a received amount/status or when the received amount/status transitions to a received state; changing a follow-up date or note does not emit `collection.received`. A membership role change, suspension or deletion revokes credentials/subscriptions created by that member and fails queued deliveries.
 
 ### Owner-only subscription management
 
@@ -106,6 +106,8 @@ A database trigger on the tenant's workspace snapshot emits minimized events int
 - DELETE /api/integrations/webhooks/{id}
 
 Only HTTPS destinations on port 443 are accepted. URL credentials, query strings, fragments, localhost, local/internal/test names and all IP literals are rejected. Redirects are not followed. This is a useful SSRF baseline, not a substitute for a production outbound egress allowlist: DNS rebinding cannot be fully ruled out by URL parsing alone. Add a verified destination/egress policy before enabling subscriptions for untrusted tenant owners.
+
+Every subscription stores an explicit `production` or `preview` environment derived from the trusted Worker host, never from request JSON. The delivery claim RPC filters by that environment; production Cron cannot claim Preview deliveries and Preview subscriptions cannot be selected from the production Worker. The production request-tenant resolver also rejects a Preview tenant header and fails closed if the configured production and Preview tenant IDs collide.
 
 A 256-bit signing secret is generated once. It is encrypted with AES-GCM before persistence using the Worker-only RECRUITOS_WEBHOOK_ENCRYPTION_KEY binding (canonical base64 for 32 bytes). The database stores ciphertext, nonce, key version and SHA-256 fingerprint only. The raw signing secret is returned once on create/rotate.
 
@@ -135,15 +137,16 @@ A retry keeps the same event and delivery IDs but gets a fresh timestamp and HMA
 
 A one-minute Worker Cron invokes the scheduled handler only when RECRUITOS_WEBHOOK_DELIVERY_ENABLED=true. Each tick claims up to 20 due rows with FOR UPDATE SKIP LOCKED and a two-minute claim lease. It records HTTP status, duration and a safe error code only; provider response bodies and signing secrets are never stored.
 
-Transient network failures, timeouts, HTTP 408/425/429 and 5xx are retried with exponential backoff and jitter. The maximum is eight attempts; retry delays begin at 30 seconds and double per attempt. Other 4xx and redirects are terminal. Delivery logs are owner-only.
+Transient network failures, timeouts, HTTP 408/425/429 and 5xx are retried with exponential backoff and jitter. The maximum is eight attempts; retry delays begin at 30 seconds and double per attempt. For 429 responses, a valid `Retry-After` value is honored but capped at twelve hours. Provider response bodies are canceled/discarded, never read or persisted. Other 4xx and redirects are terminal. Delivery logs are owner-only.
 
 ## Worker bindings and release gates
 
 - RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED=true — enables /api/v1 and owner integration routes.
 - RECRUITOS_WEBHOOK_ENCRYPTION_KEY — secret, 32 bytes canonical base64; required for webhook management.
 - RECRUITOS_WEBHOOK_DELIVERY_ENABLED=true — enables the scheduled dispatcher; leave unset/false until staging acceptance.
+- RECRUITOS_WEBHOOK_DELIVERY_ENVIRONMENT=production|preview — required exact environment for scheduled claims; missing/invalid values leave the dispatcher inert. Set `production` only on the production deployment; use `preview` only on an isolated Preview dispatcher.
 - Existing SUPABASE_URL and SUPABASE_SECRET_KEY are server-side bindings only.
-- The Wrangler config schedules one-minute Cron invocations; the handler is inert unless the delivery flag and required bindings are present.
+- The Wrangler config schedules one-minute Cron invocations; the handler is inert unless the delivery flag, explicit delivery environment and required bindings are present.
 
 When the public API flag is off, /api/v1 and /api/integrations return HTTP 501 inside the Worker and do not proxy to Render. When enabled but bindings are missing/invalid, they return 503.
 

@@ -570,7 +570,9 @@ async function platformReadiness(env, tenantId) {
     return env.ASSETS.fetch(new Request(new URL('/index.html', request.url), request));
   },
   async scheduled(controller, env, ctx) {
+    const deliveryEnvironment = String(env.RECRUITOS_WEBHOOK_DELIVERY_ENVIRONMENT || '').trim().toLowerCase();
     if (env.RECRUITOS_WEBHOOK_DELIVERY_ENABLED !== 'true'
+      || !['production', 'preview'].includes(deliveryEnvironment)
       || !env.SUPABASE_URL
       || !env.SUPABASE_SECRET_KEY
       || !env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY) return;
@@ -582,6 +584,7 @@ async function platformReadiness(env, tenantId) {
       await deliverDueWebhooks({
         repository,
         encryptionKey: env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY,
+        environment: deliveryEnvironment,
         limit: 20,
       });
     })().catch(() => {

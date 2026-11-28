@@ -1,6 +1,7 @@
 import { readJsonObject } from './readJsonBody.js';
 import { resolveWorkspaceEntitlements, isModuleEnabled } from '../server/entitlementService.js';
 import { encryptWebhookSecret, isSafeWebhookEndpoint } from './webhookDelivery.js';
+import { normalizeTenantId } from './requestTenant.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RESOURCE_DEFINITIONS = Object.freeze({
@@ -246,6 +247,11 @@ function errorResponse(code, message, status, requestId, headers = {}) {
 
 async function handleVersionedApi(request, { repository, createStoresForTenant, env, runtimeTenantId, isPreview, cryptoImpl, now }) {
   const requestId = cryptoImpl.randomUUID();
+  const url = new URL(request.url);
+  const tenantSelectorParams = ['tenant_id', 'tenantId', 'agency_id', 'agencyId', 'workspace_id', 'workspaceId'];
+  if (request.headers.has('x-recruitos-tenant-id') || tenantSelectorParams.some((key) => url.searchParams.has(key))) {
+    return errorResponse('PUBLIC_API_TENANT_SELECTOR_NOT_ALLOWED', 'Public API tenant identity is resolved only from the verified bearer credential.', 400, requestId);
+  }
   if (request.method !== 'GET') return errorResponse('METHOD_NOT_ALLOWED', 'Only GET is currently supported by the public v1 data API.', 405, requestId, { Allow: 'GET' });
   const credential = parseApiCredential(request);
   if (!credential) return errorResponse('UNAUTHORIZED', 'Provide a valid RecruitOS Bearer API credential.', 401, requestId, { 'WWW-Authenticate': 'Bearer realm="RecruitOS API"' });
@@ -271,6 +277,10 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
   if (isPreview && tenantId !== String(runtimeTenantId || '').toLowerCase()) {
     return errorResponse('TENANT_ENVIRONMENT_MISMATCH', 'This Preview endpoint accepts only credentials issued for its isolated Preview tenant.', 403, requestId);
   }
+  const previewTenantId = normalizeTenantId(env?.RECRUITOS_PREVIEW_TENANT_ID);
+  if (!isPreview && previewTenantId && tenantId === previewTenantId) {
+    return errorResponse('TENANT_ENVIRONMENT_MISMATCH', 'Production API credentials cannot access the isolated Preview tenant.', 403, requestId);
+  }
   let rate;
   try {
     rate = await repository.consumeRateLimit({
@@ -292,7 +302,6 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
     return errorResponse('RATE_LIMITED', 'API request limit reached. Retry after the indicated interval.', 429, requestId, { ...rateHeaders, 'Retry-After': String(retryAfter) });
   }
 
-  const url = new URL(request.url);
   if (url.pathname === '/api/v1' || url.pathname === '/api/v1/') {
     try {
       const rootStores = createStoresForTenant(tenantId);
@@ -429,7 +438,7 @@ async function handleApiKeyManagement(request, context) {
 }
 
 async function handleWebhookManagement(request, context) {
-  const { tenantId, sessions, stores, repository, cryptoImpl, now, env } = context;
+  const { tenantId, sessions, stores, repository, cryptoImpl, now, env, isPreview } = context;
   const url = new URL(request.url);
   const base = '/api/integrations/webhooks';
   if (url.pathname !== base && !url.pathname.startsWith(base + '/')) return null;
@@ -458,7 +467,8 @@ async function handleWebhookManagement(request, context) {
     const secret = makeSecret(cryptoImpl);
     const encrypted = await encryptWebhookSecret(secret, env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY, cryptoImpl);
     const subscription = await repository.createWebhookSubscription({
-      tenantId, actorId: actor.id, subscriptionId: cryptoImpl.randomUUID(), name,
+      tenantId, actorId: actor.id, subscriptionId: cryptoImpl.randomUUID(),
+      environment: isPreview ? 'preview' : 'production', name,
       endpointUrl, eventTypes: events, secretCiphertext: encrypted.ciphertext,
       secretIv: encrypted.iv, secretFingerprint: encrypted.fingerprint, secretKeyVersion: encrypted.keyVersion,
     });

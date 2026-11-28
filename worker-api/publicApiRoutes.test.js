@@ -200,3 +200,41 @@ test('webhook test event is queued with a unique idempotency key', async () => {
   assert.equal(context.calls.enqueue.idempotencyKey.startsWith('test:'), true);
   assert.equal(WEBHOOK_EVENT_REGISTRY.some((item) => item.type === 'candidate.consent_withdrawn'), true);
 });
+
+
+test('public v1 rejects tenant selectors in headers and query parameters, including detail routes', async () => {
+  for (const request of [
+    new Request('https://api.recruitos.test/api/v1?tenant_id=' + tenantId, { headers: { Authorization: bearer } }),
+    new Request('https://api.recruitos.test/api/v1/requirements/req-1?agencyId=' + tenantId, { headers: { Authorization: bearer } }),
+    new Request('https://api.recruitos.test/api/v1/requirements', { headers: { Authorization: bearer, 'X-RecruitOS-Tenant-ID': tenantId } }),
+  ]) {
+    const response = await handlePublicApiRoute(request, makeContext());
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).error.code, 'PUBLIC_API_TENANT_SELECTOR_NOT_ALLOWED');
+  }
+});
+
+test('production public API rejects a credential whose tenant is the isolated Preview tenant', async () => {
+  const previewTenantId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const context = makeContext({
+    env: { RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', RECRUITOS_PREVIEW_TENANT_ID: previewTenantId },
+    repository: {
+      ...makeContext().repository,
+      authenticateCredential: async () => ({ tenant_id: previewTenantId, key_id: keyId, scopes: ['requirements:read'], role_id: 'owner', rate_limit_per_minute: 60, environment: 'production' }),
+    },
+  });
+  const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/requirements', { headers: { Authorization: bearer } }), context);
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error.code, 'TENANT_ENVIRONMENT_MISMATCH');
+});
+
+test('webhook subscriptions inherit the trusted Worker environment, not request input', async () => {
+  const context = makeContext({ isPreview: true });
+  const response = await handlePublicApiRoute(new Request('https://app.recruitos.test/api/integrations/webhooks', {
+    method: 'POST',
+    headers: { Cookie: 'recruitos_session=' + 's'.repeat(43), Origin: 'https://app.recruitos.test', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Preview receiver', url: 'https://hooks.example.com/recruitos', events: ['test.ping'], environment: 'production' }),
+  }), context);
+  assert.equal(response.status, 201);
+  assert.equal(context.calls.createWebhook.environment, 'preview');
+});

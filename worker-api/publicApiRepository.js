@@ -104,6 +104,7 @@ export function createPublicApiRepository({
       p_tenant_id: input.tenantId,
       p_actor_id: input.actorId,
       p_subscription_id: input.subscriptionId,
+      p_environment: input.environment,
       p_name: input.name,
       p_endpoint_url: input.endpointUrl,
       p_event_types: input.eventTypes,
@@ -140,8 +141,9 @@ export function createPublicApiRepository({
       p_idempotency_key: input.idempotencyKey,
       p_payload: input.payload,
     }),
-    claimDueWebhookDeliveries: (limit = 20) => rpc('recruitos_claim_due_webhook_deliveries', {
+    claimDueWebhookDeliveries: (limit = 20, environment) => rpc('recruitos_claim_due_webhook_deliveries', {
       p_limit: limit,
+      p_environment: environment,
     }),
     completeWebhookDelivery: (input) => rpc('recruitos_complete_webhook_delivery', {
       p_delivery_id: input.deliveryId,

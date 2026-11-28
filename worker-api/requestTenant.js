@@ -26,6 +26,16 @@ export function resolveRequestTenant({
 
   const selector = request.headers.get(TENANT_HEADER);
   const pathname = new URL(request.url).pathname;
+  const configuredPreviewTenantId = normalizeTenantId(previewTenantId);
+  const configuredProductionTenantId = normalizeTenantId(productionTenantId);
+  if (!isPreview && configuredPreviewTenantId && configuredProductionTenantId === configuredPreviewTenantId) {
+    return {
+      ok: false,
+      status: 503,
+      code: 'PREVIEW_TENANT_CONFIGURATION_COLLISION',
+      error: 'Production and Preview tenant bindings must be different.',
+    };
+  }
 
   if (selector !== null) {
     if (pathname === '/api/v1' || pathname.startsWith('/api/v1/')) {
@@ -97,6 +107,14 @@ export function resolveRequestTenant({
         status: 400,
         code: 'INVALID_TENANT_SELECTOR',
         error: 'The request tenant selector must be a valid UUID.',
+      };
+    }
+    if (configuredPreviewTenantId && tenantId === configuredPreviewTenantId) {
+      return {
+        ok: false,
+        status: 403,
+        code: 'PREVIEW_TENANT_SELECTOR_FORBIDDEN',
+        error: 'The isolated Preview tenant cannot be selected from the production Worker.',
       };
     }
 
