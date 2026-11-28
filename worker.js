@@ -2,11 +2,14 @@ import { createTenantStoreRepository } from './worker-api/tenantStore.js'
 import { createSessionRepository } from './worker-api/sessionStore.js'
 import { handleAuthSessionRoute } from './worker-api/authSessionRoutes.js'
 import { createPrivateDocumentRepository } from './worker-api/privateFileStorage.js'
+import { createDataMigrationRepository, purgeExpiredDataMigrationPayloads } from './worker-api/dataMigrationRepository.js'
+import { handleDataMigrationRoute } from './worker-api/dataMigrationRoutes.js'
+import { createBackupIntegrityService } from './worker-api/backupIntegrity.js'
 import { handleDocumentRoute } from './worker-api/documentRoutes.js'
 import { handleWorkspaceRoute } from './worker-api/workspaceRoutes.js'
 import { handleTeamReadRoute } from './worker-api/teamReadRoutes.js'
 import { handleSettingsRoute } from './worker-api/settingsRoutes.js'
-import { legacyApiFallbackDisabledResponse } from './worker-api/legacyFallback.js'
+import { legacyApiFallbackDisabledResponse, normalizedPathCandidates } from './worker-api/legacyFallback.js'
 import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
 import { resolveRequestTenant } from './worker-api/requestTenant.js'
 
@@ -45,12 +48,16 @@ function previewBindingCollision(env) {
     && env.RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY === env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY) {
     return 'PREVIEW_DOCUMENT_KEY_COLLISION';
   }
+  if (env.RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY && env.RECRUITOS_BACKUP_SIGNING_KEY
+    && env.RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY === env.RECRUITOS_BACKUP_SIGNING_KEY) {
+    return 'PREVIEW_BACKUP_SIGNING_KEY_COLLISION';
+  }
   if (env.RECRUITOS_PREVIEW_SETUP_TOKEN && env.RECRUITOS_SETUP_TOKEN
     && env.RECRUITOS_PREVIEW_SETUP_TOKEN === env.RECRUITOS_SETUP_TOKEN) {
     return 'PREVIEW_SETUP_TOKEN_COLLISION';
   }
   if (env.SUPABASE_URL || env.SUPABASE_SECRET_KEY
-    || env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY || env.RECRUITOS_SETUP_TOKEN) {
+    || env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY || env.RECRUITOS_BACKUP_SIGNING_KEY || env.RECRUITOS_SETUP_TOKEN) {
     return 'PREVIEW_PRODUCTION_BINDINGS_PRESENT';
   }
   return '';
@@ -88,12 +95,28 @@ export default {
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
+    const dataMigrationRoot = '/api/integrations/data-migration';
+    const isDataMigrationPath = normalizedPathCandidates(incomingUrl.pathname)
+      .some((path) => path === dataMigrationRoot || path.startsWith(dataMigrationRoot + '/'));
+    if (isDataMigrationPath && env.RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED !== 'true') {
+      return Response.json({
+        error: 'RecruitOS Data Migration Worker routes are disabled.',
+        code: 'DATA_MIGRATION_ROUTES_DISABLED',
+      }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
+    }
+
     const routeConfig = resolveEnabledRouteConfig({
       pathname: incomingUrl.pathname,
       method: request.method,
       env,
       isPreview: isPreviewHost,
     });
+    if (isDataMigrationPath && routeConfig?.group !== 'data-migration') {
+      return Response.json({
+        error: 'RecruitOS Data Migration route registration is incomplete.',
+        code: 'DATA_MIGRATION_ROUTE_REGISTRATION_INCOMPLETE',
+      }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
 
     if (routeConfig) {
       // Validate the requested path and method before revealing whether the
@@ -119,6 +142,8 @@ export default {
           error: 'The enabled Worker API route is missing required runtime configuration.',
           code: 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE',
           routeGroup: routeConfig.group,
+          missingBindings: routeConfig.missingBindings,
+          invalidBindings: routeConfig.invalidBindings,
         }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
       }
 
@@ -140,12 +165,14 @@ export default {
         supabaseUrl: env.RECRUITOS_PREVIEW_SUPABASE_URL,
         serviceRoleKey: env.RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY,
         documentEncryptionKey: env.RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY,
+        backupSigningKey: env.RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY,
         setupToken: env.RECRUITOS_PREVIEW_SETUP_TOKEN || '',
         privateDocumentsBucket: env.RECRUITOS_PREVIEW_PRIVATE_DOCUMENTS_BUCKET || 'recruitos-private-documents',
       } : {
         supabaseUrl: env.SUPABASE_URL,
         serviceRoleKey: env.SUPABASE_SECRET_KEY,
         documentEncryptionKey: env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY,
+        backupSigningKey: env.RECRUITOS_BACKUP_SIGNING_KEY,
         setupToken: env.RECRUITOS_SETUP_TOKEN || '',
         privateDocumentsBucket: env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET || 'recruitos-private-documents',
       };
@@ -183,6 +210,30 @@ export default {
           case 'team':
             nativeResponse = await handleTeamReadRoute(request, { sessions, stores });
             break;
+          case 'data-migration': {
+            const repository = createDataMigrationRepository({
+              ...repositoryConfig,
+              encryptionKey: runtimeBindings.documentEncryptionKey,
+            });
+            const files = createPrivateDocumentRepository({
+              ...repositoryConfig,
+              bucket: runtimeBindings.privateDocumentsBucket,
+              encryptionKey: runtimeBindings.documentEncryptionKey,
+            });
+            const backupIntegrity = createBackupIntegrityService({
+              signingKey: runtimeBindings.backupSigningKey,
+            });
+            nativeResponse = await handleDataMigrationRoute(request, {
+              sessions,
+              stores,
+              repository,
+              files,
+              backupIntegrity,
+              tenantId: tenantResolution.tenantId,
+              isPreview: isPreviewHost,
+            });
+            break;
+          }
           case 'settings':
             nativeResponse = await handleSettingsRoute(request, { sessions, stores });
             break;
@@ -275,5 +326,27 @@ export default {
     const assetResponse = await env.ASSETS.fetch(request);
     if (assetResponse.status !== 404 || request.method !== 'GET' || incomingUrl.pathname.includes('.')) return assetResponse;
     return env.ASSETS.fetch(new Request(new URL('/index.html', request.url), request));
+  },
+  async scheduled(controller, env, ctx) {
+    if (controller?.cron !== '0 * * * *'
+      || env.RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED !== 'true'
+      || !env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY
+      || env.RECRUITOS_PREVIEW_SUPABASE_URL || env.RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY) return;
+    const task = purgeExpiredDataMigrationPayloads({
+      supabaseUrl: env.SUPABASE_URL,
+      serviceRoleKey: env.SUPABASE_SECRET_KEY,
+      limit: 100,
+    }).then((result) => {
+      console.info('[RecruitOS data migration retention]', {
+        deletedChunks: Number(result?.deletedChunks) || 0,
+        expiredJobs: Number(result?.expiredJobs) || 0,
+      });
+    }).catch((error) => {
+      console.warn('[RecruitOS data migration retention]', {
+        status: Number(error?.status) || null,
+      });
+    });
+    if (ctx?.waitUntil) ctx.waitUntil(task);
+    else await task;
   },
 };
