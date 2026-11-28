@@ -696,7 +696,9 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
     return errorResponse('PLAN_RESTRICTED', 'This module is not available on the tenant plan.', 403, requestId, rateHeaders);
   }
   const allowPii = ['candidates', 'submissions', 'interviews'].includes(resource)
-    && authenticated.scopes.includes('candidates:read') && authenticated.scopes.includes('candidates:pii:read');
+    && authenticated.scopes.includes('candidates:read') && authenticated.scopes.includes('candidates:pii:read')
+    && role.modules.includes('Candidates')
+    && (settings?.billing?.enforcementEnabled !== true || isModuleEnabled(plan.entitlements, 'Candidates'));
   if (match[2]) {
     let id;
     try { id = decodeURIComponent(match[2]); } catch { return errorResponse('INVALID_ID', 'Resource ID is invalid.', 400, requestId, rateHeaders); }
