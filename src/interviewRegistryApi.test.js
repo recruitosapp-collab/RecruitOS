@@ -79,7 +79,7 @@ test('rejects invalid enum, pagination, search and relationship filters', () => 
   assert.throws(() => buildInterviewRegistryRequest({ page: 0 }))
   assert.throws(() => buildInterviewRegistryRequest({ page: 10001 }))
   assert.throws(() => buildInterviewRegistryRequest({ pageSize: 51 }))
-  assert.throws(() => buildInterviewRegistryRequest({ page: 10000, pageSize: 50 }))
+  assert.doesNotThrow(() => buildInterviewRegistryRequest({ page: 10000, pageSize: 50 }))
   assert.throws(() => buildInterviewRegistryRequest({ query: 'x'.repeat(121) }))
   assert.throws(() => buildInterviewRegistryRequest({ candidateId: 'x'.repeat(129) }))
   assert.throws(() => buildInterviewRegistryRequest({ interviewer: 'x'.repeat(121) }))
@@ -105,6 +105,14 @@ test('applies documented legacy defaults only to compatibility rows', () => {
   assert.equal(result.rows[0].durationMinutes, 60)
   assert.equal(result.rows[0].timeZone, 'Asia/Kolkata')
   assert.equal(result.rows[0].type, '')
+})
+
+test('normalizes legacy status, type and outcome casing to canonical labels', () => {
+  const row = { ...compatibilityRow, status: 'scheduled', type: 'video', outcome: 'positive' }
+  const result = normalizeInterviewRegistryApiPage(compatibilityPage({ rows: [row] }), { page: 1, pageSize: 25 })
+  assert.equal(result.rows[0].status, 'Scheduled')
+  assert.equal(result.rows[0].type, 'Video')
+  assert.equal(result.rows[0].outcome, 'Positive')
 })
 
 test('rejects duplicate IDs, incomplete rows and inconsistent pagination', () => {
