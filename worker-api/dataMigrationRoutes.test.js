@@ -777,12 +777,12 @@ test('vendor-specific source labels and protected field mappings are rejected', 
   const h = harness();
   const vendor = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs', 'POST', {
     operation: 'import', format: 'csv', entityType: 'candidates', sourceSystem: 'salesforce',
-    mapping: {}, options: {}, idempotencyKey: 'vendor-job-12345678',
+    mapping: {}, options: { sourceManifest: { totalBytes: 1, chunkCount: 1, chunkSha256s: ['a'.repeat(64)], sha256: 'a'.repeat(64) } }, idempotencyKey: 'vendor-job-12345678',
   }, { 'idempotency-key': 'vendor-job-12345678' }), h.deps);
   assert.equal(vendor.status, 400);
   const protectedMapping = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs', 'POST', {
     operation: 'import', format: 'csv', entityType: 'candidates', sourceSystem: 'generic',
-    mapping: { 'Tenant': 'tenantId' }, options: {}, idempotencyKey: 'protected-job-12345678',
+    mapping: { 'Tenant': 'tenantId' }, options: { sourceManifest: { totalBytes: 1, chunkCount: 1, chunkSha256s: ['a'.repeat(64)], sha256: 'a'.repeat(64) } }, idempotencyKey: 'protected-job-12345678',
   }, { 'idempotency-key': 'protected-job-12345678' }), h.deps);
   assert.equal(protectedMapping.status, 400);
 });
@@ -791,7 +791,7 @@ test('header and body idempotency keys must match', async () => {
   const h = harness();
   const response = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs', 'POST', {
     operation: 'import', format: 'csv', entityType: 'candidates', sourceSystem: 'generic',
-    mapping: {}, options: {}, idempotencyKey: 'body-key-12345678',
+    mapping: {}, options: { sourceManifest: { totalBytes: 1, chunkCount: 1, chunkSha256s: ['a'.repeat(64)], sha256: 'a'.repeat(64) } }, idempotencyKey: 'body-key-12345678',
   }, { 'idempotency-key': 'header-key-12345678' }), h.deps);
   assert.equal(response.status, 400);
 });
