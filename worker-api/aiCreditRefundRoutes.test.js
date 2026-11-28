@@ -15,7 +15,7 @@ const body = {
 function request(payload = body, headers = {}) {
   return new Request(path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', cookie: 'recruitos_session=session', ...headers },
+    headers: { 'Content-Type': 'application/json', origin: 'https://api.example.test', cookie: 'recruitos_session=session', ...headers },
     body: JSON.stringify(payload),
   });
 }
@@ -56,6 +56,34 @@ test('refund denial and repository uncertainty fail closed', async () => {
   assert.equal(unavailable.status, 503);
 });
 
+test('refund route requires an explicit same-origin Origin header', async () => {
+  let calls = 0;
+  const missingOrigin = new Request(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', cookie: 'recruitos_session=session' },
+    body: JSON.stringify(body),
+  });
+  const response = await handleAiCreditRefundRoute(missingOrigin, {
+    sessions, stores, credits: { refund: async () => { calls += 1; return { allowed: true }; } },
+  });
+  assert.equal(response.status, 403);
+  assert.equal(calls, 0);
+});
+
+test('refund rejects invalid UTF-8 before invoking the durable refund RPC', async () => {
+  let calls = 0;
+  const invalidUtf8 = new Request(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', origin: 'https://api.example.test', cookie: 'recruitos_session=session' },
+    body: new Uint8Array([0x7b, 0xff, 0x7d]),
+  });
+  const response = await handleAiCreditRefundRoute(invalidUtf8, {
+    sessions, stores, credits: { refund: async () => { calls += 1; return { allowed: true }; } },
+  });
+  assert.equal(response.status, 400);
+  assert.equal(calls, 0);
+});
+
 test('refund route rejects cross-origin requests', async () => {
   const response = await handleAiCreditRefundRoute(request(body, { origin: 'https://evil.example.test' }), {
     sessions, stores, credits: { refund: async () => ({ allowed: true }) },
@@ -68,7 +96,7 @@ test('refund rejects a declared oversized body before invoking the repository', 
   let calls = 0;
   const oversized = new Request(path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', cookie: 'recruitos_session=session', 'Content-Length': '9000' },
+    headers: { 'Content-Type': 'application/json', origin: 'https://api.example.test', cookie: 'recruitos_session=session', 'Content-Length': '9000' },
     body: '{}',
   });
   const response = await handleAiCreditRefundRoute(oversized, {

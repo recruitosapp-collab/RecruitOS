@@ -1,3 +1,4 @@
+import { readRawBody } from './readBillingBody.js';
 const MAX_BODY_BYTES = 16384;
 const encoder = new TextEncoder();
 const EVENT_TYPE_ALIASES = Object.freeze({
@@ -18,43 +19,24 @@ function cookieValue(request, name) {
   if (!entry) return '';
   try { return decodeURIComponent(entry.slice(name.length + 1)); } catch { return ''; }
 }
-async function readTextLimited(request, maxBytes) {
-  const declaredLength = Number(request.headers.get('content-length'));
-  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) return { error: 'Request body is too large.', status: 413 };
-  const reader = request.body?.getReader();
-  if (!reader) return { text: '' };
-  const decoder = new TextDecoder();
-  let total = 0;
-  let text = '';
-  try {
-    while (true) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      total += chunk.value?.byteLength || 0;
-      if (total > maxBytes) {
-        await reader.cancel();
-        return { error: 'Request body is too large.', status: 413 };
-      }
-      text += decoder.decode(chunk.value, { stream: true });
-    }
-    text += decoder.decode();
-    return { text };
-  } catch {
-    try { await reader.cancel(); } catch { /* already closed */ }
-    return { error: 'Request body could not be read.', status: 400 };
-  }
-}
 async function readJson(request) {
-  const limited = await readTextLimited(request, MAX_BODY_BYTES);
+  const limited = await readRawBody(request, MAX_BODY_BYTES);
   if (limited.error) return limited;
-  try {
-    const value = limited.text ? JSON.parse(limited.text) : {};
-    return value && typeof value === 'object' && !Array.isArray(value) ? { value } : { error: 'Request body must be a JSON object.', status: 400 };
-  } catch { return { error: 'Invalid JSON.', status: 400 }; }
+  if (limited.bytes.byteLength === 0) return { value: {} };
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(limited.bytes); }
+  catch { return { error: 'Invalid JSON.', status: 400 }; }
+  let value;
+  try { value = JSON.parse(text); }
+  catch { return { error: 'Invalid JSON.', status: 400 }; }
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? { value }
+    : { error: 'Request body must be a JSON object.', status: 400 };
 }
-function originAllowed(request, url) {
+
+function originAllowed(request, url, required = false) {
   const origin = request.headers.get('origin');
-  if (!origin) return true;
+  if (!origin) return !required;
   try { return new URL(origin).origin === url.origin; }
   catch { return false; }
 }
@@ -107,9 +89,10 @@ function inrToPaise(value) {
   const paise = Number(match[1]) * 100 + Number((match[2] || '').padEnd(2, '0') || 0);
   return Number.isSafeInteger(paise) && paise > 0 ? paise : null;
 }
-async function sha256Hex(cryptoImpl, text) {
+async function sha256Hex(cryptoImpl, value) {
   if (!cryptoImpl?.subtle) throw new Error('Web Crypto is unavailable.');
-  const digest = await cryptoImpl.subtle.digest('SHA-256', encoder.encode(text));
+  const bytes = value instanceof Uint8Array ? value : encoder.encode(String(value));
+  const digest = await cryptoImpl.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 function webhookPayment(event) {
@@ -160,15 +143,18 @@ export async function handleBillingLifecycleRoute(request, {
       || (typeof billing.applyPaymentEvent !== 'function' && typeof billing.applyAiCreditTopupPaymentEvent !== 'function')) {
       return json({ error: 'Cashfree sandbox webhook is not configured.', code: 'CASHFREE_WEBHOOK_NOT_CONFIGURED' }, 503);
     }
-    const limitedBody = await readTextLimited(request, 131072);
+    const limitedBody = await readRawBody(request, 131072);
     if (limitedBody.error) return json({ error: limitedBody.error }, limitedBody.status);
-    const rawBody = limitedBody.text;
+    const rawBodyBytes = limitedBody.bytes;
     const signature = request.headers.get('x-webhook-signature') || '';
     const timestamp = request.headers.get('x-webhook-timestamp') || '';
     let valid = false;
-    try { valid = await provider.verifyWebhook({ signature, timestamp, rawBody }); } catch { valid = false; }
+    try { valid = await provider.verifyWebhook({ signature, timestamp, rawBody: rawBodyBytes }); } catch { valid = false; }
     if (!valid) return json({ error: 'Invalid Cashfree webhook signature.' }, 401);
 
+    let rawBody;
+    try { rawBody = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(rawBodyBytes); }
+    catch { return json({ error: 'Cashfree webhook body must be valid UTF-8.' }, 400); }
     let event;
     try { event = JSON.parse(rawBody); } catch { return json({ error: 'Invalid webhook JSON.' }, 400); }
     if (!event || typeof event !== 'object' || typeof event.type !== 'string') return json({ error: 'Invalid webhook event.' }, 400);
@@ -200,7 +186,7 @@ export async function handleBillingLifecycleRoute(request, {
       if (eventType !== 'PAYMENT_SUCCESS' && verified.terminalFailure !== true) {
         return json({ error: 'Cashfree failure event does not match the verified provider payment state.' }, 409);
       }
-      const payloadSha256 = await sha256Hex(cryptoImpl, rawBody);
+      const payloadSha256 = await sha256Hex(cryptoImpl, rawBodyBytes);
       const providerEventKey = payment.paymentId + ':' + eventType;
       const paymentInput = {
         tenantId: order.tenantId,
@@ -232,7 +218,7 @@ export async function handleBillingLifecycleRoute(request, {
     }
   }
 
-  if (!originAllowed(request, url)) return json({ error: 'Origin is not allowed.' }, 403);
+  if (!originAllowed(request, url, request.method === 'POST')) return json({ error: 'A same-origin request is required for billing mutations.' }, 403);
   if (request.method !== 'GET' && request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   if ((entitlementsPath || aiLedgerPath) && request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
   if (!billing) return json({ error: 'Durable billing repository is unavailable.' }, 503);

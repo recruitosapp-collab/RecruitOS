@@ -10,6 +10,7 @@ const request = (path, method = 'GET', body, headers = {}) => new Request('https
   method,
   headers: {
     ...(method !== 'GET' ? { 'Content-Type': 'application/json' } : {}),
+    origin: 'https://api.example.test',
     cookie: 'recruitos_session=valid',
     ...headers,
   },
@@ -41,8 +42,28 @@ test('subscription GET reconciles expiry before reading durable state', async ()
   assert.deepEqual(order, ['reconcile', 'read']);
 });
 
+test('subscription mutations require an explicit same-origin Origin header before billing writes', async () => {
+  let mutations = 0;
+  const billing = baseBilling();
+  billing.cancel = async () => { mutations += 1; return { ok: true }; };
+  const missingOrigin = new Request('https://api.example.test/api/billing/subscription', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', cookie: 'recruitos_session=valid', 'Idempotency-Key': 'cancel-origin-01' },
+    body: JSON.stringify({ action: 'cancel', cancelAtPeriodEnd: false }),
+  });
+  const missing = await handleBillingLifecycleRoute(missingOrigin, { sessions, stores, billing });
+  assert.equal(missing.status, 403);
+  assert.equal(mutations, 0);
+
+  const crossOrigin = await handleBillingLifecycleRoute(request('/api/billing/subscription', 'POST', {
+    action: 'cancel', cancelAtPeriodEnd: false,
+  }, { origin: 'https://evil.example.test', 'Idempotency-Key': 'cancel-origin-02' }), { sessions, stores, billing });
+  assert.equal(crossOrigin.status, 403);
+  assert.equal(mutations, 0);
+});
+
 test('subscription mutation requires an owner session', async () => {
-  const noSession = await handleBillingLifecycleRoute(new Request('https://api.example.test/api/billing/subscription', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'trial-0001' }, body: JSON.stringify({ action: 'start_trial', planVersionId: '123e4567-e89b-42d3-a456-426614174000' }) }), { sessions, stores, billing: baseBilling() });
+  const noSession = await handleBillingLifecycleRoute(new Request('https://api.example.test/api/billing/subscription', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'trial-0001', origin: 'https://api.example.test' }, body: JSON.stringify({ action: 'start_trial', planVersionId: '123e4567-e89b-42d3-a456-426614174000' }) }), { sessions, stores, billing: baseBilling() });
   assert.equal(noSession.status, 401);
   const notOwnerStores = { readStore: async () => [{ ...owner, isOwner: false }] };
   const notOwner = await handleBillingLifecycleRoute(request('/api/billing/subscription', 'POST', { action: 'cancel', cancelAtPeriodEnd: false }, { 'Idempotency-Key': 'cancel-0001' }), { sessions, stores: notOwnerStores, billing: baseBilling() });
@@ -355,7 +376,7 @@ test('billing and webhook bodies are bounded before JSON/HMAC processing', async
   assert.equal(verified, 0);
 
   const hugeSubscription = new Request('https://api.example.test/api/billing/subscription', {
-    method: 'POST', headers: { cookie: 'recruitos_session=valid', 'Content-Type': 'application/json' },
+    method: 'POST', headers: { cookie: 'recruitos_session=valid', origin: 'https://api.example.test', 'Content-Type': 'application/json' },
     body: 'x'.repeat(16385),
   });
   const subscriptionResponse = await handleBillingLifecycleRoute(hugeSubscription, { sessions, stores, billing: baseBilling() });
@@ -594,4 +615,93 @@ test('checkout refuses a Cashfree return URL without the required order_id place
   });
   assert.equal(response.status, 503);
   assert.equal(intents, 0);
+});
+
+
+test('Cashfree webhook verifies and hashes the exact original UTF-8 request bytes', async () => {
+  const event = { type: 'PAYMENT_SUCCESS_WEBHOOK', note: 'RecruitOS ₹', data: {
+    order: { order_id: 'rco_123e4567-e89b-42d3-a456-426614174000', order_currency: 'INR' },
+    payment: { cf_payment_id: 'raw-byte-payment', payment_amount: 1769, payment_currency: 'INR', payment_status: 'SUCCESS' },
+  } };
+  const rawText = JSON.stringify(event);
+  const rawBytes = new TextEncoder().encode(rawText);
+  let verifiedBytes;
+  let applied;
+  const billing = baseBilling();
+  billing.applyPaymentEvent = async (input) => { applied = input; return { ok: true, outcome: 'applied' }; };
+  const response = await handleBillingLifecycleRoute(new Request('https://api.example.test/api/billing/cashfree/webhook', {
+    method: 'POST',
+    headers: { 'x-webhook-signature': 'valid', 'x-webhook-timestamp': '1700000000' },
+    body: rawBytes,
+  }), {
+    billing,
+    provider: {
+      webhookReady: true, orderReady: true,
+      verifyWebhook: async ({ rawBody }) => { verifiedBytes = rawBody; return true; },
+      verifyPayment: async () => ({ ok: true, paid: true }),
+    },
+    cryptoImpl: webcrypto,
+  });
+  assert.equal(response.status, 200);
+  assert.ok(verifiedBytes instanceof Uint8Array);
+  assert.deepEqual(verifiedBytes, rawBytes);
+  const digest = await webcrypto.subtle.digest('SHA-256', rawBytes);
+  const expectedHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  assert.equal(applied.payloadSha256, expectedHash);
+});
+
+test('Cashfree webhook rejects invalid UTF-8 after raw-byte signature verification and before order lookup', async () => {
+  let verified = 0;
+  let lookups = 0;
+  const billing = baseBilling();
+  billing.resolveWebhookOrder = async () => { lookups += 1; return { found: false }; };
+  const response = await handleBillingLifecycleRoute(new Request('https://api.example.test/api/billing/cashfree/webhook', {
+    method: 'POST',
+    headers: { 'x-webhook-signature': 'valid', 'x-webhook-timestamp': '1700000000' },
+    body: new Uint8Array([0xff, 0xfe]),
+  }), {
+    billing,
+    provider: {
+      webhookReady: true, orderReady: true,
+      verifyWebhook: async ({ rawBody }) => { verified += 1; assert.deepEqual(rawBody, new Uint8Array([0xff, 0xfe])); return true; },
+      verifyPayment: async () => ({ ok: true, paid: true }),
+    },
+  });
+  assert.equal(response.status, 400);
+  assert.equal(verified, 1);
+  assert.equal(lookups, 0);
+});
+
+
+test('subscription mutations reject invalid UTF-8 and malformed Content-Length before billing writes', async () => {
+  let mutations = 0;
+  const billing = baseBilling();
+  billing.startTrial = async () => { mutations += 1; return { ok: true }; };
+  const invalidUtf8 = await handleBillingLifecycleRoute(new Request('https://api.example.test/api/billing/subscription', {
+    method: 'POST',
+    headers: { cookie: 'recruitos_session=valid', origin: 'https://api.example.test', 'Content-Type': 'application/json' },
+    body: new Uint8Array([0xff, 0xfe]),
+  }), { sessions, stores, billing });
+  assert.equal(invalidUtf8.status, 400);
+
+  let readerCalls = 0;
+  let cancelled = false;
+  const malformedLength = await handleBillingLifecycleRoute({
+    url: 'https://api.example.test/api/billing/subscription',
+    method: 'POST',
+    headers: new Headers({
+      cookie: 'recruitos_session=valid',
+      origin: 'https://api.example.test',
+      'Content-Type': 'application/json',
+      'Content-Length': '1e6',
+    }),
+    body: {
+      getReader() { readerCalls += 1; throw new Error('must not read'); },
+      cancel: async () => { cancelled = true; },
+    },
+  }, { sessions, stores, billing });
+  assert.equal(malformedLength.status, 400);
+  assert.equal(readerCalls, 0);
+  assert.equal(cancelled, true);
+  assert.equal(mutations, 0);
 });

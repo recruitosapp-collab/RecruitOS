@@ -1,5 +1,6 @@
 import { createDefaultRoles } from './defaultRoles.js';
 import { getAiUsageMonth, normalizeAiCreditReservationInput } from './aiCreditReservation.js';
+import { readRawBody } from './readBillingBody.js';
 
 const TASKS = new Set(['match', 'jd', 'cv', 'email']);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -37,12 +38,17 @@ function cookieValue(request, name) {
 }
 
 async function readJson(request) {
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
-    return { error: 'Request is too large.', status: 413 };
+  const limited = await readRawBody(request, MAX_BODY_BYTES);
+  if (limited.error) return limited;
+  if (limited.bytes.byteLength === 0) return { value: {} };
+  let raw;
+  try {
+    raw = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(limited.bytes);
+  } catch {
+    return { error: 'Invalid JSON.', status: 400 };
   }
   try {
-    const value = raw ? JSON.parse(raw) : {};
+    const value = JSON.parse(raw);
     return value && typeof value === 'object' && !Array.isArray(value)
       ? { value }
       : { error: 'Request body must be a JSON object.', status: 400 };

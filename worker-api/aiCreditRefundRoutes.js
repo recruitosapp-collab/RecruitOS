@@ -1,3 +1,5 @@
+import { readRawBody } from './readBillingBody.js';
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const IDEMPOTENCY = /^[A-Za-z0-9._:-]{8,128}$/;
 function json(body, status = 200) {
@@ -10,34 +12,17 @@ function cookieValue(request) {
   try { return decodeURIComponent(entry.slice('recruitos_session='.length)); } catch { return ''; }
 }
 async function bodyOf(request) {
-  const declaredLength = Number(request.headers.get('content-length'));
-  if (Number.isFinite(declaredLength) && declaredLength > 8192) {
-    return { error: 'Request is too large.', status: 413 };
-  }
-  const reader = request.body?.getReader();
-  if (!reader) return { value: {} };
-  const decoder = new TextDecoder();
-  let total = 0;
-  let raw = '';
+  const limited = await readRawBody(request, 8192);
+  if (limited.error) return limited;
+  if (limited.bytes.byteLength === 0) return { value: {} };
+  let raw;
+  try { raw = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(limited.bytes); }
+  catch { return { error: 'Invalid JSON.', status: 400 }; }
   try {
-    while (true) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      total += chunk.value?.byteLength || 0;
-      if (total > 8192) {
-        try { await reader.cancel(); } catch { /* stream already closed */ }
-        return { error: 'Request is too large.', status: 413 };
-      }
-      raw += decoder.decode(chunk.value, { stream: true });
-    }
-    raw += decoder.decode();
-  } catch {
-    try { await reader.cancel(); } catch { /* already closed */ }
-    return { error: 'Request body could not be read.', status: 400 };
-  }
-  try {
-    const value = raw ? JSON.parse(raw) : {};
-    return value && typeof value === 'object' && !Array.isArray(value) ? { value } : { error: 'Invalid request body.', status: 400 };
+    const value = JSON.parse(raw);
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? { value }
+      : { error: 'Invalid request body.', status: 400 };
   } catch { return { error: 'Invalid JSON.', status: 400 }; }
 }
 
@@ -53,10 +38,10 @@ export async function handleAiCreditRefundRoute(request, {
     return json({ error: 'Durable AI credit refund is not configured.', code: 'AI_REFUND_NOT_CONFIGURED' }, 503);
   }
   const origin = request.headers.get('origin');
-  if (origin) {
-    try { if (new URL(origin).origin !== url.origin) return json({ error: 'Origin is not allowed.' }, 403); }
-    catch { return json({ error: 'Origin is not allowed.' }, 403); }
-  }
+  if (!origin) return json({ error: 'A same-origin request is required.' }, 403);
+  try {
+    if (new URL(origin).origin !== url.origin) return json({ error: 'Origin is not allowed.' }, 403);
+  } catch { return json({ error: 'Origin is not allowed.' }, 403); }
   const token = cookieValue(request);
   if (!token) return json({ error: 'Sign in required.' }, 401);
   let session; let users;
