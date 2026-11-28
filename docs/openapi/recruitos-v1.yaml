@@ -82,7 +82,7 @@ paths:
       operationId: getRequirement
       description: Returns one requirement through a bounded tenant-scoped detail RPC after exact source-snapshot and key normalized-column reconciliation. Includes the job description, billing terms, salary minor-unit values, workflow counts and up to 50 metadata-only requirement history events; actor IDs and event snapshots are excluded. Only an explicit empty incomplete-projection marker permits the complete same-tenant compatibility fallback.
       responses:
-        '200': {$ref: '#/components/responses/Item'}
+        '200': {$ref: '#/components/responses/RequirementItem'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: Resource not found.}
@@ -484,3 +484,55 @@ components:
               version: { type: string, const: v1 }
               data: { type: object, additionalProperties: true }
               request_id: { type: string, format: uuid }
+    RequirementItem:
+      description: Tenant-scoped Requirements detail. History excludes actor IDs and event snapshots.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [version, data, request_id]
+            properties:
+              version: { type: string, const: v1 }
+              request_id: { type: string, format: uuid }
+              data:
+                type: object
+                required: [id, title, status, priority, history]
+                properties:
+                  id: { type: string, maxLength: 120 }
+                  requirementCode: { type: string, maxLength: 120 }
+                  code: { type: string, maxLength: 120 }
+                  title: { type: string, maxLength: 160 }
+                  clientId: { type: string, maxLength: 120 }
+                  agreementId: { type: [string, 'null'], maxLength: 120 }
+                  agreementVersion: { type: [integer, 'null'], minimum: 1 }
+                  status: { type: string, enum: [Active, Open, In Progress, Candidates Submitted, Interview, Offer, On Hold, Filled, Closed, Cancelled] }
+                  priority: { type: string, enum: [High, Medium, Low] }
+                  openings: { type: integer, minimum: 1, maximum: 10000 }
+                  skills: { type: array, maxItems: 100, items: { type: string, maxLength: 80 } }
+                  salaryMinMinor: { type: string, pattern: '^[0-9]+$', description: Salary amount in currency minor units. }
+                  salaryMaxMinor: { type: string, pattern: '^[0-9]+$', description: Salary amount in currency minor units. }
+                  currency: { type: string, pattern: '^[A-Z]{3}$' }
+                  billingTerms: { type: string, maxLength: 500 }
+                  tatDays: { type: integer, minimum: 0, maximum: 3650 }
+                  dueDate: { type: [string, 'null'], format: date }
+                  description: { type: string, maxLength: 50000 }
+                  assignedRecruiterId: { type: [string, 'null'] }
+                  accountManagerId: { type: [string, 'null'] }
+                  candidateSubmissionCount: { type: integer, minimum: 0 }
+                  interviewCount: { type: integer, minimum: 0 }
+                  history:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      required: [eventId, type, fromStatus, toStatus, changedFields, occurredAt]
+                      properties:
+                        eventId: { type: string, format: uuid }
+                        type: { type: string, enum: [created, updated, status_changed] }
+                        fromStatus: { type: string, maxLength: 64 }
+                        toStatus: { type: string, maxLength: 64 }
+                        changedFields: { type: array, maxItems: 80, items: { type: string, maxLength: 64 } }
+                        occurredAt: { type: string, format: date-time }
+                  createdAt: { type: string, format: date-time }
+                  updatedAt: { type: string, format: date-time }
+                additionalProperties: true
