@@ -378,7 +378,7 @@ export async function parseXlsx(bytes) {
     [...match[1].matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/gi)].map((part) => decodeXml(part[1])).join(''));
   const xml = decoder.decode(entries.get(sheetName));
   assertSupportedXml(xml);
-  const sheetDataMatches = [...xml.matchAll(/<sheetData\b[^>]*>([\s\S]*?)<\/sheetData>/gi)];
+  const sheetDataMatches = [...xml.matchAll(/<sheetData\b([^>]*?)(?:\/>|>([\s\S]*?)<\/sheetData>)/gi)];
   if (sheetDataMatches.length !== 1) {
     throw new Error('XLSX worksheet must contain exactly one sheetData element.');
   }
@@ -388,7 +388,7 @@ export async function parseXlsx(bytes) {
   if (/<row\b/i.test(outsideSheetData)) {
     throw new Error('XLSX worksheet contains rows outside sheetData.');
   }
-  const sheetData = sheetDataMatch[1];
+  const sheetData = sheetDataMatch[2] ?? '';
   const rowMatches = [...sheetData.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/gi)];
   const remainingSheetData = sheetData.replace(/<row\b[^>]*?(?:\/>|>[\s\S]*?<\/row>)/gi, '').trim();
   if (remainingSheetData) throw new Error('XLSX sheetData contains unsupported or malformed row markup.');
