@@ -73,6 +73,8 @@ export function parseCsv(text) {
   let quoted = false;
   let afterQuote = false;
   let totalCells = 0;
+  let physicalLine = 1;
+  let rowStartLine = 1;
 
   function appendField() {
     if (row.length >= MAX_COLUMNS) throw new Error('CSV exceeds the 256 column limit.');
@@ -85,11 +87,16 @@ export function parseCsv(text) {
     appendField();
     if (row.some((value) => value !== '')) {
       if (rows.length >= MAX_ROWS + 1) throw new Error('CSV exceeds the 100,000 row limit.');
-      rows.push(row);
+      rows.push({ values: row, rowNumber: rowStartLine });
     }
     row = [];
     field = '';
     afterQuote = false;
+  }
+
+  function finishPhysicalLine() {
+    physicalLine += 1;
+    rowStartLine = physicalLine;
   }
 
   for (let i = 0; i < source.length; i += 1) {
@@ -98,7 +105,13 @@ export function parseCsv(text) {
       if (char === '"') {
         if (source[i + 1] === '"') { field += '"'; i += 1; }
         else { quoted = false; afterQuote = true; }
-      } else field += char;
+      } else {
+        field += char;
+        if (char === '\r' || char === '\n') {
+          if (char === '\r' && source[i + 1] === '\n') { field += '\n'; i += 1; }
+          physicalLine += 1;
+        }
+      }
       continue;
     }
     if (afterQuote) {
@@ -106,6 +119,7 @@ export function parseCsv(text) {
       else if (char === '\n' || char === '\r') {
         if (char === '\r' && source[i + 1] === '\n') i += 1;
         finishRow();
+        finishPhysicalLine();
       } else {
         throw new Error('CSV contains unexpected characters after a closing quote.');
       }
@@ -117,6 +131,7 @@ export function parseCsv(text) {
     else if (char === '\n' || char === '\r') {
       if (char === '\r' && source[i + 1] === '\n') i += 1;
       finishRow();
+      finishPhysicalLine();
     } else field += char;
   }
   if (quoted) throw new Error('CSV contains an unterminated quoted field.');
@@ -124,22 +139,23 @@ export function parseCsv(text) {
     appendField();
     if (row.some((value) => value !== '')) {
       if (rows.length >= MAX_ROWS + 1) throw new Error('CSV exceeds the 100,000 row limit.');
-      rows.push(row);
+      rows.push({ values: row, rowNumber: rowStartLine });
     }
   }
   if (!rows.length) return { headers: [], records: [] };
-  const headers = rows.shift().map((value) => value.trim());
+  const headerRow = rows.shift();
+  const headers = headerRow.values.map((value) => value.trim());
   if (!headers.length || headers.some((value) => !value)) throw new Error('CSV headers must be non-empty.');
   if (new Set(headers.map((value) => value.toLowerCase())).size !== headers.length) throw new Error('CSV headers must be unique.');
   return {
     headers,
-    records: rows.map((values, index) => {
+    records: rows.map(({ values, rowNumber }) => {
       if (values.length > headers.length) {
-        throw new Error('CSV row ' + (index + 2) + ' contains more columns than the header row.');
+        throw new Error('CSV row ' + rowNumber + ' contains more columns than the header row.');
       }
       const record = {};
       headers.forEach((header, column) => { record[header] = values[column] ?? ''; });
-      return { rowNumber: index + 2, record };
+      return { rowNumber, record };
     }),
   };
 }
