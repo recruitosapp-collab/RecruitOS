@@ -14,12 +14,13 @@ const RESOURCE_DEFINITIONS = Object.freeze({
   },
   candidates: {
     module: 'Candidates', scope: 'candidates:read', store: 'candidates',
-    fields: ['id', 'candidateCode', 'code', 'name', 'status', 'skills', 'experience', 'currentLocation', 'preferredLocation', 'currentCtc', 'expectedCtc', 'noticePeriod', 'consentStatus', 'consentDate', 'recruiterId', 'vendorId', 'needsReview', 'createdAt', 'updatedAt'],
-    piiFields: ['email', 'phone', 'mobile', 'alternatePhone'],
+    fields: ['id', 'candidateCode', 'code', 'status', 'skills', 'experience', 'consentStatus', 'consentDate', 'recruiterId', 'vendorId', 'needsReview', 'createdAt', 'updatedAt'],
+    piiFields: ['name', 'email', 'phone', 'mobile', 'alternatePhone'],
   },
   submissions: {
     module: 'Candidates', scope: 'submissions:read', store: 'submissions',
-    fields: ['id', 'submissionId', 'candidateId', 'candidateName', 'requirementId', 'requirementCode', 'clientId', 'recruiterId', 'vendorId', 'source', 'stage', 'status', 'submittedAt', 'updatedAt'],
+    fields: ['id', 'submissionId', 'candidateId', 'requirementId', 'requirementCode', 'clientId', 'recruiterId', 'vendorId', 'source', 'stage', 'status', 'submittedAt', 'updatedAt'],
+    piiFields: ['candidateName'],
   },
   interviews: {
     module: 'Interviews', scope: 'interviews:read', store: 'interviews',
@@ -337,7 +338,7 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
     return errorResponse('PLAN_RESTRICTED', 'This module is not available on the tenant plan.', 403, requestId, rateHeaders);
   }
   const allRows = resourceRows(workspace, definition);
-  const allowPii = resource === 'candidates' && authenticated.scopes.includes('candidates:pii:read');
+  const allowPii = ['candidates', 'submissions'].includes(resource) && authenticated.scopes.includes('candidates:pii:read');
   const projected = allRows.map((row) => projectRecord(row, definition, allowPii));
   if (match[2]) {
     let id;
