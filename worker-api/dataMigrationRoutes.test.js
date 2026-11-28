@@ -122,6 +122,27 @@ async function uploadText(h, id, text) {
   }
 }
 
+
+async function prepareAuthorizedAttachmentImport(h) {
+  const job = await createImportJob(h, 'json', null, {
+    includeDocuments: true, includeAttachments: true, confirmSensitiveData: true,
+  });
+  const archive = {
+    archiveType: 'recruitos-data-archive', schemaVersion: '1.0.0',
+    source: { system: 'RecruitOS', environment: 'production' },
+    records: { clients: [], requirements: [], candidates: [], interviews: [] },
+    documents: [{ id: 'doc-1', title: 'Resume', privateFile: true, attachmentDataUrl: 'data:text/plain;base64,QQ==' }],
+    integrity: { signature: 'test-signature' },
+  };
+  await uploadText(h, job.id, JSON.stringify(archive));
+  const preview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps,
+  );
+  assert.equal(preview.status, 200);
+  assert.equal((await preview.json()).summary.errorRows, 0);
+  return job;
+}
+
 test('data migration routes are owner-only and same-origin for mutations', async () => {
   const nonOwner = harness({ owner: false });
   const denied = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs'), nonOwner.deps);
@@ -410,6 +431,73 @@ test('private attachment import requires explicit authorization and re-encrypts 
   assert.equal(commit.status, 200);
   assert.equal(h.storePayloads.documents[0].privateFileKey, '00000000-0000-4000-8000-000000000099');
   assert.equal(h.storePayloads.documents[0].attachmentDataUrl, undefined);
+});
+
+test('import commit reconciles a lost RPC response before cleaning staged private files', async () => {
+  const h = harness();
+  const job = await prepareAuthorizedAttachmentImport(h);
+  let removeCalls = 0;
+  h.deps.files.remove = async () => { removeCalls += 1; return { deleted: true }; };
+  const apply = h.repository.applyImport.bind(h.repository);
+  h.repository.applyImport = async (...args) => {
+    await apply(...args);
+    throw new Error('simulated connection loss after committed transaction');
+  };
+
+  const response = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps,
+  );
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.recoveredCommitResponse, true);
+  assert.equal(body.job.status, 'completed');
+  assert.equal(h.storePayloads.documents[0].privateFileKey, '00000000-0000-4000-8000-000000000099');
+  assert.equal(removeCalls, 0);
+});
+
+test('import commit preserves staged files when both apply and reconciliation outcomes are unknown', async () => {
+  const h = harness();
+  const job = await prepareAuthorizedAttachmentImport(h);
+  let applyAttempted = false;
+  let removeCalls = 0;
+  const getJob = h.repository.getJob.bind(h.repository);
+  h.repository.getJob = async (id) => {
+    if (applyAttempted) throw new Error('job read temporarily unavailable');
+    return await getJob(id);
+  };
+  h.repository.applyImport = async () => {
+    applyAttempted = true;
+    throw new Error('connection reset while awaiting transaction result');
+  };
+  h.deps.files.remove = async () => { removeCalls += 1; return { deleted: true }; };
+
+  const response = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps,
+  );
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(body.code, 'DATA_MIGRATION_COMMIT_OUTCOME_UNKNOWN');
+  assert.equal(body.jobId, job.id);
+  assert.equal(body.stagedFileCount, 1);
+  assert.equal(removeCalls, 0);
+  assert.equal(h.storePayloads.documents.length, 0);
+});
+
+test('import commit cleans staged files after a confirmed transaction conflict', async () => {
+  const h = harness();
+  const job = await prepareAuthorizedAttachmentImport(h);
+  let removeCalls = 0;
+  h.repository.applyImport = async () => {
+    throw Object.assign(new Error('workspace changed during transaction'), { status: 409 });
+  };
+  h.deps.files.remove = async () => { removeCalls += 1; return { deleted: true }; };
+
+  const response = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps,
+  );
+  assert.equal(response.status, 409);
+  assert.equal(removeCalls, 1);
+  assert.equal(h.storePayloads.documents.length, 0);
 });
 
 test('document attachment export requires explicit authorization', async () => {

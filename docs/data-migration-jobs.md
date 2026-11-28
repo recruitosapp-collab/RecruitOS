@@ -84,6 +84,7 @@ Current limits: 50 MB source/artifact, 256 KiB source/artifact chunks, 200 sourc
 5. Preview chunks are encrypted before persistence. Preview is non-mutating.
 6. Preview records the workspace and document-store `updated_at` versions. Commit re-reads both stores and rejects a stale preview with `409 DATA_MIGRATION_PREVIEW_STALE` before staging private attachments if either changed. It then uses a second optimistic `updated_at` check inside the atomic import RPC to catch edits racing between the commit snapshot and transaction. Workspace, document metadata and audit store writes occur in one database RPC transaction.
 7. Successful commit is idempotent. The job and workspace audit event record the actor and imported collection counts.
+8. Private attachments are staged before the atomic Postgres apply. If the apply response is lost, the Worker re-reads the durable job before cleanup: a completed job is returned as success without deleting referenced files; a confirmed non-completed job permits cleanup. If the job cannot be re-read, staged files are retained and the API returns `503 DATA_MIGRATION_COMMIT_OUTCOME_UNKNOWN` rather than risk dangling document references. Retry/reconcile the same job before any manual cleanup.
 
 The first version is merge-only. It does not provide replace/delete semantics or destructive overwrite modes.
 

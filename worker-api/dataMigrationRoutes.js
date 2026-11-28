@@ -866,6 +866,7 @@ export async function handleDataMigrationRoute(request, {
     if (validationErrorCount > 0) return json({ error: 'Resolve all validation errors before committing this import.', code: 'DATA_MIGRATION_VALIDATION_ERRORS', errorCount: validationErrorCount, errorReportUrl: '/api/integrations/data-migration/jobs/' + job.id + '/errors' }, 409);
 
     const stagedFiles = [];
+    let applyStarted = false;
     try {
       const previewChunks = await assembleChunks(repository, job.id, 'preview');
       const previewItems = previewChunks.flatMap((chunk) => Array.isArray(chunk.payload.items) ? chunk.payload.items : []);
@@ -941,12 +942,39 @@ export async function handleDataMigrationRoute(request, {
       const auditEvents = Array.isArray(auditSnapshot.payload) ? [...auditSnapshot.payload] : [];
       auditEvents.push(makeAuditEvent(actor, job, counts));
       const result = { imported: counts, totalImported: Object.values(counts).reduce((sum, value) => sum + value, 0), skippedDuplicates: job.progress?.duplicateRows || 0 };
+      applyStarted = true;
       const applied = await repository.applyImport(job.id, actor.id, {
         workspace: workspaceSnapshot, documents: documentsSnapshot, audit: auditSnapshot,
       }, workspace, documents, auditEvents, result);
+      if (!applied || applied.status !== 'completed') {
+        throw Object.assign(new Error('Import transaction did not confirm completion.'), { code: 'DATA_MIGRATION_COMMIT_OUTCOME_UNKNOWN' });
+      }
       if (applied.duplicate === true && stagedFiles.length) await Promise.allSettled(stagedFiles.map((id) => files.remove(id)));
       return json({ job: applied, result: applied.result || result, duplicate: applied.duplicate === true });
     } catch (error) {
+      // Storage writes happen before the Postgres transaction. If its response is
+      // lost, first reconcile the durable job before deleting staged objects: the
+      // transaction may have committed document references successfully.
+      if (applyStarted) {
+        let observedJob = null;
+        try { observedJob = await repository.getJob(job.id); } catch {}
+        if (observedJob?.status === 'completed') {
+          return json({
+            job: observedJob,
+            result: observedJob.result || {},
+            duplicate: true,
+            recoveredCommitResponse: true,
+          });
+        }
+        if (!observedJob) {
+          return json({
+            error: 'Import commit outcome could not be confirmed. Staged private files were retained to avoid breaking a possibly committed document reference. Retry this same job or reconcile it before cleanup.',
+            code: 'DATA_MIGRATION_COMMIT_OUTCOME_UNKNOWN',
+            jobId: job.id,
+            stagedFileCount: stagedFiles.length,
+          }, 503);
+        }
+      }
       const cleanup = await Promise.allSettled(stagedFiles.map((id) => files.remove(id)));
       const cleanupFailed = cleanup.filter((result) => result.status === 'rejected').length;
       if (cleanupFailed) return json({ error: 'Import failed and some staged private files need reviewed cleanup.', code: 'DATA_MIGRATION_FILE_CLEANUP_PENDING', cleanupFailed }, 503);
