@@ -72,6 +72,9 @@ begin
      or new.payload->>'privacyNoticeVersion' is distinct from old.payload->>'privacyNoticeVersion'
      or new.payload->>'channel' is distinct from old.payload->>'channel'
      or new.payload->'requestedCategories' is distinct from old.payload->'requestedCategories'
+     or new.payload->>'authorityEvidenceRef' is distinct from old.payload->>'authorityEvidenceRef'
+     or new.payload->>'sourceReference' is distinct from old.payload->>'sourceReference'
+     or new.payload->>'reasonCode' is distinct from old.payload->>'reasonCode'
      or new.payload->>'createdBy' is distinct from old.payload->>'createdBy'
      or new.payload->>'dueAt' is distinct from old.payload->>'dueAt' then
     raise exception 'RecruitOS privacy request identity and intake evidence are immutable' using errcode = '55000';
