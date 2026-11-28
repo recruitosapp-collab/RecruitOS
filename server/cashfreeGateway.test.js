@@ -10,25 +10,42 @@ const fakeFetch = async (url, init) => ({
   json: async () => ({ url, method: init.method, headers: init.headers, body: init.body ? JSON.parse(init.body) : null }),
 })
 
-test('Cashfree defaults to sandbox and remains disabled without credentials', () => {
+test('Cashfree requires explicit sandbox mode and remains disabled without credentials', () => {
   const empty = cashfreeConfig({})
   assert.equal(empty.enabled, false)
-  assert.equal(empty.mode, 'sandbox')
+  assert.equal(empty.mode, 'disabled')
   assert.equal(empty.baseUrl, 'https://sandbox.cashfree.com/pg')
-  assert.equal(cashfreeConfig({ CASHFREE_ENV: 'production', CASHFREE_CLIENT_ID: 'id', CASHFREE_CLIENT_SECRET: 'secret' }).baseUrl, 'https://api.cashfree.com/pg')
+  assert.equal(cashfreeConfig({ CASHFREE_ENV: 'sandbox' }).enabled, false)
+  const production = cashfreeConfig({ CASHFREE_ENV: 'production', CASHFREE_CLIENT_ID: 'id', CASHFREE_CLIENT_SECRET: 'secret' })
+  assert.equal(production.enabled, false)
+  assert.equal(production.mode, 'production')
+  assert.equal(production.baseUrl, 'https://sandbox.cashfree.com/pg')
+  assert.equal(production.clientId, '')
+  assert.equal(production.clientSecret, '')
 })
 
 test('sandbox readiness reports only missing names and never exposes credentials', () => {
   const missing = cashfreeSandboxReadiness({})
   assert.deepEqual(missing, {
     ready: false,
-    mode: 'sandbox',
-    baseUrl: 'https://sandbox.cashfree.com/pg',
-    missing: ['CASHFREE_CLIENT_ID', 'CASHFREE_CLIENT_SECRET'],
+    mode: 'disabled',
+    reason: 'SANDBOX_MODE_NOT_EXPLICIT',
+    missing: [],
   })
   const ready = cashfreeSandboxReadiness({ CASHFREE_ENV: 'sandbox', CASHFREE_CLIENT_ID: 'test-id', CASHFREE_CLIENT_SECRET: 'sandbox-secret' })
   assert.deepEqual(ready, { ready: true, mode: 'sandbox', baseUrl: 'https://sandbox.cashfree.com/pg', missing: [] })
   assert.equal(JSON.stringify(ready).includes('sandbox-secret'), false)
+})
+
+test('production credentials cannot trigger Cashfree network requests', async () => {
+  let calls = 0
+  const production = cashfreeConfig({ CASHFREE_ENV: 'production', CASHFREE_CLIENT_ID: 'live-id', CASHFREE_CLIENT_SECRET: 'live-secret' })
+  await assert.rejects(createCashfreeOrder(production, {
+    orderId: 'production-order', amountInr: 100, customerId: 'owner',
+    customerPhone: '9876543210', returnUrl: 'https://app.example.test/return',
+  }, { fetchImpl: async () => { calls += 1 } }), { code: 'CASHFREE_NOT_CONFIGURED' })
+  await assert.rejects(fetchCashfreeOrder(production, 'production-order', { fetchImpl: async () => { calls += 1 } }), { code: 'CASHFREE_NOT_CONFIGURED' })
+  assert.equal(calls, 0)
 })
 
 test('sandbox readiness blocks production and unknown modes even when credentials exist', () => {
