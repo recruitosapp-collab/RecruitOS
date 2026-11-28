@@ -1060,7 +1060,7 @@ test('webhook Cron fails closed before claiming deliveries when the platform egr
     await worker.scheduled({}, { ...baseEnv, RECRUITOS_WEBHOOK_ALLOWED_HOSTS: '*.example.com' });
     assert.equal(calls.length, 0);
 
-    await worker.scheduled({}, { ...baseEnv, RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'hooks.example.com' });
+    await worker.scheduled({}, { ...baseEnv, RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'hooks.partner.com' });
     assert.equal(calls.length, 1);
     assert.equal(calls[0].url.pathname, '/rest/v1/rpc/recruitos_claim_due_webhook_deliveries');
     assert.equal(JSON.parse(calls[0].init.body).p_environment, 'production');
