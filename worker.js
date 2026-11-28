@@ -2,7 +2,7 @@ import { createTenantStoreRepository } from './worker-api/tenantStore.js'
 import { createSessionRepository } from './worker-api/sessionStore.js'
 import { handleAuthSessionRoute } from './worker-api/authSessionRoutes.js'
 import { createPrivateDocumentRepository } from './worker-api/privateFileStorage.js'
-import { createDataMigrationRepository } from './worker-api/dataMigrationRepository.js'
+import { createDataMigrationRepository, purgeExpiredDataMigrationPayloads } from './worker-api/dataMigrationRepository.js'
 import { handleDataMigrationRoute } from './worker-api/dataMigrationRoutes.js'
 import { createBackupIntegrityService } from './worker-api/backupIntegrity.js'
 import { handleDocumentRoute } from './worker-api/documentRoutes.js'
@@ -326,5 +326,27 @@ export default {
     const assetResponse = await env.ASSETS.fetch(request);
     if (assetResponse.status !== 404 || request.method !== 'GET' || incomingUrl.pathname.includes('.')) return assetResponse;
     return env.ASSETS.fetch(new Request(new URL('/index.html', request.url), request));
+  },
+  async scheduled(controller, env, ctx) {
+    if (controller?.cron !== '0 * * * *'
+      || env.RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED !== 'true'
+      || !env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY
+      || env.RECRUITOS_PREVIEW_SUPABASE_URL || env.RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY) return;
+    const task = purgeExpiredDataMigrationPayloads({
+      supabaseUrl: env.SUPABASE_URL,
+      serviceRoleKey: env.SUPABASE_SECRET_KEY,
+      limit: 100,
+    }).then((result) => {
+      console.info('[RecruitOS data migration retention]', {
+        deletedChunks: Number(result?.deletedChunks) || 0,
+        expiredJobs: Number(result?.expiredJobs) || 0,
+      });
+    }).catch((error) => {
+      console.warn('[RecruitOS data migration retention]', {
+        status: Number(error?.status) || null,
+      });
+    });
+    if (ctx?.waitUntil) ctx.waitUntil(task);
+    else await task;
   },
 };
