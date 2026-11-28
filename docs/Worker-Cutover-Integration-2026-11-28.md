@@ -707,17 +707,18 @@ No Render setting, deployment, suspension or deletion was performed. The hard-co
 ### Current Worker architecture
 
 - One worker-api/routeConfig.js resolver and one switch(routeConfig.group) dispatcher in worker.js; five native families (auth/session, documents, workspace, team, settings), all default-off.
+- Latest code change e2a765b07a6199e612c4a5745c6edfeebf2753eb validates path shape and method before checking required runtime bindings. Malformed subpaths therefore remain 404 and unsupported methods 405 even when bindings are missing, avoiding a configuration-readiness signal for invalid requests. Two worker.test.js regressions were added; not yet executed.
 - One generic upstream fetch remains behind the native dispatcher and global fallback guard. The hard-coded rollback origin remains https://recruitos-api.onrender.com; validApiOrigin accepts HTTPS only.
 - Registered route handlers returning no Response fail closed with 501 WORKER_ROUTE_HANDLER_UNAVAILABLE; malformed/unregistered subpaths within an enabled family return 404; neither calls upstream.
 - Node route coverage remains source-level 12/22. Platform Admin, billing/Cashfree, AI, privacy, Public API/webhooks and Admin import/export remain unintegrated. Generic document CRUD still separates metadata/audit writes and external private-file side effects; Documents flag stays off.
 
 ### Production deploy workflow in this PR branch
 
-The branch changes .github/workflows/cloudflare-production-deploy.yml to manual workflow_dispatch only, with required boolean confirm_cloudflare_only; the job is restricted to main, runs npm ci, npm test, npm run build, deploys Worker/assets, then checks /api/health and /api/edge-health. It removes the deleted production-readiness push/checkout dependency and direct Render health/setup-status preflight curls. This workflow has not been dispatched and is not production cutover evidence.
+The branch changes .github/workflows/cloudflare-production-deploy.yml to manual workflow_dispatch only, with required boolean confirm_cloudflare_only; the job is restricted to main, runs npm ci, npm test, npm run lint, npm run build, deploys Worker/assets, then checks /api/health and /api/edge-health. It removes the deleted production-readiness push/checkout dependency and direct Render health/setup-status preflight curls. This workflow has not been dispatched and is not production cutover evidence.
 
 ### Current preview evidence
 
-Cloudflare's PR bot confirms Build Success and Deployment Success for runtime-code commit a8aa015: deployment 6e605bf4-d232-4966-bcd3-4c2be13d2279, URL https://codex-worker-cutover-integration-main-20261128-r11-recruitos.recruitos-app.workers.dev. Direct GETs to /api/health and /api/edge-health were inaccessible to the available web client; no route execution/auth/CRUD E2E is claimed. Preview binding isolation must be confirmed before sensitive testing.
+Cloudflare's PR bot confirms Build Success and Deployment Success for runtime-code commit a8aa015: deployment 6e605bf4-d232-4966-bcd3-4c2be13d2279, URL https://codex-worker-cutover-integration-main-20261128-r11-recruitos.recruitos-app.workers.dev. The later route-precedence code commit e2a765b and lint-workflow commit d50098d have no newer bot deployment record, so the preview is stale for those changes. Direct GETs to /api/health and /api/edge-health were inaccessible to the available web client; no route execution/auth/CRUD E2E is claimed. Preview binding isolation must be confirmed before sensitive testing.
 
 ### Validation and CI
 
