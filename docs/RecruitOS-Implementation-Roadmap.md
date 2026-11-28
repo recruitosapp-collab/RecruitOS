@@ -521,3 +521,7 @@ The Worker team API now rejects non-boolean JSON values for role `canEdit` / `ca
 ## Parallel Core ATS integration dependency — 2026-11-28
 
 PR #151 (based on the older PR #145 chain) adds `GET /api/workspace?view=placements` to `worker-api/workspaceRoutes.js` and `worker-api/tenantStore.js`. PR #186 is a separate child of #183 and modifies those same files for generic workspace/audit atomicity. These branches are parallel and must be reconciled before either combined route chain is merged to main. Port/rebase the placement registry read changes onto the #183 platform chain, then preserve/replay `replaceWorkspaceWithAudit`; do not resolve by taking either file wholesale. PR #184 is the UI child of #151 and remains default-off until the combined API and migration pass staging.
+
+
+- [x] Add read-only staging postflight SQL for the workspace RPC signature, SECURITY DEFINER/search_path and role grants.
+- [ ] Run the postflight only after the migration is applied to the disposable staging branch; do not run it against production as a substitute for staging.
