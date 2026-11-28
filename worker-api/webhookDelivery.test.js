@@ -5,6 +5,7 @@ import {
   deliverDueWebhooks,
   encryptWebhookSecret,
   isSafeWebhookEndpoint,
+  parseWebhookAllowedHosts,
   signWebhookPayload,
   webhookRetryDelayMs,
 } from './webhookDelivery.js';
@@ -52,6 +53,20 @@ test('rejects unsafe webhook destinations including private address literals', (
   ]) assert.equal(isSafeWebhookEndpoint(value), false, value);
 });
 
+test('parses exact platform egress hostnames and rejects wildcard or malformed entries', () => {
+  const allowed = parseWebhookAllowedHosts('hooks.example.com,api.partner.example');
+  assert.ok(allowed instanceof Set);
+  assert.deepEqual([...allowed], ['hooks.example.com', 'api.partner.example']);
+  assert.equal(parseWebhookAllowedHosts('*.example.com'), null);
+  assert.equal(parseWebhookAllowedHosts('https://hooks.example.com'), null);
+  assert.equal(parseWebhookAllowedHosts('hooks.example.com:443'), null);
+  assert.equal(parseWebhookAllowedHosts('127.0.0.1'), null);
+  assert.equal(parseWebhookAllowedHosts('hooks.example.com,hooks.example.com'), null);
+  assert.equal(parseWebhookAllowedHosts('hooks.example.com,metadata.internal'), null);
+  assert.equal(isSafeWebhookEndpoint('https://hooks.example.com/events', allowed), true);
+  assert.equal(isSafeWebhookEndpoint('https://other.example.com/events', allowed), false);
+});
+
 test('uses bounded exponential retry with jitter and a twelve-hour cap', () => {
   assert.equal(webhookRetryDelayMs(1, () => 0), 30_000);
   assert.equal(webhookRetryDelayMs(2, () => 0), 60_000);
@@ -76,7 +91,7 @@ test('delivers signed webhook and records a successful attempt without following
   const result = await deliverDueWebhooks({
     repository,
     encryptionKey,
-    environment: 'production',
+    environment: 'production', allowedHosts: new Set(['hooks.example.com']),
     now: () => Date.parse('2026-11-28T04:01:00.000Z'),
     fetchImpl: async (url, init) => {
       request = { url, init };
@@ -107,7 +122,7 @@ test('retries transient HTTP errors with a new bounded next-attempt time', async
     completeWebhookDelivery: async (input) => { completion = input; return { completed: true, status: 'retrying' }; },
   };
   const result = await deliverDueWebhooks({
-    repository, encryptionKey, environment: 'production', now: () => Date.parse('2026-11-28T04:01:00.000Z'), random: () => 0,
+    repository, encryptionKey, environment: 'production', allowedHosts: new Set(['hooks.example.com']), now: () => Date.parse('2026-11-28T04:01:00.000Z'), random: () => 0,
     fetchImpl: async () => new Response('ignored provider body', { status: 503 }),
   });
   assert.deepEqual(result, { claimed: 1, delivered: 0, retrying: 1, failed: 0 });
@@ -130,7 +145,7 @@ test('does not retry permanent 4xx responses and never persists provider respons
     completeWebhookDelivery: async (input) => { completion = input; return { completed: true, status: 'failed' }; },
   };
   const result = await deliverDueWebhooks({
-    repository, encryptionKey, environment: 'production', now: () => Date.parse('2026-11-28T04:01:00.000Z'),
+    repository, encryptionKey, environment: 'production', allowedHosts: new Set(['hooks.example.com']), now: () => Date.parse('2026-11-28T04:01:00.000Z'),
     fetchImpl: async () => new Response('sensitive receiver body', { status: 400 }),
   });
   assert.deepEqual(result, { claimed: 1, delivered: 0, retrying: 0, failed: 1 });
@@ -139,6 +154,44 @@ test('does not retry permanent 4xx responses and never persists provider respons
   assert.equal(Object.prototype.hasOwnProperty.call(completion, 'responseBody'), false);
 });
 
+
+test('rechecks the exact-host allowlist at delivery time and records a permanent policy failure', async () => {
+  const encrypted = await encryptWebhookSecret('blocked-secret-' + 'q'.repeat(24), encryptionKey);
+  let completion;
+  let fetchCalled = false;
+  const repository = {
+    claimDueWebhookDeliveries: async () => [{
+      delivery_id: deliveryId, event_id: eventId, subscription_id: subscriptionId,
+      claim_token: claimToken, attempt_number: 1, endpoint_url: 'https://removed.example.com/events',
+      secret_ciphertext: encrypted.ciphertext, secret_iv: encrypted.iv,
+      event_type: 'test.ping', payload: {},
+    }],
+    completeWebhookDelivery: async (input) => { completion = input; return { completed: true, status: 'failed' }; },
+  };
+  const result = await deliverDueWebhooks({
+    repository, encryptionKey, environment: 'production',
+    allowedHosts: new Set(['hooks.example.com']),
+    now: () => Date.parse('2026-11-28T04:01:00.000Z'),
+    fetchImpl: async () => { fetchCalled = true; return new Response('', { status: 204 }); },
+  });
+  assert.deepEqual(result, { claimed: 1, delivered: 0, retrying: 0, failed: 1 });
+  assert.equal(fetchCalled, false);
+  assert.equal(completion.errorCode, 'DESTINATION_NOT_ALLOWED');
+  assert.equal(completion.retryable, false);
+  assert.equal(completion.nextAttemptAt, null);
+});
+
+test('refuses to claim deliveries when the egress allowlist is missing', async () => {
+  let claimed = false;
+  const repository = {
+    claimDueWebhookDeliveries: async () => { claimed = true; return []; },
+    completeWebhookDelivery: async () => ({ completed: true }),
+  };
+  await assert.rejects(deliverDueWebhooks({
+    repository, encryptionKey, environment: 'production',
+  }), /destination allowlist is required/);
+  assert.equal(claimed, false);
+});
 
 test('refuses to claim webhook deliveries without an explicit environment', async () => {
   const repository = {
