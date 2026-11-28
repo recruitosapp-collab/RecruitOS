@@ -630,3 +630,20 @@ The 11 diverged branch merge bases and ahead/behind counts are recorded in the p
 ## Final code-head syntax checkpoint — 2026-11-28 17:03 IST
 
 Last code commit f44a085543cacd153656273f818d94b824c32023 is 99 commits ahead and zero behind main. All 27 modified Worker/Node JavaScript source and test files passed syntax-only V8 parsing after module import/export declarations were removed. The tenantStore adapter test syntax issue was fixed before this parse. No test suite, build, lint or PostgreSQL execution is claimed.
+
+
+## Fresh complete open-PR ancestry scan — 2026-11-28 18:00 IST
+
+The GitHub REST open-pull-request listing returned 186 open PRs across two pages (100 + 86). Filtering titles and bodies for Worker, Cloudflare, Render, webhook, billing, Cashfree, tenant, import/export, privacy and document scope identified 183 relevant PRs. Matching each relevant PR's exact `base.sha` to another open PR's exact `head.sha` produced 160 parent edges and 23 roots. This is a direct SHA match, not a branch-name guess.
+
+Key exact dependency paths:
+
+- Platform / Worker foundation: `#139 → #141 → #142 → #143 → #145 → #146 → #149 → #154 → #156 → #159 → #161 → #163 → #170 → #175 → #177 → #179 → #183 → #186 → #187`.
+- Public API / webhook / registry: `#187 → #191 → #192 → #189 → #193 → #195 → #200 → #201 → #202 → #203 → #205`.
+- Admin import/export: `#187 → #191 → #192 → #189 → #194 → #196 → #198 → #199 → #204 → #206`.
+- Core ATS / privacy: `#139 → #141 → #142 → #143 → #145 → #151 → #155 → #158 → #162 → #165 → #168 → #171 → #174 → #178 → #181`; #151 also has child #184.
+- AI: `#139 → #157 → #160 → #164 → #167 → #169 → #173 → #180 → #182 → #185 → #197`; separate billing hardening path `#169 → #172 → #176`.
+
+PR #188 is an independent root: base `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`. It is not an ancestry child of #177/#183/#186; the compatible #177/#179 team mutation changes are selectively ported into #188 with explicit reconciliation rather than a blind merge.
+
+All 61 Worker-named branches were compared against the same main SHA: 50 returned main as exact merge base with zero behind; 11 returned non-main merge bases and nonzero behind counts. The 11 diverged branch names and exact ahead/behind values remain in the table above. PR #188's latest head must be refreshed from the live PR metadata after the final commit; its branch remains zero behind main.
