@@ -1,6 +1,6 @@
 # RecruitOS privacy-request workflow foundation
 
-Status: isolated domain helper and tests only. It is not wired to an API, database table, UI, or document-storage operation and must not be exposed as a production DPDP workflow.
+Status: the domain helper, Worker-only GET/POST/PATCH request API, tenant-scoped request/event tables and service-role RPCs are now in source behind `RECRUITOS_WORKER_PRIVACY_ROUTES_ENABLED`. The migration is not applied, the route is not deployed, and there is no privacy UI or Node/Render compatibility endpoint. Fulfilment remains fail-closed with HTTP 501 until the real consent, access, correction and erasure executors are connected. This is not yet a production DPDP workflow.
 
 ## Scope
 
@@ -10,22 +10,24 @@ This slice provides a provider-independent workflow for access, correction, eras
 
 ## Controls implemented
 
-- Every request is tenant-bound and requires an authenticated actor with an explicit privacy permission. The owner capability bypasses individual permissions; other roles need the exact receive, verify, review, approve, fulfil, manage or legal-hold permission.
+- Every request is tenant-bound and requires a durable Worker session. The tenant is injected from the Worker request context, never accepted from the browser. Candidate editors may receive a request and Candidate readers may see summaries; only the workspace owner may verify, review, approve, reject, cancel or manage legal holds in this first role mapping.
 - Requester and subject identifiers, evidence references and source references must be opaque IDs. Unknown request fields, email-like references, free-text reason codes and personal-value fields are rejected.
 - Identity verification is a prerequisite for review and approval. Authorised representatives must provide an authority reference and use signed-authority or manual-review verification.
-- Request events are append-only at the domain-helper level and record actor, role, UTC timestamp, changed field names and bounded reason/evidence references. Summaries omit subject/requester references.
+- Request events are stored in a separate append-only `privacy_request_events` table and record actor, role, UTC timestamp, changed field names and bounded reason/evidence references. The request payload and event append are committed by one RPC with expected timestamp/event-count concurrency checks. API summaries omit subject/requester references.
 - Access export manifests are scoped to approved categories and contain record references only, never CV bytes or personal-data payloads. Encrypted delivery is required but payload creation and delivery are not implemented.
 - Erasure plans classify every record as delete, redact or retain. Financial references and audit metadata cannot enter the default delete list. Legal holds block erasure planning/fulfilment and invalidate any previously approved erasure plan.
-- Plan approval and fulfilment are separate explicit actions. The plan marks database and private-file mutation as false and requires human execution. No data is deleted by this helper.
+- Plan approval and fulfilment are separate explicit actions. The plan marks database and private-file mutation as false and requires human execution. The API currently blocks all fulfilment with HTTP 501; in particular, a consent-withdrawal request cannot be marked fulfilled until candidate consent status and linked-CV review state are changed atomically by a dedicated executor.
 
 ## Integration and release gates
 
 1. Obtain legal/privacy approval for notice versioning, policy scope, reason codes, retention basis and response timelines.
-2. Add tenant-scoped relational request, request-event and request-item/plan tables with foreign keys, tenant-aware uniqueness, append-only event permissions and RLS/service-role boundaries aligned with the database schema. State transition and audit append must be atomic.
-3. Add authenticated local API and Worker adapters that derive actor and tenant from the server session, not the request body.
-4. Connect access manifests to tenant/subject-scoped field-level exports, encrypted private-file packaging and short-lived audited delivery.
-5. Connect approved erasure plans to an idempotent human-approved cleanup executor with legal-hold checks, retained-record minimisation, private-file deletion and orphan recovery.
-6. Add disposable-PostgreSQL concurrency, cross-tenant, retry, legal-hold and rollback tests plus signed-in browser tests.
-7. Rehearse backup, access export and erasure in staging before production approval.
+2. [x] Add tenant-scoped `privacy_requests` and `privacy_request_events` tables, composite tenant/request keys, append-only event trigger, RLS and service-role-only RPCs. Migration `20261128070000_recruitos_privacy_request_worker_api.sql` is source-only and unapplied.
+3. [x] Add authenticated Worker GET/POST/PATCH adapters that derive actor and tenant from the durable session and Worker tenant binding. The route is Worker-only and never falls through to the Render upstream; its flag is disabled by default.
+4. [ ] Add Node compatibility only if it can remain Worker-first without introducing a Render-dependent path; add the privacy request UI and owner workflow.
+5. [ ] Connect consent-withdrawal fulfilment to an atomic candidate consent/evidence/CV-retention RPC. Until then, fulfilment is HTTP 501 and no request can be marked fulfilled through this API.
+6. [ ] Connect access manifests to tenant/subject-scoped field-level exports, encrypted private-file packaging and short-lived audited delivery.
+7. [ ] Connect approved erasure plans to an idempotent human-approved cleanup executor with legal-hold checks, retained-record minimisation, private-file deletion and orphan recovery.
+8. [ ] Add disposable-PostgreSQL concurrency, cross-tenant, retry, legal-hold and rollback tests plus signed-in Worker tests.
+9. [ ] Rehearse access export and erasure in staging before production approval.
 
-No migration, live storage operation, customer-data mutation or production deployment is part of this increment.
+No migration was applied, no live storage operation or customer-data mutation occurred, and no production deployment was made in this increment.
