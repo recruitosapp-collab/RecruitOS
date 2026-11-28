@@ -262,3 +262,12 @@ Candidate name is a PII field: it is omitted from both interview list and detail
 The RPC locks the agency and workspace snapshot, reconciles the complete interview ID set, compares every persisted scalar field and reconciles all append-only interview_events with workspace history before returning the detail record. An incomplete projection returns only an empty projection_ready=false marker; only that marker permits a complete same-tenant compatibility fallback. RPC errors and malformed responses fail closed with HTTP 503.
 
 The source-only migration is supabase/migrations/20261129010000_recruitos_interview_registry_detail_read.sql. Its preflight, metadata-only postflight and disposable-staging-only rollback scripts are under supabase/verification/. The migration has not been applied to any shared or production database. PostgreSQL replay/rollback, query-plan/concurrency checks and signed-in two-tenant Worker E2E remain release gates.
+
+
+## Transactional interview webhook events
+
+The interview lifecycle event registry now has a specialized transactional outbox hook. Inserts into append-only public.interview_events are mapped to interview.scheduled, interview.updated or interview.completed and enqueued through the existing tenant-scoped webhook event/delivery tables. The payload contains interview ID/reference, candidate/requirement/client IDs, changed field names, status, outcome, round and date only; candidate name/contact data, feedback, meeting links, actor names and event snapshots are excluded.
+
+The compatibility workspace trigger now checks for a newly persisted interview event whose event-specific outbox idempotency key exists. It suppresses its generic interview event when the precise event was already emitted. If the workspace update occurs before the specialized interview event insert (the candidate-pipeline atomic path), the precise event trigger replaces the uncommitted generic row and its zero-attempt deliveries in the same transaction. This avoids duplicate deliveries while retaining a generic fallback for legacy workspace writes without a persisted interview event.
+
+The source-only migration is supabase/migrations/20261129020000_recruitos_interview_webhook_outbox.sql. Run the read-only preflight/postflight scripts in supabase/verification/ and use the rollback only in disposable staging. It has not been applied to a shared or production database.
