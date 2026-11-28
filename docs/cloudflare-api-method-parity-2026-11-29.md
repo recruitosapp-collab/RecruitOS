@@ -1,0 +1,99 @@
+# RecruitOS exact Node / Cloudflare Worker method-parity inventory
+
+**Snapshot:** PR #188 integration branch, source state at `0cb91b95f381745c2480fbc1645a7323d03abcf5` (2026-11-29 UTC review).  
+**Node source:** `server/index.js`, blob `885d5dd34fe1cff049478f4972e070bdd52223ec`.  
+**Worker source:** `worker.js`, blob `9c3dee501e49667f927012489bab428f428ed4e4`.  
+**Route registry:** `worker-api/routeConfig.js`, blob `4adf6549c529b84981af834024707418ec292cb4`.  
+**Path reservation/normalization:** `worker-api/legacyFallback.js`, blob `494fbf9c9c0a6c989fae21fdbf9c560a419ae102`.  
+**Base:** `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+
+This is a method-level inventory, not a statement that all native handlers are enabled or accepted for production. It replaces the earlier coarse `12/22` summary: the current Node source has **43 method/path combinations across 32 path templates**. PR #188 has **24 native method/path registrations (55.8%)**; **19 combinations remain Node/Render-only**. All five native route-family flags remain default-off.
+
+## Exact method/path matrix
+
+| # | Node method | Node path template | PR #188 Worker dispatch | Gate / gap |
+|---:|---|---|---|---|
+| 1 | GET | `/api/health` | Native local health response | Added in PR #188; edge HTTP still needs staging proof |
+| 2 | GET | `/api/auth/setup-status` | Native auth/session | `RECRUITOS_WORKER_AUTH_ROUTES_ENABLED`; auth E2E pending |
+| 3 | GET | `/api/audit` | Native team | `RECRUITOS_WORKER_TEAM_ROUTES_ENABLED`; audit migration/tenant E2E pending |
+| 4 | POST | `/api/auth/setup` | Native auth/session | Owner + membership + session + audit RPC source integrated; PostgreSQL replay pending |
+| 5 | POST | `/api/auth/login` | Native auth/session | Password compatibility and rate-limit E2E pending |
+| 6 | GET | `/api/auth/session` | Native auth/session | Membership-aware durable session lookup; two-tenant E2E pending |
+| 7 | GET | `/api/platform-admin/status` | Missing | Platform Admin dependency chain not integrated |
+| 8 | GET | `/api/platform-admin/workspaces` | Missing | Platform Admin dependency chain not integrated |
+| 9 | GET | `/api/platform-admin/workspaces/:tenantId/controls` | Missing | Platform Admin dependency chain not integrated |
+| 10 | PATCH | `/api/platform-admin/workspaces/:tenantId/controls` | Missing | Platform Admin atomic-controls chain not integrated |
+| 11 | PATCH | `/api/platform-admin/workspaces/:tenantId/plan` | Missing | Platform Admin plan lifecycle not integrated |
+| 12 | PATCH | `/api/platform-admin/workspaces/:tenantId/trial` | Missing | Platform Admin trial lifecycle not integrated |
+| 13 | POST | `/api/platform-admin/workspaces/:tenantId/credits` | Missing | Platform Admin credit adjustment not integrated |
+| 14 | GET | `/api/platform-admin/workspaces/:tenantId/audit` | Missing | Platform Admin audit read not integrated |
+| 15 | GET | `/api/platform-admin/workspaces/:tenantId/details` | Missing | Platform Admin detail read not integrated |
+| 16 | GET | `/api/roles` | Native team | `RECRUITOS_WORKER_TEAM_ROUTES_ENABLED`; atomic RPC migration source-only |
+| 17 | POST | `/api/roles` | Native team | `RECRUITOS_WORKER_TEAM_ROUTES_ENABLED`; atomic RPC migration source-only |
+| 18 | PATCH | `/api/roles/:id` | Native team | Node-compatible `[\\w-]+` ID grammar; atomic RPC migration source-only |
+| 19 | DELETE | `/api/roles/:id` | Native team | Node-compatible `[\\w-]+` ID grammar; atomic RPC migration source-only |
+| 20 | GET | `/api/users` | Native team | `RECRUITOS_WORKER_TEAM_ROUTES_ENABLED`; two-tenant CRUD E2E pending |
+| 21 | POST | `/api/users` | Native team | `RECRUITOS_WORKER_TEAM_ROUTES_ENABLED`; membership/audit transaction replay pending |
+| 22 | PATCH | `/api/users/:id` | Native team | Node-compatible `[\\w-]+` ID grammar; membership/session revocation E2E pending |
+| 23 | DELETE | `/api/users/:id` | Native team | Node-compatible `[\\w-]+` ID grammar; membership/session revocation E2E pending |
+| 24 | GET | `/api/backup` | Missing | Backup/restore route not integrated; keep separate and gated |
+| 25 | POST | `/api/backup/restore` | Missing | Backup/restore route not integrated; restore compensation tests required |
+| 26 | POST | `/api/billing/cashfree/webhook` | Missing | Cashfree signature/idempotency route chain not integrated |
+| 27 | GET | `/api/billing/subscription` | Missing | Subscription lifecycle not integrated |
+| 28 | POST | `/api/billing/subscription` | Missing | Subscription lifecycle not integrated |
+| 29 | GET | `/api/billing/ai-ledger` | Missing | AI credit ledger route not integrated |
+| 30 | POST | `/api/billing/ai-ledger` | Missing | AI credit mutation route not integrated |
+| 31 | GET | `/api/billing/entitlements` | Missing | Billing entitlement route not integrated |
+| 32 | GET | `/api/settings` | Native settings | `RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED`; atomic settings migration source-only |
+| 33 | PUT | `/api/settings` | Native settings | `RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED`; atomic settings/audit replay pending |
+| 34 | GET | `/api/ai/models` | Missing | Node uses local Ollama; Worker needs separate provider implementation |
+| 35 | POST | `/api/ai/generate` | Missing | Node uses local Ollama; Worker-native Gemini chain not integrated |
+| 36 | GET | `/api/workspace` | Native workspace | `RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED`; atomic Workspace/ATS reconciliation pending |
+| 37 | PUT | `/api/workspace` | Native workspace | `RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED`; atomic Workspace/audit replay pending |
+| 38 | GET | `/api/documents` | Native documents | `RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED`; private Storage E2E pending |
+| 39 | PUT | `/api/documents` | Native documents | Metadata/audit and Storage compensation are not yet one accepted transaction |
+| 40 | POST | `/api/documents` | Native documents | Metadata/audit and private-file staging/compensation are not yet release-accepted |
+| 41 | PATCH | `/api/documents/:id/retention` | Native documents | Generic metadata/audit atomicity still pending; PR #64 covers only a specific batch |
+| 42 | DELETE | `/api/documents/:id` | Native documents | Private-file delete compensation and recovery still pending |
+| 43 | POST | `/api/auth/logout` | Native auth/session | `RECRUITOS_WORKER_AUTH_ROUTES_ENABLED`; session revocation E2E pending |
+
+## Counts and interpretation
+
+- Node method/path combinations: **43**.
+- Distinct Node path templates: **32**.
+- PR #188 native registrations: **24**.
+- Node combinations without a native PR #188 handler: **19** (Platform Admin 9, backup 2, billing 6, AI 2).
+- Native registrations are not equivalent to production acceptance: all five route-family flags are default-off, migrations remain unapplied, and authenticated edge tests are outstanding.
+- The extra Worker-only `GET /api/edge-health`, Public API v1, and Admin Integrations/Data Migration paths are not Node parity rows; they are additive Worker capabilities and must have their own auth, tenant, method, rate-limit and fallback contracts.
+
+## Route-normalization correction in PR #188
+
+The prior registry lowercased the entire normalized path before method matching. That rejected uppercase resource IDs even though Node's role/user route regex accepts `[\\w-]+`. The current integration change:
+- uses normalized candidates only to identify the route family;
+- validates methods against the original-case, separator-canonical path;
+- rejects percent-encoded path segments and noncanonical slash/backslash shapes;
+- restricts role/user item IDs to Node's `[\\w-]+` grammar;
+- preserves uppercase IDs while still rejecting uppercase route prefixes and malformed paths.
+
+The exact updated `worker-api/routeConfig.test.js` was executed in an isolated V8 harness against the fetched committed source: **13/13 passed**. This is not a substitute for `npm test`, Vite build, oxlint or full Node/Worker E2E.
+
+## Live configuration snapshot (read-only)
+
+- Production Worker `recruitos`: `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; no `RECRUITOS_WORKER_*` flags are present. The last production deployment is version 27 from 2026-11-25 08:04 UTC. Production still permits the legacy path and has not switched to the PR #188 runtime.
+- Isolated PR preview `recruitos-cutover-pr188-20261128-run11`: fallback is `true`; all five native route flags are absent/default-off; Supabase URL is a synthetic `.invalid` host; no production secret values are present; no `ASSETS` binding is configured. This preview can exercise fail-closed API/health behavior only after an edge request reaches it; it cannot prove authenticated CRUD or frontend E2E.
+- The latest preview deployment annotation is for an older runtime snapshot (`7bb941`), not the current PR #188 code. Cloudflare telemetry query for the preview script returned zero request/event rows in the checked window; external HTTP attempts did not produce a Worker invocation.
+
+## Release gates
+
+Do not enable native route flags or disable production fallback until the latest isolated RecruitOS staging deployment proves:
+1. Current-head Worker edge HTTP execution and health response.
+2. Existing password compatibility, setup/login/logout, session expiry and revocation.
+3. Two-tenant isolation for every store, registry, document and membership lookup.
+4. CRUD plus atomic audit rollback/concurrency for team, workspace and settings.
+5. Billing/Cashfree signature verification, idempotency, subscription and AI-credit lifecycle.
+6. Document upload/download/retention/delete with metadata/audit atomicity and private-file compensation.
+7. Synthetic Admin import/export, bounded CSV/XLSX parsing, encrypted chunks, resumable commit reconciliation and tenant binding.
+8. Frontend E2E against a real isolated asset build and disposable Supabase project.
+9. Observability and rollback to the live Render standby.
+
+Render remains active as standby. No production binding, Render service, production database, migration or customer data was changed by this inventory.
