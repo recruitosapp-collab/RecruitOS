@@ -501,3 +501,14 @@ The Worker team API now rejects non-boolean JSON values for role `canEdit` / `ca
 - [ ] Extend owner bootstrap persistence so the owner record and initialization audit event commit in one RPC/transaction.
 - [ ] Add atomic documents+audit persistence with staged private-file uploads, compensating cleanup on RPC failure, and deletion of superseded Storage objects only after metadata/audit commit.
 - [ ] Integrate sibling AI Billing subscription/Cashfree dispatch and AI model discovery without duplicating their handlers; preserve fail-closed method routing and raw-byte webhook signature verification.
+
+
+## 2026-11-28 — Generic workspace + audit atomicity
+
+- [x] Replace the generic Worker `PUT /api/workspace` branch's separate workspace-store write and audit append with `replaceWorkspaceWithAudit`.
+- [x] Add `recruitos_replace_workspace_with_audit`: tenant agency serialization, active membership/user/role revalidation, role-module authorization derived from audit entities, full expected-snapshot compare-and-swap, validated audit append and workspace/audit upserts in one transaction.
+- [x] Make missing adapters and RPC errors fail closed with HTTP 503; stale snapshots return HTTP 409; no-op requests use the same atomic compare-and-swap without writes.
+- [x] Add route, adapter and migration-contract regression tests plus an isolated Cloudflare runtime smoke harness.
+- [ ] Run focused Node suites from a complete repository checkout, full `npm test`, Vite build and oxlint.
+- [ ] Compile/replay/rollback and concurrency-test the migration in disposable PostgreSQL staging; verify active-role revocation and two-tenant isolation.
+- [ ] Do not apply the migration to the shared RecruitOS Supabase project or enable the production workspace flag before staging acceptance.

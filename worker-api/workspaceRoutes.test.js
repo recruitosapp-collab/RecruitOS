@@ -29,9 +29,19 @@ function harness({ actor = owner, workspace = baseWorkspace(), settings = {} } =
   const writes = [];
   const recruitmentCalls = [];
   const placementCalls = [];
+  const workspaceAtomicCalls = [];
   const stores = {
     async readStore(key) { return data[key] ?? null; },
     async writeStore(key, value) { data[key] = value; writes.push({ key, value }); },
+    async replaceWorkspaceWithAudit(expectedWorkspace, workspace, auditEvents, actorId, actorRoleId) {
+      workspaceAtomicCalls.push({ expectedWorkspace, workspace, auditEvents, actorId, actorRoleId });
+      if (JSON.stringify(data.workspace ?? null) !== JSON.stringify(expectedWorkspace ?? null)) {
+        return { saved: false, reason: 'conflict' };
+      }
+      data.workspace = structuredClone(workspace);
+      if (auditEvents.length) data['audit-events'] = [...(data['audit-events'] || []), ...structuredClone(auditEvents)];
+      return { saved: true, reason: null, changed: true };
+    },
     async recordRecruitmentWorkflow(payload) {
       recruitmentCalls.push(payload);
       data.workspace = payload.workspace;
@@ -46,7 +56,7 @@ function harness({ actor = owner, workspace = baseWorkspace(), settings = {} } =
     },
   };
   const sessions = { async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {} };
-  return { data, writes, stores, sessions, recruitmentCalls, placementCalls };
+  return { data, writes, stores, sessions, recruitmentCalls, placementCalls, workspaceAtomicCalls };
 }
 
 test('GET returns workspace data filtered by role permissions and plan entitlements', async () => {
@@ -66,6 +76,68 @@ test('owner can initialize an empty workspace and records an audit event', async
   assert.equal(response.status, 200);
   assert.deepEqual(h.data.workspace, input);
   assert.equal(h.data['audit-events'][0].action, 'initialized');
+  assert.equal(h.workspaceAtomicCalls.length, 1);
+  assert.equal(h.workspaceAtomicCalls[0].actorId, owner.id);
+  assert.equal(h.workspaceAtomicCalls[0].actorRoleId, 'owner');
+  assert.equal(h.writes.length, 0);
+});
+
+
+test('generic workspace updates persist the snapshot and audit through one atomic RPC adapter', async () => {
+  const h = harness();
+  const input = structuredClone(h.data.workspace);
+  input.clients[0].name = 'Client One Updated';
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 200);
+  assert.equal(h.workspaceAtomicCalls.length, 1);
+  assert.equal(h.workspaceAtomicCalls[0].auditEvents.length, 1);
+  assert.equal(h.workspaceAtomicCalls[0].auditEvents[0].entityType, 'Client');
+  assert.equal(h.workspaceAtomicCalls[0].auditEvents[0].actorId, owner.id);
+  assert.equal(h.data.workspace.clients[0].name, 'Client One Updated');
+  assert.equal(h.data['audit-events'].length, 1);
+  assert.equal(h.writes.length, 0);
+});
+
+test('generic workspace updates fail closed when the atomic adapter is missing', async () => {
+  const h = harness();
+  const before = structuredClone(h.data.workspace);
+  const input = structuredClone(before);
+  input.clients[0].name = 'Must Not Persist';
+  delete h.stores.replaceWorkspaceWithAudit;
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'WORKSPACE_PERSISTENCE_UNAVAILABLE');
+  assert.deepEqual(h.data.workspace, before);
+  assert.equal(h.data['audit-events'].length, 0);
+  assert.equal(h.writes.length, 0);
+});
+
+test('generic workspace optimistic conflicts do not overwrite the current snapshot', async () => {
+  const h = harness();
+  const before = structuredClone(h.data.workspace);
+  const input = structuredClone(before);
+  input.clients[0].name = 'Stale Update';
+  h.stores.replaceWorkspaceWithAudit = async () => ({ saved: false, reason: 'conflict' });
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).code, 'WORKSPACE_CONFLICT');
+  assert.deepEqual(h.data.workspace, before);
+  assert.equal(h.data['audit-events'].length, 0);
+  assert.equal(h.writes.length, 0);
+});
+
+test('generic workspace RPC errors return 503 without a non-atomic fallback', async () => {
+  const h = harness();
+  const before = structuredClone(h.data.workspace);
+  const input = structuredClone(before);
+  input.clients[0].name = 'Must Roll Back';
+  h.stores.replaceWorkspaceWithAudit = async () => { throw new Error('database details must not escape'); };
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'WORKSPACE_PERSISTENCE_UNAVAILABLE');
+  assert.deepEqual(h.data.workspace, before);
+  assert.equal(h.data['audit-events'].length, 0);
+  assert.equal(h.writes.length, 0);
 });
 
 test('recruiter writes only permitted candidate fields and cannot overwrite client data', async () => {
