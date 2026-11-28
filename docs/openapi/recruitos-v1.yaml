@@ -522,7 +522,7 @@ components:
                   role: { type: string, maxLength: 200 }
                   round: { type: string, maxLength: 80 }
                   date: { type: string, format: date }
-                  time: { type: string, pattern: '^(?:[01]\\d|2[0-3]):[0-5]\\d
+                  time: { type: string, pattern: '^(?:[01]\d|2[0-3]):[0-5]\d$' }
       content:
         application/json:
           schema:
@@ -632,7 +632,7 @@ components:
                   endAtUtc: { type: [string, 'null'], format: date-time }
                   type: { type: string, enum: [Video, Phone, In-person] }
                   interviewer: { type: string, maxLength: 200 }
-                  meetingLink: { type: string, maxLength: 2048, pattern: '^$|^https?://[^\\s]+
+                  meetingLink: { type: string, maxLength: 2048, pattern: '^$|^https?://[^\s]+$' }
                   status: { type: string, enum: [Scheduled, 'Awaiting Feedback', Completed, Cancelled] }
                   outcome: { type: string, enum: ['', Positive, Hold, Negative, Reschedule] }
                   feedback: { type: string, maxLength: 5000 }
