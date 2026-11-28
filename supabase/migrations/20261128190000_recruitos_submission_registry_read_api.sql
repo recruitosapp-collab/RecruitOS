@@ -51,6 +51,10 @@ declare
   v_workspace_count bigint := 0;
   v_distinct_count bigint := 0;
   v_registry_count bigint := 0;
+  v_workspace_pipeline_events jsonb := '[]'::jsonb;
+  v_workspace_event_count bigint := 0;
+  v_distinct_event_count bigint := 0;
+  v_registry_event_count bigint := 0;
   v_projection_ready boolean := false;
   v_status text := nullif(trim(coalesce(p_status, '')), '');
   v_total bigint := 0;
@@ -145,13 +149,52 @@ begin
     return jsonb_build_object('rows', '[]'::jsonb, 'total', 0, 'projection_ready', false);
   end if;
 
+  if exists (
+    select 1
+      from jsonb_array_elements(v_workspace_submissions) as item(value)
+     where item.value ? 'stageHistory'
+       and item.value -> 'stageHistory' <> 'null'::jsonb
+       and jsonb_typeof(item.value -> 'stageHistory') is distinct from 'array'
+  ) then
+    return jsonb_build_object('rows', '[]'::jsonb, 'total', 0, 'projection_ready', false);
+  end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'event_id', history_item.value ->> 'id',
+    'submission_id', submission_item.value ->> 'id',
+    'candidate_record_id', coalesce(nullif(trim(submission_item.value ->> 'candidateId'), ''), nullif(trim(submission_item.value ->> 'candidateRecordId'), '')),
+    'requirement_record_id', coalesce(nullif(trim(submission_item.value ->> 'requirementId'), ''), nullif(trim(submission_item.value ->> 'requirementRecordId'), '')),
+    'client_record_id', nullif(trim(submission_item.value ->> 'clientId'), ''),
+    'from_stage', nullif(trim(history_item.value ->> 'fromStage'), ''),
+    'to_stage', coalesce(history_item.value ->> 'stage', history_item.value ->> 'toStage'),
+    'action', history_item.value ->> 'action',
+    'actor_id', history_item.value ->> 'actorId',
+    'actor_name', history_item.value ->> 'actorName',
+    'notes', coalesce(history_item.value ->> 'notes', ''),
+    'occurred_at', history_item.value ->> 'at'
+  )), '[]'::jsonb)
+    into v_workspace_pipeline_events
+    from jsonb_array_elements(v_workspace_submissions) as submission_item(value)
+    cross join lateral jsonb_array_elements(
+      case when jsonb_typeof(submission_item.value -> 'stageHistory') = 'array'
+        then submission_item.value -> 'stageHistory' else '[]'::jsonb end
+    ) as history_item(value);
+
+  select count(*), count(distinct nullif(trim(item.value ->> 'event_id'), ''))
+    into v_workspace_event_count, v_distinct_event_count
+    from jsonb_array_elements(v_workspace_pipeline_events) as item(value);
   select count(*) into v_registry_count
     from public.submissions s
    where s.tenant_id = p_tenant_id;
+  select count(*) into v_registry_event_count
+    from public.pipeline_events e
+   where e.tenant_id = p_tenant_id;
 
   -- Compare every snapshot ID and persisted lifecycle/attribution field. A partial,
   -- stale or legacy projection is never paged as if it were complete.
   v_projection_ready := v_workspace_count = v_registry_count
+    and v_workspace_event_count = v_distinct_event_count
+    and v_workspace_event_count = v_registry_event_count
     and not exists (
       select 1
         from jsonb_array_elements(v_workspace_submissions) as item(value)
@@ -188,6 +231,38 @@ begin
              from jsonb_array_elements(v_workspace_submissions) as item(value)
             where item.value ->> 'id' = s.submission_id
          )
+    )
+    and not exists (
+      select 1
+        from jsonb_array_elements(v_workspace_pipeline_events) as item(value)
+       where coalesce(item.value ->> 'event_id', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+          or not exists (
+            select 1
+              from public.pipeline_events e
+             where e.tenant_id = p_tenant_id
+               and e.event_id = (item.value ->> 'event_id')::uuid
+               and e.submission_id = item.value ->> 'submission_id'
+               and e.candidate_record_id = item.value ->> 'candidate_record_id'
+               and e.requirement_record_id = item.value ->> 'requirement_record_id'
+               and e.client_record_id is not distinct from item.value ->> 'client_record_id'
+               and e.from_stage is not distinct from item.value ->> 'from_stage'
+               and e.to_stage = item.value ->> 'to_stage'
+               and e.action = item.value ->> 'action'
+               and e.actor_id = item.value ->> 'actor_id'
+               and e.actor_name = item.value ->> 'actor_name'
+               and e.notes = item.value ->> 'notes'
+               and e.occurred_at = (item.value ->> 'occurred_at')::timestamptz
+          )
+    )
+    and not exists (
+      select 1
+        from public.pipeline_events e
+       where e.tenant_id = p_tenant_id
+         and not exists (
+           select 1
+             from jsonb_array_elements(v_workspace_pipeline_events) as item(value)
+            where item.value ->> 'event_id' = e.event_id::text
+         )
     );
 
   if not v_projection_ready then
@@ -222,7 +297,24 @@ begin
           'stage', s.stage,
           'status', s.stage,
           'submittedAt', s.submitted_at,
-          'updatedAt', s.updated_at
+          'updatedAt', s.updated_at,
+          'pipelineHistory', coalesce((
+            select jsonb_agg(history.row_data order by history.occurred_at asc, history.event_id asc)
+              from (
+                select e.event_id, e.occurred_at,
+                  jsonb_build_object(
+                    'eventId', e.event_id,
+                    'fromStage', e.from_stage,
+                    'toStage', e.to_stage,
+                    'action', e.action,
+                    'occurredAt', e.occurred_at
+                  ) as row_data
+                  from public.pipeline_events e
+                 where e.tenant_id = s.tenant_id and e.submission_id = s.submission_id
+                 order by e.occurred_at desc, e.event_id desc
+                 limit 20
+              ) history
+          ), '[]'::jsonb)
         ) as row_data
       from public.submissions s
       where s.tenant_id = p_tenant_id
