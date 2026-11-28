@@ -6,7 +6,7 @@ import { normalizeInterviewRegistryPage } from '../server/interviewRegistryQuery
 import { normalizePlacementRegistryPage } from '../server/placementRegistryQuery.js';
 import { normalizeFinanceRegistryPage } from '../server/financeRegistryQuery.js';
 import { normalizeAgreementRegistryPage } from '../server/agreementRegistryQuery.js';
-import { normalizeClientRegistryPage } from '../server/clientRegistryQuery.js';
+import { normalizeClientRegistryPage, normalizeClientRegistryRecord } from '../server/clientRegistryQuery.js';
 import { normalizeSubmissionRegistryPage } from '../server/submissionRegistryQuery.js';
 import { normalizePartnerRegistryPage, normalizePartnerRegistryRecord } from '../server/partnerRegistryQuery.js';
 
@@ -584,6 +584,21 @@ export function createTenantStoreRepository({
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS client registry returned an invalid response.'); }
       return normalizeClientRegistryPage(result, query);
+    },
+
+    async getClientRegistryRecord(recordId) {
+      const id = String(recordId ?? '');
+      if (!id || id.length > 128 || id !== id.trim() || /[\\u0000-\\u001f]/.test(id)) {
+        throw new Error('RecruitOS client detail query is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_get_client_registry_record', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_tenant_id: tenant, p_record_id: id }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS client detail returned an invalid response.'); }
+      return normalizeClientRegistryRecord(result);
     },
 
     async listRequirementRegistry(query) {
