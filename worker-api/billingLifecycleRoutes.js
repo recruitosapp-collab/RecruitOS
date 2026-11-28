@@ -144,6 +144,7 @@ function webhookPayment(event) {
  */
 export async function handleBillingLifecycleRoute(request, {
   sessions, stores, billing, provider, env = {}, now = () => Date.now(), cryptoImpl = globalThis.crypto,
+  aiCreditAdjustmentEnabled = false,
 } = {}) {
   const url = new URL(request.url);
   const webhookPath = url.pathname === '/api/billing/cashfree/webhook';
@@ -244,7 +245,21 @@ export async function handleBillingLifecycleRoute(request, {
         const limit = aiLedgerPath ? Math.max(1, Math.min(100, Math.trunc(requested))) : 1;
         const snapshot = await billing.readBillingSnapshot({ actorId: actor.id, limit });
         if (aiLedgerPath) {
-          return json({ entries: snapshot.entries, summary: snapshot.aiCredits, totalEntries: snapshot.totalEntries });
+          const entries = Array.isArray(snapshot.entries) ? snapshot.entries.map((entry) => ({
+            ...entry,
+            type: entry.type || entry.entryType || entry.entry_type || 'unknown',
+            creditsDelta: Number(entry.creditsDelta ?? entry.credits_delta ?? 0),
+            createdAt: entry.createdAt || entry.created_at || null,
+            expiresAt: entry.expiresAt || entry.expires_at || null,
+          })) : [];
+          const summary = snapshot.aiCredits && typeof snapshot.aiCredits === 'object'
+            ? { ...snapshot.aiCredits, balanceByBucket: snapshot.aiCredits.balanceByBucket || snapshot.aiCredits.bucketBalances || {} }
+            : null;
+          return json({
+            entries, summary, totalEntries: snapshot.totalEntries,
+            runtime: 'cloudflare-worker',
+            adjustmentContract: aiCreditAdjustmentEnabled ? 'fifo-grant-revoke-v1' : null,
+          });
         }
         if (snapshot.subscriptionAvailable !== true || !snapshot.plan || !snapshot.subscription) {
           return json({ error: 'A published plan version and subscription are not provisioned for this workspace.', code: 'SUBSCRIPTION_NOT_PROVISIONED' }, 503);
