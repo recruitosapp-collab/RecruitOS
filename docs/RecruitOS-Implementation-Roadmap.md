@@ -140,3 +140,17 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 Owner-confirmed build-phase scope: no client/customer production data exists. Do not prioritize heavyweight customer-data export/restore polish or PR #194 for this cutover.
 
 - [x] Recheck essential RecruitOS configuration/test-data counts only and preserve a non-secret build-phase snapshot; no production writes or Preview-to-production data copy.
+
+
+## Worker cutover consolidation — 2026-11-28 13:58 IST
+
+- [x] Recompare all 61 Worker-named branches against exact main; 50 have main as exact merge base/zero behind and 11 are diverged.
+- [x] Reconcile exact base/head SHA metadata for 116 open Worker/cutover-related PRs from the two open-PR pages; publish the parent graph and branch ledger.
+- [x] Selectively port the bounded streaming JSON reader from PR #175 into the clean main-based PR #188 without copying unrelated stacked route/ATS changes.
+- [x] Add shared parser regression tests and a team-route oversized-body/no-write regression.
+- [ ] Execute parser, auth, team, settings, workspace and document test suites in a complete repository checkout.
+- [ ] Run full `npm test`, Vite build and oxlint locally; do not dispatch or retry GitHub Actions for duplicate validation.
+- [ ] Reconcile #151 Placement Registry with #186 atomic Workspace+Audit, preserving one workspace handler.
+- [ ] Integrate Platform Admin, AI/Billing/Cashfree, public API/webhooks, privacy and import/export in exact dependency order after tests and isolated staging.
+- [ ] Verify authenticated CRUD, two-tenant isolation, billing, private documents, synthetic import/export and frontend/browser E2E on an isolated RecruitOS Cloudflare environment.
+- [ ] Keep Render `srv-dbuut5jl550s73bocf9g` alive as standby. Do not change the production fallback until all release gates pass and rollback is proven.

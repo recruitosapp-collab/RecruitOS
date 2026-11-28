@@ -381,3 +381,19 @@ Service `recruitos-api` (`srv-dbuut5jl550s73bocf9g`) in workspace `tea-dbuj5hdg1
 Do not disable fallback. Do not claim production switched. Remaining release gates: integrate Platform Admin, billing/Cashfree, AI, privacy, public API/webhooks and the selected import/export path; run full Node tests/build/lint; replay and rollback migrations in disposable PostgreSQL; deploy the full application to isolated RecruitOS Cloudflare staging; prove auth, two-tenant isolation, CRUD, billing, documents, imports/exports, webhook egress and frontend E2E; obtain real edge HTTP/Observability evidence; then test controlled fallback disablement and rollback. Keep Render live as standby.
 
 No production database writes, migrations, Preview-to-production data copy, Render modifications, or Recruzant AI changes occurred.
+
+
+## Fresh cutover consolidation audit — 2026-11-28 13:58 IST
+
+- Current main SHA remains `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- PR #188 remains a clean direct child of main. After the selective body-reader integration, its head is `21a218f0a91eb2dcfa9b8234948bc507e5775e90`, 43 commits ahead / 0 behind.
+- Selectively integrated PR #175's bounded JSON streaming reader: new `worker-api/readJsonBody.js` and ten parser tests; only body parsing was changed in auth/session, documents, settings, users/roles and workspace handlers. Added an oversized role/user mutation test. The route registry and `worker.js` were not changed by this increment.
+- This is not a wholesale cherry-pick of PR #175: its unrelated candidate retention, Core ATS, login-throttle, document-consent and other stacked changes were excluded.
+- Body limits: auth/team 16 KiB, settings 100 KiB, workspace 10 MB, documents 24 MB. Full route and repository tests remain pending.
+- Fresh open-PR inventory: 180 open PRs across the two REST pages; 116 matched the documented Worker/cutover filter. Exact base/head SHA and parent matching are recorded in [the open-PR ancestry ledger](Worker-Open-PR-Ancestry-2026-11-28.md).
+- Fresh Worker branch inventory: 61 branches; 50 have exact main merge base and zero behind; 11 are diverged and excluded from wholesale integration. The exact branch list and divergent merge bases are in the ancestry ledger.
+- `codex/worker-billing-lifecycle-integrated-20261128` now resolves (413 ahead / 0 behind); earlier 404 was transient/stale.
+- Import/export review: #194 + #196 + #198 + #199 is the preferred Admin Integrations chain for synthetic import/export acceptance; #190 is a separate competing implementation. No backup exporter/restore polish is being added absent customer data.
+- Render read-only inspection still shows the exact `recruitos-api` service active, unsuspended, maintenance disabled, one instance, auto-deploy off. No HTTP/CPU/memory metric samples were returned in the queried interval, so zero upstream traffic is not established.
+- Production Cloudflare control-plane access was not available in this run; production fallback binding was not changed or newly verified. Keep fallback enabled until all staging gates pass.
+- No production DB writes/migrations, Preview-to-production copy, Render changes, Cloudflare production changes, source PR closure or GitHub Actions rerun/dispatch occurred.

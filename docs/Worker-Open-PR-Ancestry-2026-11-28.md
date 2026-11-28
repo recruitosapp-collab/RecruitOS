@@ -1,0 +1,227 @@
+# RecruitOS Worker branches and open-PR ancestry — 2026-11-28
+
+## Snapshot and method
+
+- Repository: `recruitosapp-collab/RecruitOS` only.
+- Default branch: `main`.
+- Exact main SHA: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Open PR inventory: GitHub REST open-pull-request pages 1 and 2 returned 180 open PRs in total.
+- Worker/cutover filter: 116 PRs matched the explicit title/head-branch/first-500-body-character filter `worker|cloudflare|cutover|render|integration|billing|cashfree|privacy|webhook|data migration`.
+- Exact parent relation is assigned only when a PR base SHA equals another listed PR head SHA. `outside-window` means that exact parent SHA is not among the 116 filtered PRs; it is not treated as main.
+- Branch search for `worker` returned 61 branches. Each branch was compared against the exact main SHA with GitHub compare.
+
+## Branch ancestry
+
+- 50 branches have merge base exactly `b714c7a6840ca05a1760b106e3437d2c2667beba` and zero commits behind main. Their trees are still not independently mergeable merely because they share main ancestry; many are long stacked histories.
+- 11 branches are diverged and must not be fast-forwarded/cherry-picked wholesale.
+
+### Main-ancestor branches
+
+- `codex/agreement-registry-worker-read-api-20261128`
+- `codex/agreement-ui-export-worker-20261128`
+- `codex/ai-worker-legacy-fallback-guard-20261127`
+- `codex/candidate-consent-ledger-worker-parity-20261128`
+- `codex/cashfree-contract-fix-on-worker-route-chain-20261128`
+- `codex/core-ats-crm-on-worker-platform-20261127`
+- `codex/data-portability-worker-import-export-20261128-r1`
+- `codex/exhaustive-worker-route-parity-and-tenant-inventory-20261127`
+- `codex/finance-registry-worker-read-api-20261127`
+- `codex/fix-worker-route-parity-test-20261127`
+- `codex/integrations-role-catalog-worker-20261128`
+- `codex/interview-registry-ui-worker-pagination-20261128`
+- `codex/open-api-webhooks-worker-foundation-20261128`
+- `codex/partner-registry-worker-read-api-20261127`
+- `codex/privacy-request-worker-api-20261128`
+- `codex/public-api-webhooks-worker-20261128`
+- `codex/register-ai-credit-admin-adjustment-worker-route-20261128-r11`
+- `codex/submission-pipeline-registry-worker-read-20261128`
+- `codex/submission-pipeline-ui-worker-pagination-20261128`
+- `codex/tenant-scoped-worker-login-throttle`
+- `codex/vendor-payout-worker-integration-20261127`
+- `codex/verify-worker-session-response-identity`
+- `codex/wire-ai-credit-reservation-worker-flow`
+- `codex/worker-ai-billing-native-integration-20261127-r2`
+- `codex/worker-ai-billing-native-integration-20261127`
+- `codex/worker-ai-billing-rpc-routes-20261127`
+- `codex/worker-ai-consent-grant-withdraw-20261128-r1`
+- `codex/worker-ai-credit-ledger-adjustment`
+- `codex/worker-ai-entitlements-consent-integration-20261127`
+- `codex/worker-ai-resume-text-extraction-20261128-r1`
+- `codex/worker-backup-ledger-integrity`
+- `codex/worker-backup-restore`
+- `codex/worker-billing-lifecycle-cashfree-sandbox-20261127`
+- `codex/worker-billing-lifecycle-integrated-20261128`
+- `codex/worker-billing-read-api`
+- `codex/worker-billing-route-registration-20261128-r1`
+- `codex/worker-concurrent-tenant-context-regression`
+- `codex/worker-cross-tenant-store-session-tests`
+- `codex/worker-cutover-integration-main-20261128-r11`
+- `codex/worker-gemini-model-discovery-20261128-r12`
+- `codex/worker-native-ai-gemini-reservations-20261127`
+- `codex/worker-native-fallback-guard-and-ai-route-registry-20261127`
+- `codex/worker-no-fallback-rollback-contract`
+- `codex/worker-platform-admin-readonly-readiness-20261127`
+- `codex/worker-preview-config-validation`
+- `codex/worker-preview-tenant-isolation-guard`
+- `codex/worker-request-scoped-tenant-selector`
+- `codex/worker-route-config-fail-closed`
+- `codex/worker-route-method-fail-closed-20261128-r11`
+- `codex/worker-streaming-json-body-limits-20261128-r11`
+
+### Diverged branches
+
+| Branch | Ahead | Behind | Exact merge base |
+|---|---:|---:|---|
+| `codex/worker-api-origin-hardening` | 2 | 14 | `0cd97f2836372dc1ab495c0718feb73c46d7b749` |
+| `codex/worker-auth-session-routes` | 8 | 7 | `c0c2e4ff5eb0769bccf07afb0688b88a7efa70be` |
+| `codex/worker-document-api` | 7 | 4 | `c48b519249a2c467da38671e75799c68a61b5c56` |
+| `codex/worker-native-login` | 23 | 5 | `844b43e158036f92c7ba70dda871f8fa6e41b03e` |
+| `codex/worker-password-compatibility` | 2 | 6 | `9eec0319f74ac692be08160dc9e5e212ae7a3e40` |
+| `codex/worker-private-document-storage` | 7 | 9 | `6213e82fe23ce3970be7962d68431e0f17903bd3` |
+| `codex/worker-session-store` | 3 | 8 | `651b3edc45803db6bd2fff5a0c914da281cb518a` |
+| `codex/worker-settings-api` | 3 | 1 | `dc1c55e057bad5e3959deab03a0c4fb7a8de751d` |
+| `codex/worker-supabase-tenant-store` | 3 | 10 | `da13155dd5d87ddb37da4762bd0fc71655c70c1d` |
+| `codex/worker-team-read-routes` | 16 | 2 | `12140fa9835e581b6b1420c02e3e6257a7abf3e4` |
+| `codex/worker-workspace-api` | 4 | 3 | `a417a537283ea4959e5bf259a9c57b60d063eabd` |
+
+The branch `codex/worker-billing-lifecycle-integrated-20261128` is now resolvable and compares as 413 ahead / 0 behind with main as merge base; an earlier 404 was transient/stale, not evidence of branch deletion.
+
+## Exact open Worker/cutover PR base/head ledger
+
+| PR | Title | Exact parent | Base branch | Base SHA | Head branch | Head SHA |
+|---:|---|---:|---|---|---|---|
+| #20 | Add gated Worker billing and subscription read APIs | main | `main` | `b714c7a6840ca05a1760b106e3437d2c2667beba` | `codex/worker-billing-read-api` | `96f1d08044f210f9bf55a481ad6a415e558d1bf5` |
+| #21 | Add gated Worker-native workspace backup and restore | #20 | `codex/worker-billing-read-api` | `96f1d08044f210f9bf55a481ad6a415e558d1bf5` | `codex/worker-backup-restore` | `d5dc489c423470431946308530ed4d544936d5ab` |
+| #22 | Add Cloudflare-native agency onboarding and team invitations | #21 | `codex/worker-backup-restore` | `d5dc489c423470431946308530ed4d544936d5ab` | `codex/agency-onboarding-invitations` | `033c6aa6422ebf4ddfab1a76c170001c6bd461a2` |
+| #23 | Validate Cloudflare Preview runtime configuration | #22 | `codex/agency-onboarding-invitations` | `033c6aa6422ebf4ddfab1a76c170001c6bd461a2` | `codex/worker-preview-config-validation` | `462036b9a2439ab28611a280bd43176c86b93365` |
+| #25 | Harden AI credits and workspace plan entitlement limits | #21 | `codex/worker-backup-restore` | `d5dc489c423470431946308530ed4d544936d5ab` | `codex/fix-ai-credit-month-validation` | `1d9f29e41086f20bd6af0aa74b6144b731a071b5` |
+| #31 | Add Worker-native owner AI credit ledger adjustments | #21 | `codex/worker-backup-restore` | `d5dc489c423470431946308530ed4d544936d5ab` | `codex/worker-ai-credit-ledger-adjustment` | `185b35f2b67d61acefaa848b20fa5f6ba6d41454` |
+| #32 | Add agreement-backed retained and staffing invoice workflows | outside-window | `codex/core-interview-lifecycle-validation` | `59324b0716ef40333b34385c1eaf8861f406cef6` | `codex/core-agreement-invoice-billing-models` | `3ec99bd91c783273846799c08884148fd59186ff` |
+| #33 | Add idempotent AI credit reservation and refund ledger helpers | #25 | `codex/fix-ai-credit-month-validation` | `1d9f29e41086f20bd6af0aa74b6144b731a071b5` | `codex/ai-credit-reservation-lifecycle` | `d5fa8b1e2b63277374d4f3814a2b2dfb8dbd37b7` |
+| #36 | Fix CV assistant JSX blocking Cloudflare preview builds | outside-window | `codex/tenant-session-rpc-membership-guard` | `f0e88a2b6b52712ecbe0f7aaa200d88695c971cb` | `codex/fix-ai-assistant-jsx-build-blocker` | `f10d9f7d79fc43c5a4ad241de2181b27522fecfd` |
+| #38 | Prevent partial or truncated Worker backup ledger transfers | #21 | `codex/worker-backup-restore` | `d5dc489c423470431946308530ed4d544936d5ab` | `codex/worker-backup-ledger-integrity` | `f5594cdf3ec62dde6e57ab2a02d925a1ed757282` |
+| #41 | Add concurrent cross-tenant storage and session isolation tests | #38 | `codex/worker-backup-ledger-integrity` | `f5594cdf3ec62dde6e57ab2a02d925a1ed757282` | `codex/worker-cross-tenant-store-session-tests` | `a0cb39d8acfec97e4637ae330a55b01f8b69b4e8` |
+| #44 | Test Worker platform-admin cross-tenant authorization boundaries | #21 | `codex/worker-backup-restore` | `d5dc489c423470431946308530ed4d544936d5ab` | `codex/platform-admin-cross-tenant-route-denials` | `389cb8f2a0f54aee00f73ac2d6830800b46f7fa2` |
+| #47 | Clarify Worker fail-closed routing and rollback contract | #21 | `codex/worker-backup-restore` | `d5dc489c423470431946308530ed4d544936d5ab` | `codex/worker-no-fallback-rollback-contract` | `47108205d351e7db3e96e983dad69bb452674bc7` |
+| #49 | Require valid, isolated Cloudflare Preview tenant configuration | outside-window | `codex/worker-no-fallback-rollback-contract` | `5dcabb74e02172d309be22f8e2b25bd09f244002` | `codex/worker-preview-tenant-isolation-guard` | `d7c3988505baca0cbf94d5b04286e843958f154c` |
+| #51 | Wire Worker AI generation to atomic credit reservations | outside-window | `codex/supabase-ai-credit-reservation-rpcs` | `6bc062e9b01023c59759245d23af1ca4039607af` | `codex/wire-ai-credit-reservation-worker-flow` | `db9b0335e07a8b1b76ebba24cdb52467ac304ad7` |
+| #54 | Add owner-only AI credit stale-hold reconciliation | outside-window | `codex/wire-ai-credit-reservation-worker-flow` | `e5c001cb417c5ca7e9f467a60037f7842e42fd31` | `codex/ai-credit-stale-hold-reconciliation` | `6205e99758883e2685dae9cbc16ae2d2ac2ac579` |
+| #57 | Gate AI credit Worker routes on verified reservation schema | outside-window | `codex/ai-credit-owner-approved-refunds` | `0fe50a14b4719297ed52207523cb8b41a3da53f0` | `codex/ai-credit-schema-readiness-gate` | `f51304c4814b9dec98795bb79ffd28e301e7a65e` |
+| #58 | Enforce offer document completion across placement APIs | outside-window | `codex/core-candidate-cv-retention-api-guard` | `e6931ccfeca90dab5c06ae8c33c47dc7292e908c` | `codex/core-offer-document-lifecycle` | `667fd9d72c5c491211d62f2d3862685ba5eb6a0c` |
+| #60 | Disconnect Wrangler Preview from production Supabase | #49 | `codex/worker-preview-tenant-isolation-guard` | `d7c3988505baca0cbf94d5b04286e843958f154c` | `codex/preview-supabase-isolation-guard-v2` | `b69eb20b514158918c5ca1d73b308a622aa2b938` |
+| #62 | Reject invalid candidate CV retention dates | main | `main` | `b714c7a6840ca05a1760b106e3437d2c2667beba` | `codex/privacy-retention-date-validation` | `19ea4380f1c334eb803680778ca213d4b3115242` |
+| #63 | Fail closed when enabled Worker routes lack runtime configuration | #60 | `codex/preview-supabase-isolation-guard-v2` | `b69eb20b514158918c5ca1d73b308a622aa2b938` | `codex/worker-route-config-fail-closed` | `048feddc32e77632254570f74295b294339e8644` |
+| #64 | Persist CV retention reviews and audit events atomically | #62 | `codex/privacy-retention-date-validation` | `19ea4380f1c334eb803680778ca213d4b3115242` | `codex/atomic-cv-retention-audit` | `aa786fbf0d64a11d3292332f5766f97a976deaaf` |
+| #65 | Add audited candidate consent capture and withdrawal lifecycle | #62 | `codex/privacy-retention-date-validation` | `19ea4380f1c334eb803680778ca213d4b3115242` | `codex/core-candidate-consent-evidence` | `e7a0286f4d0ba9dfc34f412e13f5e97d16718470` |
+| #66 | Add review-first DPDP privacy request workflow foundation | main | `main` | `b714c7a6840ca05a1760b106e3437d2c2667beba` | `codex/dpdp-privacy-request-workflow` | `fab59253fb90adef1bac5441a1a9fb32209d4a44` |
+| #68 | Persist DPDP privacy requests with tenant-scoped atomic RPCs | #66 | `codex/dpdp-privacy-request-workflow` | `fab59253fb90adef1bac5441a1a9fb32209d4a44` | `codex/dpdp-privacy-request-persistence` | `ec8a7d44f9627ac505a37d9c7f9beeee8f64c5ef` |
+| #69 | Fail closed on cross-tenant Supabase store responses | main | `main` | `b714c7a6840ca05a1760b106e3437d2c2667beba` | `codex/verify-tenant-scope-on-store-responses` | `5c68e5d2648691f6b48a042a047e1d37b40bb943` |
+| #70 | Add transactional candidate submission and pipeline lifecycle | outside-window | `codex/core-interview-consent-conflict-guards` | `ffff3d6811cf79553517086edf09c14747df758e` | `codex/core-candidate-submission-pipeline-atomic` | `d9790a4498eb432fe2d5ee9afe79087b951c9a74` |
+| #71 | Add authenticated DPDP privacy request API | #68 | `codex/dpdp-privacy-request-persistence` | `ec8a7d44f9627ac505a37d9c7f9beeee8f64c5ef` | `codex/dpdp-authenticated-privacy-api` | `5b86dffd55a27d283287a367d67204c9b4ebeace` |
+| #72 | Resolve Worker tenant context per request | #63 | `codex/worker-route-config-fail-closed` | `048feddc32e77632254570f74295b294339e8644` | `codex/worker-request-scoped-tenant-selector` | `a25fa3664544fb97de946fb7d5383dbb71a5a60a` |
+| #73 | Persist interview scheduling and outcomes atomically | #70 | `codex/core-candidate-submission-pipeline-atomic` | `d9790a4498eb432fe2d5ee9afe79087b951c9a74` | `codex/core-interview-relational-atomic` | `6a97a5cf30f2686e234b281a6b03db2addbac88c` |
+| #74 | Add owner-only DPDP privacy request management UI | #71 | `codex/dpdp-authenticated-privacy-api` | `5b86dffd55a27d283287a367d67204c9b4ebeace` | `codex/dpdp-privacy-request-management-ui` | `f22cda0d998fcaa72cacd7c7dae2c6fdf01bc2bb` |
+| #76 | Fail closed on invalid plan entitlements and usage limits | main | `main` | `b714c7a6840ca05a1760b106e3437d2c2667beba` | `codex/billing-entitlement-fail-closed-guards` | `83a3b33bbcf5d9951e31ad542a194b6a85378a65` |
+| #77 | Persist recruiter incentives with audited approval and payment history | outside-window | `codex/core-placement-guarantee-relational-atomic` | `c601e5bc330ff8ed05cb86233612d2f6a9b7e86c` | `codex/core-recruiter-incentive-ledger-atomic` | `bb99eb74cd98d7533777ea78c7c53823a7aadda6` |
+| #78 | Bind Worker backups to tenant and verify HMAC integrity | #72 | `codex/worker-request-scoped-tenant-selector` | `a25fa3664544fb97de946fb7d5383dbb71a5a60a` | `codex/tenant-bound-signed-backups` | `b92ee0869b3750d9ef367ff958d1231a1ba9d04d` |
+| #80 | Lock vendor invoice documents after payout linkage | outside-window | `codex/core-vendor-payout-atomic-ledger` | `48dd35b5bad1c1662e1812b89ec2195ec77d71c0` | `codex/core-vendor-invoice-document-lock` | `fd3ff7bff488fa1b042235c4ae3db9d521efb26f` |
+| #81 | Make backup AI credit ledger import atomic and fail closed | #78 | `codex/tenant-bound-signed-backups` | `b92ee0869b3750d9ef367ff958d1231a1ba9d04d` | `codex/atomic-backup-ai-ledger-import` | `ecb4fc65fbc85d13cf2fdd72f94329b0dfbebad0` |
+| #83 | Fail closed on truncated AI credit backup exports | #81 | `codex/atomic-backup-ai-ledger-import` | `ecb4fc65fbc85d13cf2fdd72f94329b0dfbebad0` | `codex/ai-credit-backup-export-completeness` | `66fcdfaddb07e4e03b657e6ea54ca29ebd90d225` |
+| #85 | Persist payment receipts and invoice allocations atomically | outside-window | `codex/core-bank-statement-atomic-ledger` | `9ebb2a799487d8cd398753ddbb8e5c9d6d8cfad9` | `codex/core-payment-allocation-atomic-ledger` | `bbdd8a738443a8062cf8bb8ae7fc05e990e825a1` |
+| #87 | Protect issued invoice facts and audit adjustment lifecycle | #85 | `codex/core-payment-allocation-atomic-ledger` | `bbdd8a738443a8062cf8bb8ae7fc05e990e825a1` | `codex/core-issued-invoice-integrity-guard` | `e6276a466011d637370f46cd973d44937ea640a8` |
+| #89 | Test concurrent Worker tenant-context isolation | #72 | `codex/worker-request-scoped-tenant-selector` | `a25fa3664544fb97de946fb7d5383dbb71a5a60a` | `codex/worker-concurrent-tenant-context-regression` | `51183264ae6d714782bd4373a0af1642b9a2f41b` |
+| #94 | Scope Worker login throttling to the resolved tenant | #89 | `codex/worker-concurrent-tenant-context-regression` | `51183264ae6d714782bd4373a0af1642b9a2f41b` | `codex/tenant-scoped-worker-login-throttle` | `832928d7fde50580504b33bb579e268519a53990` |
+| #97 | Verify tenant identity across Worker sessions, stores and AI ledger | #94 | `codex/tenant-scoped-worker-login-throttle` | `832928d7fde50580504b33bb579e268519a53990` | `codex/verify-worker-session-response-identity` | `f8596554cbbaf8a53274548d07dcabb39eed0771` |
+| #104 | Fail closed on incomplete Cashfree payment verification | main | `main` | `b714c7a6840ca05a1760b106e3437d2c2667beba` | `codex/cashfree-payment-verification-fail-closed` | `50ba8cbe80e245af53872e1cc303a62959d08c86` |
+| #107 | Add provider-independent billing refund reconciliation ledger | #104 | `codex/cashfree-payment-verification-fail-closed` | `50ba8cbe80e245af53872e1cc303a62959d08c86` | `codex/cashfree-refund-reconciliation-ledger` | `9034e352dfdec65505d6edc34c52c4103181d233` |
+| #110 | Persist SaaS refunds with tenant-scoped atomic ledger RPCs | #107 | `codex/cashfree-refund-reconciliation-ledger` | `9034e352dfdec65505d6edc34c52c4103181d233` | `codex/billing-refund-postgres-ledger` | `32d1386e2c2151c2febed75108df875d682e8ebf` |
+| #113 | Add normalized SaaS invoice and verified payment source registry | #110 | `codex/billing-refund-postgres-ledger` | `32d1386e2c2151c2febed75108df875d682e8ebf` | `codex/billing-invoice-payment-source-registry` | `8f1bb911b5576203105a720469352e608c477ce0` |
+| #115 | Establish RecruitOS consolidation inventory and release gates | main | `main` | `b714c7a6840ca05a1760b106e3437d2c2667beba` | `codex/recruitos-consolidation-2026-11-27` | `d3fff523ef4f3a681fb0dfec975b230d3a94681f` |
+| #119 | Fail closed on Worker backup auth-store fallback | #115 | `codex/recruitos-consolidation-2026-11-27` | `d3fff523ef4f3a681fb0dfec975b230d3a94681f` | `codex/backup-route-fail-closed-no-legacy-fallback-20261127` | `4bc07569beb61ffac8ae2c5d8fa461dcab75243c` |
+| #120 | Harden AI credit reservation backup and restore boundaries | outside-window | `codex/ai-credit-db-reservations-2026-11-27-v3` | `68497f9aad815041cec7ee3058a88313380be78d` | `codex/ai-credit-reservation-backup-quiescence` | `593f28929037d7413292304a59adb46a49379031` |
+| #121 | Make Worker backup restore compensation outcomes explicit | #119 | `codex/backup-route-fail-closed-no-legacy-fallback-20261127` | `4bc07569beb61ffac8ae2c5d8fa461dcab75243c` | `codex/backup-restore-compensation-completeness-20261127` | `79816b1abd22c82d76a72354b524860cade9c7ad` |
+| #123 | Harden AI credit settlement immutable metadata invariants | #120 | `codex/ai-credit-reservation-backup-quiescence` | `593f28929037d7413292304a59adb46a49379031` | `codex/ai-credit-settlement-invariants-20261127` | `6a7c1c32b82ca6b88ae983830857f675665f96a9` |
+| #124 | Fix UUID validation for staged backup restore files | #121 | `codex/backup-restore-compensation-completeness-20261127` | `79816b1abd22c82d76a72354b524860cade9c7ad` | `codex/restore-private-file-key-validation-20261127` | `247a3c3cf6b279cb321c9921625bd93c4b646c5b` |
+| #125 | Reconcile core ATS/CRM migrations onto PR #115 consolidation | #115 | `codex/recruitos-consolidation-2026-11-27` | `d3fff523ef4f3a681fb0dfec975b230d3a94681f` | `codex/core-ats-crm-consolidation-20261127` | `d7687588f18ab2d76f432d5416b36bfedc9ed744` |
+| #128 | Add tenant-scoped Requirements Registry search and pagination | #125 | `codex/core-ats-crm-consolidation-20261127` | `d7687588f18ab2d76f432d5416b36bfedc9ed744` | `codex/requirements-registry-read-api-20261127` | `82634100d50f701462e04e3b4a5c65b00675ccb8` |
+| #131 | Add relational Candidate Registry and pipeline-safe tenant reads | #128 | `codex/requirements-registry-read-api-20261127` | `82634100d50f701462e04e3b4a5c65b00675ccb8` | `codex/candidate-registry-pipeline-integration-20261127` | `9b3f1bab40f49aad3b8e604f5f44f0a6c8a0b899` |
+| #132 | Fail closed on corrupt AI credit ledger accounting | outside-window | `codex/ai-credit-backup-payload-preflight-20261127` | `3c6de1a4637c688ff3c07190fd377469ead20ef7` | `codex/ai-credit-ledger-fail-closed-20261127` | `4dab20f1e48ce8e783a76246e1bb6eae2e7665f3` |
+| #135 | Define Cloudflare-only backend migration for RecruitOS | main | `main` | `b714c7a6840ca05a1760b106e3437d2c2667beba` | `codex/cloudflare-only-backend-migration-20261127` | `b51e9dfc2ac22ba6213b75dd57b1a65025566a26` |
+| #136 | Add Worker-native Gemini AI generation with durable credit reservations | #132 | `codex/ai-credit-ledger-fail-closed-20261127` | `4dab20f1e48ce8e783a76246e1bb6eae2e7665f3` | `codex/worker-native-ai-gemini-reservations-20261127` | `656d07ef7e7c267840f679160dde4e740d042a1b` |
+| #137 | Route /api/health to Cloudflare Worker | main | `main` | `b714c7a6840ca05a1760b106e3437d2c2667beba` | `codex/cloudflare-api-health-endpoint-20261127` | `984b516f1e0fef8dc13ca75ec1147c6dccb1b2fa` |
+| #139 | Add fail-closed Worker platform admin and Supabase readiness | outside-window | `codex/private-file-tenant-prefix-isolation-20261127` | `66567bff750374e6bfe1b41a3bd7c75edf8188a0` | `codex/worker-platform-admin-readonly-readiness-20261127` | `09ad1bf5d185ca62aee1c692d3513f1a4b0ad047` |
+| #140 | Inventory production data source and Cloudflare route parity | #115 | `codex/recruitos-consolidation-2026-11-27` | `d3fff523ef4f3a681fb0dfec975b230d3a94681f` | `codex/cloudflare-route-parity-data-inventory-20261127` | `96ae3925b655a86c0202a6b16492080f35c10c74` |
+| #141 | Audit all Node API routes and reconcile production tenant evidence | #139 | `codex/worker-platform-admin-readonly-readiness-20261127` | `09ad1bf5d185ca62aee1c692d3513f1a4b0ad047` | `codex/exhaustive-worker-route-parity-and-tenant-inventory-20261127` | `46c80bc5bc8f57094828d7510904557478f1ae2f` |
+| #142 | Fix malformed Worker route parity regression test | #141 | `codex/exhaustive-worker-route-parity-and-tenant-inventory-20261127` | `46c80bc5bc8f57094828d7510904557478f1ae2f` | `codex/fix-worker-route-parity-test-20261127` | `25c56e95bd08dafadbf66048a9524aaa9dd65019` |
+| #143 | Integrate Core ATS/CRM registries into the Worker platform chain | #142 | `codex/fix-worker-route-parity-test-20261127` | `25c56e95bd08dafadbf66048a9524aaa9dd65019` | `codex/core-ats-crm-on-worker-platform-20261127` | `60505cc12a3e647306fbd5129b43eb8c7937924c` |
+| #144 | Add safe Render tenant-binding verification and redact agency identifiers | #142 | `codex/fix-worker-route-parity-test-20261127` | `25c56e95bd08dafadbf66048a9524aaa9dd65019` | `codex/render-tenant-binding-safe-check-20261127` | `6d90c25801a4bb0c408b2e04c78f5f3f84f2bbc8` |
+| #145 | Add tenant-scoped Interview Registry read API | #143 | `codex/core-ats-crm-on-worker-platform-20261127` | `60505cc12a3e647306fbd5129b43eb8c7937924c` | `codex/interview-registry-read-api-20261127` | `ce3b671a5d766088a08924b1702dcd78464fb2fb` |
+| #146 | Add encrypted tenant-scoped Render data export and binding checks | #145 | `codex/interview-registry-read-api-20261127` | `ce3b671a5d766088a08924b1702dcd78464fb2fb` | `codex/encrypted-tenant-backup-export-20261127-v2` | `fcfd399f812486b25aa3445a0e60b68ed8cdbf3b` |
+| #147 | Require source quiescence and tenant-scoped backup verification | #146 | `codex/encrypted-tenant-backup-export-20261127-v2` | `fcfd399f812486b25aa3445a0e60b68ed8cdbf3b` | `codex/render-backup-source-attestation-20261127` | `56f6b62ad489354bbafb335da66f6b6b4756b0b7` |
+| #148 | Bound Render backup reads and verify tenant export schema scope | #147 | `codex/render-backup-source-attestation-20261127` | `56f6b62ad489354bbafb335da66f6b6b4756b0b7` | `codex/render-backup-read-budget-and-scope-20261127` | `a8d099d09a4484faeed051502b823ddda62b1a4f` |
+| #149 | Require quiescent, size-bounded production tenant backups | #146 | `codex/encrypted-tenant-backup-export-20261127-v2` | `fcfd399f812486b25aa3445a0e60b68ed8cdbf3b` | `codex/backup-export-quiescence-budget-20261127` | `d8c346a355b05d973fae812e50d3456a72837292` |
+| #150 | Fail closed on missing local backup data and verify private references | #147 | `codex/render-backup-source-attestation-20261127` | `56f6b62ad489354bbafb335da66f6b6b4756b0b7` | `codex/render-backup-local-source-completeness-20261127` | `b9dacb58d86c153eeb3453c30ce6742f2e0963c3` |
+| #151 | Add tenant-scoped Placement Registry read API to Worker | #145 | `codex/interview-registry-read-api-20261127` | `ce3b671a5d766088a08924b1702dcd78464fb2fb` | `codex/placement-registry-read-api-20261127` | `0dfe41bc19922b1beee7690aa2c8a8cb2435b463` |
+| #152 | Register Worker-native AI generation and durable billing lifecycle | #139 | `codex/worker-platform-admin-readonly-readiness-20261127` | `09ad1bf5d185ca62aee1c692d3513f1a4b0ad047` | `codex/worker-ai-entitlements-consent-integration-20261127` | `fe28e94349224ed4bdc95d40f8a75da78ba862ed` |
+| #153 | Guard legacy API fallback and reserve AI generation route on Worker | #145 | `codex/interview-registry-read-api-20261127` | `ce3b671a5d766088a08924b1702dcd78464fb2fb` | `codex/worker-native-fallback-guard-and-ai-route-registry-20261127` | `612233c317e47e7d2e92ac3ac618d2413bccdf17` |
+| #154 | Port Gemini generation and durable AI billing to Cloudflare Worker routes | #149 | `codex/backup-export-quiescence-budget-20261127` | `d8c346a355b05d973fae812e50d3456a72837292` | `codex/worker-ai-billing-native-integration-20261127` | `7cd0150e0975ad2e6972f677758679b70ae93570` |
+| #155 | Add Worker-native vendor payout and commission ledger | #151 | `codex/placement-registry-read-api-20261127` | `0dfe41bc19922b1beee7690aa2c8a8cb2435b463` | `codex/vendor-payout-worker-integration-20261127` | `63c0b55e348c094d8a562bad430770a8174c33d5` |
+| #156 | Guard AI Worker chain from legacy API fallback | #154 | `codex/worker-ai-billing-native-integration-20261127` | `7cd0150e0975ad2e6972f677758679b70ae93570` | `codex/ai-worker-legacy-fallback-guard-20261127` | `faf2a7e8b6561f1670e06f6fed46ec9b7984b55b` |
+| #157 | Register Worker-native Gemini generation with durable plan-versioned AI credits | #139 | `codex/worker-platform-admin-readonly-readiness-20261127` | `09ad1bf5d185ca62aee1c692d3513f1a4b0ad047` | `codex/worker-ai-billing-native-integration-20261127-r2` | `6289749d8dbe22c2a8445b8822844ef84a9588ab` |
+| #158 | Add Worker-native paginated invoice and collections reads | #155 | `codex/vendor-payout-worker-integration-20261127` | `63c0b55e348c094d8a562bad430770a8174c33d5` | `codex/finance-registry-worker-read-api-20261127` | `383362ba42eeb676f552ae54d6d291ef4698f9e2` |
+| #159 | Authorize Platform Admin cross-tenant reads and add read-only workspace details | #156 | `codex/ai-worker-legacy-fallback-guard-20261127` | `faf2a7e8b6561f1670e06f6fed46ec9b7984b55b` | `codex/platform-admin-readonly-details-and-authorization-20261127` | `d369a02aa693da7d4c3e17f53789cdac47fa15ca` |
+| #160 | Add Worker-native subscription lifecycle and Cashfree sandbox billing routes | #157 | `codex/worker-ai-billing-native-integration-20261127-r2` | `6289749d8dbe22c2a8445b8822844ef84a9588ab` | `codex/worker-billing-lifecycle-cashfree-sandbox-20261127` | `a39e948635b4472674d4119a404e1d133a26231a` |
+| #161 | Add atomic idempotent Worker platform workspace controls | #159 | `codex/platform-admin-readonly-details-and-authorization-20261127` | `d369a02aa693da7d4c3e17f53789cdac47fa15ca` | `codex/platform-admin-atomic-controls-rpc-20261128-r11` | `e91152a2096869189b66c3ce3d035576a8538631` |
+| #162 | Wire invoice and collections UI to gated Worker pagination | #158 | `codex/finance-registry-worker-read-api-20261127` | `383362ba42eeb676f552ae54d6d291ef4698f9e2` | `codex/finance-register-ui-server-pagination-20261128` | `8e43d43a263a126e4c80e5abb2db9bbc037a3486` |
+| #164 | Register Worker-native subscription, Cashfree and AI refund routes | #160 | `codex/worker-billing-lifecycle-cashfree-sandbox-20261127` | `a39e948635b4472674d4119a404e1d133a26231a` | `codex/worker-billing-route-registration-20261128-r1` | `7106cbb8202f88ae1d9bd2d00765f8a788073e1b` |
+| #165 | Add tenant-scoped Agreement Registry read API to Worker | #162 | `codex/finance-register-ui-server-pagination-20261128` | `8e43d43a263a126e4c80e5abb2db9bbc037a3486` | `codex/agreement-registry-worker-read-api-20261128` | `ae32fc4eb18e2bf8390e603803046e48d8a68a3d` |
+| #166 | Fix Cashfree webhook event names and checkout return URL contract | #160 | `codex/worker-billing-lifecycle-cashfree-sandbox-20261127` | `a39e948635b4472674d4119a404e1d133a26231a` | `codex/cashfree-webhook-contract-fix-20261128` | `e409f576d207fa3fe0871bd7ed972d318be6275b` |
+| #167 | Apply Cashfree webhook and return URL contract fixes to registered Worker routes | #164 | `codex/worker-billing-route-registration-20261128-r1` | `7106cbb8202f88ae1d9bd2d00765f8a788073e1b` | `codex/cashfree-contract-fix-on-worker-route-chain-20261128` | `a32d3836b08bbe576f63ed01304f33ed7e85799c` |
+| #168 | Wire Agreements register to Worker pagination and audited CSV export | #165 | `codex/agreement-registry-worker-read-api-20261128` | `ae32fc4eb18e2bf8390e603803046e48d8a68a3d` | `codex/agreement-ui-export-worker-20261128` | `305bcf1b879ec9119c9bd766458d62f6afcdc718` |
+| #169 | Add Worker-native FIFO purchased/admin AI credit allocation and adjustments | #167 | `codex/cashfree-contract-fix-on-worker-route-chain-20261128` | `a32d3836b08bbe576f63ed01304f33ed7e85799c` | `codex/ai-credit-fifo-admin-adjustments-20261128-r1` | `67b7cd137a21cc68c8887a5def9cf3a862c89392` |
+| #170 | Prevent unsupported methods from falling through enabled Worker routes | outside-window | `codex/fix-platform-admin-controls-migration-sql-20261128` | `d618b2224613af38dab26063f0f2c050eeb29478` | `codex/worker-route-method-fail-closed-20261128-r11` | `932ccf663db70aab91751646b099f7c322ca67a5` |
+| #171 | Add tenant-scoped Submission and Pipeline Registry read API | #168 | `codex/agreement-ui-export-worker-20261128` | `305bcf1b879ec9119c9bd766458d62f6afcdc718` | `codex/submission-pipeline-registry-worker-read-20261128` | `2f2df6371a335d18874d27a89a8c6a78854286ec` |
+| #172 | Add Cashfree AI credit top-up orders and purchased-credit grants | #169 | `codex/ai-credit-fifo-admin-adjustments-20261128-r1` | `67b7cd137a21cc68c8887a5def9cf3a862c89392` | `codex/cashfree-ai-credit-topups-20261128-r1` | `071df2982f3b40f46e9f274050fc9e8ff7a38ad5` |
+| #173 | Register Worker-native owner AI credit adjustment routes | #169 | `codex/ai-credit-fifo-admin-adjustments-20261128-r1` | `67b7cd137a21cc68c8887a5def9cf3a862c89392` | `codex/register-ai-credit-admin-adjustment-worker-route-20261128-r11` | `978efefc7aa550b06cc7ee3dce719bd821d36a5b` |
+| #174 | Wire Candidates module to gated Worker Submission Pipeline pagination | #171 | `codex/submission-pipeline-registry-worker-read-20261128` | `2f2df6371a335d18874d27a89a8c6a78854286ec` | `codex/submission-pipeline-ui-worker-pagination-20261128` | `58d814e18870bea2f425633706973740c0d45b31` |
+| #175 | Enforce streamed JSON body limits across Worker platform routes | #170 | `codex/worker-route-method-fail-closed-20261128-r11` | `932ccf663db70aab91751646b099f7c322ca67a5` | `codex/worker-streaming-json-body-limits-20261128-r11` | `c685c57a62b7b89743b0b8cf343421372aafa3e5` |
+| #176 | Bound Worker AI/billing bodies and verify Cashfree webhook signatures over exact bytes | #172 | `codex/cashfree-ai-credit-topups-20261128-r1` | `071df2982f3b40f46e9f274050fc9e8ff7a38ad5` | `codex/cashfree-webhook-raw-byte-verification-20261128` | `994345e54cb671ff1e9c955143df5e208e15c244` |
+| #177 | Make Worker user, role and audit mutations atomic | #175 | `codex/worker-streaming-json-body-limits-20261128-r11` | `c685c57a62b7b89743b0b8cf343421372aafa3e5` | `codex/atomic-team-store-audit-20261128-r11` | `7550840e8a92f98f7a11ebe04e92ccbf2ad5e730` |
+| #179 | Reject coerced booleans in Worker team mutations | #177 | `codex/atomic-team-store-audit-20261128-r11` | `7550840e8a92f98f7a11ebe04e92ccbf2ad5e730` | `codex/team-api-strict-boolean-validation-20261128-r11` | `cf875ce6d238e485cf7ff93ab6e9fe04f4b94307` |
+| #180 | Migrate owner AI credit adjustments to Worker FIFO grant/revoke UI | #173 | `codex/register-ai-credit-admin-adjustment-worker-route-20261128-r11` | `978efefc7aa550b06cc7ee3dce719bd821d36a5b` | `codex/ai-credit-adjustment-ui-contract-20261128-r1` | `1a9073b26dcd8dff6f25b5140d53398a2bced9ec` |
+| #181 | Add Worker-native DPDP privacy request ledger and guarded API | outside-window | `codex/candidate-duplicate-phone-review-20261128` | `149b6a8f3da2642a5df5cfda58a03fabb9b6a210` | `codex/privacy-request-worker-api-20261128` | `f8a771f856b2f704c37f9c22dd1aa183478b35e8` |
+| #182 | Register authenticated Worker Gemini model discovery and align AI provider UI | #180 | `codex/ai-credit-adjustment-ui-contract-20261128-r1` | `1a9073b26dcd8dff6f25b5140d53398a2bced9ec` | `codex/worker-gemini-model-discovery-20261128-r12` | `5fb27698f816505fe0d03dc8adad8edeeca90627` |
+| #183 | Make Worker agency settings and audit persistence atomic | #179 | `codex/team-api-strict-boolean-validation-20261128-r11` | `cf875ce6d238e485cf7ff93ab6e9fe04f4b94307` | `codex/atomic-settings-store-audit-20261128-r11` | `73fe1351c1369ed3dae72b974d8ceb4770aea44c` |
+| #184 | Wire Interviews UI to tenant Worker registry pagination | #151 | `codex/placement-registry-read-api-20261127` | `0dfe41bc19922b1beee7690aa2c8a8cb2435b463` | `codex/interview-registry-ui-worker-pagination-20261128` | `4fbc20029a04f8d20c99da11c9cf77be0a3736ab` |
+| #185 | Add separately gated Worker-native UTF-8 TXT resume extraction | #182 | `codex/worker-gemini-model-discovery-20261128-r12` | `5fb27698f816505fe0d03dc8adad8edeeca90627` | `codex/worker-ai-resume-text-extraction-20261128-r1` | `a2d51392b335a5c448516ba82eae57de7a6af180` |
+| #186 | Make generic Worker workspace and audit persistence atomic | #183 | `codex/atomic-settings-store-audit-20261128-r11` | `73fe1351c1369ed3dae72b974d8ceb4770aea44c` | `codex/atomic-workspace-store-audit-20261128-r11` | `53a9bc5c9159a2d2aad3dabd5bba932be384d77f` |
+| #187 | Add Worker-native public API v1 and webhook delivery foundation | #186 | `codex/atomic-workspace-store-audit-20261128-r11` | `53a9bc5c9159a2d2aad3dabd5bba932be384d77f` | `codex/open-api-webhooks-worker-foundation-20261128` | `6f04c9cd97a315e067e3cee4776b1de575094d85` |
+| #188 | Add clean main-based Worker cutover guard, public API reservations and health parity | main | `main` | `b714c7a6840ca05a1760b106e3437d2c2667beba` | `codex/worker-cutover-integration-main-20261128-r11` | `21a218f0a91eb2dcfa9b8234948bc507e5775e90` |
+| #189 | Add owner-only Admin Integrations management UI | #192 | `codex/integrations-role-catalog-worker-20261128` | `f94517eeee16bace259c322e8c0813f806b1b330` | `codex/admin-integrations-ui-20261128` | `0bf5fd032aee55a3eaf4040517f8115931f2a1ba` |
+| #190 | Add tenant-scoped import/export jobs and Admin data migration UI | #185 | `codex/worker-ai-resume-text-extraction-20261128-r1` | `a2d51392b335a5c448516ba82eae57de7a6af180` | `codex/data-migration-jobs-foundation-20261128-r1` | `7fb45b6e2774b0514aec9da2c792dcb94b12a0ec` |
+| #191 | Reserve Public API routes from legacy proxy | #187 | `codex/open-api-webhooks-worker-foundation-20261128` | `6f04c9cd97a315e067e3cee4776b1de575094d85` | `codex/public-api-no-legacy-proxy-guard-20261128` | `a0453239972f0fa75cf55272ebfa2f358cd066da` |
+| #192 | Add Worker-native owner role catalog for integrations UI | #191 | `codex/public-api-no-legacy-proxy-guard-20261128` | `a0453239972f0fa75cf55272ebfa2f358cd066da` | `codex/integrations-role-catalog-worker-20261128` | `f94517eeee16bace259c322e8c0813f806b1b330` |
+| #193 | Harden public API query and webhook contract validation | #189 | `codex/admin-integrations-ui-20261128` | `0bf5fd032aee55a3eaf4040517f8115931f2a1ba` | `codex/public-api-validation-contracts-20261128` | `3aa758c0a29bda8e5904696fe9193d13efc866f2` |
+| #194 | Add tenant-scoped data migration jobs to Admin Integrations | #189 | `codex/admin-integrations-ui-20261128` | `0bf5fd032aee55a3eaf4040517f8115931f2a1ba` | `codex/integrations-data-migration-foundation-20261128-r1` | `034a1f59bf47aced920a73681ac1bee592a1cac2` |
+| #195 | Require platform exact-host allowlist for webhook egress | #193 | `codex/public-api-validation-contracts-20261128` | `3aa758c0a29bda8e5904696fe9193d13efc866f2` | `codex/webhook-egress-allowlist-20261128` | `784510463a764c9a84f78470fc1a98acd82f9e53` |
+| #197 | Add owner-managed tenant and candidate AI consent lifecycle | #185 | `codex/worker-ai-resume-text-extraction-20261128-r1` | `a2d51392b335a5c448516ba82eae57de7a6af180` | `codex/worker-ai-consent-grant-withdraw-20261128-r1` | `d7f9fa696f41dc95e49ea47bca9a3ff418cef87c` |
+| #200 | Add tested Node.js receiver reference for RecruitOS webhooks | #195 | `codex/webhook-egress-allowlist-20261128` | `784510463a764c9a84f78470fc1a98acd82f9e53` | `codex/webhook-node-receiver-reference-20261128` | `af7cf9f1368072fd197b93c005f5ae91a2a1f035` |
+
+## Dependency and conflict notes
+
+- Clean consolidation PR #188 is the only integration branch based directly on main for this cutover. It remains Draft and source PRs remain open.
+- Platform atomicity chain: #170 → #175 → #177 → #179 → #183 → #186. PR #188 already implements equivalent fail-closed route-method dispatch, so #170's route registry/entrypoint changes must not be copied wholesale. The bounded JSON reader from #175 is selectively integrated in #188 without importing the unrelated Core ATS, retention, login-throttle or later atomic-write changes from the stacked #175 tree.
+- Workspace conflict: #151 Placement Registry and #186 atomic Workspace+Audit both touch `worker-api/workspaceRoutes.js` / `tenantStore.js`; preserve both contracts in one reconciled handler.
+- Public API/webhook chain: #187 → #191 → #192 → #189 → #193 → #195 → #200. PR #195 adds exact-host webhook egress allowlisting; #200 is a Node receiver reference example, not a Worker runtime route.
+- AI/Billing chain: #157 → #160 → #164 → #167 → #169, with #172 → #176 for Cashfree AI-credit top-ups/raw-byte webhook verification and #173 → #180 → #182 → #185 → #197 for owner adjustments, Gemini model discovery, TXT extraction and consent.
+- Import/export candidates: #194 is stacked on #189 and is the Admin Integrations path; #196 adds bounded XLSX decompression, #198 binds encrypted chunks to tenant/job context, and #199 fixes explicitly authorized document attachment preview. #190 is a separate competing import/export implementation on the AI extraction chain. Do not combine both route/migration implementations; select one only after synthetic import/export E2E. The owner-confirmed absence of customer production data means no heavyweight backup/restore exporter work is justified.
+- Privacy chain #66 → #68 → #71 → #74 is separate from the Worker privacy API branch #181; reconcile the shared privacy workflow before dispatch integration.
+- PR #153 remains excluded pending syntax repair. Its current Worker source has the malformed `if isApiRequest {` declaration/use-before-declaration defect.
+- PR #188 current head at this snapshot: `21a218f0a91eb2dcfa9b8234948bc507e5775e90`, 43 commits ahead of main, 0 behind. Its base SHA remains the exact main SHA above.
+
+## Safety and validation boundary
+
+- This is ancestry metadata and changed-file review, not an assertion that every listed PR is compatible or production-ready.
+- No source PR was merged, closed, rebased or force-pushed.
+- No GitHub Actions dispatch/rerun/retry was performed.
+- No production database write, migration, Preview-to-production copy, Cloudflare production binding change or Render service mutation occurred.

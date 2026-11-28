@@ -204,3 +204,20 @@ Run 11 static source checks: 10/10 passed against exact committed Worker/route-r
 No new RecruitOS Cloudflare deployment was performed in this run: the only Cloudflare connector exposed in this session is explicitly for Recruzant Preview and was not used. Existing isolated RecruitOS preview evidence remains deployment-only; HTTP edge invocation has not been proven.
 
 The exact Render service remains active standby. See the integration ledger for fresh service/deploy/metrics evidence. Production Worker settings and database were not modified.
+
+
+## Bounded Worker JSON request bodies — selectively integrated from PR #175
+
+The clean main-based integration now uses one shared `worker-api/readJsonBody.js` streaming parser in the existing five native platform handler families. Only the body-reader changes were ported; PR #175's unrelated Core ATS, candidate retention, login-throttle and route-entrypoint changes were not copied.
+
+| Route family | Body limit |
+|---|---:|
+| Auth/session | 16 KiB |
+| Users/Roles | 16 KiB |
+| Settings | 100 KiB |
+| Workspace | 10 MB |
+| Documents/private files | 24 MB |
+
+The reader rejects malformed `Content-Length`, oversized declared or streamed bodies, invalid UTF-8, malformed JSON and non-object JSON. It cancels the stream as soon as the byte limit is exceeded. The two role mutations that previously used unbounded `request.json()` now use the same 16 KiB reader.
+
+Focused parser tests are included in the normal `npm test` glob. The team route test asserts oversized role/user requests return 413 before any persistence write. These tests still require execution in a complete repository checkout; the parser-only local harness result is recorded in the cutover ledger when available.
