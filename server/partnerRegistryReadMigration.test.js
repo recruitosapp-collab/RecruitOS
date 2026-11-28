@@ -30,6 +30,7 @@ test('partner read projection never returns contact, tax, address or internal no
   assert.match(sql, /to_tsvector[\s\S]*recruiterCode/);
   assert.match(sql, /companyName/);
   assert.match(sql, /GIN is a coarse tenant-local prefilter/i);
+  assert.equal((sql.match(/'\[\"string\", \"numeric\"\]'::jsonb/g) || []).length, 2, 'numeric target/commission values must remain searchable');
   assert.match(sql, /not a normalized profile projection/i);
 });
 
