@@ -554,7 +554,7 @@ The last recorded Cloudflare preview predates this owner-bootstrap code update; 
 
 ## Current integration checkpoint — 2026-11-28
 
-PR #188 remains the only clean main-based Worker integration branch. Latest verified head: 7b78bbd836510561b7456797a0df355506c87663; 87 commits ahead / 0 behind exact main SHA b714c7a6840ca05a1760b106e3437d2c2667beba; 34 files changed; 3,286 additions / 200 deletions; Open/Draft/Mergeable.
+PR #188 remains the only clean main-based Worker integration branch. Latest verified head: c1cd3aaff31aba79ddef31a17fe78c56d01754e6; 89 commits ahead / 0 behind exact main SHA b714c7a6840ca05a1760b106e3437d2c2667beba; 34 files changed; 3,311 additions / 200 deletions; Open/Draft/Mergeable.
 
 The exact Node route scan found 22 equality routes in server/index.js; 12 have Worker-native coverage in the current five families plus local health. Platform Admin, backup, billing/Cashfree, AI, privacy, public API/webhooks and import/export remain missing or unintegrated. The full exact-path table is in docs/cloudflare-api-route-parity-inventory.md.
 
