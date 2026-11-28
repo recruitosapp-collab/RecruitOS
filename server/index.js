@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 import { listRequirementsFromWorkspace, parseRequirementListQuery } from './requirementRegistryQuery.js'
 import { listPlacementsFromWorkspace, parsePlacementListQuery } from './placementRegistryQuery.js'
 import { applyCandidateRegistryLifecycle } from './candidateRegistryValidation.js'
+import { applyCandidateConsentAction, enforceCandidateConsentBoundary } from '../src/candidateConsent.js'
 import { listCandidatesFromWorkspace, parseCandidateListQuery } from './candidateRegistryQuery.js'
 import { listSubmissionsFromWorkspace, parseSubmissionListQuery } from './submissionRegistryQuery.js'
 import { extractResumeText, MAX_RESUME_BYTES } from './resumeTextExtraction.js'
@@ -24,7 +25,7 @@ import { toVendorPayoutPersistenceRows } from './vendorPayoutPersistence.js'
 import { listFinanceRegistryFromWorkspace, parseFinanceRegistryQuery } from './financeRegistryQuery.js'
 import { exportAgreementsFromWorkspace, listAgreementsFromWorkspace, parseAgreementExportQuery, parseAgreementListQuery } from './agreementRegistryQuery.js'
 import { agreementRegistryCsvFilename, buildAgreementRegistryCsv } from './agreementRegistryExport.js'
-import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudCandidateRegistry, readCloudSubmissionRegistry, readCloudRequirementRegistry, readCloudInterviewRegistry, readCloudPlacementRegistry, readCloudAgreementRegistry, readCloudAgreementRegistryExport, readCloudFinanceRegistry, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
+import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudCandidateRegistry, readCloudSubmissionRegistry, readCloudRequirementRegistry, readCloudInterviewRegistry, readCloudPlacementRegistry, readCloudAgreementRegistry, readCloudAgreementRegistryExport, readCloudFinanceRegistry, recordCloudCandidatePipeline, recordCloudCandidateConsentAndAudit, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
@@ -1197,9 +1198,83 @@ const server = createServer(async (request, response) => {
       return send(response, 404, { error: 'AI endpoint not found.' })
     }
 
-    if (url.pathname === '/api/workspace' || url.pathname.startsWith('/api/documents')) {
+    const consentRoute = url.pathname.match(/^\/api\/candidates\/([^/]+)\/consent$/)
+    if (url.pathname === '/api/workspace' || url.pathname.startsWith('/api/documents') || consentRoute) {
       const actor = userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
+
+      if (consentRoute) {
+        if (request.method !== 'POST') return send(response, 405, { error: 'Method not allowed.' })
+        if (!roleCan(actor, 'Candidates', 'write')) return send(response, 403, { error: 'This role cannot manage candidate consent.' })
+        if (!cloudPersistenceEnabled) return send(response, 503, { error: 'Atomic candidate consent persistence is not configured.', code: 'CANDIDATE_CONSENT_PERSISTENCE_UNAVAILABLE' })
+        let input
+        try { input = await bodyOf(request, 32_000) } catch (error) { return send(response, error.status || 400, { error: error.message || 'Invalid JSON.' }) }
+        let candidateId
+        try { candidateId = decodeURIComponent(consentRoute[1]) } catch { return send(response, 400, { error: 'Candidate ID is invalid.' }) }
+        if (!candidateId.trim() || candidateId.length > 128) return send(response, 400, { error: 'Candidate ID is invalid.' })
+        let failure = null
+        let saved = null
+        try {
+          await queueWrite('workspace', async () => {
+            const current = await readStore(workspaceFile)
+            if (!current || typeof current !== 'object' || Array.isArray(current)) {
+              failure = { status: 503, body: { error: 'Candidate workspace is unavailable.' } }
+              return
+            }
+            const settings = await readStore(settingsFile) || {}
+            const { entitlements } = resolveWorkspaceEntitlements(settings)
+            const enforcementEnabled = settings.billing?.enforcementEnabled === true
+            if (enforcementEnabled && !isModuleEnabled(entitlements, 'Candidates')) {
+              failure = { status: 403, body: { error: 'Candidate consent management is not included in this workspace plan.' } }
+              return
+            }
+            const result = applyCandidateConsentAction(current, candidateId, input, actor, () => Date.now(), settings.timezone || 'Asia/Kolkata')
+            if (!result.ok) {
+              failure = { status: result.status || 400, body: { error: result.error } }
+              return
+            }
+            const historyEvent = result.candidate.consentHistory?.at(-1)
+            if (!historyEvent || !['captured', 'withdrawn'].includes(historyEvent.action)
+              || historyEvent.actorId !== actor.id || !historyEvent.id || !historyEvent.at) {
+              failure = { status: 409, body: { error: 'Candidate consent event could not be verified.' } }
+              return
+            }
+            const consentEvent = {
+              event_id: historyEvent.id,
+              candidate_record_id: candidateId,
+              action: historyEvent.action,
+              method: historyEvent.method || null,
+              purpose_codes: Array.isArray(historyEvent.purposes) ? historyEvent.purposes : [],
+              notice_version: historyEvent.noticeVersion || null,
+              evidence_reference: historyEvent.evidenceReference || null,
+              consent_date: historyEvent.consentDate || null,
+              reason: historyEvent.reason || null,
+              actor_id: actor.id,
+              actor_name: String(actor.name || 'Workspace member').slice(0, 120),
+              occurred_at: historyEvent.at,
+            }
+            const persisted = await recordCloudCandidateConsentAndAudit({
+              expectedWorkspace: current,
+              workspace: result.workspace,
+              auditEvents: result.auditEvents,
+              consentEvent,
+            })
+            if (!persisted.saved) {
+              failure = { status: 409, body: { error: 'Candidate workspace changed while recording consent. Reload and retry.' } }
+              return
+            }
+            const canReadInterviews = roleCan(actor, 'Interviews')
+              && (!enforcementEnabled || isModuleEnabled(entitlements, 'Interviews'))
+            saved = { candidate: result.candidate, interviews: canReadInterviews ? result.interviews : null }
+          })
+        } catch {
+          return send(response, 503, { error: 'Candidate consent could not be saved. Verify the consent ledger migration and retry.', code: 'CANDIDATE_CONSENT_PERSISTENCE_UNAVAILABLE' })
+        }
+        if (failure) return send(response, failure.status, failure.body)
+        if (!saved) return send(response, 503, { error: 'Candidate consent could not be saved.' })
+        return send(response, 200, saved)
+      }
+
       if (url.pathname === '/api/workspace' && request.method === 'GET') {
         const billingSettings = await readStore(settingsFile) || {}
         const { entitlements } = resolveWorkspaceEntitlements(billingSettings)
@@ -1352,6 +1427,7 @@ const server = createServer(async (request, response) => {
         const input = await bodyOf(request, 10_000_000)
         if (!input.workspace || typeof input.workspace !== 'object' || Array.isArray(input.workspace)) return send(response, 400, { error: 'Workspace data is invalid.' })
         let denied = false
+        let consentBoundaryError = ''
         let financeError = ''
         let replacementError = null
         let offerError = null
@@ -1381,8 +1457,11 @@ const server = createServer(async (request, response) => {
           const billingSettings = await readStore(settingsFile) || {}
           const { entitlements } = resolveWorkspaceEntitlements(billingSettings)
           const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements }
-          const merged = mergeWorkspaceForRole(input.workspace, current, actor, planEnforcement)
+          let merged = mergeWorkspaceForRole(input.workspace, current, actor, planEnforcement)
           if (!merged) { denied = true; return }
+          const consentBoundary = enforceCandidateConsentBoundary(merged, current)
+          if (consentBoundary.error) { consentBoundaryError = consentBoundary.error; return }
+          merged = consentBoundary.workspace
           if (billingSettings.billing?.enforcementEnabled === true) {
             const check = evaluateActiveJobLimit(entitlements, current?.requirements || [], merged.requirements || [])
             if (!check.allowed) {
@@ -1580,6 +1659,7 @@ const server = createServer(async (request, response) => {
           savedWorkspace = workspaceVisibleTo(validatedWorkspace, actor, planEnforcement)
         })
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
+        if (consentBoundaryError) return send(response, 400, { error: consentBoundaryError })
         if (activeJobLimitError) return send(response, 409, activeJobLimitError)
         if (replacementError) return send(response, replacementError.status || 400, { error: replacementError.error })
         if (offerError) return send(response, offerError.status || 400, { error: offerError.error })
