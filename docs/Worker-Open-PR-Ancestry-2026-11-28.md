@@ -709,3 +709,12 @@ Current integration PR #188:
 - Open, Draft, GitHub mergeable = true
 
 Selective integration now includes atomic team, settings and workspace/audit mutations plus atomic owner/session bootstrap. Public API/webhook, AI/Billing, Platform Admin, import/export and Placement Registry dependencies remain separately owned and require method/handler reconciliation before integration. No source PR was closed, force-pushed, rebased or merged.
+
+
+## Run 11 runtime-code head and document blocker — 2026-11-28
+
+The latest deployed application-code snapshot for PR #188 is `7bb941cddb8af3f3bf966e164c4604e0388c57ff`. Subsequent PR commits are documentation-only. The isolated RecruitOS preview deployment is recorded in the route-parity inventory above; it has synthetic bindings and no production data/secrets. Workers.dev HTTP requests are blocked with platform 403 before Worker execution, so no runtime route result is claimed.
+
+The five native route families now fail closed when the tenant users store is missing. Auth setup can bootstrap an absent users store through the atomic owner/session RPC; login/session, Team, Workspace, Settings and Documents do not silently proxy on this condition.
+
+A remaining document-specific integration blocker was found in the exact source: `documentRoutes.js` still separates `writeStore('documents')` from `persistAudit` and coordinates external private-file writes/deletes. The document route must not be enabled until #62/#64 and #127/#130/#133 are selectively reconciled with one atomic metadata/audit contract and staged-file compensation. These source PRs remain open and unmerged.

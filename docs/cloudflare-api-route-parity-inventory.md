@@ -391,3 +391,32 @@ The production Worker `recruitos` remains on its 25 November deployment/version;
 The Render service `srv-dbuut5jl550s73bocf9g` remains active, unsuspended, one-instance standby on `main`, auto-deploy off. The hard-coded `https://recruitos-api.onrender.com` remains as the rollback target, but `validApiOrigin` now accepts HTTPS only, preventing cookie-bearing upstream requests over plaintext HTTP. Current 28 November request logs and HTTP/CPU/memory metrics returned no samples, so actual upstream traffic remains unknown.
 
 No production database write/migration, Preview-to-production copy, Render mutation or source-PR closure occurred.
+
+
+## Run 11 follow-up — fail-closed native auth and document-storage release blocker (2026-11-28)
+
+All five native route families now fail closed when the tenant user store is absent; they no longer return `null` to the generic legacy proxy for that condition.
+
+- Auth setup-status reports `setupRequired: true` when the user store row is absent; first-owner setup may proceed to the atomic owner bootstrap RPC with an absent store; login/session return 503 until the store is available; logout revokes the durable session without requiring a users-store read.
+- Team, Workspace, Settings and Documents return `WORKER_AUTH_STORE_UNAVAILABLE` / 503 when the user store is absent.
+- Native route flags remain default-off. Global fallback remains enabled in production; the isolated preview has global fallback disabled.
+
+### Documents are native but not yet transactionally consolidated
+
+The current `documentRoutes.js` still performs `stores.writeStore('documents')` and a separate `persistAudit`, with external `files.write` / `files.remove` operations around the metadata change. This is an explicit P0 release blocker: an audit or ambiguous storage failure can leave metadata, audit and private-file state out of sync.
+
+Do not enable the Documents route flag until the document/retention/storage dependency chain is reconciled selectively (not wholesale): #62/#64 for candidate-CV retention audit, then #127/#130/#133 for private-file staging/compensation and tenant-prefix isolation. Required tests include upload, replace, delete, retention review, audit failure rollback, ambiguous commit recovery, staged-file cleanup/retry and cross-tenant object isolation. The source PRs remain open and unmerged.
+
+### Current isolated RecruitOS Cloudflare preview
+
+Runtime code snapshot: `7bb941cddb8af3f3bf966e164c4604e0388c57ff`.
+
+- Script: `recruitos-cutover-pr188-20261128-run11`
+- Deployment: `f62733b3-cf88-4ed1-8564-28141b098da7`
+- Version: `1ea98a58-dc6f-4fa1-84eb-76a08961ab34`
+- Created: 2026-11-28 14:46:56 UTC; 18 modules; 8 ms startup; 100% allocation.
+- Synthetic-only bindings, invalid staging Supabase URL, fallback disabled, no production secrets/data, all native route flags default-off.
+
+Workers.dev HTTP smoke still returns platform 403 before Worker execution. Deployment acceptance/module compilation is confirmed; route execution is not.
+
+Production `recruitos` remains on its existing deployment with `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false` and native route flags off. Render `srv-dbuut5jl550s73bocf9g` remains active standby. No production deployment, binding change, DB write/migration or Preview-to-production copy occurred.

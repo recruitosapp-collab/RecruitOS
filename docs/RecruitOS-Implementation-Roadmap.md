@@ -321,3 +321,16 @@ The earlier 3/3 static migration-contract result applies to the prior three-argu
 - [ ] Run Vite production build and oxlint locally; do not spend GitHub Actions quota on retries.
 - [ ] Complete remaining Platform Admin, Public API/webhook, AI/Billing/Cashfree, privacy and Admin import/export integration in dependency order; reconcile Placement Registry with atomic Workspace without replacing the handler wholesale.
 - [ ] Keep production `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`, native route flags off, and Render service `srv-dbuut5jl550s73bocf9g` active as standby until route parity, auth, tenant isolation, CRUD, billing, documents, imports/exports and frontend E2E pass.
+
+
+## Run 11 follow-up — fail-closed native auth and document release gate (2026-11-28 20:20 IST)
+
+- [x] Remove missing-users-store fallback from all five native route families.
+- [x] Keep setup-status bootstrap-aware when the users store is absent; allow first-owner setup to reach the atomic owner/session RPC; fail login/session closed with 503; allow logout to revoke without a users-store read.
+- [x] Make Team and Documents return 503 rather than silently proxying to Render when the users store is missing; add route regression cases.
+- [x] Re-upload the exact runtime code snapshot `7bb941cddb8af3f3bf966e164c4604e0388c57ff` to the isolated RecruitOS Cloudflare preview (18 modules; deployment `f62733b3-cf88-4ed1-8564-28141b098da7`, version `1ea98a58-dc6f-4fa1-84eb-76a08961ab34`, 100% allocation, 8 ms startup, synthetic-only bindings).
+- [ ] Obtain an allowed Workers.dev HTTP path; current execution client receives platform 403 before Worker execution.
+- [ ] Consolidate document metadata and audit persistence atomically with staged-file compensation. Reconcile #62/#64 and #127/#130/#133 in dependency order; test upload/replace/delete/retention, audit failure rollback, ambiguous commit recovery, cleanup retry and cross-tenant storage isolation. Keep the Documents route flag off.
+- [ ] Execute all new Settings/Workspace/Team/Auth/Document route and adapter tests in a complete local checkout.
+- [ ] Run full repository tests, Vite build and oxlint locally; compile/replay/rollback all four proposed migrations in disposable PostgreSQL with concurrency and two-tenant tests.
+- [ ] Keep production fallback unchanged, all native flags off and Render service `srv-dbuut5jl550s73bocf9g` active standby until every cutover gate passes.
