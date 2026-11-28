@@ -200,6 +200,37 @@ export function createTenantStoreRepository({
       return { saved: result.saved, reason: result.reason || null };
     },
 
+    async replaceWorkspaceWithAudit(expectedWorkspace, workspace, auditEvents, actorId, actorRoleId) {
+      const isRecord = (value) => value && typeof value === 'object' && !Array.isArray(value);
+      const normalizedActorId = String(actorId || '').trim().toLowerCase();
+      const normalizedRoleId = String(actorRoleId || '').trim();
+      if (!(expectedWorkspace === null || isRecord(expectedWorkspace))
+        || !isRecord(workspace)
+        || !Array.isArray(auditEvents) || auditEvents.length > 5000
+        || !UUID_PATTERN.test(normalizedActorId)
+        || !normalizedRoleId || normalizedRoleId.length > 128
+        || auditEvents.some((event) => !event || typeof event !== 'object' || Array.isArray(event)
+          || String(event.actorId || '').trim().toLowerCase() !== normalizedActorId)) {
+        throw new Error('RecruitOS atomic workspace/audit payload is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_replace_workspace_with_audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenantId,
+          p_actor_id: normalizedActorId,
+          p_actor_role_id: normalizedRoleId,
+          p_expected_workspace: expectedWorkspace,
+          p_workspace: workspace,
+          p_audit_events: auditEvents,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS atomic workspace/audit update returned an invalid response.'); }
+      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS atomic workspace/audit update returned an unexpected result.');
+      return { saved: result.saved, reason: result.reason || null, changed: result.changed === true };
+    },
+
     async writeStore(storeKey, payload) {
       validateStoreKey(storeKey);
       const url = new URL('/rest/v1/workspace_stores', projectUrl);

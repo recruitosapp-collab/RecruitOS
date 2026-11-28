@@ -129,21 +129,19 @@ function workspaceAuditDiff(before, after, actor) {
     }
     for (const id of oldById.keys()) if (!newById.has(id)) events.push(auditEvent(actor, 'deleted', label, id));
   }
+  const collectionKeys = new Set([...Object.keys(workspaceModuleForField), 'workspaceData']);
+  const workspaceFields = [...new Set([...Object.keys(before || {}), ...Object.keys(after || {})])]
+    .filter((field) => !collectionKeys.has(field)
+      && JSON.stringify(before?.[field] ?? null) !== JSON.stringify(after?.[field] ?? null));
+  if (workspaceFields.length) events.push(auditEvent(actor, 'updated', 'Workspace', 'main', workspaceFields));
   return events;
-}
-
-async function persistAudit(stores, events) {
-  if (!events.length) return;
-  const current = await stores.readStore('audit-events') ?? [];
-  if (!Array.isArray(current)) throw new Error('RecruitOS audit store is unavailable.');
-  await stores.writeStore('audit-events', [...current, ...events]);
 }
 
 async function authenticate(request, sessions, stores, now) {
   const token = cookieValue(request, 'recruitos_session');
   if (!token) return { response: json({ error: 'Sign in required.' }, 401) };
   const users = await stores.readStore('users');
-  if (users == null) return { fallback: true };
+  if (users == null) return { response: json({ error: 'Workspace user store is unavailable for Worker-native access.', code: 'WORKER_AUTH_STORE_UNAVAILABLE' }, 503) };
   if (!Array.isArray(users)) return { response: json({ error: 'Workspace user store is unavailable.' }, 503) };
   const session = await sessions.get(token);
   if (!session || !Number.isFinite(session.expiresAt) || session.expiresAt <= now()) return { response: json({ error: 'Sign in required.' }, 401) };
@@ -170,7 +168,6 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
   let auth;
   try { auth = await authenticate(request, sessions, stores, now); }
   catch { return json({ error: 'Workspace access could not be verified. Try again.' }, 503); }
-  if (auth.fallback) return null;
   if (auth.response) return auth.response;
   const { actor, roles } = auth;
 
@@ -215,8 +212,40 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       }
       const financeError = validateFinanceWorkspace(merged, current);
       if (financeError) return { status: 400, body: { error: financeError } };
-      await stores.writeStore('workspace', merged);
-      await persistAudit(stores, workspaceAuditDiff(current, merged, actor));
+      const auditEvents = workspaceAuditDiff(current, merged, actor);
+      if (typeof stores.replaceWorkspaceWithAudit !== 'function') {
+        return { status: 503, body: {
+          error: 'Workspace atomic persistence is not installed. Apply the workspace/audit migration.',
+          code: 'WORKSPACE_PERSISTENCE_UNAVAILABLE',
+        } };
+      }
+      let persisted;
+      try {
+        persisted = await stores.replaceWorkspaceWithAudit(
+          current,
+          merged,
+          auditEvents,
+          actor.id,
+          roleFor(actor, roles)?.id,
+        );
+      } catch {
+        return { status: 503, body: {
+          error: 'Workspace and audit changes could not be saved atomically. Apply and verify the workspace/audit migration.',
+          code: 'WORKSPACE_PERSISTENCE_UNAVAILABLE',
+        } };
+      }
+      if (!persisted || persisted.saved !== true) {
+        if (persisted?.reason === 'conflict') {
+          return { status: 409, body: {
+            error: 'Workspace changed while changes were being saved. Reload and retry.',
+            code: 'WORKSPACE_CONFLICT',
+          } };
+        }
+        return { status: 503, body: {
+          error: 'Workspace and audit changes could not be saved atomically.',
+          code: 'WORKSPACE_PERSISTENCE_UNAVAILABLE',
+        } };
+      }
       return { status: 200, body: { ok: true } };
     });
     writeQueue = operation.catch(() => {});
