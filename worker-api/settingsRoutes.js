@@ -37,12 +37,6 @@ function auditEvent(actor, changedFields) {
   };
 }
 
-async function persistAudit(stores, event) {
-  const current = await stores.readStore('audit-events') ?? [];
-  if (!Array.isArray(current)) throw new Error('RecruitOS audit store is unavailable.');
-  await stores.writeStore('audit-events', [...current, event]);
-}
-
 async function authenticate(request, sessions, stores, now) {
   const token = cookieValue(request, 'recruitos_session');
   if (!token) return { response: json({ error: 'Sign in required.' }, 401) };
@@ -81,6 +75,9 @@ export async function handleSettingsRoute(request, { sessions, stores, now = () 
 
   try {
     const saved = await stores.readStore('settings') ?? {};
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+      return json({ error: 'Workspace settings store is unavailable.' }, 503);
+    }
     if (request.method === 'GET') {
       const permittedFields = actor.isOwner
         ? Object.keys(saved)
@@ -101,8 +98,17 @@ export async function handleSettingsRoute(request, { sessions, stores, now = () 
     }
     const updated = { ...saved, ...Object.fromEntries(SETTINGS_FIELDS.filter((key) => key in next).map((key) => [key, next[key]])) };
     const changedFields = SETTINGS_FIELDS.filter((key) => JSON.stringify(saved[key] ?? null) !== JSON.stringify(updated[key] ?? null));
-    await stores.writeStore('settings', updated);
-    if (changedFields.length) await persistAudit(stores, auditEvent(actor, changedFields));
+    if (!changedFields.length) return json({ ok: true });
+    if (typeof stores.replaceSettingsWithAudit !== 'function') {
+      return json({ error: 'Atomic settings persistence is unavailable.', code: 'SETTINGS_ATOMIC_PERSISTENCE_UNAVAILABLE' }, 503);
+    }
+    const result = await stores.replaceSettingsWithAudit(saved, updated, [auditEvent(actor, changedFields)]);
+    if (!result || result.saved !== true) {
+      if (result?.reason === 'conflict') {
+        return json({ error: 'Agency settings changed in another session. Reload and retry.', code: 'WORKSPACE_SETTINGS_CONFLICT' }, 409);
+      }
+      return json({ error: 'Agency settings could not be saved atomically. Try again.' }, 503);
+    }
     return json({ ok: true });
   } catch {
     return json({ error: 'Agency settings could not be saved. Try again.' }, 503);
