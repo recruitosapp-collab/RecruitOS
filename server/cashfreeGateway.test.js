@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
-import { cashfreeConfig, cashfreeSandboxReadiness, createCashfreeOrder, fetchCashfreeOrder, fetchCashfreePayments, verifyCashfreeWebhook } from './cashfreeGateway.js'
+import { cashfreeConfig, cashfreeSandboxReadiness, createCashfreeOrder, fetchCashfreeOrder, fetchCashfreePayments, verifyCashfreeWebhook, verifyCashfreeWebhookFromConfig } from './cashfreeGateway.js'
 
 const config = cashfreeConfig({ CASHFREE_ENV: 'sandbox', CASHFREE_CLIENT_ID: 'test-id', CASHFREE_CLIENT_SECRET: 'test-secret' })
 const fakeFetch = async (url, init) => ({
@@ -85,6 +85,14 @@ test('fetch order and payments use expected endpoints', async () => {
   const payments = await fetchCashfreePayments(config, 'order-2', { fetchImpl: fakeFetch })
   assert.equal(order.url, 'https://sandbox.cashfree.com/pg/orders/order%20id')
   assert.equal(payments.url, 'https://sandbox.cashfree.com/pg/orders/order-2/payments')
+})
+
+test('webhook verification is disabled for production and missing sandbox mode', () => {
+  const production = cashfreeConfig({ CASHFREE_ENV: 'production', CASHFREE_CLIENT_ID: 'live-id', CASHFREE_CLIENT_SECRET: 'live-secret' })
+  const missing = cashfreeConfig({ CASHFREE_CLIENT_ID: 'id', CASHFREE_CLIENT_SECRET: 'secret' })
+  const headers = { 'x-webhook-signature': 'signature', 'x-webhook-timestamp': '1700000000' }
+  assert.equal(verifyCashfreeWebhookFromConfig(production, headers, '{}'), false)
+  assert.equal(verifyCashfreeWebhookFromConfig(missing, headers, '{}'), false)
 })
 
 test('webhook signature validates raw timestamp plus body and rejects tampering', () => {
