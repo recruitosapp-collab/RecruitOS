@@ -268,13 +268,15 @@ The PR #188 branch has one canonical routeConfig.js resolver and one switch(rout
 ### Release workflow dependency
 
 The Render service event on 22 November 2026 records deletion of production-readiness and service branch change to main. The current .github/workflows/cloudflare-production-deploy.yml still requires production-readiness for both push trigger and job condition. This must be reconciled in a controlled release workflow change; do not make a production deployment or fallback change as part of this documentation update.
-## Run 11 security delta — team booleans and membership enforcement
+## Run 11 security delta — strict booleans and membership-aware sessions
 
-PR #188 now rejects non-boolean values for user active state and role canEdit/canManageTeam flags before any mutation. This closes the string-'false' coercion path. Two regression tests cover five invalid user-active values and four invalid role-permission values. V8 syntax parsing passed for the updated route and test file; the Node tests were not executed in a complete checkout.
+PR #188 rejects non-boolean values for user active state and role canEdit/canManageTeam flags before mutation. String values such as "false" cannot become truthy permissions.
 
-The main Worker session store is tenant-scoped by the configured Worker tenant ID, and store/RPC calls include that tenant ID. However, a fresh count-only Supabase check shows workspace_memberships has zero rows, and its table comment states it is not yet wired into application routes. Current native route authentication checks a tenant-scoped durable session plus an active user in the tenant users store, but does not read workspace_memberships. Therefore membership revocation is not enforced on GET/read requests. Owner bootstrap must create the membership row and a shared membership-aware auth check must be integrated before multi-tenant cutover.
+The shared durable session repository checks workspace_memberships on both session creation and every session lookup. It filters by the configured tenant UUID, session user UUID and status=active, then verifies the returned tenant_id and user_id exactly. Missing, invited, suspended or cross-tenant membership denies access and revokes the stale session. All five native route families call sessions.get before authenticated work: auth/session, documents, workspace, users/roles and settings.
 
-Separate user/role/settings/workspace data and audit writes also remain in the minimal PR #188 route handlers. The atomic RPC work in #177/#179/#183/#186 has not been ported or staging-verified. Keep all five route flags default-off until the corresponding atomic migrations and two-tenant PostgreSQL/Worker tests pass.
+The live build-phase inventory has zero membership rows and zero Auth users, so there is no signed-in production test user. Membership revocation, cross-tenant denial and session creation must still be exercised with synthetic users in disposable PostgreSQL/Worker staging.
+
+The first-owner transaction now creates the owner user, active membership, optional Worker session digest and audit event atomically. Other generic user/role/settings/workspace mutations still require the corresponding atomic RPC integration and staging tests. Keep all five route flags default-off until those gates pass.
 
 ## Run 11 — membership-aware sessions and strict permissions
 
@@ -288,17 +290,13 @@ The current main schema already creates `workspace_memberships(tenant_id, user_i
 
 ## Run 11 final — live Cloudflare and auth compatibility findings
 
-The current integration branch contains one canonical resolver/dispatcher for health plus the five existing native families: auth/session, documents/private files, workspace, users/roles/audit and settings. All five route flags remain default-off. Platform Admin, backup, billing/Cashfree, AI, privacy, public API/webhooks, normalized registry reads and import/export still require dependency-ordered integration and staging.
+The current integration branch contains one canonical resolver/dispatcher for health plus five native families: auth/session, documents/private files, workspace, users/roles/audit and settings. All five route flags remain default-off. Platform Admin, backup, billing/Cashfree, AI, privacy, public API/webhooks, normalized registry reads and Admin import/export still require dependency-ordered integration and staging.
 
-Worker authorization now uses strict JSON booleans for owner, canEdit and canManageTeam. Durable session creation and every session lookup recheck `workspace_memberships` by both tenant UUID and user UUID; missing/inactive membership denies access and revokes stale sessions. This is code-only; no migration was applied. The live table has zero rows, and no test user exists in Auth.
+Node compatibility correction: main wrangler.jsonc uses compatibility date 2026-11-19. Cloudflare's current documentation says Node.js compatibility is enabled by default for dates on/after 2026-08-04; node:crypto is supported except listed exceptions, and scrypt is not listed as unsupported. No explicit nodejs_compat flag is required solely for this date. A real Worker login/hash invocation is still unverified and remains a release test.
 
-**Node compatibility is an additional release blocker.** `worker-api/passwordAuth.js` statically imports `node:crypto` and `node:util` and calls `scrypt`/Buffer APIs. Production Worker settings currently report `compatibility_flags=[]`; main `wrangler.jsonc` has no `nodejs_compat` flag. The isolated preview was deployed with `nodejs_compat` solely to resolve the module graph, but no real edge login/scrypt invocation was observed. Prove legacy scrypt hash compatibility in an isolated Worker or replace the adapter with a tested Worker-compatible implementation before enabling auth routes or changing production flags.
+The earlier full-application preview record in this document predates the current owner-session changes and is not current-head edge acceptance. No current-head Cloudflare deployment or real HTTP/Observability smoke is claimed in this run. The available Cloudflare connection was not used because it is not the RecruitOS account.
 
-The full application preview is deployed as `recruitos-cutover-staging-20261128-r11` (deployment `057fcbf8-c518-4a5d-bcc3-133e330c4dc5`, version `dfc348db-9350-4635-8c9e-326992dcbb61`). It has workers.dev enabled, preview URLs disabled, synthetic-only Supabase bindings pointing at `example.invalid`, all five route flags enabled for dispatch testing, and fallback disabled in the preview. Observability is enabled. Direct HTTP requests to workers.dev were inaccessible from the execution client; the temporary scheduled smoke worker produced no telemetry and was removed. Deployment acceptance is not edge smoke acceptance.
-
-Live production Worker `recruitos` was read-only checked: `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`, no `RECRUITOS_WORKER_*` flags, `compatibility_flags=[]`, no production observability configuration. Production deployment/bindings were not changed.
-
-
+The last recorded production Worker snapshot showed RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false and no RECRUITOS_WORKER_* flags. This is historical, not a fresh dashboard read in this run. No production bindings were changed. The source wrangler.jsonc declares no Worker route flags or fallback binding.
 
 ### Tenant-row identity check refinement
 
@@ -312,23 +310,15 @@ Exact Git blob hashes were verified for `worker-api/authorization.js`, `authoriz
 
 
 
-## Owner bootstrap audit transaction and runtime compatibility correction — 2026-11-28
+## Owner bootstrap audit/session transaction — 2026-11-28
 
-The first-owner Worker path previously committed users plus membership through the owner bootstrap RPC, then wrote the bootstrap audit event separately. Audit-store failure could leave an owner created without a successful setup response/session. The integration branch now calls the new recruitos_bootstrap_workspace_owner_with_audit RPC from both Worker and Node cloud-persistence handlers; users, membership and audit history are one PostgreSQL transaction. Migration source: supabase/migrations/20261128150000_recruitos_atomic_owner_setup_audit.sql. It is not applied; disposable PostgreSQL compilation, rollback and concurrency tests remain required.
+The Worker setup path prepares a raw bearer token and SHA-256 digest locally without a database write. It resolves the owner role catalog before commit, then passes only token_hash and expires_at to the four-argument recruitos_bootstrap_workspace_owner_with_audit RPC. The SQL transaction writes owner user store, active workspace membership, durable recruitos_sessions row and audit-events store together. The tenant-store adapter requires session_created=true, and the auth route independently checks sessionCreated before returning the HttpOnly cookie.
 
-The Worker still checks active membership on durable-session creation and every lookup. This is application-level membership revalidation; a concurrent membership-revocation/session-operation race still requires PostgreSQL staging tests.
+Node cloud persistence passes p_session: null and retains its existing Node session-store contract. The migration source is present but unapplied. It uses SECURITY DEFINER, pinned search_path pg_catalog, pg_temp, explicit public schema qualification, and service_role-only execution.
 
-Node crypto note corrected: main wrangler.jsonc uses compatibility date 2026-11-19. Cloudflare's current documentation says Node.js compatibility is enabled by default for dates on/after 2026-08-04; node:crypto is fully supported except listed exceptions, and scrypt is not listed as unsupported. No explicit flag is required solely for this date. A real Worker login/hash invocation is still unverified and remains a release test. See https://developers.cloudflare.com/workers/runtime-apis/nodejs/ and https://developers.cloudflare.com/workers/runtime-apis/nodejs/crypto/.
+The earlier 3/3 migration-contract result predates this four-argument session extension and does not validate the current migration. New route, session, adapter and migration tests remain unexecuted in a complete checkout. Current focused checks are 27/27 syntax-only V8 parses, 7/7 in-memory route/fallback harness checks and 11/11 static SQL contract assertions. These do not replace full Node tests, PostgreSQL compilation/replay/rollback/concurrency, Vite build or oxlint.
 
-The latest recorded preview predates this owner-bootstrap code update; it is not current-head edge acceptance. No current-head Cloudflare HTTP/Observability smoke is claimed.
-
-
-## Owner bootstrap atomicity verification update — 2026-11-28
-
-The Worker and Node cloud-persistence first-owner setup now call recruitos_bootstrap_workspace_owner_with_audit. It atomically writes owner user, active workspace membership and owner audit history; separate audit-store read/write was removed from the cloud path. The old RPC remains for compatibility. Migration source is present but unapplied.
-
-The migration contract test passed 3/3 in an isolated Node 22.16 harness. V8 syntax parsing passed for changed Worker/Node modules. PostgreSQL compile/replay, transaction rollback, concurrent first-owner attempts and full route tests remain pending. Two automatic PR checks failed with job-log BlobNotFound; no rerun/dispatch was performed.
-
+The current route parity scan finds 22 exact Node pathname equality routes; the Worker inventory marks 12/22 covered. Remaining release gates include Platform Admin, billing/Cashfree, AI, privacy, public API/webhooks, Admin import/export, authenticated two-tenant CRUD, private-file Storage compensation, frontend E2E and current-head Cloudflare edge smoke. No backup exporter polish is being done absent discovered data.
 
 ## Exact Node path inventory extracted from server/index.js — 2026-11-28
 
