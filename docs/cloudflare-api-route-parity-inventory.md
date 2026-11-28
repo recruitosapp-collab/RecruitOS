@@ -175,7 +175,7 @@ Source baseline: `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`. Node rout
 
 ### Clean main-based Worker parity
 
-PR #188 is the single clean main-based cutover branch (106 commits ahead, 0 behind at the latest checkpoint; head `61f1a1ec40c1342ec0888fd90b00a70bf20fea6e`). It adds one canonical `worker-api/routeConfig.js` and one `switch(routeConfig.group)` dispatcher in `worker.js`. The five native families on this branch are auth/session, documents/private files, workspace, users/roles/audit and settings. Health is a direct Worker response. Route flags remain default-off.
+PR #188 is the single clean main-based cutover branch (119 commits ahead, 0 behind at the 18:15 IST checkpoint; head `a18ad1ad706de03450ea573b896bae6ace3a2da2`). It adds one canonical `worker-api/routeConfig.js` and one `switch(routeConfig.group)` dispatcher in `worker.js`. The five native families on this branch are auth/session, documents/private files, workspace, users/roles/audit and settings. Health is a direct Worker response. Route flags remain default-off.
 
 The global fallback guard remains opt-in and runs after native dispatch but before origin validation/upstream fetch. The branch permanently reserves `/api/v1` and `/api/integrations` from the Render proxy, returning no-store 501 until their native handlers are integrated. This reservation is not equivalent to a public API implementation.
 
