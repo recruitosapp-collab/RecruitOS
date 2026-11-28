@@ -1140,7 +1140,7 @@ const server = createServer(async (request, response) => {
           const responseFromModel = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(4_000) })
           if (!responseFromModel.ok) return send(response, 503, { error: 'Local AI service is not responding. Start Ollama on this device.' })
           const result = await responseFromModel.json()
-          return send(response, 200, { models: (Array.isArray(result.models) ? result.models : []).map((model) => model.name).filter(Boolean) })
+          return send(response, 200, { models: (Array.isArray(result.models) ? result.models : []).map((model) => model.name).filter(Boolean), provider: 'ollama', runtime: 'node-api' })
         } catch { return send(response, 503, { error: 'Local AI service is unavailable. Install and start Ollama; RecruitOS sends prompts only to this computer.' }) }
       }
       if (request.method === 'POST' && url.pathname === '/api/ai/generate') {

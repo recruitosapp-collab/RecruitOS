@@ -36,7 +36,11 @@ const ROUTES = [
     group: 'ai-generation',
     flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED',
     requiresGemini: true,
-    matches: (path) => path === '/api/ai/generate',
+    matchesPath: (path) => path === '/api/ai/generate' || path === '/api/ai/models',
+    matches: (path, method) => (
+      (path === '/api/ai/generate' && method === 'POST')
+      || (path === '/api/ai/models' && method === 'GET')
+    ),
   },
   {
     group: 'ai-usage',

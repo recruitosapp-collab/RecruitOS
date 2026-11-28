@@ -46,7 +46,7 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 
 ## Phase 4 — AI and workflow assistance
 
-- [ ] Resume parsing, JD generation, candidate matching and email drafting. A local-only Ollama module now offers pasted-text CV parsing, JD/email drafts and anonymized candidate matching; generation is editable, saved JDs include model/time provenance and AI task/model use is audited without storing prompt contents. Running a local model, extracting text from uploaded CV files and signed-in workflow verification remain.
+- [ ] Resume parsing, JD generation, candidate matching and email drafting. Cloudflare Worker-native Gemini generation and authenticated model discovery are implemented behind explicit flags; generation requires durable plan-versioned entitlement, reservation/settlement and external-AI consent/audit. The AI screen identifies Gemini Worker versus explicit Node/Ollama rollback and currently enables only JD drafts in Worker mode because candidate-linked subject references are not yet supplied by the screen. PDF/DOCX/TXT extraction remains Node-only and is disabled in Worker mode. Candidate consent grant/withdrawal UI, candidate-linked subject references, Gemini secret verification, PostgreSQL concurrency/rollback and authenticated Worker-to-Supabase E2E remain.
 - [ ] Later: interview summary, agreement/invoice extraction, business assistant, forecasts and collection risk.
 - Acceptance: every result is traceable, editable and user-approved before consequential actions. No paid API or external provider is enabled without explicit approval.
 

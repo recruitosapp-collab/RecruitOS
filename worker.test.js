@@ -1314,3 +1314,31 @@ test('enabled Gemini route with missing Worker secret fails before provider or R
     assert.equal(JSON.stringify(result).includes('server-only-test-secret'), false);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test('enabled Gemini model discovery fails closed before any upstream call when the Worker secret is absent', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input) => {
+    calls.push(new URL(input));
+    throw new Error('model discovery must not probe a provider or Render without the secret');
+  };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/models', {
+      method: 'GET',
+      headers: { Cookie: 'recruitos_session=not-used-before-config-validation' },
+    }), {
+      RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED: 'true',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+    });
+    assert.equal(response.status, 503);
+    const result = await response.json();
+    assert.equal(result.code, 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE');
+    assert.deepEqual(result.missingBindings, ['GEMINI_API_KEY']);
+    assert.equal(JSON.stringify(result).includes('server-only-test-secret'), false);
+    assert.equal(calls.length, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
