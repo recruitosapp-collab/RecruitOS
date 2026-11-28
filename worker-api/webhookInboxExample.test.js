@@ -44,6 +44,7 @@ function signedRequest({
 
 function createFakePool() {
   const state = { inbox: [], effects: [] };
+  const flags = { failMark: false };
   const metrics = { connections: 0, releases: 0, commits: 0, rollbacks: 0 };
 
   const pool = {
@@ -78,6 +79,7 @@ function createFakePool() {
             return { rowCount: 1, rows: [{ event_id: eventId }] };
           }
           if (sql.startsWith('UPDATE recruitos_receiver_webhook_inbox')) {
+            if (flags.failMark) return { rowCount: 0, rows: [] };
             const [consumerId, eventId, deliveryId, processedAt] = values;
             const row = working.inbox.find((item) => item.consumerId === consumerId
               && item.eventId === eventId && item.deliveryId === deliveryId && item.processedAt === null);
@@ -95,7 +97,7 @@ function createFakePool() {
       };
     },
   };
-  return { pool, state, metrics };
+  return { pool, state, metrics, flags };
 }
 
 function processor() {
@@ -184,6 +186,50 @@ test('rejects an invalid event timestamp before opening a database transaction',
     ...request, secret: SECRET, inbox, processEvent: processor(), now: () => NOW,
   }), { code: 'RECRUITOS_WEBHOOK_VERIFICATION_FAILED' });
   assert.equal(fake.metrics.connections, 0);
+});
+
+test('a failed processed marker rolls back the inbox claim and business write', async () => {
+  const fake = createFakePool();
+  fake.flags.failMark = true;
+  const inbox = createPostgresWebhookInbox({ pool: fake.pool, consumerId: 'recruitos-prod-main' });
+  const request = signedRequest();
+
+  await assert.rejects(processRecruitOSWebhook({
+    ...request, secret: SECRET, inbox, processEvent: processor(), now: () => NOW,
+  }), /completion did not update exactly one row/);
+  assert.equal(fake.state.inbox.length, 0);
+  assert.equal(fake.state.effects.length, 0);
+  assert.equal(fake.metrics.rollbacks, 1);
+  assert.equal(fake.metrics.releases, 1);
+
+  fake.flags.failMark = false;
+  const retry = await processRecruitOSWebhook({
+    ...request, secret: SECRET, inbox, processEvent: processor(), now: () => NOW,
+  });
+  assert.equal(retry.status, 'processed');
+  assert.equal(fake.state.inbox.length, 1);
+  assert.equal(fake.state.effects.length, 1);
+});
+
+test('deduplication is isolated by the server-configured consumer ID', async () => {
+  const fake = createFakePool();
+  const primary = createPostgresWebhookInbox({ pool: fake.pool, consumerId: 'consumer-primary' });
+  const secondary = createPostgresWebhookInbox({ pool: fake.pool, consumerId: 'consumer-secondary' });
+  const request = signedRequest();
+
+  const first = await processRecruitOSWebhook({
+    ...request, secret: SECRET, inbox: primary, processEvent: processor(), now: () => NOW,
+  });
+  const second = await processRecruitOSWebhook({
+    ...request, secret: SECRET, inbox: secondary, processEvent: processor(), now: () => NOW,
+  });
+  assert.equal(first.status, 'processed');
+  assert.equal(second.status, 'processed');
+  assert.equal(fake.state.inbox.length, 2);
+  assert.deepEqual(fake.state.inbox.map((row) => row.consumerId).sort(), [
+    'consumer-primary', 'consumer-secondary',
+  ]);
+  assert.equal(fake.state.effects.length, 2);
 });
 
 test('requires a server-configured consumer ID and a PostgreSQL pool', () => {
