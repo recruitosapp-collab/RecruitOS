@@ -4,6 +4,8 @@ import { handleAuthSessionRoute } from './worker-api/authSessionRoutes.js'
 import { createPrivateDocumentRepository } from './worker-api/privateFileStorage.js'
 import { handleDocumentRoute } from './worker-api/documentRoutes.js'
 import { handleWorkspaceRoute } from './worker-api/workspaceRoutes.js'
+import { createPrivacyRepository } from './worker-api/privacyStore.js'
+import { handlePrivacyRoute } from './worker-api/privacyRoutes.js'
 import { handleTeamReadRoute } from './worker-api/teamReadRoutes.js'
 import { handleSettingsRoute } from './worker-api/settingsRoutes.js'
 import { handleBillingReadRoute } from './worker-api/billingReadRoutes.js'
@@ -247,6 +249,40 @@ async function platformReadiness(env, tenantId) {
         if (nativeResponse) return nativeResponse;
       } catch {
         return Response.json({ error: 'RecruitOS document service is not configured correctly.' }, {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
+
+    const isPrivacyRequestPath = incomingUrl.pathname === '/api/privacy/requests'
+      || incomingUrl.pathname.startsWith('/api/privacy/requests/');
+    if (isPrivacyRequestPath) {
+      if (env.RECRUITOS_WORKER_PRIVACY_ROUTES_ENABLED !== 'true') {
+        return Response.json({ error: 'RecruitOS privacy request routes are not enabled for the Worker.', code: 'PRIVACY_ROUTES_DISABLED' }, {
+          status: 501,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+      try {
+        const repositoryConfig = {
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+          tenantId: runtimeTenantId,
+        };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        const privacy = createPrivacyRepository(repositoryConfig);
+        const nativeResponse = await handlePrivacyRoute(request, {
+          sessions, stores, privacy, tenantId: runtimeTenantId,
+        });
+        if (nativeResponse) return nativeResponse;
+        return Response.json({ error: 'Privacy request route did not produce a Worker response.', code: 'PRIVACY_ROUTE_UNHANDLED' }, {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      } catch {
+        return Response.json({ error: 'RecruitOS privacy request service is not configured correctly.' }, {
           status: 503,
           headers: { 'Cache-Control': 'no-store' },
         });
