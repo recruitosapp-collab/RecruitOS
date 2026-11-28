@@ -222,7 +222,18 @@ function resourceRows(workspace, definition) {
 function projectRecord(row, definition, allowPii, detail = false) {
   const baseFields = detail && Array.isArray(definition.detailFields) ? definition.detailFields : definition.fields;
   const fields = allowPii && definition.piiFields ? [...baseFields, ...definition.piiFields] : baseFields;
-  return Object.fromEntries(fields.filter((field) => Object.prototype.hasOwnProperty.call(row || {}, field)).map((field) => [field, row[field]]));
+  const projected = Object.fromEntries(fields.filter((field) => Object.prototype.hasOwnProperty.call(row || {}, field)).map((field) => [field, row[field]]));
+  if (detail && definition === RESOURCE_DEFINITIONS.requirements && Array.isArray(projected.history)) {
+    projected.history = projected.history.slice(0, 50).map((event) => ({
+      eventId: event?.eventId,
+      type: event?.type,
+      fromStatus: event?.fromStatus,
+      toStatus: event?.toStatus,
+      changedFields: Array.isArray(event?.changedFields) ? event.changedFields.slice(0, 80) : [],
+      occurredAt: event?.occurredAt,
+    }));
+  }
+  return projected;
 }
 
 const RESOURCE_QUERY_KEYS = Object.freeze({
