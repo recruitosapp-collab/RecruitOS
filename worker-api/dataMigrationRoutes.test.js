@@ -528,6 +528,28 @@ test('import commit preserves staged files when both apply and reconciliation ou
   assert.equal(h.storePayloads.documents.length, 0);
 });
 
+test('import commit retains staged files when reconciliation sees a non-completed snapshot after an ambiguous RPC failure', async () => {
+  const h = harness();
+  const job = await prepareAuthorizedAttachmentImport(h);
+  let removeCalls = 0;
+  h.repository.applyImport = async () => {
+    throw Object.assign(new Error('gateway timed out after transaction dispatch'), { status: 502 });
+  };
+  h.deps.files.remove = async () => { removeCalls += 1; return { deleted: true }; };
+
+  const response = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps,
+  );
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(body.code, 'DATA_MIGRATION_COMMIT_OUTCOME_UNKNOWN');
+  assert.equal(body.jobId, job.id);
+  assert.equal(body.observedJobStatus, 'previewed');
+  assert.equal(body.stagedFileCount, 1);
+  assert.equal(removeCalls, 0);
+  assert.equal(h.storePayloads.documents.length, 0);
+});
+
 test('import commit cleans staged files after a confirmed transaction conflict', async () => {
   const h = harness();
   const job = await prepareAuthorizedAttachmentImport(h);
