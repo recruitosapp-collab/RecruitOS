@@ -34,9 +34,9 @@ async function readJson(request) {
     : { error: 'Request body must be a JSON object.', status: 400 };
 }
 
-function originAllowed(request, url) {
+function originAllowed(request, url, required = false) {
   const origin = request.headers.get('origin');
-  if (!origin) return true;
+  if (!origin) return !required;
   try { return new URL(origin).origin === url.origin; }
   catch { return false; }
 }
@@ -218,7 +218,7 @@ export async function handleBillingLifecycleRoute(request, {
     }
   }
 
-  if (!originAllowed(request, url)) return json({ error: 'Origin is not allowed.' }, 403);
+  if (!originAllowed(request, url, request.method === 'POST')) return json({ error: 'A same-origin request is required for billing mutations.' }, 403);
   if (request.method !== 'GET' && request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   if ((entitlementsPath || aiLedgerPath) && request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
   if (!billing) return json({ error: 'Durable billing repository is unavailable.' }, 503);
