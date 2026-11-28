@@ -344,3 +344,64 @@ test('durable entitlement snapshot failure blocks before reservation', async () 
   assert.equal((await response.json()).code, 'AI_ENTITLEMENT_SNAPSHOT_UNAVAILABLE');
   assert.equal(h.events.includes('reserve'), false);
 });
+
+
+
+function rawAiRequest(body, extraHeaders = {}) {
+  const headers = new Headers({
+    Cookie: 'recruitos_session=' + token,
+    'Content-Type': 'application/json',
+    'Idempotency-Key': generationId,
+    ...extraHeaders,
+  });
+  return {
+    url: 'https://recruitos.test/api/ai/generate',
+    method: 'POST',
+    headers,
+    body,
+  };
+}
+
+test('AI generation rejects oversized declared Content-Length before reading or reserving credits', async () => {
+  const h = harness();
+  let reads = 0;
+  let cancelled = false;
+  const requestLike = rawAiRequest({
+    getReader() { reads += 1; throw new Error('must not read'); },
+    cancel: async () => { cancelled = true; },
+  }, { 'Content-Length': '300001' });
+  const response = await handleAiGenerationRoute(requestLike, h);
+  assert.equal(response.status, 413);
+  assert.equal(reads, 0);
+  assert.equal(cancelled, true);
+  assert.equal(h.events.includes('reserve'), false);
+});
+
+test('AI generation cancels streamed bodies that exceed 300 KiB before credit reservation', async () => {
+  const h = harness();
+  let cancelled = false;
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(200_000));
+      controller.enqueue(new Uint8Array(100_001));
+    },
+    cancel() { cancelled = true; },
+  });
+  const response = await handleAiGenerationRoute(rawAiRequest(stream), h);
+  assert.equal(response.status, 413);
+  assert.equal(cancelled, true);
+  assert.equal(h.events.includes('reserve'), false);
+});
+
+test('AI generation rejects invalid UTF-8 before credit reservation', async () => {
+  const h = harness();
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array([0xff, 0xfe]));
+      controller.close();
+    },
+  });
+  const response = await handleAiGenerationRoute(rawAiRequest(stream), h);
+  assert.equal(response.status, 400);
+  assert.equal(h.events.includes('reserve'), false);
+});
