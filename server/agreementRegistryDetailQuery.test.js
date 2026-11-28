@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeAgreementRegistryRecord } from './agreementRegistryDetailQuery.js';
 
-const eventId = '00000000-0000-4000-8000-000000000001';
+const eventId = '00000000-0000-0000-0000-000000000001';
 const terms = {
   agreement: 'Master Services Agreement',
   type: 'MSA',
