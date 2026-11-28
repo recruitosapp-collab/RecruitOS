@@ -38,7 +38,7 @@ const ROUTES = [
   {
     group: 'workspace',
     flag: 'RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED',
-    matches: (path) => path === '/api/workspace',
+    matches: (path) => path === '/api/workspace' || /^\/api\/candidates\/[^/]+\/consent$/.test(path),
   },
   {
     group: 'team',
