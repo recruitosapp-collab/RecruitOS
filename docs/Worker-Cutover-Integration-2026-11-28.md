@@ -130,3 +130,22 @@ Each row records the PR's GitHub base SHA and head SHA at this review. For stack
 | DPDP privacy API | #181 | `149b6a8f3da2642a5df5cfda58a03fabb9b6a210` (#178) | `f8a771f856b2f704c37f9c22dd1aa183478b35e8` |
 
 The branch heads above are snapshots at review time; if a source PR advances, refresh this ledger before attempting any integration.
+
+### Additional early Worker / route-parity ancestry
+
+| PR | Base branch / exact base SHA | Head branch / exact head SHA | Review note |
+|---:|---|---|---|
+| #3 | `main` at `0cd97f2836372dc1ab495c0718feb73c46d7b749` | `codex/tenant-isolation-foundation` at `669808e2373fc6a8729bff1a3ea7269cd6a061e9` | 804 commits; stale base and GitHub reports not mergeable |
+| #20 | `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba` | `codex/worker-billing-read-api` at `96f1d08044f210f9bf55a481ad6a415e558d1bf5` | Direct-main billing-read foundation |
+| #21 | `codex/worker-billing-read-api` at `96f1d08044f210f9bf55a481ad6a415e558d1bf5` | `codex/worker-backup-restore` at `d5dc489c423470431946308530ed4d544936d5ab` | Child of #20 |
+| #47 | `codex/worker-backup-restore` at `d5dc489c423470431946308530ed4d544936d5ab` | `codex/worker-no-fallback-rollback-contract` at `47108205d351e7db3e96e983dad69bb452674bc7` | Child of #21 |
+| #63 | `codex/preview-supabase-isolation-guard-v2` at `b69eb20b514158918c5ca1d73b308a622aa2b938` | `codex/worker-route-config-fail-closed` at `048feddc32e77632254570f74295b294339e8644` | Route configuration prerequisite |
+| #72 | `codex/worker-route-config-fail-closed` at `048feddc32e77632254570f74295b294339e8644` | `codex/worker-request-scoped-tenant-selector` at `a25fa3664544fb97de946fb7d5383dbb71a5a60a` | Child of #63 |
+| #78 | `codex/worker-request-scoped-tenant-selector` at `a25fa3664544fb97de946fb7d5383dbb71a5a60a` | `codex/tenant-bound-signed-backups` at `b92ee0869b3750d9ef367ff958d1231a1ba9d04d` | Child of #72 |
+| #94 | `codex/worker-concurrent-tenant-context-regression` at `51183264ae6d714782bd4373a0af1642b9a2f41b` | `codex/tenant-scoped-worker-login-throttle` at `832928d7fde50580504b33bb579e268519a53990` | Separate tenant-throttle chain |
+| #139 | `codex/private-file-tenant-prefix-isolation` at `66567bff750374e6bfe1b41a3bd7c75edf8188a0` | `codex/worker-platform-admin-readonly-readiness-20261127` at `09ad1bf5d185ca62aee1c692d3513f1a4b0ad047` | Parent for platform readiness, Core ATS and Gemini chains |
+| #140 | `codex/recruitos-consolidation-2026-11-27` at `d3fff523ef4f3a681fb0dfec975b230d3a94681f` | `codex/cloudflare-route-parity-data-inventory-20261127` at `96ae3925b655a86c0202a6b16492080f35c10c74` | Separate inventory child of #115 |
+| #141 | `codex/worker-platform-admin-readonly-readiness-20261127` at `09ad1bf5d185ca62aee1c692d3513f1a4b0ad047` | `codex/exhaustive-worker-route-parity-and-tenant-inventory-20261127` at `46c80bc5bc8f57094828d7510904557478f1ae2f` | Child of #139 |
+| #142 | `codex/exhaustive-worker-route-parity-and-tenant-inventory-20261127` at `46c80bc5bc8f57094828d7510904557478f1ae2f` | `codex/fix-worker-route-parity-test-20261127` at `25c56e95bd08dafadbf66048a9524aaa9dd65019` | Child of #141 |
+| #188 | `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba` | `codex/worker-cutover-integration-main-20261128-r11` at `2d41a67b0d8eabd227785b4c97dc75d45063f7df` | This clean integration PR; one commit ahead after ancestry ledger update |
+
