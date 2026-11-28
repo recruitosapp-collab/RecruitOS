@@ -717,7 +717,7 @@ The latest deployed application-code snapshot for PR #188 is `7bb941cddb8af3f3bf
 
 The five native route families now fail closed when the tenant users store is missing. Auth setup can bootstrap an absent users store through the atomic owner/session RPC; login/session, Team, Workspace, Settings and Documents do not silently proxy on this condition.
 
-A remaining document-specific integration blocker was found in the exact source: `documentRoutes.js` still separates `writeStore('documents')` from `persistAudit` and coordinates external private-file writes/deletes. The document route must not be enabled until #62/#64 and #127/#130/#133 are selectively reconciled with one atomic metadata/audit contract and staged-file compensation. These source PRs remain open and unmerged.
+A remaining document-specific integration blocker was found in the exact source: `documentRoutes.js` still separates generic `writeStore('documents')` calls from `persistAudit` and coordinates external private-file writes/deletes. PR #62 adds strict retention-date validation and a consent-withdrawal batch review endpoint; PR #64 makes that specific batch update atomic through `recruitos_update_documents_with_audit`, but does not make generic document create/replace/delete/retention operations atomic. PRs #127/#130/#133 are primarily backup/restore staged-file compensation and private-file tenant-prefix/RLS evidence, not direct fixes to the generic document CRUD handler. Keep the Documents flag off until a general document metadata+audit transaction and explicit staged-file compensation/recovery contract are implemented and tested; track the backup/restore chain separately. All source PRs remain open and unmerged.
 
 
 
@@ -1014,7 +1014,7 @@ The parent column is populated only when a current open PR head SHA exactly matc
 - Admin data migration: #189 → #194 → #196 → #198 → #199 → #204 → #206 → #208 → #211. Prefer this chain over competing #190, subject to synthetic import/export tests and SQL replay.
 - AI consent: #185 → #197 → #209. Billing/Cashfree and AI credit routes remain a separate dependency stack.
 - Core ATS: #143 → #145 → #151; #151 still overlaps #186's Workspace route/store files. Preserve Placement Registry reads and atomic Workspace/Audit in one handler.
-- Documents remain a cutover blocker. The current Worker document route still separates metadata writes from audit writes and performs external private-file operations. Reconcile #62 → #64 and #115 → #119 → #121 → #124 → #127 → #130 → #133 before enabling the document route flag.
+- Documents remain a cutover blocker. #62/#64 cover strict retention dates and an atomic consent-withdrawal batch only; generic document CRUD still separates metadata/audit writes and external private-file side effects. #127/#130/#133 concern backup/restore compensation and private-file tenant/RLS evidence, not the generic document handler. Keep the document flag off until generic CRUD has one atomic metadata+audit contract plus tested file staging/compensation; track backup/restore separately.
 - PR #153 remains excluded pending syntax repair. No source PR was merged, closed, rebased or force-pushed.
 
 No production DB writes/migrations, Preview-to-production copies, Render changes or production Worker binding changes occurred during this audit.
