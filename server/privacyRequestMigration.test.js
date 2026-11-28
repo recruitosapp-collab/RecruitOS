@@ -21,8 +21,7 @@ test('exposes only service-role RPCs with pinned search paths and explicit tenan
     assert.match(sql, new RegExp('create or replace function public\\.' + name, 'i'));
     assert.match(sql, new RegExp('grant execute on function public\\.' + name, 'i'));
   }
-  assert.match(sql, /create or replace function public\\.recruitos_privacy_create_request\\(\\s*p_tenant_id uuid,\\s*p_idempotency_key text,\\s*p_request_hash text,\\s*p_request jsonb/i);
-  }
+  assert.match(sql, /create or replace function public\.recruitos_privacy_create_request\(\s*p_tenant_id uuid,\s*p_idempotency_key text,\s*p_request_hash text,\s*p_request jsonb/i);
   assert.equal((sql.match(/set search_path = pg_catalog, public, pg_temp/gi) || []).length >= 6, true);
   assert.match(sql, /tenant_id = p_tenant_id/i);
   assert.match(sql, /auth\.role\(\).*service_role/is);
