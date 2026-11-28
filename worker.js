@@ -20,7 +20,7 @@ import { createCashfreeSandboxProvider } from './worker-api/cashfreeSandboxProvi
 import { handleBillingLifecycleRoute } from './worker-api/billingLifecycleRoutes.js'
 import { handleAiCreditRefundRoute } from './worker-api/aiCreditRefundRoutes.js'
 import { handleAiCreditAdjustmentRoute } from './worker-api/aiCreditAdjustmentRoutes.js'
-import { createDataMigrationRepository } from './worker-api/dataMigrationRepository.js'
+import { createDataMigrationRepository, purgeExpiredDataMigrationPayloads } from './worker-api/dataMigrationRepository.js'
 import { handleDataMigrationRoute } from './worker-api/dataMigrationRoutes.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
@@ -548,7 +548,7 @@ async function platformReadiness(env, tenantId) {
         const stores = createTenantStoreRepository(repositoryConfig);
         const sessions = createSessionRepository(repositoryConfig);
         const files = createPrivateDocumentRepository({ ...repositoryConfig, encryptionKey: env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY, bucket: env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET || 'recruitos-private-documents' });
-        const repository = createDataMigrationRepository(repositoryConfig);
+        const repository = createDataMigrationRepository({ ...repositoryConfig, encryptionKey: env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY });
         const backupIntegrity = createBackupIntegrityService({ signingKey: env.RECRUITOS_BACKUP_SIGNING_KEY });
         const nativeResponse = await handleDataMigrationRoute(request, { sessions, stores, repository, files, tenantId: runtimeTenantId, isPreview: isPreviewHost, backupIntegrity });
         if (nativeResponse) return nativeResponse;
@@ -664,5 +664,25 @@ async function platformReadiness(env, tenantId) {
     const assetResponse = await env.ASSETS.fetch(request);
     if (assetResponse.status !== 404 || request.method !== 'GET' || incomingUrl.pathname.includes('.')) return assetResponse;
     return env.ASSETS.fetch(new Request(new URL('/index.html', request.url), request));
+  },
+
+  async scheduled(controller, env, ctx) {
+    if (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY) return;
+    const task = purgeExpiredDataMigrationPayloads({
+      supabaseUrl: env.SUPABASE_URL,
+      serviceRoleKey: env.SUPABASE_SECRET_KEY,
+      limit: 100,
+    }).then((result) => {
+      console.info('[RecruitOS data migration retention]', {
+        deletedChunks: Number(result?.deletedChunks) || 0,
+        expiredJobs: Number(result?.expiredJobs) || 0,
+      });
+    }).catch((error) => {
+      console.error('[RecruitOS data migration retention] failed', {
+        status: Number(error?.status) || null,
+      });
+    });
+    if (ctx?.waitUntil) ctx.waitUntil(task);
+    else await task;
   },
 };
