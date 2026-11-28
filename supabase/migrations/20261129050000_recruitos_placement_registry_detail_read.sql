@@ -3,6 +3,21 @@
 -- Candidate name is omitted in SQL unless the Worker has already verified the
 -- candidates:read + candidates:pii:read scopes and Candidates role/plan access.
 
+do $preflight$
+begin
+  if to_regclass('public.agencies') is null
+    or to_regclass('public.workspace_stores') is null
+    or to_regclass('public.placements') is null
+    or to_regclass('public.placement_offer_documents') is null
+    or to_regclass('public.placement_offer_document_events') is null
+    or to_regclass('public.replacement_guarantees') is null
+    or to_regclass('public.replacement_guarantee_events') is null
+    or to_regprocedure('public.recruitos_list_placement_registry(uuid,text,text,text,text,text,text,text,text,date,date,integer,integer)') is null then
+    raise exception 'RecruitOS placement detail prerequisites are missing';
+  end if;
+end;
+$preflight$;
+
 create or replace function public.recruitos_get_placement_registry_record(
   p_tenant_id uuid,
   p_placement_id text,
