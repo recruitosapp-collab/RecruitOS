@@ -530,3 +530,24 @@ PR #151 (based on the older PR #145 chain) adds `GET /api/workspace?view=placeme
 ## Node compatibility path comparison — 2026-11-28
 
 The Worker generic `PUT /api/workspace` path now uses the atomic `replaceWorkspaceWithAudit` RPC. The Node compatibility handler in `server/index.js` still uses its legacy `workspaceQueue` write followed by `persistAuditEvents` for the generic snapshot branch; specialized candidate/interview/placement lifecycle branches already use their existing atomic cloud RPCs. This is intentionally retained as the rollback compatibility path for now, but it is not yet persistence-parity with the Worker generic branch. Do not enable the Worker workspace flag until the new migration is applied and verified in disposable staging; do not remove the Node/Render fallback until all required Worker routes and authenticated staging pass.
+
+
+## P0 External API and Webhook Foundation
+
+Implementation source is staged in the Open API & Webhooks branch. Delivered in this increment:
+- Worker-native /api/v1 read-only resource discovery, list and detail routes for the ATS/CRM/finance resource set.
+- Hashed API credentials, role/scope checks, environment binding, expiry/revocation/rotation metadata, owner-only management endpoints and atomic per-key minute rate limits.
+- OAuth-compatible opaque Bearer credential introspection contract; OAuth authorization server/token issuance remains unimplemented.
+- Tenant-scoped webhook subscriptions, AES-GCM encrypted signing secrets, HMAC-SHA256 delivery signatures, event outbox, idempotency, delivery attempts, claim leases and bounded retry/backoff.
+- Workspace-store trigger emits minimized events in the same database transaction as the workspace write.
+- OpenAPI 3.1 spec and integration guide.
+
+Not release-ready yet:
+- Three SQL migrations are source-only and not applied to any Supabase project.
+- No production API keys, OAuth tokens or webhook subscriptions have been created.
+- Full Node test/build/lint and disposable PostgreSQL replay/rollback are pending.
+- The current public read adapter is a tenant-scoped compatibility snapshot projection; it must be reconciled with each normalized module registry before broad production use.
+- Admin > Integrations UI is deferred; owner-only management endpoints are implemented first.
+- Destination URL checks are a baseline; production egress allowlisting/DNS rebinding controls require a security review.
+
+Next gates: isolated owner + active membership fixtures, two-tenant API isolation, key expiry/revoke/rotation, rate-limit concurrency, webhook 2xx/4xx/5xx/timeout/retry/replay tests, egress policy, then Worker staging and route parity. Keep both route and delivery flags off until accepted.
