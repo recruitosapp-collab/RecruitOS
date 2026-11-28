@@ -60,7 +60,7 @@ When an external row has no RecruitOS `id` but supplies a mapped `externalId`, t
 
 ## Worker API
 
-All routes are under `/api/integrations/data-migration` and require an active workspace owner session, same-origin mutation requests, the current Worker tenant, Supabase server binding, document encryption key and archive signing key. The route flag is default-off:
+All routes are under `/api/integrations/data-migration` and require an active workspace owner session, same-origin mutation requests, the current Worker tenant, Supabase server binding, a tenant-derived document encryption key and a separate archive signing key. Production uses `RECRUITOS_DOCUMENT_ENCRYPTION_KEY` plus `RECRUITOS_BACKUP_SIGNING_KEY`; Preview uses `RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY` plus `RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY`. Each pair must be canonical base64 32-byte keys, and the encryption/signing keys must differ. Preview credentials must not collide with production credentials. The route flag is default-off:
 
 `RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED`
 
@@ -112,13 +112,13 @@ All three tables use RLS + FORCE RLS; direct table access is revoked from browse
 
 Source, preview, validation-error and export-artifact chunks are AES-256-GCM encrypted in the Worker using a tenant-derived key (HKDF-SHA-256 from the document-encryption master key and tenant UUID) before JSONB persistence. The database stores the plaintext SHA-256 checksum for idempotency/integrity, a random 96-bit IV and ciphertext. Readback authenticates/decrypts and rechecks the plaintext checksum before parsing or downloading.
 
-A Cloudflare Cron Trigger runs hourly when `RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED=true` and calls the service-role-only `recruitos_purge_expired_data_migration_payloads` RPC. This maintenance flag is independent of the route flag, so cleanup can continue after import/export routes are disabled. After seven days it deletes encrypted source/preview/error/export chunks, clears the small row-level error sample/mapping/result payloads and marks jobs expired. Minimal job metadata and append-only audit events remain. This retention RPC does not read or export tenant business records.
+A Cloudflare Cron Trigger is registered hourly. It calls the service-role-only `recruitos_purge_expired_data_migration_payloads` RPC only when `RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED=true` and production Supabase bindings are present; `wrangler.jsonc` sets this flag to `false` by default. The maintenance flag is independent of the route flag, so cleanup can continue after import/export routes are disabled. Preview Supabase bindings cause the scheduled cleanup to fail closed. After seven days it deletes encrypted source/preview/error/export chunks, clears the small row-level error sample/mapping/result payloads and marks jobs expired. Minimal job metadata and append-only audit events remain. This retention RPC does not read or export tenant business records.
 
 ## Verification and rollout gates
 
-The migration and Worker code are source-only on a review branch. No migration has been applied to the shared Supabase project, no Preview data has been copied into production, and no production workspace has been mutated.
+The migration and Worker code are source-only on a review branch. `wrangler.jsonc` defaults both Data Migration flags to `false`. No migration has been applied to the shared Supabase project, no Preview data has been copied into production, no retention purge has been executed, and no production workspace has been mutated.
 
-Before enabling `RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED`:
+Before enabling `RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED` or `RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED`:
 
 1. Run the data-migration Node route/repository/format/SQL tests, full repository tests, Vite build and oxlint.
 2. Apply the SQL migration only to a disposable non-production Supabase branch.
