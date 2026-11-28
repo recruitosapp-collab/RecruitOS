@@ -384,10 +384,24 @@ begin
       agreement_id=excluded.agreement_id,issue_date=excluded.issue_date,due_date=excluded.due_date,currency=excluded.currency,
       subtotal_minor=excluded.subtotal_minor,tax_minor=excluded.tax_minor,tds_minor=excluded.tds_minor,total_minor=excluded.total_minor,
       status=excluded.status,updated_at=excluded.updated_at,updated_by=excluded.updated_by,source_digest=excluded.source_digest,archived_at=null
-    where public.invoices.source_digest is distinct from excluded.source_digest;
+    where public.invoices.source_digest is distinct from excluded.source_digest or public.invoices.archived_at is not null;
 
     v_event_id := md5(p_tenant_id::text || ':' || v_invoice_id || ':' || v_digest)::uuid;
-    v_changed_fields := case when v_found then array['invoice']::text[] else array['created']::text[] end;
+    v_changed_fields := case when v_found then array_remove(array[
+      case when v_existing.invoice_number is distinct from v_invoice_number then 'invoiceNumber' end,
+      case when v_existing.client_id is distinct from v_client_id then 'clientId' end,
+      case when v_existing.client_name_snapshot is distinct from v_client_name then 'clientSnapshot' end,
+      case when v_existing.agreement_id is distinct from v_agreement_id then 'agreementId' end,
+      case when v_existing.issue_date is distinct from v_issue_date then 'issueDate' end,
+      case when v_existing.due_date is distinct from v_due_date then 'dueDate' end,
+      case when v_existing.currency is distinct from v_currency then 'currency' end,
+      case when v_existing.subtotal_minor is distinct from v_subtotal_minor then 'subtotal' end,
+      case when v_existing.tax_minor is distinct from v_tax_minor then 'tax' end,
+      case when v_existing.tds_minor is distinct from v_tds_minor then 'tds' end,
+      case when v_existing.total_minor is distinct from v_amount_minor then 'total' end,
+      case when v_existing.status is distinct from v_status then 'status' end,
+      case when v_existing.source_digest is distinct from v_digest then 'invoiceDetails' end
+    ],null) else array['created']::text[] end;
     insert into public.invoice_events(tenant_id,event_id,invoice_id,action,actor_id,changed_fields,occurred_at,source_digest)
     values (p_tenant_id,v_event_id,v_invoice_id,case when v_found then 'updated' else 'created' end,
       coalesce(v_updated_by,v_created_by),v_changed_fields,v_updated_at,v_digest)
@@ -415,7 +429,7 @@ begin
     for v_line in select value from jsonb_array_elements(v_lines)
     loop
       v_candidate_id := btrim(v_line ->> 'candidateId');
-      v_line_id := coalesce(nullif(btrim(v_line ->> 'id'), ''), 'candidate:' || v_candidate_id);
+      v_line_id := coalesce(nullif(btrim(v_line ->> 'id'), ''), 'candidate:' || md5(v_candidate_id));
       v_description := left(coalesce(nullif(v_line ->> 'description',''), nullif(v_line ->> 'candidate',''), v_candidate_id),500);
       v_line_amount_minor := public.recruitos_finance_to_minor(coalesce(v_line ->> 'amount','0'), true);
       v_digest := md5(v_line::text);
@@ -430,7 +444,7 @@ begin
       on conflict(tenant_id,invoice_id,item_id) do update set
         candidate_id=excluded.candidate_id,description=excluded.description,amount_minor=excluded.amount_minor,
         source_digest=excluded.source_digest,archived_at=null
-      where public.invoice_items.source_digest is distinct from excluded.source_digest;
+      where public.invoice_items.source_digest is distinct from excluded.source_digest or public.invoice_items.archived_at is not null;
     end loop;
     if v_found and v_existing.status in ('Sent','Partially Paid','Paid','Overdue','Credited')
       and exists (select 1 from public.invoice_items old where old.tenant_id=p_tenant_id and old.invoice_id=v_invoice_id
@@ -439,6 +453,10 @@ begin
           where coalesce(nullif(btrim(incoming.value ->> 'id'),''),'candidate:'||btrim(incoming.value ->> 'candidateId'))=old.item_id
         )) then
       raise exception using errcode = '55000', message = 'Issued invoice line items cannot be removed.';
+    end if;
+    if v_invoice ? 'lineItems' and (select coalesce(sum(amount_minor),0) from public.invoice_items li
+      where li.tenant_id=p_tenant_id and li.invoice_id=v_invoice_id and li.archived_at is null) <> v_subtotal_minor then
+      raise exception using errcode = '23514', message = 'Invoice line items do not reconcile with the invoice subtotal.';
     end if;
     update public.invoice_items old set archived_at=clock_timestamp()
       where old.tenant_id=p_tenant_id and old.invoice_id=v_invoice_id and old.archived_at is null
@@ -509,7 +527,7 @@ begin
         adjustment_number=excluded.adjustment_number,kind=excluded.kind,reason=excluded.reason,amount_minor=excluded.amount_minor,
         adjustment_date=excluded.adjustment_date,status=excluded.status,issued_at=excluded.issued_at,
         updated_at=excluded.updated_at,updated_by=excluded.updated_by,source_digest=excluded.source_digest,archived_at=null
-      where public.invoice_adjustments.source_digest is distinct from excluded.source_digest;
+      where public.invoice_adjustments.source_digest is distinct from excluded.source_digest or public.invoice_adjustments.archived_at is not null;
 
       v_history := coalesce(v_note -> 'history','[]'::jsonb);
       if jsonb_typeof(v_history) is distinct from 'array' or jsonb_array_length(v_history)>100 then
@@ -519,7 +537,7 @@ begin
       for v_history_item in select value from jsonb_array_elements(v_history)
       loop
         v_history_index := v_history_index + 1;
-        if v_history_item ->> 'status' not in ('Draft','Pending Approval','Approved','Issued')
+        if v_history_item ->> 'status' is null or v_history_item ->> 'status' not in ('Draft','Pending Approval','Approved','Issued')
           or nullif(v_history_item ->> 'at','') is null then
           raise exception using errcode = '22023', message = 'Invoice adjustment history contains an invalid event.';
         end if;
@@ -530,7 +548,7 @@ begin
         ) values (
           p_tenant_id,v_event_id,v_invoice_id,v_adjustment_id,v_history_item ->> 'status',
           nullif(v_history_item ->> 'by',''),(v_history_item ->> 'at')::timestamptz,v_event_digest
-        ) on conflict (tenant_id,event_id) do nothing;
+        ) on conflict do nothing;
       end loop;
       if jsonb_array_length(v_history)=0 then
         v_event_digest := md5(v_adjustment_id || ':' || v_adjustment_status || ':' || v_updated_at::text);
@@ -538,7 +556,7 @@ begin
         insert into public.invoice_adjustment_events(
           tenant_id,event_id,invoice_id,adjustment_id,status,actor_id,occurred_at,source_digest
         ) values (p_tenant_id,v_event_id,v_invoice_id,v_adjustment_id,v_adjustment_status,v_updated_by,v_updated_at,v_event_digest)
-        on conflict (tenant_id,event_id) do nothing;
+        on conflict do nothing;
       end if;
     end loop;
     if exists (
@@ -620,6 +638,8 @@ begin
     v_collection_status := case when v_payment_status='Voided' then 'Voided'
       when v_collection ->> 'status' in ('Pending','Partial','Collected','Overdue') then v_collection ->> 'status'
       else 'Collected' end;
+    v_updated_at := coalesce(nullif(v_collection ->> 'updatedAt','')::timestamptz,v_updated_at,p_workspace_updated_at);
+    v_updated_by := coalesce(nullif(btrim(v_collection ->> 'updatedBy'),''),v_updated_by);
     v_digest := md5(v_collection::text);
     select * into v_existing_followup from public.collection_followups
       where tenant_id=p_tenant_id and payment_id=v_payment_id for update;
@@ -636,10 +656,18 @@ begin
       follow_up_date=excluded.follow_up_date,follow_up_note=excluded.follow_up_note,outcome=excluded.outcome,
       collection_status=excluded.collection_status,next_follow_up_at=excluded.next_follow_up_at,
       source_digest=excluded.source_digest,updated_at=excluded.updated_at,updated_by=excluded.updated_by,archived_at=null
-    where public.collection_followups.source_digest is distinct from excluded.source_digest;
+    where public.collection_followups.source_digest is distinct from excluded.source_digest or public.collection_followups.archived_at is not null;
     if not v_found or v_existing_followup.source_digest is distinct from v_digest then
       v_event_id := md5(p_tenant_id::text || ':' || v_payment_id || ':' || v_digest)::uuid;
-      v_changed_fields := case when v_found then array['follow_up']::text[] else array['created']::text[] end;
+      v_changed_fields := case when v_found then array_remove(array[
+        case when v_existing_followup.owner_id is distinct from v_owner_id then 'ownerId' end,
+        case when v_existing_followup.owner_name_snapshot is distinct from v_owner_name then 'ownerName' end,
+        case when v_existing_followup.follow_up_date is distinct from v_follow_up_date then 'followUpDate' end,
+        case when v_existing_followup.follow_up_note is distinct from v_follow_up_note then 'followUpNote' end,
+        case when v_existing_followup.outcome is distinct from v_outcome then 'outcome' end,
+        case when v_existing_followup.next_follow_up_at is distinct from v_next_follow_up_at then 'nextFollowUpAt' end,
+        case when v_existing_followup.collection_status is distinct from v_collection_status then 'status' end
+      ],null) else array['created']::text[] end;
       insert into public.collection_followup_events(
         tenant_id,event_id,payment_id,action,actor_id,changed_fields,occurred_at,source_digest
       ) values (
