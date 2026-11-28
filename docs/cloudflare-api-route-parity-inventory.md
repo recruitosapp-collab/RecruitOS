@@ -436,7 +436,7 @@ The current generic `documentRoutes.js` still performs separate document-store a
 
 ## Current integration snapshot — 2026-11-28 20:57 IST
 
-- PR #188 head: a8aa01565874819f1a9cd1c7d5fda8d07c5cfde8; exact base/merge-base: b714c7a6840ca05a1760b106e3437d2c2667beba; 142 commits ahead / 0 behind; 41 files changed, 5,867 additions and 323 deletions; Open, Draft, GitHub mergeable.
+- Runtime-code snapshot for PR #188: a8aa01565874819f1a9cd1c7d5fda8d07c5cfde8. Documentation-only commits were added after this code snapshot; use live PR metadata for the final branch head, ahead count and file totals. Exact base/merge-base remains b714c7a6840ca05a1760b106e3437d2c2667beba.
 - Worker dispatch: one routeConfig.js resolver, one switch(routeConfig.group) in worker.js, five default-off native route families, no duplicate handler registrations. A registered handler that returns no Response now fails closed with 501; malformed/unregistered subpaths under an enabled family return 404 rather than proxying.
 - Route parity remains source-level 12/22 Node API path families. Platform Admin, billing/Cashfree, AI, privacy, Public API/webhooks and Admin import/export are not yet integrated into this branch. Generic document metadata/audit plus private-file side effects remain non-atomic; keep Documents default-off.
 - Cloudflare's PR bot confirms Build Success and Deployment Success for the current PR head a8aa015: deployment 6e605bf4-d232-4966-bcd3-4c2be13d2279, preview URL https://codex-worker-cutover-integration-main-20261128-r11-recruitos.recruitos-app.workers.dev. Direct HTTP requests to /api/health and /api/edge-health were inaccessible to the available clients, so no route execution/auth/CRUD E2E is claimed. Confirm preview binding isolation before any sensitive E2E.
