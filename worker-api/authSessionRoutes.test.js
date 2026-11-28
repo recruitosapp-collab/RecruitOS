@@ -252,3 +252,37 @@ test('session response does not coerce legacy string permission flags into owner
   assert.equal(user.permissions.canEdit, false);
   assert.equal(user.permissions.canManageTeam, false);
 });
+
+
+test('does not return an owner cookie when the atomic RPC does not confirm session persistence', async () => {
+  const h = {
+    setupToken: 'correct-secret',
+    stores: {
+      readStore: async (key) => key === 'users' ? [] : roles,
+      bootstrapOwner: async (user) => ({ created: true, users: [user], sessionCreated: false }),
+    },
+    sessions: { prepare: async () => ({ token: 'x'.repeat(43), tokenHash: 'f'.repeat(64), expiresAt: '2026-11-28T20:00:00.000Z' }) },
+  };
+  const response = await handleAuthSessionRoute(request('/api/auth/setup', 'POST', {
+    setupToken: 'correct-secret', name: 'New Owner', email: 'new@example.test', password: 'long-password-123',
+  }), h);
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get('set-cookie'), null);
+});
+
+test('does not call owner bootstrap when secure session preparation fails', async () => {
+  let bootstrapCalled = false;
+  const h = {
+    setupToken: 'correct-secret',
+    stores: {
+      readStore: async (key) => key === 'users' ? [] : roles,
+      bootstrapOwner: async () => { bootstrapCalled = true; return { created: true, sessionCreated: true, users: [] }; },
+    },
+    sessions: { prepare: async () => { throw new Error('WebCrypto unavailable'); } },
+  };
+  const response = await handleAuthSessionRoute(request('/api/auth/setup', 'POST', {
+    setupToken: 'correct-secret', name: 'New Owner', email: 'new@example.test', password: 'long-password-123',
+  }), h);
+  assert.equal(response.status, 503);
+  assert.equal(bootstrapCalled, false);
+});
