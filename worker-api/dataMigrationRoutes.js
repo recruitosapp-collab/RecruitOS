@@ -239,12 +239,18 @@ function makeRecord(raw, mapping, sourceSystem, preserveId = false) {
 function normalizeArchiveRecords(parsed, job) {
   if (parsed?.archiveType === 'recruitos-data-archive') {
     if (parsed.schemaVersion !== '1.0.0' || !parsed.source || !parsed.records || typeof parsed.records !== 'object') throw new Error('RecruitOS archive schema version is unsupported.');
-    return { records: parsed.records, documents: Array.isArray(parsed.documents) ? parsed.documents : [], source: parsed.source };
+    const records = { ...parsed.records };
+    const documents = Array.isArray(parsed.documents) ? parsed.documents : (Array.isArray(records.documents) ? records.documents : []);
+    delete records.documents;
+    return { records, documents, source: parsed.source };
   }
   const source = parsed?.records && typeof parsed.records === 'object' ? parsed.records
     : parsed?.entityType && Array.isArray(parsed.rows) ? { [parsed.entityType]: parsed.rows } : null;
   if (!source) throw new Error('JSON import must contain a records object or a generic entityType/rows template.');
-  return { records: source, documents: Array.isArray(parsed.documents) ? parsed.documents : [], source: { system: job.source_system || 'generic', environment: 'external' } };
+  const records = { ...source };
+  const documents = Array.isArray(parsed.documents) ? parsed.documents : (Array.isArray(records.documents) ? records.documents : []);
+  delete records.documents;
+  return { records, documents, source: { system: job.source_system || 'generic', environment: 'external' } };
 }
 
 function mapArchiveRecords(records, documents, mapping, sourceSystem) {
