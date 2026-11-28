@@ -18,7 +18,7 @@ test('Cashfree requires explicit sandbox mode and remains disabled without crede
   assert.equal(cashfreeConfig({ CASHFREE_ENV: 'sandbox' }).enabled, false)
   const production = cashfreeConfig({ CASHFREE_ENV: 'production', CASHFREE_CLIENT_ID: 'id', CASHFREE_CLIENT_SECRET: 'secret' })
   assert.equal(production.enabled, false)
-  assert.equal(production.mode, 'production')
+  assert.equal(production.mode, 'disabled')
   assert.equal(production.baseUrl, 'https://sandbox.cashfree.com/pg')
   assert.equal(production.clientId, '')
   assert.equal(production.clientSecret, '')
