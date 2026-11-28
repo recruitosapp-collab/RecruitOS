@@ -439,6 +439,7 @@ async function platformReadiness(env, tenantId) {
         const stores = isCashfreeWebhook ? undefined : createTenantStoreRepository(repositoryConfig);
         const nativeResponse = await handleBillingLifecycleRoute(request, {
           sessions, stores, billing, provider, env,
+          aiCreditAdjustmentEnabled: env.RECRUITOS_WORKER_AI_CREDIT_ADJUSTMENT_ROUTES_ENABLED === 'true',
         });
         if (nativeResponse) return nativeResponse;
         return Response.json({ error: 'Worker billing route did not produce a response.', code: 'BILLING_WORKER_ROUTE_UNHANDLED' }, {

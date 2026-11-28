@@ -1025,7 +1025,7 @@ const server = createServer(async (request, response) => {
       if (request.method === 'GET') {
         const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 50))
         const entries = [...ledger].reverse().slice(0, limit)
-        return send(response, 200, { entries, summary: getAiCreditLedgerBalances(ledger, { month: getAiUsageMonth() }), totalEntries: ledger.length })
+        return send(response, 200, { entries, summary: getAiCreditLedgerBalances(ledger, { month: getAiUsageMonth() }), totalEntries: ledger.length, runtime: 'node-api' })
       }
       if (request.method === 'POST') {
         const input = await bodyOf(request)
