@@ -555,7 +555,7 @@ const convertToClient = (id) => {
             </div>}
           </div>
 
-          <fieldset className="workspace-page-fieldset" disabled={user.permissions?.canEdit === false && activePage !== 'Platform Admin'}>
+          <fieldset className="workspace-page-fieldset" disabled={user.permissions?.canEdit === false && activePage !== 'Platform Admin' && activePage !== 'Integrations'}>
           {activePage === 'Platform Admin' ? (
             <PlatformAdmin />
           ) : activePage === 'Integrations' ? (
