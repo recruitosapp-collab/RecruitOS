@@ -19,7 +19,7 @@ import { createGeminiProvider } from './worker-api/geminiProvider.js'
 import { handleAiBillingRoute } from './worker-api/aiBillingRoutes.js'
 import { createPublicApiRepository } from './worker-api/publicApiRepository.js'
 import { handlePublicApiRoute } from './worker-api/publicApiRoutes.js'
-import { deliverDueWebhooks } from './worker-api/webhookDelivery.js'
+import { deliverDueWebhooks, parseWebhookAllowedHosts } from './worker-api/webhookDelivery.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -571,8 +571,10 @@ async function platformReadiness(env, tenantId) {
   },
   async scheduled(controller, env, ctx) {
     const deliveryEnvironment = String(env.RECRUITOS_WEBHOOK_DELIVERY_ENVIRONMENT || '').trim().toLowerCase();
+    const allowedHosts = parseWebhookAllowedHosts(env.RECRUITOS_WEBHOOK_ALLOWED_HOSTS);
     if (env.RECRUITOS_WEBHOOK_DELIVERY_ENABLED !== 'true'
       || !['production', 'preview'].includes(deliveryEnvironment)
+      || !allowedHosts
       || !env.SUPABASE_URL
       || !env.SUPABASE_SECRET_KEY
       || !env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY) return;
@@ -585,6 +587,7 @@ async function platformReadiness(env, tenantId) {
         repository,
         encryptionKey: env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY,
         environment: deliveryEnvironment,
+        allowedHosts,
         limit: 20,
       });
     })().catch(() => {
