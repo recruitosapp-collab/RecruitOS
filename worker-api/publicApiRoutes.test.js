@@ -1001,6 +1001,22 @@ test('requirement detail RPC errors and missing records fail closed without work
   assert.equal(missing.workspaceReads, 0);
 });
 
+test('requirement detail rejects overlong and control-character IDs before RPC access', async () => {
+  const context = makeRegistryContext({
+    scope: 'requirements:read', module: 'Requirements', method: 'listRequirementRegistry',
+    detail: { projectionReady: true, record: null },
+  });
+  for (const id of [' req-1', 'req-1%0A', 'r'.repeat(121)]) {
+    const response = await handlePublicApiRoute(new Request(
+      'https://api.recruitos.test/api/v1/requirements/' + id,
+      { headers: { Authorization: bearer } },
+    ), context);
+    assert.equal(response.status, 400);
+  }
+  assert.equal(context.requirementRegistryDetail, null);
+  assert.equal(context.workspaceReads, 0);
+});
+
 test('malformed requirement detail adapter results return 503 without snapshot fallback', async () => {
   const context = makeRegistryContext({
     scope: 'requirements:read', module: 'Requirements', method: 'listRequirementRegistry',
