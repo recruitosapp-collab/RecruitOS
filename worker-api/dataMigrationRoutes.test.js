@@ -233,6 +233,34 @@ test('candidate duplicate detection catches phone collisions within one import d
   assert.equal(h.storePayloads.workspace.candidates[0].id, 'first');
 });
 
+test('import commit rejects stale previews when workspace or documents change', async () => {
+  for (const changedStore of ['workspace', 'documents']) {
+    const h = harness();
+    const originalRead = h.repository.readStoreSnapshot.bind(h.repository);
+    let reads = 0;
+    h.repository.readStoreSnapshot = async (key) => {
+      const snapshot = await originalRead(key);
+      if (key !== changedStore) return snapshot;
+      reads += 1;
+      return { ...snapshot, updatedAt: changedStore + '-version-' + reads };
+    };
+    const job = await createImportJob(h);
+    await uploadText(h, job.id, 'id,name,email\\ncandidate-stale,Asha Rao,asha.stale@example.test\\n');
+    const preview = await handleDataMigrationRoute(
+      request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
+      h.deps,
+    );
+    assert.equal(preview.status, 200, changedStore + ' preview');
+    const commit = await handleDataMigrationRoute(
+      request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }),
+      h.deps,
+    );
+    assert.equal(commit.status, 409, changedStore + ' stale commit');
+    assert.equal((await commit.json()).code, 'DATA_MIGRATION_PREVIEW_STALE');
+    assert.equal(h.storePayloads.workspace.candidates.length, 0);
+  }
+});
+
 test('credential-like source headers and mapped credential targets are validation errors', async () => {
   const h = harness();
   const job = await createImportJob(h);
