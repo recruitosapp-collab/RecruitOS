@@ -67,3 +67,17 @@ The Preview agency remains separate. No Preview tenant payload was read or migra
 - Proposed source-only migration: `20261128120000_recruitos_atomic_team_store_audit.sql`.
 - Git blob SHA for the proposed migration: `2264e011927690ae4f8b57699eb9269629ded573` (Git object ID, not a database checksum).
 - No database migration checksum exists for the proposed migration because it has not been applied or compiled against PostgreSQL.
+
+
+## Read-only refresh — 2026-11-28 00:38 UTC
+
+Supabase project `smabksaqfsnycavanyyv` remains `ACTIVE_HEALTHY` (PostgreSQL 17.12, ap-south-1). Current table inventory:
+- `auth.users`: 0; `auth.identities`: 0; `auth.sessions`: 0.
+- `public.workspace_memberships`: 0; `public.recruitos_sessions`: 0.
+- `public.workspace_stores`: 7 rows across the two agency records.
+- `public.ai_credit_ledger`: 0; `public.platform_admin_audit_events`: 0; `public.platform_workspace_controls`: 0.
+- `public.platform_admins`: 1 row (identity value intentionally not read).
+- `storage.objects`: 0; `storage.buckets`: 1.
+- Applied project migrations: 10; development branches: 0.
+
+This is an aggregate inventory only. No row payloads, user identities, secrets, private files or Preview tenant data were read/copied. No production SQL or data mutation was performed.
