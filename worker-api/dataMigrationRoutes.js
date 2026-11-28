@@ -957,31 +957,32 @@ export async function handleDataMigrationRoute(request, {
       // Storage writes happen before the Postgres transaction. If its response is
       // lost, first reconcile the durable job before deleting staged objects: the
       // transaction may have committed document references successfully.
+      let reconciledJob = null;
       if (applyStarted) {
-        let observedJob = null;
-        try { observedJob = await repository.getJob(job.id); } catch {}
-        if (observedJob?.status === 'completed') {
+        let reconciliation = null;
+        // This RPC takes the same tenant advisory lock as applyImport. It waits
+        // for any in-flight transaction to commit or roll back before exposing
+        // the authoritative job state; an ordinary SELECT can observe stale data.
+        try { reconciliation = await repository.reconcileImportCommit(job.id); } catch {}
+        reconciledJob = reconciliation?.job || null;
+        if (reconciledJob?.status === 'completed') {
           return json({
-            job: observedJob,
-            result: observedJob.result || {},
+            job: reconciledJob,
+            result: reconciledJob.result || {},
             duplicate: true,
             recoveredCommitResponse: true,
           });
         }
-        // A readable but non-completed job snapshot is not proof that the RPC
-        // transaction rolled back: a gateway timeout can race the transaction's
-        // commit visibility. Only a confirmed transactional conflict is safe to
-        // clean up; every other ambiguous outcome retains staged objects.
-        const confirmedTransactionFailure = error.status === 409
-          || error.code === 'DATA_MIGRATION_CONCURRENT_MODIFICATION'
-          || error.code === 'DATA_MIGRATION_PREVIEW_STALE';
-        if (!observedJob || !confirmedTransactionFailure) {
+        const settledNonCommit = reconciliation?.settled === true
+          && reconciledJob?.operation === 'import'
+          && ['previewed','failed','cancelled','expired'].includes(reconciledJob.status);
+        if (!settledNonCommit) {
           return json({
             error: 'Import commit outcome could not be confirmed. Staged private files were retained to avoid breaking a possibly committed document reference. Retry this same job or reconcile it before cleanup.',
             code: 'DATA_MIGRATION_COMMIT_OUTCOME_UNKNOWN',
             jobId: job.id,
             stagedFileCount: stagedFiles.length,
-            observedJobStatus: observedJob?.status || null,
+            observedJobStatus: reconciledJob?.status || null,
           }, 503);
         }
       }
@@ -993,6 +994,16 @@ export async function handleDataMigrationRoute(request, {
       }
       if (error.code === 'DATA_MIGRATION_CONCURRENT_MODIFICATION' || String(error.message || '').includes('changed after import preview')) {
         return json({ error: 'Workspace data changed during import commit. Create a fresh import job and run preview again.', code: 'DATA_MIGRATION_CONCURRENT_MODIFICATION' }, 409);
+      }
+      if (applyStarted && reconciledJob) {
+        const code = error.code === 'DATA_MIGRATION_COMMIT_OUTCOME_UNKNOWN'
+          ? 'DATA_MIGRATION_COMMIT_NOT_APPLIED' : (error.code || 'DATA_MIGRATION_COMMIT_NOT_APPLIED');
+        return json({
+          error: 'The import transaction was confirmed not committed. Staged private files were cleaned; retry the same job if it remains previewed.',
+          code,
+          jobId: job.id,
+          observedJobStatus: reconciledJob.status,
+        }, error.status === 409 ? 409 : error.status === 400 ? 400 : 503);
       }
       if (error.status === 409) return json({ error: error.message }, 409);
       if (error.status === 400) return json({ error: error.message }, 400);

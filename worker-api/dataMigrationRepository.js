@@ -317,6 +317,22 @@ export function createDataMigrationRepository({
       return { payload: snapshot.payload ?? null, updatedAt: snapshot.updatedAt ?? null };
     },
 
+    async reconcileImportCommit(jobId) {
+      const normalizedJobId = String(jobId || '').trim().toLowerCase();
+      if (!UUID_PATTERN.test(normalizedJobId)) throw new Error('RecruitOS data migration job ID is invalid.');
+      const result = await client.rpc('recruitos_reconcile_data_migration_import', {
+        p_tenant_id: tenant,
+        p_job_id: normalizedJobId,
+      });
+      if (!result || typeof result !== 'object' || Array.isArray(result)
+        || typeof result.settled !== 'boolean'
+        || (result.job !== null && result.job !== undefined
+          && (typeof result.job !== 'object' || Array.isArray(result.job)))) {
+        throw new Error('RecruitOS data migration commit reconciliation response is invalid.');
+      }
+      return { settled: result.settled, job: result.job || null };
+    },
+
     async applyImport(jobId, actorUserId, snapshots, workspace, documents, auditEvents, result) {
       try {
         return await client.rpc('recruitos_apply_data_migration_import', {

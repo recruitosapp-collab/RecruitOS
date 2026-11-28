@@ -28,6 +28,7 @@ function harness({ owner = true, isPreview = false, workspace = null, documents 
       return job;
     },
     async getJob(id) { return jobs.get(id) || null; },
+    async reconcileImportCommit(id) { return { settled: true, job: jobs.get(id) || null }; },
     async listJobs() { return [...jobs.values()]; },
     async appendChunk(id, kind, index, checksum, payload) {
       const key = id + ':' + kind + ':' + index;
@@ -500,19 +501,15 @@ test('import commit reconciles a lost RPC response before cleaning staged privat
   assert.equal(removeCalls, 0);
 });
 
-test('import commit preserves staged files when both apply and reconciliation outcomes are unknown', async () => {
+test('import commit preserves staged files when serialized reconciliation is unavailable', async () => {
   const h = harness();
   const job = await prepareAuthorizedAttachmentImport(h);
-  let applyAttempted = false;
   let removeCalls = 0;
-  const getJob = h.repository.getJob.bind(h.repository);
-  h.repository.getJob = async (id) => {
-    if (applyAttempted) throw new Error('job read temporarily unavailable');
-    return await getJob(id);
-  };
   h.repository.applyImport = async () => {
-    applyAttempted = true;
     throw new Error('connection reset while awaiting transaction result');
+  };
+  h.repository.reconcileImportCommit = async () => {
+    throw new Error('reconciliation RPC unavailable');
   };
   h.deps.files.remove = async () => { removeCalls += 1; return { deleted: true }; };
 
@@ -528,7 +525,7 @@ test('import commit preserves staged files when both apply and reconciliation ou
   assert.equal(h.storePayloads.documents.length, 0);
 });
 
-test('import commit retains staged files when reconciliation sees a non-completed snapshot after an ambiguous RPC failure', async () => {
+test('import commit cleans staged files after serialized reconciliation confirms an ambiguous RPC rolled back', async () => {
   const h = harness();
   const job = await prepareAuthorizedAttachmentImport(h);
   let removeCalls = 0;
@@ -542,10 +539,30 @@ test('import commit retains staged files when reconciliation sees a non-complete
   );
   const body = await response.json();
   assert.equal(response.status, 503);
-  assert.equal(body.code, 'DATA_MIGRATION_COMMIT_OUTCOME_UNKNOWN');
+  assert.equal(body.code, 'DATA_MIGRATION_COMMIT_NOT_APPLIED');
   assert.equal(body.jobId, job.id);
   assert.equal(body.observedJobStatus, 'previewed');
-  assert.equal(body.stagedFileCount, 1);
+  assert.equal(removeCalls, 1);
+  assert.equal(h.storePayloads.documents.length, 0);
+});
+
+test('import commit retains staged files when serialized reconciliation does not confirm a settled job state', async () => {
+  const h = harness();
+  const job = await prepareAuthorizedAttachmentImport(h);
+  let removeCalls = 0;
+  h.repository.applyImport = async () => {
+    throw new Error('connection reset while awaiting transaction result');
+  };
+  h.repository.reconcileImportCommit = async () => ({ settled: false, job: h.jobs.get(job.id) });
+  h.deps.files.remove = async () => { removeCalls += 1; return { deleted: true }; };
+
+  const response = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps,
+  );
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(body.code, 'DATA_MIGRATION_COMMIT_OUTCOME_UNKNOWN');
+  assert.equal(body.observedJobStatus, 'previewed');
   assert.equal(removeCalls, 0);
   assert.equal(h.storePayloads.documents.length, 0);
 });
