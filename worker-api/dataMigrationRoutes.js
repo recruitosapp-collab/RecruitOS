@@ -600,7 +600,12 @@ export async function handleDataMigrationRoute(request, {
     const idempotencyKey = headerKey || bodyKey;
     let mapping = body.mapping && typeof body.mapping === 'object' && !Array.isArray(body.mapping) ? body.mapping : {};
     const options = body.options && typeof body.options === 'object' && !Array.isArray(body.options) ? body.options : {};
-    if (!['import','export'].includes(operation) || !['csv','xlsx','json'].includes(format)
+    const optionKeys = Object.keys(options);
+    if ((body.mapping !== undefined && (!body.mapping || typeof body.mapping !== 'object' || Array.isArray(body.mapping)))
+      || (body.options !== undefined && (!body.options || typeof body.options !== 'object' || Array.isArray(body.options)))
+      || optionKeys.some((key) => !['includeDocuments','includeAttachments','confirmSensitiveData'].includes(key))
+      || optionKeys.some((key) => typeof options[key] !== 'boolean')
+      || !['import','export'].includes(operation) || !['csv','xlsx','json'].includes(format)
       || (format !== 'json' && (!entityType || !DATA_MIGRATION_ENTITY_TYPES.includes(entityType)))
       || (entityType && !DATA_MIGRATION_ENTITY_TYPES.includes(entityType))
       || !/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)
