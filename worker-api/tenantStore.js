@@ -125,6 +125,56 @@ export function createTenantStoreRepository({
       return { saved: result.saved, reason: result.reason || null };
     },
 
+    async replaceUsersWithAudit(expectedUsers, users, auditEvents) {
+      if (!Array.isArray(expectedUsers) || !Array.isArray(users)
+        || !Array.isArray(auditEvents) || auditEvents.length !== 1) {
+        throw new Error('RecruitOS atomic user/audit payload is invalid.');
+      }
+      const actorId = String(auditEvents[0]?.actorId || '').trim().toLowerCase();
+      if (!UUID_PATTERN.test(actorId) || actorId !== String(auditEvents[0]?.actorId || '').trim().toLowerCase()) {
+        throw new Error('RecruitOS audit actor ID is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_replace_workspace_users_with_audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenantId,
+          p_actor_id: actorId,
+          p_expected_users: expectedUsers,
+          p_users: users,
+          p_audit_events: auditEvents,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS atomic user/audit update returned an invalid response.'); }
+      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS atomic user/audit update returned an unexpected result.');
+      return { saved: result.saved, reason: result.reason || null };
+    },
+
+    async replaceRolesWithAudit(expectedRoles, roles, auditEvents) {
+      if (!Array.isArray(expectedRoles) || !Array.isArray(roles)
+        || !Array.isArray(auditEvents) || auditEvents.length !== 1) {
+        throw new Error('RecruitOS atomic role/audit payload is invalid.');
+      }
+      const actorId = String(auditEvents[0]?.actorId || '').trim().toLowerCase();
+      if (!UUID_PATTERN.test(actorId)) throw new Error('RecruitOS role audit actor ID is invalid.');
+      const response = await request('/rest/v1/rpc/recruitos_replace_workspace_roles_with_audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenantId,
+          p_actor_id: actorId,
+          p_expected_roles: expectedRoles,
+          p_roles: roles,
+          p_audit_events: auditEvents,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS atomic role/audit update returned an invalid response.'); }
+      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS atomic role/audit update returned an unexpected result.');
+      return { saved: result.saved, reason: result.reason || null };
+    },
+
     async writeStore(storeKey, payload) {
       validateStoreKey(storeKey);
       const url = new URL('/rest/v1/workspace_stores', projectUrl);
