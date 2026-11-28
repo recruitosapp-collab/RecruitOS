@@ -160,3 +160,21 @@ test('Candidate readers receive summaries but not evidence event history', async
   assert.equal(response.status, 200);
   assert.equal('events' in body, false);
 });
+
+
+test('returns 404 for a missing request before evaluating fulfilment readiness', async () => {
+  const d = deps();
+  const privacy = { ...d.privacy, getRequest: async () => null };
+  const response = await handlePrivacyRoute(request('/api/privacy/requests/' + requestId, 'PATCH', {
+    command: { type: 'fulfill', actionType: 'withdrawal_recorded', completionRef: 'consent:withdrawal:1' },
+  }), { ...d, privacy, tenantId, now });
+  assert.equal(response.status, 404);
+});
+test('returns 503 when the privacy event persistence RPC is unavailable', async () => {
+  const d = deps();
+  const privacy = { ...d.privacy, transitionRequest: async () => { throw new Error('PostgREST unavailable'); } };
+  const response = await handlePrivacyRoute(request('/api/privacy/requests/' + requestId, 'PATCH', {
+    command: { type: 'verify_identity', method: 'existing_account', evidenceRef: 'proof:session-1' },
+  }), { ...d, privacy, tenantId, now });
+  assert.equal(response.status, 503);
+});
