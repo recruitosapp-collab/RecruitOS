@@ -119,3 +119,17 @@ The Worker session repository treats that table as an authorization source: sess
 
 These code-level checks do not replace disposable PostgreSQL concurrency tests. Atomic membership disable/session revocation and session creation still require staged transaction design and two-tenant race tests before route flags can be enabled.
 
+
+
+## First-owner bootstrap audit transaction — proposed migration 20261128150000
+
+The Worker and Node cloud-persistence setup paths now call the proposed RPC:
+
+- Function: public.recruitos_bootstrap_workspace_owner_with_audit(uuid, jsonb, jsonb)
+- Inputs: tenant UUID, owner user JSON object, owner bootstrap audit event JSON object.
+- Transaction scope: lock agency row; lock/read the tenant users store and audit-events store; validate owner payload and owner-bound audit event; insert/update the owner users payload, active workspace_memberships row and appended audit-events payload in the same PostgreSQL transaction.
+- Audit contract: actorId and entityId must equal the new owner UUID; actorName must equal the owner name; action is initialized; entityType is WorkspaceOwner; changedFields is exactly account and owner_role; timestamp must parse as timestamptz.
+- Security: SECURITY DEFINER, pinned search_path pg_catalog, pg_temp, explicit public schema qualification, execution revoked from public/anon/authenticated and granted only to service_role.
+- Compatibility: the existing recruitos_bootstrap_workspace_owner(uuid, jsonb) RPC is retained; new Worker and Node cloud-persistence handlers use the audited variant.
+
+The migration file is present in the integration branch but has not been applied. It must be compiled/replayed in disposable PostgreSQL, with audit-failure rollback, invalid-payload, concurrent-first-owner and cross-tenant tests before any production deployment.
