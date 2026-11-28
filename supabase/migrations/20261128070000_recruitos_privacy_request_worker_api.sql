@@ -109,9 +109,11 @@ begin
     raise exception 'RecruitOS privacy request RPC is service-role only' using errcode = '42501';
   end if;
   if p_tenant_id is null or jsonb_typeof(p_request) is distinct from 'object'
-     or jsonb_typeof(p_request->'events') is distinct from 'array'
-     or jsonb_array_length(p_request->'events') <> 1 then
+     or jsonb_typeof(p_request->'events') is distinct from 'array' then
     raise exception 'RecruitOS privacy request payload is invalid' using errcode = '22023';
+  end if;
+  if jsonb_array_length(p_request->'events') <> 1 then
+    raise exception 'RecruitOS privacy request must begin with exactly one received event' using errcode = '22023';
   end if;
   if (p_request->>'tenantId')::uuid is distinct from p_tenant_id
      or p_request->>'status' is distinct from 'received'
@@ -255,12 +257,16 @@ begin
     raise exception 'RecruitOS privacy request RPC is service-role only' using errcode = '42501';
   end if;
   if p_tenant_id is null or p_request_id is null or p_expected_updated_at is null
-     or p_expected_event_count < 1 or jsonb_typeof(p_request) is distinct from 'object'
+     or p_expected_event_count is null or p_expected_event_count < 1
+     or jsonb_typeof(p_request) is distinct from 'object'
      or jsonb_typeof(p_request->'events') is distinct from 'array'
-     or jsonb_typeof(p_events) is distinct from 'array' or jsonb_array_length(p_events) <> 1
+     or jsonb_typeof(p_events) is distinct from 'array'
      or (p_request->>'tenantId')::uuid is distinct from p_tenant_id
      or (p_request->>'id')::uuid is distinct from p_request_id then
     raise exception 'RecruitOS privacy transition payload is invalid' using errcode = '22023';
+  end if;
+  if jsonb_array_length(p_events) <> 1 then
+    raise exception 'RecruitOS privacy transition must append exactly one event' using errcode = '22023';
   end if;
 
   perform 1 from public.agencies where id = p_tenant_id for update;
