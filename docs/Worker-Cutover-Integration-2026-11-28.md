@@ -691,7 +691,7 @@ Production Worker `recruitos` was read through the RecruitOS Cloudflare account.
 
 Render `recruitos-api` (`srv-dbuut5jl550s73bocf9g`) remains unsuspended, maintenance disabled, one instance, branch `main`, auto-deploy off. Latest live deployment remains `dep-dc09s6l6e07s73c4e5pg`, commit `f39904e4f33bd94b488033fe808fb56ef0f3e59a`.
 
-The 24-hour Render request/application logs and HTTP/CPU/memory/instance metrics returned no samples; upstream traffic volume is unknown. A focused 18-Nov event review found six failed deployment attempts for commit `49da3a27bcbf6578707fc375585223d3f5024480`; each had a successful build followed by `nonZeroExit: 1`, `evicted: false`. A later attempt for the same commit succeeded. Failure-window logs were empty, so the precise runtime exit cause remains unconfirmed. Render event history also confirms the `production-readiness` branch was deleted on 22-Nov and the service branch changed to `main`; the production Cloudflare workflow still references the deleted branch.
+The 24-hour Render request/application logs and HTTP/CPU/memory/instance metrics returned no samples; upstream traffic volume is unknown. A focused 18-Nov event review found five failed deployment attempts for commit `49da3a27bcbf6578707fc375585223d3f5024480`; each had a successful build followed by `nonZeroExit: 1`, `evicted: false`. A later attempt for the same commit succeeded. Failure-window logs were empty, so the precise runtime exit cause remains unconfirmed. Render event history also confirms the `production-readiness` branch was deleted on 22-Nov and the service branch changed to `main`; the production Cloudflare workflow still references the deleted branch.
 
 No Render setting, deployment, suspension or deletion was performed. The hard-coded Render origin and generic upstream fetch remain in Worker source until all cutover gates pass.
 
@@ -726,6 +726,52 @@ The current PR head has no combined status entries or workflow runs. Earlier ass
 
 ### Render standby
 
-Fresh read-only service state: recruitos-api / srv-dbuut5jl550s73bocf9g, Node, main, one instance, unsuspended, maintenance off, auto-deploy off. Latest live deployment dep-dc09s6l6e07s73c4e5pg from f39904e4f33bd94b488033fe808fb56ef0f3e59a. Six 18-Nov attempts for 49da3a27bcbf6578707fc375585223d3f5024480 failed after successful builds with nonZeroExit: 1 and evicted=false; later retry succeeded; failure-window logs unavailable. 28-Nov 00:00–15:30 UTC logs and HTTP/CPU/memory/instance metrics returned no samples, so upstream traffic volume is unknown.
+Fresh read-only service state: recruitos-api / srv-dbuut5jl550s73bocf9g, Node, main, one instance, unsuspended, maintenance off, auto-deploy off. Latest live deployment dep-dc09s6l6e07s73c4e5pg from f39904e4f33bd94b488033fe808fb56ef0f3e59a. Five 18-Nov attempts for 49da3a27bcbf6578707fc375585223d3f5024480 failed after successful builds with nonZeroExit: 1 and evicted=false; later retry succeeded; failure-window logs unavailable. 28-Nov 00:00–15:30 UTC logs and HTTP/CPU/memory/instance metrics returned no samples, so upstream traffic volume is unknown.
 
 No Render service change, production Worker binding/deployment, production DB write/migration, Preview-to-production copy, source PR closure, force-push or Recruzant AI work occurred.
+
+
+## Run 17 — 2026-11-29 API health parity and dependency delta
+
+### API health parity correction
+
+A fresh read of main server/index.js confirms that GET /api/health is reached only after request tenant resolution and, when cloud persistence is enabled, workspace-suspension/control checks. The earlier Worker-local /api/health alias could therefore report a healthy API while bypassing a suspended workspace or a failed Node upstream.
+
+PR #188 now keeps GET /api/health and non-GET /api/health methods on the normal guarded Node/Render fallback path until a native Worker handler reproduces Node's tenant and workspace-control semantics. Only GET /api/edge-health is Worker-local liveness. The production workflow's /api/health check now verifies the API path rather than masking it with an edge-only response.
+
+Regression tests were added for:
+- Preview production-credential collisions on both health paths (fail closed before upstream/assets).
+- GET /api/health forwarding to Node.
+- Non-GET /api/health forwarding so Node owns method semantics.
+- /api/health returning 501 with no upstream request when fallback is disabled before native health parity exists.
+
+The new tests are committed but have not been executed in a complete checkout.
+
+### Exact method-level route parity
+
+The refreshed Node inventory has 43 method/path combinations across 32 path templates. PR #188 has 23 native route-registry registrations (53.5%). GET /api/health intentionally remains Node-backed, leaving 20 combinations without native Worker handlers: health plus Platform Admin (9), backup (2), billing/Cashfree (6) and AI (2). Privacy, Public API/webhooks and Admin Data Migration remain separate Worker workstreams.
+
+See:
+- docs/cloudflare-api-method-parity-2026-11-29.md
+- docs/cloudflare-api-route-parity-inventory.md
+
+### Run 17 branch and PR dependency delta
+
+A fresh branch search found 63 Worker-named branches: the 61 names in Run 15 plus two new Data Migration integration candidates. Both new candidates have main as exact merge base but are stale/diverged relative to the current PR #188 head; they both change worker.js and routeConfig.js and must not be merged wholesale. Exact SHA comparisons and the current #151/#186/#187/#194/#190/#197/#222/#223 metadata are in docs/Worker-Open-PR-Ancestry-2026-11-29-run17.md.
+
+The key dependency facts:
+- #187 base SHA equals #186 head SHA.
+- #151 and #186 both modify workspaceRoutes.js and tenantStore.js; Placement Registry read logic must be reconciled with atomic Workspace/audit persistence.
+- #194 and #193 share a base and are siblings, not direct parent/child.
+- #190 and #197 share the AI resume extraction base and are siblings.
+- #187, #194, #190 and #197 all modify worker.js/routeConfig.js; port their route modules into the single existing dispatcher rather than replacing it.
+
+### Current release status
+
+At the start of this Run 17 update, PR #188 was 190 ahead / 0 behind main, Open, Draft and mergeable. All five native route-family flags remain default-off. Four SQL migrations remain source-only and unapplied. Generic document CRUD still needs metadata/audit atomicity and private-file staging/compensation/recovery.
+
+Render recruitos-api (srv-dbuut5jl550s73bocf9g) remains active as standby: Node/main, one instance, unsuspended, maintenance off, auto-deploy off. Latest live deployment remains dep-dc09s6l6e07s73c4e5pg at f39904e4f33bd94b488033fe808fb56ef0f3e59a. Five failed 18-Nov attempts ended update_failed; a later attempt for the same commit succeeded; failure-window logs are unavailable. Render logs and HTTP/latency/CPU/memory/instance metrics for 28-Nov 00:00–22:26 UTC returned no samples, so upstream traffic volume is unknown.
+
+The hard-coded HTTPS Render default and one guarded generic upstream fetch remain. The current PR head has not been deployed to RecruitOS Cloudflare staging; the available Cloudflare connector is not scoped to RecruitOS, and the previous preview is stale and lacks a real ASSETS build/binding. No current-head edge HTTP, authenticated CRUD or frontend E2E is claimed.
+
+No full npm test, Vite build or oxlint run was possible without a complete local checkout/dependency tree. No GitHub Actions workflow was manually dispatched, rerun or retried. No production DB writes/migrations, Preview-to-production copies, Render mutations, source PR merges/closures, force-pushes or Recruzant AI work occurred.
