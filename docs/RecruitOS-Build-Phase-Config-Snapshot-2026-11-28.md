@@ -97,3 +97,7 @@ This is an aggregate inventory only. No row payloads, user identities, secrets, 
 - Production Worker `recruitos` remains on deployment `4146ca2d-2405-4c8d-a228-719352364bbf`, version `825ce64e-25af-46d2-b423-0546b0b0b0b8`, created 2026-11-25 08:04:02 UTC.
 - Eight existing binding names/types were confirmed: ASSETS (assets), RECRUITOS_DISABLE_LEGACY_API_FALLBACK (plain_text), RECRUITOS_DOCUMENT_ENCRYPTION_KEY (secret_text), RECRUITOS_PRIVATE_DOCUMENTS_BUCKET (plain_text), RECRUITOS_SETUP_TOKEN (secret_text), RECRUITOS_TENANT_ID (plain_text), SUPABASE_SECRET_KEY (secret_text), SUPABASE_URL (plain_text).
 - No binding values or secret values were read. No production Worker settings, bindings, routes or deployments were changed by this run.
+
+## Test-user and private-file counts — 2026-11-28
+
+A count-only SQL check returned: Auth users 0; agencies 2; workspace-store rows 7; private Storage objects in `recruitos-private-documents` 0; development branches 0. Array counts by store key: audit-events 0, sessions 0, users 0, and roles 9 per tenant (two role-store rows). No user identities, row payloads, filenames or object metadata were read.
