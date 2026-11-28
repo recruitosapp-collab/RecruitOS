@@ -7,6 +7,7 @@ import { handleWorkspaceRoute } from './worker-api/workspaceRoutes.js'
 import { handleTeamReadRoute } from './worker-api/teamReadRoutes.js'
 import { handleSettingsRoute } from './worker-api/settingsRoutes.js'
 import { legacyApiFallbackDisabledResponse } from './worker-api/legacyFallback.js'
+import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -42,129 +43,102 @@ export default {
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
-    const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev') && incomingUrl.hostname !== PRODUCTION_HOST;
+    const routeConfig = resolveEnabledRouteConfig({
+      pathname: incomingUrl.pathname,
+      method: request.method,
+      env,
+    });
+
+    if (routeConfig) {
+      if (!routeConfig.ready) {
+        return Response.json({
+          error: 'The enabled Worker API route is missing required runtime configuration.',
+          code: 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE',
+          routeGroup: routeConfig.group,
+        }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      }
+      if (!routeConfig.pathSupported) {
+        return Response.json({ error: 'Not found.' }, {
+          status: 404,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+      if (!routeConfig.methodAllowed) {
+        return Response.json({ error: 'Method not allowed.' }, {
+          status: 405,
+          headers: {
+            Allow: routeConfig.allowedMethods.join(', '),
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
+
+      try {
+        const repositoryConfig = {
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+          tenantId: env.RECRUITOS_TENANT_ID,
+        };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        let nativeResponse = null;
+
+        switch (routeConfig.group) {
+          case 'auth-session':
+            nativeResponse = await handleAuthSessionRoute(request, {
+              sessions,
+              stores,
+              setupToken: env.RECRUITOS_SETUP_TOKEN || '',
+            });
+            break;
+          case 'documents': {
+            const files = createPrivateDocumentRepository({
+              ...repositoryConfig,
+              bucket: env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET || 'recruitos-private-documents',
+              encryptionKey: env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY,
+            });
+            nativeResponse = await handleDocumentRoute(request, { sessions, stores, files });
+            break;
+          }
+          case 'workspace':
+            nativeResponse = await handleWorkspaceRoute(request, { sessions, stores });
+            break;
+          case 'team':
+            nativeResponse = await handleTeamReadRoute(request, { sessions, stores });
+            break;
+          case 'settings':
+            nativeResponse = await handleSettingsRoute(request, { sessions, stores });
+            break;
+          default:
+            return Response.json({
+              error: 'This Worker route family has no registered handler.',
+              code: 'WORKER_ROUTE_HANDLER_MISSING',
+            }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
+        }
+
+        // Some current handlers deliberately return null when their tenant store
+        // has not been migrated yet; keep Node/Render as the explicit rollback
+        // path until the global fallback guard is enabled after staging.
+        if (nativeResponse) return nativeResponse;
+      } catch {
+        const serviceName = routeConfig.group === 'auth-session'
+          ? 'authentication'
+          : routeConfig.group;
+        return Response.json({ error: 'RecruitOS ' + serviceName + ' service is not configured correctly.' }, {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
+
+    const fallbackDisabledResponse = legacyApiFallbackDisabledResponse(request, env);
+    if (fallbackDisabledResponse) return fallbackDisabledResponse;
+
+    const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev')
+      && incomingUrl.hostname !== PRODUCTION_HOST;
     const configuredApiOrigin = isPreviewHost
       ? env.RECRUITOS_PREVIEW_API_ORIGIN
       : (env.RECRUITOS_API_ORIGIN || PRODUCTION_API_ORIGIN);
-
-    const isNativeSessionRoute = (incomingUrl.pathname === '/api/auth/setup' && request.method === 'POST')
-      || (incomingUrl.pathname === '/api/auth/login' && request.method === 'POST')
-      || (incomingUrl.pathname === '/api/auth/setup-status' && request.method === 'GET')
-      || (incomingUrl.pathname === '/api/auth/session' && request.method === 'GET')
-      || (incomingUrl.pathname === '/api/auth/logout' && request.method === 'POST');
-    if (isNativeSessionRoute && env.RECRUITOS_WORKER_AUTH_ROUTES_ENABLED === 'true' && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
-      try {
-        const repositoryConfig = {
-          supabaseUrl: env.SUPABASE_URL,
-          serviceRoleKey: env.SUPABASE_SECRET_KEY,
-          tenantId: env.RECRUITOS_TENANT_ID,
-        };
-        const stores = createTenantStoreRepository(repositoryConfig);
-        const sessions = createSessionRepository(repositoryConfig);
-        const nativeResponse = await handleAuthSessionRoute(request, { sessions, stores, setupToken: env.RECRUITOS_SETUP_TOKEN || '' });
-        if (nativeResponse) return nativeResponse;
-      } catch {
-        return Response.json({ error: 'RecruitOS authentication service is not configured correctly.' }, {
-          status: 503,
-          headers: { 'Cache-Control': 'no-store' },
-        });
-      }
-    }
-
-    if (incomingUrl.pathname.startsWith('/api/documents')
-      && env.RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED === 'true'
-      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID
-      && env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY) {
-      try {
-        const repositoryConfig = {
-          supabaseUrl: env.SUPABASE_URL,
-          serviceRoleKey: env.SUPABASE_SECRET_KEY,
-          tenantId: env.RECRUITOS_TENANT_ID,
-        };
-        const stores = createTenantStoreRepository(repositoryConfig);
-        const sessions = createSessionRepository(repositoryConfig);
-        const files = createPrivateDocumentRepository({
-          ...repositoryConfig,
-          bucket: env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET || 'recruitos-private-documents',
-          encryptionKey: env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY,
-        });
-        const nativeResponse = await handleDocumentRoute(request, { sessions, stores, files });
-        if (nativeResponse) return nativeResponse;
-      } catch {
-        return Response.json({ error: 'RecruitOS document service is not configured correctly.' }, {
-          status: 503,
-          headers: { 'Cache-Control': 'no-store' },
-        });
-      }
-    }
-
-    if (incomingUrl.pathname === '/api/workspace'
-      && env.RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED === 'true'
-      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
-      try {
-        const repositoryConfig = {
-          supabaseUrl: env.SUPABASE_URL,
-          serviceRoleKey: env.SUPABASE_SECRET_KEY,
-          tenantId: env.RECRUITOS_TENANT_ID,
-        };
-        const stores = createTenantStoreRepository(repositoryConfig);
-        const sessions = createSessionRepository(repositoryConfig);
-        const nativeResponse = await handleWorkspaceRoute(request, { sessions, stores });
-        if (nativeResponse) return nativeResponse;
-      } catch {
-        return Response.json({ error: 'RecruitOS workspace service is not configured correctly.' }, {
-          status: 503,
-          headers: { 'Cache-Control': 'no-store' },
-        });
-      }
-    }
-
-    if ((incomingUrl.pathname === '/api/roles' || incomingUrl.pathname.startsWith('/api/roles/') || (incomingUrl.pathname === '/api/users' || incomingUrl.pathname.startsWith('/api/users/')) || (incomingUrl.pathname === '/api/audit' && request.method === 'GET'))
-      && env.RECRUITOS_WORKER_TEAM_ROUTES_ENABLED === 'true'
-      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
-      try {
-        const repositoryConfig = {
-          supabaseUrl: env.SUPABASE_URL,
-          serviceRoleKey: env.SUPABASE_SECRET_KEY,
-          tenantId: env.RECRUITOS_TENANT_ID,
-        };
-        const stores = createTenantStoreRepository(repositoryConfig);
-        const sessions = createSessionRepository(repositoryConfig);
-        const nativeResponse = await handleTeamReadRoute(request, { sessions, stores });
-        if (nativeResponse) return nativeResponse;
-      } catch {
-        return Response.json({ error: 'RecruitOS team service is not configured correctly.' }, {
-          status: 503,
-          headers: { 'Cache-Control': 'no-store' },
-        });
-      }
-    }
-
-    if (incomingUrl.pathname === '/api/settings'
-      && env.RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED === 'true'
-      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
-      try {
-        const repositoryConfig = {
-          supabaseUrl: env.SUPABASE_URL,
-          serviceRoleKey: env.SUPABASE_SECRET_KEY,
-          tenantId: env.RECRUITOS_TENANT_ID,
-        };
-        const stores = createTenantStoreRepository(repositoryConfig);
-        const sessions = createSessionRepository(repositoryConfig);
-        const nativeResponse = await handleSettingsRoute(request, { sessions, stores });
-        if (nativeResponse) return nativeResponse;
-      } catch {
-        return Response.json({ error: 'RecruitOS settings service is not configured correctly.' }, {
-          status: 503,
-          headers: { 'Cache-Control': 'no-store' },
-        });
-      }
-    }
-
-    // Keep Render as the rollback path until the full Worker route matrix passes staging.
-    // An explicit staging binding can fail closed before origin validation or any upstream fetch.
-    const fallbackDisabledResponse = legacyApiFallbackDisabledResponse(request, env);
-    if (fallbackDisabledResponse) return fallbackDisabledResponse;
 
     if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && configuredApiOrigin && !validApiOrigin(configuredApiOrigin)) {
       return Response.json({ error: 'RecruitOS API origin is misconfigured.' }, {
