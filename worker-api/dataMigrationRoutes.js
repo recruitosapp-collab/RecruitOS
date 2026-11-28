@@ -950,8 +950,11 @@ export async function handleDataMigrationRoute(request, {
       const cleanup = await Promise.allSettled(stagedFiles.map((id) => files.remove(id)));
       const cleanupFailed = cleanup.filter((result) => result.status === 'rejected').length;
       if (cleanupFailed) return json({ error: 'Import failed and some staged private files need reviewed cleanup.', code: 'DATA_MIGRATION_FILE_CLEANUP_PENDING', cleanupFailed }, 503);
+      if (error.code === 'DATA_MIGRATION_PREVIEW_STALE') {
+        return json({ error: error.message, code: error.code }, 409);
+      }
       if (error.code === 'DATA_MIGRATION_CONCURRENT_MODIFICATION' || String(error.message || '').includes('changed after import preview')) {
-        return json({ error: 'Workspace data changed after preview. Create a fresh import job and run preview again.', code: 'DATA_MIGRATION_CONCURRENT_MODIFICATION' }, 409);
+        return json({ error: 'Workspace data changed during import commit. Create a fresh import job and run preview again.', code: 'DATA_MIGRATION_CONCURRENT_MODIFICATION' }, 409);
       }
       if (error.status === 409) return json({ error: error.message }, 409);
       if (error.status === 400) return json({ error: error.message }, 400);
