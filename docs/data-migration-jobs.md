@@ -28,12 +28,12 @@ The portable contract deliberately excludes user accounts, password hashes, sess
 
 - `archiveType: recruitos-data-archive`
 - `schemaVersion: 1.0.0`
-- `source`: system, source tenant ID and environment (`preview` or `production`)
+- `source`: system and environment (`preview` or `production`); tenant/user/actor IDs are never exported
 - `records`: supported collection arrays with stable IDs, external references and relationship IDs preserved
 - `documents`: optional metadata and, only with explicit authorization, attachment data URLs
 - `integrity`: HMAC signature over the complete archive manifest and records
 
-RecruitOS-origin archives must have a valid signature, a valid source tenant UUID and a recognized source environment. A signed Preview-origin archive is rejected by a production Worker. Production-to-production tenant migration is owner-authorized and still writes only to the currently authenticated target tenant.
+RecruitOS-origin archives must have a valid signature and a recognized source environment; provenance rejects extra fields so tenant/user/actor identifiers cannot be exported. A signed Preview-origin archive is rejected by a production Worker. Production-to-production tenant migration is owner-authorized and still writes only to the currently authenticated target tenant.
 
 ### CSV and XLSX
 
@@ -73,7 +73,7 @@ All routes are under `/api/integrations/data-migration` and require an active wo
 - `GET /api/integrations/data-migration/jobs/:id/download?after=-1` — retrieve resumable export artifact chunks.
 - `POST /api/integrations/data-migration/jobs/:id/cancel` — cancel a non-terminal job.
 
-Current limits: 50 MB source/artifact, 256 KiB source/artifact chunks, 200 source/artifact chunks, 100,000 tabular rows, at most 100 records and 220 KB canonical JSON per preview/error chunk, at most 200 encrypted error pages, and seven-day job expiry. The job row retains only the first 20 validation errors as a sample; the complete row-level report is fetched through the paginated error endpoint.
+Current limits: 50 MB source/artifact, 256 KiB source/artifact chunks, 200 source/artifact chunks, 100,000 tabular rows, at most 100 records and 220 KB canonical JSON per preview chunk, at most 500 errors and 220 KB canonical JSON per error chunk, at most 200 encrypted error pages, and seven-day job expiry. The job row retains only the first 20 validation errors as a sample; the complete row-level report is fetched through the paginated error endpoint and can be downloaded as CSV.
 
 ## Import semantics
 

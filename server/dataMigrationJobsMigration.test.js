@@ -26,8 +26,8 @@ test('job chunks are ordered, bounded, tenant-bound and append-only', () => {
   assert.ok(sql.includes('chunk_index integer not null check (chunk_index >= 0 and chunk_index < 1000)'));
   assert.ok(sql.includes('pg_column_size(payload) <= 450000'));
   assert.ok(sql.includes('Migration chunks must be uploaded in order without gaps'));
-  assert.ok(body.includes("p_chunk_kind = 'errors' and v_job.operation <> 'import'"));
-  assert.ok(body.includes("'errorChunks'"));
+  assert.ok(sql.includes("p_chunk_kind = 'errors' and v_job.operation <> 'import'"));
+  assert.ok(sql.includes("'errorChunks'"));
   assert.ok(sql.includes('data_migration_job_chunks_append_only'));
   assert.ok(sql.includes('data_migration_job_events_append_only'));
 });

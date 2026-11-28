@@ -8,7 +8,7 @@ const MAX_CHUNKS = 200;
 const MAX_IMPORT_RECORDS = 100_000;
 const MAX_PREVIEW_CHUNK_BYTES = 220_000;
 const MAX_ERROR_CHUNK_BYTES = 220_000;
-const MAX_ERROR_CHUNK_ITEMS = 100;
+const MAX_ERROR_CHUNK_ITEMS = 500;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function isForbiddenField(key, allowAttachmentData = false) {
   const normalized = String(key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -262,9 +262,10 @@ function makeRecord(raw, mapping, sourceSystem, preserveId = false, allowAttachm
 }
 
 function validateArchiveProvenance(source, isPreview) {
-  if (source?.system !== 'RecruitOS' || !UUID_PATTERN.test(String(source?.tenantId || ''))
-    || !['preview','production'].includes(source?.environment)) {
-    throw new Error('RecruitOS archive provenance is invalid or unsupported.');
+  const allowedKeys = new Set(['system','environment']);
+  if (source?.system !== 'RecruitOS' || !['preview','production'].includes(source?.environment)
+    || Object.keys(source || {}).some((key) => !allowedKeys.has(key))) {
+    throw new Error('RecruitOS archive provenance is invalid or contains a protected tenant/user/actor identifier.');
   }
   if (source.environment === 'preview' && !isPreview) {
     const error = new Error('Preview tenant archives cannot be imported into a production Worker.');
@@ -427,7 +428,7 @@ function splitErrorReport(errors) {
   return parts;
 }
 
-async function buildExport(job, repository, stores, files, tenantId, isPreview, backupIntegrity) {
+async function buildExport(job, repository, stores, files, isPreview, backupIntegrity) {
   const [workspaceSnapshot, documentsSnapshot] = await Promise.all([
     repository.readStoreSnapshot('workspace'),
     repository.readStoreSnapshot('documents'),
@@ -467,7 +468,7 @@ async function buildExport(job, repository, stores, files, tenantId, isPreview, 
       archiveType: 'recruitos-data-archive',
       schemaVersion: '1.0.0',
       exportedAt: new Date().toISOString(),
-      source: { system: 'RecruitOS', tenantId, environment: isPreview ? 'preview' : 'production' },
+      source: { system: 'RecruitOS', environment: isPreview ? 'preview' : 'production' },
       recordCounts: Object.fromEntries(Object.entries(records).map(([key, value]) => [key, value.length])),
       records,
       documents: exportedDocuments,
@@ -481,7 +482,7 @@ async function buildExport(job, repository, stores, files, tenantId, isPreview, 
     if (!job.entity_type || !DATA_MIGRATION_ENTITY_TYPES.includes(job.entity_type) || job.entity_type === 'documents') throw new Error('CSV and XLSX export requires one supported non-document entity type; document metadata requires a signed JSON archive with explicit authorization.');
     const rows = exportRows(workspace, documents, job.entity_type);
     recordCount = rows.length;
-    const manifest = { archiveType: 'recruitos-tabular-manifest', schemaVersion: '1.0.0', source: { system: 'RecruitOS', tenantId, environment: isPreview ? 'preview' : 'production' }, entityType: job.entity_type, exportedAt: new Date().toISOString() };
+    const manifest = { archiveType: 'recruitos-tabular-manifest', schemaVersion: '1.0.0', source: { system: 'RecruitOS', environment: isPreview ? 'preview' : 'production' }, entityType: job.entity_type, exportedAt: new Date().toISOString() };
     const integrity = await backupIntegrity.sign(manifest);
     const tabularRows = [{ __recruitos_meta: JSON.stringify(manifest), __recruitos_integrity: JSON.stringify(integrity) }, ...rows];
     if (job.format === 'csv') {
@@ -665,7 +666,7 @@ export async function handleDataMigrationRoute(request, {
     }
     if (operation === 'export' && job.status !== 'completed') {
       try {
-        const result = await buildExport(job, repository, stores, files, currentTenant, isPreview, backupIntegrity);
+        const result = await buildExport(job, repository, stores, files, isPreview, backupIntegrity);
         job = await repository.getJob(job.id);
         return json({ job, download: result });
       } catch (error) {

@@ -85,7 +85,7 @@ Data Migration is a first-class tab in the existing Admin > Integrations screen;
 
 - Job controls: Import/Export, CSV/XLSX/JSON, non-document entity selection for tabular files, Generic/custom, Generic ATS, Generic HRMS and Generic CRM adapters, custom source-header → RecruitOS-field mapping, template loader and blank CSV template download.
 - Generic adapters are vendor-neutral aliases only. The UI must not display a named vendor as connected or imply a verified connector without authoritative source mappings.
-- Import workflow: resumable chunk upload, job progress, dry-run preview, valid/duplicate/error counts, relationship errors, paginated row-level error report and explicit owner commit confirmation. Existing records are skipped, never overwritten.
+- Import workflow: resumable chunk upload, job progress, dry-run preview, valid/duplicate/error counts, relationship errors, paginated row-level error report with full CSV download and explicit owner commit confirmation. Existing records are skipped, never overwritten.
 - Export workflow: stable record IDs, external references, nested fields and relationship IDs are preserved in CSV/XLSX record_json or versioned signed JSON archive. Download is resumable by artifact chunk.
 - Document metadata and attachments are separate opt-ins available only in signed JSON archives. Attachment transfer requires include-documents, include-attachments and explicit sensitive-data confirmation; source keys are never exported.
 - The UI explains that passwords/hashes, sessions/tokens, API secrets, tenant/user/actor IDs, owner permissions, roles, memberships, settings, audit history and AI credit/payment balances are excluded.

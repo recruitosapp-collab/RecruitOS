@@ -57,6 +57,7 @@ export default function DataMigrationPanel({ user }) {
   const [errorCursor, setErrorCursor] = useState(-1)
   const [errorDone, setErrorDone] = useState(true)
   const [errorLoading, setErrorLoading] = useState(false)
+  const [errorDownloading, setErrorDownloading] = useState(false)
 
   const refreshJobs = useCallback(async () => {
     const result = await responseJson(await fetch('/api/integrations/data-migration/jobs?limit=20', { credentials: 'same-origin' }))
@@ -86,6 +87,42 @@ export default function DataMigrationPanel({ user }) {
       setErrorDone(result.done === true)
     } finally {
       setErrorLoading(false)
+    }
+  }
+
+  const downloadErrors = async (id) => {
+    setErrorDownloading(true)
+    try {
+      const allErrors = []
+      let after = -1
+      while (true) {
+        const result = await responseJson(await fetch('/api/integrations/data-migration/jobs/' + id + '/errors?after=' + after + '&limit=10', { credentials: 'same-origin' }))
+        if (Array.isArray(result.errors)) allErrors.push(...result.errors)
+        if (result.done || !result.errors?.length) break
+        const nextAfter = Number(result.nextAfter)
+        if (!Number.isInteger(nextAfter) || nextAfter <= after) throw new Error('Validation error report pagination did not advance.')
+        after = nextAfter
+      }
+      const rows = [
+        ['row', 'entityType', 'field', 'message'],
+        ...allErrors.map((item) => [item.row, item.entityType, item.field, item.message]),
+      ]
+      const cell = (value) => {
+        const raw = String(value ?? '')
+        const safe = ['=', '+', '-', '@', '\t', '\r'].includes(raw[0]) ? "'" + raw : raw
+        return '"' + safe.replace(/"/g, '""') + '"'
+      }
+      const csv = '\uFEFF' + rows.map((row) => row.map(cell).join(',')).join('\r\n')
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = 'RecruitOS-validation-errors-' + id + '.csv'
+      anchor.click()
+      URL.revokeObjectURL(url)
+      setNotice('Downloaded validation error report (' + allErrors.length + ' rows).')
+    } finally {
+      setErrorDownloading(false)
     }
   }
 
@@ -327,14 +364,17 @@ export default function DataMigrationPanel({ user }) {
         </div>
         {(preview.errors?.length > 0 || preview.summary?.errorRows > 0) && <div className="team-access-note">
           <p>Showing {preview.errors?.length ?? 0} of {preview.summary?.errorRows ?? preview.errors?.length ?? 0} validation errors. Every page is read from encrypted job chunks.</p>
-          {preview.errors?.length > 0 && <pre className="document-error">{JSON.stringify(preview.errors.slice(0, 100), null, 2)}</pre>}
-          {!errorDone && <button type="button" className="secondary-button" onClick={() => loadErrors(job.id, errorCursor, true).catch((reason) => setError(reason.message))} disabled={busy || errorLoading}>
-            {errorLoading ? 'Loading errors…' : 'Load next validation error page'}
-          </button>}
+          {preview.errors?.length > 0 && <pre className="document-error">{JSON.stringify(preview.errors, null, 2)}</pre>}
+          <div className="role-editor-actions">
+            <button type="button" className="secondary-button" onClick={() => downloadErrors(job.id).catch((reason) => setError(reason.message))} disabled={busy || errorDownloading}>Download full error report CSV</button>
+            {!errorDone && <button type="button" className="secondary-button" onClick={() => loadErrors(job.id, errorCursor, true).catch((reason) => setError(reason.message))} disabled={busy || errorLoading}>
+              {errorLoading ? 'Loading errors…' : 'Load next validation error page'}
+            </button>}
+          </div>
         </div>}
         {preview.duplicates?.length > 0 && <details><summary>Duplicate rows ({preview.duplicates.length})</summary><pre>{JSON.stringify(preview.duplicates.slice(0, 20), null, 2)}</pre></details>}
         <label><input type="checkbox" checked={confirmImport} onChange={(event) => setConfirmImport(event.target.checked)} disabled={busy || preview.summary?.errorRows > 0} /> I reviewed the preview and confirm importing valid records. Existing duplicates will be skipped.</label>
-        {job?.status === 'previewed' && <button type="button" className="primary-button" onClick={commit} disabled={busy || !confirmImport || preview.summary?.errorRows > 0}>Commit import</button>}
+        {job?.status === 'previewed' && {job?.status === 'previewed' && <button type="button" className="primary-button" onClick={commit} disabled={busy || !confirmImport || preview.summary?.errorRows > 0}>Commit import</button>}}
       </section>}
       <section className="billing-plan-section">
         <div className="workspace-module-heading"><div><h3>Recent migration jobs</h3><p>Job access expires after seven days. Encrypted source, preview and export payload chunks are purged hourly after seven days; minimal job and audit metadata is retained.</p></div></div>
