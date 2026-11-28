@@ -357,8 +357,8 @@ export async function handleAiModelsRoute(request, {
 
 const MAX_RESUME_EXTRACTION_BODY_BYTES = 280_000;
 const MAX_RESUME_TEXT_BYTES = 200_000;
-const TEXT_RESUME_DATA_URL = /^data:text\\/plain(?:;charset=utf-8)?;base64,([A-Za-z0-9+/]*={0,2})$/i;
-const INVALID_TEXT_CONTROL_CHARS = /[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/;
+const TEXT_RESUME_DATA_URL = /^data:text\/plain(?:;charset=utf-8)?;base64,([A-Za-z0-9+/]*={0,2})$/i;
+const INVALID_TEXT_CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
 
 /**
  * Extracts only UTF-8 plain-text resumes inside the Worker. This is local
@@ -394,7 +394,7 @@ export async function handleAiResumeExtractionRoute(request, {
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
 
   const fileName = typeof parsed.value.fileName === 'string' ? parsed.value.fileName.trim() : '';
-  if (!fileName || fileName.length > 200 || /[\\\\/\\u0000-\\u001f\\u007f]/.test(fileName) || !/\\.txt$/i.test(fileName)) {
+  if (!fileName || fileName.length > 200 || /[\\\/\u0000-\u001f\u007f]/.test(fileName) || !/\.txt$/i.test(fileName)) {
     return json({ error: 'Cloudflare Worker resume extraction currently supports UTF-8 TXT files only.', code: 'AI_RESUME_FORMAT_UNSUPPORTED' }, 415);
   }
 
@@ -432,7 +432,7 @@ export async function handleAiResumeExtractionRoute(request, {
     return json({ error: 'Resume TXT contains unsupported control characters.', code: 'AI_RESUME_TEXT_INVALID' }, 400);
   }
 
-  text = text.replace(/\\r\\n?/g, '\\n').normalize('NFC').trim();
+  text = text.replace(/\r\n?/g, '\n').normalize('NFC').trim();
   if (!text) return json({ error: 'Resume TXT is empty.' }, 400);
   if (text.length > MAX_RESUME_TEXT_BYTES) {
     return json({ error: 'Resume text exceeds the 200 KB Worker limit.', code: 'AI_RESUME_TOO_LARGE' }, 413);
