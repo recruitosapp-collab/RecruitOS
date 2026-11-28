@@ -147,3 +147,16 @@ The normalized manifest is included in the canonical job request hash and persis
 Preview verifies contiguous chunk indexes, the declared total size, every per-chunk digest and the complete-file digest before parsing. An incomplete or out-of-order upload returns `409 DATA_MIGRATION_SOURCE_UPLOAD_INCOMPLETE` without marking the job failed, so the owner can re-select the exact original file and resume from the first missing chunk. A changed file or substituted chunk is rejected; a whole-file digest mismatch fails the job before parsing. The manifest contains hashes and sizes only; it contains no business-record values, credentials, session data or tenant identifiers.
 
 Legacy import jobs without a source manifest cannot accept additional chunks or be previewed by this version; create a new job through the current Admin UI to obtain the immutable manifest.
+
+## Database-side source-manifest enforcement
+
+Migration `20261128210000_recruitos_data_migration_source_manifest_guard.sql` adds a second enforcement boundary for resumable source uploads:
+
+- New import jobs must persist exactly four canonical manifest fields: `totalBytes`, `chunkCount`, `chunkSha256s` and `sha256`.
+- PostgreSQL validates integer byte/chunk counts, the 50 MB / 200-chunk ceilings, the 256 KiB chunk-count formula, digest-array length and lowercase SHA-256 syntax before accepting the job.
+- The source-manifest digest list cannot be changed after job creation.
+- Before any source chunk row is inserted, PostgreSQL checks that its tenant/job owns a manifest, the chunk index is within the declared count, and the supplied plaintext checksum equals the digest at that exact index.
+- Export jobs cannot carry an import source manifest.
+- The Worker still verifies actual plaintext byte lengths, per-chunk bytes and the complete-file SHA-256 before parsing; the database trigger binds persisted chunk metadata to the immutable job manifest but does not replace Worker-side byte verification.
+
+The trigger is source-only and must be replayed after the base data-migration jobs migration in a disposable PostgreSQL database. It has not been applied to the shared or production database.
