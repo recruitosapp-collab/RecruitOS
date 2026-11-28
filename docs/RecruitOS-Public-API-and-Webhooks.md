@@ -105,7 +105,9 @@ A database trigger on the tenant's workspace snapshot emits minimized events int
 - GET /api/integrations/webhooks/{id}/deliveries
 - DELETE /api/integrations/webhooks/{id}
 
-Only HTTPS destinations on port 443 are accepted. URL credentials, query strings, fragments, localhost, local/internal/test names and all IP literals are rejected. Redirects are not followed. This is a useful SSRF baseline, not a substitute for a production outbound egress allowlist: DNS rebinding cannot be fully ruled out by URL parsing alone. Add a verified destination/egress policy before enabling subscriptions for untrusted tenant owners.
+Only HTTPS destinations on port 443 are accepted. URL credentials, query strings, fragments, localhost, local/internal/test names and all IP literals are rejected. Redirects are not followed. In addition, the exact hostname must appear in the platform-controlled, comma-separated `RECRUITOS_WEBHOOK_ALLOWED_HOSTS` Worker binding. Entries must be exact public FQDNs; wildcards, suffix matching, ports, URL paths, duplicate entries and reserved/internal suffixes are rejected. Subscription creation and test enqueue check the allowlist, and the scheduled dispatcher rechecks it immediately before each outbound request. Removing a hostname therefore blocks already-queued deliveries to that destination.
+
+This exact-host policy limits the outbound destination set but is not DNS pinning: a trusted allowlisted hostname can still be changed to resolve to a private address after configuration. Do not treat the allowlist alone as complete SSRF protection. Production enablement still requires a Cloudflare outbound egress firewall/controlled proxy or dedicated integration gateway that resolves and blocks private, loopback, link-local and reserved IPv4/IPv6 destinations at connection time. Keep the dispatcher disabled until that infrastructure and its DNS-rebinding tests are accepted.
 
 Every subscription stores an explicit `production` or `preview` environment derived from the trusted Worker host, never from request JSON. The delivery claim RPC filters by that environment; production Cron cannot claim Preview deliveries and Preview subscriptions cannot be selected from the production Worker. The production request-tenant resolver also rejects a Preview tenant header and fails closed if the configured production and Preview tenant IDs collide.
 
@@ -143,6 +145,7 @@ Transient network failures, timeouts, HTTP 408/425/429 and 5xx are retried with 
 
 - RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED=true — enables /api/v1 and owner integration routes.
 - RECRUITOS_WEBHOOK_ENCRYPTION_KEY — secret, 32 bytes canonical base64; required for webhook management.
+- RECRUITOS_WEBHOOK_ALLOWED_HOSTS — non-secret, comma-separated list of exact public FQDNs approved by the platform for webhook egress. No wildcards or suffix matching. Configure independently for production and isolated Preview; missing/invalid values block subscription creation, test enqueue and scheduled claims.
 - RECRUITOS_WEBHOOK_DELIVERY_ENABLED=true — enables the scheduled dispatcher; leave unset/false until staging acceptance.
 - RECRUITOS_WEBHOOK_DELIVERY_ENVIRONMENT=production|preview — required exact environment for scheduled claims; missing/invalid values leave the dispatcher inert. Set `production` only on the production deployment; use `preview` only on an isolated Preview dispatcher.
 - Existing SUPABASE_URL and SUPABASE_SECRET_KEY are server-side bindings only.
