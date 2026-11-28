@@ -170,7 +170,7 @@ begin
     'fee_model', 'fee_rate_basis_points', 'fixed_fee_minor', 'retainer_amount_minor',
     'shortlist_amount_minor', 'completion_amount_minor', 'staffing_rate_minor',
     'staffing_unit', 'payment_terms', 'replacement_days', 'notice_period',
-    'effective_date', 'expiry_date', 'annual_value_minor', 'current_version'
+    'effective_date', 'expiry_date', 'annual_value_minor', 'current_version', 'approved_at'
   ]::text[]) as fields(field_name)
   where v_old_snapshot->fields.field_name is distinct from to_jsonb(new)->fields.field_name;
 
