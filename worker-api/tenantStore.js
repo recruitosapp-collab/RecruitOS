@@ -8,7 +8,7 @@ import { normalizeInterviewRegistryPage } from '../server/interviewRegistryQuery
 import { normalizeInterviewRegistryRecord } from '../server/interviewRegistryDetailQuery.js';
 import { normalizePlacementRegistryPage } from '../server/placementRegistryQuery.js';
 import { normalizePlacementRegistryRecord } from '../server/placementRegistryDetailQuery.js';
-import { normalizeFinanceRegistryPage } from '../server/financeRegistryQuery.js';
+import { normalizeFinanceRegistryPage, normalizeFinanceRegistryRecord } from '../server/financeRegistryQuery.js';
 import { normalizeAgreementRegistryPage } from '../server/agreementRegistryQuery.js';
 import { normalizeAgreementRegistryRecord } from '../server/agreementRegistryDetailQuery.js';
 import { normalizeClientRegistryPage, normalizeClientRegistryRecord } from '../server/clientRegistryQuery.js';
@@ -893,6 +893,22 @@ export function createTenantStoreRepository({
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS finance registry returned an invalid response.'); }
       return normalizeFinanceRegistryPage(result, query);
+    },
+
+    async getFinanceRegistryRecord(view, recordId) {
+      const id = String(recordId ?? '');
+      if (!['invoices','collections'].includes(view) || !id || id.length > 128 || id !== id.trim()
+        || id.includes('/') || id.includes('\\')
+        || [...id].some((character)=>character.charCodeAt(0)<32 || character.charCodeAt(0)===127)) {
+        throw new Error('RecruitOS finance detail query is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_get_finance_workspace_record', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({p_tenant_id:tenant,p_view:view,p_record_id:id}),
+      });
+      let result;
+      try { result=await response.json(); } catch { throw new Error('RecruitOS finance detail returned an invalid response.'); }
+      return normalizeFinanceRegistryRecord(result,view,id);
     },
 
     async listPartnerRegistry(query) {
