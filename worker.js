@@ -97,7 +97,9 @@ export default {
       }
     }
 
-    if (incomingUrl.pathname === '/api/workspace'
+    const isWorkspaceNativeRoute = incomingUrl.pathname === '/api/workspace'
+      || /^\/api\/candidates\/[^/]+\/consent$/.test(incomingUrl.pathname);
+    if (isWorkspaceNativeRoute
       && env.RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED === 'true'
       && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
       try {

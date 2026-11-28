@@ -334,3 +334,65 @@ test('serves Worker-native workspace API only behind its explicit feature flag',
     assert.deepEqual(body.workspace.candidates, [{ id: 'candidate-1' }]);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('routes candidate consent actions through the Worker-native workspace handler when enabled', async () => {
+  const originalFetch = globalThis.fetch;
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const userId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
+  const token = 'a'.repeat(43);
+  const idempotencyKey = '5a6c1d6e-0e8d-4f8d-9c1a-123456789abc';
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    const target = new URL(url);
+    calls.push({ target, init });
+    if (target.pathname === '/rest/v1/recruitos_sessions') {
+      return Response.json([{ user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    }
+    if (target.pathname === '/rest/v1/workspace_stores' && init.method === 'GET') {
+      const key = target.searchParams.get('store_key');
+      if (key === 'eq.users') return Response.json([{ payload: [{ id: userId, name: 'Owner', roleId: 'owner', isOwner: true, active: true }] }]);
+      if (key === 'eq.roles') return Response.json([{ payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Candidates', 'Interviews'], canEdit: true, canManageTeam: true }] }]);
+      if (key === 'eq.workspace') return Response.json([{ payload: { clients: [], requirements: [], candidates: [{ id: 'candidate-1', name: 'Test Candidate' }], interviews: [] } }]);
+      if (key === 'eq.settings') return Response.json([{ payload: {} }]);
+      if (key === 'eq.audit-events') return Response.json([{ payload: [] }]);
+    }
+    if (target.pathname === '/rest/v1/rpc/recruitos_record_candidate_consent') {
+      const body = JSON.parse(init.body);
+      assert.equal(body.p_tenant_id, tenantId);
+      assert.equal(body.p_consent_event.candidateId, 'candidate-1');
+      assert.equal(body.p_consent_event.id, idempotencyKey);
+      return Response.json({ saved: true, duplicate: false });
+    }
+    throw new Error('unexpected Supabase route: ' + target.pathname);
+  };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/candidates/candidate-1/consent', {
+      method: 'POST',
+      headers: {
+        Cookie: 'recruitos_session=' + token,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': idempotencyKey,
+      },
+      body: JSON.stringify({
+        action: 'capture',
+        idempotencyKey,
+        consentDate: '2026-11-27',
+        method: 'Email',
+        purposes: ['recruitment_and_job_matching'],
+        noticeVersion: 'privacy-notice-v1',
+      }),
+    }), {
+      RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: tenantId,
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.candidate.consentStatus, 'Captured');
+    assert.equal(body.duplicate, false);
+    assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/rpc/recruitos_record_candidate_consent'));
+  } finally { globalThis.fetch = originalFetch; }
+});
+
