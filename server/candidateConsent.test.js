@@ -73,7 +73,7 @@ test('withdrawal requires currently captured consent and a meaningful reason', (
   }
 });
 
-test('withdrawal records server timestamp, actor and reason without replacing capture evidence', () => {
+test('withdrawal records server timestamp, actor and reason without mutating relational interview state', () => {
   const captured = { ...baseCandidate(), ...applyCandidateConsentAction(workspace(), 'candidate-1', capture(), actor, fixedNow).candidate };
   const withInterviews = {
     ...workspace(captured),
@@ -91,12 +91,10 @@ test('withdrawal records server timestamp, actor and reason without replacing ca
   assert.equal(result.candidate.consentHistory[0].action, 'captured');
   assert.equal(result.candidate.consentHistory[1].action, 'withdrawn');
   assert.equal(result.candidate.consentHistory[1].reason, 'Candidate requested withdrawal');
-  assert.equal(result.interviews[0].status, 'Cancelled');
-  assert.equal(result.interviews[0].outcome, '');
-  assert.equal(result.interviews[0].followUpDate, '');
-  assert.equal(result.interviews[0].history.at(-1).action, 'cancelled_consent');
+  assert.equal(result.interviews[0].status, 'Scheduled');
+  assert.equal(result.interviews[0].outcome, 'Selected');
   assert.equal(result.interviews[1].status, 'Completed');
-  assert.ok(result.auditEvents.some((event) => event.entityType === 'Interview' && event.action === 'cancelled_consent'));
+  assert.equal(result.auditEvents.some((event) => event.entityType === 'Interview'), false);
 });
 
 test('allows re-capture after withdrawal while retaining the prior withdrawal event', () => {
