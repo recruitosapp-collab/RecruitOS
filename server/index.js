@@ -1228,14 +1228,14 @@ const server = createServer(async (request, response) => {
               failure = { status: 403, body: { error: 'Candidate consent management is not included in this workspace plan.' } }
               return
             }
-            const consentResult = applyCandidateConsentAction(current, candidateId, input, actor, () => Date.now(), settings.timezone || 'Asia/Kolkata')
-            if (!consentResult.ok) {
-              failure = { status: consentResult.status || 400, body: { error: consentResult.error } }
-              return
-            }
             const instant = new Date()
             if (!Number.isFinite(instant.getTime())) {
               failure = { status: 503, body: { error: 'Candidate consent clock is unavailable.' } }
+              return
+            }
+            const consentResult = applyCandidateConsentAction(current, candidateId, input, actor, () => instant.getTime(), settings.timezone || 'Asia/Kolkata')
+            if (!consentResult.ok) {
+              failure = { status: consentResult.status || 400, body: { error: consentResult.error } }
               return
             }
             let today
