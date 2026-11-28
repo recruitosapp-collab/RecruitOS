@@ -15,13 +15,13 @@ test('candidate consent ledger is tenant-bound and append-only', () => {
 });
 
 test('candidate consent table cannot be accessed directly and RPC is service-role only', () => {
-  assert.match(migration, /create or replace function public\\.recruitos_record_candidate_consent/i);
+  assert.match(migration, /create or replace function public\.recruitos_record_candidate_consent/i);
   assert.match(migration, /security definer/i);
   assert.match(migration, /set search_path = pg_catalog, pg_temp/i);
   assert.doesNotMatch(migration, /set search_path = public/i);
-  assert.match(migration, /revoke all on function public\\.recruitos_record_candidate_consent\\(uuid, jsonb, jsonb, jsonb, jsonb\\) from public, anon, authenticated/i);
-  assert.match(migration, /grant execute on function public\\.recruitos_record_candidate_consent\\(uuid, jsonb, jsonb, jsonb, jsonb\\) to service_role/i);
-  assert.match(migration, /revoke all on function public\\.recruitos_reject_candidate_consent_event_mutation\\(\\) from public, anon, authenticated, service_role/i);
+  assert.match(migration, /revoke all on function public\.recruitos_record_candidate_consent\(uuid, jsonb, jsonb, jsonb, jsonb\) from public, anon, authenticated/i);
+  assert.match(migration, /grant execute on function public\.recruitos_record_candidate_consent\(uuid, jsonb, jsonb, jsonb, jsonb\) to service_role/i);
+  assert.match(migration, /revoke all on function public\.recruitos_reject_candidate_consent_event_mutation\(\) from public, anon, authenticated, service_role/i);
 });
 test('consent RPC compare-and-swaps workspace and appends event plus audit in one transaction', () => {
   assert.match(migration, /from public\.agencies where id = p_tenant_id for update/i);
@@ -42,7 +42,7 @@ test('consent RPC verifies the workspace history and audit actor before persisti
 test('consent RPC is hardened and serializes idempotency by tenant before checking event replay', () => {
   assert.match(migration, /set search_path = pg_catalog, pg_temp/i);
   assert.doesNotMatch(migration, /set search_path = public/i);
-  assert.match(migration, /revoke all on function public\\.recruitos_reject_candidate_consent_event_mutation\\(\\) from public, anon, authenticated, service_role/i);
+  assert.match(migration, /revoke all on function public\.recruitos_reject_candidate_consent_event_mutation\(\) from public, anon, authenticated, service_role/i);
   assert.ok(migration.indexOf('perform 1 from public.agencies where id = p_tenant_id for update')
     < migration.indexOf('select * into v_existing'), 'tenant row lock must precede idempotency lookup');
 });
