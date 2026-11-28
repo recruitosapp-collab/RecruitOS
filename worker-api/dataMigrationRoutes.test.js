@@ -198,6 +198,16 @@ test('JSON export removes credentials and session-like fields and signs tenant p
   assert.equal(archive.integrity.signature, 'test-signature');
 });
 
+test('job audit history is read through the tenant-scoped repository', async () => {
+  const h = harness();
+  const job = await createImportJob(h);
+  h.repository.listEvents = async (id) => [{ id: 'event-1', tenant_id: tenantId, job_id: id, event_type: 'job_created' }];
+  const response = await handleDataMigrationRoute(request('/api/data-migration/jobs/' + job.id + '/events'), h.deps);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.events[0].event_type, 'job_created');
+});
+
 test('document attachment export requires explicit authorization', async () => {
   const h = harness({ documents: [{ id: 'doc-1', title: 'Resume', privateFile: true, privateFileKey: '00000000-0000-4000-8000-000000000099', mimeType: 'text/plain' }] });
   const response = await handleDataMigrationRoute(request('/api/data-migration/jobs', 'POST', {
