@@ -85,6 +85,7 @@ paths:
         '200': {$ref: '#/components/responses/RequirementItem'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '400': {description: Invalid requirement ID.}
         '404': {description: Resource not found.}
         '429': {$ref: '#/components/responses/RateLimited'}
         '503': {$ref: '#/components/responses/Unavailable'}
