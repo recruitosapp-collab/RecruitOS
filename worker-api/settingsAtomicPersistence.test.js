@@ -133,6 +133,6 @@ test('settings migration grants execution only to the service role', () => {
 });
 
 test('settings migration rejects field removal and validates only changed allowlisted values', () => {
-  assert.match(migration, /p_expected_settings \\? field\\.key and not \\(p_settings \\? field\\.key\\)/i);
-  assert.match(migration, /p_expected_settings -> v_key\\) is distinct from \\(p_settings -> v_key/i);
+  assert.match(migration, /p_expected_settings \? field\.key and not \(p_settings \? field\.key\)/i);
+  assert.match(migration, /p_expected_settings -> v_key\) is distinct from \(p_settings -> v_key/i);
 });
