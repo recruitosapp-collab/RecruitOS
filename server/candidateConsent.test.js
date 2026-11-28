@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   applyCandidateConsentAction,
   enforceCandidateConsentBoundary,
+  hasCurrentCandidateConsentEvidence,
   CONSENT_METHODS,
   CONSENT_PURPOSES,
 } from '../src/candidateConsent.js';
@@ -196,4 +197,48 @@ test('validates consent date against the agency calendar rather than UTC midnigh
   );
   assert.equal(result.ok, true);
   assert.equal(result.candidate.consentDate, '2026-11-27');
+});
+
+test('requires a complete latest server-stamped evidence event for a current captured consent', () => {
+  const captured = applyCandidateConsentAction(workspace(), 'candidate-1', capture(), actor, fixedNow);
+  assert.equal(captured.ok, true);
+  assert.equal(hasCurrentCandidateConsentEvidence(captured.candidate), true);
+  const forged = { ...captured.candidate, consentCapturedBy: 'different-actor' };
+  assert.equal(hasCurrentCandidateConsentEvidence(forged), false);
+  const changedPurpose = { ...captured.candidate, consentPurposes: [] };
+  assert.equal(hasCurrentCandidateConsentEvidence(changedPurpose), false);
+  const legacySnapshot = { ...baseCandidate(), consentStatus: 'Captured', consentDate: '2026-11-25' };
+  assert.equal(hasCurrentCandidateConsentEvidence(legacySnapshot), false);
+});
+
+test('allows an explicit re-verification capture for a legacy snapshot without evidence and clears prior withdrawal fields', () => {
+  const legacy = {
+    ...baseCandidate(),
+    consentStatus: 'Captured',
+    consentDate: '2026-11-20',
+    consentWithdrawnAt: '2026-11-21T09:00:00.000Z',
+    consentWithdrawalReason: 'Legacy withdrawal note',
+    consentWithdrawnBy: 'owner-1',
+  };
+  const result = applyCandidateConsentAction(workspace(legacy), 'candidate-1', capture(), actor, fixedNow);
+  assert.equal(result.ok, true);
+  assert.equal(result.candidate.consentWithdrawnAt, '');
+  assert.equal(result.candidate.consentWithdrawalReason, '');
+  assert.equal(result.candidate.consentWithdrawnBy, '');
+  assert.equal(hasCurrentCandidateConsentEvidence(result.candidate), true);
+});
+
+test('rejects client-supplied server identity, timestamp and unknown consent fields', () => {
+  for (const extra of [{ actorId: 'forged' }, { at: '2026-11-20T00:00:00.000Z' }, { consentCapturedBy: 'forged' }, { tenantId: 'other' }]) {
+    const result = applyCandidateConsentAction(workspace(), 'candidate-1', capture(extra), actor, fixedNow);
+    assert.equal(result.ok, false);
+    assert.match(result.error, /unsupported fields/i);
+  }
+});
+
+test('withdrawal requires a current evidence event, not only a captured status snapshot', () => {
+  const legacy = workspace({ ...baseCandidate(), consentStatus: 'Captured', consentDate: '2026-11-20' });
+  const result = applyCandidateConsentAction(legacy, 'candidate-1', { action: 'withdraw', reason: 'Candidate requested withdrawal' }, actor, fixedNow);
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 409);
 });
