@@ -169,6 +169,35 @@ test('job event reads remain tenant-scoped RPC calls', async () => {
   assert.equal(call.body.p_tenant_id, tenantId);
 });
 
+test('commit reconciliation uses a tenant-scoped serialized RPC and returns the authoritative job state', async () => {
+  const jobId = '00000000-0000-4000-8000-000000000001';
+  const job = { id: jobId, tenant_id: tenantId, operation: 'import', status: 'previewed' };
+  let call;
+  const repo = repository(async (url, init) => {
+    call = { url: new URL(url), body: JSON.parse(init.body) };
+    return Response.json({ settled: true, job });
+  });
+  const result = await repo.reconcileImportCommit(jobId);
+  assert.equal(call.url.pathname, '/rest/v1/rpc/recruitos_reconcile_data_migration_import');
+  assert.deepEqual(call.body, { p_tenant_id: tenantId, p_job_id: jobId });
+  assert.deepEqual(result, { settled: true, job });
+});
+
+test('commit reconciliation rejects invalid job IDs before persistence', async () => {
+  let calls = 0;
+  const repo = repository(async () => { calls += 1; return Response.json({ settled: true, job: null }); });
+  await assert.rejects(() => repo.reconcileImportCommit('not-a-uuid'), /job ID is invalid/);
+  assert.equal(calls, 0);
+});
+
+test('commit reconciliation fails closed on malformed RPC responses', async () => {
+  const repo = repository(async () => Response.json({ settled: 'yes', job: null }));
+  await assert.rejects(
+    () => repo.reconcileImportCommit('00000000-0000-4000-8000-000000000001'),
+    /reconciliation response is invalid/,
+  );
+});
+
 test('retention cleanup calls only the privileged payload-purge RPC', async () => {
   let call;
   const result = await purgeExpiredDataMigrationPayloads({
