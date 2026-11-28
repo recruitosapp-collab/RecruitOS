@@ -60,15 +60,46 @@ export async function decryptWebhookSecret(ciphertext, iv, encodedKey, cryptoImp
   return new TextDecoder('utf-8', { fatal: true }).decode(clear);
 }
 
-export function isSafeWebhookEndpoint(value) {
+function isValidWebhookHostname(value) {
+  const hostname = String(value || '').trim().toLowerCase();
+  if (!hostname || hostname.length > 253 || hostname.endsWith('.') || hostname.includes('*')
+    || hostname.includes(':') || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname)) return false;
+  const labels = hostname.split('.');
+  if (labels.length < 2 || labels.some((label) => label.length < 1 || label.length > 63
+    || !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label))) return false;
+  if (['.localhost', '.local', '.internal', '.test', '.invalid', '.example', '.onion', '.arpa'].some((suffix) => hostname.endsWith(suffix))) return false;
+  try {
+    const parsed = new URL('https://' + hostname);
+    return parsed.hostname === hostname && !parsed.port && !parsed.username && !parsed.password
+      && parsed.pathname === '/' && !parsed.search && !parsed.hash;
+  } catch { return false; }
+}
+
+/** Parse a platform-controlled comma-separated exact-host allowlist. */
+export function parseWebhookAllowedHosts(value) {
+  const input = String(value || '').trim();
+  if (!input || input.length > 4096) return null;
+  const entries = input.split(',');
+  if (!entries.length || entries.length > 50) return null;
+  const hosts = new Set();
+  for (const entry of entries) {
+    const hostname = entry.trim().toLowerCase();
+    if (!isValidWebhookHostname(hostname) || hosts.has(hostname)) return null;
+    hosts.add(hostname);
+  }
+  return hosts.size ? hosts : null;
+}
+
+export function isSafeWebhookEndpoint(value, allowedHosts) {
   let url;
   try { url = new URL(String(value || '').trim()); } catch { return false; }
   const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return false;
   if (url.port && url.port !== '443') return false;
   if (!hostname || hostname === 'localhost' || hostname.includes(':') || !hostname.includes('.')) return false;
-  if (['.localhost', '.local', '.internal', '.test', '.invalid', '.example'].some((suffix) => hostname.endsWith(suffix))) return false;
+  if (['.localhost', '.local', '.internal', '.test', '.invalid', '.example', '.onion', '.arpa'].some((suffix) => hostname.endsWith(suffix))) return false;
   if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname)) return false;
+  if (allowedHosts !== undefined && (!(allowedHosts instanceof Set) || !allowedHosts.has(hostname))) return false;
   return true;
 }
 
@@ -119,6 +150,7 @@ export async function deliverDueWebhooks({
   random = Math.random,
   limit = 20,
   environment,
+  allowedHosts,
 } = {}) {
   if (!repository || typeof repository.claimDueWebhookDeliveries !== 'function'
     || typeof repository.completeWebhookDelivery !== 'function') {
@@ -126,6 +158,10 @@ export async function deliverDueWebhooks({
   }
   decodeBase64(encryptionKey);
   if (!['production', 'preview'].includes(String(environment))) throw new TypeError('Webhook delivery environment is invalid.');
+  if (!(allowedHosts instanceof Set) || allowedHosts.size === 0
+    || [...allowedHosts].some((host) => !isValidWebhookHostname(host))) {
+    throw new TypeError('Webhook destination allowlist is required and must contain exact public hostnames.');
+  }
   const claimed = await repository.claimDueWebhookDeliveries(Math.max(1, Math.min(50, Number(limit) || 20)), environment);
   if (!Array.isArray(claimed)) throw new Error('Webhook delivery claim returned an invalid result.');
   const summary = { claimed: claimed.length, delivered: 0, retrying: 0, failed: 0 };
@@ -143,7 +179,7 @@ export async function deliverDueWebhooks({
     let retryAfterMs = 0;
     let delivered = false;
     try {
-      if (!isSafeWebhookEndpoint(row.endpoint_url)) throw Object.assign(new Error('Invalid webhook destination.'), { code: 'INVALID_ENDPOINT', retryable: false });
+      if (!isSafeWebhookEndpoint(row.endpoint_url, allowedHosts)) throw Object.assign(new Error('Webhook destination is not approved by the platform egress policy.'), { code: 'DESTINATION_NOT_ALLOWED', retryable: false });
       const body = JSON.stringify({
         id: row.event_id,
         type: row.event_type,
@@ -176,7 +212,7 @@ export async function deliverDueWebhooks({
       retryable = !delivered && (response.status === 408 || response.status === 425 || response.status === 429 || response.status >= 500);
       if (!delivered) errorCode = 'HTTP_' + (httpStatus || 0);
     } catch (error) {
-      if (['INVALID_ENDPOINT', 'PAYLOAD_TOO_LARGE'].includes(error?.code)) {
+      if (['INVALID_ENDPOINT', 'DESTINATION_NOT_ALLOWED', 'PAYLOAD_TOO_LARGE'].includes(error?.code)) {
         errorCode = error.code;
         retryable = false;
       } else if (error?.name === 'OperationError' || error?.name === 'DataError') {
