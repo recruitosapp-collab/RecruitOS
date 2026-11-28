@@ -226,3 +226,16 @@ Keep all five native route flags default-off and keep Render service srv-dbuut5j
 - [x] Execute exact-blob Node 22.16 tests for the shared strict-boolean authorization helper and membership-aware durable session repository: 13/13 passed.
 - [ ] Execute auth/session, team, workspace, settings and document route-handler suites plus full repository tests/build/lint in a complete checkout.
 
+
+
+## P0 Worker integration follow-up — 2026-11-28
+
+- [x] Replace the Worker first-owner flow's separate audit-store write with the tenant-bound recruitos_bootstrap_workspace_owner_with_audit transaction.
+- [x] Route Node cloud-persistence owner setup through the same atomic RPC so the Render standby path retains the same setup/audit contract.
+- [x] Add Worker route, repository adapter, Worker integration and migration-contract regressions for owner + membership + audit atomicity.
+- [ ] Execute the focused auth/session, tenant-store, Worker integration and migration-contract tests in a complete local checkout.
+- [ ] Compile/replay the new owner bootstrap migration in disposable PostgreSQL; verify rollback on invalid audit, concurrent first-owner attempts and no partial user/membership writes.
+- [ ] Verify Cloudflare edge node:crypto scrypt hash/verify using the exact Worker compatibility date and deployed bundle. The date 2026-11-19 enables Node.js compatibility by default under Cloudflare's 2026-08-04 change; this still requires runtime evidence.
+- [ ] Redeploy the current integration head to isolated RecruitOS Cloudflare staging after the new migration is validated. Obtain real HTTP/Observability evidence; deployment acceptance alone is insufficient.
+- [ ] Keep production route flags and fallback unchanged until full route parity, two-tenant authorization, CRUD, billing, documents, import/export and frontend E2E pass. Keep Render service active as standby.
+
