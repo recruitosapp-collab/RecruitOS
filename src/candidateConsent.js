@@ -129,6 +129,7 @@ export function hasCurrentCandidateConsentEvidence(candidate) {
   if (!Array.isArray(history) || !history.length) return false;
   const latest = history[history.length - 1];
   if (!latest || latest.action !== 'captured' || latest.consentDate !== candidate.consentDate
+    || !isValidRetentionDate(latest.consentDate)
     || !CONSENT_METHODS.includes(latest.method)
     || !Array.isArray(latest.purposes) || latest.purposes.length < 1
     || latest.purposes.length > CONSENT_PURPOSES.length
@@ -136,9 +137,14 @@ export function hasCurrentCandidateConsentEvidence(candidate) {
     || latest.purposes.some((purpose) => !CONSENT_PURPOSES.includes(purpose))
     || typeof latest.noticeVersion !== 'string' || !latest.noticeVersion.trim()
     || typeof latest.actorId !== 'string' || !latest.actorId.trim()
-    || typeof latest.at !== 'string' || !Number.isFinite(Date.parse(latest.at))) return false;
+    || typeof latest.at !== 'string' || !Number.isFinite(Date.parse(latest.at))
+    || new Date(latest.at).toISOString() !== latest.at) return false;
   return candidate.consentCapturedAt === latest.at
-    && candidate.consentCapturedBy === latest.actorId;
+    && candidate.consentCapturedBy === latest.actorId
+    && candidate.consentMethod === latest.method
+    && JSON.stringify(candidate.consentPurposes || []) === JSON.stringify(latest.purposes)
+    && candidate.consentNoticeVersion === latest.noticeVersion
+    && (candidate.consentEvidenceReference || '') === (latest.evidenceReference || '');
 }
 
 function validationError(message, status = 400) {
