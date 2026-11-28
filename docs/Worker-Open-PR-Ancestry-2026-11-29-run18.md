@@ -349,7 +349,7 @@ The previous PR description overstated Node's /api/health behavior. Exact source
 
 - Service recruitos-api, ID srv-dbuut5jl550s73bocf9g, remains Node / main / one instance / unsuspended / maintenance off / auto-deploy off; health path /api/health.
 - Latest live deployment: dep-dc09s6l6e07s73c4e5pg, commit f39904e4f33bd94b488033fe808fb56ef0f3e59a.
-- 2026-11-18: five failed attempts for commit 49da3a27bcbf6578707fc375585223d3f5024480 ended update_failed; a later deployment of the same commit succeeded. Failure-window logs are unavailable, so the precise runtime exit cause remains unconfirmed.
+- 2026-11-18: six failed attempts for commit 49da3a27bcbf6578707fc375585223d3f5024480 ended update_failed after successful builds; every failure event reports nonZeroExit=1 and evicted=false. Failed deploy IDs/times UTC: dep-dbuut5rl550s73bocfs0 (18:29:43), dep-dbuv1vom7kps73e8p9ig (18:39:59), dep-dbuv4gutlv9c73c5lm70 (18:45:23), dep-dbuv66uk1f9s73apmol0 (18:48:59), dep-dbuv6ou1egvs739orqqg (18:50:11), dep-dbuv8d6k1f9s73aptjgg (18:53:41). A later attempt for the same commit succeeded at 18:57:30 UTC (dep-dbuv9vutlv9c73c65s20). Failure-window application logs are unavailable, so the precise runtime exit cause remains unconfirmed.
 - 2026-11-27 23:30 UTC through 2026-11-28 23:35 UTC: Render returned no application/request logs and no HTTP request, latency, CPU, memory or instance metric samples. This does not prove zero upstream traffic.
 - No Render setting or deployment was changed.
 
