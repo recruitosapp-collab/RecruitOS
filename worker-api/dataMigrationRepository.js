@@ -56,7 +56,7 @@ async function loadEncryptionKey(value, tenantId, cryptoImpl) {
     name: 'HKDF',
     hash: 'SHA-256',
     salt: new TextEncoder().encode('recruitos-data-migration:' + tenantId),
-    info: new TextEncoder().encode('chunk-encryption:v1'),
+    info: new TextEncoder().encode('chunk-encryption:v2'),
   }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 
@@ -72,14 +72,41 @@ function chunkPlaintext(kind, payload) {
   throw new Error('Unsupported data migration chunk kind.');
 }
 
-async function encryptChunk(kind, payload, key, cryptoImpl) {
+function chunkAdditionalData(context) {
+  const tenantId = String(context?.tenantId || '').trim().toLowerCase();
+  const jobId = String(context?.jobId || '').trim().toLowerCase();
+  const kind = String(context?.kind || '');
+  const index = context?.index;
+  const checksum = String(context?.checksum || '').trim().toLowerCase();
+  const encoding = String(context?.encoding || '');
+  if (!UUID_PATTERN.test(tenantId) || !UUID_PATTERN.test(jobId)
+    || !['source','preview','artifact','errors'].includes(kind)
+    || !Number.isInteger(index) || index < 0 || index >= 1000
+    || !/^[0-9a-f]{64}$/.test(checksum) || !['base64','json'].includes(encoding)) {
+    throw new Error('Migration chunk authentication context is invalid.');
+  }
+  return new TextEncoder().encode(canonicalJson({
+    domain: 'recruitos-data-migration-chunk',
+    encryptionVersion: 2,
+    algorithm: 'AES-256-GCM',
+    tenantId,
+    jobId,
+    kind,
+    index,
+    checksum,
+    encoding,
+  }));
+}
+
+async function encryptChunk(kind, payload, key, cryptoImpl, context) {
   const plain = chunkPlaintext(kind, payload);
   const iv = cryptoImpl.getRandomValues(new Uint8Array(12));
+  const additionalData = chunkAdditionalData({ ...context, kind, encoding: plain.encoding });
   const ciphertext = new Uint8Array(await cryptoImpl.subtle.encrypt(
-    { name: 'AES-GCM', iv, tagLength: 128 }, key, plain.bytes,
+    { name: 'AES-GCM', iv, tagLength: 128, additionalData }, key, plain.bytes,
   ));
   return {
-    encryptionVersion: 1,
+    encryptionVersion: 2,
     algorithm: 'AES-256-GCM',
     encoding: plain.encoding,
     iv: encodeBase64(iv),
@@ -87,8 +114,8 @@ async function encryptChunk(kind, payload, key, cryptoImpl) {
   };
 }
 
-async function decryptChunk(kind, encrypted, checksum, key, cryptoImpl) {
-  if (!encrypted || encrypted.encryptionVersion !== 1 || encrypted.algorithm !== 'AES-256-GCM'
+async function decryptChunk(kind, encrypted, checksum, key, cryptoImpl, context) {
+  if (!encrypted || encrypted.encryptionVersion !== 2 || encrypted.algorithm !== 'AES-256-GCM'
     || !['base64','json'].includes(encrypted.encoding)) {
     throw new Error('Stored data migration chunk is not encrypted with a supported version.');
   }
@@ -97,8 +124,9 @@ async function decryptChunk(kind, encrypted, checksum, key, cryptoImpl) {
     const iv = decodeBase64(encrypted.iv);
     const ciphertext = decodeBase64(encrypted.ciphertext);
     if (iv.length !== 12) throw new Error('Invalid AES-GCM IV.');
+    const additionalData = chunkAdditionalData({ ...context, kind, checksum, encoding: encrypted.encoding });
     plaintext = new Uint8Array(await cryptoImpl.subtle.decrypt(
-      { name: 'AES-GCM', iv, tagLength: 128 }, key, ciphertext,
+      { name: 'AES-GCM', iv, tagLength: 128, additionalData }, key, ciphertext,
     ));
   } catch {
     throw new Error('Stored data migration chunk failed authenticated decryption.');
@@ -218,27 +246,38 @@ export function createDataMigrationRepository({
     },
 
     async appendChunk(jobId, kind, index, checksum, payload) {
+      const normalizedJobId = String(jobId || '').trim().toLowerCase();
+      const normalizedChecksum = String(checksum || '').trim().toLowerCase();
+      if (!UUID_PATTERN.test(normalizedJobId) || !['source','preview','artifact','errors'].includes(kind)
+        || !Number.isInteger(index) || index < 0 || index >= 1000
+        || !/^[0-9a-f]{64}$/.test(normalizedChecksum)) {
+        throw new Error('Migration chunk authentication context is invalid.');
+      }
       const key = await keyPromise;
       const plain = chunkPlaintext(kind, payload);
-      if (await digestHex(plain.bytes, cryptoImpl) !== String(checksum || '')) {
+      if (await digestHex(plain.bytes, cryptoImpl) !== normalizedChecksum) {
         throw new Error('Migration chunk checksum does not match its plaintext.');
       }
-      const encrypted = await encryptChunk(kind, payload, key, cryptoImpl);
+      const context = { tenantId: tenant, jobId: normalizedJobId, index, checksum: normalizedChecksum };
+      const encrypted = await encryptChunk(kind, payload, key, cryptoImpl, context);
       return await client.rpc('recruitos_append_data_migration_chunk', {
         p_tenant_id: tenant,
-        p_job_id: jobId,
+        p_job_id: normalizedJobId,
         p_chunk_kind: kind,
         p_chunk_index: index,
-        p_checksum: checksum,
+        p_checksum: normalizedChecksum,
         p_payload: encrypted,
       });
     },
 
     async readChunks(jobId, kind, afterIndex = -1, limit = 100) {
-      if (!['source','preview','artifact','errors'].includes(kind)) throw new Error('Unsupported data migration chunk kind.');
+      const normalizedJobId = String(jobId || '').trim().toLowerCase();
+      if (!UUID_PATTERN.test(normalizedJobId) || !['source','preview','artifact','errors'].includes(kind)) {
+        throw new Error('Unsupported data migration chunk context.');
+      }
       const result = await client.rpc('recruitos_read_data_migration_chunks', {
         p_tenant_id: tenant,
-        p_job_id: jobId,
+        p_job_id: normalizedJobId,
         p_chunk_kind: kind,
         p_after_index: afterIndex,
         p_limit: limit,
@@ -247,7 +286,9 @@ export function createDataMigrationRepository({
       const key = await keyPromise;
       return await Promise.all(result.map(async (chunk) => ({
         ...chunk,
-        payload: await decryptChunk(kind, chunk.payload, chunk.checksum, key, cryptoImpl),
+        payload: await decryptChunk(kind, chunk.payload, chunk.checksum, key, cryptoImpl, {
+          tenantId: tenant, jobId: normalizedJobId, index: chunk.chunkIndex,
+        }),
       })));
     },
 
