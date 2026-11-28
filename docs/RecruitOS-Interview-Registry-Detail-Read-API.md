@@ -9,7 +9,7 @@ The endpoint uses the tenant-scoped recruitos_get_interview_registry_record(uuid
 ## Authorization and privacy
 
 - Requires interviews:read, an active workspace role with the Interviews module, and the current plan entitlement when plan enforcement is enabled.
-- Candidate name is returned only when the same verified API credential also has candidates:pii:read. The Worker passes the boolean to the database RPC; the RPC omits the candidate-name key when the scope is absent.
+- Candidate name is returned only when the same verified API credential has candidates:read and candidates:pii:read and the current workspace role and plan permit the Candidates module. The Worker passes the boolean to the database RPC; the RPC omits the candidate-name key when the scope is absent.
 - Candidate ID and candidate code remain available without candidate PII scope.
 - Feedback, meeting link, interviewer and schedule are interview-module data. Candidate email, phone, location, resume bytes, private document keys, actor IDs, event snapshots and free-form history reasons are not returned.
 - Tenant ID comes only from the verified bearer credential and immutable Worker tenant-store closure. No query/header tenant selector is accepted.
