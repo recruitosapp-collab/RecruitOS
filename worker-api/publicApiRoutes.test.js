@@ -238,3 +238,44 @@ test('webhook subscriptions inherit the trusted Worker environment, not request 
   assert.equal(response.status, 201);
   assert.equal(context.calls.createWebhook.environment, 'preview');
 });
+
+
+test('integration role catalog is owner-only and returns only active role ids, names and modules', async () => {
+  const context = makeContext({
+    stores: {
+      readStore: async (key) => key === 'users'
+        ? [{ id: ownerId, active: true, isOwner: true }]
+        : [
+          { id: 'owner', name: 'Workspace Owner', active: true, modules: ['Requirements', 'Candidates'], internalSecret: 'never-return' },
+          { id: 'disabled', name: 'Disabled Role', active: false, modules: ['Invoices'] },
+          { id: 'bad', name: 'Bad Role', active: true, modules: 'not-an-array' },
+        ],
+    },
+  });
+  const response = await handlePublicApiRoute(new Request('https://app.recruitos.test/api/integrations/roles', {
+    headers: { Cookie: 'recruitos_session=' + 's'.repeat(43) },
+  }), context);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.roles, [{ id: 'owner', name: 'Workspace Owner', modules: ['Requirements', 'Candidates'] }]);
+  assert.equal(JSON.stringify(body).includes('never-return'), false);
+});
+
+test('integration role catalog rejects non-owner sessions and non-GET methods', async () => {
+  const denied = makeContext({
+    stores: { readStore: async (key) => key === 'users'
+      ? [{ id: ownerId, active: true, isOwner: false }]
+      : [{ id: 'owner', active: true, modules: ['Requirements'] }] },
+  });
+  const forbidden = await handlePublicApiRoute(new Request('https://app.recruitos.test/api/integrations/roles', {
+    headers: { Cookie: 'recruitos_session=' + 's'.repeat(43) },
+  }), denied);
+  assert.equal(forbidden.status, 403);
+
+  const method = await handlePublicApiRoute(new Request('https://app.recruitos.test/api/integrations/roles', {
+    method: 'POST',
+    headers: { Cookie: 'recruitos_session=' + 's'.repeat(43) },
+  }), makeContext());
+  assert.equal(method.status, 405);
+  assert.equal(method.headers.get('allow'), 'GET');
+});
