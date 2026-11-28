@@ -116,7 +116,7 @@ test('settings migration preserves every non-editable settings key', () => {
 });
 
 test('settings migration validates changed fields against the exact audit event', () => {
-  assert.match(migration, /v_changed_fields_sorted is distinct from v_event_fields/i);
+  assert.match(migration, /v_event_fields is distinct from v_changed_fields_sorted/i);
   assert.match(migration, /entityType', ''\) <> 'Agency settings'/i);
   assert.match(migration, /jsonb_array_length\(v_event->'changedFields'\) <> cardinality\(v_changed_fields\)/i);
 });
