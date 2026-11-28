@@ -140,3 +140,17 @@ The migration file is present in the integration branch but has not been applied
 ### Owner-bootstrap email validation correction — 2026-11-28
 
 The initial source-only owner-bootstrap migration used a doubled backslash before the domain dot in its PostgreSQL regular expression. That pattern would require a literal backslash in ordinary email addresses. The migration now uses the POSIX bracket expression `[.]`, which matches a literal dot without string-escape ambiguity. `worker-api/ownerBootstrapAtomicity.test.js` now asserts the corrected SQL pattern and uniqueness of the email-validation predicate. A local Node equivalent-pattern check passed 6/6 positive/negative cases. This is not PostgreSQL compilation or migration execution; the migration remains unapplied pending disposable PostgreSQL validation.
+
+
+## Atomic Worker team user/role and audit persistence — proposed migration 20261128120000
+
+The clean main-based Worker integration selectively ports the compatible user/role/audit transaction from the #177/#179 dependency chain, without importing their stacked branch history or unrelated tenant-store code.
+
+- `public.recruitos_replace_workspace_users_with_audit(uuid, uuid, jsonb, jsonb, jsonb)` composes the existing `recruitos_replace_workspace_users` membership reconciliation with the matching audit append in one transaction.
+- The wrapper deletes durable sessions for tenant users whose membership is no longer active after user deactivation/removal; this is explicit in the same transaction rather than relying on an optional trigger migration.
+- `public.recruitos_replace_workspace_roles_with_audit(uuid, uuid, jsonb, jsonb, jsonb)` locks the tenant, checks the active owner snapshot, compares expected roles, validates role/module/boolean payloads and appends audit atomically.
+- `public.recruitos_append_workspace_audit_events` validates the single event and takes `FOR SHARE` on the actor's active `workspace_memberships` row so membership revocation cannot race through the audit commit.
+- Existing `recruitos_replace_workspace_users` is altered to pin `search_path` to `pg_catalog, pg_temp`; wrapper functions are SECURITY DEFINER, explicitly schema-qualified, revoked from public/anon/authenticated and granted only to `service_role`. The internal audit helper is not executable by service_role directly.
+- Worker team routes no longer split user/role writes from audit persistence. User and role snapshots are passed as expected/current state for optimistic conflict handling. User session deletion is performed by the transaction.
+
+This migration is source-only and has not been applied. Compile/replay it in disposable PostgreSQL, then test audit-failure rollback, membership-revocation locking, concurrent user/role updates, session deletion and cross-tenant isolation before staging acceptance. No production DB write was made.
