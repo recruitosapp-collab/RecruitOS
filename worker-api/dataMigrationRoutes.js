@@ -447,7 +447,6 @@ async function parseImport(job, bytes, workspace, documents, isPreview, backupIn
   if (job.format === 'xlsx') {
     const parsed = await parseXlsx(bytes);
     if (!job.entity_type || !DATA_MIGRATION_ENTITY_TYPES.includes(job.entity_type)) throw new Error('XLSX import requires a supported entity type.');
-    if (job.entity_type === 'documents' && job.options?.includeDocuments !== true) throw new Error('Importing document metadata requires explicit document authorization.');
     if (job.options?.includeAttachments === true) throw new Error('XLSX cannot carry private attachments; use a signed JSON archive.');
     const rows = await verifyTabularManifest(parsed.records, isPreview, backupIntegrity);
     const mapped = mapTabularRows(rows, job);
