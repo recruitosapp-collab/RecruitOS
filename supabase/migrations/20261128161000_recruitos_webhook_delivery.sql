@@ -273,7 +273,9 @@ begin
     or p_resource_type is null or char_length(p_resource_type) not between 1 and 80
     or p_resource_id is null or char_length(p_resource_id) not between 1 and 256
     or p_idempotency_key is null or char_length(p_idempotency_key) not between 1 and 200
-    or jsonb_typeof(p_payload) is distinct from 'object' then
+    or jsonb_typeof(p_payload) is distinct from 'object'
+    or octet_length(p_payload::text) > 262144
+    or not exists (select 1 from public.agencies a where a.id = p_tenant_id) then
     raise exception using errcode = '22023', message = 'webhook event payload is invalid';
   end if;
   if p_subscription_id is not null and not exists (
@@ -325,19 +327,24 @@ security definer
 set search_path = pg_catalog, pg_temp
 as $function$
 begin
+  update public.recruitos_webhook_deliveries
+  set status = 'failed', last_error_code = 'CLAIM_EXPIRED_MAX_ATTEMPTS', claim_token = null, claimed_until = null, updated_at = now()
+  where status = 'processing' and claimed_until <= now() and attempt_count >= 8;
+
   return query
   with due as (
     select d.id
     from public.recruitos_webhook_deliveries d
     join public.recruitos_webhook_subscriptions s
       on s.id = d.subscription_id and s.tenant_id = d.tenant_id
-    where d.status in ('pending', 'retrying')
+    where d.status in ('pending', 'retrying', 'processing')
+      and d.attempt_count < 8
       and d.next_attempt_at <= now()
       and (d.claimed_until is null or d.claimed_until <= now())
       and s.active = true and s.revoked_at is null
     order by d.next_attempt_at, d.created_at
-    for update of d skip locked
     limit greatest(1, least(coalesce(p_limit, 20), 50))
+    for update of d skip locked
   ),
   claimed as (
     update public.recruitos_webhook_deliveries d
