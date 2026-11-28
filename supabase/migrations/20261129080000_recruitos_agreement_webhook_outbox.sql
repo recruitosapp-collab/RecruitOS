@@ -92,7 +92,7 @@ begin
       'feeRate', 'fixedFee', 'retainerAmount', 'shortlistAmount',
       'completionAmount', 'staffingRate', 'staffingUnit', 'paymentTerms',
       'replacementDays', 'noticePeriod', 'startDate', 'endDate', 'value',
-      'currentVersion'
+      'currentVersion', 'approvedAt'
     ]::text[]) as fields(field_name)
     where v_old->fields.field_name is distinct from v_new->fields.field_name;
 
@@ -121,6 +121,7 @@ begin
       'expiry_date', v_new->'endDate',
       'annual_value', v_new->'value',
       'current_version', v_new->'currentVersion',
+      'approved_at', v_new->'approvedAt',
       'changed_fields', v_changed_fields
     );
 
@@ -198,6 +199,7 @@ begin
     'expiry_date', new.expiry_date,
     'annual_value_minor', new.annual_value_minor,
     'current_version', new.current_version,
+    'approved_at', new.approved_at,
     'changed_fields', v_changed_fields
   );
 
