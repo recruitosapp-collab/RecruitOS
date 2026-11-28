@@ -291,3 +291,14 @@ The earlier 3/3 static migration-contract result applies to the prior three-argu
 - [x] Execute 7/7 focused in-memory route resolver/fallback checks: native auth method, wrong method, malformed path, default-off flag, noncanonical path, global fallback-disabled 501 and public API no-fallback reservation.
 - [x] Execute 11/11 static SQL contract assertions for the four-argument owner bootstrap, session table compatibility, membership insert, write order, pinned search_path and service-role-only grant.
 - [ ] These focused checks do not replace full Node route tests, PostgreSQL compilation/replay/rollback/concurrency, Vite build or oxlint.
+
+
+### Atomic Worker team mutations — current integration branch
+
+- [x] Selectively port the compatible #177/#179 user/role/audit transaction contract into the clean main-based integration branch; do not merge the stacked source branches.
+- [x] Add tenant-bound `replaceUsersWithAudit` and `replaceRolesWithAudit` RPC adapters; route mutations now submit expected and next snapshots with one audit event.
+- [x] Remove separate `persistAudit` and `writeStore('roles')` calls from Worker team mutations; optimistic conflicts return 409 and missing atomic adapters fail closed.
+- [x] Hold the actor's active membership row `FOR SHARE` through audit commit and delete sessions for users whose membership becomes inactive in the same user-update transaction.
+- [ ] Compile/replay migration `20261128120000_recruitos_atomic_team_store_audit.sql` in disposable PostgreSQL; verify audit-failure rollback, membership-revocation race, session deletion, concurrent updates and two-tenant isolation.
+- [ ] Execute `teamReadRoutes.test.js` and `teamAtomicPersistence.test.js` in a complete local checkout, then run the full repository test suite, Vite build and oxlint. These suites are authored but not executed in this run.
+- [ ] Deploy the current integration head to isolated RecruitOS Cloudflare staging and perform real authenticated team CRUD plus membership revocation smoke tests. The team flag remains default-off.
