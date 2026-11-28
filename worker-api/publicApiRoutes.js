@@ -869,6 +869,7 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
       }
       if (detail.projectionReady) {
         if (!detail.record) return errorResponse('NOT_FOUND', 'Resource was not found.', 404, requestId, rateHeaders);
+        if (detail.record.id !== id) return errorResponse('REGISTRY_UNAVAILABLE', 'The placement detail registry returned a different record ID.', 503, requestId, rateHeaders);
         const record = projectRecord(normalizePublicRecord(detail.record, resource), definition, allowPii, true);
         return json({ version: 'v1', data: record, request_id: requestId }, 200, rateHeaders);
       }
