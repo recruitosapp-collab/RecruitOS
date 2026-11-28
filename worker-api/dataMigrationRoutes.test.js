@@ -195,6 +195,23 @@ test('import jobs require a bounded immutable source manifest and bind it to ide
     h.deps,
   );
   assert.equal(first.status, 200);
+  const repeated = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs', 'POST', firstBody, { 'idempotency-key': base.idempotencyKey }),
+    h.deps,
+  );
+  assert.equal(repeated.status, 200);
+  assert.equal((await repeated.json()).idempotent, true);
+
+  const invalidManifestKey = 'invalid-manifest-12345678';
+  const invalidManifest = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs', 'POST', {
+      ...base,
+      idempotencyKey: invalidManifestKey,
+      options: { sourceManifest: { ...manifestA, tenantId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' } },
+    }, { 'idempotency-key': invalidManifestKey }),
+    h.deps,
+  );
+  assert.equal(invalidManifest.status, 400);
 
   const bytesB = new TextEncoder().encode('id,name,email\\ncandidate-2,Neha,neha@example.test\\n');
   const secondBody = { ...base, options: { sourceManifest: await sourceManifest(bytesB) } };
