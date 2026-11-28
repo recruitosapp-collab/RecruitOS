@@ -1076,7 +1076,7 @@ All rows below had merge base exactly b714c7a6840ca05a1760b106e3437d2c2667beba a
 | worker-billing-route-registration-20261128-r1 | 356 | 0 | main SHA above |
 | worker-concurrent-tenant-context-regression | 144 | 0 | main SHA above |
 | worker-cross-tenant-store-session-tests | 118 | 0 | main SHA above |
-| worker-cutover-integration-main-20261128-r11 | 163 | 0 | main SHA above |
+| worker-cutover-integration-main-20261128-r11 | 165 | 0 | main SHA above |
 | worker-gemini-model-discovery-20261128-r12 | 474 | 0 | main SHA above |
 | worker-native-ai-gemini-reservations-20261127 | 261 | 0 | main SHA above |
 | worker-native-fallback-guard-and-ai-route-registry-20261127 | 247 | 0 | main SHA above |
@@ -1092,7 +1092,7 @@ All rows below had merge base exactly b714c7a6840ca05a1760b106e3437d2c2667beba a
 
 ## Run 11 exact GitHub REST recheck — 2026-11-28 22:02 IST
 
-- PR #188 current head: `6f274f2eabe89d570b8fea31eb74b84cc9c83b58`; base and merge-base: `b714c7a6840ca05a1760b106e3437d2c2667beba`; exact compare: **163 ahead / 0 behind**; 41 files, 6,058 additions, 323 deletions; open, Draft, GitHub mergeable=true.
+- PR #188 at the time of this 22:02 IST ancestry query was `6f274f2eabe89d570b8fea31eb74b84cc9c83b58` (163 ahead / 0 behind). The subsequent ancestry/parity documentation commits advanced the same branch to `9e920da8220be25ca39944edd41a13f64bfc513a`: **165 ahead / 0 behind**, same exact main merge-base, 41 files, 6,093 additions, 323 deletions; open, Draft, GitHub mergeable=true.
 - Two GitHub REST pages returned **194 open PRs**. A title/head/base keyword filter found **162 direct Worker/cutover-related PRs**. Across all 194 PRs, exact child-base-SHA to parent-head-SHA matching found **171 dependency edges and 23 roots**; the transitive dependency graph connects all 194 PRs. This is a dependency graph, not permission to merge every PR.
 - All **61 Worker-named branch search results** were compared individually with `main`. **50** have the exact main merge-base and zero behind; **11** are diverged. Ahead counts for the 50 main-ancestor branches are recorded in the table above (the integration branch row is corrected to 163).
 - The 11 diverged branches, each excluded from blind integration, are:
