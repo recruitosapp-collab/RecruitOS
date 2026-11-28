@@ -620,3 +620,12 @@ All 50 Worker branches previously classified as main-ancestor branches were re-c
 This ancestry does not make 50 branches safe to merge wholesale: many are long stacked descendants and several modify the same Worker dispatcher, route registry, tenant store, migration filenames or UI surfaces. File/route ownership and tests remain the integration criteria.
 
 The latest exact route source audit found one route-family switch, five family registrations, zero inline family predicates, one generic upstream fetch and one hard-coded Render origin reference. The five native route modules have no direct request.json() or request.text() calls. The Node source has 22 exact pathname equality routes; the Worker inventory marks 12 covered. The production deploy workflow still has three production-readiness references and two direct Render health/setup-status curls.
+
+
+## Final syntax and code-head checkpoint — 2026-11-28 17:03 IST
+
+- Last code commit: f44a085543cacd153656273f818d94b824c32023; 99 commits ahead / 0 behind main; 34 files changed; 3,682 additions / 221 deletions at the previous PR metadata refresh.
+- A syntax error introduced in the new tenantStore adapter test's Authorization assertion was caught by the V8 parser and corrected to a simple string concatenation.
+- All 27 modified Worker/Node JavaScript source and test files then passed syntax-only parsing in the V8 harness after removing ESM import/export declarations. This is not test execution, module-resolution validation, a Vite build or oxlint.
+- The current four-argument owner bootstrap SQL remains uncompiled/unreplayed. The route, session and adapter test suites remain unexecuted.
+- No current-head Cloudflare deployment or real edge HTTP smoke has been performed. Production fallback, production Worker and Render standby remain unchanged.

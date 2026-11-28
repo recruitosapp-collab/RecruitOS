@@ -278,3 +278,9 @@ The earlier 3/3 static migration-contract result applies to the prior three-argu
 - [x] Recompare all 50 Worker-named branches previously classified as main-ancestor branches against the exact main SHA; every comparison returned main as merge base and zero commits behind.
 - [x] Recompare all 11 diverged Worker branches; all remain diverged and excluded from wholesale integration.
 - [ ] Do not integrate source branches solely because they share main ancestry; reconcile file overlap, route ownership, migrations and tests before selective cherry-pick/port.
+
+
+### Static syntax validation — 2026-11-28 17:03 IST
+
+- [x] V8 parser accepted all 27 modified Worker/Node JavaScript source and test files after removing module import/export declarations for syntax-only parsing.
+- [ ] This does not execute tests or validate Node/Cloudflare module resolution. Full Node tests, Vite build, oxlint and PostgreSQL replay remain pending.
