@@ -205,32 +205,39 @@ export async function handlePrivacyRoute(request, { sessions, stores, privacy, t
     if (parsed.error) return json({ error: parsed.error }, parsed.status);
     const command = commandOf(parsed.value);
     if (!command) return json({ error: 'A supported privacy request command is required.' }, 400);
+    let current;
+    try { current = await privacy.getRequest(route.id); }
+    catch { return json({ error: 'Privacy request registry is unavailable.', code: 'PRIVACY_REGISTRY_UNAVAILABLE' }, 503); }
+    if (!current) return json({ error: 'Privacy request not found.' }, 404);
     if (command.type === 'fulfill') {
       return json({
         error: 'Privacy fulfilment remains disabled until the approved access, correction, consent and erasure executors are connected to atomic tenant-scoped persistence.',
         code: 'PRIVACY_FULFILLMENT_NOT_READY',
       }, 501);
     }
+    let next;
+    try { next = transitionPrivacyRequest(current, command, actor, new Date(now()).toISOString()); }
+    catch (error) {
+      const message = String(error?.message || '');
+      const conflict = /terminal|already|not available|chronological|legal hold/i.test(message);
+      return json({ error: conflict ? message : 'Privacy request transition is invalid.' }, conflict ? 409 : 400);
+    }
+    const appendedEvents = next.events.slice(current.events.length);
+    if (appendedEvents.length !== 1) return json({ error: 'Privacy transition did not produce one append-only event.' }, 409);
+    let saved;
     try {
-      const current = await privacy.getRequest(route.id);
-      if (!current) return json({ error: 'Privacy request not found.' }, 404);
-      const next = transitionPrivacyRequest(current, command, actor, new Date(now()).toISOString());
-      const appendedEvents = next.events.slice(current.events.length);
-      if (appendedEvents.length !== 1) return json({ error: 'Privacy transition did not produce one append-only event.' }, 409);
-      const saved = await privacy.transitionRequest({
+      saved = await privacy.transitionRequest({
         requestId: route.id,
         expectedUpdatedAt: current.updatedAt,
         expectedEventCount: current.events.length,
         request: next,
         appendedEvents,
       });
-      if (!saved.saved) return json({ error: 'Privacy request changed concurrently. Reload and retry.', code: 'PRIVACY_REQUEST_CONFLICT' }, 409);
-      return json({ request: summarizePrivacyRequest(saved.request) });
-    } catch (error) {
-      const message = String(error?.message || '');
-      const conflict = /terminal|already|not available|chronological|legal hold/i.test(message);
-      return json({ error: conflict ? message : 'Privacy request transition could not be recorded.' }, conflict ? 409 : 400);
+    } catch {
+      return json({ error: 'Privacy request persistence is unavailable.', code: 'PRIVACY_REGISTRY_UNAVAILABLE' }, 503);
     }
+    if (!saved.saved) return json({ error: 'Privacy request changed concurrently. Reload and retry.', code: 'PRIVACY_REQUEST_CONFLICT' }, 409);
+    return json({ request: summarizePrivacyRequest(saved.request) });
   }
 
   return json({ error: 'Method not allowed.' }, 405, { Allow: route.collection ? 'GET, POST' : 'GET, PATCH' });
