@@ -169,3 +169,14 @@ This is Worker source parity, not normalized finance persistence or UI cutover. 
 - Projection safety: candidate, requirement, submission and append-only pipeline-event identity sets are reconciled before relational rows are served. Only an explicit incomplete-projection marker allows the complete validated workspace compatibility fallback; partial rows are never mixed.
 - Nine tenant-prefixed indexes cover candidate/submission search, stable ordering, stage, recruiter, vendor, client, source and date filtering. The service-role-only read RPC pins search_path and performs no mutation.
 - Status: source implementation and 27 focused tests are in PR #171. Twelve assertions against the committed query helper passed in an isolated V8 harness. The Node test runner, PostgreSQL replay, two-tenant staging E2E and UI integration remain pending; migration is not applied and no production route flag is enabled.
+
+
+## DPDP privacy request Worker increment (2026-11-28)
+
+- Worker-only routes: `GET/POST /api/privacy/requests` and `GET/PATCH /api/privacy/requests/:id`; route group `privacy`, flag `RECRUITOS_WORKER_PRIVACY_ROUTES_ENABLED` (default off).
+- Handler/repository: `worker-api/privacyRoutes.js` and `worker-api/privacyStore.js`; domain helper `server/privacyRequests.js` now uses WebCrypto and contains no Node-only crypto import.
+- Persistence: `recruitos_privacy_create_request`, `recruitos_privacy_get_request`, `recruitos_privacy_list_requests` and `recruitos_privacy_transition_request`; source migration `20261128070000_recruitos_privacy_request_worker_api.sql` adds tenant-scoped request and append-only event tables.
+- Authorization: durable Worker session and configured request tenant; Candidate editors may receive requests, Candidate readers may read summaries, only workspace owner may transition. Tenant/requester/subject IDs are not accepted from the browser; list/detail summaries omit subject/requester references.
+- Concurrency: agency and request row locks, expected timestamp/event-count checks, one-event append and exact duplicate retry recognition. Direct table grants are revoked; RPCs are service-role-only.
+- Safety: fulfilment commands return HTTP 501; no candidate consent state, CV retention, access payload or erasure target is changed. When the route flag is disabled, the Worker returns 501 locally and never proxies this new path to Render.
+- Status: source implementation and focused tests added on `codex/privacy-request-worker-api-20261128`; no Node/Render compatibility endpoint, UI, migration application, deployment or staging E2E yet.
