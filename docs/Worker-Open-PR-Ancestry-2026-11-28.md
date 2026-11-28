@@ -284,3 +284,8 @@ Render event evt-dc1ke660tbcc73arhrp0 at 2026-11-22T19:48:40.032239Z records bra
 Render API request logs for /api/* from 2026-11-21 through 2026-11-28 returned no rows; HTTP request, latency, CPU, memory and instance metrics also returned no samples. This is an observability gap, not proof of zero upstream traffic. The exact service remains active, one instance, Node, branch main, auto-deploy off, not suspended and maintenance mode disabled. No Render setting was changed.
 
 The current PR #188 head has no GitHub combined status entries and no workflow runs. No Actions dispatch/rerun/retry was performed. No full repository test/build/lint claim is made. No production DB write, migration, production Worker change or Preview-to-production copy occurred.
+## Post-update CI and preview checkpoint — 2026-11-28 15:02 IST
+
+Current PR #188 head after the documentation updates is 2bddd5ddc9bd027c4e66322bdc9cbf0dbf8fcce7 (51 ahead / 0 behind main; 19 files; 2,184 additions; 118 deletions). Two automatically associated PR checks failed: RecruitOS CI run 454 / job 140937313201 and Quality checks run 1053 / job 140937313427. Step summaries were empty and log downloads returned 404 BlobNotFound; failure cause remains unknown. No rerun was performed.
+
+Cloudflare bot evidence on PR #188 shows the latest successful preview is the older c6fa005 commit, deployment efe6b9a9-b392-4938-adb7-43a99e10812e. Subsequent listed commits through 9f16c89 were Build: Skipped, and the current 2bddd5d docs head has no recorded preview. The older preview is not current-head validation. Direct HTTP access to the preview was unavailable from this execution environment; no edge smoke claim is made.
