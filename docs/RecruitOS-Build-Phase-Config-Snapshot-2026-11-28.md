@@ -137,3 +137,20 @@ No identities, store payloads, filenames, object metadata, secrets or Preview te
 - No migration checksum exists because the migration has not been applied or compiled in PostgreSQL.
 - The production Worker `recruitos` and its bindings/deployment were not modified.
 - The exact RecruitOS Render service remains unchanged and active; no Render routing or deletion action was taken.
+
+
+## Fresh aggregate-only refresh — 2026-11-28 05:01 UTC
+
+The current Supabase read-only inventory confirms:
+
+- Project status: `ACTIVE_HEALTHY`; PostgreSQL 17.12; region `ap-south-1`.
+- Agencies: 2; workspace-store rows: 7; public base tables: 8.
+- Store manifest: audit-events 1 row / 0 array items / 5 bytes; roles 2 rows / 9 entries each / 951 bytes each; sessions 1 row / 0 array items / 5 bytes; settings 1 row / 1 object key / 436 bytes; users 1 row / 0 array items / 5 bytes; workspace 1 row / 0 object keys / 5 bytes.
+- Auth users, identities and sessions: 0 each.
+- Workspace memberships and durable RecruitOS sessions: 0 each.
+- Platform-admin allowlist: 1 row (identity not read); platform-admin audit events: 0; platform workspace controls: 0; AI credit ledger: 0.
+- Private bucket `recruitos-private-documents`: non-public, 15 MiB limit, 0 objects.
+- Applied migrations: 10 (latest `20261125063811`); disposable branches: 0.
+- Public API credential and webhook subscription tables are not present in the applied database; their migrations remain source-only.
+
+This refresh uses project-wide aggregate counts only. It does not classify either agency as Production or Preview, read tenant UUIDs, read Auth identities, inspect raw store payload values, or copy data between tenants. The JSON companion file is the current machine-readable aggregate snapshot. Older sections above are historical observations and must not be used to infer current tenant mapping or production binding alignment.

@@ -10,6 +10,7 @@ import AuthGate from './AuthGate'
 import { fetchWithRetry } from './apiRetry'
 import PlatformAdmin from './PlatformAdmin'
 import Billing from './Billing'
+import Integrations from './Integrations'
 
 import { useEffect, useRef, useState } from 'react'
 import { readDocuments } from './documentStorage'
@@ -45,7 +46,7 @@ const menuGroups = [
   },
   {
     title: 'PREFERENCES',
-    items: [['Settings', '⚙'], ['Billing', '₹']],
+    items: [['Settings', '⚙'], ['Integrations', '⌘'], ['Billing', '₹']],
   },
   {
     title: 'PLATFORM',
@@ -98,7 +99,7 @@ function App() {
 function WorkspaceApp({ user, onLogout }) {
   const accessiblePages = user.permissions?.modules || ['Dashboard']
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)
-  const canAccessPage = (page) => page === 'Platform Admin' ? isPlatformAdmin : page === 'Billing' ? Boolean(user.isOwner) : accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))
+  const canAccessPage = (page) => page === 'Platform Admin' ? isPlatformAdmin : ['Billing', 'Integrations'].includes(page) ? Boolean(user.isOwner) : accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))
   const exportCurrentViewCsv = () => {
     const root = document.querySelector('.page-content')
     if (!root) return
@@ -433,6 +434,7 @@ const convertToClient = (id) => {
     Vendors: 'Manage vendor partners, submissions, commissions and payouts.',
     Reports: 'View business performance and operational reports.',
     Settings: 'Manage workspace settings, users and permissions.',
+    Integrations: 'Manage scoped API credentials, webhook subscriptions and delivery history.',
     Billing: 'Manage your subscription, plan and secure payments.',
     'Platform Admin': 'Platform-wide workspace registry and administration.',
   }
@@ -553,9 +555,11 @@ const convertToClient = (id) => {
             </div>}
           </div>
 
-          <fieldset className="workspace-page-fieldset" disabled={user.permissions?.canEdit === false && activePage !== 'Platform Admin'}>
+          <fieldset className="workspace-page-fieldset" disabled={user.permissions?.canEdit === false && activePage !== 'Platform Admin' && activePage !== 'Integrations'}>
           {activePage === 'Platform Admin' ? (
             <PlatformAdmin />
+          ) : activePage === 'Integrations' ? (
+            <Integrations user={user} />
           ) : activePage === 'Billing' ? (
             <Billing user={user} />
           ) : activePage === 'Dashboard' ? (

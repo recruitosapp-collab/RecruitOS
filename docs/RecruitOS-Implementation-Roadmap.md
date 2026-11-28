@@ -548,7 +548,7 @@ Not release-ready yet:
 - Production tenant selection/credentials reject the configured Preview tenant; a production/Preview tenant-binding collision fails closed. Webhook subscription environment is derived from the trusted Worker host, not request JSON.
 - Full Node test/build/lint and disposable PostgreSQL replay/rollback are pending.
 - The current public read adapter is a tenant-scoped compatibility snapshot projection; it must be reconciled with each normalized module registry before broad production use.
-- Admin > Integrations UI is deferred; owner-only management endpoints are implemented first.
+- Admin > Integrations is implemented as an owner-only React screen over the existing Worker management routes; it does not change Worker entrypoint or route registration. One-time secrets remain in component memory only. The screen stays unavailable while the Worker feature flag returns 501 and displays 503 without a Node/Render fallback.
 - Destination URL checks are a baseline; production egress allowlisting/DNS rebinding controls require a security review.
 
 Next gates: isolated owner + active membership fixtures, two-tenant and production/Preview API isolation, environment-filtered webhook claims, key expiry/revoke/rotation, rate-limit concurrency, webhook 2xx/4xx/5xx/timeout/retry/replay tests, egress policy, then Worker staging and route parity. Keep both route and delivery flags off until accepted.
@@ -561,3 +561,14 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [x] Preserve the explicit legacy rollback path for unrelated API families while their migration remains incomplete.
 - [x] Add direct helper and Worker-level regressions proving that disabled public API paths never call the configured legacy upstream.
 - [ ] Enable the public-api route flag only after the API credential/webhook migrations and two-tenant Worker staging tests pass.
+
+
+## 2026-11-28 — Admin Integrations UI
+
+- [x] Add owner-only Admin > Integrations navigation without changing Worker route registration or the Worker entrypoint.
+- [x] Add API key create/list/rotate/revoke UI using the existing `/api/integrations/api-keys` contract, including role-aware scopes, separate candidate PII scope, optional expiry and bounded rate limit.
+- [x] Add webhook subscription create/list/rotate/test/delivery-log/revoke UI using the existing `/api/integrations/webhooks` contract. The form includes `test.ping` for endpoint verification and displays metadata-only delivery attempts.
+- [x] Keep one-time API/signing secrets in component memory only; never write them to localStorage, workspace state or logs. The browser sends same-origin credentials only and no tenant selector.
+- [x] Add helper validation and regression tests for scope dependencies, expiry/rate limits, unsafe webhook URL classes, same-origin request configuration and HTTP 501/503 handling.
+- [ ] Execute focused Node tests, full `npm test`, Vite build and oxlint from a complete checkout.
+- [ ] Complete disposable PostgreSQL migration replay/rollback, two-tenant authorization, production/Preview isolation, webhook receiver E2E and egress/DNS controls before enabling the UI in production.
