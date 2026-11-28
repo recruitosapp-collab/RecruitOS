@@ -1131,3 +1131,115 @@ test('candidate detail returns 404 for missing rows and rejects invalid IDs befo
   assert.equal(invalidResponse.status, 400);
   assert.equal(invalid.candidateDetailCalls().length, 0);
 });
+
+
+test('public v1 submission detail uses the normalized tenant registry and sanitizes pipeline history', async () => {
+  const base = makeContext();
+  const calls = {};
+  const record = {
+    id: 'submission-1', submissionId: 'submission-1', candidateId: 'candidate-1',
+    requirementId: 'requirement-1', clientId: 'client-1', recruiterId: null, vendorId: null,
+    source: 'Direct', stage: 'Screening', status: 'Screening',
+    submittedAt: '2026-11-28T10:00:00.000Z', createdAt: '2026-11-28T10:00:00.000Z',
+    updatedAt: '2026-11-29T10:00:00.000Z',
+    pipelineHistory: [{
+      eventId: '00000000-0000-4000-8000-000000000001', fromStage: 'Submitted',
+      toStage: 'Screening', action: 'stage_changed', occurredAt: '2026-11-29T10:00:00.000Z',
+      actorName: 'Private Actor', notes: 'private pipeline note',
+    }],
+    candidateName: 'A Candidate',
+  };
+  const context = makeContext({
+    repository: {
+      ...base.repository,
+      authenticateCredential: async () => ({
+        tenant_id: tenantId, key_id: keyId,
+        scopes: ['submissions:read', 'candidates:read', 'candidates:pii:read'],
+        role_id: 'owner', rate_limit_per_minute: 60, environment: 'production',
+      }),
+    },
+    createStoresForTenant: () => ({
+      readStore: async (key) => key === 'roles'
+        ? [{ id: 'owner', active: true, modules: ['Candidates'] }]
+        : key === 'settings' ? {} : null,
+      getSubmissionRegistryRecord: async (id, options) => {
+        calls.id = id; calls.options = options;
+        return { projectionReady: true, record };
+      },
+    }),
+  });
+  const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/submissions/submission-1', {
+    headers: { Authorization: bearer },
+  }), context);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.candidateName, 'A Candidate');
+  assert.equal(body.data.pipelineHistory[0].actorName, undefined);
+  assert.equal(body.data.pipelineHistory[0].notes, undefined);
+  assert.equal(calls.id, 'submission-1');
+  assert.equal(calls.options.includeCandidatePii, true);
+});
+
+test('public v1 submission detail omits candidate name when the separate PII scope is absent', async () => {
+  const base = makeContext();
+  const calls = {};
+  const context = makeContext({
+    repository: {
+      ...base.repository,
+      authenticateCredential: async () => ({
+        tenant_id: tenantId, key_id: keyId, scopes: ['submissions:read'],
+        role_id: 'owner', rate_limit_per_minute: 60, environment: 'production',
+      }),
+    },
+    createStoresForTenant: () => ({
+      readStore: async (key) => key === 'roles'
+        ? [{ id: 'owner', active: true, modules: ['Candidates'] }]
+        : key === 'settings' ? {} : null,
+      getSubmissionRegistryRecord: async (_id, options) => {
+        calls.includeCandidatePii = options.includeCandidatePii;
+        return { projectionReady: true, record: {
+          id: 'submission-1', submissionId: 'submission-1', candidateId: 'candidate-1',
+          requirementId: 'requirement-1', clientId: null, recruiterId: null, vendorId: null,
+          source: 'Direct', stage: 'Submitted', status: 'Submitted', submittedAt: null,
+          createdAt: null, updatedAt: null, pipelineHistory: [],
+        } };
+      },
+    }),
+  });
+  const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/submissions/submission-1', {
+    headers: { Authorization: bearer },
+  }), context);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).data.candidateName, undefined);
+  assert.equal(calls.includeCandidatePii, false);
+});
+
+test('public v1 submission detail fails closed on registry errors and invalid encoded path separators', async () => {
+  const base = makeContext();
+  let called = false;
+  const context = makeContext({
+    repository: {
+      ...base.repository,
+      authenticateCredential: async () => ({
+        tenant_id: tenantId, key_id: keyId, scopes: ['submissions:read'],
+        role_id: 'owner', rate_limit_per_minute: 60, environment: 'production',
+      }),
+    },
+    createStoresForTenant: () => ({
+      readStore: async (key) => key === 'roles'
+        ? [{ id: 'owner', active: true, modules: ['Candidates'] }]
+        : key === 'settings' ? {} : null,
+      getSubmissionRegistryRecord: async () => { called = true; throw new Error('private database details'); },
+    }),
+  });
+  const invalid = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/submissions/a%2Fb', {
+    headers: { Authorization: bearer },
+  }), context);
+  assert.equal(invalid.status, 400);
+  assert.equal(called, false);
+  const failed = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/submissions/submission-1', {
+    headers: { Authorization: bearer },
+  }), context);
+  assert.equal(failed.status, 503);
+  assert.equal((await failed.json()).error.code, 'REGISTRY_UNAVAILABLE');
+});

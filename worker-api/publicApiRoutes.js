@@ -32,6 +32,7 @@ const RESOURCE_DEFINITIONS = Object.freeze({
   submissions: {
     module: 'Candidates', scope: 'submissions:read', store: 'submissions',
     fields: ['id', 'submissionId', 'candidateId', 'requirementId', 'requirementCode', 'clientId', 'recruiterId', 'vendorId', 'source', 'stage', 'status', 'submittedAt', 'updatedAt', 'pipelineHistory'],
+    detailFields: ['id', 'submissionId', 'candidateId', 'requirementId', 'requirementCode', 'clientId', 'recruiterId', 'vendorId', 'source', 'stage', 'status', 'submittedAt', 'createdAt', 'updatedAt', 'pipelineHistory'],
     piiFields: ['candidateName'],
   },
   interviews: {
@@ -245,6 +246,18 @@ function projectRecord(row, definition, allowPii, detail = false) {
         changedFields: Array.isArray(event?.changedFields) ? event.changedFields.slice(0, 80) : [],
         occurredAt: event?.occurredAt,
       }))
+      : [];
+  }
+  if (detail && definition === RESOURCE_DEFINITIONS.submissions && Object.prototype.hasOwnProperty.call(projected, 'pipelineHistory')) {
+    projected.pipelineHistory = Array.isArray(projected.pipelineHistory)
+      ? projected.pipelineHistory.slice(-50).map((event) => ({
+        eventId: event?.eventId || event?.id,
+        fromStage: event?.fromStage || null,
+        toStage: event?.toStage || event?.stage,
+        action: event?.action,
+        occurredAt: event?.occurredAt || event?.at,
+      })).filter((event) => typeof event.eventId === 'string' && typeof event.toStage === 'string'
+        && typeof event.action === 'string' && typeof event.occurredAt === 'string')
       : [];
   }
   if (detail && definition === RESOURCE_DEFINITIONS.interviews && Object.prototype.hasOwnProperty.call(projected, 'history')) {
@@ -742,6 +755,30 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
         || (detail.projectionReady && detail.record !== null && (!detail.record || typeof detail.record !== 'object' || Array.isArray(detail.record)))
         || (!detail.projectionReady && detail.record !== null)) {
         return errorResponse('REGISTRY_UNAVAILABLE', 'The candidate detail registry returned an invalid response.', 503, requestId, rateHeaders);
+      }
+      if (detail.projectionReady) {
+        if (!detail.record) return errorResponse('NOT_FOUND', 'Resource was not found.', 404, requestId, rateHeaders);
+        const record = projectRecord(normalizePublicRecord(detail.record, resource), definition, allowPii, true);
+        return json({ version: 'v1', data: record, request_id: requestId }, 200, rateHeaders);
+      }
+      // Only the explicit empty incomplete-projection marker permits the complete same-tenant compatibility snapshot fallback.
+    }
+    if (resource === 'submissions') {
+      if (!id || id.length > 128 || id !== id.trim() || id.includes('/') || id.includes('\\')
+        || [...id].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+        return errorResponse('INVALID_ID', 'Submission ID is invalid.', 400, requestId, rateHeaders);
+      }
+      let detail;
+      try {
+        if (typeof stores.getSubmissionRegistryRecord !== 'function') throw new Error('Submission detail adapter is unavailable.');
+        detail = await stores.getSubmissionRegistryRecord(id, { includeCandidatePii: allowPii });
+      } catch {
+        return errorResponse('REGISTRY_UNAVAILABLE', 'The submission detail registry could not be loaded. Retry after the registry is available.', 503, requestId, rateHeaders);
+      }
+      if (!detail || typeof detail !== 'object' || typeof detail.projectionReady !== 'boolean'
+        || (detail.projectionReady && detail.record !== null && (!detail.record || typeof detail.record !== 'object' || Array.isArray(detail.record)))
+        || (!detail.projectionReady && detail.record !== null)) {
+        return errorResponse('REGISTRY_UNAVAILABLE', 'The submission detail registry returned an invalid response.', 503, requestId, rateHeaders);
       }
       if (detail.projectionReady) {
         if (!detail.record) return errorResponse('NOT_FOUND', 'Resource was not found.', 404, requestId, rateHeaders);
