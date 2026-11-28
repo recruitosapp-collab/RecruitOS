@@ -109,3 +109,32 @@ test('accepts a streamed body exactly at the byte limit', async () => {
   const result = await readRawBody(new Request(url, { method: 'POST', body: stream, duplex: 'half' }), 16);
   assert.deepEqual(result.bytes, expected);
 });
+
+
+test('accepts the full 300,000-byte AI generation request budget', async () => {
+  const expected = new Uint8Array(300_000).fill(65);
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(expected.slice(0, 150_000));
+      controller.enqueue(expected.slice(150_000));
+      controller.close();
+    },
+  });
+  const result = await readRawBody(new Request(url, { method: 'POST', body: stream, duplex: 'half' }), 300_000);
+  assert.equal(result.bytes.byteLength, 300_000);
+  assert.deepEqual(result.bytes, expected);
+});
+
+test('rejects the first byte beyond the 300,000-byte AI generation budget', async () => {
+  let cancelled = false;
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(200_000));
+      controller.enqueue(new Uint8Array(100_001));
+    },
+    cancel() { cancelled = true; },
+  });
+  const result = await readRawBody(new Request(url, { method: 'POST', body: stream, duplex: 'half' }), 300_000);
+  assert.equal(result.status, 413);
+  assert.equal(cancelled, true);
+});
