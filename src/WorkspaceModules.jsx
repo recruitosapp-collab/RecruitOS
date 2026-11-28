@@ -184,19 +184,19 @@ function SettingsPanel({ settings, setSettings, user }) {
   const loadAiLedger = useCallback(async () => {
     if (!user.isOwner) return
     try {
-      const response = await fetch('/api/billing/ai-ledger?limit=50', { credentials: 'same-origin' })
+      const response = await fetch('/api/billing/ai-ledger?limit=100', { credentials: 'same-origin' })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not load AI credit ledger.')
-      setAiLedgerEntries(result.entries || []); setAiLedgerSummary(result.summary || null); setAiLedgerRuntime(result.runtime === 'cloudflare-worker' ? 'cloudflare-worker' : 'legacy'); setAiAdjustmentContract(result.adjustmentContract || ''); setAiLedgerError('')
+      setAiLedgerEntries(result.entries || []); setAiLedgerSummary(result.summary || null); setAiLedgerRuntime(result.runtime === 'cloudflare-worker' || result.runtime === 'node-api' ? result.runtime : 'unknown'); setAiAdjustmentContract(result.adjustmentContract || ''); setAiLedgerError('')
     } catch (error) { setAiLedgerError(error.message) }
   }, [user.isOwner])
   useEffect(() => {
     if (!user.isOwner) return
     let active = true
-    fetch('/api/billing/ai-ledger?limit=50', { credentials: 'same-origin' }).then(async (response) => {
+    fetch('/api/billing/ai-ledger?limit=100', { credentials: 'same-origin' }).then(async (response) => {
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not load AI credit ledger.')
-      if (active) { setAiLedgerEntries(result.entries || []); setAiLedgerSummary(result.summary || null); setAiLedgerRuntime(result.runtime === 'cloudflare-worker' ? 'cloudflare-worker' : 'legacy'); setAiAdjustmentContract(result.adjustmentContract || ''); setAiLedgerError('') }
+      if (active) { setAiLedgerEntries(result.entries || []); setAiLedgerSummary(result.summary || null); setAiLedgerRuntime(result.runtime === 'cloudflare-worker' || result.runtime === 'node-api' ? result.runtime : 'unknown'); setAiAdjustmentContract(result.adjustmentContract || ''); setAiLedgerError('') }
     }).catch((error) => { if (active) setAiLedgerError(error.message) })
     return () => { active = false }
   }, [user.isOwner])
