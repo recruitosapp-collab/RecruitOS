@@ -37,16 +37,16 @@ GET /api/v1 returns the resource names visible to the credential's scopes and ro
 Resource filters:
 - Requirements: status, priority, client_id, recruiter_id, account_manager_id, due_from and due_to.
 - Candidates: status, recruiter_id and vendor_id.
-- Interviews: status, outcome, type, candidate_id, requirement_id, interviewer, date_from and date_to.
+- Interviews: status, outcome, type, candidate_id, requirement_id, interviewer, date_from and date_to. Free-text q is deliberately not exposed because the shared interview registry index also searches private feedback.
 - Other list resources retain the documented status/client_id/requirement_id filters where applicable.
 
 Requirements, candidates and interviews now use their tenant-scoped normalized registry read RPCs. Each registry compares its complete workspace ID set with the relational projection and returns an explicit `projectionReady=false` marker while reconciliation is incomplete. Only that explicit marker permits the Worker to read the complete tenant workspace compatibility register and apply the same bounded filter/page contract. Missing RPC adapters, database errors or malformed registry pages return HTTP 503; they never silently fall back to a partial or stale page. Other v1 resources still use the tenant-scoped workspace compatibility snapshot with an explicit field projection until their normalized read adapters are implemented.
 
-Candidate, submission and interview `q` searches include candidate names (and the candidate registry search index also includes contact fields). These searches therefore require `candidates:pii:read`; without that scope the request is rejected before any registry or workspace read. Candidate name/email/phone fields remain omitted from responses unless the separate PII scope is granted.
+Candidate and submission `q` searches include candidate-identifying information (the candidate registry index also includes contact fields). These searches therefore require `candidates:pii:read`; without that scope the request is rejected before any registry or workspace read. Interview free-text search is not exposed because its shared index also searches private interview feedback. Candidate name/email/phone fields remain omitted from responses unless the separate PII scope is granted.
 
 ### Data minimization
 
-Candidate name, email and phone are omitted by default. They require the separate candidates:pii:read scope, in addition to candidates:read. Candidate, submission and interview `q` searches also require that scope because their indexed search fields include candidate-identifying information. Resume/document content, passwords, private storage keys, GSTIN, billing addresses, webhook secrets and internal source snapshots are not part of the public projection.
+Candidate name, email and phone are omitted by default. They require the separate candidates:pii:read scope, in addition to candidates:read. Candidate and submission `q` searches also require that scope. Interview free-text search is disabled until the shared registry can exclude private feedback from its search index. Resume/document content, passwords, private storage keys, GSTIN, billing addresses, webhook secrets and internal source snapshots are not part of the public projection.
 
 The public API currently supports GET only. Write scopes and CRUD routes are not issued or advertised until the relevant domain transaction, idempotency, consent, ownership and audit paths are available.
 
