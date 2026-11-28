@@ -960,6 +960,6 @@ test('fails closed for enabled privacy routes with incomplete Supabase bindings'
     });
     assert.equal(response.status, 503);
     assert.equal(called, false);
-    assert.match((await response.json()).error, /Worker route configuration is incomplete/i);
+    assert.match((await response.json()).error, /missing or has invalid runtime configuration/i);
   } finally { globalThis.fetch = originalFetch; }
 });
