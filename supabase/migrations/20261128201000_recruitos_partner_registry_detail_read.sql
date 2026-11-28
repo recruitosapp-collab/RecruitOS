@@ -79,7 +79,12 @@ begin
   if p_view = 'recruiters' then
     if exists (
       select 1 from jsonb_array_elements(v_records) as entry(value)
-      where (value ? 'specialties' and jsonb_typeof(value->'specialties') not in ('array', 'string', 'null'))
+      where (value ? 'recruiterCode' and jsonb_typeof(value->'recruiterCode') not in ('string', 'null'))
+        or (value ? 'recordCode' and jsonb_typeof(value->'recordCode') not in ('string', 'null'))
+        or (value ? 'code' and jsonb_typeof(value->'code') not in ('string', 'null'))
+        or (value ? 'specialties' and jsonb_typeof(value->'specialties') not in ('array', 'string', 'null'))
+        or (jsonb_typeof(value->'specialties') = 'string' and char_length(value->>'specialties') > 64)
+        or (jsonb_typeof(value->'specialties') = 'array' and jsonb_array_length(value->'specialties') > 40)
         or (jsonb_typeof(value->'specialties') = 'array' and exists (
           select 1
           from jsonb_array_elements(case when jsonb_typeof(value->'specialties') = 'array' then value->'specialties' else '[]'::jsonb end) as specialty(item)
@@ -101,7 +106,10 @@ begin
   else
     if exists (
       select 1 from jsonb_array_elements(v_records) as entry(value)
-      where char_length(coalesce(value->>'vendorCode', value->>'recordCode', value->>'code', '')) > 64
+      where (value ? 'vendorCode' and jsonb_typeof(value->'vendorCode') not in ('string', 'null'))
+        or (value ? 'recordCode' and jsonb_typeof(value->'recordCode') not in ('string', 'null'))
+        or (value ? 'code' and jsonb_typeof(value->'code') not in ('string', 'null'))
+        or char_length(coalesce(value->>'vendorCode', value->>'recordCode', value->>'code', '')) > 64
         or char_length(coalesce(value->>'companyName', value->>'company', '')) > 180
         or char_length(coalesce(value->>'specialty', '')) > 120
         or (value ? 'companyName' and jsonb_typeof(value->'companyName') not in ('string', 'null'))
