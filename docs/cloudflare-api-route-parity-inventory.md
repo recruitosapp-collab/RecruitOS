@@ -346,3 +346,26 @@ A separate RecruitOS-account Worker was uploaded from the PR #179 branch:
 - Zero bindings, zero secrets, no Supabase or Render connection.
 - The harness imports the exact committed `teamReadRoutes.js` and `readJsonBody.js`; only password-hash and entitlement helpers are stubbed because the tested invalid inputs return before those helpers are called.
 - A temporary one-minute Cron was configured and then removed; the schedules API now returns an empty list. Observability showed zero events for this script, and direct workers.dev access was blocked by the available HTTP clients. The deployment is confirmed, but the 11 synthetic scenarios are **not** marked as executed.
+
+
+## 2026-11-28 — Verified AI/Billing preview runtime and integration boundary
+
+A read-only Cloudflare Observability query independently verified the existing PR #173 preview:
+- Worker: `recruitos-app-migration-preview-20261128-r11b`
+- Deployment: `cfe7b66c-2b2a-46d1-9a31-ec6400541f72`
+- Version: `005844d6-2671-4f94-a686-7669ba668918`
+- Event timestamp: `2026-11-27T22:49:36.173Z`
+- Structured result: `RECRUITOS_APP_RUNTIME_SMOKE`, 16/16 route/method/auth-gate cases passed, `upstreamRequestCount=0`, `noUpstream=true`.
+
+Scope is synthetic route dispatch, method handling, unauthenticated gates and fallback prevention only. It does not prove authenticated CRUD, Supabase persistence, billing settlement, two-tenant isolation or frontend E2E.
+
+Integration boundaries:
+- PR #164/#167 register subscription, Cashfree and billing-read handlers.
+- PR #169/#173 add FIFO credit grant/revoke accounting and Worker registration; keep the legacy arbitrary-delta POST closed until the UI contract is migrated.
+- PR #172/#176 add AI-credit top-up settlement and exact raw-byte Cashfree webhook verification via a separate `readBillingBody.js` helper. Preserve it alongside PR #175's platform `readJsonBody.js`.
+- PR #170 contributes exact-method-first/path-family fail-closed routing.
+- PR #175 contributes bounded platform JSON reads.
+- PR #177 contributes atomic user/role + audit writes.
+- PR #179 contributes strict boolean/module request validation.
+
+These branches have overlapping `worker.js`, `routeConfig.js`, tests and roadmap files. Reconcile those exact files into one dependency chain; do not blind-merge or overwrite one sibling's registration/security behavior. Keep all feature flags off until disposable PostgreSQL and authenticated Worker staging pass.
