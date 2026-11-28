@@ -28,7 +28,15 @@ The SQL RPC returns an explicit projection rather than full JSONB records. The G
 
 If the relevant array is missing or malformed, the RPC returns an empty \`projection_ready=false\` marker. Only that marker allows the Worker to use the complete workspace compatibility reader; RPC failures and malformed pages return HTTP 503.
 
-Detail GET endpoints remain on the existing complete tenant workspace compatibility snapshot with field projection. Normalized recruiter/vendor profile tables, owner/user foreign keys, recruiter assignments, vendor agreements and atomic write/outbox integration remain future work.
+GET /api/v1/recruiters/{id} and GET /api/v1/vendors/{id} now use recruitos_get_partner_workspace_record. The detail RPC accepts only the server-bound tenant ID, resource kind and exact record ID; it locks the tenant and workspace rows, validates the complete ID/code set, and returns one explicit non-contact projection. Only an empty projection_ready=false marker permits the complete same-tenant compatibility snapshot fallback. RPC errors and malformed responses return HTTP 503. This remains a bounded workspace JSONB compatibility read, not normalized recruiter/vendor profile persistence. Other resource detail GET endpoints remain on the complete tenant workspace compatibility snapshot. Normalized recruiter/vendor profile tables, owner/user foreign keys, recruiter assignments, vendor agreements and atomic write/outbox integration remain future work.
+
+## Detail-read implementation (2026-11-28)
+
+- Source migration: 20261128201000_recruitos_partner_registry_detail_read.sql.
+- RPC: recruitos_get_partner_workspace_record(uuid,text,text).
+- The RPC returns at most one recruiter/vendor row and the same allowlisted fields as the list API; contact names, email, phone, GSTIN, address and notes are not selected.
+- The Worker tenant-store supplies the tenant ID from its closure, not from the request. Missing/invalid adapter responses fail closed with 503.
+- The compatibility snapshot is read only when the RPC returns the explicit empty incomplete-projection marker.
 
 ## Validation
 
