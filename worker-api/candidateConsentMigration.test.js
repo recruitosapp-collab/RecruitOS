@@ -21,7 +21,8 @@ test('candidate consent table cannot be accessed directly and RPC is service-rol
   assert.doesNotMatch(migration, /set search_path = public/i);
   assert.match(migration, /revoke all on function public\.recruitos_record_candidate_consent\(uuid, jsonb, jsonb, jsonb, jsonb\) from public, anon, authenticated/i);
   assert.match(migration, /grant execute on function public\.recruitos_record_candidate_consent\(uuid, jsonb, jsonb, jsonb, jsonb\) to service_role/i);
-  assert.match(migration, /revoke all on function public\.recruitos_reject_candidate_consent_event_mutation\(\) from public, anon, authenticated, service_role/i);
+  assert.match(migration, /revoke all on function public\\.recruitos_reject_candidate_consent_event_mutation\\(\\) from public, anon, authenticated/i);
+  assert.match(migration, /grant execute on function public\\.recruitos_reject_candidate_consent_event_mutation\\(\\) to service_role/i);
 });
 test('consent RPC compare-and-swaps workspace and appends event plus audit in one transaction', () => {
   assert.match(migration, /from public\.agencies where id = p_tenant_id for update/i);
