@@ -148,3 +148,53 @@ The branch heads above are snapshots at review time; if a source PR advances, re
 | #141 | `codex/worker-platform-admin-readonly-readiness-20261127` at `09ad1bf5d185ca62aee1c692d3513f1a4b0ad047` | `codex/exhaustive-worker-route-parity-and-tenant-inventory-20261127` at `46c80bc5bc8f57094828d7510904557478f1ae2f` | Child of #139 |
 | #142 | `codex/exhaustive-worker-route-parity-and-tenant-inventory-20261127` at `46c80bc5bc8f57094828d7510904557478f1ae2f` | `codex/fix-worker-route-parity-test-20261127` at `25c56e95bd08dafadbf66048a9524aaa9dd65019` | Child of #141 |
 
+
+## Fresh revalidation — 2026-11-28 10:56 IST
+
+### Current repository snapshot
+
+- Default branch: `main`
+- Exact main SHA: `b714c7a6840ca05a1760b106e3437d2c2667beba`
+- Open Worker-related PR search: 100 results returned (search cap: 100); PR metadata was fetched for the full returned set. This is a search-window count, not a claim that the repository has only 100 open PRs.
+- Worker-named branch search: 60 branches, all compared with `main` using the GitHub compare endpoint.
+- Result: 49 branches are ahead with merge base exactly equal to main and zero behind; 11 branches are diverged. All 60 returned branches resolved during this review; no stale/404 branch was found.
+
+### Diverged Worker branches — do not fast-forward or cherry-pick blindly
+
+| Branch | Ahead | Behind | Exact merge base |
+|---|---:|---:|---|
+| `codex/worker-api-origin-hardening` | 2 | 14 | `0cd97f2836372dc1ab495c0718feb73c46d7b749` |
+| `codex/worker-auth-session-routes` | 8 | 7 | `c0c2e4ff5eb0769bccf07afb0688b88a7efa70be` |
+| `codex/worker-document-api` | 7 | 4 | `c48b519249a2c467da38671e75799c68a61b5c56` |
+| `codex/worker-native-login` | 23 | 5 | `844b43e158036f92c7ba70dda871f8fa6e41b03e` |
+| `codex/worker-password-compatibility` | 2 | 6 | `9eec0319f74ac692be08160dc9e5e212ae7a3e40` |
+| `codex/worker-private-document-storage` | 7 | 9 | `6213e82fe23ce3970be7962d68431e0f17903bd3` |
+| `codex/worker-session-store` | 3 | 8 | `651b3edc45803db6bd2fff5a0c914da281cb518a` |
+| `codex/worker-settings-api` | 3 | 1 | `dc1c55e057bad5e3959deab03a0c4fb7a8de751d` |
+| `codex/worker-supabase-tenant-store` | 3 | 10 | `da13155dd5d87ddb37da4762bd0fc71655c70c1d` |
+| `codex/worker-team-read-routes` | 16 | 2 | `12140fa9835e581b6b1420c02e3e6257a7abf3e4` |
+| `codex/worker-workspace-api` | 4 | 3 | `a417a537283ea4959e5bf259a9c57b60d063eabd` |
+
+### Main-ancestor Worker branches
+
+The remaining 49 branches all have merge base `b714c7a6840ca05a1760b106e3437d2c2667beba` and zero commits behind main. Their ahead counts are not a compatibility signal: several branches contain 300–623 commits because they carry stacked PR dependency histories.
+
+- Agreement / registry / UI: `agreement-registry-worker-read-api` 368; `agreement-ui-export-worker` 400; `finance-registry-worker-read-api` 331; `interview-registry-ui-worker-pagination` 280; `partner-registry-worker-read-api` 261; `submission-pipeline-registry-worker-read` 407; `submission-pipeline-ui-worker-pagination` 419.
+- Platform / route / tenant: `ai-worker-legacy-fallback-guard` 346; `core-ats-crm-on-worker-platform` 210; `exhaustive-worker-route-parity-and-tenant-inventory` 205; `fix-worker-route-parity-test` 206; `tenant-scoped-worker-login-throttle` 150; `verify-worker-session-response-identity` 160; `worker-backup-ledger-integrity` 116; `worker-backup-restore` 109; `worker-concurrent-tenant-context-regression` 144; `worker-cross-tenant-store-session-tests` 118; `worker-cutover-integration-main-20261128-r11` 5; `worker-no-fallback-rollback-contract` 117; `worker-platform-admin-readonly-readiness` 201; `worker-preview-config-validation` 138; `worker-preview-tenant-isolation-guard` 117; `worker-request-scoped-tenant-selector` 141; `worker-route-config-fail-closed` 127; `worker-route-method-fail-closed-20261128-r11` 442; `worker-streaming-json-body-limits-20261128-r11` 458.
+- AI / billing: `cashfree-contract-fix-on-worker-route-chain` 361; `data-portability-worker-import-export` 623; `integrations-role-catalog-worker` 614; `open-api-webhooks-worker-foundation` 610; `public-api-webhooks-worker` 499; `register-ai-credit-admin-adjustment-worker-route` 446; `vendor-payout-worker-integration` 293; `wire-ai-credit-reservation-worker-flow` 229; `worker-ai-billing-native-integration-r2` 241; `worker-ai-billing-native-integration` 313; `worker-ai-billing-rpc-routes` 291; `worker-ai-credit-ledger-adjustment` 117; `worker-ai-entitlements-consent-integration` 286; `worker-ai-resume-text-extraction` 488; `worker-billing-lifecycle-cashfree-sandbox` 295; `worker-billing-lifecycle-integrated` 413; `worker-billing-read-api` 10; `worker-billing-route-registration` 356; `worker-gemini-model-discovery` 474; `worker-native-ai-gemini-reservations` 261; `worker-native-fallback-guard-and-ai-route-registry` 247.
+- Documents / privacy / remaining: `candidate-consent-ledger-worker-parity` 496; `privacy-request-worker-api` 499; `worker-document-api` is diverged (listed above); `worker-private-document-storage` is diverged (listed above); `worker-settings-api` is diverged (listed above).
+
+### Refreshed dependency order
+
+- Clean cutover PR: #188 remains a direct child of main; #137 is the independent health-only source PR whose compatible change is already ported.
+- Core ATS/CRM: #139 → #141 → #142 → #143 → #145 → #151 → #184.
+- Separate Platform Admin / fallback / atomic workspace chain: #154 → #156 → #159 → #161 → #163 → #170 → #175 → #177 → #179 → #183 → #186 → #187 → #191 → #192 → #189.
+- AI / Cashfree chain: #139 → #157 → #160 → #164 → #167 → #169 → #172 → #176; parallel child #169 → #173 → #180 → #182 → #185 → #190.
+- Privacy chain: #174 → #178 → #181.
+- Backup ancestry (#20/#21/#47/#63/#72/#78/#81/#84/#115/#119) remains separate; owner-confirmed no customer production data means do not spend this cutover run on exporter/restore polish or import/export PR #190.
+
+### Newly inspected blockers and safe port
+
+- Current PR #153 head `612233c317e47e7d2e92ac3ac618d2413bccdf17` still has parse-invalid `if isApiRequest {` and references `isApiRequest` in the preview guard before its declaration. It is excluded.
+- PR #191's public-path reservation is useful, but its current `startsWith('/api/v1')` / `startsWith('/api/integrations')` checks also match similarly named paths such as `/api/v10` and `/api/integrations-extra`. PR #188 ports the behavior with strict segment boundaries, case normalization, repeated-separator normalization and bounded percent-decoding tests instead of copying the helper verbatim.
+- Main has no `worker-api/routeConfig.js`; `worker.js` contains one inline dispatcher. Route registries exist only in stacked source branches. Do not add a second dispatcher; reconcile a single registry only after the source PR dependency chain is tested together.
