@@ -35,7 +35,7 @@ const RESOURCE_DEFINITIONS = Object.freeze({
   },
   placements: {
     module: 'Placements', scope: 'placements:read', store: 'Placements',
-    fields: ['id', 'placementCode', 'requirementId', 'clientId', 'recruiterId', 'vendorId', 'status', 'offerDate', 'joiningDate', 'currency', 'guaranteeDays', 'guaranteeEndDate', 'replacementCaseStatus', 'createdAt', 'updatedAt'],
+    fields: ['id', 'placementCode', 'candidateId', 'requirementId', 'clientId', 'recruiterId', 'vendorId', 'status', 'offerDate', 'joiningDate', 'currency', 'guaranteeDays', 'guaranteeEndDate', 'replacementCaseStatus', 'createdAt', 'updatedAt'],
   },
   invoices: {
     module: 'Invoices', scope: 'invoices:read', store: 'Invoices',
