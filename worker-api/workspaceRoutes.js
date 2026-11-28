@@ -223,9 +223,36 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       if (enforcementEnabled && !isModuleEnabled(entitlements, 'Candidates')) {
         return { status: 403, body: { error: 'Candidate consent management is not included in this workspace plan.' } };
       }
-      const result = applyCandidateConsentAction(current, candidateId, parsed.value, actor, now, settings.timezone || 'Asia/Kolkata');
-      if (!result.ok) return { status: result.status || 400, body: { error: result.error } };
-      const historyEvent = result.candidate.consentHistory?.at(-1);
+      const consentResult = applyCandidateConsentAction(current, candidateId, parsed.value, actor, now, settings.timezone || 'Asia/Kolkata');
+      if (!consentResult.ok) return { status: consentResult.status || 400, body: { error: consentResult.error } };
+      const instant = new Date(now());
+      if (!Number.isFinite(instant.getTime())) return { status: 503, body: { error: 'Candidate consent clock is unavailable.' } };
+      let today;
+      try { today = new Intl.DateTimeFormat('en-CA', { timeZone: settings.timezone || 'Asia/Kolkata' }).format(instant); }
+      catch { return { status: 400, body: { error: 'Workspace time zone is invalid.' } }; }
+      const idFactory = () => globalThis.crypto.randomUUID();
+      const submissionResult = applyCandidateSubmissionLifecycle(consentResult.workspace, current, actor, {
+        at: instant.toISOString(), today, idFactory,
+      });
+      if (!submissionResult.ok) return { status: submissionResult.status || 400, body: { error: submissionResult.error } };
+      const interviewResult = applyInterviewLifecycle(submissionResult.workspace, current, actor, {
+        at: instant.toISOString(), today, timeZone: String(settings.timezone || 'Asia/Kolkata'), idFactory,
+      });
+      if (!interviewResult.ok) return { status: interviewResult.status || 400, body: { error: interviewResult.error } };
+      const candidateResult = applyCandidateRegistryLifecycle(interviewResult.workspace, current, actor, {
+        at: instant.toISOString(), idFactory, allowConsentEvidenceChange: true,
+      });
+      if (!candidateResult.ok) return { status: candidateResult.status || 400, body: { error: candidateResult.error } };
+      if (candidateResult.candidateEvents.length) {
+        if (typeof stores.listCandidateRegistry !== 'function') {
+          return { status: 503, body: { error: 'Candidate registry projection is unavailable. Apply and verify its migration before recording consent.', code: 'CANDIDATE_REGISTRY_UNAVAILABLE' } };
+        }
+        const registry = await stores.listCandidateRegistry({ page: 1, pageSize: 1, offset: 0, query: '' });
+        if (!registry?.projectionReady) {
+          return { status: 503, body: { error: 'Candidate registry projection is incomplete. Reconcile it in staging before recording consent.', code: 'CANDIDATE_REGISTRY_INCOMPLETE' } };
+        }
+      }
+      const historyEvent = consentResult.candidate.consentHistory?.at(-1);
       if (!historyEvent || !['captured', 'withdrawn'].includes(historyEvent.action)
         || historyEvent.actorId !== actor.id || !historyEvent.id || !historyEvent.at) {
         return { status: 409, body: { error: 'Candidate consent event could not be verified.' } };
@@ -247,11 +274,29 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
         actor_name: String(actor.name || 'Workspace member').slice(0, 120),
         occurred_at: historyEvent.at,
       };
-      const persisted = await stores.writeCandidateConsentAndAudit(current, result.workspace, result.auditEvents, consentEvent);
-      if (!persisted?.saved) return { status: 409, body: { error: 'Candidate workspace changed while recording consent. Reload and retry.' } };
+      const interviewAuditEvents = workspaceAuditDiff(current, candidateResult.workspace, actor)
+        .filter((event) => String(event.entityType || '').toLowerCase() === 'interview');
+      const persisted = await stores.writeCandidateConsentAndAudit({
+        expectedWorkspace: current,
+        workspace: candidateResult.workspace,
+        auditEvents: consentResult.auditEvents,
+        consentEvent,
+        candidateRows: candidateResult.candidateRows,
+        candidateSkills: candidateResult.candidateSkills,
+        candidateEmployments: candidateResult.candidateEmployments,
+        candidateEducation: candidateResult.candidateEducation,
+        candidateEvents: candidateResult.candidateEvents,
+        submissions: submissionResult.changedSubmissions,
+        pipelineEvents: submissionResult.events,
+        interviews: interviewResult.changedInterviews,
+        interviewEvents: interviewResult.events,
+        interviewAuditEvents,
+      });
+      if (!persisted?.saved) return { status: 409, body: { error: 'Candidate, consent, pipeline or interview data changed concurrently. Reload and retry.' } };
+      const finalCandidate = candidateResult.workspace.candidates.find((candidate) => String(candidate?.id ?? '') === candidateId);
       const canReadInterviews = roleCan(actor, roles, 'Interviews')
         && (!enforcementEnabled || isModuleEnabled(entitlements, 'Interviews'));
-      return { status: 200, body: { candidate: result.candidate, interviews: canReadInterviews ? result.interviews : null } };
+      return { status: 200, body: { candidate: finalCandidate, interviews: canReadInterviews ? candidateResult.workspace.interviews : null } };
     });
     writeQueue = operation.catch(() => {});
     try {
