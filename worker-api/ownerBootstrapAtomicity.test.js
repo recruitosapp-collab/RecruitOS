@@ -25,6 +25,16 @@ test('owner bootstrap migration rejects non-boolean owner flags, mismatched audi
   assert.match(migration, /p_session->>'expires_at'/)
 })
 
+test('owner bootstrap accepts ordinary dotted email domains in SQL validation', () => {
+  assert.ok(migration.includes("v_email !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+
+  assert.match(migration, /set search_path = pg_catalog, pg_temp/)
+  assert.match(migration, /revoke all on function public\.recruitos_bootstrap_workspace_owner_with_audit\(uuid, jsonb, jsonb, jsonb\) from public, anon, authenticated/)
+  assert.match(migration, /grant execute on function public\.recruitos_bootstrap_workspace_owner_with_audit\(uuid, jsonb, jsonb, jsonb\) to service_role/)
+})
+"))
+  assert.equal((migration.match(/v_email !~/g) || []).length, 1)
+})
+
 test('owner bootstrap RPC is search-path pinned and service-role only', () => {
   assert.match(migration, /set search_path = pg_catalog, pg_temp/)
   assert.match(migration, /revoke all on function public\.recruitos_bootstrap_workspace_owner_with_audit\(uuid, jsonb, jsonb, jsonb\) from public, anon, authenticated/)
