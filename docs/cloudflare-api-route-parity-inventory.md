@@ -322,3 +322,8 @@ The new migration is not applied. Node route/repository tests are authored but m
 ## Unsupported audit methods
 
 `/api/audit` is a known Worker team route family. The Worker dispatches the path for all methods; `GET` reads the tenant audit store and every other method returns a native `405 Allow: GET` before authentication/storage access. This prevents unsupported `POST/PUT/PATCH/DELETE /api/audit` requests from falling through to the legacy Render proxy while fallback is enabled.
+
+
+## 2026-11-28 — Strict team mutation JSON types
+
+A source review of the PR #177 team handler found JavaScript truthiness coercion on security-sensitive booleans: values such as the string `"false"` became `true` for role `canEdit` / `canManageTeam`, and a string user `active` value was coerced rather than rejected. The Worker now requires JSON booleans for these fields. Role creation also rejects non-array/unknown module lists instead of silently filtering them. Regression tests cover string booleans, numeric/null active values, invalid modules, and no-persistence behavior. This is a request-contract hardening change only; no schema, tenant data, feature flags or production bindings change.
