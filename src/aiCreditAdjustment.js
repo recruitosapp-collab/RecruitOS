@@ -5,8 +5,9 @@ export function getAiCreditAdjustmentMode(runtime, contract) {
   if (runtime === 'cloudflare-worker') {
     return contract === 'fifo-grant-revoke-v1' ? 'worker' : 'disabled';
   }
-  if (runtime === 'legacy') return 'legacy';
-  return 'loading';
+  if (runtime === 'node-api') return 'legacy';
+  if (runtime === 'loading') return 'loading';
+  return 'disabled';
 }
 
 export function getAdminCreditGrantOptions(entries) {
