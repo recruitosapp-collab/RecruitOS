@@ -132,6 +132,7 @@ export async function recordCloudCandidateConsentAndAudit({
     p_consent_event: consentEvent,
     p_recruitment: recruitment,
   });
+  if (error?.code === '40001' || error?.code === '23505') return { saved: false, reason: 'conflict', duplicate: false };
   if (error) throw new Error('Could not atomically save candidate consent, profile, pipeline and interview changes.');
   if (!data || typeof data.saved !== 'boolean') throw new Error('RecruitOS candidate consent RPC returned an invalid result.');
   return { saved: data.saved, reason: data.reason || null, duplicate: data.duplicate === true };
