@@ -28,6 +28,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
   const [resumeFileName, setResumeFileName] = useState('')
   const [resumeExtracting, setResumeExtracting] = useState(false)
   const [resumeWarnings, setResumeWarnings] = useState([])
+  const [resumeExtractionAvailable, setResumeExtractionAvailable] = useState(false)
   const [emailPurpose, setEmailPurpose] = useState('')
   const [emailRecipient, setEmailRecipient] = useState('')
 
@@ -42,6 +43,9 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
       const provider = data.provider === 'gemini' ? 'gemini' : 'ollama'
       const availableModels = Array.isArray(data.models) ? data.models.filter((name) => typeof name === 'string' && name.trim()) : []
       const providerLabel = provider === 'gemini' ? 'Gemini Worker' : 'local Ollama rollback'
+      setResumeExtractionAvailable(provider === 'gemini'
+        ? data.capabilities?.resumeTextExtraction === true
+        : provider === 'ollama')
       setError('')
       setModelProvider(provider)
       setModels(availableModels)
@@ -51,6 +55,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
       setModels([])
       setModel('')
       setModelProvider('unknown')
+      setResumeExtractionAvailable(false)
       setModelStatus('AI provider unavailable')
       setError(loadError.message)
     }
@@ -65,13 +70,22 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
-    const extension = file.name.toLowerCase().split('.').pop()
-    if (!['pdf', 'docx', 'txt'].includes(extension)) {
-      setError('Choose a PDF, DOCX or UTF-8 TXT resume.')
+    const workerMode = modelProvider === 'gemini'
+    if (!resumeExtractionAvailable) {
+      setError('Resume file extraction is not enabled for the configured AI runtime. Paste reviewed UTF-8 text instead.')
       return
     }
-    if (file.size > 15 * 1024 * 1024) {
-      setError('Resume files must be 15 MB or smaller.')
+    const extension = file.name.toLowerCase().split('.').pop()
+    const allowedExtensions = workerMode ? ['txt'] : ['pdf', 'docx', 'txt']
+    if (!allowedExtensions.includes(extension)) {
+      setError(workerMode
+        ? 'Cloudflare Worker currently supports UTF-8 TXT resumes only. PDF and DOCX extraction remain disabled.'
+        : 'Choose a PDF, DOCX or UTF-8 TXT resume.')
+      return
+    }
+    const maxFileBytes = workerMode ? 200_000 : 15 * 1024 * 1024
+    if (file.size > maxFileBytes) {
+      setError(workerMode ? 'Worker TXT resumes must be 200 KB or smaller.' : 'Resume files must be 15 MB or smaller.')
       return
     }
     setError('')
@@ -88,11 +102,14 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
         reader.onerror = () => reject(new Error('The selected file could not be read.'))
         reader.readAsDataURL(file)
       })
+      const uploadDataUrl = workerMode
+        ? dataUrl.replace(/^data:[^,]*;base64,/, 'data:text/plain;base64,')
+        : dataUrl
       const response = await fetch('/api/ai/extract-resume', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fileName: file.name, dataUrl }),
+        body: JSON.stringify({ fileName: file.name, dataUrl: uploadDataUrl }),
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Resume text extraction failed.')
@@ -180,11 +197,12 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
           {task === 'match' && <label className="form-wide">Requirement<select value={requirementId} onChange={(event) => setRequirementId(event.target.value)}><option value="">Select requirement</option>{requirements.map((item) => <option key={item.id} value={item.id}>{item.recordCode || item.role} · {item.client || item.location || 'Unassigned'}</option>)}</select></label>}
           {task === 'jd' && <><label>Job title<input value={jobTitle} onChange={(event) => setJobTitle(event.target.value)} placeholder="e.g. Senior .NET Developer" /></label><label>Experience range<input value={experience} onChange={(event) => setExperience(event.target.value)} placeholder="e.g. 5–8 years" /></label><label>Location<input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="City or remote" /></label><label>Required skills<input value={skills} onChange={(event) => setSkills(event.target.value)} placeholder="Comma-separated skills" /></label></>}
           {task === 'cv' && <>
-            <label className="form-wide">Upload resume (PDF, DOCX or TXT)
-              <input type="file" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" aria-label="Upload resume for text extraction" onChange={handleResumeUpload} disabled={resumeExtracting || modelProvider === 'gemini'} />
+            <label className="form-wide">Upload resume ({modelProvider === 'gemini' ? 'UTF-8 TXT only in Worker mode' : 'PDF, DOCX or TXT'})
+              <input type="file" accept={modelProvider === 'gemini' ? '.txt,text/plain' : '.pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain'} aria-label="Upload resume for text extraction" onChange={handleResumeUpload} disabled={resumeExtracting || !resumeExtractionAvailable} />
             </label>
-            {modelProvider === 'gemini' && <p className="form-wide" role="status">Worker-native PDF/DOCX/TXT extraction is not registered yet. File upload is disabled in Cloudflare mode; paste reviewed UTF-8 text instead.</p>}
-            {resumeExtracting && <p className="form-wide" role="status">Extracting text on the Node rollback API…</p>}
+            {modelProvider === 'gemini' && !resumeExtractionAvailable && <p className="form-wide" role="status">Worker-native TXT extraction is separately gated and is not enabled in this runtime. Paste reviewed UTF-8 text instead.</p>}
+            {modelProvider === 'gemini' && resumeExtractionAvailable && <p className="form-wide" role="status">Worker mode extracts UTF-8 TXT locally (maximum 200 KB). PDF and DOCX remain disabled; no file is stored or sent to Gemini by extraction.</p>}
+            {resumeExtracting && <p className="form-wide" role="status">{modelProvider === 'gemini' ? 'Extracting TXT locally in the Cloudflare Worker…' : 'Extracting text on the Node rollback API…'}</p>}
             {resumeFileName && <p className="form-wide" role="status">Text preview from {resumeFileName}. The file itself is not saved.</p>}
             {resumeWarnings.length > 0 && <ul className="form-wide" aria-label="Resume extraction warnings">{resumeWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}
             <label className="form-wide">CV text<textarea rows="12" value={resumeText} onChange={(event) => setResumeText(event.target.value)} placeholder="Paste CV text or upload a file above. Review and edit the extracted text before generating a draft." /></label>
