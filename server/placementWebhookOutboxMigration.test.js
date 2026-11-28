@@ -33,6 +33,12 @@ test('webhook payloads contain identifiers and safe lifecycle metadata, not cand
   assert.doesNotMatch(sql, /'offered_ctc_minor'\s*,|'placement_fee_minor'\s*,/i);
 });
 
+test('only actual allowlisted field changes produce placement events', () => {
+  assert.match(sql, /v_old->fields\\.field_name is distinct from v_new->fields\\.field_name/);
+  assert.match(sql, /v_old_snapshot->fields\\.field_name is distinct from/);
+  assert.match(sql, /jsonb_array_length\\(v_changed_fields\\) = 0/);
+});
+
 test('trigger helpers are pinned and not directly executable by application roles', () => {
   assert.match(sql, /set search_path = pg_catalog, pg_temp/i);
   assert.match(sql, /revoke all on function public\.recruitos_emit_placement_workspace_changes/);
