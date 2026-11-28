@@ -291,7 +291,7 @@ Other important stacks remain separate:
 - Billing/Cashfree: #157 → #160 → #164 → #167 → #169 → #172 → #176.
 - AI credit/admin: #169 → #173 → #180 → #182 → #185.
 - Privacy: #171 → #174 → #178 → #181.
-- #194 is a data-migration/import-export child of #189; excluded from cutover scope because no customer production data exists.
+- #190 and #194 are competing data-migration/import-export implementations with the same migration path and route module; do not integrate both. #194 plus #196 is the preferred candidate for synthetic import/export staging, but remains unintegrated pending tests. Owner-confirmed no-customer-data scope means no heavyweight backup/restore or production data transfer work.
 - #153 remains excluded pending its parse-invalid if isApiRequest { and declaration-order defect.
 - #151/#186 workspace and tenant-store overlaps remain unresolved.
 
