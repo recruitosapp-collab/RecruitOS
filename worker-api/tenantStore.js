@@ -131,7 +131,7 @@ export function createTenantStoreRepository({
         throw new Error('RecruitOS atomic user/audit payload is invalid.');
       }
       const actorId = String(auditEvents[0]?.actorId || '').trim().toLowerCase();
-      if (!UUID_PATTERN.test(actorId) || actorId !== String(auditEvents[0]?.actorId || '').trim().toLowerCase()) {
+      if (!UUID_PATTERN.test(actorId)) {
         throw new Error('RecruitOS audit actor ID is invalid.');
       }
       const response = await request('/rest/v1/rpc/recruitos_replace_workspace_users_with_audit', {
