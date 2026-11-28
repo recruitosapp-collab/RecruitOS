@@ -105,10 +105,10 @@ paths:
     get:
       tags: [ATS]
       operationId: getCandidate
-      description: Candidate name, email and phone are omitted unless candidates:pii:read is granted.
+      description: Returns one reconciled tenant-scoped candidate profile. Contact, location, work history, education, consent-withdrawal timestamp and retention date are returned only with candidates:pii:read; profile history contains changed field names and timestamps only, never actor names or notes. Resume/document content and private storage keys are never returned.
       parameters: [{$ref: '#/components/parameters/id'}]
       responses:
-        '200': {$ref: '#/components/responses/Item'}
+        '200': {$ref: '#/components/responses/CandidateItem'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: Resource not found.}
@@ -485,8 +485,58 @@ components:
               version: { type: string, const: v1 }
               data: { type: object, additionalProperties: true }
               request_id: { type: string, format: uuid }
+    CandidateItem:
+      description: Tenant-scoped candidate detail. Extended personal profile fields are included only with candidates:pii:read; history never includes actor identifiers or notes.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [version, data, request_id]
+            properties:
+              version: { type: string, const: v1 }
+              request_id: { type: string, format: uuid }
+              data:
+                type: object
+                required: [id, candidateCode, role, experience, status, source, skills, consentStatus, needsReview, history]
+                properties:
+                  id: { type: string, maxLength: 128 }
+                  candidateCode: { type: string, maxLength: 64 }
+                  code: { type: string, maxLength: 64 }
+                  role: { type: string, maxLength: 160 }
+                  experience: { type: string, maxLength: 80 }
+                  status: { type: string, enum: [Sourced, Screening, Interview, Offered, Placed, Rejected] }
+                  source: { type: string, maxLength: 80 }
+                  recruiterId: { type: [string, 'null'], maxLength: 128 }
+                  vendorId: { type: [string, 'null'], maxLength: 128 }
+                  skills: { type: array, maxItems: 50, items: { type: string, maxLength: 80 } }
+                  consentStatus: { type: string, enum: ['Not captured', Captured, Withdrawn] }
+                  consentDate: { type: [string, 'null'], format: date }
+                  needsReview: { type: boolean }
+                  history:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      required: [eventId, action, changedFields, occurredAt]
+                      properties:
+                        eventId: { type: string, format: uuid }
+                        action: { type: string, enum: [created, updated] }
+                        changedFields: { type: array, maxItems: 80, items: { type: string, maxLength: 64 } }
+                        occurredAt: { type: string, format: date-time }
+                      additionalProperties: false
+                  createdAt: { type: [string, 'null'], format: date-time }
+                  updatedAt: { type: [string, 'null'], format: date-time }
+                  name: { type: string, maxLength: 160, description: Requires candidates:pii:read. }
+                  email: { type: string, maxLength: 254, description: Requires candidates:pii:read. }
+                  phone: { type: string, maxLength: 80, description: Requires candidates:pii:read. }
+                  location: { type: string, maxLength: 160, description: Requires candidates:pii:read. }
+                  workHistory: { type: array, maxItems: 50, items: { type: string, maxLength: 2000 }, description: Requires candidates:pii:read. }
+                  education: { type: array, maxItems: 50, items: { type: string, maxLength: 2000 }, description: Requires candidates:pii:read. }
+                  consentWithdrawnAt: { type: [string, 'null'], format: date-time, description: Requires candidates:pii:read. }
+                  retentionUntil: { type: [string, 'null'], format: date, description: Requires candidates:pii:read. }
+                additionalProperties: false
     RequirementItem:
-      description: Tenant-scoped Requirements detail. History excludes actor IDs and event snapshots.
+      description: Tenant-scoped Requirements detail. History excludes actor IDs and event snapshots:
       content:
         application/json:
           schema:

@@ -1029,3 +1029,105 @@ test('malformed requirement detail adapter results return 503 without snapshot f
   assert.equal(response.status, 503);
   assert.equal(context.workspaceReads, 0);
 });
+
+
+function makeCandidateDetailContext({ scopes = ['candidates:read'], detail, workspace } = {}) {
+  const context = makeContext();
+  const authenticate = context.repository.authenticateCredential;
+  context.repository = { ...context.repository, authenticateCredential: async (input) => ({ ...await authenticate(input), scopes }) };
+  let workspaceReads = 0;
+  const detailCalls = [];
+  context.createStoresForTenant = () => ({
+    readStore: async (key) => {
+      if (key === 'roles') return [{ id: 'owner', active: true, modules: ['Candidates'] }];
+      if (key === 'settings') return {};
+      if (key === 'workspace') { workspaceReads += 1; return workspace || { candidates: [] }; }
+      return null;
+    },
+    getCandidateRegistryRecord: async (id, options) => {
+      detailCalls.push({ id, options });
+      if (detail instanceof Error) throw detail;
+      return detail;
+    },
+  });
+  context.candidateWorkspaceReads = () => workspaceReads;
+  context.candidateDetailCalls = () => detailCalls;
+  return context;
+}
+const candidateDetailBase = {
+  id: 'candidate-1', recordCode: 'CND-00001', role: 'Software Engineer', experience: '5 years',
+  status: 'Sourced', source: 'Direct', recruiterId: 'recruiter-1', vendorId: null, skills: ['Node.js'],
+  consentStatus: 'Not captured', consentDate: null, needsReview: false,
+  history: [{ eventId: '00000000-0000-4000-8000-000000000001', action: 'created', changedFields: ['name', 'skills'], occurredAt: '2026-11-28T10:00:00.000Z' }],
+  createdAt: '2026-11-28T10:00:00.000Z', updatedAt: '2026-11-28T10:00:00.000Z',
+};
+const candidateDetailPii = {
+  name: 'A Candidate', email: 'candidate@example.test', phone: '+919876543210',
+  location: 'Delhi', workHistory: ['Engineer at Example'], education: ['B.Tech'],
+  consentWithdrawnAt: null, retentionUntil: null,
+};
+test('candidate detail uses the normalized registry and excludes PII without the separate scope', async () => {
+  const context = makeCandidateDetailContext({ detail: { projectionReady: true, record: candidateDetailBase } });
+  const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/candidates/candidate-1', { headers: { Authorization: bearer } }), context);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.candidateCode, 'CND-00001');
+  assert.equal(body.data.name, undefined);
+  assert.equal(body.data.email, undefined);
+  assert.equal(body.data.phone, undefined);
+  assert.equal(body.data.history[0].actorName, undefined);
+  assert.deepEqual(context.candidateDetailCalls(), [{ id: 'candidate-1', options: { includePii: false } }]);
+  assert.equal(context.candidateWorkspaceReads(), 0);
+});
+test('candidate detail includes extended profile data only with candidates:pii:read', async () => {
+  const context = makeCandidateDetailContext({
+    scopes: ['candidates:read', 'candidates:pii:read'],
+    detail: { projectionReady: true, record: { ...candidateDetailBase, ...candidateDetailPii } },
+  });
+  const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/candidates/candidate-1', { headers: { Authorization: bearer } }), context);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.name, 'A Candidate');
+  assert.deepEqual(body.data.workHistory, ['Engineer at Example']);
+  assert.equal(body.data.location, 'Delhi');
+  assert.deepEqual(context.candidateDetailCalls(), [{ id: 'candidate-1', options: { includePii: true } }]);
+});
+test('candidate detail compatibility fallback exposes metadata-only profile history', async () => {
+  const candidate = {
+    id: 'candidate-1', recordCode: 'CND-00001', name: 'A Candidate', email: 'candidate@example.test',
+    phone: '+919876543210', location: 'Delhi', experience: '5 years', role: 'Engineer',
+    status: 'Sourced', source: 'Direct', skills: ['Node.js'], workHistory: ['Engineer at Example'],
+    education: ['B.Tech'], consentStatus: 'Not captured',
+    activities: [{ id: 'ACT-00000000-0000-4000-8000-000000000001', action: 'Candidate profile created',
+      details: 'name, skills', at: '2026-11-28T10:00:00.000Z', actorId: 'private-actor-id', actorName: 'Private Actor' }],
+  };
+  const context = makeCandidateDetailContext({ detail: { projectionReady: false, record: null }, workspace: { candidates: [candidate] } });
+  const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/candidates/candidate-1', { headers: { Authorization: bearer } }), context);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.name, undefined);
+  assert.equal(body.data.history[0].eventId, '00000000-0000-4000-8000-000000000001');
+  assert.deepEqual(body.data.history[0].changedFields, ['name', 'skills']);
+  assert.equal(body.data.history[0].actorId, undefined);
+  assert.equal(body.data.history[0].actorName, undefined);
+  assert.equal(context.candidateWorkspaceReads(), 1);
+});
+test('candidate detail RPC errors and malformed results fail closed without snapshot fallback', async () => {
+  const failed = makeCandidateDetailContext({ detail: new Error('database unavailable') });
+  const failedResponse = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/candidates/candidate-1', { headers: { Authorization: bearer } }), failed);
+  assert.equal(failedResponse.status, 503);
+  assert.equal(failed.candidateWorkspaceReads(), 0);
+  const malformed = makeCandidateDetailContext({ detail: { projectionReady: true, record: [] } });
+  const malformedResponse = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/candidates/candidate-1', { headers: { Authorization: bearer } }), malformed);
+  assert.equal(malformedResponse.status, 503);
+  assert.equal(malformed.candidateWorkspaceReads(), 0);
+});
+test('candidate detail returns 404 for missing rows and rejects invalid IDs before RPC access', async () => {
+  const missing = makeCandidateDetailContext({ detail: { projectionReady: true, record: null } });
+  const missingResponse = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/candidates/missing', { headers: { Authorization: bearer } }), missing);
+  assert.equal(missingResponse.status, 404);
+  const invalid = makeCandidateDetailContext({ detail: { projectionReady: true, record: null } });
+  const invalidResponse = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/candidates/candidate%0A1', { headers: { Authorization: bearer } }), invalid);
+  assert.equal(invalidResponse.status, 400);
+  assert.equal(invalid.candidateDetailCalls().length, 0);
+});

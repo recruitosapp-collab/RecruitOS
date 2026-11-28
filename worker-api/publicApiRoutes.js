@@ -26,7 +26,8 @@ const RESOURCE_DEFINITIONS = Object.freeze({
   candidates: {
     module: 'Candidates', scope: 'candidates:read', store: 'candidates',
     fields: ['id', 'candidateCode', 'code', 'status', 'skills', 'experience', 'consentStatus', 'consentDate', 'recruiterId', 'vendorId', 'needsReview', 'createdAt', 'updatedAt'],
-    piiFields: ['name', 'email', 'phone', 'mobile', 'alternatePhone'],
+    detailFields: ['id', 'candidateCode', 'code', 'role', 'status', 'source', 'recruiterId', 'vendorId', 'skills', 'experience', 'consentStatus', 'consentDate', 'needsReview', 'history', 'createdAt', 'updatedAt'],
+    piiFields: ['name', 'email', 'phone', 'mobile', 'alternatePhone', 'location', 'workHistory', 'education', 'consentWithdrawnAt', 'retentionUntil'],
   },
   submissions: {
     module: 'Candidates', scope: 'submissions:read', store: 'submissions',
@@ -233,6 +234,16 @@ function projectRecord(row, definition, allowPii, detail = false) {
         occurredAt: event?.occurredAt,
       }))
       : undefined;
+  }
+  if (detail && definition === RESOURCE_DEFINITIONS.candidates && Object.prototype.hasOwnProperty.call(projected, 'history')) {
+    projected.history = Array.isArray(projected.history)
+      ? projected.history.slice(0, 50).map((event) => ({
+        eventId: event?.eventId,
+        action: event?.action,
+        changedFields: Array.isArray(event?.changedFields) ? event.changedFields.slice(0, 80) : [],
+        occurredAt: event?.occurredAt,
+      }))
+      : [];
   }
   return projected;
 }
@@ -473,6 +484,33 @@ async function readNormalizedRegistryPage(resource, stores, filters) {
   return definition.fallback(workspace, parsed.value);
 }
 
+const CANDIDATE_PROFILE_HISTORY_FIELDS = new Set([
+  'recordCode', 'name', 'role', 'email', 'phone', 'location', 'experience', 'skills',
+  'status', 'source', 'recruiterId', 'recruiter', 'vendorId', 'vendorName',
+  'workHistory', 'education', 'consentStatus', 'consentDate', 'retentionUntil',
+]);
+const CANDIDATE_ACTIVITY_ID = /^ACT-([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+
+function normalizeCandidateProfileHistory(activities) {
+  if (!Array.isArray(activities)) return [];
+  return activities.filter((activity) => {
+    const match = CANDIDATE_ACTIVITY_ID.exec(String(activity?.id || ''));
+    return match && ['Candidate profile created', 'Candidate profile updated'].includes(activity?.action);
+  }).slice(0, 50).map((activity) => {
+    const match = CANDIDATE_ACTIVITY_ID.exec(String(activity.id));
+    const changedFields = String(activity.details || '').split(',')
+      .map((field) => field.trim())
+      .filter((field) => CANDIDATE_PROFILE_HISTORY_FIELDS.has(field))
+      .slice(0, 80);
+    return {
+      eventId: match[1].toLowerCase(),
+      action: activity.action === 'Candidate profile created' ? 'created' : 'updated',
+      changedFields: [...new Set(changedFields)],
+      occurredAt: activity.at,
+    };
+  });
+}
+
 function normalizePublicRecord(row, resource) {
   const normalized = { ...(row || {}) };
   if (resource === 'clients') {
@@ -490,6 +528,8 @@ function normalizePublicRecord(row, resource) {
   } else if (resource === 'candidates') {
     normalized.candidateCode = normalized.candidateCode || normalized.recordCode || '';
     normalized.code = normalized.code || normalized.recordCode || '';
+    normalized.role = normalized.role || normalized.roleTitle || '';
+    if (!Array.isArray(normalized.history)) normalized.history = normalizeCandidateProfileHistory(normalized.activities);
   } else if (resource === 'submissions') {
     normalized.submissionId = normalized.submissionId || normalized.id || '';
     normalized.stage = normalized.stage || normalized.status || '';
@@ -668,6 +708,30 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
         return json({ version: 'v1', data: record, request_id: requestId }, 200, rateHeaders);
       }
       // Only an explicit empty incomplete-projection marker permits the complete same-tenant compatibility fallback.
+    }
+    if (resource === 'candidates') {
+      if (!id || id.length > 128 || id !== id.trim()
+        || [...id].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+        return errorResponse('INVALID_ID', 'Candidate ID is invalid.', 400, requestId, rateHeaders);
+      }
+      let detail;
+      try {
+        if (typeof stores.getCandidateRegistryRecord !== 'function') throw new Error('Candidate detail adapter is unavailable.');
+        detail = await stores.getCandidateRegistryRecord(id, { includePii: allowPii });
+      } catch {
+        return errorResponse('REGISTRY_UNAVAILABLE', 'The candidate detail registry could not be loaded. Retry after the registry is available.', 503, requestId, rateHeaders);
+      }
+      if (!detail || typeof detail !== 'object' || typeof detail.projectionReady !== 'boolean'
+        || (detail.projectionReady && detail.record !== null && (!detail.record || typeof detail.record !== 'object' || Array.isArray(detail.record)))
+        || (!detail.projectionReady && detail.record !== null)) {
+        return errorResponse('REGISTRY_UNAVAILABLE', 'The candidate detail registry returned an invalid response.', 503, requestId, rateHeaders);
+      }
+      if (detail.projectionReady) {
+        if (!detail.record) return errorResponse('NOT_FOUND', 'Resource was not found.', 404, requestId, rateHeaders);
+        const record = projectRecord(normalizePublicRecord(detail.record, resource), definition, allowPii, true);
+        return json({ version: 'v1', data: record, request_id: requestId }, 200, rateHeaders);
+      }
+      // Only the explicit empty incomplete-projection marker permits the complete same-tenant compatibility snapshot fallback.
     }
     if (resource === 'clients') {
       let detail;
