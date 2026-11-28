@@ -26,6 +26,8 @@ test('job chunks are ordered, bounded, tenant-bound and append-only', () => {
 test('all job RPCs are SECURITY DEFINER with a pinned search_path and service-role-only execute', () => {
   const names = [
     'recruitos_create_data_migration_job',
+    'recruitos_read_data_migration_store_snapshot',
+    'recruitos_purge_expired_data_migration_payloads',
     'recruitos_get_data_migration_job',
     'recruitos_list_data_migration_jobs',
     'recruitos_append_data_migration_chunk',
@@ -68,4 +70,46 @@ test('migration contains no seed data and exposes only tenant-scoped persistence
   assert.match(sql, /p_tenant_id uuid/);
   assert.match(sql, /where tenant_id=p_tenant_id/);
   assert.match(sql, /revoke all on table public/);
+});
+
+
+test('request hash constraint is syntactically complete and chunk retry is checksum-idempotent', () => {
+  assert.match(sql, /request_hash ~ '\\^\\[0-9a-f\\]\\{64\\}\\$'/);
+  const start = sql.indexOf('create or replace function public.recruitos_append_data_migration_chunk');
+  const end = sql.indexOf('$$;', start);
+  const body = sql.slice(start, end);
+  assert.match(body, /v_existing\\.checksum <> p_checksum/);
+  assert.doesNotMatch(body, /v_existing\\.payload <> p_payload/);
+});
+
+test('workspace snapshots are restricted to tenant-scoped RPC store keys', () => {
+  const start = sql.indexOf('create or replace function public.recruitos_read_data_migration_store_snapshot');
+  const end = sql.indexOf('$migration_read$;', start);
+  const body = sql.slice(start, end);
+  assert.match(body, /p_tenant_id uuid/);
+  assert.match(body, /p_store_key not in \\('workspace','documents','audit-events'\\)/);
+  assert.match(body, /where tenant_id = p_tenant_id and store_key = p_store_key/);
+  assert.match(body, /security definer/i);
+  assert.match(body, /set search_path = pg_catalog, pg_temp/i);
+});
+
+test('expired migration payloads can only be purged by the privileged retention RPC', () => {
+  const triggerStart = sql.indexOf('create or replace function public.recruitos_reject_data_migration_history_mutation');
+  const triggerEnd = sql.indexOf('$$;', triggerStart);
+  const triggerBody = sql.slice(triggerStart, triggerEnd);
+  assert.match(triggerBody, /current_setting\\('app\\.recruitos_data_migration_purge', true\\) = 'on'/);
+  const purgeStart = sql.indexOf('create or replace function public.recruitos_purge_expired_data_migration_payloads');
+  const purgeEnd = sql.indexOf('$migration_purge$;', purgeStart);
+  const purgeBody = sql.slice(purgeStart, purgeEnd);
+  assert.match(purgeBody, /expires_at <= now\\(\\)/);
+  assert.match(purgeBody, /delete from public\\.data_migration_job_chunks/);
+  assert.match(purgeBody, /status = 'expired'/);
+  assert.match(purgeBody, /payload_purged/);
+  assert.ok(sql.includes('grant execute on function public.recruitos_purge_expired_data_migration_payloads(integer) to service_role'));
+});
+
+test('migration dollar-quote tags remain balanced', () => {
+  for (const tag of ['$$', '$migration_read$', '$migration_purge$']) {
+    assert.equal((sql.split(tag).length - 1) % 2, 0, tag + ' must be balanced');
+  }
 });
