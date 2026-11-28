@@ -563,7 +563,7 @@ test('public v1 submission list uses the normalized tenant registry and exposes 
         requirementId: 'requirement-1', clientId: 'client-1', recruiterId: 'recruiter-1',
         vendorId: 'vendor-1', stage: 'Screening', status: 'Screening',
         pipelineHistory: [{
-          eventId: 'event-1', fromStage: 'Submitted', toStage: 'Screening',
+          eventId: '00000000-0000-4000-8000-000000000001', fromStage: 'Submitted', toStage: 'Screening',
           action: 'stage_changed', occurredAt: '2026-11-27T10:00:00.000Z', notes: 'private note',
         }],
       }],
@@ -600,7 +600,7 @@ test('submission list uses the complete compatibility register only for the expl
         submissions: [{
           id: 'submission-1', requirementId: 'requirement-1', clientId: 'client-1',
           stage: 'Submitted', updatedAt: '2026-11-27T10:00:00.000Z',
-          stageHistory: [{ id: 'event-1', stage: 'Submitted', action: 'submitted', at: '2026-11-27T10:00:00.000Z', notes: 'private note' }],
+          stageHistory: [{ id: '00000000-0000-4000-8000-000000000001', stage: 'Submitted', action: 'submitted', at: '2026-11-27T10:00:00.000Z', notes: 'private note' }],
         }],
       }],
     },
