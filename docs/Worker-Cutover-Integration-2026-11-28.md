@@ -5,16 +5,16 @@
 - Base branch: `main`
 - Exact base SHA: `b714c7a6840ca05a1760b106e3437d2c2667beba`
 - Branch: `codex/worker-cutover-integration-main-20261128-r11`
-- Scope: one small, main-based integration increment only — Worker health-route parity and an opt-in no-Render fallback guard.
+- Scope: one main-based Worker consolidation candidate: canonical route registry/dispatcher, five default-off native route families, bounded request parsing/path normalization, fail-closed handler behavior, atomic owner/team/settings/workspace persistence adapters and source-only migrations, health parity, public-path no-proxy reservations and an opt-in global fallback guard.
 - No source PR was merged, rebased, force-pushed, closed or rewritten.
 
 ## Repository and branch inventory
 
-The open-PR search for `worker.js` returned 17 matches. The open-PR search for `worker-api` returned 100 matches; changed-file lists were checked to distinguish actual Worker/runtime changes from UI-only and Node compatibility changes. The repository branch search returned 57 branches with `worker` in their names. Each was compared against the exact current `main` ref.
+Fresh GitHub REST inventory returned 192 open PRs; 190 match the broad Worker/cutover scope. Exact parent-head/base-SHA matching found 169 dependency edges and 23 roots. The worker branch search returned 61 branches; every branch was compared individually against exact main.
 
 ### Branch ancestry against main
 
-- 45 branches are ahead of main with merge base exactly `b714c7a6840ca05a1760b106e3437d2c2667beba` and zero commits behind. Many are 100–600 commits ahead because they are stacked on long unmerged dependency chains; their trees are not independent feature increments.
+- 50 branches have merge base exactly `b714c7a6840ca05a1760b106e3437d2c2667beba` and zero commits behind. Many are 100–600 commits ahead because they are stacked on long unmerged dependency chains; their trees are not independent feature increments.
 - 11 branches are diverged and must not be fast-forwarded or cherry-picked blindly:
 
 | Branch | Ahead | Behind | Exact merge base |
@@ -31,7 +31,7 @@ The open-PR search for `worker.js` returned 17 matches. The open-PR search for `
 | `codex/worker-team-read-routes` | 16 | 2 | `12140fa9835e581b6b1420c02e3e6257a7abf3e4` |
 | `codex/worker-workspace-api` | 4 | 3 | `a417a537283ea4959e5bf259a9c57b60d063eabd` |
 
-One searched branch, `codex/worker-billing-lifecycle-integrated-20261128`, could not be resolved by GitHub compare (404) and is treated as stale/unavailable, not as an empty or valid branch.
+The branch `codex/worker-billing-lifecycle-integrated-20261128` now resolves successfully at 413 ahead / 0 behind with exact main merge base; its earlier compare 404 was transient.
 
 ## Active dependency chains and conflicts
 
@@ -694,3 +694,14 @@ Render `recruitos-api` (`srv-dbuut5jl550s73bocf9g`) remains unsuspended, mainten
 The 24-hour Render request/application logs and HTTP/CPU/memory/instance metrics returned no samples; upstream traffic volume is unknown. A focused 18-Nov event review found six failed deployment attempts for commit `49da3a27bcbf6578707fc375585223d3f5024480`; each had a successful build followed by `nonZeroExit: 1`, `evicted: false`. A later attempt for the same commit succeeded. Failure-window logs were empty, so the precise runtime exit cause remains unconfirmed. Render event history also confirms the `production-readiness` branch was deleted on 22-Nov and the service branch changed to `main`; the production Cloudflare workflow still references the deleted branch.
 
 No Render setting, deployment, suspension or deletion was performed. The hard-coded Render origin and generic upstream fetch remain in Worker source until all cutover gates pass.
+
+
+## Run 12 — exact GitHub, preview and Render checkpoint — 2026-11-28 20:57 IST
+
+### PR and ancestry
+
+- PR #188 is Open / Draft / mergeable. Exact base and merge base: b714c7a6840ca05a1760b106e3437d2c2667beba; current head a8aa01565874819f1a9cd1c7d5fda8d07c5cfde8; 142 ahead / 0 behind; 41 files changed, +5,867 / -323.
+- Fresh open-PR inventory: 192 open PRs, 190 broad Worker/cutover matches, 169 exact parent-head/base-SHA edges, 23 roots. Fresh branch comparison: 61 Worker branches, 50 exact-main-ancestor / zero-behind, 11 diverged. The formerly unresolved billing-lifecycle branch now compares 413 ahead / 0 behind.
+- Exact active dependency chains: Public API #187 → #191 → #192 → #189 → #193 → #195 → #200 → #201 → #202 → #203 → #205 → #207 → #210 → #212; Admin import/export #189 → #194 → #196 → #198 → #199 → #204 → #206 → #208 → #211; AI consent #185 → #197 → #209; Core ATS #143 → #145 → #151. Do not merge the competing #190 importer. Reconcile #151/#186 workspace route/store overlap and #187/#197 registry ownership before integrating those stacks.
+
+NaNNaNNaNNaNNaNNaNNaNNaNNaNNaNNaNNaNNaNNaN
