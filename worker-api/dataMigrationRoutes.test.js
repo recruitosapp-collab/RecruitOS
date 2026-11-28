@@ -275,6 +275,25 @@ test('signed CSV round-trip preserves numeric stable IDs and relationship types'
   assert.equal(typeof target.storePayloads.workspace.requirements[0].clientId, 'number');
 });
 
+test('private attachment import requires explicit authorization and re-encrypts in target storage', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'json', null, { includeDocuments: true, includeAttachments: true, confirmSensitiveData: true });
+  const archive = {
+    archiveType: 'recruitos-data-archive', schemaVersion: '1.0.0',
+    source: { system: 'RecruitOS', tenantId, environment: 'production' },
+    records: { clients: [], requirements: [], candidates: [], interviews: [] },
+    documents: [{ id: 'doc-1', title: 'Resume', privateFile: true, attachmentDataUrl: 'data:text/plain;base64,QQ==' }],
+    integrity: { signature: 'test-signature' },
+  };
+  await uploadText(h, job.id, JSON.stringify(archive));
+  const preview = await handleDataMigrationRoute(request('/api/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps);
+  assert.equal((await preview.json()).summary.errorRows, 0);
+  const commit = await handleDataMigrationRoute(request('/api/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps);
+  assert.equal(commit.status, 200);
+  assert.equal(h.storePayloads.documents[0].privateFileKey, '00000000-0000-4000-8000-000000000099');
+  assert.equal(h.storePayloads.documents[0].attachmentDataUrl, undefined);
+});
+
 test('document attachment export requires explicit authorization', async () => {
   const h = harness({ documents: [{ id: 'doc-1', title: 'Resume', privateFile: true, privateFileKey: '00000000-0000-4000-8000-000000000099', mimeType: 'text/plain' }] });
   const response = await handleDataMigrationRoute(request('/api/data-migration/jobs', 'POST', {
