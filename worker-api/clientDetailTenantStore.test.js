@@ -51,7 +51,7 @@ test('client detail adapter rejects invalid IDs before making a Supabase request
   });
   await assert.rejects(repository.getClientRegistryRecord(''), /query is invalid/i);
   await assert.rejects(repository.getClientRegistryRecord(' client-1'), /query is invalid/i);
-  await assert.rejects(repository.getClientRegistryRecord('x'.repeat(129)), /query is invalid/i);
+  await assert.rejects(repository.getClientRegistryRecord('x'.repeat(121)), /query is invalid/i);
   await assert.rejects(repository.getClientRegistryRecord('client-1\nother'), /query is invalid/i);
   assert.equal(called, false);
 });
