@@ -65,16 +65,16 @@ test('CSV parser rejects unterminated quotes and duplicate headers', () => {
 });
 
 test('CSV parser rejects malformed quote placement instead of silently changing fields', () => {
-  assert.throws(() => parseCsv('name,note\\nAsha,ab"cd'), /quote must begin/);
-  assert.throws(() => parseCsv('name,note\\nAsha,"ok"x'), /after a closing quote/);
+  assert.throws(() => parseCsv('name,note\nAsha,ab"cd'), /quote must begin/);
+  assert.throws(() => parseCsv('name,note\nAsha,"ok"x'), /after a closing quote/);
 });
 
 test('CSV parser rejects overflow columns and pads omitted trailing values', () => {
   assert.throws(
-    () => parseCsv('name,email\\nAsha,asha@example.test,unexpected'),
+    () => parseCsv('name,email\nAsha,asha@example.test,unexpected'),
     /CSV row 2 contains more columns/,
   );
-  const parsed = parseCsv('name,email\\nAsha\\n');
+  const parsed = parseCsv('name,email\nAsha\n');
   assert.equal(parsed.records[0].record.email, '');
 });
 
