@@ -225,3 +225,26 @@ The migration is source-only and unapplied. It must be compiled and replayed in 
 
 
 Read-only staging postflight: `supabase/verification/workspace_atomic_postflight.sql` checks the function signature, SECURITY DEFINER flag, pinned `search_path`, execution grants and applied migration version. It contains SELECT statements only and must be run only against the disposable staging database after the reviewed migration is applied.
+
+
+## Public API and Webhook Persistence (source migrations; not yet applied)
+
+Migrations:
+1. 20261128160000_recruitos_public_api_credentials.sql
+2. 20261128161000_recruitos_webhook_delivery.sql
+3. 20261128162000_recruitos_webhook_workspace_outbox_trigger.sql
+
+New tables:
+- recruitos_public_api_keys: tenant, credential type, environment, SHA-256 secret hash, prefix, scopes, role, rate limit, expiry, revocation, rotation lineage and last-used metadata. Raw tokens are never stored.
+- recruitos_public_api_rate_limits: atomic per-key minute buckets.
+- recruitos_integration_audit_events: lifecycle metadata only; no token hashes, signing secrets or payload bodies.
+- recruitos_webhook_subscriptions: tenant-scoped HTTPS destination, event types and AES-GCM encrypted signing secret plus nonce, fingerprint and key version.
+- recruitos_webhook_events: tenant-scoped idempotent outbox with minimized JSON payload.
+- recruitos_webhook_deliveries: stable subscription/event delivery ID, status, attempt count, claim token/lease, next attempt and last safe result metadata.
+- recruitos_webhook_delivery_attempts: append-only attempt metadata, response status, error code and duration; no response body.
+
+All new tables enable RLS and revoke direct table privileges from public, anon, authenticated and service_role. Access is through SECURITY DEFINER RPCs with pinned search_path and service_role-only EXECUTE grants. Owner management RPCs validate active tenant membership and active owner identity against tenant-scoped workspace state. The workspace outbox trigger calls the event enqueue function inside the same PostgreSQL transaction as workspace snapshot writes.
+
+RPCs include public API credential authenticate/create/list/rotate/revoke, atomic rate-limit consume, webhook subscription create/list/rotate/revoke, idempotent event enqueue, SKIP LOCKED due-delivery claim, claim-token-checked delivery completion and owner-only delivery listing.
+
+The SQL is source-only. Do not mark these tables or functions as applied until a disposable PostgreSQL replay and rollback succeeds.
