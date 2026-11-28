@@ -64,7 +64,11 @@ export function createPrivacyRepository({
       },
       body: JSON.stringify(args),
     });
-    if (!response.ok) throw new Error('RecruitOS privacy persistence request failed (HTTP ' + (Number(response.status) || 502) + ').');
+    if (!response.ok) {
+      const error = new Error('RecruitOS privacy persistence request failed (HTTP ' + (Number(response.status) || 502) + ').');
+      error.status = Number(response.status) || 502;
+      throw error;
+    }
     try { return await response.json(); } catch { throw new Error('RecruitOS privacy persistence returned invalid JSON.'); }
   }
 
