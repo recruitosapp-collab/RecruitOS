@@ -1,0 +1,86 @@
+{
+  "snapshot_version": 1,
+  "product": "RecruitOS",
+  "repository": "recruitosapp-collab/RecruitOS",
+  "captured_at": "2026-11-28",
+  "purpose": "Build-phase configuration and test-user/file inventory only; no customer records exported.",
+  "database": {
+    "status": "ACTIVE_HEALTHY",
+    "region": "ap-south-1",
+    "postgres_major_version": 17,
+    "agencies": 2,
+    "workspace_store_rows": 7,
+    "workspace_store_keys": [
+      {
+        "key": "audit-events",
+        "rows": 2,
+        "payload_type": "array",
+        "payload_bytes_per_tenant": 2
+      },
+      {
+        "key": "roles",
+        "rows": 2,
+        "payload_type": "array",
+        "payload_bytes_per_tenant": 2906,
+        "role_definitions_per_tenant": 9
+      },
+      {
+        "key": "sessions",
+        "rows": 2,
+        "payload_type": "array",
+        "payload_bytes_per_tenant": 2
+      },
+      {
+        "key": "settings",
+        "rows": 2,
+        "payload_type": "object",
+        "payload_bytes_per_tenant": 419
+      },
+      {
+        "key": "users",
+        "rows": 2,
+        "payload_type": "array",
+        "payload_bytes_per_tenant": 2
+      },
+      {
+        "key": "workspace",
+        "rows": 2,
+        "payload_type": "object",
+        "payload_bytes_per_tenant": 2
+      }
+    ],
+    "memberships": 0,
+    "durable_sessions": 0,
+    "platform_admin_allowlist_rows": 1,
+    "platform_admin_audit_events": 0,
+    "ai_credit_ledger_rows": 0,
+    "private_document_objects": 0,
+    "applied_migrations": [
+      "20261118131529_recruitos_workspace_store",
+      "20261120093942_recruitos_ai_credit_ledger_atomic",
+      "20261120094115_recruitos_ai_credit_rpc_validation",
+      "20261120095807_recruitos_tenant_admin_foundation",
+      "20261124092324_platform_workspace_controls",
+      "20261124094010_recruitos_worker_sessions",
+      "20261124115813_recruitos_atomic_owner_setup",
+      "20261124121244_recruitos_atomic_user_updates",
+      "20261125063529_recruitos_cashfree_worker_payments",
+      "20261125063811_recruitos_cashfree_worker_payment_fix"
+    ],
+    "disposable_branches": 0
+  },
+  "safety": {
+    "tenant_labels_unmapped": true,
+    "preview_data_copied": false,
+    "secrets_exported": false,
+    "user_identifiers_exported": false,
+    "customer_data_exported": false
+  },
+  "notes": [
+    "The two agencies are not classified as Production or Preview by this snapshot.",
+    "Users and sessions JSON arrays are empty; workspace JSON objects are empty.",
+    "Private document bucket contains zero objects and is non-public.",
+    "The single platform-admin allowlist row is counted only; no identity is included.",
+    "This is a small configuration snapshot, not a data backup or restore artifact."
+  ]
+}
