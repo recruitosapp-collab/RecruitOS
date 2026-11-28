@@ -16,6 +16,7 @@ export default function AiConsentPanel({ candidates = [] }) {
   const loadStatus = useCallback(async () => {
     if (scope === 'candidate' && !UUID.test(subjectRef)) { setStatus(null); return }
     setError('')
+    setStatus(null)
     try {
       const query = scope === 'candidate' ? '?subjectRef=' + encodeURIComponent(subjectRef) : ''
       const response = await fetch('/api/ai/consent' + query, { credentials: 'same-origin' })
@@ -59,7 +60,7 @@ export default function AiConsentPanel({ candidates = [] }) {
   return <section className="panel ai-consent-panel" aria-labelledby="ai-consent-heading">
     <div className="workspace-module-heading">
       <div><h3 id="ai-consent-heading">External AI processing consent</h3><p>Owner-only consent status and audit controls. This records an existing consent; it does not collect consent from a candidate.</p></div>
-      <span role="status">{current?.status || 'not recorded'}</span>
+      <div role="status">Workspace: {status?.tenant?.status || 'not recorded'}{scope === 'candidate' && <> · Candidate: {current?.status || 'not recorded'}</>}</div>
     </div>
     <p className="ai-setup-hint">Only record a grant after the applicable person or workspace has explicitly agreed to external AI processing. Use a document/reference ID, never the consent document contents or personal data. Withdrawing consent blocks subsequent Gemini processing for that scope.</p>
     <div className="crm-form-grid">

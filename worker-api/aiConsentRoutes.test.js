@@ -116,3 +116,23 @@ test('returns 503 when durable consent persistence is unavailable', async () => 
   const response = await handleAiConsentRoute(request('POST', baseBody, { headerKey: baseBody.idempotencyKey }), ctx)
   assert.equal(response.status, 503)
 });
+
+
+test('rejects oversized consent mutations before durable persistence', async () => {
+  const ctx = context()
+  const body = { ...baseBody, padding: 'x'.repeat(17_000) }
+  const response = await handleAiConsentRoute(request('POST', body, { headerKey: baseBody.idempotencyKey }), ctx)
+  assert.equal(response.status, 413)
+  assert.equal(ctx.calls.length, 0)
+})
+
+test('requires JSON content type for consent mutations', async () => {
+  const ctx = context()
+  const response = await handleAiConsentRoute(new Request(origin + '/api/ai/consent', {
+    method: 'POST',
+    headers: { Cookie: 'recruitos_session=session-token', Origin: origin, 'Content-Type': 'text/plain', 'Idempotency-Key': baseBody.idempotencyKey },
+    body: JSON.stringify(baseBody),
+  }), ctx)
+  assert.equal(response.status, 415)
+  assert.equal(ctx.calls.length, 0)
+})
