@@ -544,7 +544,7 @@ Implementation source is staged in the Open API & Webhooks branch. Delivered in 
 - OpenAPI 3.1 spec and integration guide.
 
 Not release-ready yet:
-- Three SQL migrations are source-only and not applied to any Supabase project.
+- The Public API/Webhook persistence and incremental registry-read migrations remain source-only; none has been applied to a Supabase project.
 - No production API keys, OAuth tokens or webhook subscriptions have been created.
 - Production tenant selection/credentials reject the configured Preview tenant; a production/Preview tenant-binding collision fails closed. Webhook subscription environment is derived from the trusted Worker host, not request JSON.
 - Full Node test/build/lint and disposable PostgreSQL replay/rollback are pending.
@@ -583,6 +583,14 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [x] Use the compatibility snapshot only for the explicit empty projection_ready=false marker; RPC errors and malformed responses return 503.
 - [ ] Replace partner JSONB compatibility persistence with normalized recruiter/vendor profile, owner and agreement relations; add transactional write/outbox parity.
 - [ ] Replay the source migration, run postflight/rollback and verify signed-in two-tenant Worker detail E2E in disposable staging.
+
+## 2026-11-28 — Bounded client detail API reads
+
+- [x] Add `recruitos_get_client_registry_record(uuid,text)` with tenant/workspace row locks and full source-snapshot-to-relational reconciliation.
+- [x] Route `GET /api/v1/clients/{id}` through the fixed-tenant detail RPC and return the same company-only allowlist as the client list API.
+- [x] Reject unexpected/PII fields in the RPC normalizer; permit compatibility snapshot fallback only for an explicit empty incomplete-projection marker.
+- [x] Add route, tenant-store, normalizer and migration contract regression tests plus read-only postflight and disposable-staging rollback SQL.
+- [ ] Replay the source migration and verify RPC grants, mismatch fallback, query plan, rollback and signed-in two-tenant detail E2E in disposable staging.
 
 ## 2026-11-28 — Worker-native integration role catalog
 

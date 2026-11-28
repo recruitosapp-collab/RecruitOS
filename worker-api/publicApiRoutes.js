@@ -630,6 +630,26 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
   if (match[2]) {
     let id;
     try { id = decodeURIComponent(match[2]); } catch { return errorResponse('INVALID_ID', 'Resource ID is invalid.', 400, requestId, rateHeaders); }
+    if (resource === 'clients') {
+      let detail;
+      try {
+        if (typeof stores.getClientRegistryRecord !== 'function') throw new Error('Client detail adapter is unavailable.');
+        detail = await stores.getClientRegistryRecord(id);
+      } catch {
+        return errorResponse('REGISTRY_UNAVAILABLE', 'The client detail registry could not be loaded. Retry after the registry is available.', 503, requestId, rateHeaders);
+      }
+      if (!detail || typeof detail !== 'object' || typeof detail.projectionReady !== 'boolean'
+        || (detail.projectionReady && detail.record !== null && (!detail.record || typeof detail.record !== 'object' || Array.isArray(detail.record)))
+        || (!detail.projectionReady && detail.record !== null)) {
+        return errorResponse('REGISTRY_UNAVAILABLE', 'The client detail registry returned an invalid response.', 503, requestId, rateHeaders);
+      }
+      if (detail.projectionReady) {
+        if (!detail.record) return errorResponse('NOT_FOUND', 'Resource was not found.', 404, requestId, rateHeaders);
+        const record = projectRecord(normalizePublicRecord(detail.record, resource), definition, false);
+        return json({ version: 'v1', data: record, request_id: requestId }, 200, rateHeaders);
+      }
+      // Only an explicit empty incomplete-projection marker permits the complete same-tenant snapshot fallback.
+    }
     if (resource === 'recruiters' || resource === 'vendors') {
       let detail;
       try {
