@@ -25,3 +25,11 @@ where p.oid in (
   to_regprocedure('public.recruitos_interview_event_webhook_outbox_trigger()'),
   to_regprocedure('public.recruitos_workspace_webhook_outbox_trigger()')
 );
+
+select
+  count(*) filter (where event_type = 'interview.scheduled') as scheduled_events,
+  count(*) filter (where event_type = 'interview.updated') as updated_events,
+  count(*) filter (where event_type = 'interview.completed') as completed_events
+from public.recruitos_webhook_events
+where resource_type = 'Interview'
+  and created_at >= now() - interval '24 hours';
