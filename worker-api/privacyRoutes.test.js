@@ -26,7 +26,9 @@ function deps({ user = owner, request = created } = {}) {
     calls,
     sessions: { get: async (token) => token === 'valid-session' ? { userId: user.id, expiresAt: now() + 60_000 } : null, revoke: async () => true },
     stores: { readStore: async (key) => key === 'users' ? [user] : key === 'roles' ? roles : [] },
-    privacy: {
+    policyVersion: 'privacy-policy-v1',
+  privacyNoticeVersion: 'privacy-notice-v1',
+  privacy: {
       createRequest: async (item) => { calls.push(['create', item]); return item; },
       listRequests: async () => ({ total: 1, items: [saved] }),
       getRequest: async () => saved,
@@ -53,7 +55,7 @@ test('allows Candidate editors to receive requests without exposing subject refe
   const response = await handlePrivacyRoute(request('/api/privacy/requests', 'POST', {
     subjectRef: 'candidate:CND-00001', requesterRef: 'candidate:CND-00001',
     requesterType: 'data_subject', requestType: 'consent_withdrawal', channel: 'portal',
-    requestedCategories: ['consent_records'], policyVersion: 'policy-v1', privacyNoticeVersion: 'notice-v1',
+    requestedCategories: ['consent_records'],
   }), { ...d, tenantId, now });
   const body = await response.json();
   assert.equal(response.status, 201);
@@ -123,6 +125,18 @@ test('rejects unknown top-level fields around a nested transition command', asyn
   const response = await handlePrivacyRoute(request('/api/privacy/requests/' + requestId, 'PATCH', {
     command: { type: 'verify_identity', method: 'existing_account', evidenceRef: 'proof:session-1' },
     tenantId,
+  }), { ...d, tenantId, now });
+  assert.equal(response.status, 400);
+  assert.equal(d.calls.length, 0);
+});
+
+
+test('rejects browser-supplied policy versions and due dates', async () => {
+  const d = deps();
+  const response = await handlePrivacyRoute(request('/api/privacy/requests', 'POST', {
+    subjectRef: 'candidate:CND-00001', requesterRef: 'candidate:CND-00001',
+    requesterType: 'data_subject', requestType: 'consent_withdrawal', channel: 'portal',
+    requestedCategories: ['consent_records'], policyVersion: 'browser-policy',
   }), { ...d, tenantId, now });
   assert.equal(response.status, 400);
   assert.equal(d.calls.length, 0);
