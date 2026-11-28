@@ -6,7 +6,7 @@ Snapshot: 2026-11-29 (Asia/Kolkata). Repository only: recruitosapp-collab/Recrui
 
 - PR #188: https://github.com/recruitosapp-collab/RecruitOS/pull/188
 - Branch: codex/worker-cutover-integration-main-20261128-r11; base main at b714c7a6840ca05a1760b106e3437d2c2667beba.
-- Snapshot before this audit commit: eec845c4f43128aa37122563499788b34af09f80, 191 ahead / 0 behind main; exact merge base is main.
+- Original source snapshot before Run 18 documentation updates: eec845c4f43128aa37122563499788b34af09f80, 191 ahead / 0 behind main. Current PR #188 head after Run 18 documentation corrections: 15a8cecd64756239cc4b172765fd091a00096122, 196 ahead / 0 behind; exact merge base remains main.
 - PR remains Open / Draft / mergeable. No source PR is merged or closed. No force-push or rebase.
 
 ## Branch ancestry — all 63 Worker-named branches
@@ -308,10 +308,10 @@ Fresh branch search returned 63 names. Every branch was compared directly agains
 ### Data Migration stack
 
 - PR #229 is based on PR #188's earlier head 820a86f6a5b676b53ca992f8df49caf3b4461ebf; its head is 780f4c736538d365c8d8df975f0b515ad22f4c8c.
-- Current PR #188 head eec845c4f43128aa37122563499788b34af09f80 vs #229 head: 26 ahead / 6 behind, merge base 820a86f6a5b676b53ca992f8df49caf3b4461ebf. Not a fast-forward.
-- #233 is an exact child of #229 (base SHA equals #229 head) and adds entity-aware client owner mapping.
+- Current PR #188 head 15a8cecd64756239cc4b172765fd091a00096122 vs #229 head: 26 ahead / 11 behind, merge base 820a86f6a5b676b53ca992f8df49caf3b4461ebf. Not a fast-forward.
+- #233 is an exact child of #229 (base SHA equals #229 head), adds entity-aware client owner mapping, and is 32 ahead / 11 behind current PR #188 (same merge base 820a86f6a5b676b53ca992f8df49caf3b4461ebf).
 - #235 is an exact child of #233 and restricts attachmentDataUrl to the root document field. This closes a real risk where nested attachment payloads could remain in ordinary metadata when attachment authorization was enabled.
-- Latest #235 head 5ffe5547c49b5a0a6fc532219d62fad0df9fd2e3 vs current PR #188: 35 ahead / 6 behind, same merge base 820a86f6a5b676b53ca992f8df49caf3b4461ebf.
+- Latest #235 head 5ffe5547c49b5a0a6fc532219d62fad0df9fd2e3 vs current PR #188: 35 ahead / 11 behind, same merge base 820a86f6a5b676b53ca992f8df49caf3b4461ebf.
 - #229/#233/#235 modify worker.js, worker-api/routeConfig.js, worker.test.js, Data Migration modules, migrations, wrangler.jsonc and UI. They must be selectively ported/reconciled; do not merge the source stack wholesale or close source PRs.
 - The separate #211 → #214 → #216 → #218 → #220 → #221 → #223 → #225 Data Migration chain is not an ancestor of #229. Reconcile parser, source-row diagnostics, submission portability, recruiter ownership relationships and attachment authorization before enabling imports/exports.
 
