@@ -94,3 +94,11 @@ Source refs: `server/index.js` blob `3c88910bdd8b1a3c3adacecf091836c0f36818ec`; 
 - Main still defaults production API traffic to `https://recruitos-api.onrender.com` when `RECRUITOS_API_ORIGIN` is absent. Preview uses `RECRUITOS_PREVIEW_API_ORIGIN` and fails 503 when absent. The fallback remains an intentional rollback path until staging gates pass.
 - #188 now reserves `/api/v1` and `/api/integrations` with a Worker-only 501 before proxying, including encoded/case variants; segment-boundary checks avoid false positives such as `/api/v10` and `/api/integrations-extra`.
 - Node-only Ollama URLs must not be copied into Cloudflare Worker code.
+
+
+### Cutover reservation validation — 2026-11-28
+
+PR #188 now blocks `/api/v1` and `/api/integrations` from the legacy proxy even before the native public API group is enabled. The matcher normalizes case, repeated separators, backslashes and up to four percent-encoding layers, then enforces a path-segment boundary. It does not over-reserve `/api/v10`, `/api/v1foo` or `/api/integrations-extra`.
+
+Local validation: 9/9 Node tests passed for the exact committed fallback helper/test pair. An isolated RecruitOS Cloudflare Worker deployment was accepted (deployment `9e7811b4-aa0e-471c-927e-cd554160d1d5`, version `32dc8c14-d6a9-4497-863a-e4a7fa178dc5`, zero bindings). Public HTTP invocation remained inaccessible from the available clients, so edge execution remains unverified.
+
