@@ -115,7 +115,8 @@ async function sha256(bytes) {
 }
 
 function normalizeSourceManifest(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+    || Object.keys(value).some((key) => !['totalBytes','chunkCount','chunkSha256s','sha256'].includes(key))) return null;
   const { totalBytes, chunkCount, chunkSha256s, sha256: digest } = value;
   if (!Number.isSafeInteger(totalBytes) || totalBytes < 1 || totalBytes > MAX_FILE_BYTES
     || !Number.isInteger(chunkCount) || chunkCount < 1 || chunkCount > MAX_CHUNKS
@@ -768,6 +769,10 @@ export async function handleDataMigrationRoute(request, {
     if (!sourceManifest) return json({ error: 'This import job has no valid immutable source manifest. Create a new job before uploading.', code: 'DATA_MIGRATION_SOURCE_MANIFEST_REQUIRED' }, 409);
     if (!Number.isInteger(chunkIndex) || chunkIndex < 0 || chunkIndex >= sourceManifest.chunkCount || typeof contentBase64 !== 'string') {
       return json({ error: 'Chunk index or base64 content is invalid for this source manifest.' }, 400);
+    }
+    const uploadedCount = Number(job.progress?.sourceChunks || 0);
+    if (chunkIndex > uploadedCount) {
+      return json({ error: 'Upload chunks sequentially so interrupted jobs can resume from the first missing chunk.', code: 'DATA_MIGRATION_SOURCE_CHUNK_OUT_OF_ORDER' }, 409);
     }
     let bytes;
     try { bytes = fromBase64(contentBase64); } catch (error) { return json({ error: error.message }, 400); }
