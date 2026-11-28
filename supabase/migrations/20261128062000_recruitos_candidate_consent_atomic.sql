@@ -162,7 +162,7 @@ begin
   v_occurred_at := nullif(p_consent_event ->> 'occurred_at', '')::timestamptz;
 
   if v_candidate_id is null or length(v_candidate_id) > 128
-    or v_action not in ('captured', 'withdrawn')
+    or v_action is null or v_action not in ('captured', 'withdrawn')
     or v_actor_id is null or length(v_actor_id) > 128
     or v_actor_name is null or length(v_actor_name) > 120
     or v_occurred_at is null then
@@ -224,7 +224,7 @@ begin
   if v_history_event is null
     or v_history_event ->> 'action' <> v_action
     or v_history_event ->> 'actorId' <> v_actor_id
-    or v_history_event ->> 'at' <> v_occurred_at::text
+    or (v_history_event ->> 'at')::timestamptz is distinct from v_occurred_at
     or coalesce(v_history_event ->> 'method', '') <> coalesce(v_method, '')
     or coalesce(v_history_event ->> 'noticeVersion', '') <> coalesce(v_notice_version, '')
     or coalesce(v_history_event ->> 'evidenceReference', '') <> coalesce(v_evidence_reference, '')
@@ -239,7 +239,7 @@ begin
     and value ->> 'entityId' = v_candidate_id
     and value ->> 'action' = case when v_action = 'captured' then 'consent_captured' else 'consent_withdrawn' end
     and value ->> 'actorId' = v_actor_id
-    and value ->> 'at' = v_occurred_at::text;
+    and (value ->> 'at')::timestamptz = v_occurred_at;
 
   if v_audit_event is null then
     raise exception using errcode = '22023', message = 'Candidate consent audit event is missing';
