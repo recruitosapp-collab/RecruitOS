@@ -81,3 +81,15 @@ Paid services or subscriptions, external account changes, WhatsApp/email/calenda
 ## Working rule
 
 Continue through the roadmap without asking for another “next” prompt. Stop only for a decision that cannot safely be inferred, a needed credential/permission, an external/paid action, or a genuine blocker. Consolidate related edits and run existing build/lint checks at useful milestones to conserve usage.
+
+## Cloudflare Worker cutover consolidation — 2026-11-28
+
+- [x] Establish a clean integration branch directly from the current `main` commit; port only the compatible Worker `/api/health` alias and an opt-in legacy-fallback disable guard.
+- [x] Record a method/path parity inventory against `server/index.js` and the current `worker.js` dispatch.
+- [x] Compare all 57 branches returned by the Worker branch search against the exact main SHA; keep divergent/stale branches out of the integration tree.
+- [ ] Reconcile the overlapping Worker route registry/entrypoint changes in the Platform Admin, AI/Billing, Core ATS/CRM, Privacy and Public API chains in their exact dependency order.
+- [ ] Run the full repository Node test suite, Vite build and oxlint locally; do not consume GitHub Actions quota for duplicate checks.
+- [ ] Compile/replay all required migrations in disposable PostgreSQL staging and run rollback/concurrency/two-tenant checks.
+- [ ] Complete authenticated Worker HTTP CRUD, private-file, billing, import/export, webhook and frontend E2E before disabling the production fallback.
+- [ ] Keep the exact Render service `srv-dbuut5jl550s73bocf9g` alive as standby until Cloudflare cutover and rollback are verified.
+- [ ] Remove the hard-coded Render origin/fallback only after staging acceptance; verify no route performs an upstream Render call before any later service deletion decision.

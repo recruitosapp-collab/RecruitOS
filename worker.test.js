@@ -334,3 +334,61 @@ test('serves Worker-native workspace API only behind its explicit feature flag',
     assert.deepEqual(body.workspace.candidates, [{ id: 'candidate-1' }]);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('serves the production /api/health endpoint from Cloudflare without contacting Render', async () => {
+  const originalFetch = globalThis.fetch
+  let upstreamCalled = false
+  globalThis.fetch = async () => { upstreamCalled = true; throw new Error('health must not proxy to Render') }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/health'), {
+      RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    assert.deepEqual(await response.json(), {
+      service: 'recruitos-edge-api',
+      runtime: 'cloudflare-workers',
+      status: 'ok',
+    })
+    assert.equal(upstreamCalled, false)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('restricts the production /api/health endpoint to GET', async () => {
+  const response = await worker.fetch(new Request('https://' + productionHost + '/api/health', { method: 'POST' }), {})
+  assert.equal(response.status, 405)
+  assert.equal(response.headers.get('allow'), 'GET')
+  assert.deepEqual(await response.json(), { error: 'Method not allowed.' })
+})
+
+test('blocks unhandled production API routes before the Render upstream when fallback is explicitly disabled', async () => {
+  const originalFetch = globalThis.fetch
+  let upstreamCalls = 0
+  globalThis.fetch = async () => { upstreamCalls += 1; throw new Error('Render must not be called') }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/not-yet-native'), {
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+      RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+    })
+    assert.equal(response.status, 501)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    assert.equal((await response.json()).code, 'WORKER_LEGACY_FALLBACK_DISABLED')
+    assert.equal(upstreamCalls, 0)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('blocks unhandled preview API routes before the missing-preview-origin response', async () => {
+  const originalFetch = globalThis.fetch
+  let upstreamCalls = 0
+  globalThis.fetch = async () => { upstreamCalls += 1; throw new Error('preview upstream must not be called') }
+  try {
+    const response = await worker.fetch(new Request('https://' + previewHost + '/api/not-yet-native'), {
+      RECRUITOS_TENANT_ID: '11111111-1111-4111-8111-111111111111',
+      RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+    })
+    assert.equal(response.status, 501)
+    assert.equal((await response.json()).code, 'WORKER_LEGACY_FALLBACK_DISABLED')
+    assert.equal(upstreamCalls, 0)
+  } finally { globalThis.fetch = originalFetch }
+})
+

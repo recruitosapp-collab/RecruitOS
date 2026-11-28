@@ -6,6 +6,7 @@ import { handleDocumentRoute } from './worker-api/documentRoutes.js'
 import { handleWorkspaceRoute } from './worker-api/workspaceRoutes.js'
 import { handleTeamReadRoute } from './worker-api/teamReadRoutes.js'
 import { handleSettingsRoute } from './worker-api/settingsRoutes.js'
+import { legacyApiFallbackDisabledResponse } from './worker-api/legacyFallback.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -27,7 +28,7 @@ export default {
 
     // This endpoint reports only the Cloudflare Worker runtime. It deliberately
     // does not proxy to the legacy API, so it cannot mask an upstream outage.
-    if (incomingUrl.pathname === '/api/edge-health') {
+    if (incomingUrl.pathname === '/api/edge-health' || incomingUrl.pathname === '/api/health') {
       if (request.method !== 'GET') {
         return Response.json({ error: 'Method not allowed.' }, {
           status: 405,
@@ -159,6 +160,11 @@ export default {
         });
       }
     }
+
+    // Keep Render as the rollback path until the full Worker route matrix passes staging.
+    // An explicit staging binding can fail closed before origin validation or any upstream fetch.
+    const fallbackDisabledResponse = legacyApiFallbackDisabledResponse(request, env);
+    if (fallbackDisabledResponse) return fallbackDisabledResponse;
 
     if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && configuredApiOrigin && !validApiOrigin(configuredApiOrigin)) {
       return Response.json({ error: 'RecruitOS API origin is misconfigured.' }, {
