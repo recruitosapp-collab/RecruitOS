@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto'
-
 export const PRIVACY_REQUEST_TYPES = Object.freeze(['access', 'correction', 'erasure', 'consent_withdrawal', 'grievance'])
 export const PRIVACY_DATA_CATEGORIES = Object.freeze(['profile', 'resume', 'applications', 'interviews', 'communications', 'consent_records', 'documents', 'financial_references', 'audit_metadata'])
 
@@ -17,6 +15,10 @@ const REASONS = new Set([...CLARIFY, ...REJECT, ...DELETE, ...RETAIN, ...REDACT,
 const FULFILMENT = Object.freeze({ access: 'export_delivered', correction: 'correction_applied', erasure: 'erasure_plan_executed', consent_withdrawal: 'withdrawal_recorded', grievance: 'grievance_responded' })
 
 function need(ok, message) { if (!ok) throw new Error(message) }
+function secureUuid() {
+  need(globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function', 'Secure UUID generation is unavailable.')
+  return globalThis.crypto['randomUUID']()
+}
 function text(value, label, max = 160) {
   need(typeof value === 'string', label + ' is required.')
   const result = value.trim()
@@ -46,7 +48,7 @@ function allow(actor, permission) { return actor.isOwner === true || (Array.isAr
 function requirePermission(actor, permission) { need(allow(actor, permission), 'Missing permission: ' + permission + '.') }
 function event(request, type, actor, at, changedFields, details = {}) {
   return {
-    id: randomUUID(), type, at, actorId: actor.id,
+    id: secureUuid(), type, at, actorId: actor.id,
     actorRole: typeof actor.roleId === 'string' && /^[A-Za-z0-9][A-Za-z0-9:._/-]*$/.test(actor.roleId) ? actor.roleId : null,
     changedFields,
     ...(details.reasonCode ? { reasonCode: details.reasonCode } : {}),
@@ -86,7 +88,7 @@ export function createPrivacyRequest(input, actor, now = new Date().toISOString(
   const dueAt = input.dueAt == null ? null : time(input.dueAt, 'Due date')
   need(dueAt === null || Date.parse(dueAt) >= Date.parse(at), 'Due date cannot precede receipt.')
   const request = {
-    id: input.id == null ? randomUUID() : ref(input.id, 'Request ID'), tenantId,
+    id: input.id == null ? secureUuid() : ref(input.id, 'Request ID'), tenantId,
     subjectRef: ref(input.subjectRef, 'Subject reference'), requesterRef: ref(input.requesterRef, 'Requester reference'),
     requesterType, authorityEvidenceRef, requestType, channel, requestedCategories: [...categories],
     policyVersion: ref(input.policyVersion, 'Policy version', 80), privacyNoticeVersion: ref(input.privacyNoticeVersion, 'Privacy notice version', 80),
@@ -220,7 +222,7 @@ export function buildErasurePlan(request, records, actor, now = new Date().toISO
       retainExceptions.push({ recordRef: item.recordRef, category: item.category, reasonCode: item.reasonCode })
     } else throw new Error('Every record must be reviewed as delete, redact or retain.')
   }
-  return { planId: randomUUID(), requestId: request.id, tenantId: request.tenantId, subjectRef: request.subjectRef, generatedAt, reviewedBy: actor.id, deleteCandidates, redactCandidates, retainExceptions, requiresHumanExecution: true, databaseMutationPerformed: false, privateFileDeletionPerformed: false }
+  return { planId: secureUuid(), requestId: request.id, tenantId: request.tenantId, subjectRef: request.subjectRef, generatedAt, reviewedBy: actor.id, deleteCandidates, redactCandidates, retainExceptions, requiresHumanExecution: true, databaseMutationPerformed: false, privateFileDeletionPerformed: false }
 }
 
 export function approveErasurePlan(request, plan, actor, now = new Date().toISOString()) {
@@ -251,7 +253,7 @@ export function buildAccessExportManifest(request, records, actor, now = new Dat
   actorFor(request, actor); requirePermission(actor, 'privacy:fulfill'); approved(request, 'access')
   const items = recordRefs(records), scope = new Set(request.requestedCategories)
   need(items.every((item) => scope.has(item.category)), 'Export manifest contains a category outside the approved request scope.')
-  return { manifestId: randomUUID(), requestId: request.id, tenantId: request.tenantId, subjectRef: request.subjectRef, generatedAt: time(now, 'Manifest time'), generatedBy: actor.id, schemaVersion: 'recruitos-privacy-export-manifest-v1', items: items.map(({ recordRef, category }) => ({ recordRef, category })), requiresEncryptedDelivery: true, payloadGenerated: false, deliveryPerformed: false }
+  return { manifestId: secureUuid(), requestId: request.id, tenantId: request.tenantId, subjectRef: request.subjectRef, generatedAt: time(now, 'Manifest time'), generatedBy: actor.id, schemaVersion: 'recruitos-privacy-export-manifest-v1', items: items.map(({ recordRef, category }) => ({ recordRef, category })), requiresEncryptedDelivery: true, payloadGenerated: false, deliveryPerformed: false }
 }
 
 export function summarizePrivacyRequest(request) {

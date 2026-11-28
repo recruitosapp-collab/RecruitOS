@@ -19,6 +19,12 @@ const ROUTES = [
     matches: (path) => path === '/api/documents' || path.startsWith('/api/documents/'),
   },
   {
+    group: 'privacy',
+    flag: 'RECRUITOS_WORKER_PRIVACY_ROUTES_ENABLED',
+    requiresPrivacyPolicy: true,
+    matches: (path) => path === '/api/privacy/requests' || /^\/api\/privacy\/requests\/[0-9a-f-]{36}$/i.test(path),
+  },
+  {
     group: 'backup',
     flag: 'RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED',
     requiresEncryptionKey: true,
@@ -144,6 +150,11 @@ export function resolveEnabledRouteConfig({
   if (route.requiresCashfree) {
     if (!hasText(env.CASHFREE_CLIENT_ID)) missingBindings.push('CASHFREE_CLIENT_ID');
     if (!hasText(env.CASHFREE_CLIENT_SECRET)) missingBindings.push('CASHFREE_CLIENT_SECRET');
+  }
+
+  if (route.requiresPrivacyPolicy) {
+    if (!hasText(env.RECRUITOS_PRIVACY_POLICY_VERSION)) missingBindings.push('RECRUITOS_PRIVACY_POLICY_VERSION');
+    if (!hasText(env.RECRUITOS_PRIVACY_NOTICE_VERSION)) missingBindings.push('RECRUITOS_PRIVACY_NOTICE_VERSION');
   }
 
   return Object.freeze({

@@ -10,11 +10,15 @@ const baseEnv = {
   RECRUITOS_BACKUP_SIGNING_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
   CASHFREE_CLIENT_ID: 'test-cashfree-client',
   CASHFREE_CLIENT_SECRET: 'test-cashfree-secret',
+  RECRUITOS_PRIVACY_POLICY_VERSION: 'privacy-policy-v1',
+  RECRUITOS_PRIVACY_NOTICE_VERSION: 'privacy-notice-v1',
 };
 
 const routeCases = [
   { group: 'auth', flag: 'RECRUITOS_WORKER_AUTH_ROUTES_ENABLED', path: '/api/auth/login', method: 'POST' },
   { group: 'documents', flag: 'RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED', path: '/api/documents', method: 'GET' },
+  { group: 'privacy', flag: 'RECRUITOS_WORKER_PRIVACY_ROUTES_ENABLED', path: '/api/privacy/requests', method: 'GET' },
+  { group: 'privacy', flag: 'RECRUITOS_WORKER_PRIVACY_ROUTES_ENABLED', path: '/api/privacy/requests/1f2d0b4a-5e9a-4c6d-9d0b-8c9a4e0a1234', method: 'PATCH' },
   { group: 'backup', flag: 'RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED', path: '/api/backup', method: 'GET' },
   { group: 'ai-usage', flag: 'RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED', path: '/api/ai/usage', method: 'POST' },
   { group: 'platform-admin', flag: 'RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED', path: '/api/platform-admin/workspaces', method: 'GET' },
@@ -81,6 +85,15 @@ test('requires encryption and Cashfree credentials only for the route groups tha
   });
   assert.equal(cashfree.group, 'cashfree');
   assert.ok(cashfree.missingBindings.includes('CASHFREE_CLIENT_SECRET'));
+
+  const privacy = resolveEnabledRouteConfig({
+    pathname: '/api/privacy/requests',
+    method: 'POST',
+    env: { ...baseEnv, RECRUITOS_WORKER_PRIVACY_ROUTES_ENABLED: 'true', RECRUITOS_PRIVACY_NOTICE_VERSION: '' },
+    tenantId,
+  });
+  assert.equal(privacy.group, 'privacy');
+  assert.ok(privacy.missingBindings.includes('RECRUITOS_PRIVACY_NOTICE_VERSION'));
 });
 
 test('rejects malformed Supabase origins and tenant identifiers without exposing values', () => {
@@ -118,6 +131,17 @@ test('does not validate disabled routes or similarly prefixed unrelated paths', 
   assert.equal(resolveEnabledRouteConfig({
     pathname: '/api/documents-evil',
     env: { RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED: 'true' },
+    tenantId,
+  }), null);
+
+  assert.equal(resolveEnabledRouteConfig({
+    pathname: '/api/privacy/requests-evil',
+    env: { RECRUITOS_WORKER_PRIVACY_ROUTES_ENABLED: 'true' },
+    tenantId,
+  }), null);
+  assert.equal(resolveEnabledRouteConfig({
+    pathname: '/api/privacy/requests',
+    env: { RECRUITOS_WORKER_PRIVACY_ROUTES_ENABLED: 'false' },
     tenantId,
   }), null);
 

@@ -243,7 +243,7 @@
     "Cloudflare production deployment and route smoke tests were not performed."
   ],
   "readOnlyVerification": {
-    "verifiedAt": "2026-11-28T04:20:14+05:30",
+    "verifiedAt": "2026-11-28T07:00:34+05:30",
     "projectStatus": "ACTIVE_HEALTHY",
     "postgresVersion": "17.12.0.000",
     "appliedMigrationCount": 10,
@@ -456,7 +456,13 @@
       "workspace_stores is a private server-only persistence bridge; service_role bypasses RLS, so application authorization and explicit tenant_id filtering remain mandatory.",
       "workspace_memberships exists but has zero rows; its schema comment says it is not yet wired into application routes.",
       "platform_admins contains one allowlist row; its schema comment says application bootstrap and authorization are not yet implemented."
-    ]
+    ],
+    "sessionStoreRecords": 0,
+    "candidateRegistryTablesPresent": false,
+    "requirementRegistryTablesPresent": false,
+    "submissionRegistryTablesPresent": false,
+    "privacyRequestTablesPresent": false,
+    "privacyRequestEventsTablePresent": false
   },
   "renderServiceReadOnly": {
     "id": "srv-dbuut5jl550s73bocf9g",
@@ -478,5 +484,52 @@
     "workspaceRouteRegisteredInSource": true,
     "productionDeploymentVerified": false,
     "renderFallbackRemoved": false
+  },
+  "latestAggregateCheck": {
+    "checkedAt": "2026-11-28T01:30:34.000Z",
+    "projectRef": "smabksaqfsnycavanyyv",
+    "projectStatus": "ACTIVE_HEALTHY",
+    "region": "ap-south-1",
+    "postgresVersion": "17.12.0.000",
+    "agencyCount": 2,
+    "workspaceStoreRows": 7,
+    "userRecords": 0,
+    "sessionStoreRecords": 0,
+    "durableSessionRows": 0,
+    "privateDocumentObjects": 0,
+    "candidateRegistryTablesPresent": false,
+    "requirementRegistryTablesPresent": false,
+    "submissionRegistryTablesPresent": false,
+    "privacyRequestTablesPresent": false,
+    "privacyRequestEventsTablePresent": false,
+    "appliedMigrationCount": 10,
+    "disposableStagingBranches": 0,
+    "customerBusinessRecordsObserved": 0,
+    "previewDataCopied": false,
+    "secretsOrUserPayloadsExported": false,
+    "productionDataMutated": false
+  },
+  "privacyRouteSourceState": {
+    "routeGroup": "privacy",
+    "routeFlag": "RECRUITOS_WORKER_PRIVACY_ROUTES_ENABLED",
+    "sourceDefault": "off",
+    "requiredServerBindings": [
+      "RECRUITOS_PRIVACY_POLICY_VERSION",
+      "RECRUITOS_PRIVACY_NOTICE_VERSION"
+    ],
+    "bindingValuesInspected": false,
+    "routeDeployed": false,
+    "migrationFile": "supabase/migrations/20261128070000_recruitos_privacy_request_worker_api.sql",
+    "migrationApplied": false,
+    "fulfillmentEnabled": false,
+    "fulfillmentBehavior": "HTTP 501 until atomic consent/access/correction/erasure executors are staged and verified",
+    "idempotencyHeaderRequired": true,
+    "idempotencyScope": "tenant_id + Idempotency-Key",
+    "requestFingerprint": "SHA-256 over normalized opaque request fields",
+    "sameOriginOriginRequiredFor": [
+      "POST",
+      "PATCH"
+    ],
+    "eventEvidenceHistory": "owner-only"
   }
 }
