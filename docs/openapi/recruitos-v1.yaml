@@ -106,7 +106,7 @@ paths:
       tags: [ATS]
       operationId: getCandidate
       description: Returns one reconciled tenant-scoped candidate profile. Contact, location, work history, education, consent-withdrawal timestamp and retention date are returned only with candidates:pii:read; profile history contains changed field names and timestamps only, never actor names or notes. Resume/document content and private storage keys are never returned.
-      parameters: [{$ref: '#/components/parameters/id'}]
+      parameters: [{$ref: '#/components/parameters/candidateId'}]
       responses:
         '200': {$ref: '#/components/responses/CandidateItem'}
         '401': {$ref: '#/components/responses/Unauthorized'}
@@ -440,6 +440,11 @@ components:
       in: path
       required: true
       schema: { type: string, maxLength: 256 }
+    candidateId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, maxLength: 128 }
   responses:
     Unauthorized:
       description: Missing, invalid, expired or revoked Bearer credential.
@@ -497,7 +502,7 @@ components:
               request_id: { type: string, format: uuid }
               data:
                 type: object
-                required: [id, candidateCode, role, experience, status, source, skills, consentStatus, needsReview, history]
+                required: [id, candidateCode, history]
                 properties:
                   id: { type: string, maxLength: 128 }
                   candidateCode: { type: string, maxLength: 64 }
@@ -529,6 +534,8 @@ components:
                   name: { type: string, maxLength: 160, description: Requires candidates:pii:read. }
                   email: { type: string, maxLength: 254, description: Requires candidates:pii:read. }
                   phone: { type: string, maxLength: 80, description: Requires candidates:pii:read. }
+                  mobile: { type: string, maxLength: 80, description: Requires candidates:pii:read. }
+                  alternatePhone: { type: string, maxLength: 80, description: Requires candidates:pii:read. }
                   location: { type: string, maxLength: 160, description: Requires candidates:pii:read. }
                   workHistory: { type: array, maxItems: 50, items: { type: string, maxLength: 2000 }, description: Requires candidates:pii:read. }
                   education: { type: array, maxItems: 50, items: { type: string, maxLength: 2000 }, description: Requires candidates:pii:read. }

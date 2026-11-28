@@ -495,7 +495,8 @@ function normalizeCandidateProfileHistory(activities) {
   if (!Array.isArray(activities)) return [];
   return activities.filter((activity) => {
     const match = CANDIDATE_ACTIVITY_ID.exec(String(activity?.id || ''));
-    return match && ['Candidate profile created', 'Candidate profile updated'].includes(activity?.action);
+    return match && ['Candidate profile created', 'Candidate profile updated'].includes(activity?.action)
+      && Number.isFinite(Date.parse(String(activity?.at || '')));
   }).slice(0, 50).map((activity) => {
     const match = CANDIDATE_ACTIVITY_ID.exec(String(activity.id));
     const changedFields = String(activity.details || '').split(',')
@@ -506,7 +507,7 @@ function normalizeCandidateProfileHistory(activities) {
       eventId: match[1].toLowerCase(),
       action: activity.action === 'Candidate profile created' ? 'created' : 'updated',
       changedFields: [...new Set(changedFields)],
-      occurredAt: activity.at,
+      occurredAt: new Date(activity.at).toISOString(),
     };
   });
 }
