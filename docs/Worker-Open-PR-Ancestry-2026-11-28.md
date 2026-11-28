@@ -611,7 +611,7 @@ Every branch below was compared individually against main at b714c7a6840ca05a176
 | worker-billing-route-registration-20261128-r1 | 356 | 0 |
 | worker-concurrent-tenant-context-regression | 144 | 0 |
 | worker-cross-tenant-store-session-tests | 118 | 0 |
-| worker-cutover-integration-main-20261128-r11 | 117 | 0 |
+| worker-cutover-integration-main-20261128-r11 | 119 | 0 |
 | worker-gemini-model-discovery-20261128-r12 | 474 | 0 |
 | worker-native-ai-gemini-reservations-20261127 | 261 | 0 |
 | worker-native-fallback-guard-and-ai-route-registry-20261127 | 247 | 0 |
@@ -651,7 +651,14 @@ All 61 Worker-named branches were compared against the same main SHA: 50 returne
 
 ## Final exact branch-head refresh — 2026-11-28
 
-- The live PR #188 metadata confirms base `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`, head `2f8aa4f5c1dcf7238e23327fc04324dbab326f63`, 117 commits ahead and zero behind. The PR is open, Draft and GitHub reports mergeable=true.
+- The live PR #188 metadata confirms base `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`, head `a18ad1ad706de03450ea573b896bae6ace3a2da2`, 119 commits ahead and zero behind. The PR is open, Draft and GitHub reports mergeable=true.
 - All 61 Worker-named branch refs were re-compared to the same main SHA: 50 exact main-ancestor / zero-behind; 11 diverged. The 11 diverged ahead/behind values remain in the earlier table.
 - The complete open-PR REST listing contains 186 open PRs; 183 match the broad Worker/Cloudflare/Render/integration scope. Exact base-SHA to head-SHA matches form 160 parent edges and 23 roots. PR #188 is a separate main-based root; #177/#179 changes were ported selectively, not merged by ancestry.
-- Latest automatic PR checks for head `2f8aa4f5...` are RecruitOS CI run #493 and Quality checks #1092; both failed. Job-log downloads returned `BlobNotFound` 404 and job-step arrays were empty, so the failure cause is unknown. No rerun or manual dispatch was made.
+- Latest automatic PR checks for head `2f8aa4f5...` are RecruitOS CI run #495 and Quality checks #1094; both failed. Job-log downloads returned `BlobNotFound` 404 and job-step arrays were empty, so the failure cause is unknown. No rerun or manual dispatch was made.
+
+
+## Final status refresh — 2026-11-28 18:15 IST
+
+- PR #188 current head `a18ad1ad706de03450ea573b896bae6ace3a2da2`; 119 ahead / 0 behind exact main SHA; 36 files, 4,311 additions, 256 deletions; open Draft, mergeable=true.
+- Latest automatic PR checks are RecruitOS CI #495 and Quality checks #1094; both failed. Job logs return BlobNotFound 404 and job steps are empty. Root cause unknown; no manual retry/dispatch.
+- Atomic team mutations from #177/#179 are selectively ported; #188 remains a separate main-based root. The migration is source-only and tests are authored but unexecuted.
