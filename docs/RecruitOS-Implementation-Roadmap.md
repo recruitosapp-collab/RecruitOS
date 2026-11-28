@@ -46,7 +46,7 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 
 ## Phase 4 — AI and workflow assistance
 
-- [ ] Resume parsing, JD generation, candidate matching and email drafting. Cloudflare Worker-native Gemini generation and authenticated model discovery are implemented behind explicit flags; generation requires durable plan-versioned entitlement, reservation/settlement and external-AI consent/audit. The AI screen identifies Gemini Worker versus explicit Node/Ollama rollback and currently enables only JD drafts in Worker mode because candidate-linked subject references are not yet supplied by the screen. PDF/DOCX/TXT extraction remains Node-only and is disabled in Worker mode. Candidate consent grant/withdrawal UI, candidate-linked subject references, Gemini secret verification, PostgreSQL concurrency/rollback and authenticated Worker-to-Supabase E2E remain.
+- [ ] Resume parsing, JD generation, candidate matching and email drafting. Cloudflare Worker-native Gemini generation and authenticated model discovery are implemented behind explicit flags; generation requires durable plan-versioned entitlement, reservation/settlement and external-AI consent/audit. The AI screen identifies Gemini Worker versus explicit Node/Ollama rollback and currently enables only JD drafts in Worker mode because candidate-linked subject references are not yet supplied by the screen. Worker-native bounded UTF-8 TXT extraction is now implemented behind a separate default-off route flag (200 KB decoded file / 280 KB request); extraction is local, stores no file and makes no Gemini call. PDF/DOCX remain available only through the explicit Node rollback extractor and stay disabled in Worker mode. Candidate consent grant/withdrawal UI, candidate-linked subject references, Gemini secret verification, PostgreSQL concurrency/rollback and authenticated Worker-to-Supabase E2E remain.
 - [ ] Later: interview summary, agreement/invoice extraction, business assistant, forecasts and collection risk.
 - Acceptance: every result is traceable, editable and user-approved before consequential actions. No paid API or external provider is enabled without explicit approval.
 
@@ -224,3 +224,15 @@ Coordination comments were posted on #118, #132, #136, #110, #113, #71 and Platf
 - [x] Keep the legacy signed-delta form only for the Node rollback API; if a Worker is detected without the new contract, show a disabled state and never send a legacy balance-changing request.
 - [ ] Execute the new UI contract and billing lifecycle tests with Node, then run the full test/build/lint suite.
 - [ ] Keep the adjustment feature flag off until the UI child PR is integrated into the registered Worker route chain and isolated PostgreSQL/Worker staging passes.
+
+
+## Worker-native resume TXT extraction — 2026-11-28
+
+- [x] Add POST /api/ai/extract-resume as a separately gated Worker route using the authenticated AI Assistant session/role checks and tenant-bound Supabase configuration.
+- [x] Decode only canonical base64 UTF-8 .txt files locally in the Worker; reject PDF/DOCX, invalid UTF-8, control characters, path-like filenames and empty content.
+- [x] Enforce a 200 KB decoded-text limit and 280 KB streaming JSON-body limit before processing; do not persist the uploaded file, call Gemini or reserve credits during extraction.
+- [x] Advertise the extraction capability from authenticated Gemini model discovery only when the separate RECRUITOS_WORKER_AI_RESUME_EXTRACTION_ROUTES_ENABLED flag is on; keep the route flag off by default.
+- [x] Update the AI Assistant to enable Worker uploads only when the capability is advertised, accept TXT only in Worker mode, and preserve PDF/DOCX/TXT extraction in the explicit Node rollback mode.
+- [ ] Execute the new extraction, route-config and Worker dispatch tests with the repository Node runner; run the full test/build/lint suite.
+- [ ] Verify the route in an isolated authenticated Cloudflare Worker + Supabase staging environment before enabling the flag.
+- [ ] Keep CV/matching/email generation disabled in Worker mode until tenant-level and candidate-specific external-AI consent management and opaque subject references are wired into the screen.

@@ -968,6 +968,61 @@ test('registered Worker Gemini route fails closed on missing tenant users store 
 });
 
 
+test('Worker TXT resume extraction is separately gated, needs no Gemini secret, and fails closed without its auth store', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    calls.push({ url, init });
+    if (url.hostname === 'recruitos-staging.supabase.co' && url.pathname === '/rest/v1/workspace_stores') return Response.json([]);
+    if (url.hostname === 'legacy-api.example.test') throw new Error('resume extraction must never fall through to Render');
+    throw new Error('unexpected request: ' + url.pathname);
+  };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/extract-resume', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Cookie': 'recruitos_session=session-token-abcdefghijklmnopqrstuvwxyz',
+      },
+      body: JSON.stringify({ fileName: 'resume.txt', dataUrl: 'data:text/plain;base64,SGVsbG8=' }),
+    }), {
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      RECRUITOS_WORKER_AI_RESUME_EXTRACTION_ROUTES_ENABLED: 'true',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'AI_AUTH_STORE_UNAVAILABLE');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url.pathname, '/rest/v1/workspace_stores');
+    assert.equal(calls[0].url.searchParams.get('tenant_id'), 'eq.9d2aa51c-c29c-4602-8d2c-60a19c482218');
+    assert.equal(calls.some(({ url }) => url.hostname === 'legacy-api.example.test'), false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('enabled Worker TXT resume extraction keeps unsupported methods inside the Worker', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; throw new Error('method rejection must happen before Supabase'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/extract-resume', {
+      method: 'GET',
+      headers: { Cookie: 'recruitos_session=session-token-abcdefghijklmnopqrstuvwxyz' },
+    }), {
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      SUPABASE_URL: 'https://recruitos-staging.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-secret',
+      RECRUITOS_WORKER_AI_RESUME_EXTRACTION_ROUTES_ENABLED: 'true',
+      RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
+    });
+    assert.equal(response.status, 405);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test('Worker billing entitlement and AI-ledger reads use the tenant-scoped durable RPC without Render or JSON settings', async () => {
   const originalFetch = globalThis.fetch;
   const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';

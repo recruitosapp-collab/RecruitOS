@@ -43,6 +43,12 @@ const ROUTES = [
     ),
   },
   {
+    group: 'ai-resume-extraction',
+    flag: 'RECRUITOS_WORKER_AI_RESUME_EXTRACTION_ROUTES_ENABLED',
+    matchesPath: (path) => path === '/api/ai/extract-resume',
+    matches: (path, method) => path === '/api/ai/extract-resume' && method === 'POST',
+  },
+  {
     group: 'ai-usage',
     flag: 'RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED',
     matches: (path) => path === '/api/ai/usage',

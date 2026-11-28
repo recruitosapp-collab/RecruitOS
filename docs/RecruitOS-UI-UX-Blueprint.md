@@ -27,7 +27,7 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 | Reports | KPI reports with dates/filters and CSV export; dashboard totals link back to source rows |
 | Documents | Templates, edit/upload/view/delete, linked entity, version and Word/PDF export; access follows record permissions |
 | Settings | Agency/legal/billing defaults; owner-managed role matrix; interactive reporting hierarchy; member add/disable/role/supervisor assignment; audit and export controls |
-| AI workspace | Provider-aware model discovery; Cloudflare mode uses the configured Gemini Worker after durable consent and credit checks, while explicit Node rollback uses Ollama. Worker mode currently enables JD drafts only; candidate-linked CV/matching/email tasks stay disabled until the screen supplies durable subject references. PDF/DOCX/TXT extraction remains Node-only and is disabled in Worker mode. All outputs remain reviewable drafts with source links and accept/reject actions |
+| AI workspace | Provider-aware model discovery; Cloudflare mode uses the configured Gemini Worker after durable consent and credit checks, while explicit Node rollback uses Ollama. Worker mode currently enables JD drafts only; candidate-linked CV/matching/email tasks stay disabled until the screen supplies durable subject references. Worker resume extraction is separately gated and accepts bounded UTF-8 TXT locally (no file persistence or Gemini call); PDF/DOCX remain Node-rollback-only. All outputs remain reviewable drafts with source links and accept/reject actions |
 
 ## Owner-managed roles and hierarchy
 
