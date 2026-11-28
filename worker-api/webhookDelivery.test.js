@@ -40,6 +40,8 @@ test('rejects unsafe webhook destinations including private address literals', (
     'http://hooks.example.com/events',
     'https://localhost/events',
     'https://127.0.0.1/events',
+    'https://8.8.8.8/events',
+    'https://localhost./events',
     'https://10.0.0.8/events',
     'https://192.168.1.2/events',
     'https://169.254.169.254/latest/meta-data',
