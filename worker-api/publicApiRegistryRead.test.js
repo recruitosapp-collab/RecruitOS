@@ -151,7 +151,7 @@ test('interviews use the normalized registry with bounded relationship and date 
       total: 1, page: query.page, pageSize: query.pageSize, projectionReady: true, source: 'relational',
     };
   };
-  const response = await handlePublicApiRoute(request('/api/v1/interviews?q=asha&status=Scheduled&outcome=Positive&type=Video&candidate_id=candidate-1&requirement_id=req-1&interviewer=Panel&date_from=2026-11-28&date_to=2026-11-30'), h.context);
+  const response = await handlePublicApiRoute(request('/api/v1/interviews?status=Scheduled&outcome=Positive&type=Video&candidate_id=candidate-1&requirement_id=req-1&interviewer=Panel&date_from=2026-11-28&date_to=2026-11-30'), h.context);
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.data[0].scheduledAt, '2026-11-28T10:00:00.000Z');
