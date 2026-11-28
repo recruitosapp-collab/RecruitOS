@@ -88,3 +88,45 @@ The exact Render service `srv-dbuut5jl550s73bocf9g` in workspace `tea-dbuj5hdg1s
 ## Release gates
 
 Do not disable fallback in production or delete/suspend/modify the standby service until all Worker route families pass disposable staging: auth/session, tenant isolation, users/roles/audit, workspace CRUD, private documents and storage compensation, platform admin, billing/Cashfree, AI, imports/exports, normalized registry reads/writes, webhook delivery, privacy workflows, and frontend/browser E2E. Verify rollback by re-enabling the standby path before any final cutover. Do not claim production has switched until the production Worker configuration and smoke evidence confirm it.
+
+## Exact open-PR parent/head SHA ledger
+
+Each row records the PR's GitHub base SHA and head SHA at this review. For stacked PRs, the child base SHA equals the immediately preceding parent's head SHA.
+
+| Chain | PR | Base SHA | Head SHA |
+|---|---:|---|---|
+| Consolidation | #115 | `b714c7a6840ca05a1760b106e3437d2c2667beba` (main) | `d3fff523ef4f3a681fb0dfec975b230d3a94681f` |
+| Consolidation | #119 | `d3fff523ef4f3a681fb0dfec975b230d3a94681f` (#115) | `4bc07569beb61ffac8ae2c5d8fa461dcab75243c` |
+| Health parity | #137 | `b714c7a6840ca05a1760b106e3437d2c2667beba` (main) | `984b516f1e0fef8dc13ca75ec1147c6dccb1b2fa` |
+| Core ATS / placement | #143 | `25c56e95bd08dafadbf66048a9524aaa9dd65019` (#142) | `60505cc12a3e647306fbd5129b43eb8c7937924c` |
+| Core ATS / interview | #145 | `60505cc12a3e647306fbd5129b43eb8c7937924c` (#143) | `ce3b671a5d766088a08924b1702dcd78464fb2fb` |
+| Core ATS / placement | #151 | `ce3b671a5d766088a08924b1702dcd78464fb2fb` (#145) | `0dfe41bc19922b1beee7690aa2c8a8cb2435b463` |
+| Core ATS / interview UI | #184 | `0dfe41bc19922b1beee7690aa2c8a8cb2435b463` (#151) | `4fbc20029a04f8d20c99da11c9cf77be0a3736ab` |
+| Separate fallback / AI registry | #153 | `ce3b671a5d766088a08924b1702dcd78464fb2fb` (#145) | `612233c317e47e7d2e92ac3ac618d2413bccdf17` |
+| Billing foundation | #154 | `d8c346a355b05d973fae812e50d3456a72837292` (backup-quiescence branch) | `7cd0150e0975ad2e6972f677758679b70ae93570` |
+| Fallback / Platform Admin | #156 | `7cd0150e0975ad2e6972f677758679b70ae93570` (#154) | `faf2a7e8b6561f1670e06f6fed46ec9b7984b55b` |
+| Platform Admin | #159 | `faf2a7e8b6561f1670e06f6fed46ec9b7984b55b` (#156) | `d369a02aa693da7d4c3e17f53789cdac47fa15ca` |
+| Platform Admin controls | #161 | `d369a02aa693da7d4c3e17f53789cdac47fa15ca` (#159) | `e91152a2096869189b66c3ce3d035576a8538631` |
+| Platform Admin SQL fix | #163 | `e91152a2096869189b66c3ce3d035576a8538631` (#161) | `d618b2224613af38dab26063f0f2c050eeb29478` |
+| Route method guard | #170 | `d618b2224613af38dab26063f0f2c050eeb29478` (#163) | `932ccf663db70aab91751646b099f7c322ca67a5` |
+| Streamed body limits | #175 | `932ccf663db70aab91751646b099f7c322ca67a5` (#170) | `c685c57a62b7b89743b0b8cf343421372aafa3e5` |
+| Atomic team/audit | #177 | `c685c57a62b7b89743b0b8cf343421372aafa3e5` (#175) | `7550840e8a92f98f7a11ebe04e92ccbf2ad5e730` |
+| Strict team booleans | #179 | `7550840e8a92f98f7a11ebe04e92ccbf2ad5e730` (#177) | `cf875ce6d238e485cf7ff93ab6e9fe04f4b94307` |
+| Atomic settings/audit | #183 | `cf875ce6d238e485cf7ff93ab6e9fe04f4b94307` (#179) | `73fe1351c1369ed3dae72b974d8ceb4770aea44c` |
+| Atomic workspace/audit | #186 | `73fe1351c1369ed3dae72b974d8ceb4770aea44c` (#183) | `53a9bc5c9159a2d2aad3dabd5bba932be384d77f` |
+| Public API/webhooks | #187 | `53a9bc5c9159a2d2aad3dabd5bba932be384d77f` (#186) | `6f04c9cd97a315e067e3cee4776b1de575094d85` |
+| Gemini/billing | #157 | `09ad1bf5d185ca62aee1c692d3513f1a4b0ad047` (#139) | `6289749d8dbe22c2a8445b8822844ef84a9588ab` |
+| Cashfree lifecycle | #160 | `6289749d8dbe22c2a8445b8822844ef84a9588ab` (#157) | `a39e948635b4472674d4119a404e1d133a26231a` |
+| Billing route registration | #164 | `a39e948635b4472674d4119a404e1d133a26231a` (#160) | `7106cbb8202f88ae1d9bd2d00765f8a788073e1b` |
+| Cashfree contract | #167 | `7106cbb8202f88ae1d9bd2d00765f8a788073e1b` (#164) | `a32d3836b08bbe576f63ed01304f33ed7e85799c` |
+| FIFO credit allocation | #169 | `a32d3836b08bbe576f63ed01304f33ed7e85799c` (#167) | `67b7cd137a21cc68c8887a5def9cf3a862c89392` |
+| AI credit top-up | #172 | `67b7cd137a21cc68c8887a5def9cf3a862c89392` (#169) | `071df2982f3b40f46e9f274050fc9e8ff7a38ad5` |
+| Raw-byte webhook | #176 | `071df2982f3b40f46e9f274050fc9e8ff7a38ad5` (#172) | `994345e54cb671ff1e9c955143df5e208e15c244` |
+| AI credit adjustment route | #173 | `67b7cd137a21cc68c8887a5def9cf3a862c89392` (#169) | `978efefc7aa550b06cc7ee3dce719bd821d36a5b` |
+| AI credit UI | #180 | `978efefc7aa550b06cc7ee3dce719bd821d36a5b` (#173) | `1a9073b26dcd8dff6f25b5140d53398a2bced9ec` |
+| Gemini model discovery | #182 | `1a9073b26dcd8dff6f25b5140d53398a2bced9ec` (#180) | `5fb27698f816505fe0d03dc8adad8edeeca90627` |
+| TXT resume extraction | #185 | `5fb27698f816505fe0d03dc8adad8edeeca90627` (#182) | `a2d51392b335a5c448516ba82eae57de7a6af180` |
+| Candidate duplicate/privacy | #178 | `58d814e18870bea2f425633706973740c0d45b31` (submission UI branch) | `149b6a8f3da2642a5df5cfda58a03fabb9b6a210` |
+| DPDP privacy API | #181 | `149b6a8f3da2642a5df5cfda58a03fabb9b6a210` (#178) | `f8a771f856b2f704c37f9c22dd1aa183478b35e8` |
+
+The branch heads above are snapshots at review time; if a source PR advances, refresh this ledger before attempting any integration.
