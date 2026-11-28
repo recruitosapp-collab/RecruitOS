@@ -110,7 +110,7 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {} }
   // Encoded path separators can turn a single route parameter into multiple
   // segments after a downstream decode. Reject them at the registry boundary,
   // including double-encoded separators discovered in the bounded candidates.
-  const hasEncodedPathSeparator = candidates.some((candidate) => /%(?:2f|5c)/i.test(candidate));
+  const hasEncodedPathSeparator = /%(?:25)*(?:2f|5c)/i.test(String(pathname || ''));
   const pathSupported = pathname === canonicalPath
     && matchedPath === canonicalPath
     && !hasEncodedPathSeparator
