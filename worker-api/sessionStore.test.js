@@ -14,12 +14,24 @@ const userId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566'
 
 test('creates a random bearer token but persists only its SHA-256 digest', async () => {
   let captured
+  const requests = [];
   const repository = createSessionRepository({
     ...config,
-    fetchImpl: async (_url, init) => { captured = { init, body: JSON.parse(init.body) }; return new Response(null, { status: 201 }) },
+    fetchImpl: async (url, init = {}) => {
+      const parsed = new URL(url);
+      requests.push({ url: parsed, init });
+      if (parsed.pathname.endsWith('/workspace_memberships')) return Response.json([{ user_id: userId, status: 'active' }]);
+      captured = { init, body: JSON.parse(init.body) };
+      return new Response(null, { status: 201 });
+    },
   })
   const session = await repository.create(userId)
   assert.equal(session.token.length, 43)
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].url.pathname, '/rest/v1/workspace_memberships');
+  assert.equal(requests[0].url.searchParams.get('tenant_id'), `eq.${config.tenantId}`);
+  assert.equal(requests[0].url.searchParams.get('user_id'), `eq.${userId}`);
+  assert.equal(requests[0].url.searchParams.get('status'), 'eq.active');
   assert.equal(captured.body.tenant_id, config.tenantId)
   assert.equal(captured.body.user_id, userId)
   assert.match(captured.body.token_hash, /^[a-f0-9]{64}$/)
@@ -29,19 +41,28 @@ test('creates a random bearer token but persists only its SHA-256 digest', async
 })
 
 test('looks up only a live session inside the configured tenant', async () => {
-  let requested
+  let requested;
+  let membershipRequested;
   const repository = createSessionRepository({
     ...config,
     fetchImpl: async (url) => {
-      requested = new URL(url)
-      return Response.json([{ user_id: userId, expires_at: '2026-11-24T11:00:00.000Z' }])
+      const parsed = new URL(url);
+      if (parsed.pathname.endsWith('/workspace_memberships')) {
+        membershipRequested = parsed;
+        return Response.json([{ user_id: userId, status: 'active' }]);
+      }
+      requested = parsed;
+      return Response.json([{ user_id: userId, expires_at: '2026-11-24T11:00:00.000Z' }]);
     },
   })
   const session = await repository.get('a'.repeat(43))
   assert.deepEqual(session, { userId, expiresAt: Date.parse('2026-11-24T11:00:00.000Z') })
   assert.equal(requested.searchParams.get('tenant_id'), `eq.${config.tenantId}`)
   assert.equal(requested.searchParams.get('expires_at'), 'gt.2026-11-24T10:00:00.000Z')
-  assert.match(requested.searchParams.get('token_hash'), /^eq\.[a-f0-9]{64}$/)
+  assert.match(requested.searchParams.get('token_hash'), /^eq\.[a-f0-9]{64}$/);
+  assert.equal(membershipRequested.searchParams.get('tenant_id'), \`eq.\${config.tenantId}\`);
+  assert.equal(membershipRequested.searchParams.get('user_id'), \`eq.\${userId}\`);
+  assert.equal(membershipRequested.searchParams.get('status'), 'eq.active')
 })
 
 test('returns null for malformed tokens or absent sessions', async () => {
@@ -85,3 +106,50 @@ test('enforces a bounded session lifetime', async () => {
   await assert.rejects(repository.create(userId, 1000), /lifetime is invalid/)
   await assert.rejects(repository.create(userId, 31 * 24 * 60 * 60 * 1000), /lifetime is invalid/)
 })
+
+
+test('refuses to create a durable session without active membership', async () => {
+  let sessionInsertCalls = 0;
+  let membershipRequested;
+  const repository = createSessionRepository({
+    ...config,
+    fetchImpl: async (url) => {
+      const parsed = new URL(url);
+      if (parsed.pathname.endsWith('/workspace_memberships')) {
+        membershipRequested = parsed;
+        return Response.json([]);
+      }
+      sessionInsertCalls += 1;
+      return new Response(null, { status: 201 });
+    },
+  });
+  await assert.rejects(repository.create(userId), /active workspace membership is required/);
+  assert.equal(sessionInsertCalls, 0);
+  assert.equal(membershipRequested.searchParams.get('tenant_id'), `eq.${config.tenantId}`);
+});
+
+test('revokes an otherwise live session when membership is no longer active', async () => {
+  let membershipRequested;
+  let revoked = false;
+  const repository = createSessionRepository({
+    ...config,
+    fetchImpl: async (url, init = {}) => {
+      const parsed = new URL(url);
+      if (parsed.pathname.endsWith('/workspace_memberships')) {
+        membershipRequested = parsed;
+        return Response.json([]);
+      }
+      if (init.method === 'DELETE') {
+        revoked = true;
+        return new Response(null, { status: 204 });
+      }
+      return Response.json([{ user_id: userId, expires_at: '2026-11-24T11:00:00.000Z' }]);
+    },
+  });
+  const session = await repository.get('e'.repeat(43));
+  assert.equal(session, null);
+  assert.equal(revoked, true);
+  assert.equal(membershipRequested.searchParams.get('tenant_id'), `eq.${config.tenantId}`);
+  assert.equal(membershipRequested.searchParams.get('user_id'), `eq.${userId}`);
+});
+
