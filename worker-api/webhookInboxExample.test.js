@@ -242,5 +242,7 @@ test('PostgreSQL schema has unique event and delivery keys and stores no payload
   const sql = await readFile(new URL('../examples/webhooks/postgres-inbox.sql', import.meta.url), 'utf8');
   assert.match(sql, /PRIMARY KEY\s*\(consumer_id,\s*event_id\)/i);
   assert.match(sql, /UNIQUE\s*\(consumer_id,\s*delivery_id\)/i);
-  const columns = sql.match(/CREATE TABLE IF NOT EXISTS recruitos_receiver_webhook_inbox\\s*\\(([\\s\\S]*?)\\);/i)?.[1] || '';\n  assert.ok(columns, 'expected the inbox table definition');\n  assert.doesNotMatch(columns, /\\b(?:raw_body|payload_json|signature|secret_ciphertext)\\b/i);
+  const columns = sql.match(/CREATE TABLE IF NOT EXISTS recruitos_receiver_webhook_inbox\s*\(([\s\S]*?)\);/i)?.[1] || '';
+  assert.ok(columns, 'expected the inbox table definition');
+  assert.doesNotMatch(columns, /\b(?:raw_body|payload_json|signature|secret_ciphertext)\b/i);
 });
