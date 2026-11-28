@@ -580,3 +580,22 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [x] Keep role catalog reads inside the existing public-api Worker route group; no `/api/roles` Node/Render dependency is added to the Integrations UI.
 - [x] Return only allowlisted role metadata; no users, role secrets or unrelated permissions.
 - [ ] Validate role catalog response and Admin UI against signed-in two-tenant Worker staging.
+
+
+## P0 data portability and migration foundation — 2026-11-28
+
+- [x] Add tenant-scoped import/export jobs for CSV, XLSX and versioned signed JSON archives, with owner-only Worker routes, ordered resumable chunks, idempotency keys, dry-run preview, row validation, duplicate detection, relationship checks, row-level error reports, explicit commit and append-only audit events.
+- [x] Add vendor-neutral Generic ATS, Generic HRMS and Generic CRM field-name templates, custom mapping overrides, blank CSV template downloads and stable external-ID preservation. These are starter mappings only; no named vendor connector is claimed.
+- [x] Preserve record IDs, external IDs, nested fields and relationship references in JSON/record_json archives. Generic external IDs become stable imported IDs when the source omits a RecruitOS ID.
+- [x] Exclude credentials, password hashes, sessions, tokens, API secrets, tenant/user/actor IDs, owner permissions, role/membership/settings, audit history and AI credit/payment balances from portable archives.
+- [x] Add explicit document/attachment authorization; source/preview/export job chunks use AES-256-GCM at rest, and imported attachments are written under the destination tenant's private-storage encryption derivation.
+- [x] Add tenant-scoped snapshot RPC, atomic import-apply RPC, optimistic workspace/document/audit timestamps, RLS + FORCE RLS and direct-table privilege revocation.
+- [x] Add hourly expired-payload purge RPC/Cloudflare Cron; seven-day source, preview and artifact payloads are removed while minimal job and append-only audit metadata remain.
+- [x] Integrate owner-only Data Migration as a tab in Admin > Integrations, reusing the existing `/api/integrations/*` public-API dispatcher and its no-legacy-proxy guard; data migration has a separate default-off feature flag and requires document-encryption/archive-signing bindings.
+- [ ] Execute Node repository/route/format/SQL/route-config/public-API tests, full repository tests, Vite build and oxlint.
+- [ ] Apply the migration only to a disposable non-production Supabase branch; test replay, rollback, concurrent workspace edits, chunk replay with fresh AES-GCM IVs, wrong-key/tampered ciphertext, import idempotency and retention purge.
+- [ ] Verify authenticated Cloudflare staging with isolated tenant and private Storage fixtures. Keep both public-API and data-migration flags off until the combined Platform Foundation/public-API route chain passes.
+- [ ] Add a paginated error-report endpoint for very large imports and continue Gemini/AI-credit/subscription/Cashfree Worker work after the migration foundation is validated.
+- [ ] Add named ATS/HRMS/CRM connectors only after verified source schemas, field mappings and relationship semantics are available.
+
+The migration branch is source-only. No shared/production migration has been applied, no production workspace was mutated, and no Preview tenant data was copied into production.
