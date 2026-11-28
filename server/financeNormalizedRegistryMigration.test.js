@@ -10,7 +10,7 @@ const rollback = await readFile(new URL('supabase/verification/finance_normalize
 
 test('creates tenant-scoped invoice, line, adjustment, event and follow-up tables', () => {
   for (const table of ['invoices','invoice_items','invoice_adjustments','invoice_events','invoice_adjustment_events','collection_followups','collection_followup_events','recruitos_finance_registry_state']) {
-    assert.match(migration, new RegExp('create table if not exists public\\.' + table, 'i'));
+    assert.ok(migration.toLowerCase().includes('create table if not exists public.' + table));
   }
   assert.match(migration, /primary key \(tenant_id, invoice_id\)/i);
   assert.match(migration, /foreign key \(tenant_id, payment_id\) references public\.payments/i);
