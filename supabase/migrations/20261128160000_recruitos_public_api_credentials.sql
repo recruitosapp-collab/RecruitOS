@@ -315,6 +315,7 @@ begin
     and (k.expires_at is null or k.expires_at > now());
   if not found then return null; end if;
   if not exists (select 1 from public.agencies a where a.id = v_key.tenant_id) then return null; end if;
+  if not exists (select 1 from public.workspace_memberships m where m.tenant_id = v_key.tenant_id and m.user_id = v_key.created_by::text and m.status = 'active') then return null; end if;
   update public.recruitos_public_api_keys set last_used_at = now() where id = v_key.id;
   return jsonb_build_object(
     'tenant_id', v_key.tenant_id, 'key_id', v_key.id, 'scopes', v_key.scopes,
