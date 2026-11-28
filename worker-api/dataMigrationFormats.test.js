@@ -82,12 +82,12 @@ test('CSV parser enforces column, row and total-cell limits while parsing', () =
   const tooWide = Array.from({ length: 257 }, (_, index) => 'field_' + index).join(',');
   assert.throws(() => parseCsv(tooWide), /256 column limit/);
 
-  const tooManyRows = ['id', ...Array.from({ length: 100_001 }, (_, index) => 'row-' + index)].join('\\n');
+  const tooManyRows = ['id', ...Array.from({ length: 100_001 }, (_, index) => 'row-' + index)].join('\n');
   assert.throws(() => parseCsv(tooManyRows), /100,000 row limit/);
 
   const header = Array.from({ length: 256 }, (_, index) => 'field_' + index).join(',');
   const dataRows = Array.from({ length: 1_953 }, () => Array(256).fill('x').join(','));
-  assert.throws(() => parseCsv([header, ...dataRows].join('\\n')), /500,000 cell limit/);
+  assert.throws(() => parseCsv([header, ...dataRows].join('\n')), /500,000 cell limit/);
 });
 
 test('CSV and XLSX serializers refuse tabular output outside parser limits', () => {
