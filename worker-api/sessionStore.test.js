@@ -20,7 +20,7 @@ test('creates a random bearer token but persists only its SHA-256 digest', async
     fetchImpl: async (url, init = {}) => {
       const parsed = new URL(url);
       requests.push({ url: parsed, init });
-      if (parsed.pathname.endsWith('/workspace_memberships')) return Response.json([{ user_id: userId, status: 'active' }]);
+      if (parsed.pathname.endsWith('/workspace_memberships')) return Response.json([{ tenant_id: config.tenantId, user_id: userId, status: 'active' }]);
       captured = { init, body: JSON.parse(init.body) };
       return new Response(null, { status: 201 });
     },
@@ -32,6 +32,7 @@ test('creates a random bearer token but persists only its SHA-256 digest', async
   assert.equal(requests[0].url.searchParams.get('tenant_id'), `eq.${config.tenantId}`);
   assert.equal(requests[0].url.searchParams.get('user_id'), `eq.${userId}`);
   assert.equal(requests[0].url.searchParams.get('status'), 'eq.active');
+  assert.equal(requests[0].url.searchParams.get('select'), 'tenant_id,user_id,status');
   assert.equal(captured.body.tenant_id, config.tenantId)
   assert.equal(captured.body.user_id, userId)
   assert.match(captured.body.token_hash, /^[a-f0-9]{64}$/)
@@ -49,7 +50,7 @@ test('looks up only a live session inside the configured tenant', async () => {
       const parsed = new URL(url);
       if (parsed.pathname.endsWith('/workspace_memberships')) {
         membershipRequested = parsed;
-        return Response.json([{ user_id: userId, status: 'active' }]);
+        return Response.json([{ tenant_id: config.tenantId, user_id: userId, status: 'active' }]);
       }
       requested = parsed;
       return Response.json([{ user_id: userId, expires_at: '2026-11-24T11:00:00.000Z' }]);
@@ -151,5 +152,24 @@ test('revokes an otherwise live session when membership is no longer active', as
   assert.equal(revoked, true);
   assert.equal(membershipRequested.searchParams.get('tenant_id'), `eq.${config.tenantId}`);
   assert.equal(membershipRequested.searchParams.get('user_id'), `eq.${userId}`);
+});
+
+
+
+test('rejects an active membership row returned for a different tenant', async () => {
+  let sessionInsertCalls = 0;
+  const repository = createSessionRepository({
+    ...config,
+    fetchImpl: async (url) => {
+      const parsed = new URL(url);
+      if (parsed.pathname.endsWith('/workspace_memberships')) {
+        return Response.json([{ tenant_id: '33333333-3333-4333-8333-333333333333', user_id: userId, status: 'active' }]);
+      }
+      sessionInsertCalls += 1;
+      return new Response(null, { status: 201 });
+    },
+  });
+  await assert.rejects(repository.create(userId), /active workspace membership is required/);
+  assert.equal(sessionInsertCalls, 0);
 });
 

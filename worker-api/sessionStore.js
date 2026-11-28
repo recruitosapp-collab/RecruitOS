@@ -72,7 +72,7 @@ export function createSessionRepository({
   async function hasActiveMembership(userId) {
     const user = validUuid(userId, 'user ID');
     const url = membershipUrl();
-    url.searchParams.set('select', 'user_id,status');
+    url.searchParams.set('select', 'tenant_id,user_id,status');
     url.searchParams.set('tenant_id', `eq.${tenant}`);
     url.searchParams.set('user_id', `eq.${user}`);
     url.searchParams.set('status', 'eq.active');
@@ -81,7 +81,7 @@ export function createSessionRepository({
     let rows;
     try { rows = await response.json(); } catch { throw new Error('RecruitOS membership store returned an invalid response.'); }
     if (!Array.isArray(rows) || rows.length > 1) throw new Error('RecruitOS membership store returned an unexpected result.');
-    return rows.length === 1 && rows[0]?.user_id === user && rows[0]?.status === 'active';
+    return rows.length === 1 && rows[0]?.tenant_id === tenant && rows[0]?.user_id === user && rows[0]?.status === 'active';
   }
 
   async function revoke(token) {
@@ -153,4 +153,5 @@ export function createSessionRepository({
     },
   });
 }
+
 
