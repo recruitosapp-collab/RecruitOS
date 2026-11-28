@@ -194,6 +194,12 @@ test('XLSX parser rejects cells whose row reference disagrees with the containin
   await assert.rejects(() => parseXlsx(bytes), /does not match its worksheet row/);
 });
 
+test('XLSX parser matches row, cell-reference and cell-type attributes exactly', async () => {
+  const xml = '<worksheet><sheetData><row custom-r="9" r="1"><c custom-r="A99" r="A1" custom-t="b" t="inlineStr"><is><t>id</t></is></c></row><row custom-r="8" r="2"><c custom-r="B99" r="A2" custom-t="b" t="inlineStr"><is><t>candidate-1</t></is></c></row></sheetData></worksheet>';
+  const parsed = await parseXlsx(makeStoredZip({ 'xl/worksheets/sheet1.xml': xml }));
+  assert.equal(parsed.records[0].record.id, 'candidate-1');
+});
+
 test('XLSX parser rejects duplicate and out-of-order worksheet row references', async () => {
   const duplicate = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>one</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>two</t></is></c></row></sheetData></worksheet>';
   const outOfOrder = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c></row><row r="3"><c r="A3" t="inlineStr"><is><t>three</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>two</t></is></c></row></sheetData></worksheet>';
