@@ -406,3 +406,8 @@ These are recorded as follow-up P0 integration work, not marked complete by PR #
 ## 2026-11-28 — Generic workspace write atomicity child
 
 The generic compatibility-snapshot branch of `PUT /api/workspace` now calls `replaceWorkspaceWithAudit` and no longer performs separate `writeStore('workspace')` and audit-store writes. The proposed migration `20261128140000_recruitos_atomic_workspace_store_audit.sql` compares the expected snapshot under the tenant agency lock, rechecks active membership/user/role and module permissions, and commits the workspace and audit payload together. Specialized candidate, interview, submission, placement and incentive RPC paths remain unchanged. This is source implementation only: the migration is unapplied, the route flag remains off, and PostgreSQL staging plus authenticated Cloudflare CRUD/two-tenant tests are still required.
+
+
+## Parallel route-file integration dependency — 2026-11-28
+
+Core ATS PR #151 adds the tenant-scoped Placements read projection in `workspaceRoutes.js` and `tenantStore.js` from the older #145 chain. Platform PR #186 adds the generic workspace/audit atomic write adapter to those same files from the #183 chain. Keep both capabilities in the eventual integration branch: `listPlacementRegistry`/the placements read view and `replaceWorkspaceWithAudit`/the generic write path. PR #184 only wires the Interviews UI and stays default-off. No parallel branch was merged or cherry-picked in this run.

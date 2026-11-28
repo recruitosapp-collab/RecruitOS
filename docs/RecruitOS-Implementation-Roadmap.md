@@ -516,3 +516,8 @@ The Worker team API now rejects non-boolean JSON values for role `canEdit` / `ca
 
 - [x] Upload the six-scenario generic workspace atomicity harness to the isolated RecruitOS Cloudflare account (19 local modules, zero bindings/secrets, workers.dev enabled, Preview URLs disabled).
 - [ ] Obtain direct HTTP or scheduled-invocation evidence for the six scenarios; the deployment was accepted, but available clients returned HTTP 403 and Observability showed no matching invocations. Temporary Cron was removed and schedules are empty.
+
+
+## Parallel Core ATS integration dependency — 2026-11-28
+
+PR #151 (based on the older PR #145 chain) adds `GET /api/workspace?view=placements` to `worker-api/workspaceRoutes.js` and `worker-api/tenantStore.js`. PR #186 is a separate child of #183 and modifies those same files for generic workspace/audit atomicity. These branches are parallel and must be reconciled before either combined route chain is merged to main. Port/rebase the placement registry read changes onto the #183 platform chain, then preserve/replay `replaceWorkspaceWithAudit`; do not resolve by taking either file wholesale. PR #184 is the UI child of #151 and remains default-off until the combined API and migration pass staging.
