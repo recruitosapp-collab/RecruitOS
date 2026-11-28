@@ -8,6 +8,7 @@ import { listInterviewsFromWorkspace, parseInterviewListQuery } from '../server/
 import { listPlacementsFromWorkspace, parsePlacementListQuery } from '../server/placementRegistryQuery.js';
 import { listAgreementsFromWorkspace, parseAgreementListQuery } from '../server/agreementRegistryQuery.js';
 import { listFinanceRegistryFromWorkspace, parseFinanceRegistryQuery } from '../server/financeRegistryQuery.js';
+import { listClientsFromWorkspace, parseClientListQuery } from '../server/clientRegistryQuery.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RESOURCE_DEFINITIONS = Object.freeze({
@@ -220,7 +221,7 @@ function projectRecord(row, definition, allowPii) {
 }
 
 const RESOURCE_QUERY_KEYS = Object.freeze({
-  clients: ['q', 'page', 'per_page', 'status'],
+  clients: ['q', 'page', 'per_page', 'status', 'lead_stage', 'owner_id', 'follow_up_from', 'follow_up_to'],
   requirements: ['q', 'page', 'per_page', 'status', 'priority', 'client_id', 'recruiter_id', 'account_manager_id', 'due_from', 'due_to'],
   candidates: ['q', 'page', 'per_page', 'status', 'recruiter_id', 'vendor_id'],
   submissions: ['q', 'page', 'per_page', 'status', 'client_id', 'requirement_id'],
@@ -234,6 +235,7 @@ const RESOURCE_QUERY_KEYS = Object.freeze({
 });
 
 const REGISTRY_READERS = Object.freeze({
+  clients: { method: 'listClientRegistry', parse: parseClientListQuery, fallback: listClientsFromWorkspace },
   requirements: {
     method: 'listRequirementRegistry',
     parse: parseRequirementListQuery,
@@ -296,6 +298,7 @@ function parseListQuery(url, resource) {
     perPage,
     query: String(url.searchParams.get('q') || '').trim().toLowerCase(),
     status: String(url.searchParams.get('status') || '').trim(),
+    leadStage: String(url.searchParams.get('lead_stage') || '').trim(),
     priority: String(url.searchParams.get('priority') || '').trim(),
     clientId: String(url.searchParams.get('client_id') || '').trim(),
     recruiterId: String(url.searchParams.get('recruiter_id') || '').trim(),
@@ -323,7 +326,7 @@ function parseListQuery(url, resource) {
     expiryTo: String(url.searchParams.get('expiry_to') || '').trim(),
   };
   if (value.query.length > 120 || value.status.length > 64 || value.priority.length > 32
-    || value.caseStatus.length > 64 || value.type.length > 64 || value.owner.length > 128
+    || value.caseStatus.length > 64 || value.type.length > 64 || value.owner.length > 128 || value.leadStage.length > 64
     || [value.clientId, value.recruiterId, value.accountManagerId, value.vendorId, value.requirementId, value.candidateId, value.invoiceId, value.agreementId, value.ownerId].some((item) => item.length > 128)
     || value.outcome.length > 32 || value.interviewer.length > 120
     || [value.dueFrom, value.dueTo, value.dateFrom, value.dateTo, value.followUpFrom, value.followUpTo, value.effectiveFrom, value.effectiveTo, value.expiryFrom, value.expiryTo].some((item) => item.length > 10)) {
@@ -341,6 +344,7 @@ function registrySearchParams(resource, filters) {
     pageSize: String(filters.perPage),
   };
   const resourceValues = {
+    clients: { leadStage: filters.leadStage, ownerId: filters.ownerId, followUpFrom: filters.followUpFrom, followUpTo: filters.followUpTo },
     requirements: {
       priority: filters.priority,
       clientId: filters.clientId,
@@ -432,7 +436,12 @@ async function readNormalizedRegistryPage(resource, stores, filters) {
 
 function normalizePublicRecord(row, resource) {
   const normalized = { ...(row || {}) };
-  if (resource === 'requirements') {
+  if (resource === 'clients') {
+    normalized.clientCode = normalized.clientCode || normalized.recordCode || '';
+    normalized.companyName = normalized.companyName || normalized.company || normalized.name || '';
+    normalized.name = normalized.name || normalized.companyName || normalized.company || '';
+    normalized.pipelineStage = normalized.pipelineStage || normalized.leadStage || normalized.lead_stage || '';
+  } else if (resource === 'requirements') {
     normalized.requirementCode = normalized.requirementCode || normalized.recordCode || '';
     normalized.code = normalized.code || normalized.recordCode || '';
     normalized.title = normalized.title || normalized.role || '';
