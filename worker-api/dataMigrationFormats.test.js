@@ -1,6 +1,56 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { deflateRawSync } from 'node:zlib';
 import { parseCsv, serializeCsv, parseXlsx, serializeXlsx } from './dataMigrationFormats.js';
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function makeDeflatedZip(name, text, declaredSize = undefined) {
+  const nameBytes = Buffer.from(name, 'utf8');
+  const data = Buffer.from(text, 'utf8');
+  const compressed = deflateRawSync(data);
+  const checksum = crc32(data);
+  const expectedSize = declaredSize ?? data.length;
+  const local = Buffer.alloc(30 + nameBytes.length + compressed.length);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(20, 4);
+  local.writeUInt16LE(0x0800, 6);
+  local.writeUInt16LE(8, 8);
+  local.writeUInt32LE(checksum, 14);
+  local.writeUInt32LE(compressed.length, 18);
+  local.writeUInt32LE(expectedSize, 22);
+  local.writeUInt16LE(nameBytes.length, 26);
+  nameBytes.copy(local, 30);
+  compressed.copy(local, 30 + nameBytes.length);
+
+  const central = Buffer.alloc(46 + nameBytes.length);
+  central.writeUInt32LE(0x02014b50, 0);
+  central.writeUInt16LE(20, 4);
+  central.writeUInt16LE(20, 6);
+  central.writeUInt16LE(0x0800, 8);
+  central.writeUInt16LE(8, 10);
+  central.writeUInt32LE(checksum, 16);
+  central.writeUInt32LE(compressed.length, 20);
+  central.writeUInt32LE(expectedSize, 24);
+  central.writeUInt16LE(nameBytes.length, 28);
+  local.writeUInt32LE(0, 42);
+  nameBytes.copy(central, 46);
+
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(1, 8);
+  end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(central.length, 12);
+  end.writeUInt32LE(local.length, 16);
+  return new Uint8Array(Buffer.concat([local, central, end]));
+}
+
 
 test('CSV parser preserves quoted commas, quotes, Unicode and embedded newlines', () => {
   const parsed = parseCsv('\uFEFFname,email,note\r\n"Asha, Rao",asha@example.test,"said ""hello""\nthen joined"\r\n');
@@ -44,4 +94,26 @@ test('XLSX parser rejects invalid ZIP and corrupt entry checksums', async () => 
   const corrupted = new Uint8Array(bytes);
   corrupted[corrupted.length - 30] ^= 1;
   await assert.rejects(() => parseXlsx(corrupted));
+});
+
+
+test('XLSX DEFLATE reader rejects a ZIP entry that expands beyond its declared size', async () => {
+  const xml = '<worksheet>' + 'A'.repeat(4 * 1024 * 1024) + '</worksheet>';
+  const bytes = makeDeflatedZip('xl/worksheets/sheet1.xml', xml, 64);
+  await assert.rejects(() => parseXlsx(bytes), /declared or supported size/);
+});
+
+test('XLSX parser rejects sparse worksheet references beyond the 256-column limit', async () => {
+  const xml = '<worksheet><sheetData><row r="1"><c r="XFD1" t="inlineStr"><is><t>Header</t></is></c></row></sheetData></worksheet>';
+  const bytes = makeDeflatedZip('xl/worksheets/sheet1.xml', xml);
+  await assert.rejects(() => parseXlsx(bytes), /256 column limit/);
+});
+
+test('XLSX parser accepts bounded DEFLATE worksheets and preserves cell values', async () => {
+  const xml = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c><c r="B1" t="inlineStr"><is><t>name</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>candidate-1</t></is></c><c r="B2" t="inlineStr"><is><t>Asha Rao</t></is></c></row></sheetData></worksheet>';
+  const bytes = makeDeflatedZip('xl/worksheets/sheet1.xml', xml);
+  const parsed = await parseXlsx(bytes);
+  assert.deepEqual(parsed.headers, ['id', 'name']);
+  assert.equal(parsed.records[0].record.id, 'candidate-1');
+  assert.equal(parsed.records[0].record.name, 'Asha Rao');
 });

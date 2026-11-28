@@ -7,6 +7,8 @@ export const DATA_MIGRATION_ENTITY_TYPES = Object.freeze([
 const MAX_ROWS = 100_000;
 const MAX_ZIP_ENTRIES = 200;
 const MAX_XML_BYTES = 25_000_000;
+const MAX_COLUMNS = 256;
+const MAX_CELLS = 500_000;
 
 function decodeXml(value) {
   return String(value || '').replace(/&(#x[0-9a-f]+|#\d+|lt|gt|quot|apos|amp);/gi, (match, entity) => {
@@ -97,6 +99,34 @@ function crc32(bytes) {
 function write16(view, offset, value) { view.setUint16(offset, value, true); }
 function write32(view, offset, value) { view.setUint32(offset, value >>> 0, true); }
 
+async function readBoundedStream(stream, maxBytes) {
+  const reader = stream.getReader();
+  const parts = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
+      total += bytes.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error('XLSX entry expands beyond its declared or supported size.');
+      }
+      parts.push(bytes);
+    }
+  } finally {
+    try { reader.releaseLock(); } catch {}
+  }
+  const result = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    result.set(part, offset);
+    offset += part.byteLength;
+  }
+  return result;
+}
+
 function zipStored(files) {
   const encoder = new TextEncoder();
   const localParts = [];
@@ -176,21 +206,32 @@ async function unzip(bytes) {
     const extraLength = view.getUint16(cursor + 30, true);
     const commentLength = view.getUint16(cursor + 32, true);
     const localOffset = view.getUint32(cursor + 42, true);
+    if (cursor < 0 || cursor + 46 + nameLength + extraLength + commentLength > bytes.length) {
+      throw new Error('XLSX ZIP directory entry is truncated.');
+    }
     const name = decoder.decode(bytes.subarray(cursor + 46, cursor + 46 + nameLength));
     cursor += 46 + nameLength + extraLength + commentLength;
     totalUncompressed += uncompressedSize;
-    if (uncompressedSize > MAX_XML_BYTES || totalUncompressed > 50_000_000 || localOffset + 30 > bytes.length) throw new Error('XLSX entry exceeds the supported size.');
+    if (!name || entries.has(name) || uncompressedSize > MAX_XML_BYTES || totalUncompressed > 50_000_000 || localOffset + 30 > bytes.length) {
+      throw new Error('XLSX entry exceeds the supported size or has an invalid path.');
+    }
     if (view.getUint32(localOffset, true) !== 0x04034b50) throw new Error('XLSX local file header is invalid.');
+    const localMethod = view.getUint16(localOffset + 8, true);
     const localNameLength = view.getUint16(localOffset + 26, true);
     const localExtraLength = view.getUint16(localOffset + 28, true);
+    const localName = decoder.decode(bytes.subarray(localOffset + 30, localOffset + 30 + localNameLength));
     const start = localOffset + 30 + localNameLength + localExtraLength;
-    if (start + compressedSize > bytes.length) throw new Error('XLSX entry is truncated.');
+    if (localMethod !== method || localName !== name || start + compressedSize > bytes.length) {
+      throw new Error('XLSX local file header does not match its directory entry.');
+    }
     const compressed = bytes.subarray(start, start + compressedSize);
     let data;
-    if (method === 0) data = new Uint8Array(compressed);
-    else if (method === 8 && typeof DecompressionStream === 'function') {
+    if (method === 0) {
+      if (compressedSize !== uncompressedSize) throw new Error('XLSX stored entry size does not match its directory entry.');
+      data = new Uint8Array(compressed);
+    } else if (method === 8 && typeof DecompressionStream === 'function') {
       const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-      data = new Uint8Array(await new Response(stream).arrayBuffer());
+      data = await readBoundedStream(stream, Math.min(uncompressedSize, MAX_XML_BYTES));
     } else throw new Error('XLSX compression method is not supported by this Worker runtime.');
     if (data.length !== uncompressedSize || crc32(data) !== checksum) throw new Error('XLSX entry checksum or size is invalid.');
     entries.set(name, data);
@@ -250,34 +291,53 @@ export async function parseXlsx(bytes) {
     [...match[1].matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/gi)].map((part) => decodeXml(part[1])).join(''));
   const xml = decoder.decode(entries.get(sheetName));
   const matrix = [];
+  let totalCells = 0;
   for (const rowMatch of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/gi)) {
-    const cells = [];
+    const cells = new Map();
     for (const cellMatch of rowMatch[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/gi)) {
+      totalCells += 1;
+      if (totalCells > MAX_CELLS) throw new Error('XLSX exceeds the 500,000 cell limit.');
       const attributes = cellMatch[1];
       const body = cellMatch[2];
       const reference = attributes.match(/\br="([^"]+)"/i)?.[1] || 'A1';
-      const type = attributes.match(/\bt="([^"]+)"/i)?.[1] || '';
+      const referenceMatch = /^([A-Z]{1,3})([1-9]\d*)$/i.exec(reference);
+      if (!referenceMatch) throw new Error('XLSX contains an invalid cell reference.');
+      const worksheetRow = Number(referenceMatch[2]);
       const index = columnIndex(reference);
+      if (!Number.isSafeInteger(worksheetRow) || worksheetRow > MAX_ROWS + 1) {
+        throw new Error('XLSX exceeds the 100,000 row limit.');
+      }
+      if (!Number.isInteger(index) || index < 0 || index >= MAX_COLUMNS) {
+        throw new Error('XLSX exceeds the 256 column limit.');
+      }
+      if (cells.has(index)) throw new Error('XLSX contains a duplicate cell reference.');
+      const type = attributes.match(/\bt="([^"]+)"/i)?.[1] || '';
       let value = '';
       if (type === 'inlineStr') value = [...body.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/gi)].map((part) => decodeXml(part[1])).join('');
       else {
         const raw = body.match(/<v>([\s\S]*?)<\/v>/i)?.[1] ?? '';
         value = type === 's' ? (sharedStrings[Number(raw)] ?? '') : type === 'b' ? raw === '1' : decodeXml(raw);
       }
-      cells[index] = value;
+      cells.set(index, value);
     }
-    matrix.push(cells.map((value) => value ?? ''));
+    matrix.push(cells);
     if (matrix.length > MAX_ROWS + 1) throw new Error('XLSX exceeds the 100,000 row limit.');
   }
   if (!matrix.length) return { headers: [], records: [] };
-  const headers = matrix.shift().map((value) => String(value).trim());
+  const headerCells = matrix.shift();
+  if (!headerCells.size) throw new Error('XLSX headers must be non-empty.');
+  const maxHeaderColumn = Math.max(...headerCells.keys());
+  const headers = Array.from({ length: maxHeaderColumn + 1 }, (_, column) => String(headerCells.get(column) ?? '').trim());
   if (!headers.length || headers.some((value) => !value)) throw new Error('XLSX headers must be non-empty.');
   if (new Set(headers.map((value) => value.toLowerCase())).size !== headers.length) throw new Error('XLSX headers must be unique.');
   return {
     headers,
     records: matrix.map((values, index) => {
+      if ([...values.keys()].some((column) => column >= headers.length)) {
+        throw new Error('XLSX data row contains a column without a matching header.');
+      }
       const record = {};
-      headers.forEach((header, column) => { record[header] = values[column] ?? ''; });
+      headers.forEach((header, column) => { record[header] = values.get(column) ?? ''; });
       return { rowNumber: index + 2, record };
     }),
   };
