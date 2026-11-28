@@ -366,30 +366,46 @@ test('serves Worker-native workspace API only behind its explicit feature flag',
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test('serves the production /api/health endpoint from Cloudflare without contacting Render', async () => {
+test('proxies production /api/health to Node so tenant and workspace checks remain authoritative', async () => {
+  const originalFetch = globalThis.fetch
+  let captured
+  globalThis.fetch = async (request) => { captured = request; return Response.json({ status: 'ok' }) }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/health'), {})
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), { status: 'ok' })
+    assert.equal(captured.method, 'GET')
+    assert.equal(new URL(captured.url).pathname, '/api/health')
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('forwards non-GET /api/health methods to Node instead of inventing a Worker 405', async () => {
+  const originalFetch = globalThis.fetch
+  let captured
+  globalThis.fetch = async (request) => {
+    captured = request
+    return Response.json({ error: 'Not found.' }, { status: 404 })
+  }
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/health', { method: 'POST' }), {})
+    assert.equal(response.status, 404)
+    assert.equal(captured.method, 'POST')
+    assert.equal(new URL(captured.url).pathname, '/api/health')
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('does not claim API health when fallback is disabled before a native health handler exists', async () => {
   const originalFetch = globalThis.fetch
   let upstreamCalled = false
-  globalThis.fetch = async () => { upstreamCalled = true; throw new Error('health must not proxy to Render') }
+  globalThis.fetch = async () => { upstreamCalled = true; throw new Error('disabled fallback must not call Node') }
   try {
     const response = await worker.fetch(new Request('https://' + productionHost + '/api/health'), {
       RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
     })
-    assert.equal(response.status, 200)
-    assert.equal(response.headers.get('cache-control'), 'no-store')
-    assert.deepEqual(await response.json(), {
-      service: 'recruitos-edge-api',
-      runtime: 'cloudflare-workers',
-      status: 'ok',
-    })
+    assert.equal(response.status, 501)
+    assert.equal((await response.json()).code, 'WORKER_LEGACY_API_FALLBACK_DISABLED')
     assert.equal(upstreamCalled, false)
   } finally { globalThis.fetch = originalFetch }
-})
-
-test('restricts the production /api/health endpoint to GET', async () => {
-  const response = await worker.fetch(new Request('https://' + productionHost + '/api/health', { method: 'POST' }), {})
-  assert.equal(response.status, 405)
-  assert.equal(response.headers.get('allow'), 'GET')
-  assert.deepEqual(await response.json(), { error: 'Method not allowed.' })
 })
 
 test('blocks unhandled production API routes before the Render upstream when fallback is explicitly disabled', async () => {
