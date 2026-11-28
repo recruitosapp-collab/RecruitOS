@@ -39,7 +39,7 @@ function deps({ user = owner, request = created } = {}) {
 function request(url, method = 'GET', body = null, session = 'valid-session') {
   return new Request('https://recruitos.example' + url, {
     method,
-    headers: { ...(session ? { Cookie: 'recruitos_session=' + session } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { Origin: 'https://recruitos.example', ...(session ? { Cookie: 'recruitos_session=' + session } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
 }
@@ -140,4 +140,23 @@ test('rejects browser-supplied policy versions and due dates', async () => {
   }), { ...d, tenantId, now });
   assert.equal(response.status, 400);
   assert.equal(d.calls.length, 0);
+});
+
+
+test('rejects cookie-authenticated writes without an Origin header', async () => {
+  const d = deps();
+  const response = await handlePrivacyRoute(new Request('https://recruitos.example/api/privacy/requests', {
+    method: 'POST',
+    headers: { Cookie: 'recruitos_session=valid-session', 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  }), { ...d, tenantId, now });
+  assert.equal(response.status, 403);
+});
+test('Candidate readers receive summaries but not evidence event history', async () => {
+  const reader = { ...recruiter, roleId: 'reader' };
+  const d = deps(reader);
+  const response = await handlePrivacyRoute(request('/api/privacy/requests/' + requestId, 'GET'), { ...d, tenantId, now });
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal('events' in body, false);
 });
