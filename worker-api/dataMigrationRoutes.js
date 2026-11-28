@@ -645,6 +645,7 @@ export async function handleDataMigrationRoute(request, {
     }
     let bytes;
     try { bytes = fromBase64(contentBase64); } catch (error) { return json({ error: error.message }, 400); }
+    if (!bytes.length) return json({ error: 'Empty migration chunks are not allowed.' }, 400);
     if (bytes.length > CHUNK_BYTES) return json({ error: 'Each import chunk is limited to 256 KiB.' }, 413);
     const checksum = await sha256(bytes);
     if (parsed.value.sha256 && String(parsed.value.sha256).toLowerCase() !== checksum) return json({ error: 'Chunk checksum does not match its content.' }, 400);
