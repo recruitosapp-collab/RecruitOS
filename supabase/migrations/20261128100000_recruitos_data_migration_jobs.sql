@@ -280,6 +280,25 @@ as $$
   ) c;
 $$;
 
+create or replace function public.recruitos_read_data_migration_job_events(
+  p_tenant_id uuid,
+  p_job_id uuid,
+  p_limit integer default 100
+)
+returns jsonb
+language sql
+security definer
+set search_path = pg_catalog, pg_temp
+as $
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.to_jsonb(e) order by e.created_at desc, e.id desc), '[]'::jsonb)
+  from (
+    select * from public.data_migration_job_events
+    where tenant_id=p_tenant_id and job_id=p_job_id
+    order by created_at desc, id desc
+    limit least(greatest(coalesce(p_limit,100),1),200)
+  ) e;
+$;
+
 create or replace function public.recruitos_update_data_migration_job(
   p_tenant_id uuid,
   p_job_id uuid,
@@ -401,6 +420,7 @@ revoke all on function public.recruitos_get_data_migration_job(uuid,uuid) from p
 revoke all on function public.recruitos_list_data_migration_jobs(uuid,integer) from public, anon, authenticated;
 revoke all on function public.recruitos_append_data_migration_chunk(uuid,uuid,text,integer,text,jsonb) from public, anon, authenticated;
 revoke all on function public.recruitos_read_data_migration_chunks(uuid,uuid,text,integer,integer) from public, anon, authenticated;
+revoke all on function public.recruitos_read_data_migration_job_events(uuid,uuid,integer) from public, anon, authenticated;
 revoke all on function public.recruitos_update_data_migration_job(uuid,uuid,text,text,jsonb,jsonb,jsonb,text) from public, anon, authenticated;
 revoke all on function public.recruitos_apply_data_migration_import(uuid,uuid,text,timestamptz,timestamptz,timestamptz,jsonb,jsonb,jsonb,jsonb) from public, anon, authenticated;
 
@@ -409,6 +429,7 @@ grant execute on function public.recruitos_get_data_migration_job(uuid,uuid) to 
 grant execute on function public.recruitos_list_data_migration_jobs(uuid,integer) to service_role;
 grant execute on function public.recruitos_append_data_migration_chunk(uuid,uuid,text,integer,text,jsonb) to service_role;
 grant execute on function public.recruitos_read_data_migration_chunks(uuid,uuid,text,integer,integer) to service_role;
+grant execute on function public.recruitos_read_data_migration_job_events(uuid,uuid,integer) to service_role;
 grant execute on function public.recruitos_update_data_migration_job(uuid,uuid,text,text,jsonb,jsonb,jsonb,text) to service_role;
 grant execute on function public.recruitos_apply_data_migration_import(uuid,uuid,text,timestamptz,timestamptz,timestamptz,jsonb,jsonb,jsonb,jsonb) to service_role;
 
