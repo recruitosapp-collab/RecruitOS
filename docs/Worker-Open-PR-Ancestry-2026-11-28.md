@@ -1030,3 +1030,61 @@ No production DB writes/migrations, Preview-to-production copies, Render changes
 - Cloudflare's PR bot confirms current preview build and deployment success for commit a8aa015, deployment 6e605bf4-d232-4966-bcd3-4c2be13d2279. HTTP route smoke remains inaccessible; this is deployment evidence, not authenticated runtime acceptance.
 - The production deployment workflow in the PR branch is now manual-only on main, requires explicit boolean confirmation, runs tests/build, deploys and verifies Worker health endpoints. It no longer references deleted production-readiness or calls Render preflight endpoints. It has not been dispatched.
 - Render standby remains unchanged; see the current cutover integration document for the fresh service/deploy/metrics evidence.
+
+
+### Exact ahead counts for all 50 main-ancestor Worker branches
+
+All rows below had merge base exactly b714c7a6840ca05a1760b106e3437d2c2667beba and behind=0 at compare time. Ahead counts are the exact GitHub compare results from this audit; they do not imply independent mergeability.
+
+| Branch (without codex/ prefix) | Ahead | Behind | Merge base |
+|---|---:|---:|---|
+| agreement-registry-worker-read-api-20261128 | 368 | 0 | main SHA above |
+| agreement-ui-export-worker-20261128 | 400 | 0 | main SHA above |
+| ai-worker-legacy-fallback-guard-20261127 | 346 | 0 | main SHA above |
+| candidate-consent-ledger-worker-parity-20261128 | 496 | 0 | main SHA above |
+| cashfree-contract-fix-on-worker-route-chain-20261128 | 361 | 0 | main SHA above |
+| core-ats-crm-on-worker-platform-20261127 | 210 | 0 | main SHA above |
+| data-portability-worker-import-export-20261128-r1 | 623 | 0 | main SHA above |
+| exhaustive-worker-route-parity-and-tenant-inventory-20261127 | 205 | 0 | main SHA above |
+| finance-registry-worker-read-api-20261127 | 331 | 0 | main SHA above |
+| fix-worker-route-parity-test-20261127 | 206 | 0 | main SHA above |
+| integrations-role-catalog-worker-20261128 | 614 | 0 | main SHA above |
+| interview-registry-ui-worker-pagination-20261128 | 280 | 0 | main SHA above |
+| open-api-webhooks-worker-foundation-20261128 | 610 | 0 | main SHA above |
+| partner-registry-worker-read-api-20261127 | 261 | 0 | main SHA above |
+| privacy-request-worker-api-20261128 | 499 | 0 | main SHA above |
+| public-api-webhooks-worker-20261128 | 499 | 0 | main SHA above |
+| register-ai-credit-admin-adjustment-worker-route-20261128-r11 | 446 | 0 | main SHA above |
+| submission-pipeline-registry-worker-read-20261128 | 407 | 0 | main SHA above |
+| submission-pipeline-ui-worker-pagination-20261128 | 419 | 0 | main SHA above |
+| tenant-scoped-worker-login-throttle | 150 | 0 | main SHA above |
+| vendor-payout-worker-integration-20261127 | 293 | 0 | main SHA above |
+| verify-worker-session-response-identity | 160 | 0 | main SHA above |
+| wire-ai-credit-reservation-worker-flow | 229 | 0 | main SHA above |
+| worker-ai-billing-native-integration-20261127-r2 | 241 | 0 | main SHA above |
+| worker-ai-billing-native-integration-20261127 | 313 | 0 | main SHA above |
+| worker-ai-billing-rpc-routes-20261127 | 291 | 0 | main SHA above |
+| worker-ai-consent-grant-withdraw-20261128-r1 | 493 | 0 | main SHA above |
+| worker-ai-credit-ledger-adjustment | 117 | 0 | main SHA above |
+| worker-ai-entitlements-consent-integration-20261127 | 286 | 0 | main SHA above |
+| worker-ai-resume-text-extraction-20261128-r1 | 488 | 0 | main SHA above |
+| worker-backup-ledger-integrity | 116 | 0 | main SHA above |
+| worker-backup-restore | 109 | 0 | main SHA above |
+| worker-billing-lifecycle-cashfree-sandbox-20261127 | 295 | 0 | main SHA above |
+| worker-billing-lifecycle-integrated-20261128 | 413 | 0 | main SHA above |
+| worker-billing-read-api | 10 | 0 | main SHA above |
+| worker-billing-route-registration-20261128-r1 | 356 | 0 | main SHA above |
+| worker-concurrent-tenant-context-regression | 144 | 0 | main SHA above |
+| worker-cross-tenant-store-session-tests | 118 | 0 | main SHA above |
+| worker-cutover-integration-main-20261128-r11 | 142 | 0 | main SHA above |
+| worker-gemini-model-discovery-20261128-r12 | 474 | 0 | main SHA above |
+| worker-native-ai-gemini-reservations-20261127 | 261 | 0 | main SHA above |
+| worker-native-fallback-guard-and-ai-route-registry-20261127 | 247 | 0 | main SHA above |
+| worker-no-fallback-rollback-contract | 117 | 0 | main SHA above |
+| worker-platform-admin-readonly-readiness-20261127 | 201 | 0 | main SHA above |
+| worker-preview-config-validation | 138 | 0 | main SHA above |
+| worker-preview-tenant-isolation-guard | 117 | 0 | main SHA above |
+| worker-request-scoped-tenant-selector | 141 | 0 | main SHA above |
+| worker-route-config-fail-closed | 127 | 0 | main SHA above |
+| worker-route-method-fail-closed-20261128-r11 | 442 | 0 | main SHA above |
+| worker-streaming-json-body-limits-20261128-r11 | 458 | 0 | main SHA above |
