@@ -1,5 +1,6 @@
 import { createDefaultRoles } from './defaultRoles.js';
 import { getAiUsageMonth, normalizeAiCreditReservationInput } from './aiCreditReservation.js';
+import { readRawBody } from './readBillingBody.js';
 
 const TASKS = new Set(['match', 'jd', 'cv', 'email']);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -37,12 +38,17 @@ function cookieValue(request, name) {
 }
 
 async function readJson(request) {
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
-    return { error: 'Request is too large.', status: 413 };
+  const limited = await readRawBody(request, MAX_BODY_BYTES);
+  if (limited.error) return limited;
+  if (limited.bytes.byteLength === 0) return { value: {} };
+  let raw;
+  try {
+    raw = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(limited.bytes);
+  } catch {
+    return { error: 'Invalid JSON.', status: 400 };
   }
   try {
-    const value = raw ? JSON.parse(raw) : {};
+    const value = JSON.parse(raw);
     return value && typeof value === 'object' && !Array.isArray(value)
       ? { value }
       : { error: 'Request body must be a JSON object.', status: 400 };
@@ -304,5 +310,44 @@ export async function handleAiGenerationRoute(request, {
     generatedAt: timestamp.toISOString(),
     aiCredit: { charged: 1, duplicate: false, month, bucket: reservation.bucket },
     review: { required: true, consequentialActionsTaken: false },
+  });
+}
+
+
+/**
+ * Lists only the Gemini model explicitly configured for this Worker.
+ * This is configuration discovery, not a provider probe: it makes no external
+ * request and never exposes the Gemini secret. Generation remains separately
+ * gated by durable consent, entitlement and credit reservation checks.
+ */
+export async function handleAiModelsRoute(request, {
+  sessions,
+  stores,
+  provider,
+  now = () => Date.now(),
+} = {}) {
+  const url = new URL(request.url);
+  if (url.pathname !== '/api/ai/models') return null;
+  if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
+  if (!originAllowed(request, url)) return json({ error: 'Origin is not allowed.' }, 403);
+  if (!sessions || !stores) {
+    return json({ error: 'Worker AI model discovery is not configured.', code: 'AI_MODELS_NOT_CONFIGURED' }, 503);
+  }
+
+  let auth;
+  try { auth = await authenticate(request, sessions, stores, now); }
+  catch { return json({ error: 'AI access could not be verified. Try again.' }, 503); }
+  if (auth.response) return auth.response;
+
+  const model = typeof provider?.model === 'string' ? provider.model.trim() : '';
+  if (provider?.ready !== true || !/^[A-Za-z0-9._-]{1,80}$/.test(model)) {
+    return json({ error: 'Gemini Worker model configuration is unavailable.', code: 'GEMINI_MODEL_UNAVAILABLE' }, 503);
+  }
+
+  return json({
+    models: [model],
+    provider: 'gemini',
+    runtime: 'cloudflare-worker',
+    configured: true,
   });
 }
