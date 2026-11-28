@@ -224,7 +224,7 @@ function makeRecord(raw, mapping, sourceSystem, preserveId = false) {
     const target = mapping?.[source] || source.replace(/[_\s-]+([a-z0-9])/gi, (_, letter) => letter.toUpperCase());
     if (recordJsonPresent && !explicitMapping && (target === 'id' || relationshipIdFields.has(target)) && Object.prototype.hasOwnProperty.call(result, target)) continue;
     if (!/^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(target)) throw new Error('Mapped field ' + source + ' has an invalid RecruitOS field name.');
-    if (isForbiddenField(target)) throw new Error('Credential/session fields cannot be imported.');
+    if (isForbiddenField(target, allowAttachmentData)) throw new Error('Credential/session or attachment fields cannot be imported without authorization.');
     if (value === '' || value === undefined) continue;
     let normalized = value;
     if (typeof value === 'string' && value.startsWith('json:')) {
