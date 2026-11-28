@@ -29,6 +29,19 @@ test('job creation and chunk persistence use tenant-scoped RPC arguments', async
   assert.equal(calls[1].init.headers.Authorization, 'Bearer server-only');
 });
 
+test('job event reads are tenant-scoped RPC calls', async () => {
+  let call;
+  const fetchImpl = async (url, init) => {
+    call = { url: new URL(url), body: JSON.parse(init.body) };
+    return Response.json([]);
+  };
+  const repository = createDataMigrationRepository({ supabaseUrl: 'https://example.supabase.co', serviceRoleKey: 'server', tenantId, fetchImpl });
+  const events = await repository.listEvents('00000000-0000-4000-8000-000000000001', 50);
+  assert.deepEqual(events, []);
+  assert.equal(call.url.pathname, '/rest/v1/rpc/recruitos_read_data_migration_job_events');
+  assert.equal(call.body.p_tenant_id, tenantId);
+});
+
 test('store snapshot query is constrained by tenant and approved store key', async () => {
   let requested;
   const fetchImpl = async (url) => {
