@@ -239,3 +239,17 @@ Keep all five native route flags default-off and keep Render service srv-dbuut5j
 - [ ] Redeploy the current integration head to isolated RecruitOS Cloudflare staging after the new migration is validated. Obtain real HTTP/Observability evidence; deployment acceptance alone is insufficient.
 - [ ] Keep production route flags and fallback unchanged until full route parity, two-tenant authorization, CRUD, billing, documents, import/export and frontend E2E pass. Keep Render service active as standby.
 
+
+
+## Current code validation and CI evidence — 2026-11-28
+
+- [x] Worker + Node cloud-persistence owner bootstrap now sends owner and audit event to one tenant-bound RPC.
+- [x] Migration contract test: 3/3 passed in isolated Node 22.16.
+- [x] V8 syntax parsing passed for modified Worker/Node source and test modules.
+- [ ] Run the full auth/session, tenant-store, Worker integration and repository test suites in a complete checkout.
+- [ ] Compile/replay the new migration in disposable PostgreSQL and verify rollback/concurrency.
+- [ ] Run Vite build and oxlint locally.
+- [ ] Obtain current-head RecruitOS Cloudflare edge HTTP/Observability smoke after redeploying the new code and migration to isolated staging.
+- [ ] Keep production fallback and Render standby unchanged until all release gates pass.
+
+Two automatic PR checks failed (Quality checks #1076 and RecruitOS CI #477); their job logs are unavailable (404 BlobNotFound). No Actions rerun or manual dispatch was performed.
