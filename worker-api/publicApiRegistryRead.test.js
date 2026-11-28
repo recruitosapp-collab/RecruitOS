@@ -12,7 +12,7 @@ const ownerRole = {
 
 function harness({ scopes = ['requirements:read'], role = ownerRole, workspace = { requirements: [], candidates: [], interviews: [], workspaceData: {} }, registries = {} } = {}) {
   const reads = [];
-  const calls = { requirements: [], candidates: [], interviews: [] };
+  const calls = { clients: [], requirements: [], candidates: [], interviews: [] };
   const stores = {
     async readStore(key) {
       reads.push(key);
@@ -20,6 +20,11 @@ function harness({ scopes = ['requirements:read'], role = ownerRole, workspace =
       if (key === 'settings') return {};
       if (key === 'workspace') return workspace;
       return null;
+    },
+    async listClientRegistry(query) {
+      calls.clients.push(query);
+      if (registries.clients instanceof Error) throw registries.clients;
+      return registries.clients || { rows: [], total: 0, page: query.page, pageSize: query.pageSize, projectionReady: false, source: 'workspace_compatibility' };
     },
     async listRequirementRegistry(query) {
       calls.requirements.push(query);
@@ -59,6 +64,66 @@ function harness({ scopes = ['requirements:read'], role = ownerRole, workspace =
 function request(path) {
   return new Request('https://api.recruitos.test' + path, { headers: { Authorization: bearer } });
 }
+
+test('clients use the normalized tenant registry and expose only the approved CRM projection', async () => {
+  const h = harness({
+    scopes: ['clients:read'],
+    registries: { clients: {
+      rows: [{
+        id: 'client-1', clientCode: 'CLI-001', companyName: 'Acme India', name: 'Acme India',
+        industry: 'Technology', companySize: '51-200', status: 'Active', pipelineStage: 'Qualified',
+        ownerId: 'owner-1', source: 'Referral', createdAt: '2026-11-20T00:00:00.000Z',
+        updatedAt: '2026-11-28T00:00:00.000Z', email: 'private@example.test',
+        phone: '+911234567890', gstin: 'PRIVATE-GSTIN', billingAddress: 'Private address', notes: 'Private notes',
+      }],
+      total: 1, page: 2, pageSize: 10, projectionReady: true, source: 'relational',
+    } },
+  });
+  const response = await handlePublicApiRoute(request('/api/v1/clients?q=acme&status=Active&lead_stage=Qualified&owner_id=owner-1&follow_up_from=2026-11-01&follow_up_to=2026-11-30&page=2&per_page=10'), h.context);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data[0].clientCode, 'CLI-001');
+  assert.equal(body.data[0].companyName, 'Acme India');
+  assert.equal(body.data[0].pipelineStage, 'Qualified');
+  assert.equal(body.pagination.total, 1);
+  assert.equal(h.calls.clients[0].leadStage, 'Qualified');
+  assert.equal(h.calls.clients[0].ownerId, 'owner-1');
+  assert.equal(h.calls.clients[0].followUpFrom, '2026-11-01');
+  assert.equal(h.calls.clients[0].followUpTo, '2026-11-30');
+  for (const field of ['email', 'phone', 'gstin', 'billingAddress', 'notes']) assert.equal(body.data[0][field], undefined);
+  assert.equal(h.reads.includes('workspace'), false);
+});
+
+test('client compatibility fallback requires an explicit empty incomplete marker and excludes contact search', async () => {
+  const h = harness({
+    scopes: ['clients:read'],
+    workspace: {
+      clients: [{
+        id: 'legacy-client', recordCode: 'CLI-LEGACY', company: 'Legacy Acme',
+        industry: 'Technology', status: 'Lead', leadStage: 'Contacted',
+        email: 'private@example.test', phone: '+911234567890', gstin: 'PRIVATE-GSTIN',
+        billingAddress: 'Private address', notes: 'Private notes',
+      }],
+      requirements: [], candidates: [], interviews: [], workspaceData: {},
+    },
+  });
+  const response = await handlePublicApiRoute(request('/api/v1/clients?q=legacy%20acme'), h.context);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data[0].companyName, 'Legacy Acme');
+  for (const field of ['email', 'phone', 'gstin', 'billingAddress', 'notes']) assert.equal(body.data[0][field], undefined);
+  const privateSearch = await handlePublicApiRoute(request('/api/v1/clients?q=private%40example.test'), h.context);
+  assert.equal((await privateSearch.json()).pagination.total, 0);
+  assert.equal(h.reads.includes('workspace'), true);
+});
+
+test('client registry errors fail closed without reading the compatibility workspace', async () => {
+  const h = harness({ scopes: ['clients:read'], registries: { clients: new Error('private SQL error') } });
+  const response = await handlePublicApiRoute(request('/api/v1/clients'), h.context);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error.code, 'REGISTRY_UNAVAILABLE');
+  assert.equal(h.reads.includes('workspace'), false);
+});
 
 test('requirements use the tenant relational registry and map the public v1 projection', async () => {
   const h = harness();
