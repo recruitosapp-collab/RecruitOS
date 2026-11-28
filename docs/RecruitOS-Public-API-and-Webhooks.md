@@ -94,7 +94,7 @@ The Worker exposes the registry at GET /api/integrations/webhooks/events. The in
 
 client.created, client.updated, agreement.created, agreement.updated, agreement.status_changed, requirement.created, requirement.updated, candidate.created, candidate.updated, candidate.consent_withdrawn, submission.created, submission.stage_changed, interview.scheduled, interview.updated, interview.completed, placement.created, placement.updated, placement.joined, invoice.created, invoice.updated, invoice.status_changed, collection.received, recruiter.updated, vendor.updated, test.ping.
 
-A database trigger on the tenant's workspace snapshot emits minimized events into the outbox in the same PostgreSQL transaction as the workspace update. The payload contains record IDs, changed field names and selected non-PII status/reference fields, not candidate contact details or document contents. The outbox is idempotent per tenant and idempotent again per subscription/event delivery.
+A database trigger on the tenant's workspace snapshot emits minimized events into the outbox in the same PostgreSQL transaction as the workspace update. This first trigger covers writes that update the generic workspace_stores snapshot. Specialized normalized lifecycle RPCs that do not update that snapshot still need direct outbox hooks before their event coverage can be called complete. The payload contains record IDs, changed field names and selected non-PII status/reference fields, not candidate contact details or document contents. The outbox is idempotent per tenant and idempotent again per subscription/event delivery.
 
 ### Owner-only subscription management
 
