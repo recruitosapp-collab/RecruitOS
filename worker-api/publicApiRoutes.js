@@ -1,6 +1,6 @@
 import { readJsonObject } from './readJsonBody.js';
 import { resolveWorkspaceEntitlements, isModuleEnabled } from '../server/entitlementService.js';
-import { encryptWebhookSecret, isSafeWebhookEndpoint } from './webhookDelivery.js';
+import { encryptWebhookSecret, isSafeWebhookEndpoint, parseWebhookAllowedHosts } from './webhookDelivery.js';
 import { normalizeTenantId } from './requestTenant.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -480,7 +480,12 @@ async function handleWebhookManagement(request, context) {
     const name = String(input.name || '').trim();
     const endpointUrl = String(input.url || '').trim();
     const events = input.events;
-    if (!name || name.length > 80 || !isSafeWebhookEndpoint(endpointUrl)
+    const allowedHosts = parseWebhookAllowedHosts(env?.RECRUITOS_WEBHOOK_ALLOWED_HOSTS);
+    if (!allowedHosts) return json({
+      error: 'Webhook creation is disabled until the platform configures a valid exact-host egress allowlist.',
+      code: 'WEBHOOK_EGRESS_POLICY_NOT_CONFIGURED',
+    }, 503);
+    if (!name || name.length > 80 || !isSafeWebhookEndpoint(endpointUrl, allowedHosts)
       || !Array.isArray(events) || !events.length || events.length > 20
       || new Set(events).size !== events.length
       || events.some((event) => !WEBHOOK_EVENT_REGISTRY.some((item) => item.type === event))) {
@@ -510,6 +515,18 @@ async function handleWebhookManagement(request, context) {
   }
   const testDelivery = url.pathname.match(/^\/api\/integrations\/webhooks\/([0-9a-f-]{36})\/test$/i);
   if (request.method === 'POST' && testDelivery && UUID.test(testDelivery[1])) {
+    const allowedHosts = parseWebhookAllowedHosts(env?.RECRUITOS_WEBHOOK_ALLOWED_HOSTS);
+    if (!allowedHosts) return json({
+      error: 'Webhook test delivery is disabled until the platform configures a valid exact-host egress allowlist.',
+      code: 'WEBHOOK_EGRESS_POLICY_NOT_CONFIGURED',
+    }, 503);
+    const listed = await repository.listWebhookSubscriptions({ tenantId, actorId: actor.id });
+    const subscriptions = Array.isArray(listed) ? listed : listed?.subscriptions || [];
+    const subscription = subscriptions.find((item) => String(item?.id || '').toLowerCase() === testDelivery[1].toLowerCase());
+    if (!subscription) return json({ error: 'Webhook subscription was not found.' }, 404);
+    if (!isSafeWebhookEndpoint(subscription.endpoint_url, allowedHosts)) {
+      return json({ error: 'Webhook destination is not approved by the platform egress policy.', code: 'WEBHOOK_DESTINATION_NOT_ALLOWED' }, 409);
+    }
     const eventId = cryptoImpl.randomUUID();
     const queued = await repository.enqueueWebhookEvent({
       tenantId, subscriptionId: testDelivery[1].toLowerCase(), eventId,
