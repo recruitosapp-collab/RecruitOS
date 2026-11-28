@@ -49,14 +49,14 @@ function apiContext() {
 }
 
 test('JavaScript, SQL constraint and SQL enqueue RPC share one exact webhook event registry', () => {
-  const constraint = webhooksSql.match(/constraint recruitos_webhook_event_type_check check\\s*\\(event_type in\\s*\\(([\\s\\S]*?)\\)\\s*\\)/i);
+  const constraint = webhooksSql.match(/constraint recruitos_webhook_event_type_check check\s*\(event_type in\s*\(([\s\S]*?)\)\s*\)/i);
   assert.ok(constraint, 'webhook event type CHECK constraint must exist');
   const sqlConstraintEvents = quotedValues(constraint[1]);
 
   const enqueueStart = webhooksSql.indexOf('create or replace function public.recruitos_enqueue_webhook_event');
   assert.notEqual(enqueueStart, -1, 'transactional enqueue RPC must exist');
   const enqueueSql = webhooksSql.slice(enqueueStart, webhooksSql.indexOf('$function$;', enqueueStart));
-  const allowed = enqueueSql.match(/v_allowed text\\[\\] := array\\[([\\s\\S]*?)\\];/i);
+  const allowed = enqueueSql.match(/v_allowed text\[\] := array\[([\s\S]*?)\];/i);
   assert.ok(allowed, 'enqueue RPC must have an explicit event allowlist');
 
   const javascriptEvents = WEBHOOK_EVENT_REGISTRY.map((item) => item.type);
@@ -66,27 +66,27 @@ test('JavaScript, SQL constraint and SQL enqueue RPC share one exact webhook eve
 });
 
 test('public API scopes match the database credential allowlist', () => {
-  const allowed = credentialsSql.match(/v_allowed_scopes text\\[\\] := array\\[([\\s\\S]*?)\\];/i);
+  const allowed = credentialsSql.match(/v_allowed_scopes text\[\] := array\[([\s\S]*?)\];/i);
   assert.ok(allowed, 'credential creation RPC must declare its scope allowlist');
   assert.deepEqual(quotedValues(allowed[1]), PUBLIC_API_SCOPES);
 });
 
 test('outbox trigger emits only registered event types and keeps payload fields minimized', () => {
-  const emittedEvents = [...outboxSql.matchAll(/'([a-z]+(?:\\.[a-z_]+)+)'/g)].map((match) => match[1]);
+  const emittedEvents = [...outboxSql.matchAll(/'([a-z]+(?:\.[a-z_]+)+)'/g)].map((match) => match[1]);
   const registered = new Set(WEBHOOK_EVENT_REGISTRY.map((item) => item.type));
   assert.ok(emittedEvents.length > 0, 'outbox trigger must declare lifecycle events');
   for (const eventType of emittedEvents) assert.ok(registered.has(eventType), 'unregistered outbox event: ' + eventType);
 
-  const payload = outboxSql.match(/jsonb_build_object\\(\\s*'id', v_id,[\\s\\S]*?\\n\\s*\\)\\s*\\n\\s*\\);/);
+  const payload = outboxSql.match(/jsonb_build_object\(\s*'id', v_id,[\s\S]*?\n\s*\)\s*\n\s*\);/);
   assert.ok(payload, 'outbox payload projection must remain explicit');
-  const payloadKeys = [...payload[0].matchAll(/^\\s*'([a-z_]+)'\\s*,/gm)].map((match) => match[1]);
+  const payloadKeys = [...payload[0].matchAll(/^\s*'([a-z_]+)'\s*,/gm)].map((match) => match[1]);
   assert.deepEqual(payloadKeys, ['id', 'changed_fields', 'status', 'stage', 'client_id', 'requirement_id', 'candidate_id']);
   assert.doesNotMatch(payload[0], /email|phone|resume|document|address|gstin|secret|token|password/i);
 });
 
 test('integration guide event list matches the Worker registry', () => {
-  const section = integrationGuide.split('The initial event types are:')[1]?.split('\\n\\n')[0] || '';
-  const documented = [...section.matchAll(/[a-z]+(?:\\.[a-z_]+)+/g)].map((match) => match[0]);
+  const section = integrationGuide.split('The initial event types are:')[1]?.split('\n\n')[0] || '';
+  const documented = [...section.matchAll(/[a-z]+(?:\.[a-z_]+)+/g)].map((match) => match[0]);
   assert.deepEqual(documented, WEBHOOK_EVENT_REGISTRY.map((item) => item.type));
 });
 
