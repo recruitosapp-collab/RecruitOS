@@ -7,18 +7,20 @@ const CHUNK_BYTES = 256 * 1024;
 const MAX_CHUNKS = 200;
 const MAX_IMPORT_RECORDS = 100_000;
 const MAX_PREVIEW_CHUNK_BYTES = 220_000;
+const MAX_ERROR_CHUNK_BYTES = 220_000;
+const MAX_ERROR_CHUNK_ITEMS = 100;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function isForbiddenField(key, allowAttachmentData = false) {
   const normalized = String(key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const attachmentField = /(attachmentdataurl|filedata|filebytes|contentbase64|base64data|binarydata)/.test(normalized);
   if (attachmentField) return !(allowAttachmentData && normalized === 'attachmentdataurl');
-  return /(password|passhash|salt|session|token|jwt|cookie|apikey|credential|authorization|privatekey|servicerolekey|signingkey|encryptionkey|privatefilekey|privatefileurl|signedurl|fileurl|downloadurl|storageurl|objectkey|filepath|documentpath|storagepath|tenantid|userid|actorid|ownerid|createdby|updatedby|assignedtouserid|isowner|permissions|membership|platformadmin|rolekey|workspaceid)/.test(normalized)
+  return /(password|passhash|salt|session|token|jwt|cookie|apikey|credential|authorization|privatekey|servicerolekey|signingkey|encryptionkey|privatefilekey|privatefileurl|signedurl|fileurl|downloadurl|storageurl|objectkey|filepath|documentpath|storagepath|tenantid|tenantuserid|tenantuuid|agencyid|organizationid|orgid|userid|useruuid|workspaceid|workspaceuserid|workspaceuuid|actorid|actoruserid|actoruuid|ownerid|owneruserid|owneruuid|createdby|updatedby|assignedtouserid|assigneeid|isowner|permissions|membership|membershipid|platformadmin|roleid|rolekey)/.test(normalized)
     || normalized === 'secret' || normalized.endsWith('secret') || normalized.includes('secretkey');
 }
 const RELATIONSHIP_FIELDS = {
   clientId: 'clients', candidateId: 'candidates', requirementId: 'requirements',
   recruiterId: 'recruiters', vendorId: 'vendors', agreementId: 'agreements',
-  invoiceId: 'invoices', placementId: 'placements', submissionId: 'candidates',
+  invoiceId: 'invoices', placementId: 'placements', submissionId: 'submissions',
   interviewId: 'interviews', documentId: 'documents', replacementPlacementId: 'placements',
 };
 const RELATED_TYPE_MAP = {
@@ -27,7 +29,7 @@ const RELATED_TYPE_MAP = {
   recruiters: 'recruiters', vendor: 'vendors', vendors: 'vendors', agreement: 'agreements',
   agreements: 'agreements', invoice: 'invoices', invoices: 'invoices', placement: 'placements',
   placements: 'placements', interview: 'interviews', interviews: 'interviews', document: 'documents',
-  documents: 'documents',
+  documents: 'documents', submission: 'submissions', submissions: 'submissions',
 };
 
 function json(body, status = 200) {
@@ -196,10 +198,10 @@ function setRows(workspace, entityType, rows) {
 
 function duplicateKey(entityType, record) {
   const value = (item) => String(item ?? '').trim().toLowerCase();
-  if (entityType === 'candidates') return value(record.email) || value(record.phone).replace(/\D/g, '') || (value(record.name) ? value(record.name) + '|' + value(record.currentCompany) : '');
-  if (entityType === 'clients') return value(record.gstin) || (value(record.company) ? value(record.company) + '|' + value(record.email) : '');
-  if (entityType === 'requirements') return value(record.title) || value(record.clientId) ? value(record.title) + '|' + value(record.clientId) : '';
-  if (entityType === 'documents') return value(record.id) || (value(record.title) ? value(record.title) + '|' + value(record.relatedTo) : '');
+  if (entityType === 'candidates') return value(record.email) || value(record.phone).replace(/\D/g, '');
+  if (entityType === 'clients') return value(record.gstin) || (value(record.company) && value(record.email) ? value(record.company) + '|' + value(record.email) : '');
+  if (entityType === 'requirements') return value(record.title) && value(record.clientId) ? value(record.title) + '|' + value(record.clientId) : '';
+  if (entityType === 'documents') return value(record.id) || (value(record.title) && value(record.relatedTo) ? value(record.title) + '|' + value(record.relatedTo) : '');
   return value(record.id);
 }
 
@@ -311,49 +313,49 @@ function mapArchiveRecords(records, documents, mapping, sourceSystem, options = 
   return normalized;
 }
 
-function collectNestedIds(value, set) {
-  if (Array.isArray(value)) { value.forEach((item) => collectNestedIds(item, set)); return; }
-  if (!value || typeof value !== 'object') return;
-  if (value.id !== undefined && value.id !== null && value.id !== '') set.add(String(value.id));
-  Object.values(value).forEach((item) => collectNestedIds(item, set));
+function collectTopLevelIds(rows, set) {
+  for (const record of Array.isArray(rows) ? rows : []) {
+    const id = recordId(record);
+    if (id) set.add(id);
+  }
 }
-
+function collectSubmissionIds(candidates, set) {
+  for (const candidate of Array.isArray(candidates) ? candidates : []) collectTopLevelIds(candidate?.submissions, set);
+}
 function validateRelationships(records, workspace, documents) {
-  const existing = {};
-  const incoming = {};
+  const existing = {}, incoming = {};
   for (const entityType of DATA_MIGRATION_ENTITY_TYPES) {
     existing[entityType] = new Set();
     incoming[entityType] = new Set();
-    collectNestedIds(getRows(workspace, documents, entityType), existing[entityType]);
-    collectNestedIds(records[entityType] || [], incoming[entityType]);
+    collectTopLevelIds(getRows(workspace, documents, entityType), existing[entityType]);
+    collectTopLevelIds(records[entityType] || [], incoming[entityType]);
   }
+  existing.submissions = new Set();
+  incoming.submissions = new Set();
+  collectSubmissionIds(getRows(workspace, documents, 'candidates'), existing.submissions);
+  collectSubmissionIds(records.candidates || [], incoming.submissions);
   const errors = [];
-  const allTypes = DATA_MIGRATION_ENTITY_TYPES;
+  const allTypes = [...DATA_MIGRATION_ENTITY_TYPES, 'submissions'];
   function inspect(value, entityType, rowNumber, path) {
-    if (Array.isArray(value)) {
-      value.forEach((item, index) => inspect(item, entityType, rowNumber, path + '[' + index + ']'));
-      return;
-    }
+    if (Array.isArray(value)) { value.forEach((item,index)=>inspect(item,entityType,rowNumber,path+'['+index+']')); return; }
     if (!value || typeof value !== 'object') return;
     for (const [field, child] of Object.entries(value)) {
       if (field === 'relatedId' && child !== undefined && child !== null && child !== '') {
         const relatedType = RELATED_TYPE_MAP[String(value.relatedType || '').toLowerCase()];
-        const valid = relatedType
-          ? existing[relatedType].has(String(child)) || incoming[relatedType].has(String(child))
-          : allTypes.some((type) => existing[type].has(String(child)) || incoming[type].has(String(child)));
-        if (!valid) errors.push({ row: rowNumber, entityType, field: path ? path + '.relatedId' : 'relatedId', message: 'Related record ' + String(child) + ' was not found in this import or workspace.' });
+        const relatedId = String(child);
+        const matches = allTypes.filter(type=>existing[type].has(relatedId)||incoming[type].has(relatedId));
+        const valid = relatedType ? existing[relatedType].has(relatedId)||incoming[relatedType].has(relatedId) : matches.length === 1;
+        if (!valid) errors.push({row:rowNumber,entityType,field:path?path+'.relatedId':'relatedId',message:'Related record was not found or its type is ambiguous in this import or workspace.'});
       } else if (RELATIONSHIP_FIELDS[field] && child !== undefined && child !== null && child !== '') {
         const targetType = RELATIONSHIP_FIELDS[field];
         if (!existing[targetType].has(String(child)) && !incoming[targetType].has(String(child))) {
-          errors.push({ row: rowNumber, entityType, field: path ? path + '.' + field : field, message: 'Related ' + targetType + ' record ' + String(child) + ' was not found in this import or workspace.' });
+          errors.push({row:rowNumber,entityType,field:path?path+'.'+field:field,message:'Related '+targetType+' record was not found in this import or workspace.'});
         }
       }
-      if (child && typeof child === 'object') inspect(child, entityType, rowNumber, path ? path + '.' + field : field);
+      if (child && typeof child === 'object') inspect(child,entityType,rowNumber,path?path+'.'+field:field);
     }
   }
-  for (const [entityType, rows] of Object.entries(records)) {
-    rows.forEach((record, index) => inspect(record, entityType, index + 1, ''));
-  }
+  for (const [entityType, rows] of Object.entries(records)) rows.forEach((record,index)=>inspect(record,entityType,index+1,''));
   return errors;
 }
 
@@ -409,6 +411,22 @@ async function assembleChunks(repository, jobId, kind) {
   return chunks;
 }
 
+function splitErrorReport(errors) {
+  const parts = []; let current = [];
+  for (const error of errors) {
+    const candidate = [...current,error];
+    const size = new TextEncoder().encode(canonicalJson(candidate)).length;
+    if (candidate.length > MAX_ERROR_CHUNK_ITEMS || size > MAX_ERROR_CHUNK_BYTES) {
+      if (!current.length) throw new Error('A single validation error exceeds the safe report chunk limit.');
+      parts.push(current); current = [error];
+      if (new TextEncoder().encode(canonicalJson(current)).length > MAX_ERROR_CHUNK_BYTES) throw new Error('A single validation error exceeds the safe report chunk limit.');
+    } else current = candidate;
+  }
+  if (current.length) parts.push(current);
+  if (parts.length > MAX_CHUNKS) throw new Error('Validation error report exceeds the 200-page limit; reduce the import size and preview again.');
+  return parts;
+}
+
 async function buildExport(job, repository, stores, files, tenantId, isPreview, backupIntegrity) {
   const [workspaceSnapshot, documentsSnapshot] = await Promise.all([
     repository.readStoreSnapshot('workspace'),
@@ -460,7 +478,7 @@ async function buildExport(job, repository, stores, files, tenantId, isPreview, 
     fileName = 'RecruitOS-data-archive-v1.json';
     contentType = 'application/json';
   } else {
-    if (!job.entity_type || !DATA_MIGRATION_ENTITY_TYPES.includes(job.entity_type)) throw new Error('CSV and XLSX export requires one supported entity type.');
+    if (!job.entity_type || !DATA_MIGRATION_ENTITY_TYPES.includes(job.entity_type) || job.entity_type === 'documents') throw new Error('CSV and XLSX export requires one supported non-document entity type; document metadata requires a signed JSON archive with explicit authorization.');
     const rows = exportRows(workspace, documents, job.entity_type);
     recordCount = rows.length;
     const manifest = { archiveType: 'recruitos-tabular-manifest', schemaVersion: '1.0.0', source: { system: 'RecruitOS', tenantId, environment: isPreview ? 'preview' : 'production' }, entityType: job.entity_type, exportedAt: new Date().toISOString() };
@@ -521,7 +539,7 @@ function mapTabularRows(rows, job) {
 async function parseImport(job, bytes, workspace, documents, isPreview, backupIntegrity) {
   if (job.format === 'csv') {
     const parsed = parseCsv(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-    if (!job.entity_type || !DATA_MIGRATION_ENTITY_TYPES.includes(job.entity_type)) throw new Error('CSV import requires a supported entity type.');
+    if (!job.entity_type || !DATA_MIGRATION_ENTITY_TYPES.includes(job.entity_type) || job.entity_type === 'documents') throw new Error('CSV import requires a supported non-document entity type; document metadata requires a signed JSON archive with explicit authorization.');
     if (job.options?.includeAttachments === true) throw new Error('CSV cannot carry private attachments; use a signed JSON archive.');
     const rows = await verifyTabularManifest(parsed.records, isPreview, backupIntegrity);
     const mapped = mapTabularRows(rows, job);
@@ -529,7 +547,7 @@ async function parseImport(job, bytes, workspace, documents, isPreview, backupIn
   }
   if (job.format === 'xlsx') {
     const parsed = await parseXlsx(bytes);
-    if (!job.entity_type || !DATA_MIGRATION_ENTITY_TYPES.includes(job.entity_type)) throw new Error('XLSX import requires a supported entity type.');
+    if (!job.entity_type || !DATA_MIGRATION_ENTITY_TYPES.includes(job.entity_type) || job.entity_type === 'documents') throw new Error('XLSX import requires a supported non-document entity type; document metadata requires a signed JSON archive with explicit authorization.');
     if (job.options?.includeAttachments === true) throw new Error('XLSX cannot carry private attachments; use a signed JSON archive.');
     const rows = await verifyTabularManifest(parsed.records, isPreview, backupIntegrity);
     const mapped = mapTabularRows(rows, job);
@@ -614,6 +632,7 @@ export async function handleDataMigrationRoute(request, {
       || !['import','export'].includes(operation) || !['csv','xlsx','json'].includes(format)
       || (format !== 'json' && (!entityType || !DATA_MIGRATION_ENTITY_TYPES.includes(entityType)))
       || (entityType && !DATA_MIGRATION_ENTITY_TYPES.includes(entityType))
+      || (entityType === 'documents' && (format !== 'json' || options.includeDocuments !== true))
       || !/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)
       || (headerKey && bodyKey && headerKey !== bodyKey)
       || (operation === 'import' && !DATA_MIGRATION_SOURCE_SYSTEMS.includes(sourceSystem))
@@ -657,7 +676,7 @@ export async function handleDataMigrationRoute(request, {
     return json({ job, idempotent: job.created === false });
   }
 
-  const match = path.match(/^\/api\/integrations\/data-migration\/jobs\/([0-9a-f-]{36})(?:\/(chunks|preview|commit|download|cancel|events))?$/i);
+  const match = path.match(/^\/api\/integrations\/data-migration\/jobs\/([0-9a-f-]{36})(?:\/(chunks|preview|commit|download|cancel|events|errors))?$/i);
   if (!match) return json({ error: 'Data migration route was not found.' }, 404);
   const jobId = match[1].toLowerCase();
   const action = match[2] || '';
@@ -666,6 +685,28 @@ export async function handleDataMigrationRoute(request, {
   if (!job || String(job.tenant_id).toLowerCase() !== currentTenant) return json({ error: 'Data migration job was not found.' }, 404);
   if (String(job.actor_user_id) !== String(actor.id) && actor.isOwner !== true) return json({ error: 'Data migration job was not found.' }, 404);
   if (new Date(job.expires_at).getTime() <= now()) return json({ error: 'Data migration job has expired.' }, 410);
+
+  if (action === 'errors' && request.method === 'GET') {
+    if (job.operation !== 'import' || !['previewed','failed'].includes(job.status)) return json({ error: 'Validation errors are available only after an import preview.' }, 409);
+    const afterParam = url.searchParams.get('after'), limitParam = url.searchParams.get('limit');
+    const after = afterParam === null || afterParam === '' ? -1 : Number(afterParam);
+    const limit = limitParam === null || limitParam === '' ? 1 : Number(limitParam);
+    if (!Number.isInteger(after) || after < -1 || !Number.isInteger(limit) || limit < 1 || limit > 10) return json({ error: 'Validation error page cursor or limit is invalid.' }, 400);
+    const totalErrors = Number(job.progress?.errorRows ?? job.error_report?.length ?? 0);
+    const errorChunkCount = Number(job.progress?.errorChunks || 0);
+    if (errorChunkCount <= 0) return json({ errors: Array.isArray(job.error_report) ? job.error_report : [], nextAfter: after, done: true, totalErrors });
+    try {
+      const chunks = await repository.readChunks(job.id, 'errors', after, limit);
+      let expectedIndex = after + 1; const errors = [];
+      for (const chunk of chunks) {
+        if (chunk.chunkIndex !== expectedIndex || !Array.isArray(chunk.payload?.items)) throw new Error('Validation error report pages are incomplete.');
+        expectedIndex += 1; errors.push(...chunk.payload.items);
+      }
+      const nextAfter = chunks.length ? chunks[chunks.length - 1].chunkIndex : after;
+      const done = chunks.length < limit || nextAfter >= errorChunkCount - 1;
+      return json({ errors, nextAfter, done, totalErrors });
+    } catch { return json({ error: 'Validation error report page is unavailable.' }, 503); }
+  }
 
   if (action === 'events' && request.method === 'GET') {
     try { return json({ events: await repository.listEvents(job.id, Number(url.searchParams.get('limit')) || 100) }); }
@@ -721,8 +762,8 @@ export async function handleDataMigrationRoute(request, {
         if (!DATA_MIGRATION_ENTITY_TYPES.includes(entityType) || !Array.isArray(rows)) throw new Error('Import contains an unsupported entity type.');
         rows.forEach(rejectSensitive);
       }
-      const relationshipErrors = validateRelationships(parsedImport.records, workspace, documents);
       const { accepted, duplicates } = detectDuplicates(parsedImport.records, workspace, documents);
+      const relationshipErrors = validateRelationships(accepted, workspace, documents);
       const errors = [...(parsedImport.errors || []), ...relationshipErrors];
       const items = [];
       for (const [entityType, rows] of Object.entries(accepted)) {
@@ -751,6 +792,12 @@ export async function handleDataMigrationRoute(request, {
         const part = previewParts[index];
         await repository.appendChunk(job.id, 'preview', index, await sha256(new TextEncoder().encode(canonicalJson(part))), { items: part });
       }
+      const errorParts = splitErrorReport(errors);
+      for (let index = 0; index < errorParts.length; index += 1) {
+        const part = errorParts[index];
+        await repository.appendChunk(job.id, 'errors', index,
+          await sha256(new TextEncoder().encode(canonicalJson(part))), { items: part });
+      }
       const counts = Object.fromEntries(Object.entries(parsedImport.records).map(([key, rows]) => [key, rows.length]));
       const duplicateSamples = duplicates.slice(0, 200).map(({ row, entityType, id, action }) => ({ row, entityType, id, action }));
       const summary = {
@@ -763,11 +810,12 @@ export async function handleDataMigrationRoute(request, {
         duplicatePolicy: 'skip',
         sourceSystem: job.source_system,
         sourceEnvironment: parsedImport.source?.environment || 'external',
+        errorChunks: errorParts.length,
       };
       const updated = await repository.updateJob(job.id, actor.id, 'previewed',
-        { ...summary, previewChunks, sourceChunks: sourceChunks.length },
-        errors.slice(0, 500), summary, 'import_previewed');
-      return json({ job: updated, summary, duplicates: duplicates.slice(0, 200), errors: errors.slice(0, 200) });
+        { ...summary, previewChunks, errorChunks: errorParts.length, sourceChunks: sourceChunks.length },
+        errors.slice(0, 20), summary, 'import_previewed');
+      return json({ job: updated, summary, duplicates: duplicates.slice(0, 200), errors: errors.slice(0, 20) });
     } catch (error) {
       await repository.updateJob(job.id, actor.id, 'failed', job.progress || {}, [{ message: error.message || 'Import preview failed.' }], {}, 'import_preview_failed').catch(() => {});
       return json({ error: error.message || 'Import preview failed.', code: error.code || 'DATA_MIGRATION_PREVIEW_FAILED' }, error.status || 400);
@@ -781,7 +829,8 @@ export async function handleDataMigrationRoute(request, {
     const parsed = await readBoundedJson(request, 16_384);
     if (parsed.error) return json({ error: parsed.error }, parsed.status);
     if (parsed.value.confirm !== true) return json({ error: 'Explicit import confirmation is required.' }, 400);
-    if (Array.isArray(job.error_report) && job.error_report.length) return json({ error: 'Resolve all validation errors before committing this import.', errors: job.error_report.slice(0, 100) }, 409);
+    const validationErrorCount = Number(job.progress?.errorRows ?? job.error_report?.length ?? 0);
+    if (validationErrorCount > 0) return json({ error: 'Resolve all validation errors before committing this import.', code: 'DATA_MIGRATION_VALIDATION_ERRORS', errorCount: validationErrorCount, errorReportUrl: '/api/integrations/data-migration/jobs/' + job.id + '/errors' }, 409);
 
     const stagedFiles = [];
     try {

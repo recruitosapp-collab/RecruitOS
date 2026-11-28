@@ -5,7 +5,7 @@ const ENTITY_TYPES = [
   ['clients', 'Clients'], ['requirements', 'Requirements'], ['candidates', 'Candidates'],
   ['interviews', 'Interviews'], ['agreements', 'Agreements'], ['placements', 'Placements'],
   ['invoices', 'Invoices'], ['collections', 'Collections'], ['recruiters', 'Recruiters'],
-  ['vendors', 'Vendors'], ['documents', 'Documents'],
+  ['vendors', 'Vendors'],
 ]
 const CHUNK_BYTES = 256 * 1024
 
@@ -54,6 +54,9 @@ export default function DataMigrationPanel({ user }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [preview, setPreview] = useState(null)
+  const [errorCursor, setErrorCursor] = useState(-1)
+  const [errorDone, setErrorDone] = useState(true)
+  const [errorLoading, setErrorLoading] = useState(false)
 
   const refreshJobs = useCallback(async () => {
     const result = await responseJson(await fetch('/api/integrations/data-migration/jobs?limit=20', { credentials: 'same-origin' }))
@@ -68,6 +71,22 @@ export default function DataMigrationPanel({ user }) {
     const result = await responseJson(await fetch('/api/integrations/data-migration/jobs/' + id + '/events?limit=50', { credentials: 'same-origin' }))
     setJobEvents(result.events || [])
     setEventsJobId(id)
+  }
+
+  const loadErrors = async (id, after = -1, append = false) => {
+    setErrorLoading(true)
+    try {
+      const result = await responseJson(await fetch('/api/integrations/data-migration/jobs/' + id + '/errors?after=' + after + '&limit=1', { credentials: 'same-origin' }))
+      const page = Array.isArray(result.errors) ? result.errors : []
+      setPreview((current) => current ? {
+        ...current,
+        errors: append ? [...(current.errors || []), ...page] : (page.length ? page : (current.errors || [])),
+      } : current)
+      setErrorCursor(Number.isInteger(result.nextAfter) ? result.nextAfter : after)
+      setErrorDone(result.done === true)
+    } finally {
+      setErrorLoading(false)
+    }
   }
 
   const options = useMemo(() => ({
@@ -126,8 +145,15 @@ export default function DataMigrationPanel({ user }) {
   const loadJob = async (id) => {
     const result = await responseJson(await fetch('/api/integrations/data-migration/jobs/' + id, { credentials: 'same-origin' }))
     setJob(result.job)
-    if (result.job?.status === 'previewed') setPreview({ summary: result.job.result || {}, duplicates: result.job.result?.duplicateSamples || [], errors: result.job.error_report || [] })
-    else setPreview(null)
+    if (result.job?.operation === 'import' && ['previewed','failed'].includes(result.job.status)) {
+      setPreview({ summary: result.job.result || result.job.progress || {}, duplicates: result.job.result?.duplicateSamples || [], errors: result.job.error_report || [] })
+      if (Number(result.job.progress?.errorRows || 0) > 0 || (result.job.error_report || []).length > 0) await loadErrors(id, -1, false)
+      else { setErrorCursor(-1); setErrorDone(true) }
+    } else {
+      setPreview(null)
+      setErrorCursor(-1)
+      setErrorDone(true)
+    }
     setNotice('Loaded migration job ' + id + '. Re-select its original file to resume an interrupted upload.')
   }
 
@@ -162,11 +188,13 @@ export default function DataMigrationPanel({ user }) {
     setJob(result.job)
     setPreview({ summary: result.summary, duplicates: result.duplicates || [], errors: result.errors || [] })
     setConfirmImport(false)
+    if (Number(result.summary?.errorRows || 0) > 0) await loadErrors(targetJob.id, -1, false)
+    else { setErrorCursor(-1); setErrorDone(true) }
     await refreshJobs()
   }
 
   const start = async () => {
-    setBusy(true); setError(''); setNotice(''); setPreview(null)
+    setBusy(true); setError(''); setNotice(''); setPreview(null); setErrorCursor(-1); setErrorDone(true)
     try {
       if (operation === 'export') {
         const created = await createJob('export')
@@ -237,11 +265,11 @@ export default function DataMigrationPanel({ user }) {
         <button type="button" className="secondary-button" onClick={() => refreshJobs().catch((reason) => setError(reason.message))}>Refresh jobs</button>
       </div>
       <div className="team-access-note">
-        Only the current workspace owner can create migration jobs. Exports are tenant-scoped and preserve stable record/relationship IDs. Passwords, hashes, sessions, tokens, API secrets, tenant/user IDs, owner permissions, roles, memberships, settings, audit history and AI credit/payment balances are excluded. Source, preview and export chunks are encrypted at rest and purged after seven days; minimal job/audit metadata remains. RecruitOS Preview archives are blocked from production imports. Generic templates are not verified vendor connectors.
+        Only the current workspace owner can create migration jobs. Exports are tenant-scoped and preserve stable record/relationship IDs. Passwords, hashes, sessions, tokens, API secrets, tenant/user IDs, owner permissions, roles, memberships, settings, audit history and AI credit/payment balances are excluded. Source, preview, validation-error and export chunks are encrypted at rest and purged after seven days; minimal job/audit metadata remains. Document metadata and attachments are available only in signed JSON archives with separate authorization. RecruitOS Preview archives are blocked from production imports. Generic templates are not verified vendor connectors.
       </div>
       <div className="billing-subscription-actions">
         <label>Operation
-          <select value={operation} onChange={(event) => { setOperation(event.target.value); setJob(null); setPreview(null) }} disabled={busy}>
+          <select value={operation} onChange={(event) => { setOperation(event.target.value); setJob(null); setPreview(null); setErrorCursor(-1); setErrorDone(true) }} disabled={busy}>
             <option value="export">Export workspace data</option>
             <option value="import">Import / migrate data</option>
           </select>
@@ -297,10 +325,16 @@ export default function DataMigrationPanel({ user }) {
           <div><span>Duplicates skipped</span><strong>{preview.summary?.duplicateRows ?? 0}</strong></div>
           <div><span>Validation errors</span><strong>{preview.summary?.errorRows ?? 0}</strong></div>
         </div>
-        {preview.errors?.length > 0 && <pre className="document-error">{JSON.stringify(preview.errors.slice(0, 20), null, 2)}</pre>}
+        {(preview.errors?.length > 0 || preview.summary?.errorRows > 0) && <div className="team-access-note">
+          <p>Showing {preview.errors?.length ?? 0} of {preview.summary?.errorRows ?? preview.errors?.length ?? 0} validation errors. Every page is read from encrypted job chunks.</p>
+          {preview.errors?.length > 0 && <pre className="document-error">{JSON.stringify(preview.errors.slice(0, 100), null, 2)}</pre>}
+          {!errorDone && <button type="button" className="secondary-button" onClick={() => loadErrors(job.id, errorCursor, true).catch((reason) => setError(reason.message))} disabled={busy || errorLoading}>
+            {errorLoading ? 'Loading errors…' : 'Load next validation error page'}
+          </button>}
+        </div>}
         {preview.duplicates?.length > 0 && <details><summary>Duplicate rows ({preview.duplicates.length})</summary><pre>{JSON.stringify(preview.duplicates.slice(0, 20), null, 2)}</pre></details>}
         <label><input type="checkbox" checked={confirmImport} onChange={(event) => setConfirmImport(event.target.checked)} disabled={busy || preview.summary?.errorRows > 0} /> I reviewed the preview and confirm importing valid records. Existing duplicates will be skipped.</label>
-        <button type="button" className="primary-button" onClick={commit} disabled={busy || !confirmImport || preview.summary?.errorRows > 0}>Commit import</button>
+        {job?.status === 'previewed' && <button type="button" className="primary-button" onClick={commit} disabled={busy || !confirmImport || preview.summary?.errorRows > 0}>Commit import</button>}
       </section>}
       <section className="billing-plan-section">
         <div className="workspace-module-heading"><div><h3>Recent migration jobs</h3><p>Job access expires after seven days. Encrypted source, preview and export payload chunks are purged hourly after seven days; minimal job and audit metadata is retained.</p></div></div>

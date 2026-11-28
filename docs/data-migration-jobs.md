@@ -37,7 +37,7 @@ RecruitOS-origin archives must have a valid signature, a valid source tenant UUI
 
 ### CSV and XLSX
 
-CSV and XLSX jobs operate on one selected entity per job. Exports include a signed provenance row/manifest and a `record_json` cell so stable IDs, relationship IDs and nested fields survive round trips. CSV formula-leading cells are escaped.
+CSV and XLSX jobs operate on one selected non-document entity per job. Document metadata and private attachments are available only in signed JSON archives with explicit `includeDocuments` authorization. Exports include a signed provenance row/manifest and a `record_json` cell so stable IDs, relationship IDs and nested fields survive round trips. CSV formula-leading cells are escaped.
 
 The XLSX adapter writes a single Records worksheet and imports the first worksheet. It supports ordinary OOXML workbooks with stored or DEFLATE ZIP entries where the Worker runtime exposes `DecompressionStream('deflate-raw')`. It does not evaluate formulas, macros, external links or embedded objects. Unsupported ZIP compression is rejected.
 
@@ -66,20 +66,21 @@ All routes are under `/api/integrations/data-migration` and require an active wo
 - `POST /api/integrations/data-migration/jobs` — create an import or export job; header and body idempotency keys must match when both are supplied.
 - `GET /api/integrations/data-migration/jobs/:id` — read status and contiguous upload/download progress.
 - `GET /api/integrations/data-migration/jobs/:id/events` — read tenant-scoped append-only audit events for the job.
+- `GET /api/integrations/data-migration/jobs/:id/errors?after=-1&limit=1` — read encrypted row-level validation errors in ordered, resumable pages; `after` is the last error-chunk index returned.
 - `POST /api/integrations/data-migration/jobs/:id/chunks` — append one 256 KiB source chunk with SHA-256; upload is resumable and chunk indexes must be contiguous.
 - `POST /api/integrations/data-migration/jobs/:id/preview` — parse, map, validate and duplicate-check without mutating workspace data.
 - `POST /api/integrations/data-migration/jobs/:id/commit` — commit a previewed import with `{ "confirm": true }`.
 - `GET /api/integrations/data-migration/jobs/:id/download?after=-1` — retrieve resumable export artifact chunks.
 - `POST /api/integrations/data-migration/jobs/:id/cancel` — cancel a non-terminal job.
 
-Current limits: 50 MB source/artifact, 256 KiB source/artifact chunks, 200 chunks, 100,000 tabular rows, at most 100 records and 220 KB canonical JSON per preview chunk, and seven-day job expiry. A separate paginated error-report endpoint for very large jobs remains pending.
+Current limits: 50 MB source/artifact, 256 KiB source/artifact chunks, 200 source/artifact chunks, 100,000 tabular rows, at most 100 records and 220 KB canonical JSON per preview/error chunk, at most 200 encrypted error pages, and seven-day job expiry. The job row retains only the first 20 validation errors as a sample; the complete row-level report is fetched through the paginated error endpoint.
 
 ## Import semantics
 
 1. Create an idempotent tenant job.
 2. Upload ordered source chunks. Replaying an identical plaintext checksum is safe even though AES-GCM uses a fresh random nonce; a different checksum at an existing index is rejected.
 3. Preview parses the source, applies generic/custom field mapping, rejects credential-like/protected fields, validates relationship references and detects duplicates by stable ID and entity-specific natural keys.
-4. Existing duplicates are skipped; they are never overwritten. Validation errors block commit and are stored in the job error report.
+4. Existing duplicates are skipped; they are never overwritten. Validation errors block commit. The job row retains only a 20-row sample; the complete report is stored in tenant-derived AES-256-GCM encrypted error chunks and retrieved through the paginated error endpoint.
 5. Preview chunks are encrypted before persistence. Preview is non-mutating.
 6. Commit re-reads the current workspace through a tenant-scoped snapshot RPC and uses optimistic `updated_at` checks. Workspace, document metadata and audit store writes occur in one database RPC transaction. A concurrent edit blocks the commit rather than overwriting newer workspace data.
 7. Successful commit is idempotent. The job and workspace audit event record the actor and imported collection counts.
@@ -106,9 +107,9 @@ The migration creates:
 
 All three tables use RLS + FORCE RLS; direct table access is revoked from browser roles and service_role. All reads/writes use tenant-parameterized SECURITY DEFINER RPCs with pinned search paths. Workspace/document/audit snapshots use `recruitos_read_data_migration_store_snapshot`; import commit uses `recruitos_apply_data_migration_import`.
 
-Source, preview and export-artifact chunks are AES-256-GCM encrypted in the Worker using a tenant-derived key (HKDF-SHA-256 from the document-encryption master key and tenant UUID) before JSONB persistence. The database stores the plaintext SHA-256 checksum for idempotency/integrity, a random 96-bit IV and ciphertext. Readback authenticates/decrypts and rechecks the plaintext checksum before parsing or downloading.
+Source, preview, validation-error and export-artifact chunks are AES-256-GCM encrypted in the Worker using a tenant-derived key (HKDF-SHA-256 from the document-encryption master key and tenant UUID) before JSONB persistence. The database stores the plaintext SHA-256 checksum for idempotency/integrity, a random 96-bit IV and ciphertext. Readback authenticates/decrypts and rechecks the plaintext checksum before parsing or downloading.
 
-A Cloudflare Cron Trigger runs hourly when `RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED=true` and calls the service-role-only `recruitos_purge_expired_data_migration_payloads` RPC. This maintenance flag is independent of the route flag, so cleanup can continue after import/export routes are disabled. After seven days it deletes encrypted source/preview/export chunks, clears row-level error/mapping/result payloads and marks jobs expired. Minimal job metadata and append-only audit events remain. This retention RPC does not read or export tenant business records.
+A Cloudflare Cron Trigger runs hourly when `RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED=true` and calls the service-role-only `recruitos_purge_expired_data_migration_payloads` RPC. This maintenance flag is independent of the route flag, so cleanup can continue after import/export routes are disabled. After seven days it deletes encrypted source/preview/error/export chunks, clears the small row-level error sample/mapping/result payloads and marks jobs expired. Minimal job metadata and append-only audit events remain. This retention RPC does not read or export tenant business records.
 
 ## Verification and rollout gates
 

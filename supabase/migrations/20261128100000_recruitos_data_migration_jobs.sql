@@ -34,7 +34,7 @@ create index if not exists data_migration_jobs_tenant_created_idx
 create table if not exists public.data_migration_job_chunks (
   tenant_id uuid not null,
   job_id uuid not null,
-  chunk_kind text not null check (chunk_kind in ('source','preview','artifact')),
+  chunk_kind text not null check (chunk_kind in ('source','preview','artifact','errors')),
   chunk_index integer not null check (chunk_index >= 0 and chunk_index < 1000),
   checksum text not null check (checksum ~ '^[0-9a-f]{64}$'),
   payload jsonb not null,
@@ -231,7 +231,7 @@ declare
   v_existing public.data_migration_job_chunks%rowtype;
   v_inserted integer := 0;
 begin
-  if p_chunk_kind not in ('source','preview','artifact')
+  if p_chunk_kind not in ('source','preview','artifact','errors')
     or p_chunk_index < 0 or p_chunk_index >= 1000
     or p_checksum !~ '^[0-9a-f]{64}$'
     or pg_catalog.jsonb_typeof(p_payload) <> 'object'
@@ -246,6 +246,7 @@ begin
   if (p_chunk_kind = 'source' and v_job.operation <> 'import')
     or (p_chunk_kind = 'artifact' and v_job.operation <> 'export')
     or (p_chunk_kind = 'preview' and v_job.operation <> 'import')
+    or (p_chunk_kind = 'errors' and v_job.operation <> 'import')
   then raise exception 'Chunk kind does not match job operation' using errcode = '22023'; end if;
 
   select count(*)::integer into v_inserted from public.data_migration_job_chunks
@@ -268,7 +269,7 @@ begin
   update public.data_migration_jobs
   set status = case when p_chunk_kind='source' and status='created' then 'uploading' else status end,
       progress = progress || pg_catalog.jsonb_build_object(
-        case when p_chunk_kind='source' then 'sourceChunks' when p_chunk_kind='preview' then 'previewChunks' else 'artifactChunks' end,
+        case when p_chunk_kind='source' then 'sourceChunks' when p_chunk_kind='preview' then 'previewChunks' when p_chunk_kind='errors' then 'errorChunks' else 'artifactChunks' end,
         (select count(*) from public.data_migration_job_chunks c where c.tenant_id=p_tenant_id and c.job_id=p_job_id and c.chunk_kind=p_chunk_kind)
       ),
       updated_at = now()
@@ -513,7 +514,7 @@ grant execute on function public.recruitos_apply_data_migration_import(uuid,uuid
 comment on table public.data_migration_jobs is
   'Tenant-scoped import/export job state. Job payloads are held in append-only chunks; credentials and session tokens are never included.';
 comment on table public.data_migration_job_chunks is
-  'Tenant-scoped resumable source, preview and export artifact chunks. Access is RPC-only and payload chunks are append-only.';
+  'Tenant-scoped resumable source, preview, validation-error and export artifact chunks. Access is RPC-only and encrypted payload chunks are append-only.';
 comment on table public.data_migration_job_events is
   'Append-only audit history for tenant-scoped data migration jobs.';
 

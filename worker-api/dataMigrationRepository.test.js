@@ -207,3 +207,30 @@ test('tenant-derived encryption keys prevent another tenant from decrypting copi
   }, { tenantId: otherTenant });
   await assert.rejects(() => repoB.readChunks('00000000-0000-4000-8000-000000000001', 'source'), /authenticated decryption/);
 });
+
+
+test('validation error report chunks are encrypted and checksum-verified on paginated readback', async () => {
+  const items = [
+    { row: 1, entityType: 'candidates', field: 'password', message: 'Protected field is not allowed.' },
+    { row: 2, entityType: 'candidates', field: 'candidateId', message: 'Related record was not found.' },
+  ];
+  const digest = await checksum(canonicalJson(items));
+  let encryptedPayload;
+  const fetchImpl = async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path.endsWith('recruitos_append_data_migration_chunk')) {
+      encryptedPayload = JSON.parse(init.body).p_payload;
+      return Response.json({ stored: true, duplicate: false, chunkIndex: 0 });
+    }
+    if (path.endsWith('recruitos_read_data_migration_chunks')) {
+      return Response.json([{ chunkIndex: 0, checksum: digest, payload: encryptedPayload }]);
+    }
+    return Response.json({});
+  };
+  const repo = repository(fetchImpl);
+  await repo.appendChunk('00000000-0000-4000-8000-000000000001', 'errors', 0, digest, { items });
+  assert.equal(encryptedPayload.encoding, 'json');
+  assert.notEqual(encryptedPayload.ciphertext, JSON.stringify(items));
+  const chunks = await repo.readChunks('00000000-0000-4000-8000-000000000001', 'errors', -1, 1);
+  assert.deepEqual(chunks[0].payload, { items });
+});

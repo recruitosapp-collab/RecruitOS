@@ -43,6 +43,8 @@ function harness({ owner = true, isPreview = false, workspace = null, documents 
         job.progress = { ...job.progress, sourceChunks: (job.progress.sourceChunks || 0) + 1 };
       } else if (kind === 'artifact') {
         job.progress = { ...job.progress, artifactChunks: (job.progress.artifactChunks || 0) + 1 };
+      } else if (kind === 'errors') {
+        job.progress = { ...job.progress, errorChunks: (job.progress.errorChunks || 0) + 1 };
       }
       return { stored: true, duplicate: false, chunkIndex: index };
     },
@@ -424,4 +426,84 @@ test('preview chunks are split by encrypted payload byte budget, not only row co
     assert.ok(new TextEncoder().encode(JSON.stringify(chunk.payload)).length < 450_000);
     assert.ok(chunk.payload.items.length <= 100);
   }
+});
+
+
+test('validation errors are stored in encrypted resumable pages and block import commit', async () => {
+  const h = harness();
+  const job = await createImportJob(h);
+  const rows = Array.from({ length: 201 }, (_, index) => 'Candidate ' + index + ',secret-' + index);
+  await uploadText(h, job.id, 'name,password\\n' + rows.join('\\n') + '\\n');
+  const preview = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps);
+  assert.equal(preview.status, 200);
+  const previewBody = await preview.json();
+  assert.equal(previewBody.summary.errorRows, 201);
+  assert.equal(previewBody.summary.errorChunks, 3);
+  assert.equal(previewBody.job.error_report.length, 20);
+  assert.equal(previewBody.job.progress.errorChunks, 3);
+  const first = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs/' + job.id + '/errors?after=-1&limit=1'), h.deps);
+  const firstBody = await first.json();
+  assert.equal(first.status, 200);
+  assert.equal(firstBody.errors.length, 100);
+  assert.equal(firstBody.done, false);
+  assert.equal(firstBody.totalErrors, 201);
+  const second = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs/' + job.id + '/errors?after=0&limit=1'), h.deps);
+  const secondBody = await second.json();
+  assert.equal(secondBody.errors.length, 100);
+  assert.equal(secondBody.nextAfter, 1);
+  assert.equal(secondBody.done, false);
+  const third = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs/' + job.id + '/errors?after=1&limit=1'), h.deps);
+  const thirdBody = await third.json();
+  assert.equal(thirdBody.errors.length, 1);
+  assert.equal(thirdBody.done, true);
+  const commit = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps);
+  assert.equal(commit.status, 409);
+  assert.equal((await commit.json()).errorCount, 201);
+  assert.equal(h.storePayloads.workspace.candidates.length, 0);
+});
+
+test('document metadata is available only through explicitly authorized JSON archives', async () => {
+  const h = harness();
+  const idempotencyKey = 'document-tabular-12345678';
+  const tabular = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs', 'POST', {
+    operation: 'export', format: 'csv', entityType: 'documents', sourceSystem: 'generic',
+    mapping: {}, options: {}, idempotencyKey,
+  }, { 'idempotency-key': idempotencyKey }), h.deps);
+  assert.equal(tabular.status, 400);
+  const jsonKey = 'document-json-12345678';
+  const jsonWithoutConsent = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs', 'POST', {
+    operation: 'export', format: 'json', entityType: 'documents', sourceSystem: 'generic',
+    mapping: {}, options: {}, idempotencyKey: jsonKey,
+  }, { 'idempotency-key': jsonKey }), h.deps);
+  assert.equal(jsonWithoutConsent.status, 400);
+});
+
+test('relationship validation distinguishes candidate IDs from nested submission IDs', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'json', null);
+  const archive = { records: {
+    candidates: [{ id: 'candidate-1', name: 'Asha', submissions: [{ id: 'submission-1' }] }],
+    interviews: [{ id: 'interview-1', candidateId: 'submission-1', submissionId: 'submission-1' }],
+  } };
+  await uploadText(h, job.id, JSON.stringify(archive));
+  const preview = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps);
+  const body = await preview.json();
+  assert.equal(preview.status, 200);
+  assert.equal(body.summary.errorRows, 1);
+  assert.ok(body.errors.some((item) => item.field === 'candidateId'));
+  assert.ok(!body.errors.some((item) => item.field === 'submissionId'));
+});
+
+test('duplicate candidate name and current company alone do not suppress distinct source records', async () => {
+  const h = harness();
+  const job = await createImportJob(h);
+  await uploadText(h, job.id,
+    'id,name,currentCompany,email,phone\\n' +
+    'candidate-a,Asha Rao,Acme,,\\n' +
+    'candidate-b,Asha Rao,Acme,,\\n');
+  const preview = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps);
+  const body = await preview.json();
+  assert.equal(preview.status, 200);
+  assert.equal(body.summary.duplicateRows, 0);
+  assert.equal(body.summary.validRows, 2);
 });

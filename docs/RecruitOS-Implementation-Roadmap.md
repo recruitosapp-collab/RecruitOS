@@ -595,7 +595,8 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [ ] Execute Node repository/route/format/SQL/route-config/public-API tests, full repository tests, Vite build and oxlint.
 - [ ] Apply the migration only to a disposable non-production Supabase branch; test replay, rollback, concurrent workspace edits, chunk replay with fresh AES-GCM IVs, wrong-key/tampered ciphertext, import idempotency and retention purge.
 - [ ] Verify authenticated Cloudflare staging with isolated tenant and private Storage fixtures. Keep both public-API and data-migration flags off until the combined Platform Foundation/public-API route chain passes.
-- [ ] Add a paginated error-report endpoint for very large imports and continue Gemini/AI-credit/subscription/Cashfree Worker work after the migration foundation is validated.
+- [x] Add an owner-only paginated validation-error endpoint backed by encrypted, resumable error chunks; keep only a small sample in the job row.
+- [ ] Continue Gemini/AI-credit/subscription/Cashfree Worker work after the migration foundation is validated.
 - [ ] Add named ATS/HRMS/CRM connectors only after verified source schemas, field mappings and relationship semantics are available.
 
 The migration branch is source-only. No shared/production migration has been applied, no production workspace was mutated, and no Preview tenant data was copied into production.

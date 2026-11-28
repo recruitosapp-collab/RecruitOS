@@ -65,8 +65,8 @@ function chunkPlaintext(kind, payload) {
     if (!payload || typeof payload.base64 !== 'string') throw new Error('File migration chunk payload is invalid.');
     return { encoding: 'base64', bytes: decodeBase64(payload.base64) };
   }
-  if (kind === 'preview') {
-    if (!payload || !Array.isArray(payload.items)) throw new Error('Preview migration chunk payload is invalid.');
+  if (kind === 'preview' || kind === 'errors') {
+    if (!payload || !Array.isArray(payload.items)) throw new Error(kind === 'errors' ? 'Validation error chunk payload is invalid.' : 'Preview migration chunk payload is invalid.');
     return { encoding: 'json', bytes: new TextEncoder().encode(canonicalJson(payload.items)) };
   }
   throw new Error('Unsupported data migration chunk kind.');
@@ -109,12 +109,12 @@ async function decryptChunk(kind, encrypted, checksum, key, cryptoImpl) {
     if (encrypted.encoding !== 'base64') throw new Error('Stored file chunk encoding is invalid.');
     payload = { base64: encodeBase64(plaintext) };
     checksumBytes = plaintext;
-  } else if (kind === 'preview') {
-    if (encrypted.encoding !== 'json') throw new Error('Stored preview chunk encoding is invalid.');
+  } else if (kind === 'preview' || kind === 'errors') {
+    if (encrypted.encoding !== 'json') throw new Error('Stored JSON chunk encoding is invalid.');
     let items;
     try { items = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext)); }
-    catch { throw new Error('Stored preview chunk JSON is invalid.'); }
-    if (!Array.isArray(items)) throw new Error('Stored preview chunk is not an array.');
+    catch { throw new Error('Stored JSON chunk is invalid.'); }
+    if (!Array.isArray(items)) throw new Error('Stored JSON chunk is not an array.');
     payload = { items };
     checksumBytes = new TextEncoder().encode(canonicalJson(items));
   } else {
@@ -167,7 +167,7 @@ function createRequestClient({ supabaseUrl, serviceRoleKey, fetchImpl = globalTh
   return { request, rpc };
 }
 
-/** RPC-only tenant-scoped persistence. All source, preview and export chunks are AES-GCM encrypted before Postgres storage. */
+/** RPC-only tenant-scoped persistence. Source, preview, error-report and export chunks are AES-GCM encrypted before Postgres storage. */
 export function createDataMigrationRepository({
   supabaseUrl,
   serviceRoleKey,
@@ -235,6 +235,7 @@ export function createDataMigrationRepository({
     },
 
     async readChunks(jobId, kind, afterIndex = -1, limit = 100) {
+      if (!['source','preview','artifact','errors'].includes(kind)) throw new Error('Unsupported data migration chunk kind.');
       const result = await client.rpc('recruitos_read_data_migration_chunks', {
         p_tenant_id: tenant,
         p_job_id: jobId,
