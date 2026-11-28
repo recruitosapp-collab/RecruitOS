@@ -58,6 +58,7 @@ export function parseFinanceRegistryQuery(searchParams, view) {
     filters[key] = value || null;
   }
   if (view === 'invoices' && (filters.ownerId || filters.owner)) return { ok: false, error: 'Collection owner filter is not valid for invoices.' };
+  if (view === 'collections' && filters.owner) return { ok: false, error: 'Collection owner name filtering is not supported; use ownerId.' };
   if (view === 'collections' && (filters.agreementId || filters.candidateId)) return { ok: false, error: 'Agreement and candidate filters are not valid for collections.' };
 
   const dateFrom = dateParam(searchParams?.get?.('dateFrom'), 'Finance date-from');
@@ -98,9 +99,9 @@ function valuesForSearch(record, view) {
     ];
   }
   return [
-    record.id, record.invoice, record.invoiceId, record.client, record.clientId,
-    record.paymentReference, record.paymentMethod, record.followUpOwner, record.followUpOwnerId,
-    record.followUpNote, record.status, record.dueDate, record.followUpDate,
+    record.id, record.invoice, record.invoiceId, record.clientId,
+    record.paymentReference, record.paymentMethod, record.followUpOwnerId,
+    record.status, record.dueDate, record.followUpDate,
   ];
 }
 
