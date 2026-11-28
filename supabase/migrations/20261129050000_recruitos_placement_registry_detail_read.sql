@@ -99,7 +99,7 @@ begin
     or jsonb_typeof(v_page->'projection_ready') is distinct from 'boolean'
     or jsonb_typeof(v_page->'rows') is distinct from 'array'
     or jsonb_typeof(v_page->'total') is distinct from 'number' then
-    return jsonb_build_object('projection_ready', false, 'record', null);
+    raise exception 'Placement detail reconciliation RPC returned an invalid page' using errcode = 'XX000';
   end if;
   if (v_page->>'projection_ready')::boolean is not true then
     return jsonb_build_object('projection_ready', false, 'record', null);
@@ -107,6 +107,9 @@ begin
 
   v_rows := v_page->'rows';
   v_total := (v_page->>'total')::bigint;
+  if v_total < 0 then
+    raise exception 'Placement detail reconciliation RPC returned an invalid count' using errcode = 'XX000';
+  end if;
   select item.value into v_row
   from jsonb_array_elements(v_rows) as item(value)
   where item.value->>'id' = p_placement_id
