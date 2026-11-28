@@ -104,3 +104,6 @@ Render remains active as standby. No production binding, Render service, product
 ## Run 18 health contract correction
 
 Exact source inspection shows Node /api/health validates x-tenant-id against the configured process tenant, but server/index.js explicitly excludes this path from the platform_workspace_controls suspension middleware. Worker requestTenant.js currently uses the separate x-recruitos-tenant-id selector contract and does not reproduce Node's health-header behavior. Keep GET /api/health Node-backed until a native handler reproduces that exact configured-tenant contract. The production deploy workflow also probes /api/health; with legacy fallback disabled the current Worker returns 501, so the workflow must be revised or native health parity implemented before final fallback disablement.
+
+
+PR #137 (main-based, 2 ahead / 0 behind; head 984b516f1e0fef8dc13ca75ec1147c6dccb1b2fa) is intentionally excluded. Its patch aliases /api/health to /api/edge-health and its test asserts that Render is never contacted. That would turn an API health probe into edge-only liveness and bypass Node's configured x-tenant-id validation. Keep /api/health Node-backed until a native handler reproduces the configured-tenant contract; /api/edge-health remains the separate edge-liveness route.

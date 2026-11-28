@@ -328,6 +328,8 @@ Fresh branch search returned 63 names. Every branch was compared directly agains
 
 ## Health-route parity correction
 
+PR #137 is an independent main-based source PR (head 984b516f1e0fef8dc13ca75ec1147c6dccb1b2fa; 2 ahead / 0 behind). It aliases /api/health to /api/edge-health and tests that no upstream call occurs. This is incompatible with Node's configured-tenant x-tenant-id health contract and is intentionally not integrated or closed.
+
 The previous PR description overstated Node's /api/health behavior. Exact source inspection of the PR #188 blobs shows:
 
 - server/tenantIsolation.js validates x-tenant-id against the configured process tenant and returns 403 on mismatch.
