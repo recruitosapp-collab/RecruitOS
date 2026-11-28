@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const sql = readFileSync(new URL('../supabase/migrations/20261128100000_recruitos_data_migration_jobs.sql', import.meta.url), 'utf8');
+const worker = readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
+const wrangler = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
 
 test('migration creates tenant-scoped job, chunk and append-only event tables', () => {
   for (const table of ['data_migration_jobs','data_migration_job_chunks','data_migration_job_events']) {
@@ -39,7 +41,11 @@ test('all job RPCs are SECURITY DEFINER with a pinned search_path and service-ro
   for (const name of names) {
     const start = sql.indexOf('create or replace function public.' + name);
     assert.ok(start >= 0, name + ' must be defined');
-    const end = sql.indexOf('$$;', start);
+    const tag = name === 'recruitos_read_data_migration_store_snapshot'
+      ? '$migration_read$;' : name === 'recruitos_purge_expired_data_migration_payloads'
+        ? '$migration_purge$;' : '$$;';
+    const end = sql.indexOf(tag, start);
+    assert.ok(end > start, name + ' must have a complete function body');
     const body = sql.slice(start, end);
     assert.match(body, /security definer/i, name + ' must be SECURITY DEFINER');
     assert.match(body, /set search_path = pg_catalog, pg_temp/i, name + ' must pin search_path');
@@ -112,4 +118,15 @@ test('migration dollar-quote tags remain balanced', () => {
   for (const tag of ['$$', '$migration_read$', '$migration_purge$']) {
     assert.equal((sql.split(tag).length - 1) % 2, 0, tag + ' must be balanced');
   }
+});
+
+
+test('Worker registers tenant-scoped data migration routes and encrypted retention cleanup', () => {
+  assert.match(worker, /isDataMigrationRoute/);
+  assert.match(worker, /handleDataMigrationRoute/);
+  assert.match(worker, /createDataMigrationRepository/);
+  assert.match(worker, /encryptionKey: env\.RECRUITOS_DOCUMENT_ENCRYPTION_KEY/);
+  assert.match(worker, /async scheduled\(controller, env, ctx\)/);
+  assert.match(worker, /purgeExpiredDataMigrationPayloads/);
+  assert.match(wrangler, /"crons": \["0 \* \* \* \*"/);
 });
