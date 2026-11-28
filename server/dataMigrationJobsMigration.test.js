@@ -83,6 +83,11 @@ test('migration contains no seed data and exposes only tenant-scoped persistence
 });
 
 
+test('database accepts only the generic adapter families and never advertises vendor-specific connectors', () => {
+  assert.ok(sql.includes("source_system in ('generic','generic-ats','generic-hrms','generic-crm')"));
+  assert.ok(sql.includes("p_source_system not in ('generic','generic-ats','generic-hrms','generic-crm')"));
+});
+
 test('request hash constraint is syntactically complete and chunk retry is checksum-idempotent', () => {
   assert.ok(sql.includes("request_hash ~ '^[0-9a-f]{64}$'"));
   const start = sql.indexOf('create or replace function public.recruitos_append_data_migration_chunk');
