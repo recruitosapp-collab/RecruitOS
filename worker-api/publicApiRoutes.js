@@ -22,7 +22,7 @@ const RESOURCE_DEFINITIONS = Object.freeze({
   requirements: {
     module: 'Requirements', scope: 'requirements:read', store: 'requirements',
     fields: ['id', 'requirementCode', 'code', 'title', 'clientId', 'agreementId', 'status', 'priority', 'openings', 'location', 'minExperience', 'maxExperience', 'minSalary', 'maxSalary', 'skills', 'assignedRecruiterId', 'accountManagerId', 'createdAt', 'updatedAt'],
-    detailFields: ['id', 'requirementCode', 'code', 'title', 'clientId', 'client', 'agreementId', 'agreementVersion', 'agreementName', 'status', 'priority', 'openings', 'location', 'minExperience', 'maxExperience', 'salaryMinMinor', 'salaryMaxMinor', 'currency', 'skills', 'billingTerms', 'tatDays', 'dueDate', 'description', 'assignedRecruiterId', 'accountManagerId', 'candidateSubmissionCount', 'interviewCount', 'history', 'createdAt', 'updatedAt'],
+    detailFields: ['id', 'requirementCode', 'code', 'title', 'clientId', 'client', 'agreementId', 'agreementVersion', 'agreementName', 'status', 'priority', 'openings', 'location', 'minExperience', 'maxExperience', 'minSalary', 'maxSalary', 'salaryMinMinor', 'salaryMaxMinor', 'currency', 'skills', 'billingTerms', 'tatDays', 'dueDate', 'description', 'assignedRecruiterId', 'accountManagerId', 'candidateSubmissionCount', 'interviewCount', 'history', 'createdAt', 'updatedAt'],
   },
   candidates: {
     module: 'Candidates', scope: 'candidates:read', store: 'candidates',
