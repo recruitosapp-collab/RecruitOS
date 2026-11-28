@@ -11,7 +11,7 @@ test('placement row trigger emits registered lifecycle events in the placement t
   assert.match(sql, /placement\.updated/);
   assert.match(sql, /placement\.joined/);
   assert.match(sql, /recruitos_enqueue_webhook_event/);
-  assert.match(sql, /recruitos_enqueue_webhook_event\\(uuid,uuid,uuid,text,text,text,text,jsonb\\)/);
+  assert.match(sql, /recruitos_enqueue_webhook_event\(uuid,uuid,uuid,text,text,text,text,jsonb\)/);
   assert.match(sql, /p_tenant_id, null::uuid, v_event_id/);
   assert.match(sql, /new\.tenant_id, null::uuid, v_event_id/);
   assert.match(sql, /placement-row:/);
@@ -37,9 +37,9 @@ test('webhook payloads contain identifiers and safe lifecycle metadata, not cand
 });
 
 test('only actual allowlisted field changes produce placement events', () => {
-  assert.match(sql, /v_old->fields\\.field_name is distinct from v_new->fields\\.field_name/);
-  assert.match(sql, /v_old_snapshot->fields\\.field_name is distinct from/);
-  assert.match(sql, /jsonb_array_length\\(v_changed_fields\\) = 0/);
+  assert.match(sql, /v_old->fields\.field_name is distinct from v_new->fields\.field_name/);
+  assert.match(sql, /v_old_snapshot->fields\.field_name is distinct from/);
+  assert.match(sql, /jsonb_array_length\(v_changed_fields\) = 0/);
 });
 
 test('trigger helpers are pinned and not directly executable by application roles', () => {
