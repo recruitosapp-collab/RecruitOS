@@ -40,9 +40,19 @@ Resource filters:
 - Interviews: status, outcome, type, candidate_id, requirement_id, interviewer, date_from and date_to. Free-text q is deliberately not exposed because the shared interview registry index also searches private feedback.
 - Other list resources retain the documented status/client_id/requirement_id filters where applicable.
 
-List endpoints for requirements, candidates and interviews now use their tenant-scoped normalized registry read RPCs. Each registry compares its complete workspace ID set with the relational projection and returns an explicit `projectionReady=false` marker while reconciliation is incomplete. Only that explicit marker permits the Worker to read the complete tenant workspace compatibility register and apply the same bounded filter/page contract. Missing RPC adapters, database errors or malformed registry pages return HTTP 503; they never silently fall back to a partial or stale page. Detail GET endpoints still use the complete tenant workspace compatibility snapshot with an explicit field projection until normalized detail RPCs are implemented. Other list resources also remain on that compatibility snapshot until their normalized read adapters are implemented.
+List endpoints for requirements, candidates and interviews use their tenant-scoped normalized registry read RPCs. Placements and agreements now use their normalized relational registry RPCs as well; each compares the complete workspace ID set with the relational projection and returns an explicit `projectionReady=false` marker while reconciliation is incomplete. Only that empty marker permits a complete compatibility-register fallback. Invoices and collections use a bounded tenant-scoped indexed workspace JSONB RPC: this avoids loading the full workspace snapshot into the Worker, but it is not yet a normalized finance-table projection. Missing RPC adapters, database errors or malformed pages return HTTP 503 and never fall back to partial/stale data. Detail GET endpoints still use the complete tenant workspace compatibility snapshot with an explicit field projection. Client, submission, recruiter and vendor list reads remain on the compatibility path until their dedicated read adapters are added.
 
-Candidate and submission `q` searches include candidate-identifying information (the candidate registry index also includes contact fields). These searches therefore require `candidates:pii:read`; without that scope the request is rejected before any registry or workspace read. Interview free-text search is not exposed because its shared index also searches private interview feedback. Candidate name/email/phone fields remain omitted from responses unless the separate PII scope is granted.
+Candidate, submission, placement and invoice `q` searches can include candidate-identifying information (including names/contact-bearing candidate indexes or invoice line items). These searches therefore require `candidates:pii:read`; without that scope the request is rejected before any registry or workspace read. Interview free-text search is not exposed because its shared index also searches private interview feedback. Candidate name/email/phone fields remain omitted from candidate/submission responses unless the separate PII scope is granted; placement rows never project candidate names.
+
+
+### Additional bounded list filters
+
+- Placements: `case_status`, `candidate_id`, `client_id`, `requirement_id`, `recruiter_id`, `vendor_id`, `date_from`, `date_to`.
+- Agreements: `type`, `client_id`, `effective_from`, `effective_to`, `expiry_from`, `expiry_to`.
+- Invoices: `client_id`, `invoice_id`, `agreement_id`, `candidate_id`, `date_from`, `date_to`.
+- Collections: `client_id`, `invoice_id`, `owner_id`, `owner`, `date_from`, `date_to`, `follow_up_from`, `follow_up_to`.
+
+All query keys are single-valued; duplicate parameters are rejected. Pagination remains bounded to 1–50 rows per page and a maximum offset of 500,000. The OpenAPI 3.1 document lists the resource-specific filters and their date/enum constraints.
 
 ### Data minimization
 
