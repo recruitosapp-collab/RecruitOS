@@ -117,7 +117,7 @@ No database migration was applied and no production deployment was performed in 
 - [x] Add consistent AI credit snapshot export RPC; insert trigger and export/import/usage/adjustment writers share the same tenant advisory lock.
 - [x] Add append-only ledger UPDATE/DELETE rejection, RLS and service-role SELECT/INSERT-only privilege contract plus read-only postflight.
 - [ ] Apply import, append-only and snapshot-export migrations in disposable non-production PostgreSQL/Supabase; run postflight and verify lock-order behavior under concurrent usage/import/export.
-- [ ] Run signed backup export/restore/rollback drill with private documents, AI ledger, malformed/tampered/cross-tenant backups and forced mid-restore failures.
+- [ ] Defer the full signed backup export/restore/rollback drill until the first production tenant dataset exists; it is not a prerequisite for the current lightweight data-portability foundation.
 
 ## Core ATS/CRM migration consolidation — 2026-11-27
 
