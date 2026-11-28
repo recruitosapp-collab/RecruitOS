@@ -12,7 +12,7 @@ from pg_catalog.pg_proc p
 join pg_catalog.pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public'
   and p.proname = 'recruitos_get_partner_workspace_record'
-  and pg_catalog.pg_get_function_identity_arguments(p.oid) = 'p_tenant_id uuid, p_view text, p_record_id text';
+  and p.oid = to_regprocedure('public.recruitos_get_partner_workspace_record(uuid,text,text)');
 
 select
   to_regclass('public.agencies') is not null as agencies_exists,
