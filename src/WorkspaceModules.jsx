@@ -6,6 +6,7 @@ import RecruiterIncentives from './RecruiterIncentives'
 import RelatedRecordsPanel from './RelatedRecordsPanel'
 import { nextRecordCode, nextInvoiceNumber } from './recordIds'
 import { writeWorkspaceSettings } from './workspaceStorage'
+import { buildAiCreditAdjustmentRequest, getAdminCreditGrantOptions, getAiCreditAdjustmentMode } from './aiCreditAdjustment'
 
 const EMPTY_ROWS = []
 const DEFAULT_OFFER_DOCUMENTS = ['Offer letter', 'Compensation details', 'Joining date confirmation', 'Identity proof', 'Education documents', 'Background verification', 'Employment agreement']
@@ -149,6 +150,15 @@ function SettingsPanel({ settings, setSettings, user }) {
   const [aiLedgerBusy, setAiLedgerBusy] = useState(false)
   const [aiAdjustmentAmount, setAiAdjustmentAmount] = useState('')
   const [aiAdjustmentReason, setAiAdjustmentReason] = useState('')
+  const [aiAdjustmentAction, setAiAdjustmentAction] = useState('grant')
+  const [aiAdjustmentExpiresAt, setAiAdjustmentExpiresAt] = useState('')
+  const [aiAdjustmentGrantEntryId, setAiAdjustmentGrantEntryId] = useState('')
+  const [aiAdjustmentConfirmed, setAiAdjustmentConfirmed] = useState(false)
+  const [aiAdjustmentNotice, setAiAdjustmentNotice] = useState('')
+  const [aiLedgerRuntime, setAiLedgerRuntime] = useState('loading')
+  const [aiAdjustmentContract, setAiAdjustmentContract] = useState('')
+  const aiAdjustmentMode = getAiCreditAdjustmentMode(aiLedgerRuntime, aiAdjustmentContract)
+  const adminCreditGrantOptions = useMemo(() => getAdminCreditGrantOptions(aiLedgerEntries), [aiLedgerEntries])
   useEffect(() => {
     let active = true
     fetch('/api/billing/entitlements', { credentials: 'same-origin' }).then(async (response) => {
@@ -177,7 +187,7 @@ function SettingsPanel({ settings, setSettings, user }) {
       const response = await fetch('/api/billing/ai-ledger?limit=50', { credentials: 'same-origin' })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not load AI credit ledger.')
-      setAiLedgerEntries(result.entries || []); setAiLedgerSummary(result.summary || null); setAiLedgerError('')
+      setAiLedgerEntries(result.entries || []); setAiLedgerSummary(result.summary || null); setAiLedgerRuntime(result.runtime === 'cloudflare-worker' ? 'cloudflare-worker' : 'legacy'); setAiAdjustmentContract(result.adjustmentContract || ''); setAiLedgerError('')
     } catch (error) { setAiLedgerError(error.message) }
   }, [user.isOwner])
   useEffect(() => {
@@ -186,17 +196,45 @@ function SettingsPanel({ settings, setSettings, user }) {
     fetch('/api/billing/ai-ledger?limit=50', { credentials: 'same-origin' }).then(async (response) => {
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not load AI credit ledger.')
-      if (active) { setAiLedgerEntries(result.entries || []); setAiLedgerSummary(result.summary || null); setAiLedgerError('') }
+      if (active) { setAiLedgerEntries(result.entries || []); setAiLedgerSummary(result.summary || null); setAiLedgerRuntime(result.runtime === 'cloudflare-worker' ? 'cloudflare-worker' : 'legacy'); setAiAdjustmentContract(result.adjustmentContract || ''); setAiLedgerError('') }
     }).catch((error) => { if (active) setAiLedgerError(error.message) })
     return () => { active = false }
   }, [user.isOwner])
   const adjustAiCredits = async (event) => {
-    event.preventDefault(); setAiLedgerBusy(true); setAiLedgerError('')
+    event.preventDefault(); setAiLedgerBusy(true); setAiLedgerError(''); setAiAdjustmentNotice('')
     try {
-      const response = await fetch('/api/billing/ai-ledger', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ creditsDelta: Number(aiAdjustmentAmount), reason: aiAdjustmentReason, idempotencyKey: crypto.randomUUID() }) })
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.error || 'Could not adjust AI credits.')
-      setAiAdjustmentAmount(''); setAiAdjustmentReason(''); await loadAiLedger()
+      if (aiAdjustmentMode === 'legacy') {
+        const idempotencyKey = crypto.randomUUID()
+        const response = await fetch('/api/billing/ai-ledger', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ creditsDelta: Number(aiAdjustmentAmount), reason: aiAdjustmentReason, idempotencyKey }),
+        })
+        const result = await response.json()
+        if (!response.ok) throw new Error(result.error || 'Could not adjust AI credits.')
+        setAiAdjustmentNotice('Legacy API recorded the AI credit adjustment.')
+      } else {
+        if (aiAdjustmentMode !== 'worker') throw new Error('Worker AI credit adjustments are not enabled yet.')
+        const idempotencyKey = crypto.randomUUID()
+        const request = buildAiCreditAdjustmentRequest({
+          action: aiAdjustmentAction,
+          credits: aiAdjustmentAmount,
+          reason: aiAdjustmentReason,
+          expiresAt: aiAdjustmentExpiresAt,
+          grantEntryId: aiAdjustmentGrantEntryId,
+          idempotencyKey,
+          confirmed: aiAdjustmentConfirmed,
+        })
+        const response = await fetch(request.url, request.init)
+        const result = await response.json()
+        if (!response.ok) throw new Error(result.error || 'Could not adjust AI credits.')
+        setAiAdjustmentNotice(result.duplicate
+          ? 'This idempotent AI credit adjustment was already recorded.'
+          : (aiAdjustmentAction === 'grant' ? 'AI credits granted.' : 'AI credits revoked.') + ' ' + result.credits + ' credits.')
+      }
+      setAiAdjustmentAmount(''); setAiAdjustmentReason(''); setAiAdjustmentExpiresAt('')
+      setAiAdjustmentGrantEntryId(''); setAiAdjustmentConfirmed(false)
+      await loadAiLedger()
     } catch (error) { setAiLedgerError(error.message) } finally { setAiLedgerBusy(false) }
   }
   const loadAudit = useCallback(async () => {
@@ -381,11 +419,24 @@ function SettingsPanel({ settings, setSettings, user }) {
           <div><span>Admin adjustments</span><strong>{aiLedgerSummary?.balanceByBucket?.admin ?? 0}</strong></div>
           <div><span>Unmetered usage</span><strong>{aiLedgerSummary?.balanceByBucket?.unmetered ?? 0}</strong></div>
         </div>
-        <form className="billing-ledger-adjustment" onSubmit={adjustAiCredits}>
-          <label>Adjustment (+ / −)<input type="number" step="1" min="-10000" max="10000" value={aiAdjustmentAmount} onChange={(event) => setAiAdjustmentAmount(event.target.value)} required placeholder="e.g. 25 or -5" /></label>
+        {aiAdjustmentNotice && <div className="team-access-note" role="status">{aiAdjustmentNotice}</div>}
+        {aiAdjustmentMode === 'loading' && <div className="related-empty">Checking AI credit adjustment capability…</div>}
+        {aiAdjustmentMode === 'disabled' && <div className="team-access-note" role="status">Worker AI credit adjustments are not enabled. No legacy balance-changing request will be sent from this Worker.</div>}
+        {aiAdjustmentMode === 'legacy' && <form className="billing-ledger-adjustment" onSubmit={adjustAiCredits}>
+          <label>Legacy adjustment (+ / −)<input type="number" step="1" min="-10000" max="10000" value={aiAdjustmentAmount} onChange={(event) => setAiAdjustmentAmount(event.target.value)} required placeholder="e.g. 25 or -5" /></label>
           <label>Reason<input value={aiAdjustmentReason} onChange={(event) => setAiAdjustmentReason(event.target.value)} minLength="3" maxLength="300" required placeholder="Required audit reason" /></label>
           <button className="secondary-button" disabled={aiLedgerBusy}>{aiLedgerBusy ? "Saving…" : "Record adjustment"}</button>
-        </form>
+        </form>}
+        {aiAdjustmentMode === 'worker' && <form className="billing-ledger-adjustment" onSubmit={adjustAiCredits}>
+          <label>Action<select value={aiAdjustmentAction} onChange={(event) => { setAiAdjustmentAction(event.target.value); setAiAdjustmentConfirmed(false) }} disabled={aiLedgerBusy}><option value="grant">Grant credits</option><option value="revoke">Revoke unused grant</option></select></label>
+          <label>Credits<input type="number" step="1" min="1" max="1000000" value={aiAdjustmentAmount} onChange={(event) => setAiAdjustmentAmount(event.target.value)} required placeholder="Whole credits" /></label>
+          {aiAdjustmentAction === 'grant'
+            ? <label>Grant expiry<input type="datetime-local" value={aiAdjustmentExpiresAt} onChange={(event) => setAiAdjustmentExpiresAt(event.target.value)} required /><small>Expiry is required; the server verifies it is in the future.</small></label>
+            : <label>Grant lot<select value={aiAdjustmentGrantEntryId} onChange={(event) => setAiAdjustmentGrantEntryId(event.target.value)} required><option value="">Choose an admin grant</option>{adminCreditGrantOptions.map((grant) => <option key={grant.id} value={grant.id}>{grant.id.slice(0, 8)}… · {grant.credits} issued{grant.expiresAt ? ' · expires ' + new Date(grant.expiresAt).toLocaleDateString('en-IN') : ''}</option>)}</select><small>The server checks the grant’s remaining unspent balance.</small></label>}
+          <label>Reason<input value={aiAdjustmentReason} onChange={(event) => setAiAdjustmentReason(event.target.value)} minLength="3" maxLength="500" required placeholder="Required audit reason" /></label>
+          <label><input type="checkbox" checked={aiAdjustmentConfirmed} onChange={(event) => setAiAdjustmentConfirmed(event.target.checked)} required /> I confirm this auditable AI credit {aiAdjustmentAction}.</label>
+          <button className="secondary-button" disabled={aiLedgerBusy || (aiAdjustmentAction === 'revoke' && !adminCreditGrantOptions.length)}>{aiLedgerBusy ? "Saving…" : aiAdjustmentAction === 'grant' ? "Grant credits" : "Revoke credits"}</button>
+        </form>}
         <div className="billing-ledger-table-wrap"><table className="billing-ledger-table"><thead><tr><th>Date</th><th>Type</th><th>Bucket</th><th>Credits</th><th>Task / reason</th></tr></thead><tbody>
           {aiLedgerEntries.map((entry) => <tr key={entry.id}><td>{entry.createdAt ? new Date(entry.createdAt).toLocaleString("en-IN") : "—"}</td><td>{entry.type.replaceAll("_", " ")}</td><td>{entry.bucket}</td><td className={entry.creditsDelta < 0 ? "negative" : "positive"}>{entry.creditsDelta > 0 ? "+" : ""}{entry.creditsDelta}</td><td>{entry.task || entry.reason || "—"}</td></tr>)}
           {!aiLedgerEntries.length && <tr><td colSpan="5">No ledger entries yet.</td></tr>}
