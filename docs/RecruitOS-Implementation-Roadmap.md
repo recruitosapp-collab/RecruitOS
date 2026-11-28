@@ -330,7 +330,16 @@ The earlier 3/3 static migration-contract result applies to the prior three-argu
 - [x] Make Team and Documents return 503 rather than silently proxying to Render when the users store is missing; add route regression cases.
 - [x] Re-upload the exact runtime code snapshot `7bb941cddb8af3f3bf966e164c4604e0388c57ff` to the isolated RecruitOS Cloudflare preview (18 modules; deployment `f62733b3-cf88-4ed1-8564-28141b098da7`, version `1ea98a58-dc6f-4fa1-84eb-76a08961ab34`, 100% allocation, 8 ms startup, synthetic-only bindings).
 - [ ] Obtain an allowed Workers.dev HTTP path; current execution client receives platform 403 before Worker execution.
-- [ ] Consolidate document metadata and audit persistence atomically with staged-file compensation. Reconcile #62/#64 and #127/#130/#133 in dependency order; test upload/replace/delete/retention, audit failure rollback, ambiguous commit recovery, cleanup retry and cross-tenant storage isolation. Keep the Documents route flag off.
+- [ ] Consolidate generic document create/replace/delete/retention metadata and audit persistence in one atomic transaction with explicit staged-file compensation/recovery. #62/#64 cover retention validation and one consent-withdrawal batch only; #127/#130/#133 concern backup/restore compensation and private-file tenant/RLS evidence, not generic document CRUD. Test upload/replace/delete/retention, audit rollback, ambiguous commit recovery, cleanup retry and cross-tenant isolation. Keep Documents and backup flags off until their separate gates pass.
 - [ ] Execute all new Settings/Workspace/Team/Auth/Document route and adapter tests in a complete local checkout.
 - [ ] Run full repository tests, Vite build and oxlint locally; compile/replay/rollback all four proposed migrations in disposable PostgreSQL with concurrency and two-tenant tests.
 - [ ] Keep production fallback unchanged, all native flags off and Render service `srv-dbuut5jl550s73bocf9g` active standby until every cutover gate passes.
+
+
+## Run 11 — Worker handler ownership and current preview staleness (2026-11-28 20:23 IST)
+
+- [x] A registered Worker route handler that returns no `Response` now fails closed with HTTP 501 `WORKER_ROUTE_HANDLER_UNAVAILABLE`; it cannot silently invoke a second Node/Render handler.
+- [x] Add a Worker regression for an unregistered workspace subpath returning 404 with zero upstream calls.
+- [ ] Redeploy the current Worker code snapshot to isolated RecruitOS Cloudflare staging and obtain an allowed HTTP smoke path; the previously recorded `7bb941c` preview predates the latest dispatcher change and is stale for this code.
+- [ ] Execute full Node tests, Vite build and oxlint in a complete local checkout; execute all four source-only atomic migrations in disposable PostgreSQL with rollback/concurrency tests.
+- [ ] Keep document routes default-off until generic CRUD metadata/audit atomicity and staged-file compensation are proven; PR #64's RPC covers only the consent-withdrawal batch endpoint.
