@@ -1290,7 +1290,7 @@ test('custom client recruiter-owner mapping is accepted and preserves the stable
     h, 'csv', 'clients', {}, 'generic-crm',
     { 'CRM Account Owner': 'ownerId' },
   );
-  await uploadText(h, job.id, 'Company Name,CRM Account Owner\\nAcme,recruiter-1');
+  await uploadText(h, job.id, 'Company Name,CRM Account Owner\nAcme,recruiter-1');
   const preview = await handleDataMigrationRoute(
     request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps,
   );
