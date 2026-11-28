@@ -20,6 +20,7 @@ const routeCases = [
   { group: 'backup', flag: 'RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED', path: '/api/backup', method: 'GET' },
   { group: 'data-migration', flag: 'RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED', path: '/api/data-migration/jobs', method: 'GET' },
   { group: 'data-migration', flag: 'RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED', path: '/api/data-migration/jobs/00000000-0000-4000-8000-000000000001/chunks', method: 'POST' },
+  { group: 'data-migration', flag: 'RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED', path: '/api/data-migration/jobs/00000000-0000-4000-8000-000000000001/events', method: 'GET' },
   { group: 'ai-generation', flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED', path: '/api/ai/generate', method: 'POST' },
   { group: 'ai-resume-extraction', flag: 'RECRUITOS_WORKER_AI_RESUME_EXTRACTION_ROUTES_ENABLED', path: '/api/ai/extract-resume', method: 'POST' },
   { group: 'ai-usage', flag: 'RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED', path: '/api/ai/usage', method: 'POST' },
