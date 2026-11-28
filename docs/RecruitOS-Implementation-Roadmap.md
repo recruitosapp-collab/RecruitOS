@@ -242,15 +242,18 @@ Coordination comments were posted on #118, #132, #136, #110, #113, #71 and Platf
 
 - [x] Add tenant-scoped data migration job, append-only chunk and job-event tables/RPCs in a source-only SQL migration. The migration has not been applied to the shared database.
 - [x] Add owner-only Worker routes for job create/list/status, ordered resumable source chunks, dry-run preview, explicit import commit, export artifact chunks and cancellation.
-- [x] Add versioned signed RecruitOS JSON archives plus generic CSV and XLSX single-entity templates with source-header → RecruitOS-field mapping. XLSX currently reads the first worksheet and exports a single Records worksheet; no macros or vendor-specific connector claims.
-- [x] Preserve stable record IDs and relationship IDs in JSON archives/record_json; validate relationship references; skip duplicate IDs/natural keys; return row-level validation reports; never overwrite duplicates.
+- [x] Add versioned signed RecruitOS JSON archives plus generic CSV and XLSX single-entity templates with source-header → RecruitOS-field mapping. XLSX reads the first worksheet and exports a single Records worksheet; macros, formulas, external links and embedded objects are not executed.
+- [x] Add vendor-neutral Generic ATS, Generic HRMS and Generic CRM starter mappings plus blank CSV templates. These are field-name templates only; no vendor-specific connector is claimed.
+- [x] Preserve stable record IDs and external IDs, relationship IDs and nested fields in JSON archives/record_json; generic imports reuse external IDs as stable local IDs so related rows can resolve. Validate relationships, skip duplicate IDs/natural keys and return row-level errors; never overwrite duplicates.
 - [x] Keep import preview non-mutating. Commit is one RPC transaction across workspace, documents and audit stores with optimistic concurrency checks; retry after a successful commit is idempotent.
-- [x] Exclude password/hash, session/token, API secret/credential, role, membership, settings, audit and AI-credit data from portable archives. Import/export is owner-only and tenant-scoped.
-- [x] Support optional document metadata and JSON attachment transfer only with explicit include-documents, include-attachments and sensitive-data confirmation. Attachments are re-encrypted into the destination tenant's private storage; source storage keys are never exported.
+- [x] Exclude password/hash, session/token, API secret/credential, tenant/user/actor IDs, owner permissions, role, membership, settings, audit and AI-credit/payment data from portable archives. Import/export is owner-only and tenant-scoped.
+- [x] Support optional document metadata and signed JSON attachment transfer only with explicit include-documents, include-attachments and sensitive-data confirmation. Source/preview/export job chunks are AES-256-GCM encrypted at rest; imported attachments are re-encrypted into destination tenant storage and source storage keys are never exported.
+- [x] Read workspace/document/audit snapshots only through a tenant-parameterized RPC; job/chunk/event tables remain RLS + FORCE RLS and direct table access is revoked.
+- [x] Add hourly retention RPC/Worker cron that purges expired encrypted source, preview and export chunks after seven days while retaining minimal job/audit metadata.
 - [x] Sign RecruitOS JSON/CSV/XLSX provenance manifests and reject signed Preview-origin exports when imported by a production Worker.
-- [x] Add Admin · Integrations & Data Migration panel under owner Settings, with job history, field mapping, chunk upload/resume, preview/error report and explicit commit confirmation.
-- [ ] Execute the new migration, repository and route Node tests with the repository runner; run full test/build/lint.
-- [ ] Apply the migration only to a disposable Supabase branch, then test concurrent workspace edits, chunk replay, import commit and rollback. Do not apply to the shared production project.
+- [x] Add Admin · Integrations & Data Migration panel under owner Settings, with generic adapter selector, mapping template loader, blank CSV template download, job history, resumable chunk upload, preview/error report and explicit commit confirmation.
+- [ ] Execute the migration, repository and route Node tests with the repository runner; run full test/build/lint.
+- [ ] Apply the migration only to a disposable Supabase branch, then test concurrent workspace edits, chunk replay, import commit, retention purge and rollback. Do not apply to the shared production project.
 - [ ] Verify Cloudflare staging bindings (`SUPABASE_URL`, `SUPABASE_SECRET_KEY`, document encryption key and backup signing key) without exposing secret values; keep `RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED` off until authenticated staging passes.
-- [ ] Add automated job/chunk retention cleanup and a paginated source/preview error report endpoint for very large imports.
+- [ ] Add a paginated source/preview error report endpoint for very large imports.
 - [ ] Add verified, vendor-specific ATS adapters only after authoritative field mappings and relationship semantics are supplied; until then, use generic templates only.
