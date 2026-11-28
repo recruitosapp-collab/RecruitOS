@@ -8,8 +8,8 @@ begin
     or to_regclass('public.recruitos_webhook_events') is null
     or to_regclass('public.recruitos_webhook_deliveries') is null
     or to_regprocedure('public.recruitos_enqueue_webhook_event(uuid,uuid,text,text,text,text,jsonb)') is null
-    or to_regprocedure('public.recruitos_emit_interview_workspace_changes(uuid,timestamp with time zone,jsonb,jsonb)') is null
-    or to_regprocedure('public.recruitos_emit_submission_workspace_changes(uuid,timestamp with time zone,jsonb,jsonb)') is null then
+    or to_regprocedure('public.recruitos_emit_interview_workspace_changes(uuid,timestamptz,jsonb,jsonb)') is null
+    or to_regprocedure('public.recruitos_emit_submission_workspace_changes(uuid,timestamptz,jsonb,jsonb)') is null then
     raise exception 'RecruitOS placement webhook prerequisites are missing';
   end if;
 end;
@@ -28,6 +28,7 @@ as $function$
 declare
   v_new jsonb;
   v_old jsonb;
+  v_old_rows jsonb;
   v_id text;
   v_old_status text;
   v_new_status text;
@@ -41,15 +42,17 @@ begin
     return;
   end if;
 
+  v_old_rows := case when jsonb_typeof(p_old_rows) = 'array' then p_old_rows else '[]'::jsonb end;
   for v_new in select value from jsonb_array_elements(coalesce(p_new_rows, '[]'::jsonb)) as rows(value)
   loop
+    if jsonb_typeof(v_new) is distinct from 'object' then continue; end if;
     v_id := nullif(btrim(v_new->>'id'), '');
     if v_id is null or char_length(v_id) > 100 then continue; end if;
 
     v_old := null;
     if jsonb_typeof(coalesce(p_old_rows, '[]'::jsonb)) = 'array' then
       select item.value into v_old
-      from jsonb_array_elements(coalesce(p_old_rows, '[]'::jsonb)) as item(value)
+      from jsonb_array_elements(v_old_rows) as item(value)
       where item.value->>'id' = v_id
       limit 1;
     end if;
@@ -89,6 +92,7 @@ begin
       'guaranteeDays', 'guaranteeUntil', 'replacementCaseStatus', 'replacementCaseId',
       'offerChecklist', 'offerChecklistHistory', 'replacementCaseHistory'
     ]::text[]);
+    if jsonb_array_length(v_changed_fields) = 0 then continue; end if;
 
     v_payload := jsonb_build_object(
       'id', v_id,
@@ -99,12 +103,12 @@ begin
       'recruiter_id', nullif(v_new->>'recruiterId', ''),
       'vendor_id', nullif(v_new->>'vendorId', ''),
       'status', v_new_status,
-      'offer_date', nullif(v_new->>'offerDate', ''),
-      'joining_date', nullif(v_new->>'joiningDate', ''),
-      'currency', coalesce(nullif(v_new->>'currency', ''), 'INR'),
-      'guarantee_days', nullif(v_new->>'guaranteeDays', ''),
-      'guarantee_until', nullif(v_new->>'guaranteeUntil', ''),
-      'replacement_case_status', coalesce(nullif(v_new->>'replacementCaseStatus', ''), 'Not applicable'),
+      'offer_date', v_new->'offerDate',
+      'joining_date', v_new->'joiningDate',
+      'currency', coalesce(v_new->'currency', '"INR"'::jsonb),
+      'guarantee_days', v_new->'guaranteeDays',
+      'guarantee_until', v_new->'guaranteeUntil',
+      'replacement_case_status', coalesce(v_new->'replacementCaseStatus', '"Not applicable"'::jsonb),
       'changed_fields', v_changed_fields
     );
     v_event_id := gen_random_uuid();
@@ -157,6 +161,7 @@ begin
     'guaranteeDays', 'guaranteeUntil', 'replacementCaseStatus', 'replacementCaseId',
     'offerChecklist', 'offerChecklistHistory', 'replacementCaseHistory'
   ]::text[]);
+  if jsonb_array_length(v_changed_fields) = 0 then return new; end if;
 
   v_payload := jsonb_build_object(
     'id', new.placement_id,
@@ -181,17 +186,23 @@ begin
   -- A workspace-first write may already have queued a generic event. It is
   -- still unattempted in this transaction, so replace it with the precise row
   -- event before the transaction can commit.
-  select e.id into v_generic_event_id
-  from public.recruitos_webhook_events e
-  where e.tenant_id = new.tenant_id
-    and e.resource_type = 'Placement'
-    and e.resource_id = new.placement_id
-    and e.created_at = transaction_timestamp()
-    and e.idempotency_key like 'ws:%'
-    and e.event_type in ('placement.created', 'placement.updated', 'placement.joined')
-  order by e.created_at desc, e.id desc
-  limit 1
-  for update;
+  for v_generic_event_id in
+    select e.id
+    from public.recruitos_webhook_events e
+    where e.tenant_id = new.tenant_id
+      and e.resource_type = 'Placement'
+      and e.resource_id = new.placement_id
+      and e.created_at = transaction_timestamp()
+      and e.idempotency_key like 'ws:%'
+      and e.event_type in ('placement.created', 'placement.updated', 'placement.joined')
+    order by e.created_at desc, e.id desc
+    for update
+  loop
+    delete from public.recruitos_webhook_deliveries
+    where tenant_id = new.tenant_id and event_id = v_generic_event_id and attempt_count = 0;
+    delete from public.recruitos_webhook_events
+    where tenant_id = new.tenant_id and id = v_generic_event_id;
+  end loop;
 
   v_idempotency_key := 'placement-row:' || md5(concat_ws(
     ':', new.tenant_id::text, new.placement_id, new.updated_at::text,
@@ -200,13 +211,6 @@ begin
   perform public.recruitos_enqueue_webhook_event(
     new.tenant_id, v_event_id, v_event_type, 'Placement', new.placement_id, v_idempotency_key, v_payload
   );
-
-  if v_generic_event_id is not null then
-    delete from public.recruitos_webhook_deliveries
-    where tenant_id = new.tenant_id and event_id = v_generic_event_id and attempt_count = 0;
-    delete from public.recruitos_webhook_events
-    where tenant_id = new.tenant_id and id = v_generic_event_id;
-  end if;
 
   return new;
 end;
