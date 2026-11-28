@@ -43,6 +43,7 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 | `candidate_skills` | candidate, normalized skill, proficiency/years |
 | `candidate_employments` / `candidate_education` | candidate, employer/school, dates, role/degree, details |
 | `candidate_documents` | candidate, private document asset, type, uploaded by, consent/retention metadata |
+| `candidate_consent_events` | tenant, candidate record ID, capture/withdraw action, method, purpose codes, notice version, evidence reference, consent date/reason, actor and occurrence time; append-only |
 | `submissions` | candidate, requirement, client, recruiter/vendor source, submitted time, status, ownership/duplicate decision |
 | `pipeline_events` | submission, from/to stage, actor, timestamp, notes |
 | `interviews` | submission, round, datetime, time zone, interviewer, meeting link, status, feedback and reschedule history |
@@ -59,6 +60,7 @@ The following tenant-scoped tables and service-role-only atomic RPCs now have so
 | `20261126140000_recruitos_candidate_pipeline_atomic.sql` | `submissions`, `pipeline_events` | `recruitos_record_candidate_pipeline` writes the workspace snapshot, candidate submission projection, pipeline events and audit events together with optimistic workspace conflict detection |
 | `20261126150000_recruitos_interview_lifecycle_atomic.sql` | `interviews`, `interview_events` | `recruitos_record_recruitment_workflow` composes candidate pipeline and interview projections, with database-level schedule conflict checks |
 | `20261126160000_recruitos_placement_lifecycle_atomic.sql` | `placements`, `placement_offer_documents`, `placement_offer_document_events`, `replacement_guarantees`, `replacement_guarantee_events` | `recruitos_record_placement_workflow` composes candidate/interview state, placement identity, required offer documents, guarantee terms/history and audit events |
+| `20261128062000_recruitos_candidate_consent_atomic.sql` | `candidate_consent_events` | `recruitos_record_candidate_consent` compare-and-swaps the workspace snapshot, appends the immutable consent event, and appends audit events atomically; agency/workspace locks serialize retries |
 | `20261126170000_recruitos_recruiter_incentive_ledger.sql` | `recruiter_incentives`, `recruiter_incentive_events` | A second `recruitos_record_placement_workflow` overload composes incentive approvals/payment history with the placement transaction |
 
 The placement and incentive migrations pin all seven trigger helpers and both placement workflow RPC overloads to `search_path = pg_catalog, pg_temp`; relations and `auth.role()` are schema-qualified. Trigger helper EXECUTE is revoked from application roles, while the workflow RPC overloads are service-role-only. A read-only catalog postflight exists at `supabase/verification/placement_incentive_security_postflight.sql`.
@@ -212,3 +214,12 @@ The Submission Pipeline register consumes the existing tenant-scoped `recruitos_
 ## Candidate duplicate review contract — 2026-11-28
 
 Candidate email remains unique within a tenant: a changed/new profile that introduces a duplicate normalized email is rejected with a conflict. Shared phone numbers are not a hard uniqueness violation because household or alternate contact numbers can legitimately be shared. The candidate workflow normalizes phone digits, marks every profile sharing the same normalized phone as `needs_review`, and clears the ambiguous `phone_normalized` projection key so downstream matching cannot treat it as a unique contact. Candidate Registry pages expose the review flag; the UI requires confirmation before adding another profile with a shared phone. This does not replace the separate server-mediated consent evidence workflow.
+
+
+## Candidate consent evidence ledger (2026-11-28)
+
+- `candidate_consent_events` uses the composite primary key `(tenant_id, event_id)` and references `agencies(id)` with `ON DELETE RESTRICT`; candidate IDs remain text until the normalized candidate parent FK is fully validated.
+- The table has RLS enabled, no direct grants to `anon`, `authenticated` or `service_role`, and an append-only trigger that rejects update/delete. The trigger helper is not directly executable by application roles.
+- `recruitos_record_candidate_consent` is a SECURITY DEFINER RPC with `search_path = pg_catalog, pg_temp`, executable only by `service_role`. It locks the agency before idempotency lookup, locks the workspace and audit stores, verifies the server-stamped history/audit actor, compare-and-swaps the expected workspace and appends the ledger/audit rows in one transaction.
+- Node compatibility and Cloudflare Worker use the same route contract `POST /api/candidates/:id/consent`; tenant ID is server-derived and never accepted from the browser. Generic workspace writes cannot modify or delete consent evidence.
+- The migration and postflight are source-only and unapplied. Do not enable `VITE_CANDIDATE_CONSENT_LEDGER_ENABLED` until disposable PostgreSQL replay/rollback, signed-in two-tenant Worker tests and backup-scope inclusion pass. The consent ledger must be added to platform backup inventory before any production cutover.
