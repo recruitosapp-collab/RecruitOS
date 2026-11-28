@@ -218,7 +218,7 @@ test('signed Preview JSON archive cannot be imported into a production Worker', 
 test('JSON export removes credentials and session-like fields and signs tenant provenance', async () => {
   const h = harness({ workspace: {
     clients: [], requirements: [], interviews: [],
-    candidates: [{ id: 'candidate-1', name: 'Asha', passwordHash: 'never-export', sessionToken: 'never-export', serviceRoleKey: 'never-export', privateKey: 'never-export', tenantId, userId: 'owner-1', actorId: 'owner-1', ownerId: 'owner-1', createdBy: 'owner-1', updatedBy: 'owner-1', assignedToUserId: 'owner-1', isOwner: true, permissions: ['admin'], secretaryName: 'Operations', email: 'asha@example.test' }],
+    candidates: [{ id: 'candidate-1', name: 'Asha', passwordHash: 'never-export', sessionToken: 'never-export', serviceRoleKey: 'never-export', privateKey: 'never-export', privateFileUrl: 'https://private.example/file?token=never-export', signedUrl: 'https://private.example/signed', objectKey: 'tenant/private/file', tenantId, userId: 'owner-1', actorId: 'owner-1', ownerId: 'owner-1', createdBy: 'owner-1', updatedBy: 'owner-1', assignedToUserId: 'owner-1', isOwner: true, permissions: ['admin'], secretaryName: 'Operations', email: 'asha@example.test' }],
     workspaceData: {},
   } });
   const response = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs', 'POST', {
@@ -236,6 +236,9 @@ test('JSON export removes credentials and session-like fields and signs tenant p
   assert.equal(archive.records.candidates[0].sessionToken, undefined);
   assert.equal(archive.records.candidates[0].serviceRoleKey, undefined);
   assert.equal(archive.records.candidates[0].privateKey, undefined);
+  assert.equal(archive.records.candidates[0].privateFileUrl, undefined);
+  assert.equal(archive.records.candidates[0].signedUrl, undefined);
+  assert.equal(archive.records.candidates[0].objectKey, undefined);
   assert.equal(archive.records.candidates[0].tenantId, undefined);
   assert.equal(archive.records.candidates[0].userId, undefined);
   assert.equal(archive.records.candidates[0].actorId, undefined);
