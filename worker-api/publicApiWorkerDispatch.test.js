@@ -94,13 +94,13 @@ test('preview public API accepts only a credential for its isolated preview tena
   globalThis.fetch = async (url) => {
     const target = new URL(url);
     if (target.pathname === '/rest/v1/rpc/recruitos_authenticate_public_api_credential') {
-      return Response.json({ tenant_id: tenantId, key_id: keyId, scopes: ['requirements:read'], role_id: 'owner', rate_limit_per_minute: 60, environment: 'production' });
+      return Response.json({ tenant_id: tenantId, key_id: keyId, scopes: ['requirements:read'], role_id: 'owner', rate_limit_per_minute: 60, environment: 'preview' });
     }
     throw new Error('Preview tenant mismatch must stop before any further query.');
   };
   try {
     const response = await worker.fetch(new Request('https://' + previewHost + '/api/v1/requirements', {
-      headers: { Authorization: bearer },
+      headers: { Authorization: 'Bearer ros_test_' + keyId + '_' + 'a'.repeat(43) },
     }), {
       ...baseEnv,
       RECRUITOS_PREVIEW_TENANT_ID: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
