@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { nextRecordCode } from './recordIds'
+import { fetchInterviewRegistryPage } from './interviewRegistryApi.js'
 
 const blankInterview = {
   candidate: '',
@@ -25,7 +26,21 @@ const blankInterview = {
 function Interviews({ interviews, setInterviews, candidates, setCandidates, requirements = [], user }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
+  const [outcomeFilter, setOutcomeFilter] = useState('All')
+  const [typeFilter, setTypeFilter] = useState('All')
+  const [candidateFilter, setCandidateFilter] = useState('')
+  const [requirementFilter, setRequirementFilter] = useState('')
+  const [interviewerFilter, setInterviewerFilter] = useState('')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
   const [page, setPage] = useState(1)
+  const [serverRegistryData, setServerRegistryData] = useState(null)
+  const [serverRegistryLoading, setServerRegistryLoading] = useState(false)
+  const [serverRegistryError, setServerRegistryError] = useState('')
+  const [serverRegistryNotice, setServerRegistryNotice] = useState('')
+  const [serverRegistryRefresh, setServerRegistryRefresh] = useState(0)
+  const serverRegistryEnabled = import.meta.env.VITE_INTERVIEW_REGISTRY_SERVER_PAGINATION === 'true'
+  const pageSize = 25
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState(blankInterview)
   const [formOpen, setFormOpen] = useState(false)
@@ -35,6 +50,27 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
     const date = new Date()
     return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
   })
+
+  useEffect(() => {
+    if (!serverRegistryEnabled) return undefined
+    const controller = new AbortController()
+    setServerRegistryLoading(true)
+    setServerRegistryError('')
+    fetchInterviewRegistryPage({
+      query: search, status: statusFilter, outcome: outcomeFilter, type: typeFilter,
+      candidateId: candidateFilter, requirementId: requirementFilter, interviewer: interviewerFilter,
+      dateFrom, dateTo, page, pageSize, signal: controller.signal,
+    })
+      .then((result) => { if (!controller.signal.aborted) setServerRegistryData(result) })
+      .catch((error) => {
+        if (controller.signal.aborted) return
+        setServerRegistryData(null)
+        setServerRegistryError(error?.message || 'Interview registry could not be loaded. Try again.')
+      })
+      .finally(() => { if (!controller.signal.aborted) setServerRegistryLoading(false) })
+    return () => controller.abort()
+  }, [serverRegistryEnabled, search, statusFilter, outcomeFilter, typeFilter, candidateFilter, requirementFilter, interviewerFilter, dateFrom, dateTo, page, pageSize, serverRegistryRefresh])
+
   const counts = useMemo(() => ({
     total: interviews.length,
     upcoming: interviews.filter((item) => item.date >= today && item.status === 'Scheduled').length,
@@ -48,21 +84,44 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase()
+    const interviewer = interviewerFilter.trim().toLowerCase()
     return [...interviews]
-    .filter((item) => (!query || [item.candidate, item.candidateCode, item.role, item.client, item.interviewer, item.recordCode].some((value) => (value || '').toLowerCase().includes(query))) &&
-        (statusFilter === 'All' || item.status === statusFilter))
+      .filter((item) => (!query || [item.candidate, item.candidateCode, item.role, item.client, item.interviewer, item.recordCode].some((value) => (value || '').toLowerCase().includes(query)))
+        && (statusFilter === 'All' || item.status === statusFilter)
+        && (outcomeFilter === 'All' || item.outcome === outcomeFilter)
+        && (typeFilter === 'All' || item.type === typeFilter)
+        && (!candidateFilter || String(item.candidateId || '') === candidateFilter)
+        && (!requirementFilter || String(item.requirementId || '') === requirementFilter)
+        && (!interviewer || String(item.interviewer || '').trim().toLowerCase() === interviewer)
+        && (!dateFrom || String(item.date || '') >= dateFrom)
+        && (!dateTo || String(item.date || '') <= dateTo))
       .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
-  }, [interviews, search, statusFilter])
-  const pageSize = 25
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
+  }, [interviews, search, statusFilter, outcomeFilter, typeFilter, candidateFilter, requirementFilter, interviewerFilter, dateFrom, dateTo])
+  const pageCount = Math.max(1, Math.ceil((serverRegistryEnabled ? serverRegistryData?.total || 0 : filtered.length) / pageSize))
   const currentPage = Math.min(page, pageCount)
-  const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+  const totalRows = serverRegistryEnabled ? serverRegistryData?.total || 0 : filtered.length
+  const pageRows = serverRegistryEnabled
+    ? (serverRegistryData?.rows || [])
+    : filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+
+  useEffect(() => {
+    if (serverRegistryEnabled && serverRegistryData && page > pageCount) setPage(pageCount)
+  }, [serverRegistryEnabled, serverRegistryData, page, pageCount])
 
   const openForm = (item = null, reschedule = false) => {
     setEditing(item)
     setRescheduling(reschedule)
     setForm(item ? { ...blankInterview, ...item, candidateId: item.candidateId || candidates.find((person) => person.name === item.candidate)?.id || '', clientId: item.clientId || '', timeZone: item.timeZone || 'Asia/Kolkata', ...(reschedule ? { status: 'Scheduled', outcome: '', followUpDate: '' } : {}) } : { ...blankInterview, date: today, recordCode: nextRecordCode(interviews, 'INT') })
     setFormOpen(true)
+  }
+
+  const openRegistryForm = (item, reschedule = false) => {
+    const localRecord = interviews.find((entry) => String(entry.id) === String(item.id))
+    if (!localRecord) {
+      setServerRegistryNotice('This interview is not present in the editable workspace snapshot. Refresh the workspace before changing it.')
+      return
+    }
+    openForm(localRecord, reschedule)
   }
 
   const updateField = (event) => {
@@ -108,6 +167,7 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
     }
     setFormOpen(false)
     setEditing(null)
+    if (serverRegistryEnabled) setServerRegistryNotice('Interview changes were submitted to the workspace. Refresh the server registry after the workspace save completes to confirm the updated record.')
   }
 
   return (
@@ -134,15 +194,39 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
       <section className="panel interview-workspace">
         <div className="interview-heading">
           <div><h2>Interview schedule</h2><p>Coordinate candidate conversations and capture outcomes.</p></div>
-          <button className="primary-button" onClick={() => openForm()}>＋ Schedule interview</button>
+          <div className="interview-heading-actions">
+            {serverRegistryEnabled && <button className="secondary-button" onClick={() => { setServerRegistryNotice(''); setServerRegistryRefresh((value) => value + 1) }}>Refresh registry</button>}
+            <button className="primary-button" onClick={() => openForm()}>＋ Schedule interview</button>
+          </div>
         </div>
         <div className="interview-filters">
           <label className="interview-search"><span>⌕</span><input value={search} onChange={(event) => { setPage(1); setSearch(event.target.value) }} placeholder="Search candidate, role or interviewer" /></label>
           <select aria-label="Filter interviews by status" value={statusFilter} onChange={(event) => { setPage(1); setStatusFilter(event.target.value) }}>
-            <option>All</option><option>Scheduled</option><option>Awaiting Feedback</option><option>Completed</option><option>Cancelled</option>
+            <option value="All">All statuses</option><option>Scheduled</option><option>Awaiting Feedback</option><option>Completed</option><option>Cancelled</option>
           </select>
+          <select aria-label="Filter interviews by outcome" value={outcomeFilter} onChange={(event) => { setPage(1); setOutcomeFilter(event.target.value) }}>
+            <option value="All">All outcomes</option><option>Positive</option><option>Hold</option><option>Negative</option><option>Reschedule</option>
+          </select>
+          <select aria-label="Filter interviews by type" value={typeFilter} onChange={(event) => { setPage(1); setTypeFilter(event.target.value) }}>
+            <option value="All">All types</option><option>Video</option><option>Phone</option><option>In-person</option>
+          </select>
+          <select aria-label="Filter interviews by candidate" value={candidateFilter} onChange={(event) => { setPage(1); setCandidateFilter(event.target.value) }}>
+            <option value="">All candidates</option>{candidates.map((person) => <option key={person.id} value={person.id}>{person.name} · {person.recordCode || 'ID ' + person.id}</option>)}
+          </select>
+          <select aria-label="Filter interviews by requirement" value={requirementFilter} onChange={(event) => { setPage(1); setRequirementFilter(event.target.value) }}>
+            <option value="">All requirements</option>{requirements.map((item) => <option key={item.id} value={item.id}>{item.recordCode || 'REQ-' + item.id} · {item.role}</option>)}
+          </select>
+          <label className="interview-filter-control"><span>Interviewer</span><input value={interviewerFilter} onChange={(event) => { setPage(1); setInterviewerFilter(event.target.value) }} placeholder="Exact interviewer" /></label>
+          <label className="interview-filter-control"><span>From</span><input type="date" value={dateFrom} onChange={(event) => { setPage(1); setDateFrom(event.target.value) }} /></label>
+          <label className="interview-filter-control"><span>To</span><input type="date" value={dateTo} onChange={(event) => { setPage(1); setDateTo(event.target.value) }} /></label>
         </div>
-        {filtered.length ? (
+        {serverRegistryEnabled && serverRegistryData && <div className="interview-registry-source" role="status">Server registry · {serverRegistryData.source === 'relational' ? 'Relational projection' : 'Workspace compatibility projection'} · {serverRegistryData.total} matching records</div>}
+        {serverRegistryEnabled && serverRegistryNotice && <div className="document-error" role="status">{serverRegistryNotice}</div>}
+        {serverRegistryEnabled && serverRegistryLoading ? (
+          <div className="crm-empty" role="status"><strong>Loading interview registry…</strong><span>Applying tenant-scoped server filters.</span></div>
+        ) : serverRegistryEnabled && serverRegistryError ? (
+          <div className="crm-empty" role="alert"><strong>Interview registry unavailable</strong><span>{serverRegistryError}</span><button className="secondary-button" onClick={() => setServerRegistryRefresh((value) => value + 1)}>Retry</button></div>
+        ) : totalRows ? (
           <div className="table-wrap">
             <table className="interview-table">
               <thead><tr><th>DATE & TIME</th><th>CANDIDATE</th><th>POSITION / ROUND</th><th>CLIENT</th><th>INTERVIEWER</th><th>TYPE</th><th>STATUS</th><th /></tr></thead>
@@ -151,14 +235,14 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
                   <tr key={item.id}>
                     <td><strong>{item.date}</strong><small>{item.recordCode} · {item.time} · {item.durationMinutes || 60} min · {item.timeZone || 'Asia/Kolkata'}</small></td>
                     <td><strong>{item.candidate}</strong><small>{item.candidateCode || candidates.find((person) => String(person.id) === String(item.candidateId))?.recordCode || ''}</small></td><td><strong>{item.role}</strong><small>{item.round || 'Round 1'}</small></td><td>{item.client}</td>
-                    <td>{item.interviewer || 'Unassigned'}</td><td>{item.type}</td>
+                    <td>{item.interviewer || 'Unassigned'}</td><td>{item.type || '—'}</td>
                     <td><span className={'status interview-status-' + item.status.toLowerCase().replaceAll(' ', '-')}>{item.status}</span></td>
-                    <td><div className="register-row-actions">{!['Completed', 'Cancelled'].includes(item.status) && <><button className="text-button" onClick={() => openForm(item, true)}>Reschedule</button><button className="text-button" onClick={() => openForm(item)}>Edit</button></>}</div></td>
+                    <td><div className="register-row-actions">{!['Completed', 'Cancelled'].includes(item.status) && <><button className="text-button" onClick={() => openRegistryForm(item, true)}>Reschedule</button><button className="text-button" onClick={() => openRegistryForm(item)}>Edit</button></>}</div></td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {filtered.length > pageSize && <div className="workspace-pagination"><span>Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filtered.length)} of {filtered.length}</span><div><button className="secondary-button" disabled={currentPage === 1} onClick={() => setPage((value) => value - 1)}>Previous</button><span>Page {currentPage} of {pageCount}</span><button className="secondary-button" disabled={currentPage === pageCount} onClick={() => setPage((value) => value + 1)}>Next</button></div></div>}
+            {totalRows > pageSize && <div className="workspace-pagination"><span>Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, totalRows)} of {totalRows}</span><div><button className="secondary-button" disabled={currentPage === 1} onClick={() => setPage((value) => value - 1)}>Previous</button><span>Page {currentPage} of {pageCount}</span><button className="secondary-button" disabled={currentPage === pageCount} onClick={() => setPage((value) => value + 1)}>Next</button></div></div>}
           </div>
         ) : <div className="crm-empty"><strong>No interviews found</strong><span>Try another search or schedule an interview.</span></div>}
       </section>
