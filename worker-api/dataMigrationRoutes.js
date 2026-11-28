@@ -207,6 +207,20 @@ function duplicateKey(entityType, record) {
   return value(record.id);
 }
 
+// Candidate identity has two independent matching signals. Prefer neither: an email
+// match must not hide a phone match (or vice versa) when the source contains both.
+function duplicateKeys(entityType, record) {
+  if (entityType === 'candidates') {
+    const email = String(record.email ?? '').trim().toLowerCase();
+    const phone = String(record.phone ?? '').replace(/\D/g, '');
+    return [
+      ...(email ? ['email:' + email] : []),
+      ...(phone ? ['phone:' + phone] : []),
+    ];
+  }
+  const key = duplicateKey(entityType, record);
+  return key ? [key] : [];
+}
 function recordId(record) {
   return record?.id === undefined || record?.id === null ? '' : String(record.id);
 }
@@ -368,17 +382,18 @@ function detectDuplicates(records, workspace, documents) {
   for (const entityType of DATA_MIGRATION_ENTITY_TYPES) {
     const existingRows = getRows(workspace, documents, entityType);
     const ids = new Set(existingRows.map(recordId).filter(Boolean));
-    const keys = new Set(existingRows.map((record) => duplicateKey(entityType, record)).filter(Boolean));
+    const keys = new Set(existingRows.flatMap((record) => duplicateKeys(entityType, record)));
     accepted[entityType] = [];
     for (const [index, record] of (records[entityType] || []).entries()) {
       const id = recordId(record);
-      const key = duplicateKey(entityType, record);
-      if ((id && ids.has(id)) || (key && keys.has(key))) {
-        duplicates.push({ row: index + 1, entityType, id, duplicateKey: key || null, action: 'skipped' });
+      const recordKeys = duplicateKeys(entityType, record);
+      const matchingKey = recordKeys.find((key) => keys.has(key));
+      if ((id && ids.has(id)) || matchingKey) {
+        duplicates.push({ row: index + 1, entityType, id, duplicateKey: matchingKey || recordKeys[0] || null, action: 'skipped' });
         continue;
       }
       if (id) ids.add(id);
-      if (key) keys.add(key);
+      for (const key of recordKeys) keys.add(key);
       accepted[entityType].push(record);
     }
   }
@@ -885,15 +900,15 @@ export async function handleDataMigrationRoute(request, {
         if (entityType === 'documents') continue;
         const current = getRows(workspace, documents, entityType);
         const ids = new Set(current.map(recordId));
-        const keySet = new Set(current.map((record) => duplicateKey(entityType, record)).filter(Boolean));
+        const keySet = new Set(current.flatMap((record) => duplicateKeys(entityType, record)));
         const additions = [];
         for (const record of seen[entityType]) {
           const id = recordId(record);
-          const key = duplicateKey(entityType, record);
-          if ((id && ids.has(id)) || (key && keySet.has(key))) continue;
+          const recordKeys = duplicateKeys(entityType, record);
+          if ((id && ids.has(id)) || recordKeys.some((key) => keySet.has(key))) continue;
           additions.push(record);
           if (id) ids.add(id);
-          if (key) keySet.add(key);
+          for (const key of recordKeys) keySet.add(key);
         }
         if (entityType === 'documents') documents = [...documents, ...additions];
         else workspace = setRows(workspace, entityType, [...current, ...additions]);
