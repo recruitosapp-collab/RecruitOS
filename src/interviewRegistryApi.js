@@ -14,7 +14,7 @@ const text = (value) => String(value ?? '').trim()
 function canonicalDate(value, label) {
   const candidate = text(value)
   if (!candidate) return ''
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(candidate)) throw new Error(label + ' must use YYYY-MM-DD.')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(candidate)) throw new Error(label + ' must use YYYY-MM-DD.')
   const date = new Date(candidate + 'T00:00:00.000Z')
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== candidate) {
     throw new Error(label + ' is not a valid calendar date.')
@@ -125,7 +125,7 @@ export function normalizeInterviewRegistryApiPage(payload, expected) {
     const history = row?.history
 
     if (!row || typeof row !== 'object' || Array.isArray(row) || !id || ids.has(id)
-      || !status || !date || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time)
+      || !status || !date || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)
       || !candidate || !Array.isArray(history) || history.length > 20
       ) {
       throw new Error('Interview registry returned an incomplete or duplicate interview record.')
