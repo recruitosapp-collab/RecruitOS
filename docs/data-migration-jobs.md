@@ -132,3 +132,17 @@ Never import a signed Preview-origin archive into production.
 Data-migration chunk envelopes use encryption version 2. The Worker derives a tenant-specific AES-256-GCM key with HKDF-SHA-256 and binds each ciphertext using AES-GCM additional authenticated data (AAD): tenant UUID, job UUID, chunk kind, chunk index, plaintext SHA-256 checksum, encoding, algorithm and envelope version. Copying a valid ciphertext to another tenant, job, chunk kind or index—or changing its checksum/encoding—fails authenticated decryption even when the same tenant key is available.
 
 Migration `20261128110000_recruitos_data_migration_chunk_context_aad.sql` rejects any pre-v2 chunk before installing a database constraint that accepts only canonical version-2 AES-256-GCM envelopes. Because the earlier data-migration migration is source-only and no jobs/chunks have been created in the shared database, this is a fail-closed schema upgrade rather than a data rewrite. Do not apply either migration to the shared/production database; use a disposable PostgreSQL staging database for replay and rollback validation.
+## Immutable source-file manifests and resumable upload integrity
+
+Every new import job created by the Admin UI includes an immutable `options.sourceManifest` before the first chunk is uploaded:
+
+- `totalBytes`: exact source file size (1–50,000,000 bytes).
+- `chunkCount`: exact number of 256 KiB chunks.
+- `chunkSha256s`: one lowercase SHA-256 digest per chunk, in order.
+- `sha256`: SHA-256 digest of the complete source file.
+
+The normalized manifest is included in the canonical job request hash and persisted with the job options. Reusing an idempotency key for a different file therefore returns a conflict instead of silently attaching new bytes to an existing job. Each upload must be sequential, have the exact expected byte length, and match the manifest digest for that chunk. Retries of an already stored chunk remain idempotent only when the plaintext checksum is identical.
+
+Preview verifies contiguous chunk indexes, the declared total size, every per-chunk digest and the complete-file digest before parsing. An incomplete or out-of-order upload returns `409 DATA_MIGRATION_SOURCE_UPLOAD_INCOMPLETE` without marking the job failed, so the owner can re-select the exact original file and resume from the first missing chunk. A changed file or substituted chunk is rejected. The manifest contains hashes and sizes only; it contains no business-record values, credentials, session data or tenant identifiers.
+
+Legacy import jobs without a source manifest cannot accept additional chunks or be previewed by this version; create a new job through the current Admin UI to obtain the immutable manifest.
