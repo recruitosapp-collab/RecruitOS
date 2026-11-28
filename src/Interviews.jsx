@@ -220,7 +220,7 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
           <label className="interview-filter-control"><span>From</span><input type="date" value={dateFrom} onChange={(event) => { setPage(1); setDateFrom(event.target.value) }} /></label>
           <label className="interview-filter-control"><span>To</span><input type="date" value={dateTo} onChange={(event) => { setPage(1); setDateTo(event.target.value) }} /></label>
         </div>
-        {serverRegistryEnabled && serverRegistryData && <div className="interview-registry-source" role="status">Server registry · {serverRegistryData.source === 'relational' ? 'Relational projection' : 'Workspace compatibility projection'} · {serverRegistryData.total} matching records</div>}
+        {serverRegistryEnabled && serverRegistryData && !serverRegistryLoading && !serverRegistryError && <div className="interview-registry-source" role="status">Server registry · {serverRegistryData.source === 'relational' ? 'Relational projection' : 'Workspace compatibility projection'} · {serverRegistryData.total} matching records</div>}
         {serverRegistryEnabled && serverRegistryNotice && <div className="document-error" role="status">{serverRegistryNotice}</div>}
         {serverRegistryEnabled && serverRegistryLoading ? (
           <div className="crm-empty" role="status"><strong>Loading interview registry…</strong><span>Applying tenant-scoped server filters.</span></div>
