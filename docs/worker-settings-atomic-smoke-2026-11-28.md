@@ -22,7 +22,7 @@ The ten smoke scenarios cover owner read, atomic-adapter dispatch, stale-snapsho
 
 - Upload succeeded through the dedicated RecruitOS Cloudflare connection.
 - Cloudflare deployment allocation: 100% on this separate Worker only.
-- Focused Node 22.16 harness: 22/22 tests passed across settings route, RPC adapter contract, migration source contract and ten-case preview smoke contract.
+- Focused Node 22.16 harness: 23/23 tests passed across settings route, RPC adapter contract, migration source contract and ten-case preview smoke contract.
 - Exact Git blob identity was checked for the settings route, route tests, bounded JSON reader, migration, migration tests and preview harness.
 
 ## Runtime verification status
