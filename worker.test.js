@@ -1040,3 +1040,31 @@ test('dispatches unsupported audit methods to the Worker and never contacts the 
     assert.equal(upstreamCalled, false);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('webhook Cron fails closed before claiming deliveries when the platform egress allowlist is absent or invalid', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: new URL(url), init });
+    return Response.json([]);
+  };
+  const baseEnv = {
+    RECRUITOS_WEBHOOK_DELIVERY_ENABLED: 'true',
+    RECRUITOS_WEBHOOK_DELIVERY_ENVIRONMENT: 'production',
+    RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    SUPABASE_URL: 'https://recruitos-test.supabase.co',
+    SUPABASE_SECRET_KEY: 'server-only-test-key',
+  };
+  try {
+    await worker.scheduled({}, { ...baseEnv, RECRUITOS_WEBHOOK_ALLOWED_HOSTS: '' });
+    await worker.scheduled({}, { ...baseEnv, RECRUITOS_WEBHOOK_ALLOWED_HOSTS: '*.example.com' });
+    assert.equal(calls.length, 0);
+
+    await worker.scheduled({}, { ...baseEnv, RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'hooks.example.com' });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url.pathname, '/rest/v1/rpc/recruitos_claim_due_webhook_deliveries');
+    assert.equal(JSON.parse(calls[0].init.body).p_environment, 'production');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
