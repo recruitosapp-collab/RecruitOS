@@ -217,7 +217,9 @@ export default function DataMigrationPanel({ user }) {
       setErrorCursor(-1)
       setErrorDone(true)
     }
-    setNotice('Loaded migration job ' + id + '. Re-select its original file to resume an interrupted upload.')
+    setNotice(result.job?.operation === 'import' && !result.job?.options?.sourceManifest
+      ? 'This older import job has no immutable source manifest. Create a new import job to upload safely.'
+      : 'Loaded migration job ' + id + '. Re-select its exact original file to resume an interrupted upload.')
   }
 
   const uploadAndPreview = async (targetJob) => {
