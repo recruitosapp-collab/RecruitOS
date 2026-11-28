@@ -658,3 +658,12 @@ The latest exact route source audit found one route-family switch, five family r
 - Also corrected the owner-bootstrap migration's doubled-backslash email-domain regex to `[.]`; the regression assertion is present and the local equivalent-pattern check passed 6/6.
 - The migration `20261128120000` is source-only and unapplied. All five Worker route flags remain default-off.
 - No production DB, production Worker, Cloudflare binding, Render service or source PR was mutated. Render remains active standby.
+
+
+## Final run update — 2026-11-28 18:15 IST
+
+- Current PR #188 head is `a18ad1ad706de03450ea573b896bae6ace3a2da2`, 119 ahead / 0 behind main; 36 files changed, 4,311 additions and 256 deletions. It remains Draft and mergeable.
+- Selectively integrated the #177/#179 atomic team user/role/audit contract. The new migration locks active membership `FOR SHARE`, reconciles memberships, deletes sessions for inactive/removed members and appends audit in the same transaction. Migration remains unapplied.
+- Team route tests: 20 authored; adapter/migration tests: 8 authored. Exact-source static assertion harness passed 20/20. Full Node tests, PostgreSQL replay/rollback/concurrency remain pending.
+- Latest automatic PR checks #495 (RecruitOS CI) and #1094 (Quality checks) both failed. Job-log downloads return BlobNotFound 404; root cause unknown. No manual dispatch or retry.
+- Route parity is 12/22 Node API path families. Current-head Cloudflare edge smoke and full frontend E2E are not available; production fallback remains enabled as last recorded, and Render stays active standby.
