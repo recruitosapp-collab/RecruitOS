@@ -76,8 +76,10 @@ begin
     from public.workspace_stores
    where tenant_id = p_tenant_id and store_key = 'workspace'
    for share;
-  if not found or jsonb_typeof(v_clients) is distinct from 'array'
-     or jsonb_array_length(v_clients) > 10000 then
+  if not found or jsonb_typeof(v_clients) is distinct from 'array' then
+    return jsonb_build_object('rows', '[]'::jsonb, 'total', 0, 'projection_ready', false);
+  end if;
+  if jsonb_array_length(v_clients) > 10000 then
     return jsonb_build_object('rows', '[]'::jsonb, 'total', 0, 'projection_ready', false);
   end if;
 
