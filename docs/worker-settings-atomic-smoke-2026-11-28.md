@@ -27,7 +27,7 @@ The ten smoke scenarios cover owner read, atomic-adapter dispatch, stale-snapsho
 
 ## Runtime verification status
 
-The Workers.dev URL was not reachable from the available HTTP client. A temporary `*/1 * * * *` Cron trigger was added to the isolated Worker so its scheduled handler can run the ten-case smoke and throw on any failure. The Cloudflare Analytics GraphQL query for scheduled invocations returned no rows in the first inspected window. Do not mark edge runtime smoke as passed until a successful scheduled invocation or direct HTTP response is observed. Remove the temporary schedule after the verification attempt.
+The Workers.dev URL was not reachable from the available HTTP client. A temporary `*/1 * * * *` Cron trigger was added to the isolated Worker so its scheduled handler could run the ten-case smoke and throw on any failure. Cloudflare Analytics GraphQL queries for scheduled invocations returned no rows in the inspected window. The temporary schedule was then removed; a follow-up Workers API GET confirmed an empty schedule list. Do not mark edge runtime smoke as passed until a successful scheduled invocation or direct HTTP response is observed.
 
 ## Safety
 
