@@ -1,6 +1,6 @@
 # RecruitOS Node / Cloudflare Worker API route-parity inventory
 
-**Snapshot:** `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba` (2026-11-28 review).  
+**Snapshot:** `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba` (2026-11-28 review).
 **Sources:** `server/index.js` (Node compatibility API) and `worker.js` (Cloudflare entrypoint).
 
 This inventory describes the checked-in `main` baseline and the small main-based integration increment in PR #188. It does not treat unmerged sibling PR code as deployed or enabled.
