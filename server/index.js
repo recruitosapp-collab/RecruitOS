@@ -1181,7 +1181,7 @@ const server = createServer(async (request, response) => {
         const generationId = String(headerKey || bodyKey || randomUUID())
         if (!model || model.length > 200 || !task || !prompt || prompt.length > 250_000
           || !generationId || generationId !== generationId.trim() || generationId.length > 128
-          || /[\\u0000-\\u001f\\u007f]/.test(generationId)) {
+          || /[\u0000-\u001f\u007f]/.test(generationId)) {
           return send(response, 400, { error: 'Choose a model and task, provide a prompt within the size limit, and use a valid generation idempotency key.' })
         }
         const usageMonth = getAiUsageMonth()
