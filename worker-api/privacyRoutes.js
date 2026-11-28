@@ -78,6 +78,26 @@ async function authenticate(request, { sessions, stores, tenantId, now }) {
   return { actor };
 }
 
+async function privacyRequestHash(request) {
+  const fingerprint = {
+    tenantId: request.tenantId,
+    subjectRef: request.subjectRef,
+    requesterRef: request.requesterRef,
+    requesterType: request.requesterType,
+    authorityEvidenceRef: request.authorityEvidenceRef || null,
+    requestType: request.requestType,
+    channel: request.channel,
+    requestedCategories: [...request.requestedCategories].sort(),
+    policyVersion: request.policyVersion,
+    privacyNoticeVersion: request.privacyNoticeVersion,
+    sourceReference: request.sourceReference || null,
+    reasonCode: request.reasonCode || null,
+  };
+  const bytes = new TextEncoder().encode(JSON.stringify(fingerprint));
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 function eventForClient(event) {
   return {
     id: event.id,
@@ -160,6 +180,10 @@ export async function handlePrivacyRoute(request, { sessions, stores, privacy, t
     if (!actor.permissions.includes('privacy:receive')) return json({ error: 'Your role cannot receive privacy requests.' }, 403);
     const parsed = await readJson(request);
     if (parsed.error) return json({ error: parsed.error }, parsed.status);
+    const idempotencyKey = String(request.headers.get('idempotency-key') || '').trim();
+    if (!/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
+      return json({ error: 'A valid Idempotency-Key header (8–128 characters) is required.' }, 400);
+    }
     if (!parsed.value || typeof parsed.value !== 'object' || Array.isArray(parsed.value)
       || ['tenantId', 'id', 'policyVersion', 'privacyNoticeVersion', 'dueAt', 'receivedAt', 'createdAt', 'updatedAt', 'status', 'verificationStatus', 'events']
         .some((field) => Object.hasOwn(parsed.value, field))) {
@@ -177,14 +201,15 @@ export async function handlePrivacyRoute(request, { sessions, stores, privacy, t
         privacyNoticeVersion,
         dueAt: null,
       }, actor, new Date(now()).toISOString());
-      const saved = await privacy.createRequest(created);
-      return json({ request: summarizePrivacyRequest(saved) }, 201);
+      const requestHash = await privacyRequestHash(created);
+      const saved = await privacy.createRequest({ request: created, idempotencyKey, requestHash });
+      return json({ request: summarizePrivacyRequest(saved.request), duplicate: saved.duplicate }, saved.duplicate ? 200 : 201);
     } catch (error) {
       const message = String(error?.message || '');
       const status = Number(error?.status);
-      const validation = /invalid|unsupported|required|must be|cannot|duplicated|opaque/i.test(message);
-      if (status === 409 || /already exists with different content/i.test(message)) {
-        return json({ error: 'A privacy request with this identifier already exists with different content.' }, 409);
+      const validation = /invalid|unsupported|required|must be|cannot|duplicated|opaque|idempotency|fingerprint/i.test(message);
+      if (status === 409 || /already exists with different content|idempotency key was reused/i.test(message)) {
+        return json({ error: 'This Idempotency-Key was already used for a different privacy request.' }, 409);
       }
       return json({ error: validation ? message : 'Privacy request could not be recorded.' }, validation ? 400 : 503);
     }
