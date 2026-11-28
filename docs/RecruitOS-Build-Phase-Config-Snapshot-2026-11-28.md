@@ -90,3 +90,10 @@ This is an aggregate inventory only. No row payloads, user identities, secrets, 
 - Public tables: 8; agency rows: 2; workspace-store rows: 7; private Storage objects remain 0 in the last owner-authorized inventory.
 - No row payloads, user identities, secret values or Preview data were read/copied for this recheck.
 - No production data/schema/configuration was changed. A disposable Supabase branch was not created because the branch compute-cost gate has not been approved.
+
+## Cloudflare production Worker recheck — 2026-11-28 08:03 IST
+
+- Dedicated RecruitOS Cloudflare account inspected read-only.
+- Production Worker `recruitos` remains on deployment `4146ca2d-2405-4c8d-a228-719352364bbf`, version `825ce64e-25af-46d2-b423-0546b0b0b0b8`, created 2026-11-25 08:04:02 UTC.
+- Eight existing binding names/types were confirmed: ASSETS (assets), RECRUITOS_DISABLE_LEGACY_API_FALLBACK (plain_text), RECRUITOS_DOCUMENT_ENCRYPTION_KEY (secret_text), RECRUITOS_PRIVATE_DOCUMENTS_BUCKET (plain_text), RECRUITOS_SETUP_TOKEN (secret_text), RECRUITOS_TENANT_ID (plain_text), SUPABASE_SECRET_KEY (secret_text), SUPABASE_URL (plain_text).
+- No binding values or secret values were read. No production Worker settings, bindings, routes or deployments were changed by this run.
