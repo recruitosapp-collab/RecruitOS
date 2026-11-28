@@ -334,3 +334,15 @@ A source review of the PR #177 team handler found JavaScript truthiness coercion
 The Worker team API no longer coerces untrusted JSON values into authorization-sensitive booleans. Role create/update requires actual JSON booleans for `canEdit` and `canManageTeam`; user PATCH requires an actual JSON boolean for `active`. Role creation rejects non-array and unknown module values. Regression tests cover string `"false"`, numeric/null active values, invalid module lists and no-persistence behavior.
 
 An isolated Workers.dev harness, `worker-api/teamBooleanValidationPreviewSmoke.js`, exercises the exact committed `teamReadRoutes.js` handler with synthetic in-memory stores. It uses stubs only for unrelated password-hash and entitlement dependencies; no Supabase, production secret, or Render connection is present. Its results must be recorded only after an actual Cloudflare invocation or scheduled execution is observed.
+
+
+### Strict team JSON validation preview — 2026-11-28
+
+A separate RecruitOS-account Worker was uploaded from the PR #179 branch:
+- Script: `recruitos-team-boolean-validation-smoke-20261128-r11`
+- Deployment: `15b776a1-2b50-4916-83d5-236ca881ff16`
+- Version: `c3739bb0-89d9-43b2-b917-08f58bb02012`
+- workers.dev enabled; Preview URLs disabled.
+- Zero bindings, zero secrets, no Supabase or Render connection.
+- The harness imports the exact committed `teamReadRoutes.js` and `readJsonBody.js`; only password-hash and entitlement helpers are stubbed because the tested invalid inputs return before those helpers are called.
+- A temporary one-minute Cron was configured and then removed; the schedules API now returns an empty list. Observability showed zero events for this script, and direct workers.dev access was blocked by the available HTTP clients. The deployment is confirmed, but the 11 synthetic scenarios are **not** marked as executed.
