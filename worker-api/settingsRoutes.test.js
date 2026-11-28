@@ -22,6 +22,14 @@ function harness({ actor = owner, settings = { legalName: 'RecruitOS', gstin: 'T
   const stores = {
     async readStore(key) { return data[key] ?? null; },
     async writeStore(key, value) { data[key] = value; },
+    async replaceSettingsWithAudit(expectedSettings, nextSettings, events) {
+      if (JSON.stringify(data.settings ?? {}) !== JSON.stringify(expectedSettings)) {
+        return { saved: false, reason: 'conflict' };
+      }
+      data.settings = nextSettings;
+      data['audit-events'] = [...(data['audit-events'] ?? []), ...events];
+      return { saved: true };
+    },
   };
   const sessions = { async get() { return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {} };
   return { data, stores, sessions };
@@ -70,14 +78,56 @@ test('rejects invalid settings values and oversized payloads', async () => {
   assert.equal(large.status, 413);
 });
 
-test('falls back to legacy API before users migrate and rejects cross-origin requests', async () => {
+test('fails closed when users have not migrated and rejects cross-origin requests', async () => {
   const h = harness();
   h.stores.readStore = async (key) => key === 'users' ? null : h.data[key] ?? null;
-  assert.equal(await handleSettingsRoute(request(), h), null);
+  const unavailable = await handleSettingsRoute(request(), h);
+  assert.equal(unavailable.status, 503);
+  assert.equal((await unavailable.json()).code, 'WORKER_AUTH_STORE_UNAVAILABLE');
   const blocked = await handleSettingsRoute(request('GET', owner, undefined, { Origin: 'https://attacker.example' }), harness());
   assert.equal(blocked.status, 403);
 });
 
+
+test('returns a conflict without writing when the settings snapshot changed concurrently', async () => {
+  const h = harness();
+  h.stores.replaceSettingsWithAudit = async () => ({ saved: false, reason: 'conflict' });
+  const before = structuredClone(h.data.settings);
+  const response = await handleSettingsRoute(request('PUT', owner, { settings: { legalName: 'Concurrent Name' } }), h);
+  assert.equal(response.status, 409);
+  assert.deepEqual(h.data.settings, before);
+  assert.deepEqual(h.data['audit-events'], []);
+});
+
+test('does not leave settings changed when the atomic settings/audit RPC fails', async () => {
+  const h = harness();
+  const before = structuredClone(h.data.settings);
+  h.stores.replaceSettingsWithAudit = async () => { throw new Error('simulated transaction failure'); };
+  const response = await handleSettingsRoute(request('PUT', owner, { settings: { legalName: 'Must Roll Back' } }), h);
+  assert.equal(response.status, 503);
+  assert.deepEqual(h.data.settings, before);
+  assert.deepEqual(h.data['audit-events'], []);
+});
+
+test('does not call persistence or append audit for a no-op settings update', async () => {
+  const h = harness();
+  let calls = 0;
+  h.stores.replaceSettingsWithAudit = async () => { calls += 1; return { saved: true }; };
+  const response = await handleSettingsRoute(request('PUT', owner, { settings: { legalName: 'RecruitOS' } }), h);
+  assert.equal(response.status, 200);
+  assert.equal(calls, 0);
+  assert.deepEqual(h.data['audit-events'], []);
+});
+
+test('fails closed when the settings repository lacks atomic persistence', async () => {
+  const h = harness();
+  delete h.stores.replaceSettingsWithAudit;
+  const before = structuredClone(h.data.settings);
+  const response = await handleSettingsRoute(request('PUT', owner, { settings: { legalName: 'Must Not Save' } }), h);
+  assert.equal(response.status, 503);
+  assert.deepEqual(h.data.settings, before);
+  assert.deepEqual(h.data['audit-events'], []);
+});
 
 test('string false owner flag cannot update agency defaults', async () => {
   const legacyOwner = { ...owner, isOwner: 'false' };

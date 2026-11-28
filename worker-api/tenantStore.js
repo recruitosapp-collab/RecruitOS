@@ -175,6 +175,31 @@ export function createTenantStoreRepository({
       return { saved: result.saved, reason: result.reason || null };
     },
 
+    async replaceSettingsWithAudit(expectedSettings, settings, auditEvents) {
+      const isRecord = (value) => value && typeof value === 'object' && !Array.isArray(value);
+      if (!isRecord(expectedSettings) || !isRecord(settings)
+        || !Array.isArray(auditEvents) || auditEvents.length !== 1) {
+        throw new Error('RecruitOS atomic settings/audit payload is invalid.');
+      }
+      const actorId = String(auditEvents[0]?.actorId || '').trim().toLowerCase();
+      if (!UUID_PATTERN.test(actorId)) throw new Error('RecruitOS settings audit actor ID is invalid.');
+      const response = await request('/rest/v1/rpc/recruitos_replace_workspace_settings_with_audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenantId,
+          p_actor_id: actorId,
+          p_expected_settings: expectedSettings,
+          p_settings: settings,
+          p_audit_events: auditEvents,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS atomic settings/audit update returned an invalid response.'); }
+      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS atomic settings/audit update returned an unexpected result.');
+      return { saved: result.saved, reason: result.reason || null };
+    },
+
     async writeStore(storeKey, payload) {
       validateStoreKey(storeKey);
       const url = new URL('/rest/v1/workspace_stores', projectUrl);
