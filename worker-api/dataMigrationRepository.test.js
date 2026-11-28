@@ -40,7 +40,7 @@ test('store snapshot query is constrained by tenant and approved store key', asy
   assert.equal(requested.searchParams.get('tenant_id'), 'eq.' + tenantId);
   assert.equal(requested.searchParams.get('store_key'), 'eq.workspace');
   assert.deepEqual(snapshot.payload, { candidates: [] });
-  assert.throws(() => repository.readStoreSnapshot('users'), /Unsupported/);
+  await assert.rejects(() => repository.readStoreSnapshot('users'), /Unsupported/);
 });
 
 test('repository rejects a response that escapes the requested tenant', async () => {
