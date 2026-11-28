@@ -111,3 +111,10 @@ The browser client uses same-origin credentials, no-store caching, abortable req
 - A duplicate normalized email is a blocking conflict; direct the user to the existing candidate profile rather than offering a misleading “save anyway” override.
 - A shared normalized phone number is a review warning, not an automatic identity match. Require explicit confirmation before saving a separate profile and show a “Needs review” flag for every affected candidate row.
 - The server is authoritative: it sets `needs_review` for all profiles sharing the normalized phone and removes the ambiguous `phone_normalized` key. Browser warnings never replace the server check.
+
+
+## DPDP privacy request API — UI not yet implemented
+
+The Worker API exposes `GET/POST /api/privacy/requests` and `GET/PATCH /api/privacy/requests/:id` behind `RECRUITOS_WORKER_PRIVACY_ROUTES_ENABLED` (default off). The first role mapping permits Candidate editors to receive a request and Candidate readers to see summaries; only the workspace owner may verify identity, start review, request clarification, approve/reject/cancel or manage legal holds. List/detail responses omit subject and requester references; event history contains only actor/role, changed field names and opaque evidence references.
+
+Do not add a browser fulfilment button yet. The API deliberately returns HTTP 501 for every fulfilment command until consent-withdrawal, access, correction and erasure executors are connected to atomic tenant-scoped persistence. In particular, consent withdrawal must update the candidate's evidence-owned consent state and linked Candidate CV review status in one verified transaction. Build the owner privacy queue and request detail/history UI only after the migration is replayed in disposable staging and signed-in two-tenant authorization tests pass.
