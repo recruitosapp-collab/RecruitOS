@@ -8,7 +8,7 @@
 **Path reservation/normalization:** `worker-api/legacyFallback.js`, blob `494fbf9c9c0a6c989fae21fdbf9c560a419ae102`.  
 **Base:** `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`.
 
-This is a method-level inventory, not a statement that all native handlers are enabled or accepted for production. The Worker pins its legacy upstream to an exact HTTPS hostname allowlist: production defaults to recruitos-api.onrender.com, while Preview requires its own explicit allowed-host binding. The current Node source has **43 method/path combinations across 32 path templates**. PR #188 has **23 native route-registry method/path registrations (53.5%)**. `GET /api/health` deliberately remains on the Node/Render API path because Node performs tenant-resolution and workspace-suspension checks before returning health; the Worker-only `GET /api/edge-health` reports edge execution separately. Thus **20 Node combinations are not native Worker handlers**: the health route remains Node-backed, and 19 additional combinations are missing (Platform Admin 9, backup 2, billing 6, AI 2). All five native route-family flags remain default-off.
+This is a method-level inventory, not a statement that all native handlers are enabled or accepted for production. The Worker pins its legacy upstream to an exact HTTPS hostname allowlist: production defaults to recruitos-api.onrender.com, while Preview requires its own explicit allowed-host binding. The current Node source has **43 method/path combinations across 32 path templates**. PR #188 has **23 native route-registry method/path registrations (53.5%)**. `GET /api/health` deliberately remains on the Node/Render API path because Node validates x-tenant-id against its configured tenant and explicitly skips workspace-suspension checks for /api/health before returning health; the Worker-only `GET /api/edge-health` reports edge execution separately. Thus **20 Node combinations are not native Worker handlers**: the health route remains Node-backed, and 19 additional combinations are missing (Platform Admin 9, backup 2, billing 6, AI 2). All five native route-family flags remain default-off.
 
 ## Exact method/path matrix
 
@@ -99,3 +99,8 @@ Do not enable native route flags or disable production fallback until the latest
 9. Observability and rollback to the live Render standby.
 
 Render remains active as standby. No production binding, Render service, production database, migration or customer data was changed by this inventory.
+
+
+## Run 18 health contract correction
+
+Exact source inspection shows Node /api/health validates x-tenant-id against the configured process tenant, but server/index.js explicitly excludes this path from the platform_workspace_controls suspension middleware. Worker requestTenant.js currently uses the separate x-recruitos-tenant-id selector contract and does not reproduce Node's health-header behavior. Keep GET /api/health Node-backed until a native handler reproduces that exact configured-tenant contract. The production deploy workflow also probes /api/health; with legacy fallback disabled the current Worker returns 501, so the workflow must be revised or native health parity implemented before final fallback disablement.
