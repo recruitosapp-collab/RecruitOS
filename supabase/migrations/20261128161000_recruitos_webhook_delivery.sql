@@ -34,11 +34,11 @@ create table if not exists public.recruitos_webhook_events (
   created_at timestamptz not null default now(),
   unique (tenant_id, idempotency_key),
   constraint recruitos_webhook_event_type_check check (event_type in (
-    'client.created', 'client.updated', 'agreement.created', 'agreement.status_changed',
+    'client.created', 'client.updated', 'agreement.created', 'agreement.updated', 'agreement.status_changed',
     'requirement.created', 'requirement.updated', 'candidate.created', 'candidate.updated',
     'candidate.consent_withdrawn', 'submission.created', 'submission.stage_changed',
     'interview.scheduled', 'interview.updated', 'interview.completed',
-    'placement.created', 'placement.joined', 'invoice.created', 'invoice.status_changed',
+    'placement.created', 'placement.updated', 'placement.joined', 'invoice.created', 'invoice.updated', 'invoice.status_changed',
     'collection.received', 'recruiter.updated', 'vendor.updated', 'test.ping'
   ))
 );
@@ -269,7 +269,7 @@ declare
     'collection.received', 'recruiter.updated', 'vendor.updated', 'test.ping'
   ];
 begin
-  if p_tenant_id is null or p_event_id is null or p_event_type <> all(v_allowed)
+  if p_tenant_id is null or p_event_id is null or p_event_type is null or p_event_type <> all(v_allowed)
     or p_resource_type is null or char_length(p_resource_type) not between 1 and 80
     or p_resource_id is null or char_length(p_resource_id) not between 1 and 256
     or p_idempotency_key is null or char_length(p_idempotency_key) not between 1 and 200
