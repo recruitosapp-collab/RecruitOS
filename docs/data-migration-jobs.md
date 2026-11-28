@@ -58,19 +58,19 @@ When an external row has no RecruitOS `id` but supplies a mapped `externalId`, t
 
 ## Worker API
 
-All routes are under `/api/data-migration` and require an active workspace owner session, same-origin mutation requests, the current Worker tenant, Supabase server binding, document encryption key and archive signing key. The route flag is default-off:
+All routes are under `/api/integrations/data-migration` and require an active workspace owner session, same-origin mutation requests, the current Worker tenant, Supabase server binding, document encryption key and archive signing key. The route flag is default-off:
 
 `RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED`
 
-- `GET /api/data-migration/jobs?limit=20` — list recent tenant jobs.
-- `POST /api/data-migration/jobs` — create an import or export job; header and body idempotency keys must match when both are supplied.
-- `GET /api/data-migration/jobs/:id` — read status and contiguous upload/download progress.
-- `GET /api/data-migration/jobs/:id/events` — read tenant-scoped append-only audit events for the job.
-- `POST /api/data-migration/jobs/:id/chunks` — append one 256 KiB source chunk with SHA-256; upload is resumable and chunk indexes must be contiguous.
-- `POST /api/data-migration/jobs/:id/preview` — parse, map, validate and duplicate-check without mutating workspace data.
-- `POST /api/data-migration/jobs/:id/commit` — commit a previewed import with `{ "confirm": true }`.
-- `GET /api/data-migration/jobs/:id/download?after=-1` — retrieve resumable export artifact chunks.
-- `POST /api/data-migration/jobs/:id/cancel` — cancel a non-terminal job.
+- `GET /api/integrations/data-migration/jobs?limit=20` — list recent tenant jobs.
+- `POST /api/integrations/data-migration/jobs` — create an import or export job; header and body idempotency keys must match when both are supplied.
+- `GET /api/integrations/data-migration/jobs/:id` — read status and contiguous upload/download progress.
+- `GET /api/integrations/data-migration/jobs/:id/events` — read tenant-scoped append-only audit events for the job.
+- `POST /api/integrations/data-migration/jobs/:id/chunks` — append one 256 KiB source chunk with SHA-256; upload is resumable and chunk indexes must be contiguous.
+- `POST /api/integrations/data-migration/jobs/:id/preview` — parse, map, validate and duplicate-check without mutating workspace data.
+- `POST /api/integrations/data-migration/jobs/:id/commit` — commit a previewed import with `{ "confirm": true }`.
+- `GET /api/integrations/data-migration/jobs/:id/download?after=-1` — retrieve resumable export artifact chunks.
+- `POST /api/integrations/data-migration/jobs/:id/cancel` — cancel a non-terminal job.
 
 Current limits: 50 MB source/artifact, 256 KiB source/artifact chunks, 200 chunks, 100,000 tabular rows, at most 100 records and 220 KB canonical JSON per preview chunk, and seven-day job expiry. A separate paginated error-report endpoint for very large jobs remains pending.
 
