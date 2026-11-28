@@ -33,6 +33,14 @@ const ROUTES = [
     matches: (path) => path === '/api/backup' || path === '/api/backup/restore',
   },
   {
+    group: 'data-migration',
+    flag: 'RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED',
+    requiresEncryptionKey: true,
+    requiresBackupSigningKey: true,
+    matchesPath: (path) => path === '/api/data-migration' || path.startsWith('/api/data-migration/'),
+    matches: (path, method) => (path === '/api/data-migration/jobs' || path.startsWith('/api/data-migration/jobs/')) && ['GET','POST'].includes(method),
+  },
+  {
     group: 'ai-generation',
     flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED',
     requiresGemini: true,

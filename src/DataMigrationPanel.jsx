@@ -1,0 +1,283 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+
+const ENTITY_TYPES = [
+  ['clients', 'Clients'], ['requirements', 'Requirements'], ['candidates', 'Candidates'],
+  ['interviews', 'Interviews'], ['agreements', 'Agreements'], ['placements', 'Placements'],
+  ['invoices', 'Invoices'], ['collections', 'Collections'], ['recruiters', 'Recruiters'],
+  ['vendors', 'Vendors'], ['documents', 'Documents'],
+]
+const CHUNK_BYTES = 256 * 1024
+
+function randomKey() {
+  return globalThis.crypto?.randomUUID?.() || 'migration-' + Date.now() + '-' + Math.random().toString(36).slice(2)
+}
+
+function base64(bytes) {
+  let binary = ''
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000))
+  return btoa(binary)
+}
+
+async function checksum(bytes) {
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('')
+}
+
+async function responseJson(response) {
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(result.error || 'Data migration request failed.')
+  return result
+}
+
+export default function DataMigrationPanel({ user }) {
+  const [operation, setOperation] = useState('export')
+  const [format, setFormat] = useState('json')
+  const [entityType, setEntityType] = useState('candidates')
+  const [sourceSystem, setSourceSystem] = useState('generic')
+  const [mappingText, setMappingText] = useState('{}')
+  const [includeDocuments, setIncludeDocuments] = useState(false)
+  const [includeAttachments, setIncludeAttachments] = useState(false)
+  const [confirmSensitiveData, setConfirmSensitiveData] = useState(false)
+  const [confirmImport, setConfirmImport] = useState(false)
+  const [file, setFile] = useState(null)
+  const [job, setJob] = useState(null)
+  const [jobs, setJobs] = useState([])
+  const [jobEvents, setJobEvents] = useState([])
+  const [eventsJobId, setEventsJobId] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [preview, setPreview] = useState(null)
+
+  const refreshJobs = useCallback(async () => {
+    const result = await responseJson(await fetch('/api/data-migration/jobs?limit=20', { credentials: 'same-origin' }))
+    setJobs(result.jobs || [])
+  }, [])
+
+  useEffect(() => {
+    if (user?.isOwner) refreshJobs().catch((reason) => setError(reason.message))
+  }, [user?.isOwner, refreshJobs])
+
+  const loadEvents = async (id) => {
+    const result = await responseJson(await fetch('/api/data-migration/jobs/' + id + '/events?limit=50', { credentials: 'same-origin' }))
+    setJobEvents(result.events || [])
+    setEventsJobId(id)
+  }
+
+  const options = useMemo(() => ({
+    includeDocuments,
+    includeAttachments,
+    confirmSensitiveData,
+  }), [includeDocuments, includeAttachments, confirmSensitiveData])
+
+  const createJob = async (kind) => {
+    const mapping = JSON.parse(mappingText || '{}')
+    if (!mapping || typeof mapping !== 'object' || Array.isArray(mapping)) throw new Error('Field mapping must be a JSON object.')
+    const idempotencyKey = randomKey()
+    const body = {
+      operation: kind,
+      format,
+      entityType: format === 'json' ? null : entityType,
+      sourceSystem: sourceSystem.trim() || 'generic',
+      mapping,
+      options,
+      idempotencyKey,
+    }
+    const result = await responseJson(await fetch('/api/data-migration/jobs', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify(body),
+    }))
+    setJob(result.job || null)
+    return result.job
+  }
+
+  const downloadExport = async (exportJob) => {
+    const parts = []
+    let after = -1
+    while (true) {
+      const result = await responseJson(await fetch('/api/data-migration/jobs/' + exportJob.id + '/download?after=' + after, { credentials: 'same-origin' }))
+      for (const chunk of result.chunks || []) {
+        const binary = atob(chunk.payload.base64)
+        const bytes = new Uint8Array(binary.length)
+        for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
+        parts.push(bytes)
+      }
+      if (result.done || !result.chunks?.length) break
+      after = result.nextAfter
+    }
+    const result = exportJob.result || {}
+    const blob = new Blob(parts, { type: result.contentType || 'application/octet-stream' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = result.fileName || 'RecruitOS-export.' + format
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const loadJob = async (id) => {
+    const result = await responseJson(await fetch('/api/data-migration/jobs/' + id, { credentials: 'same-origin' }))
+    setJob(result.job)
+    if (result.job?.status === 'previewed') setPreview({ summary: result.job.result || {}, duplicates: result.job.result?.duplicateSamples || [], errors: result.job.error_report || [] })
+    else setPreview(null)
+    setNotice('Loaded migration job ' + id + '. Re-select its original file to resume an interrupted upload.')
+  }
+
+  const uploadAndPreview = async (targetJob) => {
+    if (!file) throw new Error('Choose a CSV, XLSX or JSON file first.')
+    const status = await responseJson(await fetch('/api/data-migration/jobs/' + targetJob.id, { credentials: 'same-origin' }))
+    setJob(status.job)
+    const uploaded = new Set(status.uploadedChunkIndexes || [])
+    const count = Math.ceil(file.size / CHUNK_BYTES)
+    if (!count || count > 200) throw new Error('Import file must be between 1 byte and 50 MB.')
+    for (let index = 0; index < count; index += 1) {
+      if (uploaded.has(index)) continue
+      const bytes = new Uint8Array(await file.slice(index * CHUNK_BYTES, Math.min(file.size, (index + 1) * CHUNK_BYTES)).arrayBuffer())
+      try {
+        await responseJson(await fetch('/api/data-migration/jobs/' + targetJob.id + '/chunks', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chunkIndex: index, contentBase64: base64(bytes), sha256: await checksum(bytes) }),
+        }))
+        setJob((current) => current ? { ...current, status: 'uploading' } : current)
+        setNotice('Uploading import file: ' + (index + 1) + ' / ' + count + ' chunks')
+      } catch (reason) {
+        const latest = await fetch('/api/data-migration/jobs/' + targetJob.id, { credentials: 'same-origin' }).then(responseJson).catch(() => null)
+        if (latest?.job) setJob(latest.job)
+        throw reason
+      }
+    }
+    const result = await responseJson(await fetch('/api/data-migration/jobs/' + targetJob.id + '/preview', {
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    }))
+    setJob(result.job)
+    setPreview({ summary: result.summary, duplicates: result.duplicates || [], errors: result.errors || [] })
+    setConfirmImport(false)
+    await refreshJobs()
+  }
+
+  const start = async () => {
+    setBusy(true); setError(''); setNotice(''); setPreview(null)
+    try {
+      if (operation === 'export') {
+        const created = await createJob('export')
+        const refreshed = created?.status === 'completed' ? created : (await responseJson(await fetch('/api/data-migration/jobs/' + created.id, { credentials: 'same-origin' }))).job
+        setJob(refreshed)
+        await downloadExport(refreshed)
+        setNotice('Export downloaded. Keep the file in a secure location.')
+      } else {
+        const created = await createJob('import')
+        await uploadAndPreview(created)
+        setNotice('Import preview is ready. No workspace records have been changed.')
+      }
+      await refreshJobs()
+    } catch (reason) { setError(reason.message || 'Data migration failed.') }
+    finally { setBusy(false) }
+  }
+
+  const resume = async () => {
+    if (!job?.id || !file) return
+    setBusy(true); setError(''); setNotice('')
+    try { await uploadAndPreview(job); setNotice('Import upload resumed and preview completed.') }
+    catch (reason) { setError(reason.message || 'Could not resume import upload.') }
+    finally { setBusy(false) }
+  }
+
+  const commit = async () => {
+    if (!job?.id || !confirmImport) return
+    setBusy(true); setError(''); setNotice('')
+    try {
+      const result = await responseJson(await fetch('/api/data-migration/jobs/' + job.id + '/commit', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: true }),
+      }))
+      setJob(result.job)
+      setNotice('Import completed. Imported records: ' + (result.result?.totalImported ?? 0) + '. Duplicate records were skipped.')
+      setPreview(null)
+      await refreshJobs()
+    } catch (reason) { setError(reason.message || 'Import could not be committed.') }
+    finally { setBusy(false) }
+  }
+
+  if (!user?.isOwner) return null
+
+  return (
+    <section className="role-manager-section data-migration-panel">
+      <div className="workspace-module-heading">
+        <div>
+          <h2>Admin · Integrations &amp; Data Migration</h2>
+          <p>Move workspace records between RecruitOS and other ATS, HRMS or CRM systems using generic templates.</p>
+        </div>
+        <button type="button" className="secondary-button" onClick={() => refreshJobs().catch((reason) => setError(reason.message))}>Refresh jobs</button>
+      </div>
+      <div className="team-access-note">
+        Only the current workspace owner can create migration jobs. Exports are tenant-scoped. Passwords, password hashes, sessions, API secrets, roles, memberships and AI credit balances are never included. RecruitOS Preview archives are blocked from production imports. Vendor-specific connectors are not assumed; use the generic field-mapping template.
+      </div>
+      <div className="billing-subscription-actions">
+        <label>Operation
+          <select value={operation} onChange={(event) => { setOperation(event.target.value); setJob(null); setPreview(null) }} disabled={busy}>
+            <option value="export">Export workspace data</option>
+            <option value="import">Import / migrate data</option>
+          </select>
+        </label>
+        <label>Format
+          <select value={format} onChange={(event) => { setFormat(event.target.value); if (event.target.value !== 'json') { setIncludeDocuments(false); setIncludeAttachments(false); setConfirmSensitiveData(false) } }} disabled={busy}>
+            <option value="json">Versioned JSON archive</option>
+            <option value="csv">CSV template</option>
+            <option value="xlsx">Excel workbook (.xlsx)</option>
+          </select>
+        </label>
+        {format !== 'json' && <label>Entity
+          <select value={entityType} onChange={(event) => setEntityType(event.target.value)} disabled={busy}>
+            {ENTITY_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>}
+        {operation === 'import' && <label>Source system label
+          <input value={sourceSystem} maxLength={80} onChange={(event) => setSourceSystem(event.target.value)} placeholder="generic ATS / HRMS / CRM" disabled={busy} />
+        </label>}
+      </div>
+      {operation === 'import' && <>
+        <label className="team-access-add">Import file
+          <input type="file" accept=".csv,.xlsx,.json,application/json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => { setFile(event.target.files?.[0] || null) }} disabled={busy} />
+        </label>
+        <label>Field mapping JSON (source header → RecruitOS field)
+          <textarea rows={3} value={mappingText} onChange={(event) => setMappingText(event.target.value)} disabled={busy} />
+        </label>
+        <small>Example: {"{\"Candidate Name\":\"name\",\"Email Address\":\"email\",\"Client Ref\":\"clientId\"}"}. Leave empty as {"{}"} to use matching field names. Related IDs must resolve in the import or current workspace.</small>
+      </>}
+      {format === 'json' && <div className="role-permission-toggles">
+        <label><input type="checkbox" checked={includeDocuments} onChange={(event) => { setIncludeDocuments(event.target.checked); if (!event.target.checked) setIncludeAttachments(false) }} disabled={busy} /> Include document metadata</label>
+        <label><input type="checkbox" checked={includeAttachments} onChange={(event) => setIncludeAttachments(event.target.checked)} disabled={busy || !includeDocuments} /> Include private document attachments (encrypted in transit and re-encrypted on import)</label>
+        {includeAttachments && <label><input type="checkbox" checked={confirmSensitiveData} onChange={(event) => setConfirmSensitiveData(event.target.checked)} disabled={busy} /> I explicitly authorize export/import of sensitive candidate and client attachments.</label>}
+      </div>}
+      <div className="role-editor-actions">
+        <button type="button" className="primary-button" onClick={start} disabled={busy || (operation === 'import' && !file) || (includeAttachments && !confirmSensitiveData)}>
+          {busy ? 'Working…' : operation === 'export' ? 'Create export' : 'Upload and preview'}
+        </button>
+        {operation === 'import' && ['created', 'uploading'].includes(job?.status) && file && <button type="button" className="secondary-button" onClick={resume} disabled={busy}>Resume upload</button>}
+      </div>
+      {error && <div className="document-error" role="alert">{error}</div>}
+      {notice && <div className="team-access-note" role="status">{notice}</div>}
+      {preview && <section className="billing-plan-section">
+        <h3>Import preview · no records changed</h3>
+        <div className="billing-current-plan">
+          <div><span>Rows detected</span><strong>{preview.summary?.totalRows ?? 0}</strong></div>
+          <div><span>Valid rows</span><strong>{preview.summary?.validRows ?? 0}</strong></div>
+          <div><span>Duplicates skipped</span><strong>{preview.summary?.duplicateRows ?? 0}</strong></div>
+          <div><span>Validation errors</span><strong>{preview.summary?.errorRows ?? 0}</strong></div>
+        </div>
+        {preview.errors?.length > 0 && <pre className="document-error">{JSON.stringify(preview.errors.slice(0, 20), null, 2)}</pre>}
+        {preview.duplicates?.length > 0 && <details><summary>Duplicate rows ({preview.duplicates.length})</summary><pre>{JSON.stringify(preview.duplicates.slice(0, 20), null, 2)}</pre></details>}
+        <label><input type="checkbox" checked={confirmImport} onChange={(event) => setConfirmImport(event.target.checked)} disabled={busy || preview.summary?.errorRows > 0} /> I reviewed the preview and confirm importing valid records. Existing duplicates will be skipped.</label>
+        <button type="button" className="primary-button" onClick={commit} disabled={busy || !confirmImport || preview.summary?.errorRows > 0}>Commit import</button>
+      </section>}
+      <section className="billing-plan-section">
+        <div className="workspace-module-heading"><div><h3>Recent migration jobs</h3><p>Job access expires after seven days. Physical chunk cleanup must be scheduled before enabling this route for real customer data.</p></div></div>
+        {jobs.length ? <div className="table-wrap"><table className="workspace-register-table"><thead><tr><th>Created</th><th>Operation</th><th>Format</th><th>Status</th><th>Progress</th><th>Audit</th></tr></thead><tbody>{jobs.map((item) => <tr key={item.id}><td>{new Date(item.created_at).toLocaleString('en-IN')}</td><td>{item.operation}</td><td>{item.format}</td><td>{item.status}</td><td>{item.progress?.totalRows ?? item.progress?.recordCount ?? item.progress?.sourceChunks ?? '—'}</td><td>{item.operation === 'export' && item.status === 'completed' && <button type="button" className="secondary-button" onClick={() => downloadExport(item).catch((reason) => setError(reason.message))}>Download</button>} <button type="button" className="secondary-button" onClick={() => loadJob(item.id).catch((reason) => setError(reason.message))}>Open</button> <button type="button" className="text-button" onClick={() => loadEvents(item.id).catch((reason) => setError(reason.message))}>View audit</button></td></tr>)}</tbody></table></div> : <div className="related-empty">No migration jobs yet.</div>}
+        {eventsJobId && <div className="team-access-note"><strong>Job audit · {eventsJobId}</strong>{jobEvents.length ? jobEvents.map((event) => <p key={event.id}>{new Date(event.created_at).toLocaleString('en-IN')} · {event.event_type} · {event.actor_user_id || 'System'}</p>) : <p>No audit events returned.</p>}</div>}
+      </section>
+    </section>
+  )
+}

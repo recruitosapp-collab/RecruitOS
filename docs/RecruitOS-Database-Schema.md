@@ -176,3 +176,17 @@ The next billing migration, `20261128030000_recruitos_ai_credit_fifo_admin_adjus
 - The billing read projection calls the same per-lot availability helper as reservation spending, so displayed purchased/admin balances include expiry, revocation, refund and active-reservation accounting without double subtraction. No plan prices, grants, purchases or tenant data are seeded.
 
 The Worker adjustment handler and tenant-bound RPC adapter are drafted in the AI/Billing child PR. Route registration must be coordinated with Platform Foundation; no UI integration is included. This migration has not been applied or runtime-tested. Purchased-credit grant creation still requires a verified Cashfree top-up flow; the current Cashfree checkout is for subscription plan versions only.
+
+
+## Tenant-scoped data migration jobs — 2026-11-28 (draft, unapplied)
+
+Migration: `20261128100000_recruitos_data_migration_jobs.sql`.
+
+- `data_migration_jobs` stores tenant-bound job metadata, operation/format, actor, idempotency key and request hash, source label, schema version, status, progress, validation report, result and expiry. A unique tenant + idempotency key prevents duplicate job creation.
+- `data_migration_job_chunks` stores ordered, append-only source, preview and export-artifact chunks. The same index/checksum/payload is idempotent; a different payload at an existing index is rejected. Chunk indexes must be contiguous. Chunk payloads are capped at 450 KB and chunk indexes at 0–999.
+- `data_migration_job_events` is append-only job audit history. The Worker also appends a workspace audit event on successful import.
+- All three tables use RLS + FORCE RLS. Direct table access is revoked from browser roles and service_role; service_role can call only the tenant-parameterized SECURITY DEFINER RPCs with pinned search_path.
+- RPCs: `recruitos_create_data_migration_job`, `recruitos_get_data_migration_job`, `recruitos_list_data_migration_jobs`, `recruitos_append_data_migration_chunk`, `recruitos_read_data_migration_chunks`, `recruitos_read_data_migration_job_events`, `recruitos_update_data_migration_job`, and `recruitos_apply_data_migration_import`.
+- Import commit writes the workspace, documents and audit stores in one database transaction with optimistic `updated_at` checks. A concurrent edit causes the commit to fail rather than overwrite newer workspace data. Repeated commit after success returns the completed job idempotently.
+- The migration is source-only and has not been applied. No package, job, chunk or customer data is seeded. Seven-day job expiry is metadata; automated physical retention cleanup remains a follow-up task.
+- The current storage bridge is still JSONB `workspace_stores`; migration code imports/exports the supported workspace collections and does not copy user accounts, password hashes, sessions, API secrets, role definitions, settings, audit history or AI credit balances.

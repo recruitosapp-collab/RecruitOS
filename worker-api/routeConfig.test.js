@@ -18,6 +18,9 @@ const routeCases = [
   { group: 'auth', flag: 'RECRUITOS_WORKER_AUTH_ROUTES_ENABLED', path: '/api/auth/login', method: 'POST' },
   { group: 'documents', flag: 'RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED', path: '/api/documents', method: 'GET' },
   { group: 'backup', flag: 'RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED', path: '/api/backup', method: 'GET' },
+  { group: 'data-migration', flag: 'RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED', path: '/api/data-migration/jobs', method: 'GET' },
+  { group: 'data-migration', flag: 'RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED', path: '/api/data-migration/jobs/00000000-0000-4000-8000-000000000001/chunks', method: 'POST' },
+  { group: 'data-migration', flag: 'RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED', path: '/api/data-migration/jobs/00000000-0000-4000-8000-000000000001/events', method: 'GET' },
   { group: 'ai-generation', flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED', path: '/api/ai/generate', method: 'POST' },
   { group: 'ai-resume-extraction', flag: 'RECRUITOS_WORKER_AI_RESUME_EXTRACTION_ROUTES_ENABLED', path: '/api/ai/extract-resume', method: 'POST' },
   { group: 'ai-usage', flag: 'RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED', path: '/api/ai/usage', method: 'POST' },
@@ -378,4 +381,21 @@ test('unsupported methods on Gemini model discovery remain in the enabled Worker
   });
   assert.equal(result?.group, 'ai-generation');
   assert.equal(result?.ready, true);
+});
+
+test('data migration routes require tenant, encryption and archive signing configuration', () => {
+  const missing = resolveEnabledRouteConfig({
+    pathname: '/api/data-migration/jobs', method: 'POST',
+    env: { ...baseEnv, RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED: 'true', RECRUITOS_DOCUMENT_ENCRYPTION_KEY: '', RECRUITOS_BACKUP_SIGNING_KEY: '' },
+    tenantId,
+  });
+  assert.equal(missing.group, 'data-migration');
+  assert.equal(missing.ready, false);
+  assert.ok(missing.missingBindings.includes('RECRUITOS_DOCUMENT_ENCRYPTION_KEY'));
+  assert.ok(missing.missingBindings.includes('RECRUITOS_BACKUP_SIGNING_KEY'));
+  const ready = resolveEnabledRouteConfig({
+    pathname: '/api/data-migration/jobs', method: 'GET',
+    env: { ...baseEnv, RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED: 'true' }, tenantId,
+  });
+  assert.equal(ready.ready, true);
 });

@@ -236,3 +236,21 @@ Coordination comments were posted on #118, #132, #136, #110, #113, #71 and Platf
 - [ ] Execute the new extraction, route-config and Worker dispatch tests with the repository Node runner; run the full test/build/lint suite.
 - [ ] Verify the route in an isolated authenticated Cloudflare Worker + Supabase staging environment before enabling the flag.
 - [ ] Keep CV/matching/email generation disabled in Worker mode until tenant-level and candidate-specific external-AI consent management and opaque subject references are wired into the screen.
+
+
+## Worker-native Integrations & Data Migration foundation — 2026-11-28
+
+- [x] Add tenant-scoped data migration job, append-only chunk and job-event tables/RPCs in a source-only SQL migration. The migration has not been applied to the shared database.
+- [x] Add owner-only Worker routes for job create/list/status, ordered resumable source chunks, dry-run preview, explicit import commit, export artifact chunks and cancellation.
+- [x] Add versioned signed RecruitOS JSON archives plus generic CSV and XLSX single-entity templates with source-header → RecruitOS-field mapping. XLSX currently reads the first worksheet and exports a single Records worksheet; no macros or vendor-specific connector claims.
+- [x] Preserve stable record IDs and relationship IDs in JSON archives/record_json; validate relationship references; skip duplicate IDs/natural keys; return row-level validation reports; never overwrite duplicates.
+- [x] Keep import preview non-mutating. Commit is one RPC transaction across workspace, documents and audit stores with optimistic concurrency checks; retry after a successful commit is idempotent.
+- [x] Exclude password/hash, session/token, API secret/credential, role, membership, settings, audit and AI-credit data from portable archives. Import/export is owner-only and tenant-scoped.
+- [x] Support optional document metadata and JSON attachment transfer only with explicit include-documents, include-attachments and sensitive-data confirmation. Attachments are re-encrypted into the destination tenant's private storage; source storage keys are never exported.
+- [x] Sign RecruitOS JSON/CSV/XLSX provenance manifests and reject signed Preview-origin exports when imported by a production Worker.
+- [x] Add Admin · Integrations & Data Migration panel under owner Settings, with job history, field mapping, chunk upload/resume, preview/error report and explicit commit confirmation.
+- [ ] Execute the new migration, repository and route Node tests with the repository runner; run full test/build/lint.
+- [ ] Apply the migration only to a disposable Supabase branch, then test concurrent workspace edits, chunk replay, import commit and rollback. Do not apply to the shared production project.
+- [ ] Verify Cloudflare staging bindings (`SUPABASE_URL`, `SUPABASE_SECRET_KEY`, document encryption key and backup signing key) without exposing secret values; keep `RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED` off until authenticated staging passes.
+- [ ] Add automated job/chunk retention cleanup and a paginated source/preview error report endpoint for very large imports.
+- [ ] Add verified, vendor-specific ATS adapters only after authoritative field mappings and relationship semantics are supplied; until then, use generic templates only.

@@ -56,3 +56,8 @@ Workspace-store counts are store rows, not user/session counts. The users payloa
 - No customer-data export or restore performed.
 - No secret values or personal identities included.
 - Recheck counts before any future migration; this file is not proof of production/Preview tenant equivalence.
+
+
+## Read-only recheck — 2026-11-28 10:08 Asia/Kolkata
+
+Counts rechecked before the data migration foundation work. They are unchanged: 2 agencies, 7 workspace-store rows, 0 Auth users/identities/sessions, 0 workspace memberships, 0 durable RecruitOS sessions, 0 AI credit ledger entries, 1 platform admin, 0 platform admin audit events, 1 Storage bucket and 0 Storage objects. Store payload counts remain: audit-events 0, roles 9 entries in each of 2 rows, sessions 0, settings 1 top-level key, users 0 and workspace 0 top-level keys. No settings values or administrator identity were read. No writes, migrations or data copies were performed.

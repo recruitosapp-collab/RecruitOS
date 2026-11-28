@@ -20,6 +20,8 @@ import { createCashfreeSandboxProvider } from './worker-api/cashfreeSandboxProvi
 import { handleBillingLifecycleRoute } from './worker-api/billingLifecycleRoutes.js'
 import { handleAiCreditRefundRoute } from './worker-api/aiCreditRefundRoutes.js'
 import { handleAiCreditAdjustmentRoute } from './worker-api/aiCreditAdjustmentRoutes.js'
+import { createDataMigrationRepository } from './worker-api/dataMigrationRepository.js'
+import { handleDataMigrationRoute } from './worker-api/dataMigrationRoutes.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -59,6 +61,7 @@ export default {
     const isCashfreeWebhook = incomingUrl.pathname === '/api/billing/cashfree/webhook';
     const isBillingSubscription = incomingUrl.pathname === '/api/billing/subscription';
     const isAiCreditRefund = incomingUrl.pathname === '/api/billing/ai-credits/refund';
+    const isDataMigrationRoute = incomingUrl.pathname === '/api/data-migration' || incomingUrl.pathname.startsWith('/api/data-migration/');
     const isAiBillingRoute = incomingUrl.pathname === '/api/ai' || incomingUrl.pathname.startsWith('/api/ai/')
       || incomingUrl.pathname === '/api/billing' || incomingUrl.pathname.startsWith('/api/billing/');
 
@@ -536,6 +539,24 @@ async function platformReadiness(env, tenantId) {
       });
     }
 
+    if (isDataMigrationRoute && env.RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED === 'true') {
+      if (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY || !runtimeTenantId || !env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY || !env.RECRUITOS_BACKUP_SIGNING_KEY) {
+        return Response.json({ error: 'RecruitOS data migration service is not configured correctly.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      }
+      try {
+        const repositoryConfig = { supabaseUrl: env.SUPABASE_URL, serviceRoleKey: env.SUPABASE_SECRET_KEY, tenantId: runtimeTenantId };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        const files = createPrivateDocumentRepository({ ...repositoryConfig, encryptionKey: env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY, bucket: env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET || 'recruitos-private-documents' });
+        const repository = createDataMigrationRepository(repositoryConfig);
+        const backupIntegrity = createBackupIntegrityService({ signingKey: env.RECRUITOS_BACKUP_SIGNING_KEY });
+        const nativeResponse = await handleDataMigrationRoute(request, { sessions, stores, repository, files, tenantId: runtimeTenantId, isPreview: isPreviewHost, backupIntegrity });
+        if (nativeResponse) return nativeResponse;
+      } catch {
+        return Response.json({ error: 'RecruitOS data migration service is not configured correctly.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      }
+    }
+
     if ((incomingUrl.pathname === '/api/backup' || incomingUrl.pathname === '/api/backup/restore')
       && env.RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED === 'true') {
       if (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY || !runtimeTenantId || !env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY || !env.RECRUITOS_BACKUP_SIGNING_KEY) {
@@ -579,6 +600,10 @@ async function platformReadiness(env, tenantId) {
         status: 501,
         headers: { 'Cache-Control': 'no-store' },
       });
+    }
+
+    if (isDataMigrationRoute && env.RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED !== 'true') {
+      return Response.json({ error: 'Worker-native data migration is not enabled.', code: 'CLOUDFLARE_ROUTE_NOT_IMPLEMENTED' }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
     }
 
     const fallbackDisabled = legacyApiFallbackDisabledResponse(request, env);
