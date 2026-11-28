@@ -17,8 +17,8 @@ function request(path, method = 'GET', body, headers = {}) {
   });
 }
 
-function harness({ actor = owner, users = [owner], docs = [], workspace = { candidates: [] } } = {}) {
-  const data = { users, roles, documents: docs, workspace, 'audit-events': [] };
+function harness({ actor = owner, users = [owner], docs = [], workspace = { candidates: [] }, initialRoles = roles } = {}) {
+  const data = { users, roles: initialRoles, documents: docs, workspace, 'audit-events': [] };
   const writes = [];
   const fileCalls = { write: [], read: [], remove: [] };
   const stores = {
@@ -112,4 +112,19 @@ test('rejects cross-origin document API requests', async () => {
   const h = harness();
   const response = await handleDocumentRoute(request('/api/documents', 'GET', undefined, { Origin: 'https://attacker.example' }), h);
   assert.equal(response.status, 403);
+});
+
+
+test('string false owner and edit flags cannot grant document mutation access', async () => {
+  const legacyRecruiter = { ...owner, roleId: 'recruiter', isOwner: 'false' };
+  const legacyRoles = roles.map((role) => role.id === 'recruiter'
+    ? { ...role, modules: ['Candidates', 'Documents'], canEdit: 'false', canManageTeam: 'false' }
+    : role);
+  const h = harness({ actor: legacyRecruiter, users: [legacyRecruiter], initialRoles: legacyRoles });
+  const response = await handleDocumentRoute(request('/api/documents', 'POST', {
+    document: { id: 'legacy-doc', title: 'Candidate CV', type: 'Candidate CV', fileData: 'data:text/plain;base64,aGVsbG8=' },
+  }), h);
+  assert.equal(response.status, 403);
+  assert.deepEqual(h.fileCalls.write, []);
+  assert.deepEqual(h.writes, []);
 });

@@ -1,4 +1,5 @@
 import { readJsonObject } from './readJsonBody.js';
+import { isWorkspaceOwner, roleCanEdit, roleHasModule } from './authorization.js';
 import { evaluateActiveJobLimit, isModuleEnabled, resolveWorkspaceEntitlements } from '../server/entitlementService.js';
 import { validateFinanceWorkspace } from '../server/financeValidation.js';
 
@@ -41,9 +42,9 @@ function roleFor(user, roles) {
 
 function roleCan(user, roles, module, action = 'read') {
   const role = roleFor(user, roles);
-  if (!role?.modules?.includes(module)) return false;
+  if (!roleHasModule(role, module)) return false;
   if (action === 'read') return true;
-  return Boolean(user.isOwner || role.canEdit);
+  return isWorkspaceOwner(user) || roleCanEdit(role);
 }
 
 function workspaceVisibleTo(workspace, user, roles, planEnforcement = null) {
@@ -66,14 +67,14 @@ function workspaceVisibleTo(workspace, user, roles, planEnforcement = null) {
 function mergeWorkspaceForRole(input, current, user, roles, planEnforcement = null) {
   const planAllows = (module) => planEnforcement?.enabled !== true || isModuleEnabled(planEnforcement.entitlements, module);
   if (!current) {
-    if (!user.isOwner) return null;
+    if (!isWorkspaceOwner(user)) return null;
     const initial = { ...input };
     for (const [key, module] of Object.entries(workspaceModuleForField)) if (!planAllows(module)) initial[key] = [];
     initial.workspaceData = { ...(input.workspaceData || {}) };
     for (const [key, module] of Object.entries(workspaceModuleForRecord)) if (!planAllows(module)) initial.workspaceData[key] = [];
     return initial;
   }
-  if (user.isOwner) {
+  if (isWorkspaceOwner(user)) {
     const merged = { ...current };
     for (const [key, module] of Object.entries(workspaceModuleForField)) if (planAllows(module) && Array.isArray(input[key])) merged[key] = input[key];
     merged.workspaceData = { ...(current.workspaceData || {}) };

@@ -22,8 +22,8 @@ function request(method = 'GET', workspace, headers = {}) {
     body: workspace ? JSON.stringify({ workspace }) : undefined,
   });
 }
-function harness({ actor = owner, workspace = baseWorkspace(), settings = {} } = {}) {
-  const data = { users: [actor], roles, workspace, settings, 'audit-events': [] };
+function harness({ actor = owner, workspace = baseWorkspace(), settings = {}, initialRoles = roles } = {}) {
+  const data = { users: [actor], roles: initialRoles, workspace, settings, 'audit-events': [] };
   const writes = [];
   const stores = {
     async readStore(key) { return data[key] ?? null; },
@@ -97,4 +97,18 @@ test('rejects cross-origin workspace requests', async () => {
   const h = harness();
   const response = await handleWorkspaceRoute(request('GET', undefined, { Origin: 'https://attacker.example' }), h);
   assert.equal(response.status, 403);
+});
+
+
+test('string false owner and edit flags cannot authorize workspace writes', async () => {
+  const legacyRecruiter = { ...owner, roleId: 'recruiter', isOwner: 'false' };
+  const legacyRoles = roles.map((role) => role.id === 'recruiter' ? { ...role, canEdit: 'false' } : role);
+  const h = harness({ actor: legacyRecruiter, initialRoles: legacyRoles });
+  const input = baseWorkspace();
+  input.clients = [{ id: 'client-injected', name: 'Injected Client' }];
+  input.candidates = [{ id: 'candidate-injected', name: 'Injected Candidate' }];
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 200);
+  assert.deepEqual(h.data.workspace.clients, [{ id: 'client-1', name: 'Client One' }]);
+  assert.deepEqual(h.data.workspace.candidates, [{ id: 'candidate-1', name: 'Candidate One' }]);
 });

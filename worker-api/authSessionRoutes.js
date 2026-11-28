@@ -1,4 +1,5 @@
 import { readJsonObject } from './readJsonBody.js';
+import { isWorkspaceOwner, roleCanEdit, roleCanManageTeam } from './authorization.js';
 import { hashPassword, verifyPassword } from './passwordAuth.js';
 
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -39,12 +40,12 @@ function publicUser(user, roles) {
     email: user.email,
     role: role?.name || 'Viewer',
     roleId: role?.id || 'viewer',
-    isOwner: Boolean(user.isOwner),
+    isOwner: isWorkspaceOwner(user),
     reportsToId: user.reportsToId || null,
     permissions: {
       modules: Array.isArray(role?.modules) ? role.modules : [],
-      canEdit: Boolean(role?.canEdit),
-      canManageTeam: Boolean(role?.canManageTeam) || Boolean(user.isOwner),
+      canEdit: roleCanEdit(role),
+      canManageTeam: roleCanManageTeam(role, user),
     },
   };
 }

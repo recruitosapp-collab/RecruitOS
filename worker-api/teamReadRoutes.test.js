@@ -209,3 +209,19 @@ test('rejects string role permission flags without mutating role or audit stores
   assert.deepEqual(h.writes, []);
   assert.deepEqual(h.data['audit-events'], []);
 });
+
+
+test('legacy string false owner and role flags cannot access team administration or audit', async () => {
+  const legacyRecruiter = { ...owner, roleId: 'recruiter', isOwner: 'false' };
+  const legacyRoles = roles.map((role) => role.id === 'recruiter'
+    ? { ...role, canEdit: 'false', canManageTeam: 'false' }
+    : role);
+  const h = harness({ actor: legacyRecruiter, users: [legacyRecruiter], initialRoles: legacyRoles });
+  const users = await handleTeamReadRoute(request('/api/users'), h);
+  const audit = await handleTeamReadRoute(request('/api/audit'), h);
+  const rolesResponse = await handleTeamReadRoute(request('/api/roles', 'POST', { name: 'Injected Role', modules: [] }), h);
+  assert.equal(users.status, 403);
+  assert.equal(audit.status, 403);
+  assert.equal(rolesResponse.status, 403);
+  assert.deepEqual(h.writes, []);
+});

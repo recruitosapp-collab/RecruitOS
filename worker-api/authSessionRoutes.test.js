@@ -191,3 +191,19 @@ test('rejects cross-origin requests to Worker-native authentication endpoints', 
   assert.equal(response.status, 403);
   assert.deepEqual(await response.json(), { error: 'Origin is not allowed.' });
 });
+
+
+test('session response does not coerce legacy string permission flags into owner capabilities', async () => {
+  const legacyUser = { ...owner, isOwner: 'false', roleId: 'recruiter' };
+  const legacyRoles = [{ id: 'recruiter', name: 'Recruiter', modules: ['Candidates'], canEdit: 'false', canManageTeam: 'false' }];
+  const response = await handleAuthSessionRoute(request('/api/auth/session', 'GET', undefined, 'recruitos_session=legacy-token'), {
+    now: () => 1000,
+    sessions: { get: async () => ({ userId: legacyUser.id, expiresAt: 2000 }) },
+    stores: { readStore: async (key) => key === 'users' ? [legacyUser] : legacyRoles },
+  });
+  assert.equal(response.status, 200);
+  const user = (await response.json()).user;
+  assert.equal(user.isOwner, false);
+  assert.equal(user.permissions.canEdit, false);
+  assert.equal(user.permissions.canManageTeam, false);
+});

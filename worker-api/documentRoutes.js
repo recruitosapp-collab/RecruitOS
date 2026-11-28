@@ -1,4 +1,5 @@
 import { readJsonObject } from './readJsonBody.js';
+import { isWorkspaceOwner, roleCanEdit, roleHasModule } from './authorization.js';
 const MAX_FILE_DATA_URL_CHARS = 22_000_000;
 const MAX_DOCUMENT_BODY_BYTES = 24_000_000;
 const candidateRetentionFields = ['retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason'];
@@ -32,9 +33,9 @@ function roleFor(user, roles) {
 
 function roleCan(user, roles, module, action = 'read') {
   const role = roleFor(user, roles);
-  if (!role?.modules?.includes(module)) return false;
+  if (!roleHasModule(role, module)) return false;
   if (action === 'read') return true;
-  return Boolean(user.isOwner || role.canEdit);
+  return isWorkspaceOwner(user) || roleCanEdit(role);
 }
 
 function documentAllowed(document, user, roles, action = 'read') {
@@ -43,7 +44,7 @@ function documentAllowed(document, user, roles, action = 'read') {
 }
 
 function preserveCandidateRetentionFields(document, existing, actor) {
-  if (document.type !== 'Candidate CV' || actor.isOwner) return document;
+  if (document.type !== 'Candidate CV' || isWorkspaceOwner(actor)) return document;
   const safe = { ...document };
   for (const field of candidateRetentionFields) {
     if (existing && Object.hasOwn(existing, field)) safe[field] = existing[field];
@@ -188,7 +189,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
   if (auth.fallback) return null;
   if (auth.response) return auth.response;
   const { actor, roles, users } = auth;
-  const canEdit = Boolean(roleFor(actor, roles)?.canEdit);
+  const canEdit = roleCanEdit(roleFor(actor, roles));
 
   try {
     const current = await stores.readStore('documents');
@@ -212,7 +213,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
         const allowed = parsed.value.documents.filter((document) => documentAllowed(document, actor, roles, 'write'));
         next = await secureDocumentList(allowed, files);
       } else {
-        const preserved = documents.filter((document) => !documentAllowed(document, actor, roles, 'write') || (document.type === 'Candidate CV' && !actor.isOwner));
+        const preserved = documents.filter((document) => !documentAllowed(document, actor, roles, 'write') || (document.type === 'Candidate CV' && !isWorkspaceOwner(actor)));
         const existingById = new Map(documents.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
         const allowed = await Promise.all(parsed.value.documents
           .filter((document) => documentAllowed(document, actor, roles, 'write'))
@@ -237,7 +238,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       if (typeof document.fileData === 'string' && document.fileData.length > MAX_FILE_DATA_URL_CHARS) return json({ error: 'Uploaded file exceeds the 15 MB limit.' }, 413);
       if (!existingPrivateReferenceAllowed(document, documents)) return json({ error: 'Private document references can only be retained from an existing document.' }, 400);
       const existing = documents.find((item) => String(item.id) === String(document.id));
-      if (document.type === 'Candidate CV' && !actor.isOwner && candidateRetentionFields.some((field) => JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null))) {
+      if (document.type === 'Candidate CV' && !isWorkspaceOwner(actor) && candidateRetentionFields.some((field) => JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null))) {
         return json({ error: 'Only the workspace owner can update candidate CV retention reviews.' }, 403);
       }
       const safe = await protectDocumentFile(preserveCandidateRetentionFields(document, existing, actor), existing, files);
@@ -253,7 +254,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       const parsed = await readJson(request);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
       if (!['Reviewed', 'Review Required'].includes(parsed.value.status)) return json({ error: 'Choose a valid candidate CV review status.' }, 400);
-      if (parsed.value.status === 'Reviewed' && !actor.isOwner) return json({ error: 'Only the workspace owner can complete a candidate CV review.' }, 403);
+      if (parsed.value.status === 'Reviewed' && !isWorkspaceOwner(actor)) return json({ error: 'Only the workspace owner can complete a candidate CV review.' }, 403);
       if (parsed.value.status === 'Review Required' && !roleCan(actor, roles, 'Candidates', 'write')) return json({ error: 'This role cannot manage candidate CV retention.' }, 403);
       const id = decodeURIComponent(retentionMatch[1]);
       const target = documents.find((item) => String(item.id) === id);
@@ -278,14 +279,14 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       if (!target) return json({ error: 'Document not found.' }, 404);
       if (!documentAllowed(target, actor, roles, 'write')) return json({ error: 'This role cannot manage this document type.' }, 403);
       if (target.type === 'Candidate CV') {
-        if (!actor.isOwner) return json({ error: 'Only the workspace owner can delete candidate CVs.' }, 403);
+        if (!isWorkspaceOwner(actor)) return json({ error: 'Only the workspace owner can delete candidate CVs.' }, 403);
         const workspace = await stores.readStore('workspace') ?? {};
         const candidate = candidateForDocument(target, workspace.candidates || []);
         if (!candidate) return json({ error: 'Link this CV to one candidate before deletion.' }, 409);
         const today = new Date(now()).toISOString().slice(0, 10);
         if (!candidate.retentionUntil) return json({ error: 'Set the candidate retention review date before deleting this CV.' }, 409);
         if (candidate.retentionUntil > today) return json({ error: 'The candidate retention review date has not been reached.' }, 409);
-        const reviewer = users.find((user) => user.id === target.retentionReviewBy && user.isOwner && user.active === true);
+        const reviewer = users.find((user) => user.id === target.retentionReviewBy && isWorkspaceOwner(user) && user.active === true);
         if (target.retentionStatus !== 'Reviewed' || !reviewer) return json({ error: 'An active workspace owner must review this CV before deletion.' }, 409);
       }
       const next = documents.filter((item) => String(item.id) !== id);

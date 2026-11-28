@@ -77,3 +77,13 @@ test('falls back to legacy API before users migrate and rejects cross-origin req
   const blocked = await handleSettingsRoute(request('GET', owner, undefined, { Origin: 'https://attacker.example' }), harness());
   assert.equal(blocked.status, 403);
 });
+
+
+test('string false owner flag cannot update agency defaults', async () => {
+  const legacyOwner = { ...owner, isOwner: 'false' };
+  const h = harness({ actor: legacyOwner });
+  const response = await handleSettingsRoute(request('PUT', legacyOwner, { settings: { legalName: 'Unauthorized Change' } }), h);
+  assert.equal(response.status, 403);
+  assert.equal(h.data.settings.legalName, 'RecruitOS');
+  assert.deepEqual(h.data['audit-events'], []);
+});

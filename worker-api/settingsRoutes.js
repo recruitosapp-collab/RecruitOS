@@ -1,4 +1,5 @@
 import { readJsonObject } from './readJsonBody.js';
+import { isWorkspaceOwner, roleHasModule } from './authorization.js';
 const SETTINGS_FIELDS = [
   'workspace', 'legalName', 'businessAddress', 'gstin', 'bankDetails', 'paymentTerms',
   'timezone', 'fiscalYear', 'currency', 'notifications', 'followUpReminder',
@@ -20,7 +21,7 @@ function roleFor(user, roles) {
 }
 
 function canReadInvoices(user, roles) {
-  return Boolean(roleFor(user, roles)?.modules?.includes('Invoices'));
+  return roleHasModule(roleFor(user, roles), 'Invoices');
 }
 
 function auditEvent(actor, changedFields) {
@@ -82,7 +83,7 @@ export async function handleSettingsRoute(request, { sessions, stores, now = () 
   try {
     const saved = await stores.readStore('settings') ?? {};
     if (request.method === 'GET') {
-      const permittedFields = actor.isOwner
+      const permittedFields = isWorkspaceOwner(actor)
         ? Object.keys(saved)
         : canReadInvoices(actor, roles)
           ? SETTINGS_FIELDS
@@ -90,7 +91,7 @@ export async function handleSettingsRoute(request, { sessions, stores, now = () 
       return json({ settings: Object.fromEntries(permittedFields.filter((key) => key in saved).map((key) => [key, saved[key]])) });
     }
 
-    if (!actor.isOwner) return json({ error: 'Only the workspace owner can change agency defaults.' }, 403);
+    if (!isWorkspaceOwner(actor)) return json({ error: 'Only the workspace owner can change agency defaults.' }, 403);
     const parsed = await readJsonObject(request, 100_000);
     if (parsed.error) return json({ error: parsed.error }, parsed.status);
     const input = parsed.value;

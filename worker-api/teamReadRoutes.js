@@ -1,4 +1,5 @@
 import { readJsonObject } from './readJsonBody.js';
+import { isWorkspaceOwner, roleCanEdit, roleCanManageTeam } from './authorization.js';
 import { hashPassword } from './passwordAuth.js';
 import { evaluateSeatLimit, resolveWorkspaceEntitlements } from '../server/entitlementService.js';
 
@@ -31,12 +32,12 @@ function publicUser(user, roles) {
     email: user.email,
     role: role?.name || 'Viewer',
     roleId: role?.id || 'viewer',
-    isOwner: Boolean(user.isOwner),
+    isOwner: isWorkspaceOwner(user),
     reportsToId: user.reportsToId || null,
     permissions: {
       modules: Array.isArray(role?.modules) ? role.modules : [],
-      canEdit: Boolean(role?.canEdit),
-      canManageTeam: Boolean(role?.canManageTeam) || Boolean(user.isOwner),
+      canEdit: roleCanEdit(role),
+      canManageTeam: roleCanManageTeam(role, user),
     },
   };
 }
@@ -142,7 +143,7 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
   const { actor, roles, users } = auth;
 
   if (isAuditRoute) {
-    if (!actor.isOwner) return json({ error: 'Only the workspace owner can read the audit log.' }, 403);
+    if (!isWorkspaceOwner(actor)) return json({ error: 'Only the workspace owner can read the audit log.' }, 403);
     try {
       const events = await stores.readStore('audit-events') ?? [];
       if (!Array.isArray(events)) return json({ error: 'Workspace audit store is unavailable.' }, 503);
@@ -210,19 +211,19 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
       const previous = { roleId: target.roleId, reportsToId: target.reportsToId || null, active: target.active };
       if (input.roleId !== undefined) {
         if (!roles.some((role) => role.id === input.roleId)) return json({ error: 'Choose a valid role.' }, 400);
-        if (target.isOwner && input.roleId !== 'owner') return json({ error: 'The workspace owner cannot be assigned another role.' }, 400);
-        if (!target.isOwner && input.roleId === 'owner') return json({ error: 'The owner role is reserved for the workspace owner.' }, 400);
+        if (isWorkspaceOwner(target) && input.roleId !== 'owner') return json({ error: 'The workspace owner cannot be assigned another role.' }, 400);
+        if (!isWorkspaceOwner(target) && input.roleId === 'owner') return json({ error: 'The owner role is reserved for the workspace owner.' }, 400);
         updated.roleId = input.roleId;
       }
       if (input.reportsToId !== undefined) {
         const reportsToId = input.reportsToId ? String(input.reportsToId) : null;
         if (!validManager(users, reportsToId, target.id)) return json({ error: 'Choose a manager without creating a reporting loop.' }, 400);
-        if (target.isOwner && reportsToId) return json({ error: 'The workspace owner cannot report to another member.' }, 400);
+        if (isWorkspaceOwner(target) && reportsToId) return json({ error: 'The workspace owner cannot report to another member.' }, 400);
         updated.reportsToId = reportsToId;
       }
       if (input.active !== undefined) {
         if (target.id === actor.id && input.active === false) return json({ error: 'You cannot deactivate your own account.' }, 400);
-        if (target.isOwner && input.active === false) return json({ error: 'The workspace owner cannot be deactivated.' }, 400);
+        if (isWorkspaceOwner(target) && input.active === false) return json({ error: 'The workspace owner cannot be deactivated.' }, 400);
         if (input.active === true && !target.active) {
           try {
             const seatCheck = await seatLimitAllows(stores, users, users.filter((user) => user.active === true).length + 1, now);
@@ -250,7 +251,7 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
       const target = users.find((user) => user.id === userIdMatch[1]);
       if (!target) return json({ error: 'User not found.' }, 404);
       if (target.id === actor.id) return json({ error: 'You cannot remove your own account.' }, 400);
-      if (target.isOwner) return json({ error: 'The workspace owner cannot be removed.' }, 400);
+      if (isWorkspaceOwner(target)) return json({ error: 'The workspace owner cannot be removed.' }, 400);
       if (users.some((user) => user.reportsToId === target.id)) return json({ error: 'Reassign this member’s direct reports before removing them.' }, 400);
       const nextUsers = users.filter((user) => user.id !== target.id);
       try {
@@ -263,7 +264,7 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
     }
   }
 
-  if (!actor.isOwner) return json({ error: 'Only the workspace owner can manage role definitions.' }, 403);
+  if (!isWorkspaceOwner(actor)) return json({ error: 'Only the workspace owner can manage role definitions.' }, 403);
   if (request.method === 'GET' && url.pathname === '/api/roles') return json({ roles });
 
   if (request.method === 'POST' && url.pathname === '/api/roles') {
