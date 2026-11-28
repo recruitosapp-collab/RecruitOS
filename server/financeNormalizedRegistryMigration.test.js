@@ -22,6 +22,13 @@ test('workspace writes project invoice and follow-up state in the same transacti
   assert.match(migration, /perform public\.recruitos_sync_finance_workspace_registry\(v_store\.tenant_id,v_store\.payload,v_store\.updated_at\)/i);
 });
 
+test('unrelated workspace writes advance the projection watermark without taking the agency lock', () => {
+  assert.match(migration, /set workspace_updated_at=new\.updated_at,synced_at=clock_timestamp\(\)/i);
+  assert.match(migration, /if found then return new/i);
+  assert.match(migration, /perform 1 from public\.agencies where id = p_tenant_id;/i);
+  assert.doesNotMatch(migration, /perform 1 from public\.agencies where id = p_tenant_id for update/i);
+});
+
 test('payment allocations gain a validated tenant-aware invoice foreign key', () => {
   assert.match(migration, /foreign key \(tenant_id,invoice_id\) references public\.invoices\(tenant_id,invoice_id\)/i);
   assert.match(migration, /validate constraint payment_allocations_invoice_fk/i);
