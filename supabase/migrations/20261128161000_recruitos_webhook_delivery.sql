@@ -520,7 +520,7 @@ grant execute on function public.recruitos_complete_webhook_delivery(uuid, uuid,
 grant execute on function public.recruitos_list_webhook_deliveries(uuid, uuid, uuid, integer) to service_role;
 
 comment on table public.recruitos_webhook_subscriptions is
-  'Tenant-scoped HTTPS webhook destinations; signing secrets are encrypted with the Worker-only webhook encryption binding.';
+  'Tenant- and environment-scoped HTTPS webhook destinations; signing secrets are encrypted with the Worker-only webhook encryption binding.';
 comment on table public.recruitos_webhook_events is
   'Idempotent tenant-scoped webhook outbox. Domain event producers must provide minimized payloads.';
 comment on table public.recruitos_webhook_deliveries is
