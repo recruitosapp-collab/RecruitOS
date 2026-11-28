@@ -675,4 +675,18 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [x] Return one bounded requirement detail projection with job description, billing terms, salary minor units, workflow counts and up to 50 history events; exclude actor IDs and event snapshots.
 - [x] Add the fixed-tenant Worker adapter, strict response normalizer, route regression tests, migration security contract tests, OpenAPI and integration/schema/roadmap documentation.
 - [ ] Execute the focused and full Node test suites, build and lint; replay/postflight/rollback the migration in disposable PostgreSQL; verify query plans, concurrency, complete/incomplete projection behavior and signed-in two-tenant Cloudflare staging.
-- [ ] Add normalized detail RPCs for Candidates and Interviews, then wire their Public API detail routes.
+- [x] Add normalized Candidate detail RPC and Public API route (PR #217), with database-level candidates:pii:read projection gating.
+- [x] Add normalized Interview detail RPC and Public API route with complete event-history reconciliation and candidate-name PII gating.
+- [ ] Replay the new interview detail migration in disposable PostgreSQL; run query-plan, event-history consistency, rollback, concurrency and signed-in two-tenant Worker E2E.
+
+
+## 2026-11-29 — Public API v1 normalized Interview detail read
+
+- [x] Add recruitos_get_interview_registry_record as a service-role-only, tenant-scoped detail RPC with agency/workspace shared locks and full interview ID reconciliation.
+- [x] Compare every persisted interview scalar field and every append-only interview event against the workspace source snapshot before serving one detail record.
+- [x] Return at most 50 metadata-only history events; exclude actor IDs/names, from/to snapshots and free-form reasons.
+- [x] Gate candidate name in both interview list and detail responses on candidates:read plus candidates:pii:read; pass the decision to the detail RPC so the database omits the name when unauthorized.
+- [x] Add the fixed-tenant Worker adapter, strict response normalizer, route/adapter/migration tests, OpenAPI and integration/schema documentation without changing worker.js or routeConfig.js.
+- [ ] Run focused Node tests and the full npm test, build and lint suites.
+- [ ] Replay the ordered interview lifecycle, list-read and detail-read migrations in disposable PostgreSQL; verify postflight, rollback, query plans, event-history reconciliation, concurrency and two-tenant signed-in Worker E2E.
+- [ ] Keep Public API and webhook production flags default-off until the complete staging/security acceptance gate passes.
