@@ -522,6 +522,14 @@
     "migrationFile": "supabase/migrations/20261128070000_recruitos_privacy_request_worker_api.sql",
     "migrationApplied": false,
     "fulfillmentEnabled": false,
-    "fulfillmentBehavior": "HTTP 501 until atomic consent/access/correction/erasure executors are staged and verified"
+    "fulfillmentBehavior": "HTTP 501 until atomic consent/access/correction/erasure executors are staged and verified",
+    "idempotencyHeaderRequired": true,
+    "idempotencyScope": "tenant_id + Idempotency-Key",
+    "requestFingerprint": "SHA-256 over normalized opaque request fields",
+    "sameOriginOriginRequiredFor": [
+      "POST",
+      "PATCH"
+    ],
+    "eventEvidenceHistory": "owner-only"
   }
 }
