@@ -181,7 +181,11 @@ export async function handlePrivacyRoute(request, { sessions, stores, privacy, t
       return json({ request: summarizePrivacyRequest(saved) }, 201);
     } catch (error) {
       const message = String(error?.message || '');
+      const status = Number(error?.status);
       const validation = /invalid|unsupported|required|must be|cannot|duplicated|opaque/i.test(message);
+      if (status === 409 || /already exists with different content/i.test(message)) {
+        return json({ error: 'A privacy request with this identifier already exists with different content.' }, 409);
+      }
       return json({ error: validation ? message : 'Privacy request could not be recorded.' }, validation ? 400 : 503);
     }
   }
