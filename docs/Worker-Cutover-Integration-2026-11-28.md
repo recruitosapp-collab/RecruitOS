@@ -667,3 +667,30 @@ The latest exact route source audit found one route-family switch, five family r
 - Team route tests: 20 authored; adapter/migration tests: 8 authored. Exact-source static assertion harness passed 20/20. Full Node tests, PostgreSQL replay/rollback/concurrency remain pending.
 - Latest automatic PR checks #495 (RecruitOS CI) and #1094 (Quality checks) both failed. Job-log downloads return BlobNotFound 404; root cause unknown. No manual dispatch or retry.
 - Route parity is 12/22 Node API path families. Current-head Cloudflare edge smoke and full frontend E2E are not available; production fallback remains enabled as last recorded, and Render stays active standby.
+
+
+## Current-head isolated Cloudflare preview — 2026-11-28 19:04 IST
+
+The current PR #188 source commit `58e90a1276e0adb927934356e05f4a74e77a4880` was uploaded as a separate Worker in the RecruitOS Cloudflare account only:
+
+- Script: `recruitos-cutover-pr188-20261128-run11`
+- URL: https://recruitos-cutover-pr188-20261128-run11.recruitos-app.workers.dev
+- Deployment record: `179c6c42-a145-4024-91f8-8d98d778ab46`
+- Version: `440231ac-1367-47ba-8a26-79dce2634fae` (version 1)
+- Upload accepted at `2026-11-28T13:34:26Z`; Cloudflare reported 13 ms startup and 18 ES modules.
+- Compatibility date `2026-11-19`, `nodejs_compat`; Workers.dev enabled, Preview URLs disabled.
+- Observability and persisted invocation logs enabled at 100%; query strings redacted.
+- Synthetic-only bindings: Supabase URL `https://recruitos-staging.invalid`, placeholder key/setup/encryption values, synthetic tenant UUID, fallback disabled. No production Supabase, production secret, R2, D1, KV or ASSETS binding. All five native route flags are omitted/default-off.
+- This is a full current-head Worker module upload/compile/deployment check, not authenticated application staging.
+
+The HTTP smoke attempt to `GET /api/health` was blocked before Worker execution: Cloudflare execution returned 403 for the external workers.dev request, the web reader could not access the URL, and the container resolver could not resolve the hostname. Therefore no successful edge HTTP response, CRUD or auth result is claimed.
+
+## Fresh production Worker and Render read-only inspection — 2026-11-28
+
+Production Worker `recruitos` was read through the RecruitOS Cloudflare account. Its current settings show `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`, no `RECRUITOS_WORKER_*` route flags, and the expected server-side secret binding names (values not read). The latest production version is version 27 (`825ce64e-25af-46d2-b423-0546b0b0b0b8`), deployed 2026-11-25 08:04 UTC. No production binding or deployment was changed.
+
+Render `recruitos-api` (`srv-dbuut5jl550s73bocf9g`) remains unsuspended, maintenance disabled, one instance, branch `main`, auto-deploy off. Latest live deployment remains `dep-dc09s6l6e07s73c4e5pg`, commit `f39904e4f33bd94b488033fe808fb56ef0f3e59a`.
+
+The 24-hour Render request/application logs and HTTP/CPU/memory/instance metrics returned no samples; upstream traffic volume is unknown. A focused 18-Nov event review found six failed deployment attempts for commit `49da3a27bcbf6578707fc375585223d3f5024480`; each had a successful build followed by `nonZeroExit: 1`, `evicted: false`. A later attempt for the same commit succeeded. Failure-window logs were empty, so the precise runtime exit cause remains unconfirmed. Render event history also confirms the `production-readiness` branch was deleted on 22-Nov and the service branch changed to `main`; the production Cloudflare workflow still references the deleted branch.
+
+No Render setting, deployment, suspension or deletion was performed. The hard-coded Render origin and generic upstream fetch remain in Worker source until all cutover gates pass.
