@@ -30,6 +30,7 @@ test('webhook payloads contain identifiers and safe lifecycle metadata, not cand
   assert.doesNotMatch(sql, /'vendor_name'\s*,/i);
   assert.doesNotMatch(sql, /'actor_name'\s*,/i);
   assert.doesNotMatch(sql, /'resolution_notes'\s*,/i);
+  assert.doesNotMatch(sql, /'offered_ctc_minor'\s*,|'placement_fee_minor'\s*,/i);
 });
 
 test('trigger helpers are pinned and not directly executable by application roles', () => {
