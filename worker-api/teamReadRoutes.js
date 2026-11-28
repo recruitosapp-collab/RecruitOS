@@ -55,13 +55,6 @@ function auditEvent(actor, action, entityId, changedFields) {
   };
 }
 
-async function persistAudit(stores, events) {
-  if (!events.length) return;
-  const current = await stores.readStore('audit-events') ?? [];
-  if (!Array.isArray(current)) throw new Error('RecruitOS audit store is unavailable.');
-  await stores.writeStore('audit-events', [...current, ...events]);
-}
-
 
 async function readJson(request) {
   return readJsonObject(request, 16_384);
@@ -96,9 +89,14 @@ async function seatLimitAllows(stores, users, nextActiveSeats, now) {
   return evaluateSeatLimit(entitlements, activeSeats, nextActiveSeats);
 }
 
-async function saveUsers(stores, expectedUsers, nextUsers) {
-  if (typeof stores.replaceUsers !== 'function') throw new Error('Atomic RecruitOS user updates are not available.');
-  return stores.replaceUsers(expectedUsers, nextUsers);
+async function saveUsers(stores, expectedUsers, nextUsers, auditEvents) {
+  if (typeof stores.replaceUsersWithAudit !== 'function') throw new Error('Atomic RecruitOS user/audit updates are not available.');
+  return stores.replaceUsersWithAudit(expectedUsers, nextUsers, auditEvents);
+}
+
+async function saveRoles(stores, expectedRoles, nextRoles, auditEvents) {
+  if (typeof stores.replaceRolesWithAudit !== 'function') throw new Error('Atomic RecruitOS role/audit updates are not available.');
+  return stores.replaceRolesWithAudit(expectedRoles, nextRoles, auditEvents);
 }
 
 async function authenticate(request, sessions, stores, now) {
@@ -126,8 +124,10 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
   const isUserDirectoryRoute = url.pathname === '/api/users' && request.method === 'GET';
   const userIdMatch = url.pathname.match(/^\/api\/users\/([\w-]+)$/);
   const isUserMutationRoute = (url.pathname === '/api/users' && request.method === 'POST') || (userIdMatch && ['PATCH', 'DELETE'].includes(request.method));
-  const isAuditRoute = url.pathname === '/api/audit' && request.method === 'GET';
-  if (!isRoleRoute && !isUserDirectoryRoute && !isUserMutationRoute && !isAuditRoute) return null;
+  const isAuditPath = url.pathname === '/api/audit';
+  const isAuditRoute = isAuditPath && request.method === 'GET';
+  if (!isRoleRoute && !isUserDirectoryRoute && !isUserMutationRoute && !isAuditPath) return null;
+  if (isAuditPath && request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET' });
 
   const origin = request.headers.get('origin');
   if (origin) {
@@ -191,9 +191,9 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
           isOwner: false, ...credentials, active: true, createdAt: new Date(now()).toISOString(),
         };
         const nextUsers = [...users, user];
-        const saved = await saveUsers(stores, users, nextUsers);
+        const auditEvents = [userAuditEvent(actor, 'created', user.id, ['name', 'email', 'roleId', 'reportsToId'])];
+        const saved = await saveUsers(stores, users, nextUsers, auditEvents);
         if (!saved.saved) return json({ error: 'Workspace users changed in another request. Refresh and try again.' }, 409);
-        await persistAudit(stores, [userAuditEvent(actor, 'created', user.id, ['name', 'email', 'roleId', 'reportsToId'])]);
         return json({ user: { ...publicUser(user, roles), active: true } }, 201);
       } catch { return json({ error: 'Workspace user could not be created. Try again.' }, 503); }
     }
@@ -239,10 +239,11 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
         .filter((field) => previous[field] !== (field === 'reportsToId' ? updated[field] || null : updated[field]));
       const nextUsers = users.map((user) => user.id === target.id ? updated : user);
       try {
-        const saved = await saveUsers(stores, users, nextUsers);
-        if (!saved.saved) return json({ error: 'Workspace users changed in another request. Refresh and try again.' }, 409);
-        if (target.active && !updated.active) await sessions.revokeUser(target.id);
-        if (changedFields.length) await persistAudit(stores, [userAuditEvent(actor, 'updated', target.id, changedFields)]);
+        if (changedFields.length) {
+          const auditEvents = [userAuditEvent(actor, 'updated', target.id, changedFields)];
+          const saved = await saveUsers(stores, users, nextUsers, auditEvents);
+          if (!saved.saved) return json({ error: 'Workspace users changed in another request. Refresh and try again.' }, 409);
+        }
         return json({ user: { ...publicUser(updated, roles), active: updated.active } });
       } catch { return json({ error: 'Workspace user could not be updated. Try again.' }, 503); }
     }
@@ -255,10 +256,9 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
       if (users.some((user) => user.reportsToId === target.id)) return json({ error: 'Reassign this member’s direct reports before removing them.' }, 400);
       const nextUsers = users.filter((user) => user.id !== target.id);
       try {
-        const saved = await saveUsers(stores, users, nextUsers);
+        const auditEvents = [userAuditEvent(actor, 'deleted', target.id, ['user_account'])];
+        const saved = await saveUsers(stores, users, nextUsers, auditEvents);
         if (!saved.saved) return json({ error: 'Workspace users changed in another request. Refresh and try again.' }, 409);
-        await sessions.revokeUser(target.id);
-        await persistAudit(stores, [userAuditEvent(actor, 'deleted', target.id, ['user_account'])]);
         return json({ ok: true });
       } catch { return json({ error: 'Workspace user could not be deleted. Try again.' }, 503); }
     }
@@ -283,18 +283,22 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
       description: String(input.description || '').trim().slice(0, 240),
       modules, canEdit: input.canEdit ?? false, canManageTeam: input.canManageTeam ?? false, builtIn: false,
     };
-    roles.push(role);
+    const nextRoles = [...roles, role];
     try {
-      await stores.writeStore('roles', roles);
-      await persistAudit(stores, [auditEvent(actor, 'created', role.id, ['name', 'description', 'modules', 'canEdit', 'canManageTeam'])]);
+      const saved = await saveRoles(stores, roles, nextRoles, [
+        auditEvent(actor, 'created', role.id, ['name', 'description', 'modules', 'canEdit', 'canManageTeam']),
+      ]);
+      if (!saved.saved) return json({ error: 'Workspace roles changed in another request. Refresh and try again.' }, 409);
     } catch { return json({ error: 'Role could not be saved. Try again.' }, 503); }
     return json({ role }, 201);
   }
 
   const roleMatch = url.pathname.match(/^\/api\/roles\/([\w-]+)$/);
   if (roleMatch && request.method === 'PATCH') {
-    const role = roles.find((item) => item.id === roleMatch[1]);
-    if (!role) return json({ error: 'Role not found.' }, 404);
+    const roleIndex = roles.findIndex((item) => item.id === roleMatch[1]);
+    if (roleIndex < 0) return json({ error: 'Role not found.' }, 404);
+    const existingRole = roles[roleIndex];
+    const role = { ...existingRole, modules: [...(existingRole.modules || [])] };
     const parsed = await readJson(request);
     if (parsed.error) return json({ error: parsed.error }, parsed.status);
     const input = parsed.value;
@@ -302,7 +306,7 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
       || (input.canManageTeam !== undefined && typeof input.canManageTeam !== 'boolean')) {
       return json({ error: 'Role permission flags must be booleans.' }, 400);
     }
-    const previous = { ...role, modules: [...(role.modules || [])] };
+    const previous = { ...role, modules: [...role.modules] };
     if (input.name !== undefined) {
       const name = String(input.name).trim().slice(0, 80);
       if (!name || roles.some((item) => item.id !== role.id && item.name.toLowerCase() === name.toLowerCase())) return json({ error: 'Enter a unique role name.' }, 400);
@@ -318,9 +322,12 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
     if (role.id === 'owner') { role.modules = allModules; role.canEdit = true; role.canManageTeam = true; }
     const changedFields = ['name', 'description', 'modules', 'canEdit', 'canManageTeam']
       .filter((field) => JSON.stringify(previous[field]) !== JSON.stringify(role[field]));
+    const nextRoles = roles.map((item, index) => index === roleIndex ? role : item);
     try {
-      await stores.writeStore('roles', roles);
-      if (changedFields.length) await persistAudit(stores, [auditEvent(actor, 'updated', role.id, changedFields)]);
+      if (changedFields.length) {
+        const saved = await saveRoles(stores, roles, nextRoles, [auditEvent(actor, 'updated', role.id, changedFields)]);
+        if (!saved.saved) return json({ error: 'Workspace roles changed in another request. Refresh and try again.' }, 409);
+      }
     } catch { return json({ error: 'Role could not be saved. Try again.' }, 503); }
     return json({ role });
   }
@@ -332,8 +339,8 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
     if (users.some((user) => user.roleId === role.id)) return json({ error: 'Reassign team members before removing this role.' }, 400);
     const next = roles.filter((item) => item.id !== role.id);
     try {
-      await stores.writeStore('roles', next);
-      await persistAudit(stores, [auditEvent(actor, 'deleted', role.id, ['role_definition'])]);
+      const saved = await saveRoles(stores, roles, next, [auditEvent(actor, 'deleted', role.id, ['role_definition'])]);
+      if (!saved.saved) return json({ error: 'Workspace roles changed in another request. Refresh and try again.' }, 409);
     } catch { return json({ error: 'Role could not be deleted. Try again.' }, 503); }
     return json({ ok: true });
   }
