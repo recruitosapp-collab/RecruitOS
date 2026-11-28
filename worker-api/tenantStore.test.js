@@ -597,3 +597,51 @@ test('rejects invalid client registry query before calling Supabase', async () =
   await assert.rejects(repository.listClientRegistry({ page: 1, pageSize: 25, offset: 0, ownerId: 'x'.repeat(129) }), /query is invalid/);
   assert.equal(called, false);
 });
+
+
+test('lists submissions through the fixed-tenant registry RPC and validates pipeline history', async () => {
+  let captured;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return Response.json({
+        rows: [{
+          id: 'submission-1', submissionId: 'submission-1',
+          candidateId: 'candidate-1', requirementId: 'requirement-1',
+          stage: 'Screening', status: 'Screening',
+          pipelineHistory: [{
+            eventId: 'event-1', fromStage: 'Submitted', toStage: 'Screening',
+            action: 'stage_changed', occurredAt: '2026-11-27T10:00:00.000Z',
+          }],
+        }],
+        total: 1,
+        projection_ready: true,
+      });
+    },
+  });
+  const page = await repository.listSubmissionRegistry({
+    page: 1, pageSize: 25, offset: 0, status: 'Screening',
+    clientId: 'client-1', requirementId: 'requirement-1',
+    candidateId: 'candidate-1', recruiterId: 'recruiter-1', vendorId: 'vendor-1',
+  });
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_list_submission_registry');
+  assert.deepEqual(JSON.parse(captured.init.body), {
+    p_tenant_id: config.tenantId, p_status: 'Screening',
+    p_client_id: 'client-1', p_requirement_id: 'requirement-1',
+    p_candidate_id: 'candidate-1', p_recruiter_id: 'recruiter-1',
+    p_vendor_id: 'vendor-1', p_limit: 25, p_offset: 0,
+  });
+  assert.equal(page.source, 'relational');
+  assert.equal(page.rows[0].pipelineHistory[0].toStage, 'Screening');
+});
+
+test('submission registry adapter rejects invalid bounds before making a request', async () => {
+  let called = false;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => { called = true; return Response.json({ rows: [], total: 0, projection_ready: true }); },
+  });
+  await assert.rejects(repository.listSubmissionRegistry({ page: 1, pageSize: 51, offset: 0 }), /query is invalid/);
+  assert.equal(called, false);
+});
