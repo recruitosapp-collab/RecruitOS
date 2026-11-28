@@ -1,0 +1,281 @@
+export const DATA_MIGRATION_ENTITY_TYPES = Object.freeze([
+  'clients', 'requirements', 'candidates', 'interviews',
+  'agreements', 'placements', 'invoices', 'collections',
+  'recruiters', 'vendors', 'documents',
+]);
+
+const MAX_ROWS = 100_000;
+const MAX_ZIP_ENTRIES = 200;
+const MAX_XML_BYTES = 25_000_000;
+
+function decodeXml(value) {
+  return String(value || '').replace(/&(#x[0-9a-f]+|#\d+|lt|gt|quot|apos|amp);/gi, (match, entity) => {
+    if (entity === 'lt') return '<';
+    if (entity === 'gt') return '>';
+    if (entity === 'quot') return '"';
+    if (entity === 'apos') return "'";
+    if (entity === 'amp') return '&';
+    if (entity[0] === '#') {
+      const number = entity[1].toLowerCase() === 'x' ? parseInt(entity.slice(2), 16) : parseInt(entity.slice(1), 10);
+      return Number.isInteger(number) && number >= 0 && number <= 0x10ffff ? String.fromCodePoint(number) : match;
+    }
+    return match;
+  });
+}
+
+function encodeXml(value) {
+  return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+}
+
+export function parseCsv(text) {
+  if (typeof text !== 'string') throw new Error('CSV input must be UTF-8 text.');
+  const source = text.replace(/^\uFEFF/, '');
+  const rows = [];
+  let row = [];
+  let field = '';
+  let quoted = false;
+  for (let i = 0; i < source.length; i += 1) {
+    const char = source[i];
+    if (quoted) {
+      if (char === '"') {
+        if (source[i + 1] === '"') { field += '"'; i += 1; }
+        else quoted = false;
+      } else field += char;
+      continue;
+    }
+    if (char === '"' && field.length === 0) quoted = true;
+    else if (char === ',') { row.push(field); field = ''; }
+    else if (char === '\n' || char === '\r') {
+      if (char === '\r' && source[i + 1] === '\n') i += 1;
+      row.push(field); field = '';
+      if (row.some((value) => value !== '')) rows.push(row);
+      row = [];
+    } else field += char;
+  }
+  if (quoted) throw new Error('CSV contains an unterminated quoted field.');
+  row.push(field);
+  if (row.some((value) => value !== '')) rows.push(row);
+  if (!rows.length) return { headers: [], records: [] };
+  const headers = rows.shift().map((value) => value.trim());
+  if (!headers.length || headers.some((value) => !value)) throw new Error('CSV headers must be non-empty.');
+  if (new Set(headers.map((value) => value.toLowerCase())).size !== headers.length) throw new Error('CSV headers must be unique.');
+  if (rows.length > MAX_ROWS) throw new Error('CSV exceeds the 100,000 row limit.');
+  return {
+    headers,
+    records: rows.map((values, index) => {
+      const record = {};
+      headers.forEach((header, column) => { record[header] = values[column] ?? ''; });
+      return { rowNumber: index + 2, record };
+    }),
+  };
+}
+
+export function serializeCsv(records) {
+  const safe = Array.isArray(records) ? records : [];
+  const headers = [...new Set(safe.flatMap((record) => Object.keys(record || {})))];
+  if (!headers.includes('record_json')) headers.push('record_json');
+  const rows = [headers];
+  for (const record of safe) {
+    rows.push(headers.map((header) => {
+      if (header === 'record_json') return JSON.stringify(record);
+      const value = record?.[header];
+      return value && typeof value === 'object' ? 'json:' + JSON.stringify(value) : value == null ? '' : String(value);
+    }));
+  }
+  return '\uFEFF' + rows.map((row) => row.map((value) => '"' + String(value ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"').join(',')).join('\r\n');
+}
+
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function write16(view, offset, value) { view.setUint16(offset, value, true); }
+function write32(view, offset, value) { view.setUint32(offset, value >>> 0, true); }
+
+function zipStored(files) {
+  const encoder = new TextEncoder();
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const nameBytes = encoder.encode(name);
+    const data = typeof text === 'string' ? encoder.encode(text) : text;
+    const checksum = crc32(data);
+    const local = new Uint8Array(30 + nameBytes.length + data.length);
+    const localView = new DataView(local.buffer);
+    write32(localView, 0, 0x04034b50);
+    write16(localView, 4, 20);
+    write16(localView, 6, 0x0800);
+    write16(localView, 8, 0);
+    write32(localView, 14, checksum);
+    write32(localView, 18, data.length);
+    write32(localView, 22, data.length);
+    write16(localView, 26, nameBytes.length);
+    local.set(nameBytes, 30);
+    local.set(data, 30 + nameBytes.length);
+    localParts.push(local);
+
+    const central = new Uint8Array(46 + nameBytes.length);
+    const centralView = new DataView(central.buffer);
+    write32(centralView, 0, 0x02014b50);
+    write16(centralView, 4, 20);
+    write16(centralView, 6, 20);
+    write16(centralView, 8, 0x0800);
+    write16(centralView, 10, 0);
+    write32(centralView, 16, checksum);
+    write32(centralView, 20, data.length);
+    write32(centralView, 24, data.length);
+    write16(centralView, 28, nameBytes.length);
+    write32(centralView, 42, offset);
+    central.set(nameBytes, 46);
+    centralParts.push(central);
+    offset += local.length;
+  }
+  const centralLength = centralParts.reduce((sum, part) => sum + part.length, 0);
+  const end = new Uint8Array(22);
+  const endView = new DataView(end.buffer);
+  write32(endView, 0, 0x06054b50);
+  write16(endView, 8, centralParts.length);
+  write16(endView, 10, centralParts.length);
+  write32(endView, 12, centralLength);
+  write32(endView, 16, offset);
+  const parts = [...localParts, ...centralParts, end];
+  const total = parts.reduce((sum, part) => sum + part.length, 0);
+  const result = new Uint8Array(total);
+  let cursor = 0;
+  for (const part of parts) { result.set(part, cursor); cursor += part.length; }
+  return result;
+}
+
+async function unzip(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let endOffset = -1;
+  const floor = Math.max(0, bytes.length - 65_557);
+  for (let i = bytes.length - 22; i >= floor; i -= 1) {
+    if (view.getUint32(i, true) === 0x06054b50) { endOffset = i; break; }
+  }
+  if (endOffset < 0) throw new Error('XLSX is not a valid ZIP workbook.');
+  const count = view.getUint16(endOffset + 10, true);
+  let cursor = view.getUint32(endOffset + 16, true);
+  if (!count || count > MAX_ZIP_ENTRIES) throw new Error('XLSX contains an unsupported number of files.');
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const entries = new Map();
+  for (let index = 0; index < count; index += 1) {
+    if (view.getUint32(cursor, true) !== 0x02014b50) throw new Error('XLSX ZIP directory is invalid.');
+    const method = view.getUint16(cursor + 10, true);
+    const checksum = view.getUint32(cursor + 16, true);
+    const compressedSize = view.getUint32(cursor + 20, true);
+    const uncompressedSize = view.getUint32(cursor + 24, true);
+    const nameLength = view.getUint16(cursor + 28, true);
+    const extraLength = view.getUint16(cursor + 30, true);
+    const commentLength = view.getUint16(cursor + 32, true);
+    const localOffset = view.getUint32(cursor + 42, true);
+    const name = decoder.decode(bytes.subarray(cursor + 46, cursor + 46 + nameLength));
+    cursor += 46 + nameLength + extraLength + commentLength;
+    if (uncompressedSize > MAX_XML_BYTES || localOffset + 30 > bytes.length) throw new Error('XLSX entry exceeds the supported size.');
+    if (view.getUint32(localOffset, true) !== 0x04034b50) throw new Error('XLSX local file header is invalid.');
+    const localNameLength = view.getUint16(localOffset + 26, true);
+    const localExtraLength = view.getUint16(localOffset + 28, true);
+    const start = localOffset + 30 + localNameLength + localExtraLength;
+    const compressed = bytes.subarray(start, start + compressedSize);
+    let data;
+    if (method === 0) data = new Uint8Array(compressed);
+    else if (method === 8 && typeof DecompressionStream === 'function') {
+      const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      data = new Uint8Array(await new Response(stream).arrayBuffer());
+    } else throw new Error('XLSX compression method is not supported by this Worker runtime.');
+    if (data.length !== uncompressedSize || crc32(data) !== checksum) throw new Error('XLSX entry checksum or size is invalid.');
+    entries.set(name, data);
+  }
+  return entries;
+}
+
+function columnName(index) {
+  let value = index + 1;
+  let result = '';
+  while (value > 0) {
+    const remainder = (value - 1) % 26;
+    result = String.fromCharCode(65 + remainder) + result;
+    value = Math.floor((value - 1) / 26);
+  }
+  return result;
+}
+
+function columnIndex(reference) {
+  const letters = String(reference || '').match(/^[A-Z]+/i)?.[0]?.toUpperCase() || 'A';
+  let result = 0;
+  for (const char of letters) result = result * 26 + char.charCodeAt(0) - 64;
+  return result - 1;
+}
+
+export function serializeXlsx(records) {
+  const safe = Array.isArray(records) ? records : [];
+  const headers = [...new Set(safe.flatMap((record) => Object.keys(record || {})))];
+  if (!headers.includes('record_json')) headers.push('record_json');
+  const rows = [headers, ...safe.map((record) => headers.map((header) => {
+    if (header === 'record_json') return JSON.stringify(record);
+    const value = record?.[header];
+    return value && typeof value === 'object' ? 'json:' + JSON.stringify(value) : value == null ? '' : String(value);
+  }))];
+  const sheetRows = rows.map((row, rowIndex) => '<row r="' + (rowIndex + 1) + '">' + row.map((value, columnIndexValue) => {
+    const reference = columnName(columnIndexValue) + (rowIndex + 1);
+    return '<c r="' + reference + '" t="inlineStr"><is><t xml:space="preserve">' + encodeXml(value) + '</t></is></c>';
+  }).join('') + '</row>').join('');
+  const files = {
+    '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+    '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Records" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+    'xl/worksheets/sheet1.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + sheetRows + '</sheetData></worksheet>',
+  };
+  return zipStored(files);
+}
+
+export async function parseXlsx(bytes) {
+  if (!(bytes instanceof Uint8Array)) throw new Error('XLSX input must be bytes.');
+  const entries = await unzip(bytes);
+  const sheetName = [...entries.keys()].find((name) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(name));
+  if (!sheetName) throw new Error('XLSX does not contain a worksheet.');
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const sharedXml = entries.has('xl/sharedStrings.xml') ? decoder.decode(entries.get('xl/sharedStrings.xml')) : '';
+  const sharedStrings = [...sharedXml.matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/gi)].map((match) =>
+    [...match[1].matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/gi)].map((part) => decodeXml(part[1])).join(''));
+  const xml = decoder.decode(entries.get(sheetName));
+  const matrix = [];
+  for (const rowMatch of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/gi)) {
+    const cells = [];
+    for (const cellMatch of rowMatch[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/gi)) {
+      const attributes = cellMatch[1];
+      const body = cellMatch[2];
+      const reference = attributes.match(/\br="([^"]+)"/i)?.[1] || 'A1';
+      const type = attributes.match(/\bt="([^"]+)"/i)?.[1] || '';
+      const index = columnIndex(reference);
+      let value = '';
+      if (type === 'inlineStr') value = [...body.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/gi)].map((part) => decodeXml(part[1])).join('');
+      else {
+        const raw = body.match(/<v>([\s\S]*?)<\/v>/i)?.[1] ?? '';
+        value = type === 's' ? (sharedStrings[Number(raw)] ?? '') : type === 'b' ? raw === '1' : decodeXml(raw);
+      }
+      cells[index] = value;
+    }
+    matrix.push(cells.map((value) => value ?? ''));
+    if (matrix.length > MAX_ROWS + 1) throw new Error('XLSX exceeds the 100,000 row limit.');
+  }
+  if (!matrix.length) return { headers: [], records: [] };
+  const headers = matrix.shift().map((value) => String(value).trim());
+  if (!headers.length || headers.some((value) => !value)) throw new Error('XLSX headers must be non-empty.');
+  if (new Set(headers.map((value) => value.toLowerCase())).size !== headers.length) throw new Error('XLSX headers must be unique.');
+  return {
+    headers,
+    records: matrix.map((values, index) => {
+      const record = {};
+      headers.forEach((header, column) => { record[header] = values[column] ?? ''; });
+      return { rowNumber: index + 2, record };
+    }),
+  };
+}
