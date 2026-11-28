@@ -1,0 +1,197 @@
+function decodeBase64(value) {
+  const input = String(value || '').trim();
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(input)) throw new Error('Webhook encryption key must be canonical base64 for 32 bytes.');
+  const binary = atob(input);
+  if (binary.length !== 32 || btoa(binary) !== input) throw new Error('Webhook encryption key must be canonical base64 for 32 bytes.');
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+function base64Url(bytes) {
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  return btoa(binary).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+function fromBase64Url(value) {
+  const input = String(value || '');
+  if (!/^[A-Za-z0-9_-]+$/.test(input)) throw new Error('Encrypted webhook secret is malformed.');
+  const padded = input.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - input.length % 4) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+async function importAesKey(encodedKey, cryptoImpl) {
+  const raw = decodeBase64(encodedKey);
+  return cryptoImpl.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+async function sha256Hex(value, cryptoImpl = globalThis.crypto) {
+  const digest = await cryptoImpl.subtle.digest('SHA-256', new TextEncoder().encode(String(value)));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export async function encryptWebhookSecret(secret, encodedKey, cryptoImpl = globalThis.crypto) {
+  if (typeof secret !== 'string' || secret.length < 32 || secret.length > 256) throw new Error('Webhook signing secret is invalid.');
+  const key = await importAesKey(encodedKey, cryptoImpl);
+  const iv = cryptoImpl.getRandomValues(new Uint8Array(12));
+  const ciphertext = await cryptoImpl.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(secret));
+  return {
+    ciphertext: base64Url(new Uint8Array(ciphertext)),
+    iv: base64Url(iv),
+    fingerprint: await sha256Hex(secret, cryptoImpl),
+    keyVersion: 1,
+  };
+}
+
+export async function decryptWebhookSecret(ciphertext, iv, encodedKey, cryptoImpl = globalThis.crypto) {
+  const key = await importAesKey(encodedKey, cryptoImpl);
+  const clear = await cryptoImpl.subtle.decrypt({
+    name: 'AES-GCM',
+    iv: fromBase64Url(iv),
+  }, key, fromBase64Url(ciphertext));
+  return new TextDecoder('utf-8', { fatal: true }).decode(clear);
+}
+
+export function isSafeWebhookEndpoint(value) {
+  let url;
+  try { url = new URL(String(value || '').trim()); } catch { return false; }
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (url.protocol !== 'https:' || url.username || url.password || url.hash) return false;
+  if (url.port && url.port !== '443') return false;
+  if (!hostname || hostname === 'localhost' || hostname.includes(':')) return false;
+  if (['.localhost', '.local', '.internal', '.test', '.invalid', '.example'].some((suffix) => hostname.endsWith(suffix))) return false;
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname)) {
+    const parts = hostname.split('.').map(Number);
+    if (parts.some((part) => part > 255)) return false;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 168) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a === 198 && (b === 18 || b === 19)) return false;
+  }
+  return true;
+}
+
+export async function signWebhookPayload(secret, timestamp, deliveryId, body, cryptoImpl = globalThis.crypto) {
+  const key = await cryptoImpl.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const message = new TextEncoder().encode(String(timestamp) + '.' + deliveryId + '.' + body);
+  const signature = await cryptoImpl.subtle.sign('HMAC', key, message);
+  return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export function webhookRetryDelayMs(attempt, random = Math.random) {
+  const number = Math.max(1, Math.min(16, Number(attempt) || 1));
+  const base = Math.min(12 * 60 * 60 * 1000, 30_000 * (2 ** (number - 1)));
+  const jitter = Math.floor(base * 0.2 * Math.max(0, Math.min(1, Number(random()) || 0)));
+  return Math.min(12 * 60 * 60 * 1000, base + jitter);
+}
+
+function validClaim(row) {
+  return row && typeof row === 'object'
+    && /^[0-9a-f-]{36}$/i.test(String(row.delivery_id || row.id || ''))
+    && /^[0-9a-f-]{36}$/i.test(String(row.event_id || ''))
+    && /^[0-9a-f-]{36}$/i.test(String(row.subscription_id || ''))
+    && /^[0-9a-f-]{36}$/i.test(String(row.claim_token || ''))
+    && typeof row.endpoint_url === 'string'
+    && typeof row.secret_ciphertext === 'string'
+    && typeof row.secret_iv === 'string'
+    && typeof row.event_type === 'string'
+    && Number.isInteger(Number(row.attempt_number || row.attempt_count))
+    && row.payload && typeof row.payload === 'object' && !Array.isArray(row.payload);
+}
+
+/**
+ * Cron-safe bounded webhook delivery worker. It never logs request bodies,
+ * signing secrets, endpoint query strings or provider response bodies.
+ */
+export async function deliverDueWebhooks({
+  repository,
+  encryptionKey,
+  fetchImpl = globalThis.fetch,
+  cryptoImpl = globalThis.crypto,
+  now = () => Date.now(),
+  random = Math.random,
+  limit = 20,
+} = {}) {
+  if (!repository || typeof repository.claimDueWebhookDeliveries !== 'function'
+    || typeof repository.completeWebhookDelivery !== 'function') {
+    throw new TypeError('Webhook delivery repository is incomplete.');
+  }
+  decodeBase64(encryptionKey);
+  const claimed = await repository.claimDueWebhookDeliveries(Math.max(1, Math.min(50, Number(limit) || 20)));
+  if (!Array.isArray(claimed)) throw new Error('Webhook delivery claim returned an invalid result.');
+  const summary = { claimed: claimed.length, delivered: 0, retrying: 0, failed: 0 };
+  for (const row of claimed) {
+    if (!validClaim(row)) {
+      summary.failed += 1;
+      continue;
+    }
+    const deliveryId = String(row.delivery_id || row.id);
+    const attempt = Number(row.attempt_number || row.attempt_count);
+    const startedAt = now();
+    let httpStatus = null;
+    let errorCode = null;
+    let retryable = false;
+    let delivered = false;
+    try {
+      if (!isSafeWebhookEndpoint(row.endpoint_url)) throw Object.assign(new Error('Invalid webhook destination.'), { code: 'INVALID_ENDPOINT', retryable: false });
+      const body = JSON.stringify({
+        id: row.event_id,
+        type: row.event_type,
+        created_at: row.event_created_at || new Date(startedAt).toISOString(),
+        data: row.payload,
+      });
+      if (new TextEncoder().encode(body).byteLength > 262_144) throw Object.assign(new Error('Webhook payload exceeds the delivery limit.'), { code: 'PAYLOAD_TOO_LARGE', retryable: false });
+      const secret = await decryptWebhookSecret(row.secret_ciphertext, row.secret_iv, encryptionKey, cryptoImpl);
+      const timestamp = String(Math.floor(startedAt / 1000));
+      const signature = await signWebhookPayload(secret, timestamp, deliveryId, body, cryptoImpl);
+      const response = await fetchImpl(row.endpoint_url, {
+        method: 'POST',
+        redirect: 'manual',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'RecruitOS-Webhooks/1.0',
+          'X-RecruitOS-Event-Id': row.event_id,
+          'X-RecruitOS-Delivery-Id': deliveryId,
+          'X-RecruitOS-Delivered-At': timestamp,
+          'X-RecruitOS-Attempt': String(attempt),
+          'X-RecruitOS-Signature': 't=' + timestamp + ',v1=' + signature,
+        },
+        body,
+        signal: AbortSignal.timeout(10_000),
+      });
+      httpStatus = Number(response.status) || null;
+      delivered = response.status >= 200 && response.status < 300;
+      retryable = !delivered && (response.status === 408 || response.status === 425 || response.status === 429 || response.status >= 500);
+      if (!delivered) errorCode = 'HTTP_' + (httpStatus || 0);
+    } catch (error) {
+      errorCode = ['INVALID_ENDPOINT', 'PAYLOAD_TOO_LARGE'].includes(error?.code) ? error.code : 'DELIVERY_NETWORK_ERROR';
+      retryable = error?.retryable === true || error?.name === 'TimeoutError' || error?.name === 'AbortError' || error?.code === 'ECONNRESET';
+    }
+    const durationMs = Math.max(0, Math.min(120_000, now() - startedAt));
+    const nextAttemptAt = !delivered && retryable && attempt < 8
+      ? new Date(now() + webhookRetryDelayMs(attempt, random)).toISOString()
+      : null;
+    await repository.completeWebhookDelivery({
+      deliveryId,
+      claimToken: row.claim_token,
+      httpStatus,
+      errorCode,
+      durationMs,
+      retryable: Boolean(retryable),
+      nextAttemptAt,
+    });
+    if (delivered) summary.delivered += 1;
+    else if (nextAttemptAt) summary.retrying += 1;
+    else summary.failed += 1;
+  }
+  return summary;
+}
