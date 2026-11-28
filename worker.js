@@ -274,7 +274,12 @@ async function platformReadiness(env, tenantId) {
         const sessions = createSessionRepository(repositoryConfig);
         const privacy = createPrivacyRepository(repositoryConfig);
         const nativeResponse = await handlePrivacyRoute(request, {
-          sessions, stores, privacy, tenantId: runtimeTenantId,
+          sessions,
+          stores,
+          privacy,
+          tenantId: runtimeTenantId,
+          policyVersion: env.RECRUITOS_PRIVACY_POLICY_VERSION,
+          privacyNoticeVersion: env.RECRUITOS_PRIVACY_NOTICE_VERSION,
         });
         if (nativeResponse) return nativeResponse;
         return Response.json({ error: 'Privacy request route did not produce a Worker response.', code: 'PRIVACY_ROUTE_UNHANDLED' }, {
