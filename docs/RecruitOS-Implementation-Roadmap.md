@@ -120,3 +120,21 @@ Continue through the roadmap without asking for another “next” prompt. Stop 
 
 
 - [x] Record that Worker `/api/health` preserves Node's `status: 'ok'` contract with additive runtime metadata; response bodies are not byte-identical.
+
+
+## Worker dispatcher consolidation — 2026-11-28
+
+- [x] Keep one main-based integration PR (#188); do not merge the stacked Worker branches wholesale.
+- [x] Add a canonical worker-api/routeConfig.js for the five native route families already present on main.
+- [x] Replace duplicate inline Worker path/method predicates with one switch(routeConfig.group) dispatcher.
+- [x] Share bounded path normalization with the legacy fallback/public API reservation helper.
+- [x] Add method/path/binding fail-closed behavior for enabled families (405/Allow, 404 and 503 before upstream fetch).
+- [x] Add 11 focused route-registry test cases and three Worker-level zero-upstream regression cases.
+- [ ] Run the full worker.test.js and complete repository npm test, Vite build and oxlint on a full local checkout.
+- [ ] Obtain an actual HTTP invocation/Observability event for the existing isolated RecruitOS Cloudflare smoke deployment; no new preview was deployed in this run.
+- [ ] Reconcile the #151 Placement Registry changes with #186 atomic Workspace + Audit before integrating the stacked platform chain.
+- [ ] Resolve overlapping billing-read/AI-billing route ownership in #187's route registry before porting the public API/webhook chain.
+- [ ] Keep Render fallback enabled until authenticated route parity, two-tenant isolation, CRUD, billing, documents, import/export requirements and frontend E2E all pass.
+- [ ] Preserve the exact Render service srv-dbuut5jl550s73bocf9g as standby until a controlled Cloudflare-only cutover and rollback are verified.
+
+Owner-confirmed build-phase scope: no client/customer production data exists. Do not prioritize heavyweight customer-data export/restore polish or PR #194 for this cutover.
