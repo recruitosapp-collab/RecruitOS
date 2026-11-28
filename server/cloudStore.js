@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { createAiCreditReservationClient } from './aiCreditReservationClient.js'
 import { toInterviewPersistenceRows } from './interviewPersistence.js'
 import { basename, resolve } from 'node:path'
 
@@ -28,6 +29,10 @@ if (process.env.NODE_ENV === 'production' && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f
 
 export const supabase = cloudPersistenceEnabled
   ? createClient(projectUrl, secretKey, { auth: { autoRefreshToken: false, persistSession: false } })
+  : null
+
+const aiCreditReservationClient = cloudPersistenceEnabled
+  ? createAiCreditReservationClient({ tenantId, rpc: (name, payload) => supabase.rpc(name, payload) })
   : null
 
 export function storeKeyForFile(filePath) {
@@ -242,18 +247,14 @@ export async function readCloudAiCreditLedger(limit = 10_000) {
   return (data || []).map(aiCreditLedgerEntryFromCloud)
 }
 
-export async function recordCloudAiCreditUsage({ month, task, generationId, includedCredits, priorUsageCredits, enforcementEnabled }) {
-  const { data, error } = await supabase.rpc('recruitos_ai_credit_record_usage', {
-    p_tenant_id: tenantId,
-    p_month: month,
-    p_task: task,
-    p_generation_id: generationId,
-    p_included_credits: includedCredits,
-    p_prior_usage_credits: priorUsageCredits,
-    p_enforcement_enabled: enforcementEnabled === true,
-  })
-  if (error) throw new Error(`Could not atomically record RecruitOS AI credit usage: ${error.message}`)
-  return { ...data, entry: data?.entry ? aiCreditLedgerEntryFromCloud(data.entry) : null }
+export async function reserveCloudAiCredit(input) {
+  if (!aiCreditReservationClient) throw new Error('Durable RecruitOS AI credit reservations are unavailable.')
+  return await aiCreditReservationClient.reserve(input)
+}
+
+export async function settleCloudAiCreditReservation(input) {
+  if (!aiCreditReservationClient) throw new Error('Durable RecruitOS AI credit reservations are unavailable.')
+  return await aiCreditReservationClient.settle(input)
 }
 
 export async function adjustCloudAiCreditLedger({ creditsDelta, reason, actorId, idempotencyKey }) {
