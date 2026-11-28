@@ -473,3 +473,12 @@ The Worker team API now rejects non-boolean JSON values for role `canEdit` / `ca
 - Node regression cases authored: 2 additional tests (6 invalid role payloads and 5 invalid user active values); Node test execution still pending.
 - Isolated Cloudflare Worker upload accepted in the RecruitOS account. No binding/secret/Supabase/Render access. Direct HTTP and Observability invocation evidence remain unavailable for this specific harness.
 - Supabase project `smabksaqfsnycavanyyv` remains ACTIVE_HEALTHY with 10 migrations and no development branches. Creating a disposable Supabase branch was attempted but the connector requires an explicit branch-compute cost confirmation; no branch was created and no migration was applied. Obtain owner approval for the displayed branch cost before retrying.
+
+
+## 2026-11-28 — Worker settings and audit atomicity
+
+- [x] Replace the Worker settings handler's separate settings-store write and audit append with a tenant-scoped `replaceSettingsWithAudit` RPC adapter. The handler now fails closed if the atomic adapter is unavailable, returns HTTP 409 on an expected-snapshot conflict, and skips persistence for no-op updates.
+- [x] Add `recruitos_replace_workspace_settings_with_audit`: serialize tenant mutations on the agency row; lock and revalidate the active owner; compare the complete expected settings snapshot; permit changes only to the 11 documented settings fields; require the audit changed-field list to match the actual diff; and write settings plus audit in one PostgreSQL transaction.
+- [x] Restrict RPC execution to `service_role`, revoke default/client execution, and pin the SECURITY DEFINER search path to `pg_catalog, pg_temp`.
+- [x] Add route tests for atomic failure, optimistic conflict, no-op updates and missing-adapter fail-closed behavior, plus repository-adapter and migration-contract tests.
+- [ ] Execute the focused Node suites and full repository test/build/lint checks; compile, replay, rollback and concurrency-test the migration in disposable PostgreSQL staging. Supabase branch creation remains cost-gated; no branch or migration was created/applied in this run.
