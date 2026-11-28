@@ -192,6 +192,47 @@ test('CSV preview skips duplicate candidate emails without overwriting existing 
   assert.equal(h.storePayloads.workspace.candidates.length, 1);
 });
 
+test('candidate duplicate detection checks phone even when email is different', async () => {
+  const h = harness({ workspace: {
+    clients: [], requirements: [],
+    candidates: [{ id: 'existing-phone', name: 'Existing Candidate', email: 'existing@example.test', phone: '+91 98765-43210' }],
+    interviews: [], workspaceData: {},
+  } });
+  const job = await createImportJob(h);
+  await uploadText(h, job.id,
+    'id,name,email,phone\\nnew-candidate,Asha Rao,asha.new@example.test,919876543210\\n');
+  const preview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
+    h.deps,
+  );
+  const body = await preview.json();
+  assert.equal(preview.status, 200);
+  assert.equal(body.summary.duplicateRows, 1);
+  assert.equal(body.summary.validRows, 0);
+});
+
+test('candidate duplicate detection catches phone collisions within one import despite different emails', async () => {
+  const h = harness();
+  const job = await createImportJob(h);
+  await uploadText(h, job.id,
+    'id,name,email,phone\\nfirst,Asha Rao,asha.one@example.test,+91 98765-43210\\nsecond,Asha Rao,asha.two@example.test,919876543210\\n');
+  const preview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
+    h.deps,
+  );
+  const body = await preview.json();
+  assert.equal(preview.status, 200);
+  assert.equal(body.summary.duplicateRows, 1);
+  assert.equal(body.summary.validRows, 1);
+  const commit = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }),
+    h.deps,
+  );
+  assert.equal(commit.status, 200);
+  assert.equal(h.storePayloads.workspace.candidates.length, 1);
+  assert.equal(h.storePayloads.workspace.candidates[0].id, 'first');
+});
+
 test('credential-like source headers and mapped credential targets are validation errors', async () => {
   const h = harness();
   const job = await createImportJob(h);
