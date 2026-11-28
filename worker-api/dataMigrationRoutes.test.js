@@ -1340,3 +1340,32 @@ test('JSON custom owner mapping remains limited to root-level client records', a
   assert.match((await invalidPreview.json()).error, /cannot be imported without authorization/i);
   assert.equal(invalid.storePayloads.workspace.candidates.length, 0);
 });
+
+
+test('custom client recruiter-owner mapping works in XLSX imports', async () => {
+  const h = harness({
+    workspace: {
+      clients: [], requirements: [], candidates: [], interviews: [],
+      workspaceData: { Recruiters: [{ id: 'recruiter-1', name: 'Asha Rao' }] },
+    },
+  });
+  const job = await createImportJob(
+    h, 'xlsx', 'clients', {}, 'generic-crm',
+    { 'CRM Account Owner': 'ownerId' },
+  );
+  const bytes = serializeXlsx([
+    { 'Company Name': 'Acme', 'CRM Account Owner': 'recruiter-1' },
+  ]);
+  await uploadBytes(h, job.id, bytes);
+  const preview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps,
+  );
+  const previewBody = await preview.json();
+  assert.equal(preview.status, 200);
+  assert.equal(previewBody.summary.errorRows, 0);
+  const commit = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps,
+  );
+  assert.equal(commit.status, 200);
+  assert.equal(h.storePayloads.workspace.clients[0].ownerId, 'recruiter-1');
+});
