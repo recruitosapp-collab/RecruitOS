@@ -370,7 +370,7 @@ No new deployment was made in this run. The only Cloudflare connector visible in
 
 Service `recruitos-api` (`srv-dbuut5jl550s73bocf9g`) in workspace `tea-dbuj5hdg1s2s73c16n20` remains active, unsuspended, maintenance mode disabled, one instance, auto-deploy off, branch `main`, plan `free`. Latest live deployment remains `dep-dc09s6l6e07s73c4e5pg`, commit `f39904e4f33bd94b488033fe808fb56ef0f3e59a`, completed 2026-11-20 19:23:43 UTC.
 
-- On 2026-11-18, five deployment attempts for commit `49da3a27bcbf6578707fc375585223d3f5024480` ended `update_failed` with `nonZeroExit: 1`; corresponding build events were succeeded and no OOM/eviction was reported. Exact-window logs were empty, so the exit source remains unproven.
+- On 2026-11-18, six deployment attempts for commit `49da3a27bcbf6578707fc375585223d3f5024480` ended `update_failed` with `nonZeroExit: 1`; corresponding build events were succeeded and no OOM/eviction was reported. Exact-window logs were empty, so the exit source remains unproven.
 - Later 18 Nov and 20 Nov deployments succeeded.
 - Last-24-hour HTTP request count, latency, CPU, memory and instance metrics returned empty arrays; request/app logs were empty. This does not prove zero traffic or upstream volume.
 - Worker source still contains `https://recruitos-api.onrender.com` as standby origin. The last recorded Cloudflare dashboard snapshot had `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; the live Cloudflare setting was not rechecked in this run.
