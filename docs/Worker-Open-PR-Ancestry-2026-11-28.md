@@ -662,3 +662,34 @@ All 61 Worker-named branches were compared against the same main SHA: 50 returne
 - PR #188 current head `a18ad1ad706de03450ea573b896bae6ace3a2da2`; 119 ahead / 0 behind exact main SHA; 36 files, 4,311 additions, 256 deletions; open Draft, mergeable=true.
 - Latest automatic PR checks are RecruitOS CI #495 and Quality checks #1094; both failed. Job logs return BlobNotFound 404 and job steps are empty. Root cause unknown; no manual retry/dispatch.
 - Atomic team mutations from #177/#179 are selectively ported; #188 remains a separate main-based root. The migration is source-only and tests are authored but unexecuted.
+
+
+## Fresh exact ancestry audit — 2026-11-28 19:01 IST
+
+A fresh GitHub REST read returned 189 open repository PRs. The explicit Worker/Cloudflare/Render title-or-branch seed set contains 80 PRs. Following exact `base.sha === parent.head.sha` relationships through open PRs yields a 114-PR transitive dependency closure, 104 exact parent edges and 10 dependency roots. PR #188 is an independent root directly on main. New descendants include #208 (parent #206) and #209 (parent #197).
+
+Verified current dependency paths include:
+
+- Core ATS Placement Registry: #145 → #151.
+- Platform team/settings/workspace/public API: #175 → #177 → #179 → #183 → #186 → #187 → #191 → #192 → #189 → #193 → #195 → #200 → #201 → #202 → #203 → #205 → #207.
+- Admin import/export: #189 → #194 → #196 → #198 → #199 → #204 → #206 → #208.
+- AI consent retry: #185 → #197 → #209.
+- AI/Billing chain: #139 → #157 → #160 → #164 → #167 → #169 → #172 → #176, with parallel #169 → #173 → #180 → #182 → #185 → #197.
+
+All 61 Worker-named branches were compared against exact `main` in batches. Fifty have `main` as the exact merge base and zero commits behind; 11 are diverged and remain excluded from blind integration:
+
+| Diverged branch | Ahead | Behind | Exact merge base |
+|---|---:|---:|---|
+| `codex/worker-api-origin-hardening` | 2 | 14 | `0cd97f2836372dc1ab495c0718feb73c46d7b749` |
+| `codex/worker-auth-session-routes` | 8 | 7 | `c0c2e4ff5eb0769bccf07afb0688b88a7efa70be` |
+| `codex/worker-document-api` | 7 | 4 | `c48b519249a2c467da38671e75799c68a61b5c56` |
+| `codex/worker-native-login` | 23 | 5 | `844b43e158036f92c7ba70dda871f8fa6e41b03e` |
+| `codex/worker-password-compatibility` | 2 | 6 | `9eec0319f74ac692be08160dc9e5e212ae7a3e40` |
+| `codex/worker-private-document-storage` | 7 | 9 | `6213e82fe23ce3970be7962d68431e0f17903bd3` |
+| `codex/worker-session-store` | 3 | 8 | `651b3edc45803db6bd2fff5a0c914da281cb518a` |
+| `codex/worker-settings-api` | 3 | 1 | `dc1c55e057bad5e3959deab03a0c4fb7a8de751d` |
+| `codex/worker-supabase-tenant-store` | 3 | 10 | `da13155dd5d87ddb37da4762bd0fc71655c70c1d` |
+| `codex/worker-team-read-routes` | 16 | 2 | `12140fa9835e581b6b1420c02e3e6257a7abf3e4` |
+| `codex/worker-workspace-api` | 4 | 3 | `a417a537283ea4959e5bf259a9c57b60d063eabd` |
+
+The other 50 Worker branches are main ancestors but have long inherited histories (ahead counts from 10 to 623). Main ancestry alone is not a reason to cherry-pick or merge a stacked branch. Exact SHA relationships, overlap and release gates still govern selective integration. No source PR was closed, rebased, force-pushed or merged.
