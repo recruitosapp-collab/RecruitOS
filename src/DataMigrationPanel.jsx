@@ -226,13 +226,13 @@ export default function DataMigrationPanel({ user }) {
     <section className="role-manager-section data-migration-panel">
       <div className="workspace-module-heading">
         <div>
-          <h2>Admin · Integrations &amp; Data Migration</h2>
-          <p>Move workspace records between RecruitOS and other ATS, HRMS or CRM systems using generic templates.</p>
+          <h2>Data Migration</h2>
+          <p>Import and export workspace records with versioned archives, generic ATS/HRMS/CRM templates, stable IDs and relationship mapping.</p>
         </div>
         <button type="button" className="secondary-button" onClick={() => refreshJobs().catch((reason) => setError(reason.message))}>Refresh jobs</button>
       </div>
       <div className="team-access-note">
-        Only the current workspace owner can create migration jobs. Exports are tenant-scoped. Passwords, password hashes, sessions, API secrets, roles, memberships and AI credit balances are never included. RecruitOS Preview archives are blocked from production imports. Vendor-specific connectors are not assumed; use the generic field-mapping template.
+        Only the current workspace owner can create migration jobs. Exports are tenant-scoped and preserve stable record/relationship IDs. Passwords, hashes, sessions, tokens, API secrets, tenant/user IDs, owner permissions, roles, memberships, settings, audit history and AI credit/payment balances are excluded. Source, preview and export chunks are encrypted at rest and purged after seven days; minimal job/audit metadata remains. RecruitOS Preview archives are blocked from production imports. Generic templates are not verified vendor connectors.
       </div>
       <div className="billing-subscription-actions">
         <label>Operation
