@@ -318,11 +318,11 @@ Node cloud persistence passes p_session: null and retains its existing Node sess
 
 The earlier 3/3 migration-contract result predates this four-argument session extension and does not validate the current migration. New route, session, adapter and migration tests remain unexecuted in a complete checkout. Current focused checks are 27/27 syntax-only V8 parses, 7/7 in-memory route/fallback harness checks and 11/11 static SQL contract assertions. These do not replace full Node tests, PostgreSQL compilation/replay/rollback/concurrency, Vite build or oxlint.
 
-The current route parity scan finds 22 exact Node pathname equality routes; the Worker inventory marks 12/22 covered. Remaining release gates include Platform Admin, billing/Cashfree, AI, privacy, public API/webhooks, Admin import/export, authenticated two-tenant CRUD, private-file Storage compensation, frontend E2E and current-head Cloudflare edge smoke. No backup exporter polish is being done absent discovered data.
+The current route parity scan finds 22 Node API path families: 19 unique literal paths across 24 method/path equality checks, plus three nested method-dispatch paths (`/api/billing/subscription`, `/api/billing/ai-ledger`, `/api/settings`). The Worker inventory marks 12/22 path families covered. Remaining release gates include Platform Admin, billing/Cashfree, AI, privacy, public API/webhooks, Admin import/export, authenticated two-tenant CRUD, private-file Storage compensation, frontend E2E and current-head Cloudflare edge smoke. No backup exporter polish is being done absent discovered data.
 
 ## Exact Node path inventory extracted from server/index.js — 2026-11-28
 
-A fresh source scan of main server/index.js found 22 exact url.pathname equality routes plus dynamic prefix dispatches. Exact path coverage on the clean Worker branch is 12/22; nested document, user and role item paths are separately method-gated by the Worker registry.
+A fresh source scan of main `server/index.js` found 24 method/path equality checks across 19 unique literal paths, plus three nested method-dispatch path families (`/api/billing/subscription`, `/api/billing/ai-ledger`, `/api/settings`). Exact path-family coverage on the clean Worker branch is 12/22; nested document, user and role item paths are separately method-gated by the Worker registry.
 
 | Exact Node path | Node method(s) | Worker-native status |
 |---|---|---|
