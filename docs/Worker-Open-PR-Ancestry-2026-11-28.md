@@ -1126,3 +1126,8 @@ The fresh read-only GitHub REST recheck used the same exact main SHA `b714c7a684
 - Data Migration remains a competing-implementation decision: prefer the #194 Admin Integrations design over #190, but do not integrate until its full dependency chain and owner-session authorization are verified. Latest chain extensions include #214 (strict CSV parsing/no truncation) and #216 (symmetric CSV/XLSX tabular bounds).
 - Public API child #215 adds the Requirements detail read on top of #213. It reuses the existing public-api handler in its own stack and does not by itself add a Public API dispatcher to PR #188.
 - No source PR was merged or closed, no source branch was rewritten, and no production/Preview data was copied.
+
+
+### Ancestry graph correction — full open-PR set
+
+A follow-up calculation matched every open PR head SHA against every open PR base SHA (not only the Worker/cutover keyword subset). The complete 196-open-PR set has **173 exact parent-head to child-base SHA edges and 23 roots**. The earlier 132-PR / 96-edge / 36-root figure is the narrower title/head/base keyword subset only; it is not the complete graph. All 196 open PRs are retained in the full dependency inventory, with exact SHA matching and no merge instruction implied.
