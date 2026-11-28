@@ -544,7 +544,7 @@ Implementation source is staged in the Open API & Webhooks branch. Delivered in 
 - OpenAPI 3.1 spec and integration guide.
 
 Not release-ready yet:
-- Three SQL migrations are source-only and not applied to any Supabase project.
+- The Public API/Webhook persistence and incremental registry-read migrations remain source-only; none has been applied to a Supabase project.
 - No production API keys, OAuth tokens or webhook subscriptions have been created.
 - Production tenant selection/credentials reject the configured Preview tenant; a production/Preview tenant-binding collision fails closed. Webhook subscription environment is derived from the trusted Worker host, not request JSON.
 - Full Node test/build/lint and disposable PostgreSQL replay/rollback are pending.
