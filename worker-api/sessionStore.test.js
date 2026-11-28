@@ -61,8 +61,8 @@ test('looks up only a live session inside the configured tenant', async () => {
   assert.equal(requested.searchParams.get('tenant_id'), `eq.${config.tenantId}`)
   assert.equal(requested.searchParams.get('expires_at'), 'gt.2026-11-24T10:00:00.000Z')
   assert.match(requested.searchParams.get('token_hash'), /^eq\.[a-f0-9]{64}$/);
-  assert.equal(membershipRequested.searchParams.get('tenant_id'), \`eq.\${config.tenantId}\`);
-  assert.equal(membershipRequested.searchParams.get('user_id'), \`eq.\${userId}\`);
+  assert.equal(membershipRequested.searchParams.get('tenant_id'), `eq.${config.tenantId}`);
+  assert.equal(membershipRequested.searchParams.get('user_id'), `eq.${userId}`);
   assert.equal(membershipRequested.searchParams.get('status'), 'eq.active')
 })
 
