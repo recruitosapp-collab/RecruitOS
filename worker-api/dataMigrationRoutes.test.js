@@ -243,6 +243,36 @@ test('job audit history is read through the tenant-scoped repository', async () 
   assert.equal(body.events[0].event_type, 'job_created');
 });
 
+test('signed CSV round-trip preserves numeric stable IDs and relationship types', async () => {
+  const source = harness({ workspace: {
+    clients: [{ id: 1, company: 'Acme' }],
+    requirements: [{ id: 2, title: 'Engineer', clientId: 1 }],
+    candidates: [], interviews: [], workspaceData: {},
+  } });
+  const exportResponse = await handleDataMigrationRoute(request('/api/data-migration/jobs', 'POST', {
+    operation: 'export', format: 'csv', entityType: 'requirements', sourceSystem: 'RecruitOS', mapping: {}, options: {},
+    idempotencyKey: 'typed-export-12345678',
+  }, { 'idempotency-key': 'typed-export-12345678' }), source.deps);
+  const exportBody = await exportResponse.json();
+  const download = await handleDataMigrationRoute(request('/api/data-migration/jobs/' + exportBody.job.id + '/download'), source.deps);
+  const downloadBody = await download.json();
+  const csvBytes = Uint8Array.from(atob(downloadBody.chunks[0].payload.base64), (char) => char.charCodeAt(0));
+  const csv = new TextDecoder().decode(csvBytes);
+
+  const target = harness({ workspace: {
+    clients: [{ id: 1, company: 'Acme' }],
+    requirements: [], candidates: [], interviews: [], workspaceData: {},
+  } });
+  const importJob = await createImportJob(target, 'csv', 'requirements');
+  await uploadText(target, importJob.id, csv);
+  const preview = await handleDataMigrationRoute(request('/api/data-migration/jobs/' + importJob.id + '/preview', 'POST', {}), target.deps);
+  assert.equal((await preview.json()).summary.errorRows, 0);
+  const commit = await handleDataMigrationRoute(request('/api/data-migration/jobs/' + importJob.id + '/commit', 'POST', { confirm: true }), target.deps);
+  assert.equal(commit.status, 200);
+  assert.equal(typeof target.storePayloads.workspace.requirements[0].id, 'number');
+  assert.equal(typeof target.storePayloads.workspace.requirements[0].clientId, 'number');
+});
+
 test('document attachment export requires explicit authorization', async () => {
   const h = harness({ documents: [{ id: 'doc-1', title: 'Resume', privateFile: true, privateFileKey: '00000000-0000-4000-8000-000000000099', mimeType: 'text/plain' }] });
   const response = await handleDataMigrationRoute(request('/api/data-migration/jobs', 'POST', {
