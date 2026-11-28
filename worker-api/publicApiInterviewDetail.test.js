@@ -32,6 +32,7 @@ const compatibilityInterview = {
 
 function makeContext({
   scopes = ['interviews:read'],
+  modules = ['Interviews', 'Candidates'],
   detailRecord = interview,
   incomplete = false,
   failDetail = false,
@@ -42,7 +43,7 @@ function makeContext({
   const stores = {
     readStore: async (key) => {
       if (key === 'roles') return [{
-        id: 'owner', active: true, modules: ['Interviews', 'Candidates'],
+        id: 'owner', active: true, modules,
       }];
       if (key === 'settings') return {};
       if (key === 'workspace') {
@@ -165,4 +166,19 @@ test('interview detail rejects path separators and invalid identifiers before re
   }), context);
   assert.equal(response.status, 400);
   assert.equal(context.calls.detail, undefined);
+});
+
+
+test('candidate name also requires the current workspace Candidates module permission', async () => {
+  const context = makeContext({
+    scopes: ['interviews:read', 'candidates:read', 'candidates:pii:read'],
+    modules: ['Interviews'],
+    detailRecord: { ...interview, candidate: 'A Candidate' },
+  });
+  const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/interviews/interview-1', {
+    headers: { Authorization: bearer },
+  }), context);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).data.candidate, undefined);
+  assert.deepEqual(context.calls.detail.options, { includeCandidatePii: false });
 });
