@@ -169,3 +169,13 @@ This is Worker source parity, not normalized finance persistence or UI cutover. 
 - Projection safety: candidate, requirement, submission and append-only pipeline-event identity sets are reconciled before relational rows are served. Only an explicit incomplete-projection marker allows the complete validated workspace compatibility fallback; partial rows are never mixed.
 - Nine tenant-prefixed indexes cover candidate/submission search, stable ordering, stage, recruiter, vendor, client, source and date filtering. The service-role-only read RPC pins search_path and performs no mutation.
 - Status: source implementation and 27 focused tests are in PR #171. Twelve assertions against the committed query helper passed in an isolated V8 harness. The Node test runner, PostgreSQL replay, two-tenant staging E2E and UI integration remain pending; migration is not applied and no production route flag is enabled.
+
+
+## Candidate consent evidence route (2026-11-28)
+
+- Node route: `POST /api/candidates/:id/consent` in `server/index.js`; Worker route: `worker-api/workspaceRoutes.js` through the existing workspace route group in `worker-api/routeConfig.js`.
+- Tenant persistence: `worker-api/tenantStore.js` / `server/cloudStore.js` call the service-role-only `recruitos_record_candidate_consent` RPC. The tenant ID is derived from server configuration/repository closure; no browser tenant selector exists.
+- Authorization: authenticated session, Candidates write permission, plan entitlement and same-origin checks. The request allowlist excludes actor/time/tenant fields; generic workspace PUT cannot forge or delete consent history.
+- Persistence: append-only `candidate_consent_events`, workspace compare-and-swap and audit append are atomic. Withdrawal cancels active interviews; linked CV retention review uses the existing bounded all-or-nothing document batch.
+- Submission and interview lifecycles require the latest server-stamped captured event, not merely a legacy `consentStatus` / `consentDate` snapshot.
+- Status: source implementation and focused regression tests are on the ATS child branch. Migration is unapplied; Node test runner, PostgreSQL replay/rollback, signed-in two-tenant Worker E2E and backup-scope inclusion remain pending. UI flag `VITE_CANDIDATE_CONSENT_LEDGER_ENABLED` remains default off; no production deployment or Render change.
