@@ -1369,3 +1369,34 @@ test('custom client recruiter-owner mapping works in XLSX imports', async () => 
   assert.equal(commit.status, 200);
   assert.equal(h.storePayloads.workspace.clients[0].ownerId, 'recruiter-1');
 });
+
+test('nested document attachment payloads are rejected even when top-level attachment export is authorized', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'json', null, {
+    includeDocuments: true,
+    includeAttachments: true,
+    confirmSensitiveData: true,
+  });
+  const archive = {
+    archiveType: 'recruitos-data-archive',
+    schemaVersion: '1.0.0',
+    source: { system: 'RecruitOS', environment: 'production' },
+    records: { clients: [], requirements: [], candidates: [], interviews: [] },
+    documents: [{
+      id: 'doc-nested-attachment',
+      title: 'Resume',
+      metadata: { attachmentDataUrl: 'data:text/plain;base64,QQ==' },
+    }],
+    integrity: { signature: 'test-signature' },
+  };
+  await uploadText(h, job.id, JSON.stringify(archive));
+
+  const response = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
+    h.deps,
+  );
+  const body = await response.json();
+  assert.equal(response.status, 400);
+  assert.match(body.error, /attachment field/);
+  assert.equal(h.storePayloads.documents.length, 0);
+});

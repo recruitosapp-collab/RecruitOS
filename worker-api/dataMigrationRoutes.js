@@ -14,7 +14,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
 function isForbiddenField(key, allowAttachmentData = false, entityType = null, root = false) {
   const normalized = String(key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const attachmentField = /(attachmentdataurl|filedata|filebytes|contentbase64|base64data|binarydata)/.test(normalized);
-  if (attachmentField) return !(allowAttachmentData && normalized === 'attachmentdataurl');
+  if (attachmentField) return !(allowAttachmentData && entityType === 'documents' && root && normalized === 'attachmentdataurl');
   // clients.ownerId is a business link to a RecruitOS recruiter record, not an
   // authentication owner/user identity. Keep this exception entity- and root-scoped.
   const sourceKey = String(key || '').trim();
