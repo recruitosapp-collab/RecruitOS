@@ -263,6 +263,7 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
   }
   if (!authenticated || typeof authenticated !== 'object' || !UUID.test(String(authenticated.tenant_id || ''))
     || String(authenticated.key_id || '').toLowerCase() !== credential.keyId
+    || authenticated.environment !== (isPreview ? 'preview' : 'production')
     || !Array.isArray(authenticated.scopes)) {
     return errorResponse('UNAUTHORIZED', 'The API credential is invalid, expired, or revoked.', 401, requestId, { 'WWW-Authenticate': 'Bearer realm="RecruitOS API"' });
   }
@@ -295,11 +296,15 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
   if (url.pathname === '/api/v1' || url.pathname === '/api/v1/') {
     try {
       const rootStores = createStoresForTenant(tenantId);
-      const rootRoles = await rootStores.readStore('roles');
+      const [rootRoles, rootSettings] = await Promise.all([rootStores.readStore('roles'), rootStores.readStore('settings')]);
       const rootRole = Array.isArray(rootRoles) ? rootRoles.find((item) => item?.id === authenticated.role_id && item.active !== false) : null;
       if (!rootRole || !Array.isArray(rootRole.modules)) return errorResponse('ROLE_FORBIDDEN', 'The API credential role is unavailable.', 403, requestId, rateHeaders);
+      const rootPlan = resolveWorkspaceEntitlements(rootSettings || {}, new Date(now()));
+      const enforcePlan = rootSettings?.billing?.enforcementEnabled === true;
       const visible = Object.entries(RESOURCE_DEFINITIONS)
-        .filter(([, definition]) => authenticated.scopes.includes(definition.scope) && rootRole.modules.includes(definition.module))
+        .filter(([, definition]) => authenticated.scopes.includes(definition.scope)
+          && rootRole.modules.includes(definition.module)
+          && (!enforcePlan || isModuleEnabled(rootPlan.entitlements, definition.module)))
         .map(([name]) => name);
       return json({ version: 'v1', resources: visible, request_id: requestId }, 200, rateHeaders);
     } catch {
