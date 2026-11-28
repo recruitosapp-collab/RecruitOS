@@ -1076,7 +1076,7 @@ All rows below had merge base exactly b714c7a6840ca05a1760b106e3437d2c2667beba a
 | worker-billing-route-registration-20261128-r1 | 356 | 0 | main SHA above |
 | worker-concurrent-tenant-context-regression | 144 | 0 | main SHA above |
 | worker-cross-tenant-store-session-tests | 118 | 0 | main SHA above |
-| worker-cutover-integration-main-20261128-r11 | 165 | 0 | main SHA above |
+| worker-cutover-integration-main-20261128-r11 | 166 | 0 | main SHA above |
 | worker-gemini-model-discovery-20261128-r12 | 474 | 0 | main SHA above |
 | worker-native-ai-gemini-reservations-20261127 | 261 | 0 | main SHA above |
 | worker-native-fallback-guard-and-ai-route-registry-20261127 | 247 | 0 | main SHA above |
@@ -1112,3 +1112,17 @@ All rows below had merge base exactly b714c7a6840ca05a1760b106e3437d2c2667beba a
 | worker-workspace-api | 4 | 3 | `a417a537283ea4959e5bf259a9c57b60d063eabd` |
 
 - PR #188 remains the single main-based integration root. The current branch has no source-PR head SHA among the 194 open PR heads; exact dependency relationships remain documented separately. No source PR was merged or closed, and no branch history was rewritten.
+
+
+## Run 11 fresh ancestry checkpoint — 2026-11-28 23:03 IST
+
+The fresh read-only GitHub REST recheck used the same exact main SHA `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+
+- The repository returned **196 open PRs** across two REST pages.
+- A strict title/head/base-reference filter identified **132 Worker/cutover-related PRs**. Exact parent-head SHA to child-base SHA matching found **96 dependency edges and 36 roots within that filtered set**. This filter is narrower than earlier broad scans that included additional PR metadata/body terms; do not compare counts without using the same predicate.
+- All **61 Worker-named branches** were compared individually against `main`. **50** have the exact main SHA as merge base and zero commits behind; **11** remain diverged. Their exact ahead/behind counts and merge-base SHAs are in the table above.
+- PR #188 remains the single clean main-based integration root: head `8ab9a59af11556f4239803dfa534895eaf28630a`, **166 ahead / 0 behind**, exact merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`, Open/Draft/mergeable.
+- Comparing the source branches against PR #188 confirms the Public API and Data Migration stacks are not safe wholesale merges: #187 is **610 ahead / 166 behind** with main as common merge base; #194 is **684 ahead / 166 behind** with the same common merge base. Both change `worker.js` and `worker-api/routeConfig.js`; #194 also adds `worker-api/publicApiRoutes.js` and `worker-api/dataMigrationRoutes.js`. Port only reviewed handler/repository changes into the one canonical dispatcher after tests.
+- Data Migration remains a competing-implementation decision: prefer the #194 Admin Integrations design over #190, but do not integrate until its full dependency chain and owner-session authorization are verified. Latest chain extensions include #214 (strict CSV parsing/no truncation) and #216 (symmetric CSV/XLSX tabular bounds).
+- Public API child #215 adds the Requirements detail read on top of #213. It reuses the existing public-api handler in its own stack and does not by itself add a Public API dispatcher to PR #188.
+- No source PR was merged or closed, no source branch was rewritten, and no production/Preview data was copied.
