@@ -42,7 +42,7 @@ begin
       using errcode = '22023';
   end if;
 
-  if jsonb_object_length(v_manifest) <> 4
+  if (select count(*) from jsonb_object_keys(v_manifest)) <> 4
     or not (v_manifest ?& array['totalBytes','chunkCount','chunkSha256s','sha256'])
   then
     raise exception 'Data migration source manifest has missing or unsupported fields'
