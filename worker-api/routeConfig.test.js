@@ -14,7 +14,7 @@ const baseEnv = {
   CASHFREE_ENV: 'sandbox',
   GEMINI_API_KEY: 'fake-gemini-secret',
   RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-  RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'hooks.example.com',
+  RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'hooks.partner.com',
 };
 
 const routeCases = [
