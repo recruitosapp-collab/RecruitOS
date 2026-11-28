@@ -399,6 +399,7 @@ test('public v1 placement list uses the tenant registry and keeps candidate name
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.data[0].placementCode, 'PLC-1');
+  assert.equal(body.data[0].candidateId, 'candidate-1');
   assert.equal(body.data[0].guaranteeEndDate, '2026-05-02');
   assert.equal(body.data[0].candidate, undefined);
   assert.equal(context.registryQuery.caseStatus, 'Not applicable');
