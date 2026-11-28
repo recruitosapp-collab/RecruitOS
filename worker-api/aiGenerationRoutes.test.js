@@ -358,7 +358,22 @@ test('Gemini model discovery returns only the configured model without provider 
     provider: 'gemini',
     runtime: 'cloudflare-worker',
     configured: true,
+    capabilities: { resumeTextExtraction: false },
   });
+  assert.equal(h.events.includes('reserve'), false);
+  assert.equal(h.events.includes('provider:generate'), false);
+});
+
+
+test('Gemini model discovery advertises only the separately enabled TXT extraction capability', async () => {
+  const h = harness();
+  const response = await handleAiModelsRoute(
+    request(undefined, {}, '/api/ai/models', 'GET'),
+    { ...h, provider: h.provider, capabilities: { resumeTextExtraction: true }, now: () => fixedNow },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.capabilities, { resumeTextExtraction: true });
   assert.equal(h.events.includes('reserve'), false);
   assert.equal(h.events.includes('provider:generate'), false);
 });
