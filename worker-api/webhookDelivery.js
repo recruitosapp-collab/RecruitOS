@@ -67,7 +67,8 @@ function isValidWebhookHostname(value) {
   const labels = hostname.split('.');
   if (labels.length < 2 || labels.some((label) => label.length < 1 || label.length > 63
     || !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label))) return false;
-  if (['.localhost', '.local', '.internal', '.test', '.invalid', '.example', '.onion', '.arpa'].some((suffix) => hostname.endsWith(suffix))) return false;
+  if (['.localhost', '.local', '.internal', '.test', '.invalid', '.example', '.onion', '.arpa'].some((suffix) => hostname.endsWith(suffix))
+    || ['example.com', 'example.net', 'example.org'].some((domain) => hostname === domain || hostname.endsWith('.' + domain))) return false;
   try {
     const parsed = new URL('https://' + hostname);
     return parsed.hostname === hostname && !parsed.port && !parsed.username && !parsed.password
