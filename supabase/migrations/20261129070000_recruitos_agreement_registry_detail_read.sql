@@ -116,7 +116,7 @@ begin
 
   select item.value into v_source
   from jsonb_array_elements(v_legacy) as item(value)
-  where item.value->>'id' = p_agreement_id
+  where nullif(btrim(item.value->>'id'), '') = p_agreement_id
   limit 1;
 
   if not found then
