@@ -61,7 +61,8 @@ begin
 end;
 $$;
 
-revoke all on function public.recruitos_reject_candidate_consent_event_mutation() from public, anon, authenticated, service_role;
+revoke all on function public.recruitos_reject_candidate_consent_event_mutation() from public, anon, authenticated;
+grant execute on function public.recruitos_reject_candidate_consent_event_mutation() to service_role;
 
 drop trigger if exists candidate_consent_events_append_only on public.candidate_consent_events;
 create trigger candidate_consent_events_append_only
