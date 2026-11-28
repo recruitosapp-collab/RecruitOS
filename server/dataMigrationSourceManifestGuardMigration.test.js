@@ -10,7 +10,7 @@ test('new import jobs require a canonical bounded source manifest', () => {
   const end = guardSql.indexOf('$$;', start);
   assert.ok(start >= 0 && end > start);
   const body = guardSql.slice(start, end);
-  assert.match(body, /new\.operation = 'import'/);
+  assert.match(body, /new\.operation <> 'import'/);
   assert.match(body, /new\.options -> 'sourceManifest'/);
   assert.match(body, /\(select count\(\*\) from jsonb_object_keys\(v_manifest\)\) <> 4/);
   assert.match(body, /totalBytes/);
