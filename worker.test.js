@@ -97,7 +97,7 @@ test('rejects malformed or non-origin API configuration without making an upstre
   let called = false
   globalThis.fetch = async () => { called = true; return Response.json({ ok: true }) }
   try {
-    for (const origin of ['javascript:alert(1)', 'https://user:pass@api.example.test', 'https://api.example.test/base']) {
+    for (const origin of ['javascript:alert(1)', 'http://api.example.test', 'http://localhost:8787', 'https://user:pass@api.example.test', 'https://api.example.test/base']) {
       const response = await worker.fetch(new Request('https://' + productionHost + '/api/legacy-origin-test'), {
         RECRUITOS_API_ORIGIN: origin,
         ASSETS: { fetch: () => Response.error() },
