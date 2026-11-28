@@ -17,8 +17,8 @@ const dynamicMatcherNames = [...serverSource.matchAll(/const\s+(\w+)\s*=\s*url\.
   .sort()
 const expectedDynamicMatcherNames = [
   'auditMatch',
-  'controlsMatch',
   'consentRoute',
+  'controlsMatch',
   'creditsMatch',
   'detailMatch',
   'documentRoute',
