@@ -27,8 +27,8 @@ function deps({ user = owner, request = created } = {}) {
     sessions: { get: async (token) => token === 'valid-session' ? { userId: user.id, expiresAt: now() + 60_000 } : null, revoke: async () => true },
     stores: { readStore: async (key) => key === 'users' ? [user] : key === 'roles' ? roles : [] },
     policyVersion: 'privacy-policy-v1',
-  privacyNoticeVersion: 'privacy-notice-v1',
-  privacy: {
+    privacyNoticeVersion: 'privacy-notice-v1',
+    privacy: {
       createRequest: async (item) => { calls.push(['create', item]); return item; },
       listRequests: async () => ({ total: 1, items: [saved] }),
       getRequest: async () => saved,
@@ -136,7 +136,7 @@ test('rejects browser-supplied policy versions and due dates', async () => {
   const response = await handlePrivacyRoute(request('/api/privacy/requests', 'POST', {
     subjectRef: 'candidate:CND-00001', requesterRef: 'candidate:CND-00001',
     requesterType: 'data_subject', requestType: 'consent_withdrawal', channel: 'portal',
-    requestedCategories: ['consent_records'], policyVersion: 'browser-policy',
+    requestedCategories: ['consent_records'], policyVersion: 'browser-policy', dueAt: '2026-12-01T00:00:00.000Z',
   }), { ...d, tenantId, now });
   assert.equal(response.status, 400);
   assert.equal(d.calls.length, 0);
