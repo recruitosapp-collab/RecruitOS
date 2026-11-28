@@ -10,7 +10,7 @@ function isForbiddenField(key, allowAttachmentData = false) {
   const normalized = String(key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const attachmentField = /(attachmentdataurl|filedata|filebytes|contentbase64|base64data|binarydata)/.test(normalized);
   if (attachmentField) return !(allowAttachmentData && normalized === 'attachmentdataurl');
-  return /(password|passhash|salt|session|token|apikey|credential|authorization|privatekey|servicerolekey|signingkey|encryptionkey|privatefilekey|storagepath)/.test(normalized)
+  return /(password|passhash|salt|session|token|jwt|cookie|apikey|credential|authorization|privatekey|servicerolekey|signingkey|encryptionkey|privatefilekey|storagepath)/.test(normalized)
     || normalized === 'secret' || normalized.endsWith('secret') || normalized.includes('secretkey');
 }
 const RELATIONSHIP_FIELDS = {
