@@ -48,6 +48,18 @@ function makeContext(overrides = {}) {
       };
       return null;
     },
+    listRequirementRegistry: async (query) => ({
+      rows: [], total: 0, page: query.page, pageSize: query.pageSize,
+      projectionReady: false, source: 'workspace_compatibility',
+    }),
+    listCandidateRegistry: async (query) => ({
+      rows: [], total: 0, page: query.page, pageSize: query.pageSize,
+      projectionReady: false, source: 'workspace_compatibility',
+    }),
+    listInterviewRegistry: async (query) => ({
+      rows: [], total: 0, page: query.page, pageSize: query.pageSize,
+      projectionReady: false, source: 'workspace_compatibility',
+    }),
   };
   return {
     repository, sessions, stores: ownerStores, tenantId, runtimeTenantId: tenantId,
