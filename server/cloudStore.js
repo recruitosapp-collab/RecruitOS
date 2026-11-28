@@ -106,7 +106,12 @@ export async function recordCloudCandidateConsentAndAudit({
     tenantId, expectedWorkspace, workspace, auditEvents, submissions, pipelineEvents,
     candidateRows, candidateSkills, candidateEmployments, candidateEducation, candidateEvents,
   });
-  const { interviewRows, interviewEventRows } = toInterviewPersistenceRows({ interviews, events: interviewEvents });
+  let interviewRows = [];
+  let interviewEventRows = [];
+  if (interviews.length || interviewEvents.length) {
+    if (!interviews.length || !interviewEvents.length) throw new Error('RecruitOS interview persistence requires changed interviews and append-only events together.');
+    ({ interviewRows, interviewEventRows } = toInterviewPersistenceRows({ interviews, events: interviewEvents }));
+  }
   const recruitment = {
     candidates: candidatePayload.p_candidates,
     candidate_skills: candidatePayload.p_candidate_skills,
