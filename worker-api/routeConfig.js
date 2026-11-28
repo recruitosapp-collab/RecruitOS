@@ -107,8 +107,13 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {} }
   const matchedPath = candidates.find(route.matchesPath);
   const canonicalPath = candidates[0] || '';
   const allowedMethods = route.methodsForPath(matchedPath);
+  // Encoded path separators can turn a single route parameter into multiple
+  // segments after a downstream decode. Reject them at the registry boundary,
+  // including double-encoded separators discovered in the bounded candidates.
+  const hasEncodedPathSeparator = candidates.some((candidate) => /%(?:2f|5c)/i.test(candidate));
   const pathSupported = pathname === canonicalPath
     && matchedPath === canonicalPath
+    && !hasEncodedPathSeparator
     && Array.isArray(allowedMethods);
   const safeAllowedMethods = pathSupported ? [...allowedMethods] : [];
   const missingBindings = route.requiredBindings.filter((name) => !hasText(env[name]));
