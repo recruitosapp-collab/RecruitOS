@@ -229,6 +229,7 @@ async function platformReadiness(env, tenantId) {
             files: createPrivateDocumentRepository({
               ...repositoryConfig,
               encryptionKey: documentEncryptionKey,
+              bucket: env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET || 'recruitos-private-documents',
             }),
             backupIntegrity: createBackupIntegrityService({
               signingKey: env.RECRUITOS_BACKUP_SIGNING_KEY,
