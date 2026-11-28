@@ -32,7 +32,7 @@ The first public v1 slice is intentionally read-only. It exposes list and detail
 - recruiters
 - vendors
 
-GET /api/v1 returns the resource names visible to the credential's scopes and role. List responses use page, per_page (1–100), optional q, status, client_id and requirement_id. Maximum offset is 500,000. Unknown query parameters and overlong values are rejected.
+GET /api/v1 returns the resource names visible to the credential's scopes and role. List responses use page, per_page (1–100), optional q, status, client_id and requirement_id. Maximum offset is 500,000. Unknown query parameters, repeated query parameters (including duplicate page/filter keys), and overlong values are rejected to avoid ambiguous proxy/cache interpretation.
 
 The current read adapter uses the tenant-scoped Supabase workspace_stores compatibility snapshot and applies an explicit field projection. It does not yet replace the resource-specific normalized registry RPCs for every module. The next parity increment should prefer each module's relational read projection and retain the complete compatibility fallback only when its reconciliation contract says it is safe.
 
