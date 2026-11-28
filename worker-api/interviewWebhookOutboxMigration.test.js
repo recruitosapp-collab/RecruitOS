@@ -43,7 +43,7 @@ test('precise event replaces a same-transaction generic compatibility event with
 test('workspace compatibility trigger emits a generic event only when no new persisted interview event exists', async () => {
   const sql = await readFile(migrationUrl, 'utf8');
   assert.match(sql, /recruitos_emit_interview_workspace_changes\(new\.tenant_id/i);
-  assert.match(sql, /from public\.interview_events e[\s\S]*?e\.event_id::text\s*=\s*history\.value->>'id'/i);
+  assert.match(sql, /from public\.interview_events e[\s\S]*?e\.event_id::text\s*=\s*history\.value->>'id'[\s\S]*?interview-event:/i);
   assert.match(sql, /v_idempotency_key\s*:=\s*'ws:'/i);
   assert.doesNotMatch(sql, /recruitos_emit_webhook_array_changes\(new\.tenant_id,\s*new\.updated_at,\s*'Interview'/i);
 });
