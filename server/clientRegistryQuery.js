@@ -179,11 +179,12 @@ const CLIENT_DETAIL_PUBLIC_KEYS = new Set([
   'id', 'clientCode', 'companyName', 'name', 'industry', 'companySize',
   'status', 'pipelineStage', 'ownerId', 'source', 'createdAt', 'updatedAt',
 ]);
+const CLIENT_RECORD_ID_MAX_LENGTH = 120;
 
 /** Validates one bounded client detail RPC result and rejects private or unexpected columns. */
 export function normalizeClientRegistryRecord(result) {
   const rows = result?.rows;
-  const total = Number(result?.total);
+  const total = result?.total;
   const projectionReady = result?.projection_ready ?? result?.projectionReady;
   if (!Array.isArray(rows) || !Number.isSafeInteger(total) || total < 0
     || typeof projectionReady !== 'boolean') {
@@ -205,11 +206,18 @@ export function normalizeClientRegistryRecord(result) {
     || Object.keys(source).some((key) => !CLIENT_DETAIL_PUBLIC_KEYS.has(key))) {
     throw new Error('RecruitOS client detail registry returned a field outside the public projection.');
   }
+  for (const key of CLIENT_DETAIL_PUBLIC_KEYS) {
+    if (source[key] != null && !['createdAt', 'updatedAt'].includes(key) && typeof source[key] !== 'string') {
+      throw new Error('RecruitOS client detail registry returned an invalid field type.');
+    }
+  }
   const record = clientListRow(source);
-  if (!record.id || record.id.length > MAX_ID_LENGTH || !record.companyName
-    || record.companyName.length > 240 || !ALLOWED_STATUSES.has(record.status)
-    || record.clientCode.length > 64 || record.ownerId && record.ownerId.length > MAX_ID_LENGTH
-    || record.pipelineStage.length > 64 || record.source.length > 80) {
+  if (!record.id || record.id.length > CLIENT_RECORD_ID_MAX_LENGTH || !record.companyName
+    || record.companyName.length > 200 || !ALLOWED_STATUSES.has(record.status)
+    || record.clientCode.length > 120 || record.industry.length > 120
+    || record.companySize.length > 40 || record.ownerId && record.ownerId.length > MAX_ID_LENGTH
+    || (record.pipelineStage && !ALLOWED_LEAD_STAGES.has(record.pipelineStage))
+    || record.source.length > 120) {
     throw new Error('RecruitOS client detail registry returned an invalid client record.');
   }
   for (const timestamp of [record.createdAt, record.updatedAt]) {
