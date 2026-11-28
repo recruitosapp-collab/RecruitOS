@@ -135,16 +135,13 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
         reportsToId: null, ...credentials, active: true, createdAt: new Date(now()).toISOString(),
       };
       if (typeof stores.bootstrapOwner !== 'function') return json({ error: 'Atomic owner setup is not available yet.' }, 503);
-      const bootstrap = await stores.bootstrapOwner(user);
-      if (!bootstrap.created) return json({ error: 'Workspace admin is already set up.' }, 409);
-      const auditEvents = await stores.readStore('audit-events') ?? [];
-      if (!Array.isArray(auditEvents)) return json({ error: 'Workspace audit store is unavailable.' }, 503);
-      auditEvents.push({
+      const ownerAuditEvent = {
         id: globalThis.crypto.randomUUID(), actorId: user.id, actorName: user.name,
         action: 'initialized', entityType: 'WorkspaceOwner', entityId: user.id,
         changedFields: ['account', 'owner_role'], at: new Date(now()).toISOString(),
-      });
-      await stores.writeStore('audit-events', auditEvents);
+      };
+      const bootstrap = await stores.bootstrapOwner(user, ownerAuditEvent);
+      if (!bootstrap.created) return json({ error: 'Workspace admin is already set up.' }, 409);
       const session = await sessions.create(user.id, SESSION_TTL_MS);
       const roles = await stores.readStore('roles');
       return json({ user: publicUser(user, roles) }, 201, { 'Set-Cookie': sessionCookie(session.token) });
