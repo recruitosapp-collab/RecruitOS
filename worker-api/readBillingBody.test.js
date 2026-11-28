@@ -57,3 +57,55 @@ test('returns an empty byte array for a bodyless request', async () => {
   const result = await readRawBody(new Request(url), 8);
   assert.deepEqual(result.bytes, new Uint8Array(0));
 });
+
+
+test('rejects non-byte stream chunks and cancels the reader', async () => {
+  let cancelled = false;
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new ArrayBuffer(4));
+    },
+    cancel() { cancelled = true; },
+  });
+  const result = await readRawBody(new Request(url, { method: 'POST', body: stream, duplex: 'half' }), 16);
+  assert.equal(result.status, 400);
+  assert.equal(cancelled, true);
+});
+
+test('releases the reader lock when a stream errors during read', async () => {
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.error(new Error('synthetic stream failure'));
+    },
+  });
+  const result = await readRawBody(new Request(url, { method: 'POST', body: stream, duplex: 'half' }), 16);
+  assert.equal(result.status, 400);
+  assert.equal(stream.locked, false);
+});
+
+test('rejects unsafe Content-Length integers before acquiring a reader', async () => {
+  let reads = 0;
+  let cancelled = false;
+  const result = await readRawBody({
+    headers: new Headers({ 'content-length': '9007199254740992' }),
+    body: {
+      getReader() { reads += 1; throw new Error('must not read'); },
+      cancel: async () => { cancelled = true; },
+    },
+  }, 16);
+  assert.equal(result.status, 413);
+  assert.equal(reads, 0);
+  assert.equal(cancelled, true);
+});
+
+test('accepts a streamed body exactly at the byte limit', async () => {
+  const expected = new Uint8Array(16).fill(7);
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(expected);
+      controller.close();
+    },
+  });
+  const result = await readRawBody(new Request(url, { method: 'POST', body: stream, duplex: 'half' }), 16);
+  assert.deepEqual(result.bytes, expected);
+});
