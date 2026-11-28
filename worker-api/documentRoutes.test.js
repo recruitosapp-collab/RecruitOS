@@ -24,6 +24,13 @@ function harness({ actor = owner, users = [owner], docs = [], workspace = { cand
   const stores = {
     async readStore(key) { return data[key] ?? null; },
     async writeStore(key, value) { data[key] = value; writes.push({ key, value }); },
+    async writeDocumentsAndAudit(expected, documents, events) {
+      if (JSON.stringify(data.documents) !== JSON.stringify(expected)) return { saved: false, reason: 'conflict' };
+      data.documents = documents;
+      data['audit-events'] = [...data['audit-events'], ...events];
+      writes.push({ key: 'documents+audit-events', value: { documents, events } });
+      return { saved: true };
+    },
   };
   const sessions = {
     async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; },
@@ -174,4 +181,27 @@ test('batch consent-withdrawal review validates unique bounded IDs', async () =>
   const response = await handleDocumentRoute(request('/api/documents/retention/review-required', 'POST', { documentIds: ['cv-1', 'cv-1'] }), h);
   assert.equal(response.status, 400);
   assert.equal(h.writes.length, 0);
+});
+
+test('consent-withdrawal CV review requires atomic document and audit persistence', async () => {
+  const h = harness({ docs: [
+    { id: 'cv-1', title: 'Candidate CV', type: 'Candidate CV', candidateId: 'candidate-1' },
+  ] });
+  const before = structuredClone(h.data.documents);
+  delete h.stores.writeDocumentsAndAudit;
+  const response = await handleDocumentRoute(request('/api/documents/retention/review-required', 'POST', { documentIds: ['cv-1'] }), h);
+  assert.equal(response.status, 503);
+  assert.deepEqual(h.data.documents, before);
+  assert.equal(h.data['audit-events'].length, 0);
+});
+
+test('consent-withdrawal CV review returns conflict without partial document or audit writes', async () => {
+  const h = harness({ docs: [
+    { id: 'cv-1', title: 'Candidate CV', type: 'Candidate CV', candidateId: 'candidate-1' },
+  ] });
+  h.stores.writeDocumentsAndAudit = async () => ({ saved: false, reason: 'conflict' });
+  const response = await handleDocumentRoute(request('/api/documents/retention/review-required', 'POST', { documentIds: ['cv-1'] }), h);
+  assert.equal(response.status, 409);
+  assert.equal(h.data.documents[0].retentionStatus, undefined);
+  assert.equal(h.data['audit-events'].length, 0);
 });

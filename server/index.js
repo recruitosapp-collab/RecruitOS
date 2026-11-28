@@ -8,7 +8,7 @@ import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
-import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
+import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner, writeCloudCandidateConsentAndAudit, writeCloudDocumentsAndAudit } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
@@ -1175,6 +1175,9 @@ const server = createServer(async (request, response) => {
         const enforcementEnabled = billingSettings.billing?.enforcementEnabled === true
         if (enforcementEnabled && !isModuleEnabled(entitlements, 'Candidates')) return send(response, 403, { error: 'Candidate consent management is not included in this workspace plan.' })
         const input = await bodyOf(request)
+        if (!input || typeof input !== 'object' || Array.isArray(input)) return send(response, 400, { error: 'Candidate consent request is invalid.' })
+        const idempotencyHeader = request.headers['idempotency-key']
+        if (idempotencyHeader && String(input.idempotencyKey || '') !== String(idempotencyHeader)) return send(response, 400, { error: 'Consent idempotency header does not match the request.' })
         let candidateId = ''
         try { candidateId = decodeURIComponent(consentRoute[1]) } catch { return send(response, 400, { error: 'Candidate ID is invalid.' }) }
         let consentResult = null
@@ -1185,13 +1188,29 @@ const server = createServer(async (request, response) => {
           const settings = await readStore(settingsFile) || {}
           const result = applyCandidateConsentAction(current, candidateId, input, actor, Date.now, settings.timezone || 'Asia/Kolkata')
           if (!result.ok) { consentFailure = { status: result.status, error: result.error }; return }
-          await writeStore(workspaceFile, result.workspace)
-          consentResult = { candidate: result.candidate, interviews: roleCan(actor, 'Interviews') && (!enforcementEnabled || isModuleEnabled(entitlements, 'Interviews')) ? result.interviews : null }
-          auditEvents = result.auditEvents
+          if (!result.duplicate) {
+            if (cloudPersistenceEnabled) {
+              const persisted = await writeCloudCandidateConsentAndAudit({
+                expectedWorkspace: current,
+                workspace: result.workspace,
+                consentEvent: result.candidate.consentHistory?.at(-1),
+                auditEvents: result.auditEvents,
+              })
+              if (!persisted.saved) { consentFailure = { status: 409, error: 'Candidate consent changed concurrently. Reload the profile and try again.' }; return }
+            } else {
+              await writeStore(workspaceFile, result.workspace)
+            }
+            auditEvents = result.auditEvents
+          }
+          consentResult = {
+            candidate: result.candidate,
+            interviews: roleCan(actor, 'Interviews') && (!enforcementEnabled || isModuleEnabled(entitlements, 'Interviews')) ? result.interviews : null,
+            duplicate: result.duplicate === true,
+          }
         })
         if (consentFailure) return send(response, consentFailure.status, { error: consentFailure.error })
         if (!consentResult) return send(response, 503, { error: 'Candidate consent could not be saved. Try again.' })
-        await persistAuditEvents(auditEvents)
+        if (!cloudPersistenceEnabled && auditEvents.length) await persistAuditEvents(auditEvents)
         return send(response, 200, consentResult)
       }
       if (url.pathname === '/api/workspace' && request.method === 'GET') {
@@ -1312,6 +1331,7 @@ const server = createServer(async (request, response) => {
         }
         let updatedDocuments = null
         let auditEvents = []
+        let documentConflict = false
         await queueWrite('documents', async () => {
           const current = await readStore(documentsFile) || []
           const selected = ids.map((id) => current.find((document) => String(document.id) === String(id)))
@@ -1321,12 +1341,19 @@ const server = createServer(async (request, response) => {
           const next = current.map((document) => selectedIds.has(String(document.id))
             ? { ...document, retentionStatus: 'Review Required', retentionReviewAt: at, retentionReviewBy: null, retentionReason: 'Candidate consent withdrawn' }
             : document)
-          await writeStore(documentsFile, next)
+          const events = documentAuditDiff(current, next, actor)
+          if (cloudPersistenceEnabled) {
+            const persisted = await writeCloudDocumentsAndAudit(current, next, events)
+            if (!persisted.saved) { documentConflict = true; return }
+          } else {
+            await writeStore(documentsFile, next)
+            auditEvents = events
+          }
           updatedDocuments = next.filter((document) => selectedIds.has(String(document.id)))
-          auditEvents = documentAuditDiff(current, next, actor)
         })
+        if (documentConflict) return send(response, 409, { error: 'Candidate CV records changed concurrently. Reload and retry the review.' })
         if (!updatedDocuments) return send(response, 404, { error: 'One or more candidate CV documents were not found or cannot be updated.' })
-        await persistAuditEvents(auditEvents)
+        if (!cloudPersistenceEnabled && auditEvents.length) await persistAuditEvents(auditEvents)
         return send(response, 200, { documents: updatedDocuments })
       }
       const retentionRoute = url.pathname.match(/^\/api\/documents\/([^/]+)\/retention$/)

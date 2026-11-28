@@ -197,3 +197,20 @@ test('validates consent date against the agency calendar rather than UTC midnigh
   assert.equal(result.ok, true);
   assert.equal(result.candidate.consentDate, '2026-11-27');
 });
+
+test('consent capture idempotency replays the original result and rejects key reuse with changed evidence', () => {
+  const key = '5a6c1d6e-0e8d-4f8d-9c1a-123456789abc';
+  const input = capture({ idempotencyKey: key });
+  const first = applyCandidateConsentAction(workspace(), 'candidate-1', input, actor, fixedNow);
+  assert.equal(first.ok, true);
+  assert.equal(first.candidate.consentHistory[0].candidateId, 'candidate-1');
+  const replay = applyCandidateConsentAction(first.workspace, 'candidate-1', input, actor, fixedNow);
+  assert.equal(replay.ok, true);
+  assert.equal(replay.duplicate, true);
+  assert.deepEqual(replay.candidate, first.candidate);
+  assert.deepEqual(replay.auditEvents, []);
+  const changed = applyCandidateConsentAction(first.workspace, 'candidate-1', capture({ idempotencyKey: key, method: 'WhatsApp' }), actor, fixedNow);
+  assert.equal(changed.ok, false);
+  assert.equal(changed.status, 409);
+});
+

@@ -33,6 +33,7 @@ const CONSENT_FIELDS = [
 const hasOwn = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 const clone = (value) => value === undefined ? undefined : structuredClone(value);
 const makeId = () => globalThis.crypto.randomUUID();
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function isDefaultConsentValue(field, value) {
   if (field === 'consentStatus') return value === 'Not captured';
@@ -143,6 +144,26 @@ export function applyCandidateConsentAction(workspace, candidateId, input, actor
   const candidate = matches[0];
   const history = candidate.consentHistory == null ? [] : candidate.consentHistory;
   if (!Array.isArray(history)) return validationError('Candidate consent history is invalid; review the record before changing consent.', 409);
+  const idempotencyKey = typeof input.idempotencyKey === 'string' ? input.idempotencyKey.trim() : '';
+  if (idempotencyKey && !UUID_PATTERN.test(idempotencyKey)) return validationError('Consent idempotency key must be a UUID.');
+  if (idempotencyKey) {
+    const existingEvent = history.find((event) => String(event?.id || '') === idempotencyKey);
+    if (existingEvent) {
+      const expectedAction = input.action === 'capture' ? 'captured' : input.action === 'withdraw' ? 'withdrawn' : '';
+      const sameCapture = expectedAction === 'captured'
+        && existingEvent.consentDate === input.consentDate
+        && existingEvent.method === String(input.method || '').trim()
+        && JSON.stringify(existingEvent.purposes || []) === JSON.stringify(input.purposes || [])
+        && existingEvent.noticeVersion === String(input.noticeVersion || '').trim()
+        && (existingEvent.evidenceReference || '') === String(input.evidenceReference || '').trim();
+      const sameWithdrawal = expectedAction === 'withdrawn' && existingEvent.reason === String(input.reason || '').trim();
+      if (existingEvent.action !== expectedAction || existingEvent.actorId !== actor.id || !(sameCapture || sameWithdrawal)) {
+        return validationError('This consent idempotency key was already used for a different action.', 409);
+      }
+      return { ok: true, duplicate: true, workspace, candidate, interviews: Array.isArray(workspace.interviews) ? workspace.interviews : [], auditEvents: [] };
+    }
+  }
+  const consentEventId = idempotencyKey || makeId();
 
   const timestamp = typeof now === 'function' ? now() : now;
   const atDate = new Date(timestamp);
@@ -197,8 +218,9 @@ export function applyCandidateConsentAction(workspace, candidateId, input, actor
       'consentCapturedBy', 'consentHistory',
     ];
     const event = {
-      id: makeId(),
+      id: consentEventId,
       action,
+      candidateId: id,
       at,
       actorId: actor.id,
       consentDate,
@@ -229,7 +251,7 @@ export function applyCandidateConsentAction(workspace, candidateId, input, actor
     }
     action = 'withdrawn';
     changedFields = ['consentStatus', 'consentWithdrawnAt', 'consentWithdrawalReason', 'consentWithdrawnBy', 'consentHistory'];
-    const event = { id: makeId(), action, at, actorId: actor.id, reason };
+    const event = { id: consentEventId, action, candidateId: id, at, actorId: actor.id, reason };
     updated = {
       ...candidate,
       consentStatus: 'Withdrawn',
@@ -300,5 +322,5 @@ export function applyCandidateConsentAction(workspace, candidateId, input, actor
     candidate: updated,
     interviews: Array.isArray(interviews) ? interviews : [],
     auditEvents,
-  };
-}
+    duplicate: false,
+  }

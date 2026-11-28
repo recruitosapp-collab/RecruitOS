@@ -113,6 +113,37 @@ export function createTenantStoreRepository({
       return { saved: result.saved, reason: result.reason || null };
     },
 
+    async writeCandidateConsentAndAudit(expectedWorkspace, workspace, consentEvent, auditEvents) {
+      if (!expectedWorkspace || typeof expectedWorkspace !== 'object' || !workspace || typeof workspace !== 'object'
+        || !consentEvent || typeof consentEvent !== 'object' || !Array.isArray(auditEvents)) {
+        throw new Error('RecruitOS candidate consent transaction is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_record_candidate_consent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_tenant_id: tenantId, p_expected_workspace: expectedWorkspace, p_workspace: workspace, p_consent_event: consentEvent, p_audit_events: auditEvents }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS candidate consent transaction returned an invalid response.'); }
+      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS candidate consent transaction returned an unexpected result.');
+      return { saved: result.saved, duplicate: result.duplicate === true, reason: result.reason || null };
+    },
+
+    async writeDocumentsAndAudit(expectedDocuments, documents, events) {
+      if (!Array.isArray(expectedDocuments) || !Array.isArray(documents) || !Array.isArray(events)) {
+        throw new Error('RecruitOS document audit transaction is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_update_documents_with_audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_tenant_id: tenantId, p_expected_documents: expectedDocuments, p_documents: documents, p_audit_events: events }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS document audit transaction returned an invalid response.'); }
+      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS document audit transaction returned an unexpected result.');
+      return { saved: result.saved, reason: result.reason || null };
+    },
+
     async writeStore(storeKey, payload) {
       validateStoreKey(storeKey);
       const url = new URL('/rest/v1/workspace_stores', projectUrl);

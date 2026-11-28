@@ -277,8 +277,12 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       const next = documents.map((document) => selectedIds.has(String(document.id))
         ? { ...document, retentionStatus: 'Review Required', retentionReviewAt: at, retentionReviewBy: null, retentionReason: 'Candidate consent withdrawn' }
         : document);
-      await stores.writeStore('documents', next);
-      await persistAudit(stores, documentAuditDiff(documents, next, actor));
+      const events = documentAuditDiff(documents, next, actor);
+      if (typeof stores.writeDocumentsAndAudit !== 'function') {
+        return json({ error: 'Atomic document audit persistence is not configured.' }, 503);
+      }
+      const persisted = await stores.writeDocumentsAndAudit(documents, next, events);
+      if (!persisted?.saved) return json({ error: 'Candidate CV records changed concurrently. Reload and retry the review.' }, 409);
       return json({ documents: next.filter((document) => selectedIds.has(String(document.id))) });
     }
 

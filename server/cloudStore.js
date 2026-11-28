@@ -147,3 +147,37 @@ export async function importCloudAiCreditLedger(entries) {
   }
   return { imported: rows.length }
 }
+
+export async function writeCloudCandidateConsentAndAudit({ expectedWorkspace, workspace, consentEvent, auditEvents }) {
+  if (!cloudPersistenceEnabled) throw new Error('Candidate consent requires RecruitOS cloud persistence.');
+  if (!expectedWorkspace || typeof expectedWorkspace !== 'object' || !workspace || typeof workspace !== 'object'
+    || !consentEvent || typeof consentEvent !== 'object' || !Array.isArray(auditEvents)) {
+    throw new Error('RecruitOS candidate consent transaction is invalid.');
+  }
+  const { data, error } = await supabase.rpc('recruitos_record_candidate_consent', {
+    p_tenant_id: tenantId,
+    p_expected_workspace: expectedWorkspace,
+    p_workspace: workspace,
+    p_consent_event: consentEvent,
+    p_audit_events: auditEvents,
+  });
+  if (error) throw new Error('Could not atomically persist RecruitOS candidate consent evidence.');
+  if (!data || typeof data.saved !== 'boolean') throw new Error('RecruitOS candidate consent transaction returned an invalid result.');
+  return { saved: data.saved, duplicate: data.duplicate === true, reason: data.reason || null };
+}
+
+export async function writeCloudDocumentsAndAudit(expectedDocuments, documents, auditEvents) {
+  if (!cloudPersistenceEnabled) throw new Error('Document audit persistence requires RecruitOS cloud persistence.');
+  if (!Array.isArray(expectedDocuments) || !Array.isArray(documents) || !Array.isArray(auditEvents)) {
+    throw new Error('RecruitOS document audit transaction is invalid.');
+  }
+  const { data, error } = await supabase.rpc('recruitos_update_documents_with_audit', {
+    p_tenant_id: tenantId,
+    p_expected_documents: expectedDocuments,
+    p_documents: documents,
+    p_audit_events: auditEvents,
+  });
+  if (error) throw new Error('Could not atomically persist RecruitOS document audit changes.');
+  if (!data || typeof data.saved !== 'boolean') throw new Error('RecruitOS document audit transaction returned an invalid result.');
+  return { saved: data.saved, reason: data.reason || null };
+}

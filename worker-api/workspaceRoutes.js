@@ -183,6 +183,9 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
     if (!roleCan(actor, roles, 'Candidates', 'write')) return json({ error: 'This role cannot manage candidate consent.' }, 403);
     const parsed = await readJson(request);
     if (parsed.error) return json({ error: parsed.error }, parsed.status);
+    if (!parsed.value || typeof parsed.value !== 'object' || Array.isArray(parsed.value)) return json({ error: 'Candidate consent request is invalid.' }, 400);
+    const idempotencyHeader = request.headers.get('idempotency-key');
+    if (idempotencyHeader && parsed.value.idempotencyKey !== idempotencyHeader) return json({ error: 'Consent idempotency header does not match the request.' }, 400);
     let candidateId;
     try { candidateId = decodeURIComponent(consentRoute[1]); }
     catch { return json({ error: 'Candidate ID is invalid.' }, 400); }
@@ -196,11 +199,16 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       }
       const result = applyCandidateConsentAction(current, candidateId, parsed.value, actor, now, settings.timezone || 'Asia/Kolkata');
       if (!result.ok) return { status: result.status, body: { error: result.error } };
-      await stores.writeStore('workspace', result.workspace);
-      await persistAudit(stores, result.auditEvents);
       const canReadInterviews = roleCan(actor, roles, 'Interviews')
         && (!enforcementEnabled || isModuleEnabled(entitlements, 'Interviews'));
-      return { status: 200, body: { candidate: result.candidate, interviews: canReadInterviews ? result.interviews : null } };
+      if (result.duplicate) return { status: 200, body: { candidate: result.candidate, interviews: canReadInterviews ? result.interviews : null, duplicate: true } };
+      if (typeof stores.writeCandidateConsentAndAudit !== 'function') {
+        return { status: 503, body: { error: 'Atomic candidate consent persistence is not configured.' } };
+      }
+      const consentEvent = result.candidate.consentHistory?.at(-1);
+      const persisted = await stores.writeCandidateConsentAndAudit(current, result.workspace, consentEvent, result.auditEvents);
+      if (!persisted?.saved) return { status: 409, body: { error: 'Candidate consent changed concurrently. Reload the profile and try again.' } };
+      return { status: 200, body: { candidate: result.candidate, interviews: canReadInterviews ? result.interviews : null, duplicate: persisted.duplicate === true } };
     });
     writeQueue = operation.catch(() => {});
     try {

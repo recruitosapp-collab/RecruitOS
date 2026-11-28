@@ -46,3 +46,7 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 ## Accessibility and responsive behavior
 
 Keyboard-operable menus/dialogs, visible focus, labels and validation messages; do not encode status by color alone. On narrow screens, turn wide registers into compact cards or horizontally scrollable tables without hiding key actions.
+
+## Candidate consent persistence and retry behavior — 2026-11-28
+
+Consent capture/withdrawal requests include a UUID idempotency key. The Worker and Node cloud adapters persist the candidate/interview workspace snapshot, immutable consent event, current projection and audit events in one tenant-serialized transaction. Replaying the same key and evidence returns the original result; reusing a key with changed evidence is rejected. If the relational projection is missing or does not match the workspace history, the API fails closed rather than inventing a backfill. CV retention review uses its own compare-and-write transaction and exposes a retryable conflict/error state.

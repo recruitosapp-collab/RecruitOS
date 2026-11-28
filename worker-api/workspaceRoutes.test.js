@@ -31,11 +31,19 @@ function consentRequest(candidateId, body, headers = {}) {
   });
 }
 function harness({ actor = owner, workspace = baseWorkspace(), settings = {} } = {}) {
-  const data = { users: [actor], roles, workspace, settings, 'audit-events': [] };
+  const data = { users: [actor], roles, workspace, settings, 'audit-events': [], consentEvents: [] };
   const writes = [];
   const stores = {
     async readStore(key) { return data[key] ?? null; },
     async writeStore(key, value) { data[key] = value; writes.push({ key, value }); },
+    async writeCandidateConsentAndAudit(expected, next, consentEvent, events) {
+      if (JSON.stringify(data.workspace) !== JSON.stringify(expected)) return { saved: false, reason: 'conflict' };
+      data.workspace = next;
+      data['audit-events'] = [...data['audit-events'], ...events];
+      data.consentEvents.push(consentEvent);
+      writes.push({ key: 'workspace+consent+audit', value: { consentEvent, events } });
+      return { saved: true, duplicate: false };
+    },
   };
   const sessions = { async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {} };
   return { data, writes, stores, sessions };
@@ -239,4 +247,48 @@ test('Worker rejects a new candidate with client-forged consent evidence', async
   assert.equal(response.status, 400);
   assert.match((await response.json()).error, /only be captured or withdrawn through the consent workflow/);
   assert.equal(h.data.workspace.candidates.length, 1);
+});
+
+test('Worker consent fails closed when atomic relational persistence is unavailable', async () => {
+  const h = harness();
+  const before = structuredClone(h.data.workspace);
+  delete h.stores.writeCandidateConsentAndAudit;
+  const response = await handleWorkspaceRoute(consentRequest('candidate-1', {
+    action: 'capture', consentDate: '2026-11-25', method: 'Email',
+    purposes: ['recruitment_and_job_matching'], noticeVersion: 'privacy-notice-v1',
+  }), h);
+  assert.equal(response.status, 503);
+  assert.deepEqual(h.data.workspace, before);
+  assert.equal(h.data['audit-events'].length, 0);
+});
+
+test('Worker consent reports an optimistic concurrency conflict without partial writes', async () => {
+  const h = harness();
+  const before = structuredClone(h.data.workspace);
+  h.stores.writeCandidateConsentAndAudit = async () => ({ saved: false, reason: 'conflict' });
+  const response = await handleWorkspaceRoute(consentRequest('candidate-1', {
+    action: 'capture', consentDate: '2026-11-25', method: 'Email',
+    purposes: ['recruitment_and_job_matching'], noticeVersion: 'privacy-notice-v1',
+  }), h);
+  assert.equal(response.status, 409);
+  assert.deepEqual(h.data.workspace, before);
+  assert.equal(h.data['audit-events'].length, 0);
+});
+
+test('Worker consent replays the same idempotency key without a second relational write', async () => {
+  const h = harness();
+  const body = {
+    action: 'capture', idempotencyKey: '5a6c1d6e-0e8d-4f8d-9c1a-123456789abc',
+    consentDate: '2026-11-25', method: 'Email',
+    purposes: ['recruitment_and_job_matching'], noticeVersion: 'privacy-notice-v1',
+  };
+  const first = await handleWorkspaceRoute(consentRequest('candidate-1', body, { 'Idempotency-Key': body.idempotencyKey }), h);
+  assert.equal(first.status, 200);
+  assert.equal(h.data.consentEvents.length, 1);
+  const writeCount = h.writes.length;
+  const retry = await handleWorkspaceRoute(consentRequest('candidate-1', body, { 'Idempotency-Key': body.idempotencyKey }), h);
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json()).duplicate, true);
+  assert.equal(h.data.consentEvents.length, 1);
+  assert.equal(h.writes.length, writeCount);
 });

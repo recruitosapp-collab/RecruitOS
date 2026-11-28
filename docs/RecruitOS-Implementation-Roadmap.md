@@ -81,3 +81,12 @@ Paid services or subscriptions, external account changes, WhatsApp/email/calenda
 ## Working rule
 
 Continue through the roadmap without asking for another “next” prompt. Stop only for a decision that cannot safely be inferred, a needed credential/permission, an external/paid action, or a genuine blocker. Consolidate related edits and run existing build/lint checks at useful milestones to conserve usage.
+
+## 2026-11-28 Candidate consent relational persistence
+
+- [x] Add tenant-scoped `candidate_consent_events` append-only history and `candidate_consent_current` projection with a service-role-only, tenant-serialized RPC.
+- [x] Persist candidate consent, interview cancellation changes and audit events atomically with optimistic workspace comparison; add request idempotency keys and replay-safe responses.
+- [x] Port the sibling atomic CV review/document-audit RPC into this dependency chain and use it from Node cloud compatibility and Worker document routes.
+- [ ] Apply both migrations only in disposable PostgreSQL staging; verify capture/withdraw/re-capture, idempotent replay, concurrent same-candidate actions, audit rollback, RLS/grants and two-tenant isolation.
+- [ ] Reconcile legacy consent history before any non-default existing candidate can be changed; no automatic Preview or legacy-data backfill is performed.
+- [ ] Reconcile interview cancellation semantics with PR #61 and verify the full Candidate/Interview browser workflow before enabling the consent UI.

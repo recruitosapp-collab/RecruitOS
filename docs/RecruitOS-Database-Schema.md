@@ -43,7 +43,8 @@ Hierarchy is `users.reports_to_user_id`, constrained to the same tenant and prot
 | `candidate_skills` | candidate, normalized skill, proficiency/years |
 | `candidate_employments` / `candidate_education` | candidate, employer/school, dates, role/degree, details |
 | `candidate_documents` | candidate, private document asset, type, uploaded by, consent/retention metadata |
-| `candidate_consent_events` | candidate, action (`captured`/`withdrawn`), method, purpose codes, privacy notice version, optional evidence reference, consent date, actor, timestamp; append-only and tenant-scoped |
+| `candidate_consent_events` | tenant, candidate ID, action (`captured`/`withdrawn`), method, purpose codes, privacy notice version, optional evidence reference, consent date/reason, actor and timestamp; append-only, tenant-scoped, service-role RPC only |
+| `candidate_consent_current` | tenant/candidate current status, consent date/method/purposes/notice/evidence, captured/withdrawn actor and timestamps, last immutable event ID |
 | `submissions` | candidate, requirement, client, recruiter/vendor source, submitted time, status, ownership/duplicate decision |
 | `pipeline_events` | submission, from/to stage, actor, timestamp, notes |
 | `interviews` | submission, round, datetime, time zone, interviewer, meeting link, status, feedback and reschedule history |
@@ -110,3 +111,7 @@ These structures are a design target only; the current local JSON prototype does
 - Subscription, invoice, payment, credit, override and plan-change events are auditable.
 - Gateway webhooks require signature verification, idempotency and safe retry handling.
 - Plan deletion should be soft/deactivation only when subscriptions or historical invoices reference it.
+
+## Candidate consent relational persistence — 2026-11-28
+
+The dedicated candidate consent action writes the workspace candidate/interview snapshot, metadata-only audit events, an append-only `candidate_consent_events` row and a `candidate_consent_current` projection through one tenant-serialized PostgreSQL RPC. The RPC compares the expected workspace snapshot, validates the candidate/event/actor transition, and is executable only by the server-side service role. Consent event IDs are idempotency keys. Legacy consent history is not automatically backfilled; a non-default legacy state without a matching relational projection fails closed for manual reconciliation. The atomic CV review/audit RPC is included as the prerequisite for consent-withdrawal retention updates. Both migrations remain unapplied pending disposable PostgreSQL replay and concurrency tests.
