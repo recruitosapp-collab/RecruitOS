@@ -651,7 +651,7 @@ export async function handleDataMigrationRoute(request, {
     return json({ job, idempotent: job.created === false });
   }
 
-  const match = path.match(/^\/api\/data-migration\/jobs\/([0-9a-f-]{36})(?:\/(chunks|preview|commit|download|cancel|events))?$/i);
+  const match = path.match(/^\/api\/integrations\/data-migration\/jobs\/([0-9a-f-]{36})(?:\/(chunks|preview|commit|download|cancel|events))?$/i);
   if (!match) return json({ error: 'Data migration route was not found.' }, 404);
   const jobId = match[1].toLowerCase();
   const action = match[2] || '';
