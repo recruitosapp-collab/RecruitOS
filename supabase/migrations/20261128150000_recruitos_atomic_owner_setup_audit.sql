@@ -59,6 +59,65 @@ begin
   if v_event_at is null then
     raise exception 'RecruitOS owner audit timestamp is required' using errcode = '22023';
   end if;
+  if p_session is not null then
+    if jsonb_typeof(p_session) is distinct from 'object'
+       or coalesce(p_session->>'token_hash', '') !~ '^[0-9a-f]{64}  select payload into v_users from public.workspace_stores
+    where tenant_id = p_tenant_id and store_key = 'users' for update;
+  if not found then
+    v_users := '[]'::jsonb;
+  elsif jsonb_typeof(v_users) is distinct from 'array' then
+    raise exception 'RecruitOS user store is invalid' using errcode = '22023';
+  end if;
+  if jsonb_array_length(v_users) > 0 then
+    return jsonb_build_object('created', false, 'reason', 'already_initialized', 'users', v_users);
+  end if;
+  select payload into v_audit_events from public.workspace_stores
+    where tenant_id = p_tenant_id and store_key = 'audit-events' for update;
+  if not found then
+    v_audit_events := '[]'::jsonb;
+  elsif jsonb_typeof(v_audit_events) is distinct from 'array' then
+    raise exception 'RecruitOS audit store is invalid' using errcode = '22023';
+  end if;
+  if exists (select 1 from jsonb_array_elements(v_audit_events) as event where event->>'id' = v_audit_id::text) then
+    raise exception 'RecruitOS owner audit event already exists' using errcode = '23505';
+  end if;
+  v_users := jsonb_build_array(p_user);
+  insert into public.workspace_stores (tenant_id, store_key, payload, updated_at)
+    values (p_tenant_id, 'users', v_users, now())
+    on conflict (tenant_id, store_key) do update set payload = excluded.payload, updated_at = excluded.updated_at;
+  insert into public.workspace_memberships (tenant_id, user_id, role_key, status, updated_at)
+    values (p_tenant_id, v_user_id::text, 'owner', 'active', now())
+    on conflict (tenant_id, user_id) do update set role_key = 'owner', status = 'active', updated_at = now();
+  if p_session is not null then
+    insert into public.recruitos_sessions (tenant_id, token_hash, user_id, expires_at)
+      values (p_tenant_id, p_session->>'token_hash', v_user_id, v_session_expires_at);
+  end if;
+  v_audit_events := v_audit_events || jsonb_build_array(p_audit_event);
+  insert into public.workspace_stores (tenant_id, store_key, payload, updated_at)
+    values (p_tenant_id, 'audit-events', v_audit_events, now())
+    on conflict (tenant_id, store_key) do update set payload = excluded.payload, updated_at = excluded.updated_at;
+  return jsonb_build_object('created', true, 'users', v_users, 'session_created', p_session is not null);
+end;
+$$;
+revoke all on function public.recruitos_bootstrap_workspace_owner_with_audit(uuid, jsonb, jsonb, jsonb) from public, anon, authenticated;
+grant execute on function public.recruitos_bootstrap_workspace_owner_with_audit(uuid, jsonb, jsonb) to service_role;
+comment on function public.recruitos_bootstrap_workspace_owner_with_audit(uuid, jsonb, jsonb) is
+  'Atomically creates the first owner, active tenant membership, optional Worker session and owner bootstrap audit event.';
+
+       or coalesce(p_session->>'expires_at', '') = '' then
+      raise exception 'RecruitOS owner session payload is invalid' using errcode = '22023';
+    end if;
+    begin
+      v_session_expires_at := (p_session->>'expires_at')::timestamptz;
+    exception when others then
+      raise exception 'RecruitOS owner session expiry is invalid' using errcode = '22023';
+    end;
+    if v_session_expires_at is null
+       or v_session_expires_at <= now()
+       or v_session_expires_at > now() + interval '8 hours 1 minute' then
+      raise exception 'RecruitOS owner session expiry is outside the allowed window' using errcode = '22023';
+    end if;
+  end if;
   select payload into v_users from public.workspace_stores
     where tenant_id = p_tenant_id and store_key = 'users' for update;
   if not found then

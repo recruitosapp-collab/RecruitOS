@@ -54,6 +54,7 @@ export async function bootstrapCloudWorkspaceOwner(user, auditEvent) {
     p_tenant_id: tenantId,
     p_user: user,
     p_audit_event: auditEvent,
+    p_session: null,
   })
   if (error) throw new Error('Could not atomically initialize the RecruitOS workspace owner: ' + error.message)
   if (!data || typeof data !== 'object' || typeof data.created !== 'boolean' || !Array.isArray(data.users)) {

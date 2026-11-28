@@ -93,22 +93,28 @@ export function createSessionRepository({
     return true;
   }
 
+  async function prepareSession(ttlMs = 8 * 60 * 60 * 1000) {
+    if (!Number.isSafeInteger(ttlMs) || ttlMs < 60_000 || ttlMs > 30 * 24 * 60 * 60 * 1000) throw new Error('RecruitOS session lifetime is invalid.');
+    const tokenBytes = cryptoImpl.getRandomValues(new Uint8Array(32));
+    const token = base64Url(tokenBytes);
+    const tokenHash = await digestToken(token);
+    const expiresAt = new Date(now().getTime() + ttlMs).toISOString();
+    return Object.freeze({ token, tokenHash, expiresAt });
+  }
+
   return Object.freeze({
+    prepare: prepareSession,
     async create(userId, ttlMs = 8 * 60 * 60 * 1000) {
       const user = validUuid(userId, 'user ID');
-      if (!Number.isSafeInteger(ttlMs) || ttlMs < 60_000 || ttlMs > 30 * 24 * 60 * 60 * 1000) throw new Error('RecruitOS session lifetime is invalid.');
+      const prepared = await prepareSession(ttlMs);
       if (!await hasActiveMembership(user)) throw new Error('RecruitOS active workspace membership is required for session creation.');
-      const tokenBytes = cryptoImpl.getRandomValues(new Uint8Array(32));
-      const token = base64Url(tokenBytes);
-      const tokenHash = await digestToken(token);
-      const expiresAt = new Date(now().getTime() + ttlMs).toISOString();
       const url = sessionUrl();
       const response = await request(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-        body: JSON.stringify({ tenant_id: tenant, token_hash: tokenHash, user_id: user, expires_at: expiresAt }),
+        body: JSON.stringify({ tenant_id: tenant, token_hash: prepared.tokenHash, user_id: user, expires_at: prepared.expiresAt }),
       });
-      return { token, expiresAt, status: response.status };
+      return { token: prepared.token, expiresAt: prepared.expiresAt, status: response.status };
     },
 
     async get(token) {

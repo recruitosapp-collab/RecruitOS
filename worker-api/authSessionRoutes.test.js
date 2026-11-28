@@ -142,11 +142,16 @@ test('native first-owner setup requires the configured setup token and validates
   assert.equal(badEmail.status, 400);
 });
 
-test('native first-owner setup sends owner and audit to one atomic RPC before issuing a session', async () => {
+test('native first-owner setup commits owner, membership, audit and durable session before responding', async () => {
   let createdUser;
   let createdAuditEvent;
   let createdSession;
   let auditStoreTouched = false;
+  const preparedSession = {
+    token: 'z'.repeat(43),
+    tokenHash: 'a'.repeat(64),
+    expiresAt: '2026-11-28T20:00:00.000Z',
+  };
   const h = {
     setupToken: 'correct-secret',
     now: () => Date.parse('2026-11-28T12:00:00.000Z'),
@@ -156,9 +161,14 @@ test('native first-owner setup sends owner and audit to one atomic RPC before is
         return key === 'users' ? [] : key === 'roles' ? roles : [];
       },
       writeStore: async () => { auditStoreTouched = true; throw new Error('audit must be part of the bootstrap transaction'); },
-      bootstrapOwner: async (user, event) => { createdUser = user; createdAuditEvent = event; return { created: true, users: [user] }; },
+      bootstrapOwner: async (user, event, session) => {
+        createdUser = user;
+        createdAuditEvent = event;
+        createdSession = session;
+        return { created: true, users: [user], sessionCreated: true };
+      },
     },
-    sessions: { create: async (userId, ttl) => { createdSession = { userId, ttl }; return { token: 'z'.repeat(43) }; } },
+    sessions: { prepare: async (ttl) => { assert.equal(ttl, 8 * 60 * 60 * 1000); return preparedSession; } },
   };
   const response = await handleAuthSessionRoute(request('/api/auth/setup', 'POST', {
     setupToken: 'correct-secret', name: 'New Owner', email: 'NEW@EXAMPLE.TEST', password: 'long-password-123',
@@ -168,9 +178,10 @@ test('native first-owner setup sends owner and audit to one atomic RPC before is
   assert.equal(body.user.email, 'new@example.test');
   assert.equal(body.user.isOwner, true);
   assert.match(response.headers.get('set-cookie'), /HttpOnly/);
+  assert.match(response.headers.get('set-cookie'), /z{43}/);
   assert.equal(createdUser.roleId, 'owner');
   assert.equal(createdUser.passwordHash.length, 128);
-  assert.deepEqual(createdSession, { userId: createdUser.id, ttl: 8 * 60 * 60 * 1000 });
+  assert.deepEqual(createdSession, preparedSession);
   assert.equal(createdAuditEvent.actorId, createdUser.id);
   assert.equal(createdAuditEvent.actorName, createdUser.name);
   assert.equal(createdAuditEvent.action, 'initialized');
@@ -181,38 +192,41 @@ test('native first-owner setup sends owner and audit to one atomic RPC before is
   assert.equal(auditStoreTouched, false);
 });
 
-test('does not issue a session when the atomic owner-plus-audit RPC fails', async () => {
-  let sessionCreated = false;
+test('does not commit an owner or session when the atomic owner-plus-audit-session RPC fails', async () => {
+  let bootstrapCalled = false;
   const h = {
     setupToken: 'correct-secret',
     stores: {
       readStore: async (key) => key === 'users' ? [] : roles,
-      bootstrapOwner: async () => { throw new Error('database transaction failed'); },
+      bootstrapOwner: async () => { bootstrapCalled = true; throw new Error('database transaction failed'); },
     },
-    sessions: { create: async () => { sessionCreated = true; return { token: 'x'.repeat(43) }; } },
+    sessions: { prepare: async () => ({ token: 'x'.repeat(43), tokenHash: 'b'.repeat(64), expiresAt: '2026-11-28T20:00:00.000Z' }) },
   };
   const response = await handleAuthSessionRoute(request('/api/auth/setup', 'POST', {
     setupToken: 'correct-secret', name: 'New Owner', email: 'new@example.test', password: 'long-password-123',
   }), h);
   assert.equal(response.status, 503);
-  assert.equal(sessionCreated, false);
+  assert.equal(bootstrapCalled, true);
 });
 
-test('native first-owner setup rejects a concurrent winner without issuing a session', async () => {
-  let sessionCreated = false;
+test('native first-owner setup rejects a concurrent winner without creating the prepared session', async () => {
+  let bootstrapSession;
   const h = {
     setupToken: 'correct-secret',
     stores: {
       readStore: async (key) => key === 'users' ? [] : roles,
-      bootstrapOwner: async () => ({ created: false, reason: 'already_initialized', users: [{ id: owner.id }] }),
+      bootstrapOwner: async (user, event, session) => {
+        bootstrapSession = session;
+        return { created: false, reason: 'already_initialized', users: [{ id: owner.id }] };
+      },
     },
-    sessions: { create: async () => { sessionCreated = true; return { token: 'x'.repeat(43) }; } },
+    sessions: { prepare: async () => ({ token: 'x'.repeat(43), tokenHash: 'c'.repeat(64), expiresAt: '2026-11-28T20:00:00.000Z' }) },
   };
   const response = await handleAuthSessionRoute(request('/api/auth/setup', 'POST', {
     setupToken: 'correct-secret', name: 'New Owner', email: 'new@example.test', password: 'long-password-123',
   }), h);
   assert.equal(response.status, 409);
-  assert.equal(sessionCreated, false);
+  assert.match(bootstrapSession.tokenHash, /^[a-f0-9]{64}$/);
 });
 
 test('rejects cross-origin requests to Worker-native authentication endpoints', async () => {

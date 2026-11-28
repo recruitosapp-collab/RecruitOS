@@ -173,3 +173,18 @@ test('rejects an active membership row returned for a different tenant', async (
   assert.equal(sessionInsertCalls, 0);
 });
 
+
+
+test('prepares a one-time session token and digest without persisting before owner bootstrap', async () => {
+  let calls = 0;
+  const repository = createSessionRepository({
+    ...config,
+    fetchImpl: async () => { calls += 1; throw new Error('preparation must not write to Supabase'); },
+  });
+  const prepared = await repository.prepare(8 * 60 * 60 * 1000);
+  assert.equal(prepared.token.length, 43);
+  assert.match(prepared.tokenHash, /^[a-f0-9]{64}$/);
+  assert.notEqual(prepared.tokenHash, prepared.token);
+  assert.equal(prepared.expiresAt, '2026-11-24T18:00:00.000Z');
+  assert.equal(calls, 0);
+});

@@ -129,22 +129,37 @@ export async function handleAuthSessionRoute(request, { sessions, stores, setupT
       if (!name || !/^\S+@\S+\.\S+$/.test(email) || password.length < 12 || password.length > 256) {
         return json({ error: 'Enter a name, valid email, and password of at least 12 characters.' }, 400);
       }
+
+      // Resolve all response dependencies before the transaction commits.
+      // Missing roles or session preparation must not strand a newly created owner.
+      const roles = await stores.readStore('roles');
+      if (!Array.isArray(roles) || !roles.some((role) => role?.id === 'owner')) {
+        return json({ error: 'Workspace owner role is not configured yet.' }, 503);
+      }
+      if (typeof sessions.prepare !== 'function') {
+        return json({ error: 'Atomic owner session setup is not available yet.' }, 503);
+      }
+
       const credentials = await hashPassword(password);
       const user = {
         id: globalThis.crypto.randomUUID(), name, email, roleId: 'owner', isOwner: true,
         reportsToId: null, ...credentials, active: true, createdAt: new Date(now()).toISOString(),
       };
+      const preparedSession = await sessions.prepare(SESSION_TTL_MS);
+      if (!preparedSession || typeof preparedSession.token !== 'string' || preparedSession.token.length < 32
+        || !/^[a-f0-9]{64}$/.test(preparedSession.tokenHash || '')
+        || !Number.isFinite(Date.parse(preparedSession.expiresAt))) {
+        return json({ error: 'A secure owner session could not be prepared.' }, 503);
+      }
       if (typeof stores.bootstrapOwner !== 'function') return json({ error: 'Atomic owner setup is not available yet.' }, 503);
       const ownerAuditEvent = {
         id: globalThis.crypto.randomUUID(), actorId: user.id, actorName: user.name,
         action: 'initialized', entityType: 'WorkspaceOwner', entityId: user.id,
         changedFields: ['account', 'owner_role'], at: new Date(now()).toISOString(),
       };
-      const bootstrap = await stores.bootstrapOwner(user, ownerAuditEvent);
+      const bootstrap = await stores.bootstrapOwner(user, ownerAuditEvent, preparedSession);
       if (!bootstrap.created) return json({ error: 'Workspace admin is already set up.' }, 409);
-      const session = await sessions.create(user.id, SESSION_TTL_MS);
-      const roles = await stores.readStore('roles');
-      return json({ user: publicUser(user, roles) }, 201, { 'Set-Cookie': sessionCookie(session.token) });
+      return json({ user: publicUser(user, roles) }, 201, { 'Set-Cookie': sessionCookie(preparedSession.token) });
     } catch {
       return json({ error: 'Workspace owner setup could not be completed. Try again.' }, 503);
     }

@@ -84,13 +84,21 @@ export function createTenantStoreRepository({
     },
 
 
-    async bootstrapOwner(user, auditEvent) {
+    async bootstrapOwner(user, auditEvent, session) {
       if (!user || typeof user !== 'object' || Array.isArray(user)) throw new Error('RecruitOS owner account is invalid.');
       if (!auditEvent || typeof auditEvent !== 'object' || Array.isArray(auditEvent)) throw new Error('RecruitOS owner audit event is invalid.');
+      if (!session || !/^[0-9a-f]{64}$/.test(session.tokenHash || '') || !Number.isFinite(Date.parse(session.expiresAt))) {
+        throw new Error('RecruitOS owner session preparation is invalid.');
+      }
       const response = await request('/rest/v1/rpc/recruitos_bootstrap_workspace_owner_with_audit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_tenant_id: tenantId, p_user: user, p_audit_event: auditEvent }),
+        body: JSON.stringify({
+          p_tenant_id: tenantId,
+          p_user: user,
+          p_audit_event: auditEvent,
+          p_session: { token_hash: session.tokenHash, expires_at: session.expiresAt },
+        }),
       });
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS owner bootstrap returned an invalid response.'); }
