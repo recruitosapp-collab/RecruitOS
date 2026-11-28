@@ -8,7 +8,7 @@ const MAX_IMPORT_RECORDS = 100_000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function isForbiddenField(key) {
   const normalized = String(key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  return /(password|passhash|salt|session|token|apikey|credential|authorization|privatefilekey|storagepath)/.test(normalized)
+  return /(password|passhash|salt|session|token|apikey|credential|authorization|privatekey|servicerolekey|signingkey|encryptionkey|privatefilekey|storagepath)/.test(normalized)
     || normalized === 'secret' || normalized.endsWith('secret') || normalized.includes('secretkey');
 }
 const RELATIONSHIP_FIELDS = {
