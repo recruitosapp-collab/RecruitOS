@@ -19,6 +19,7 @@ const routeCases = [
   { group: 'documents', flag: 'RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED', path: '/api/documents', method: 'GET' },
   { group: 'backup', flag: 'RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED', path: '/api/backup', method: 'GET' },
   { group: 'ai-generation', flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED', path: '/api/ai/generate', method: 'POST' },
+  { group: 'ai-resume-extraction', flag: 'RECRUITOS_WORKER_AI_RESUME_EXTRACTION_ROUTES_ENABLED', path: '/api/ai/extract-resume', method: 'POST' },
   { group: 'ai-usage', flag: 'RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED', path: '/api/ai/usage', method: 'POST' },
   { group: 'platform-admin', flag: 'RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED', path: '/api/platform-admin/workspaces', method: 'GET' },
   { group: 'workspace', flag: 'RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED', path: '/api/workspace', method: 'GET' },
@@ -196,6 +197,23 @@ test('requires a canonical 32-byte backup signing secret only for backup routes'
 });
 
 
+test('Worker resume text extraction requires Supabase but not a Gemini or Cashfree secret', () => {
+  const result = resolveEnabledRouteConfig({
+    pathname: '/api/ai/extract-resume',
+    method: 'POST',
+    env: {
+      SUPABASE_URL: baseEnv.SUPABASE_URL,
+      SUPABASE_SECRET_KEY: baseEnv.SUPABASE_SECRET_KEY,
+      RECRUITOS_WORKER_AI_RESUME_EXTRACTION_ROUTES_ENABLED: 'true',
+    },
+    tenantId,
+  });
+  assert.equal(result.group, 'ai-resume-extraction');
+  assert.equal(result.ready, true);
+  assert.deepEqual(result.missingBindings, []);
+  assert.deepEqual(result.invalidBindings, []);
+});
+
 test('requires the Gemini Worker secret only for the AI generation route', () => {
   const missing = resolveEnabledRouteConfig({
     pathname: '/api/ai/generate',
@@ -283,6 +301,7 @@ test('keeps unsupported methods on enabled route families inside the Worker', ()
     { group: 'billing-lifecycle', flag: 'RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED', path: '/api/billing/subscription', method: 'DELETE' },
     { group: 'cashfree-webhook', flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED', path: '/api/billing/cashfree/webhook', method: 'GET' },
     { group: 'ai-credit-refund', flag: 'RECRUITOS_WORKER_AI_REFUND_ROUTES_ENABLED', path: '/api/billing/ai-credits/refund', method: 'GET' },
+    { group: 'ai-resume-extraction', flag: 'RECRUITOS_WORKER_AI_RESUME_EXTRACTION_ROUTES_ENABLED', path: '/api/ai/extract-resume', method: 'GET' },
     { group: 'ai-credit-adjustment', flag: 'RECRUITOS_WORKER_AI_CREDIT_ADJUSTMENT_ROUTES_ENABLED', path: '/api/billing/ai-credits/admin-adjustment', method: 'GET' },
   ];
   for (const route of cases) {
