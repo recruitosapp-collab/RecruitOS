@@ -140,14 +140,12 @@ function workspaceAuditDiff(before, after, actor) {
     }
     for (const id of oldById.keys()) if (!newById.has(id)) events.push(auditEvent(actor, 'deleted', label, id));
   }
+  if (events.length === 0) {
+    const changedFields = [...new Set([...Object.keys(before || {}), ...Object.keys(after || {})])]
+      .filter((field) => JSON.stringify(before?.[field] ?? null) !== JSON.stringify(after?.[field] ?? null));
+    if (changedFields.length) events.push(auditEvent(actor, 'updated', 'Workspace', 'main', changedFields));
+  }
   return events;
-}
-
-async function persistAudit(stores, events) {
-  if (!events.length) return;
-  const current = await stores.readStore('audit-events') ?? [];
-  if (!Array.isArray(current)) throw new Error('RecruitOS audit store is unavailable.');
-  await stores.writeStore('audit-events', [...current, ...events]);
 }
 
 async function authenticate(request, sessions, stores, now) {
@@ -423,8 +421,33 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
         });
         if(!persisted.saved) return {status:409,body:{error:'Workspace changed while the candidate pipeline was being saved. Reload and retry.',code:'WORKSPACE_CONFLICT'}};
       } else {
-        await stores.writeStore('workspace',validatedWorkspace);
-        await persistAudit(stores,auditEvents);
+        if (typeof stores.replaceWorkspaceWithAudit !== 'function') {
+          return { status: 503, body: {
+            error: 'Workspace atomic persistence is not installed. Apply the workspace/audit migration.',
+            code: 'WORKSPACE_PERSISTENCE_UNAVAILABLE',
+          } };
+        }
+        let persisted;
+        try {
+          persisted = await stores.replaceWorkspaceWithAudit(
+            current,
+            validatedWorkspace,
+            auditEvents,
+            actor.id,
+            roleFor(actor, roles)?.id,
+          );
+        } catch {
+          return { status: 503, body: {
+            error: 'Workspace and audit changes could not be saved atomically. Apply and verify the workspace/audit migration.',
+            code: 'WORKSPACE_PERSISTENCE_UNAVAILABLE',
+          } };
+        }
+        if (!persisted.saved) {
+          return { status: 409, body: {
+            error: 'Workspace changed while changes were being saved. Reload and retry.',
+            code: 'WORKSPACE_CONFLICT',
+          } };
+        }
       }
       return { status: 200, body: { ok: true, workspace: workspaceVisibleTo(validatedWorkspace, actor, roles, planEnforcement) } };
     });

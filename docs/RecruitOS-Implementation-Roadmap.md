@@ -501,3 +501,32 @@ The Worker team API now rejects non-boolean JSON values for role `canEdit` / `ca
 - [ ] Extend owner bootstrap persistence so the owner record and initialization audit event commit in one RPC/transaction.
 - [ ] Add atomic documents+audit persistence with staged private-file uploads, compensating cleanup on RPC failure, and deletion of superseded Storage objects only after metadata/audit commit.
 - [ ] Integrate sibling AI Billing subscription/Cashfree dispatch and AI model discovery without duplicating their handlers; preserve fail-closed method routing and raw-byte webhook signature verification.
+
+
+## 2026-11-28 — Generic workspace + audit atomicity
+
+- [x] Replace the generic Worker `PUT /api/workspace` branch's separate workspace-store write and audit append with `replaceWorkspaceWithAudit`.
+- [x] Add `recruitos_replace_workspace_with_audit`: tenant agency serialization, active membership/user/role revalidation, role-module authorization derived from audit entities, full expected-snapshot compare-and-swap, validated audit append and workspace/audit upserts in one transaction.
+- [x] Make missing adapters and RPC errors fail closed with HTTP 503; stale snapshots return HTTP 409; no-op requests use the same atomic compare-and-swap without writes.
+- [x] Add route, adapter and migration-contract regression tests plus an isolated Cloudflare runtime smoke harness.
+- [ ] Run focused Node suites from a complete repository checkout, full `npm test`, Vite build and oxlint.
+- [ ] Compile/replay/rollback and concurrency-test the migration in disposable PostgreSQL staging; verify active-role revocation and two-tenant isolation.
+- [ ] Do not apply the migration to the shared RecruitOS Supabase project or enable the production workspace flag before staging acceptance.
+
+
+- [x] Upload the six-scenario generic workspace atomicity harness to the isolated RecruitOS Cloudflare account (19 local modules, zero bindings/secrets, workers.dev enabled, Preview URLs disabled).
+- [ ] Obtain direct HTTP or scheduled-invocation evidence for the six scenarios; the deployment was accepted, but available clients returned HTTP 403 and Observability showed no matching invocations. Temporary Cron was removed and schedules are empty.
+
+
+## Parallel Core ATS integration dependency — 2026-11-28
+
+PR #151 (based on the older PR #145 chain) adds `GET /api/workspace?view=placements` to `worker-api/workspaceRoutes.js` and `worker-api/tenantStore.js`. PR #186 is a separate child of #183 and modifies those same files for generic workspace/audit atomicity. These branches are parallel and must be reconciled before either combined route chain is merged to main. Port/rebase the placement registry read changes onto the #183 platform chain, then preserve/replay `replaceWorkspaceWithAudit`; do not resolve by taking either file wholesale. PR #184 is the UI child of #151 and remains default-off until the combined API and migration pass staging.
+
+
+- [x] Add read-only staging postflight SQL for the workspace RPC signature, SECURITY DEFINER/search_path and role grants.
+- [ ] Run the postflight only after the migration is applied to the disposable staging branch; do not run it against production as a substitute for staging.
+
+
+## Node compatibility path comparison — 2026-11-28
+
+The Worker generic `PUT /api/workspace` path now uses the atomic `replaceWorkspaceWithAudit` RPC. The Node compatibility handler in `server/index.js` still uses its legacy `workspaceQueue` write followed by `persistAuditEvents` for the generic snapshot branch; specialized candidate/interview/placement lifecycle branches already use their existing atomic cloud RPCs. This is intentionally retained as the rollback compatibility path for now, but it is not yet persistence-parity with the Worker generic branch. Do not enable the Worker workspace flag until the new migration is applied and verified in disposable staging; do not remove the Node/Render fallback until all required Worker routes and authenticated staging pass.
