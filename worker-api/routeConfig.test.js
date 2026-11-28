@@ -15,6 +15,7 @@ const baseEnv = {
 const routeCases = [
   { group: 'auth', flag: 'RECRUITOS_WORKER_AUTH_ROUTES_ENABLED', path: '/api/auth/login', method: 'POST' },
   { group: 'documents', flag: 'RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED', path: '/api/documents', method: 'GET' },
+  { group: 'privacy', flag: 'RECRUITOS_WORKER_PRIVACY_ROUTES_ENABLED', path: '/api/privacy/requests', method: 'GET' },
   { group: 'backup', flag: 'RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED', path: '/api/backup', method: 'GET' },
   { group: 'ai-usage', flag: 'RECRUITOS_WORKER_AI_USAGE_ROUTES_ENABLED', path: '/api/ai/usage', method: 'POST' },
   { group: 'platform-admin', flag: 'RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED', path: '/api/platform-admin/workspaces', method: 'GET' },
