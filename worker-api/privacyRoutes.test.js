@@ -116,3 +116,14 @@ test('rejects unknown paths and methods', async () => {
   const method = await handlePrivacyRoute(request('/api/privacy/requests', 'DELETE'), { ...d, tenantId, now });
   assert.equal(method.status, 405);
 });
+
+
+test('rejects unknown top-level fields around a nested transition command', async () => {
+  const d = deps();
+  const response = await handlePrivacyRoute(request('/api/privacy/requests/' + requestId, 'PATCH', {
+    command: { type: 'verify_identity', method: 'existing_account', evidenceRef: 'proof:session-1' },
+    tenantId,
+  }), { ...d, tenantId, now });
+  assert.equal(response.status, 400);
+  assert.equal(d.calls.length, 0);
+});
