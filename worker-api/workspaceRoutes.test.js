@@ -10,6 +10,20 @@ const roles = [
   { id: 'interview-coordinator', name: 'Interview Coordinator', modules: ['Interviews'], canEdit: true, canManageTeam: false },
 ];
 const token = 'session-token-abcdefghijklmnopqrstuvwxyz';
+function withCapturedConsent(candidate, eventId = '4a20d13b-1e3d-4d7f-9f9d-43b0c2a3b781') {
+  return {
+    ...candidate,
+    consentStatus: 'Captured',
+    consentDate: '2026-11-20',
+    consentCapturedAt: '2026-11-20T09:00:00.000Z',
+    consentCapturedBy: owner.id,
+    consentHistory: [{
+      id: eventId, action: 'captured', at: '2026-11-20T09:00:00.000Z', actorId: owner.id,
+      consentDate: '2026-11-20', method: 'Email',
+      purposes: ['recruitment_and_job_matching'], noticeVersion: 'privacy-notice-v1',
+    }],
+  };
+}
 const baseWorkspace = () => ({
   clients: [{ id: 'client-1', name: 'Client One' }],
   requirements: [{ id: 'job-1', status: 'Open' }],
@@ -327,7 +341,7 @@ test('rejects cross-origin workspace requests', async () => {
 function interviewWorkspace(base = baseWorkspace(), overrides = {}) {
   base.clients = [{ id: 'client-1', name: 'Client One', company: 'Client One' }];
   base.requirements = [{ id: 'job-1', status: 'Open', role: 'Sales Manager', clientId: 'client-1', client: 'Client One' }];
-  base.candidates = [{ id: 'candidate-1', name: 'Candidate One', consentStatus: 'Captured', consentDate: '2026-11-20', submissions: [{ requirementId: 'job-1', stage: 'Interview' }] }];
+  base.candidates = [withCapturedConsent({ id: 'candidate-1', name: 'Candidate One', submissions: [{ requirementId: 'job-1', stage: 'Interview' }] })];
   base.interviews = [{
     id: 'interview-1',
     recordCode: 'INT-0001',
@@ -449,24 +463,23 @@ test('Worker rejects scheduling against a rejected submission or closed requirem
   assert.equal(closedHarness.data.workspace.interviews.length, 0);
 });
 
-test('Worker auto-cancels a scheduled interview after candidate consent withdrawal with an audited reason', async () => {
+test('Worker blocks consent withdrawal through generic workspace writes', async () => {
   const previous = interviewWorkspace();
   const h = harness({ workspace: previous });
   const next = structuredClone(previous);
   next.candidates[0].consentStatus = 'Withdrawn';
   next.candidates[0].consentWithdrawnAt = '2026-11-26T08:55:00.000Z';
   const response = await handleWorkspaceRoute(request('PUT', next), { ...h, now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
-  assert.equal(response.status, 200);
-  const saved = (await response.json()).workspace.interviews[0];
-  assert.equal(saved.status, 'Cancelled');
-  assert.equal(saved.cancelReason, 'Candidate consent withdrawn');
-  assert.equal(saved.history.at(-1).action, 'cancelled_consent');
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /server-mediated consent/i);
+  assert.equal(h.data.workspace.candidates[0].consentStatus, 'Captured');
+  assert.equal(h.data.workspace.interviews[0].status, 'Scheduled');
 });
 
 test('Worker rejects a double-booked interviewer across overlapping interview windows', async () => {
   const h = harness();
   const input = interviewWorkspace();
-  input.candidates.push({ id: 'candidate-2', name: 'Candidate Two', consentStatus: 'Captured', consentDate: '2026-11-20', submissions: [] });
+  input.candidates.push(withCapturedConsent({ id: 'candidate-2', name: 'Candidate Two', submissions: [] }, '4a20d13b-1e3d-4d7f-9f9d-43b0c2a3b782'));
   input.interviews.push({
     ...input.interviews[0],
     id: 'interview-2',
@@ -513,8 +526,7 @@ test('candidate submissions are server-stamped and atomically projected to the t
   const h = harness();
   h.data.workspace.clients = [{ id: 'client-1', company: 'Client One', name: 'Client One' }];
   h.data.workspace.requirements = [{ id: 'job-1', status: 'Open', role: 'Sales Manager', clientId: 'client-1', client: 'Client One', openings: 1 }];
-  h.data.workspace.candidates[0].consentStatus = 'Captured';
-  h.data.workspace.candidates[0].consentDate = '2026-11-20';
+   h.data.workspace.candidates[0] = withCapturedConsent(h.data.workspace.candidates[0]);
   const input = structuredClone(h.data.workspace);
   input.candidates[0].submissions = [{ id: 'SUB-1', requirementId: 'job-1', stage: 'Submitted', notes: 'Relevant profile' }];
   let captured;
