@@ -1,5 +1,5 @@
 -- RecruitOS owner-managed tenant and candidate external-AI consent lifecycle.
--- Draft only. Apply after 20261127200000_recruitos_worker_ai_entitlement_consent.sql in disposable PostgreSQL staging.
+-- Draft only. Apply after 20261128040000_recruitos_cashfree_ai_credit_topups.sql and 20261127200000_recruitos_worker_ai_entitlement_consent.sql in disposable PostgreSQL staging.
 do $migration$
 begin
   if pg_catalog.to_regclass('public.ai_processing_consents') is null
@@ -8,8 +8,12 @@ begin
     or pg_catalog.to_regclass('public.workspace_stores') is null
     or pg_catalog.to_regclass('public.workspace_memberships') is null
     or pg_catalog.to_regclass('public.agencies') is null
+    or pg_catalog.to_regclass('public.ai_credit_topup_package_versions') is null
+    or pg_catalog.to_regclass('public.cashfree_ai_credit_topup_order_intents') is null
+    or pg_catalog.to_regclass('public.ai_credit_purchases') is null
+    or pg_catalog.to_regclass('public.ai_credit_purchase_events') is null
     or pg_catalog.to_regprocedure('public.recruitos_reject_billing_history_mutation()') is null then
-    raise exception 'Apply the RecruitOS AI entitlement/consent foundation before this migration';
+    raise exception 'Apply the RecruitOS AI entitlement/consent and Cashfree AI top-up migrations before this migration';
   end if;
 end;
 $migration$;

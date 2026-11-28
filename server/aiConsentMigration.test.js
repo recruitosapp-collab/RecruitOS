@@ -37,3 +37,11 @@ test('rechecks candidate existence during AI authorization so stale consent cann
   assert.match(body, /store_key = 'workspace'/i)
   assert.match(body, /jsonb_array_elements/i)
 })
+
+
+test('requires the preceding Cashfree AI top-up schema to preserve migration ordering', () => {
+  assert.match(sql, /to_regclass\('public\.ai_credit_topup_package_versions'\) is null/i)
+  assert.match(sql, /to_regclass\('public\.cashfree_ai_credit_topup_order_intents'\) is null/i)
+  assert.match(sql, /to_regclass\('public\.ai_credit_purchases'\) is null/i)
+  assert.match(sql, /to_regclass\('public\.ai_credit_purchase_events'\) is null/i)
+})
