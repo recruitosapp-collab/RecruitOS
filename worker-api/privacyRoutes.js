@@ -193,26 +193,30 @@ export async function handlePrivacyRoute(request, { sessions, stores, privacy, t
       || typeof privacyNoticeVersion !== 'string' || !privacyNoticeVersion.trim()) {
       return json({ error: 'Approved privacy policy and notice versions are not configured.', code: 'PRIVACY_POLICY_NOT_CONFIGURED' }, 503);
     }
+    let created;
     try {
-      const created = createPrivacyRequest({
+      created = createPrivacyRequest({
         ...parsed.value,
         tenantId,
         policyVersion,
         privacyNoticeVersion,
         dueAt: null,
       }, actor, new Date(now()).toISOString());
-      const requestHash = await privacyRequestHash(created);
-      const saved = await privacy.createRequest({ request: created, idempotencyKey, requestHash });
-      return json({ request: summarizePrivacyRequest(saved.request), duplicate: saved.duplicate }, saved.duplicate ? 200 : 201);
     } catch (error) {
-      const message = String(error?.message || '');
-      const status = Number(error?.status);
-      const validation = /invalid|unsupported|required|must be|cannot|duplicated|opaque|idempotency|fingerprint/i.test(message);
-      if (status === 409 || /already exists with different content|idempotency key was reused/i.test(message)) {
+      return json({ error: String(error?.message || 'Privacy request details are invalid.') }, 400);
+    }
+    let requestHash;
+    try { requestHash = await privacyRequestHash(created); }
+    catch { return json({ error: 'Privacy request fingerprint service is unavailable.' }, 503); }
+    let saved;
+    try { saved = await privacy.createRequest({ request: created, idempotencyKey, requestHash }); }
+    catch (error) {
+      if (Number(error?.status) === 409 || /idempotency key was reused/i.test(String(error?.message || ''))) {
         return json({ error: 'This Idempotency-Key was already used for a different privacy request.' }, 409);
       }
-      return json({ error: validation ? message : 'Privacy request could not be recorded.' }, validation ? 400 : 503);
+      return json({ error: 'Privacy request persistence is unavailable.', code: 'PRIVACY_REGISTRY_UNAVAILABLE' }, 503);
     }
+    return json({ request: summarizePrivacyRequest(saved.request), duplicate: saved.duplicate }, saved.duplicate ? 200 : 201);
   }
 
   if (request.method === 'GET' && !route.collection) {
