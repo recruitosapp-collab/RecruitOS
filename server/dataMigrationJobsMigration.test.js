@@ -6,6 +6,7 @@ const sql = readFileSync(new URL('../supabase/migrations/20261128100000_recruito
 const worker = readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
 const publicApi = readFileSync(new URL('../worker-api/publicApiRoutes.js', import.meta.url), 'utf8');
 const routeConfig = readFileSync(new URL('../worker-api/routeConfig.js', import.meta.url), 'utf8');
+const legacyFallback = readFileSync(new URL('../worker-api/legacyFallback.js', import.meta.url), 'utf8');
 const integrationsUi = readFileSync(new URL('../src/Integrations.jsx', import.meta.url), 'utf8');
 const wrangler = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
 
@@ -135,6 +136,7 @@ test('data migration is registered inside the public integrations route family w
   assert.match(publicApi, /handleDataMigrationRoute/);
   assert.match(publicApi, /DATA_MIGRATION_ROUTES_DISABLED/);
   assert.match(routeConfig, /RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED/);
+  assert.ok(legacyFallback.includes("normalized.startsWith('/api/integrations')"));
   assert.match(integrationsUi, /tab === 'data-migration'/);
   assert.ok(wrangler.includes('"crons": ["* * * * *", "0 * * * *"]'));
 });
