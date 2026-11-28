@@ -1,3 +1,4 @@
+import { hasCurrentCandidateConsentEvidence } from '../src/candidateConsent.js';
 const STATUSES = new Set(['Scheduled', 'Awaiting Feedback', 'Completed', 'Cancelled']);
 const OUTCOMES = new Set(['', 'Positive', 'Hold', 'Negative', 'Reschedule']);
 const TYPES = new Set(['Video', 'Phone', 'In-person']);
@@ -222,7 +223,7 @@ function applyInterviewLifecycle(nextWorkspace, previousWorkspace, actor, option
     const durationMinutes = Number(durationRaw);
     const type = String(source.type || previous?.type || 'Video');
     const requestedStatus = String(source.status || previous?.status || 'Scheduled');
-    const consentValid = candidate.consentStatus === 'Captured' && validDateOnly(candidate.consentDate);
+    const consentValid = hasCurrentCandidateConsentEvidence(candidate) && validDateOnly(candidate.consentDate) && candidate.consentDate <= today;
     const autoCancelForConsent = Boolean(previous && ['Scheduled', 'Awaiting Feedback'].includes(String(previous.status || 'Scheduled')) && !consentValid);
     const status = autoCancelForConsent ? 'Cancelled' : requestedStatus;
     const outcome = autoCancelForConsent ? '' : String(source.outcome ?? previous?.outcome ?? '');
