@@ -234,14 +234,20 @@ function makeRecord(raw, mapping, sourceSystem, preserveId = false, allowAttachm
     }
     result[target] = normalized;
   }
-  const stableId = result.id ?? result.externalId;
+  const hasExternalId = result.externalId !== undefined && result.externalId !== null;
+  if (hasExternalId && (!['string','number'].includes(typeof result.externalId)
+    || !String(result.externalId).trim() || String(result.externalId).length > 128
+    || /[\\u0000-\\u001f]/.test(String(result.externalId)))) {
+    throw new Error('Imported external record ID is invalid.');
+  }
+  const hasId = result.id !== undefined && result.id !== null && String(result.id).trim() !== '';
+  const stableId = hasId ? result.id : result.externalId;
   if (stableId !== undefined && stableId !== null
     && (!['string','number'].includes(typeof stableId) || !String(stableId).trim()
       || String(stableId).length > 128 || /[\\u0000-\\u001f]/.test(String(stableId)))) {
-    throw new Error('Imported stable or external record ID is invalid.');
+    throw new Error('Imported stable record ID is invalid.');
   }
-  if (!result.id) result.id = result.externalId !== undefined && result.externalId !== null && String(result.externalId).trim()
-    ? String(result.externalId) : crypto.randomUUID();
+  if (!hasId) result.id = hasExternalId ? String(result.externalId) : crypto.randomUUID();
   else if (!preserveId && !recordJsonPresent) result.id = String(result.id);
   if (!result.recordCode) result.recordCode = 'IMP-' + String(result.id).replace(/[^a-z0-9]/gi, '').slice(0, 10).toUpperCase();
   result.externalRefs = {
