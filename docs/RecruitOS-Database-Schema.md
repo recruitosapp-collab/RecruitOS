@@ -238,6 +238,7 @@ Migrations:
 2. 20261128161000_recruitos_webhook_delivery.sql
 3. 20261128162000_recruitos_webhook_workspace_outbox_trigger.sql
 4. 20261128201000_recruitos_partner_registry_detail_read.sql
+5. 20261128210000_recruitos_client_registry_detail_read.sql
 
 New tables:
 - recruitos_public_api_keys: tenant, credential type, environment, SHA-256 secret hash, prefix, scopes, role, rate limit, expiry, revocation, rotation lineage and last-used metadata. Raw tokens are never stored.
@@ -255,6 +256,8 @@ RPCs include public API credential authenticate/create/list/rotate/revoke, atomi
 The SQL is source-only. Do not mark these tables or functions as applied until a disposable PostgreSQL replay and rollback succeeds.
 
 The source-only 20261128201000_recruitos_partner_registry_detail_read.sql migration adds the service-role-only recruitos_get_partner_workspace_record(uuid,text,text) RPC. It locks the configured tenant/workspace rows, validates the complete recruiter/vendor source ID and code sets, and returns at most one non-contact projection. The Worker uses this bounded RPC for partner detail GET routes; only an explicit empty incomplete-projection marker permits the complete same-tenant compatibility snapshot fallback. This does not create normalized recruiter/vendor tables or prove profile ownership relations.
+
+The source-only 20261128210000_recruitos_client_registry_detail_read.sql migration adds recruitos_get_client_registry_record(uuid,text), a service-role-only exact-ID client detail RPC. It locks the tenant and workspace rows, reconciles the complete client source snapshot against the normalized clients table (including private source fields), and returns at most one company-only projection. Contact, GSTIN, billing address and notes are used only for reconciliation and are never returned. The Worker uses the complete compatibility snapshot only for an explicit empty incomplete-projection marker; RPC errors and malformed responses fail closed.
 
 Webhook subscription creation stores the trusted Worker environment; the scheduled claim RPC requires `p_environment` and returns only matching subscriptions. The production Worker cannot select the configured Preview tenant, and a production/Preview tenant-binding collision fails closed. The workspace outbox emits `collection.received` only for a positive received amount, a received timestamp, or a transition into a received/collected/paid state; unrelated collection edits do not emit payment-received events.
 
