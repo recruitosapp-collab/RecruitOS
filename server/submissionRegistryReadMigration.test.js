@@ -27,6 +27,9 @@ test('submission registry reconciliation compares all IDs and persisted lifecycl
     'created_by', 'updated_by', 'version', 'server_created',
   ]) assert.ok(sql.includes(field), 'missing reconciliation field ' + field);
   assert.match(sql, /v_workspace_count = v_registry_count/i);
+  assert.match(sql, /v_workspace_event_count = v_registry_event_count/i);
+  assert.match(sql, /from public\\.pipeline_events e/i);
+  assert.match(sql, /e\\.actor_name is not distinct from item\\.value ->> 'actor_name'/i);
   assert.match(sql, /not exists \([\s\S]*from public\.submissions s[\s\S]*not exists/i);
   assert.match(sql, /order by s\.updated_at desc nulls last, s\.submission_id asc/i);
 });
