@@ -65,3 +65,8 @@ The read RPC does not mutate workspace, requirement or audit records. Requiremen
 - Candidate Profile/Registry and Submission/Pipeline FK reconciliation remains P0-3. Existing consent, duplicate/conflict and ownership protections in PRs #61/#70/#100/#106 must be preserved.
 - This increment does not change Cloudflare routing/session foundations, AI provider/credit logic, production infrastructure or migration history.
 - All commits use `[skip ci]`; CI is intentionally deferred. No workflow was dispatched, rerun or retried.
+
+
+## Public API v1 detail read (2026-11-28)
+
+The additive source migration `20261128220000_recruitos_requirement_registry_detail_read.sql` adds `recruitos_get_requirement_registry_record(uuid,text)`. The Worker tenant-store binds the tenant from its configured closure and accepts only the requested requirement ID. The RPC locks the agency and workspace snapshot, reconciles the complete requirement ID set and exact source snapshots/key normalized columns, and returns at most one record. The public detail includes job description, billing terms, salary minor-unit values, tenant-scoped submission/interview counts and up to 50 recent requirement history events containing only event ID/type, from/to status, changed field names and timestamp. Actor IDs and event snapshots are excluded. Only an explicit empty incomplete-projection marker permits the complete same-tenant compatibility fallback; RPC errors and malformed envelopes return 503 without fallback. The migration is source-only and unapplied. Disposable PostgreSQL replay/rollback, query-plan, concurrency and signed-in two-tenant Worker staging remain release gates.
