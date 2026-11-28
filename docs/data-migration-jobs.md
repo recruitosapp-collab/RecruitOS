@@ -39,6 +39,8 @@ RecruitOS-origin archives must have a valid signature and a recognized source en
 
 CSV and XLSX jobs operate on one selected non-document entity per job. Document metadata and private attachments are available only in signed JSON archives with explicit `includeDocuments` authorization. Exports include a signed provenance row/manifest and a `record_json` cell so stable IDs, relationship IDs and nested fields survive round trips. CSV formula-leading cells are escaped.
 
+CSV imports use strict field quoting: quotes may only begin at the start of a field, and after a closing quote only a comma or record terminator is accepted. Rows with more values than the header row are rejected rather than silently truncating source columns; omitted trailing values are padded as empty strings. Blank records are skipped.
+
 The XLSX adapter writes a single Records worksheet and imports the first worksheet. It supports ordinary OOXML workbooks with stored or DEFLATE ZIP entries where the Worker runtime exposes `DecompressionStream('deflate-raw')`. DEFLATE output is streamed and stopped at the ZIP entry's declared uncompressed size and the 25 MB per-entry ceiling; the parser also caps worksheets at 256 columns, 100,000 rows and 500,000 cells, and uses sparse row maps rather than allocating through attacker-controlled column indexes. Duplicate/invalid cell references, inconsistent ZIP headers, ZIP expansion beyond declared sizes and unsupported compression are rejected. It does not evaluate formulas, macros, external links or embedded objects.
 
 ### Generic field mapping and stable IDs
