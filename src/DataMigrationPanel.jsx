@@ -29,6 +29,26 @@ async function checksum(bytes) {
   return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('')
 }
 
+async function buildSourceManifest(file) {
+  if (!file || !Number.isSafeInteger(file.size) || file.size < 1 || file.size > 50_000_000) {
+    throw new Error('Import file must be between 1 byte and 50 MB.')
+  }
+  const chunkCount = Math.ceil(file.size / CHUNK_BYTES)
+  if (!chunkCount || chunkCount > 200) throw new Error('Import file exceeds the resumable chunk limit.')
+  const fileBytes = new Uint8Array(await file.arrayBuffer())
+  const chunkSha256s = []
+  for (let index = 0; index < chunkCount; index += 1) {
+    const bytes = fileBytes.subarray(index * CHUNK_BYTES, Math.min(fileBytes.length, (index + 1) * CHUNK_BYTES))
+    chunkSha256s.push(await checksum(bytes))
+  }
+  return {
+    totalBytes: file.size,
+    chunkCount,
+    chunkSha256s,
+    sha256: await checksum(fileBytes),
+  }
+}
+
 async function responseJson(response) {
   const result = await response.json().catch(() => ({}))
   if (!response.ok) throw new Error(result.error || 'Data migration request failed.')
@@ -58,6 +78,7 @@ export default function DataMigrationPanel({ user }) {
   const [errorDone, setErrorDone] = useState(true)
   const [errorLoading, setErrorLoading] = useState(false)
   const [errorDownloading, setErrorDownloading] = useState(false)
+  const [pendingIdempotency, setPendingIdempotency] = useState(null)
 
   const refreshJobs = useCallback(async () => {
     const result = await responseJson(await fetch('/api/integrations/data-migration/jobs?limit=20', { credentials: 'same-origin' }))
@@ -132,25 +153,30 @@ export default function DataMigrationPanel({ user }) {
     confirmSensitiveData,
   }), [includeDocuments, includeAttachments, confirmSensitiveData])
 
-  const createJob = async (kind) => {
+  const createJob = async (kind, sourceManifest = null) => {
     const mapping = JSON.parse(mappingText || '{}')
     if (!mapping || typeof mapping !== 'object' || Array.isArray(mapping)) throw new Error('Field mapping must be a JSON object.')
-    const idempotencyKey = randomKey()
     const body = {
       operation: kind,
       format,
       entityType: format === 'json' ? null : entityType,
       sourceSystem: sourceSystem.trim() || 'generic',
       mapping,
-      options,
-      idempotencyKey,
+      options: sourceManifest ? { ...options, sourceManifest } : options,
     }
+    const requestFingerprint = JSON.stringify(body)
+    const idempotencyKey = pendingIdempotency?.fingerprint === requestFingerprint
+      ? pendingIdempotency.key
+      : randomKey()
+    setPendingIdempotency({ fingerprint: requestFingerprint, key: idempotencyKey })
+    body.idempotencyKey = idempotencyKey
     const result = await responseJson(await fetch('/api/integrations/data-migration/jobs', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify(body),
     }))
+    setPendingIdempotency(null)
     setJob(result.job || null)
     return result.job
   }
@@ -191,7 +217,9 @@ export default function DataMigrationPanel({ user }) {
       setErrorCursor(-1)
       setErrorDone(true)
     }
-    setNotice('Loaded migration job ' + id + '. Re-select its original file to resume an interrupted upload.')
+    setNotice(result.job?.operation === 'import' && !result.job?.options?.sourceManifest
+      ? 'This older import job has no immutable source manifest. Create a new import job to upload safely.'
+      : 'Loaded migration job ' + id + '. Re-select its exact original file to resume an interrupted upload.')
   }
 
   const uploadAndPreview = async (targetJob) => {
@@ -199,17 +227,27 @@ export default function DataMigrationPanel({ user }) {
     const status = await responseJson(await fetch('/api/integrations/data-migration/jobs/' + targetJob.id, { credentials: 'same-origin' }))
     setJob(status.job)
     const uploaded = new Set(status.uploadedChunkIndexes || [])
-    const count = Math.ceil(file.size / CHUNK_BYTES)
-    if (!count || count > 200) throw new Error('Import file must be between 1 byte and 50 MB.')
+    const manifest = status.job?.options?.sourceManifest || targetJob.options?.sourceManifest
+    if (!manifest || manifest.totalBytes !== file.size || !Array.isArray(manifest.chunkSha256s)
+      || manifest.chunkCount !== manifest.chunkSha256s.length) {
+      throw new Error('This import job has no matching source manifest. Create a new import job before uploading.')
+    }
+    const fileBytes = new Uint8Array(await file.arrayBuffer())
+    const fileDigest = await checksum(fileBytes)
+    if (fileDigest !== manifest.sha256) throw new Error('The selected file does not match this migration job. Re-select the exact original file to resume.')
+    const count = manifest.chunkCount
+    if (!count || count > 200) throw new Error('Import file exceeds the resumable chunk limit.')
     for (let index = 0; index < count; index += 1) {
       if (uploaded.has(index)) continue
-      const bytes = new Uint8Array(await file.slice(index * CHUNK_BYTES, Math.min(file.size, (index + 1) * CHUNK_BYTES)).arrayBuffer())
+      const bytes = fileBytes.subarray(index * CHUNK_BYTES, Math.min(fileBytes.length, (index + 1) * CHUNK_BYTES))
+      const chunkDigest = await checksum(bytes)
+      if (chunkDigest !== manifest.chunkSha256s[index]) throw new Error('Selected file chunk does not match the original migration manifest.')
       try {
         await responseJson(await fetch('/api/integrations/data-migration/jobs/' + targetJob.id + '/chunks', {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chunkIndex: index, contentBase64: base64(bytes), sha256: await checksum(bytes) }),
+          body: JSON.stringify({ chunkIndex: index, contentBase64: base64(bytes), sha256: chunkDigest }),
         }))
         setJob((current) => current ? { ...current, status: 'uploading' } : current)
         setNotice('Uploading import file: ' + (index + 1) + ' / ' + count + ' chunks')
@@ -240,7 +278,8 @@ export default function DataMigrationPanel({ user }) {
         await downloadExport(refreshed)
         setNotice('Export downloaded. Keep the file in a secure location.')
       } else {
-        const created = await createJob('import')
+        const sourceManifest = await buildSourceManifest(file)
+        const created = await createJob('import', sourceManifest)
         await uploadAndPreview(created)
         setNotice('Import preview is ready. No workspace records have been changed.')
       }
