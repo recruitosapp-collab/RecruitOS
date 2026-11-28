@@ -785,3 +785,37 @@ components:
                   createdAt: { type: string, format: date-time }
                   updatedAt: { type: string, format: date-time }
                 additionalProperties: false
+  schemas:
+    WebhookEventType:
+      type: string
+      description: >-
+        Event types available for owner-managed tenant webhook subscriptions.
+        collection.voided is emitted from an immutable normalized payment event;
+        payloads exclude actor identity, free-text void reasons, client names and receipt document references.
+      enum:
+        - client.created
+        - client.updated
+        - agreement.created
+        - agreement.updated
+        - agreement.status_changed
+        - requirement.created
+        - requirement.updated
+        - candidate.created
+        - candidate.updated
+        - candidate.consent_withdrawn
+        - submission.created
+        - submission.stage_changed
+        - interview.scheduled
+        - interview.updated
+        - interview.completed
+        - placement.created
+        - placement.updated
+        - placement.joined
+        - invoice.created
+        - invoice.updated
+        - invoice.status_changed
+        - collection.received
+        - collection.voided
+        - recruiter.updated
+        - vendor.updated
+        - test.ping

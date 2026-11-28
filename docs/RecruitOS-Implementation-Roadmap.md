@@ -708,6 +708,11 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [ ] Keep Public API and webhook production flags default-off until the complete staging/security acceptance gate passes.
 
 
+## 2026-11-29 — Normalized payment receipt webhook outbox parity
+- [x] Add a direct `payment_events` AFTER INSERT outbox hook: recorded receipts emit `collection.received`, one-way void transitions emit `collection.voided`, and the workspace compatibility producer filters payment-backed IDs.
+- [ ] Replay the ordered payment-allocation, webhook delivery/workspace outbox and payment outbox migrations in disposable PostgreSQL; verify both event orderings, duplicate suppression, rollback, concurrency and signed-in two-tenant delivery.
+- [ ] Keep webhook delivery default-off until receiver replay and staging acceptance pass.
+
 ## 2026-11-29 — Transactional interview webhook outbox parity
 
 - [x] Add an AFTER INSERT trigger on append-only public.interview_events that emits interview.scheduled, interview.updated or interview.completed through the existing tenant-scoped webhook outbox.

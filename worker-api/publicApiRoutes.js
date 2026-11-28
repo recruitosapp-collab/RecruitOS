@@ -101,6 +101,7 @@ export const WEBHOOK_EVENT_REGISTRY = Object.freeze([
   { type: 'invoice.updated', description: 'An invoice was updated.' },
   { type: 'invoice.status_changed', description: 'An invoice status changed.' },
   { type: 'collection.received', description: 'A payment or collection was recorded.' },
+  { type: 'collection.voided', description: 'A recorded payment receipt was voided.' },
   { type: 'recruiter.updated', description: 'A recruiter profile or attribution changed.' },
   { type: 'vendor.updated', description: 'A vendor profile or attribution changed.' },
   { type: 'test.ping', description: 'A test delivery requested by the workspace owner.' },
