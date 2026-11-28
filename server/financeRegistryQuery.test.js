@@ -114,7 +114,7 @@ test('normalizes a bounded finance RPC page and preserves source facts', () => {
   const row = invoice();
   const page = normalizeFinanceRegistryPage({ projection_ready: true, total: 1, rows: [row] }, query);
   assert.equal(page.projectionReady, true);
-  assert.equal(page.source, 'workspace_jsonb');
+  assert.equal(page.source, 'normalized_finance');
   assert.deepEqual(page.rows, [row]);
 });
 
