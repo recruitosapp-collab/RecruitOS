@@ -40,7 +40,7 @@ function signedRequest(overrides = {}) {
 
 test('verifies exact raw request bytes and returns stable event and delivery identifiers', () => {
   const request = signedRequest();
-  const verified = verifyRecruitOSWebhook({ ...request, secret, now: () => now });
+  const verified = verifyRecruitOSWebhook({ rawBody: request.body, headers: request.headers, secret, now: () => now });
   assert.equal(verified.event.id, request.eventId);
   assert.equal(verified.eventId, request.eventId);
   assert.equal(verified.deliveryId, request.deliveryId);
@@ -61,7 +61,7 @@ test('rejects stale and future timestamps outside the five-minute replay window'
   for (const timestamp of [Math.floor(now / 1000) - 301, Math.floor(now / 1000) + 301]) {
     const request = signedRequest({ timestamp });
     assert.throws(
-      () => verifyRecruitOSWebhook({ ...request, secret, now: () => now }),
+      () => verifyRecruitOSWebhook({ rawBody: request.body, headers: request.headers, secret, now: () => now }),
       RecruitOSWebhookVerificationError,
     );
   }
@@ -91,17 +91,17 @@ test('rejects event ID mismatch, invalid attempt and malformed payloads', () => 
     id: randomUUID(), type: 'candidate.updated', created_at: new Date(now).toISOString(), data: {},
   }) });
   assert.throws(
-    () => verifyRecruitOSWebhook({ ...request, secret, now: () => now }),
+    () => verifyRecruitOSWebhook({ rawBody: request.body, headers: request.headers, secret, now: () => now }),
     RecruitOSWebhookVerificationError,
   );
   const badAttempt = signedRequest({ attempt: 9 });
   assert.throws(
-    () => verifyRecruitOSWebhook({ ...badAttempt, secret, now: () => now }),
+    () => verifyRecruitOSWebhook({ rawBody: badAttempt.body, headers: badAttempt.headers, secret, now: () => now }),
     RecruitOSWebhookVerificationError,
   );
   const invalidJson = signedRequest({ body: '{' });
   assert.throws(
-    () => verifyRecruitOSWebhook({ ...invalidJson, secret, now: () => now }),
+    () => verifyRecruitOSWebhook({ rawBody: invalidJson.body, headers: invalidJson.headers, secret, now: () => now }),
     RecruitOSWebhookVerificationError,
   );
 });
