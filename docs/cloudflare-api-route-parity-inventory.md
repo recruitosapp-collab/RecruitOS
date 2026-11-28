@@ -155,3 +155,52 @@ Build-phase configuration counts and applied migration versions are preserved in
 
 
 Current clean integration PR checkpoint: #188 is based on main at b714c7a6840ca05a1760b106e3437d2c2667beba and remains Open/Draft/Mergeable. Use live PR metadata for the current head; no production route flags or fallback settings were changed.
+
+
+## Run 11 cutover parity checkpoint — 2026-11-28 13:00 IST
+
+Source baseline: `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`. Node route surface was re-read from `server/index.js` (1,350 lines; API dispatch begins around line 521). The route families present in Node are:
+
+- Health: `GET /api/health`.
+- Auth/session: setup status, setup, login, session and logout.
+- Audit: `GET /api/audit`.
+- Platform Admin: status, workspace listing, controls, plan, trial, credits, audit and workspace details.
+- Users/Roles: collection reads/creates and item updates/deletes.
+- Backup: `GET /api/backup`, `POST /api/backup/restore`.
+- Billing/Cashfree: webhook POST, subscription GET/POST, AI ledger reads/writes and entitlements GET.
+- Settings: GET/PUT.
+- AI: models GET and generation POST. The Node model/generation implementation calls local Ollama at `127.0.0.1:11434`; this implementation is not portable to Cloudflare and must not be copied literally.
+- Workspace: GET/PUT.
+- Documents/private files: collection GET/PUT/POST, retention PATCH and item DELETE.
+
+### Clean main-based Worker parity
+
+PR #188 is the single clean main-based cutover branch (36 commits ahead, 0 behind at this checkpoint). It adds one canonical `worker-api/routeConfig.js` and one `switch(routeConfig.group)` dispatcher in `worker.js`. The five native families on this branch are auth/session, documents/private files, workspace, users/roles/audit and settings. Health is a direct Worker response. Route flags remain default-off.
+
+The global fallback guard remains opt-in and runs after native dispatch but before origin validation/upstream fetch. The branch permanently reserves `/api/v1` and `/api/integrations` from the Render proxy, returning no-store 501 until their native handlers are integrated. This reservation is not equivalent to a public API implementation.
+
+### Still missing from the clean branch
+
+- Platform Admin routes and workspace controls.
+- Backup/restore routes (kept separate from the no-customer-data portability decision until their security and restore-compensation tests are proven).
+- Billing, Cashfree webhook and subscription lifecycle.
+- AI models/generation, credit lifecycle, consent and resume extraction.
+- Privacy request APIs.
+- Public API v1 and webhook delivery/egress.
+- Tenant-scoped import/export jobs. These are a product capability and remain a staging acceptance item if included in release scope; no Preview-to-production transfer is permitted.
+
+### Cross-stack route ownership to preserve
+
+- PR #187 and PR #197 share common base `09ad1bf5d185ca62aee1c692d3513f1a4b0ad047` but diverge. Both replace `worker.js` and `routeConfig.js`. Their resolvers prefer exact method matches before path-family fallback. Preserve one registry/dispatcher and test the overlapping GET/POST contracts for `/api/billing/ai-ledger` and `/api/billing/subscription`.
+- PR #195 is a child of #193 and adds an exact-host webhook egress allowlist. Integrate only after the public API/webhook chain and egress tests are reconciled.
+- PR #151 and #186 diverge from common base `ce3b671a5d766088a08924b1702dcd78464fb2fb`; both modify `workspaceRoutes.js` and `tenantStore.js`. Preserve Placement Registry reads from #151 and atomic Workspace+Audit persistence from #186.
+- PR #190 and #194 are competing import/export implementations. Both add `20261128100000_recruitos_data_migration_jobs.sql` and `worker-api/dataMigrationRoutes.js`, but #190 creates a separate `/api/data-migration` route group while #194 delegates `/api/integrations/data-migration` through the public integrations family. Do not merge both. #194 plus child #196 (bounded XLSX decompression/worksheet dimensions) is the preferred single candidate, pending tests and isolated staging.
+- PR #153 current head remains parse-invalid (`if isApiRequest {`, plus use before declaration); excluded until corrected.
+
+### Validation state
+
+Run 11 static source checks: 10/10 passed against exact committed Worker/route-registry/fallback/test blobs; Worker, routeConfig and legacyFallback source parsed in the V8 harness. Full repository Node tests, Vite build and oxlint were not run because a full private checkout/dependency tree was not available locally. Existing PR-triggered CI for #188 reports failure for both RecruitOS CI and Quality checks; job-log retrieval returned 404 and job step summaries were empty. No Actions rerun was requested.
+
+No new RecruitOS Cloudflare deployment was performed in this run: the only Cloudflare connector exposed in this session is explicitly for Recruzant Preview and was not used. Existing isolated RecruitOS preview evidence remains deployment-only; HTTP edge invocation has not been proven.
+
+The exact Render service remains active standby. See the integration ledger for fresh service/deploy/metrics evidence. Production Worker settings and database were not modified.
