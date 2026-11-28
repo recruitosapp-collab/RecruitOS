@@ -346,3 +346,76 @@ A fresh read-only GitHub REST inventory returned 182 open PRs total. Applying th
 All 61 Worker-named branches were independently compared to main SHA b714c7a6840ca05a1760b106e3437d2c2667beba: 50 have that exact main commit as merge base and 11 are diverged. The 11 divergent branches and their exact merge-base SHAs are listed in the table above. No force-push, source-PR closure or blind merge was performed.
 
 The integration PR #188 remains the only clean main-based release/integration branch. Its current head and commit count must be read from live PR metadata; historical body snapshots are not authoritative.
+
+
+## Complete exact dependency edges — fresh open-PR snapshot (2026-11-28)
+
+Scope: 182 open PRs total; 80 match the Worker/Cloudflare/cutover/Render/Supabase-tenant title-or-branch filter. An edge is recorded only when a relevant PR's exact base SHA equals another relevant PR's exact head SHA. This yields 63 direct dependency edges. PRs without a matching edge are based on main, an unfiltered branch, or an unavailable/non-matching parent; inspect their own metadata before integration.
+
+| Parent PR | Child PR | Shared parent-head/base SHA | Child head SHA |
+|---:|---:|---|---|
+| #20 | #21 | `96f1d08044f210f9bf55a481ad6a415e558d1bf5` | `d5dc489c423470431946308530ed4d544936d5ab` |
+| #21 | #22 | `d5dc489c423470431946308530ed4d544936d5ab` | `033c6aa6422ebf4ddfab1a76c170001c6bd461a2` |
+| #21 | #25 | `d5dc489c423470431946308530ed4d544936d5ab` | `1d9f29e41086f20bd6af0aa74b6144b731a071b5` |
+| #21 | #31 | `d5dc489c423470431946308530ed4d544936d5ab` | `185b35f2b67d61acefaa848b20fa5f6ba6d41454` |
+| #21 | #38 | `d5dc489c423470431946308530ed4d544936d5ab` | `f5594cdf3ec62dde6e57ab2a02d925a1ed757282` |
+| #21 | #44 | `d5dc489c423470431946308530ed4d544936d5ab` | `389cb8f2a0f54aee00f73ac2d6830800b46f7fa2` |
+| #21 | #47 | `d5dc489c423470431946308530ed4d544936d5ab` | `47108205d351e7db3e96e983dad69bb452674bc7` |
+| #22 | #23 | `033c6aa6422ebf4ddfab1a76c170001c6bd461a2` | `462036b9a2439ab28611a280bd43176c86b93365` |
+| #38 | #41 | `f5594cdf3ec62dde6e57ab2a02d925a1ed757282` | `a0cb39d8acfec97e4637ae330a55b01f8b69b4e8` |
+| #49 | #60 | `d7c3988505baca0cbf94d5b04286e843958f154c` | `b69eb20b514158918c5ca1d73b308a622aa2b938` |
+| #60 | #63 | `b69eb20b514158918c5ca1d73b308a622aa2b938` | `048feddc32e77632254570f74295b294339e8644` |
+| #63 | #72 | `048feddc32e77632254570f74295b294339e8644` | `a25fa3664544fb97de946fb7d5383dbb71a5a60a` |
+| #72 | #78 | `a25fa3664544fb97de946fb7d5383dbb71a5a60a` | `b92ee0869b3750d9ef367ff958d1231a1ba9d04d` |
+| #72 | #89 | `a25fa3664544fb97de946fb7d5383dbb71a5a60a` | `51183264ae6d714782bd4373a0af1642b9a2f41b` |
+| #89 | #94 | `51183264ae6d714782bd4373a0af1642b9a2f41b` | `832928d7fde50580504b33bb579e268519a53990` |
+| #94 | #97 | `832928d7fde50580504b33bb579e268519a53990` | `f8596554cbbaf8a53274548d07dcabb39eed0771` |
+| #119 | #121 | `4bc07569beb61ffac8ae2c5d8fa461dcab75243c` | `79816b1abd22c82d76a72354b524860cade9c7ad` |
+| #139 | #141 | `09ad1bf5d185ca62aee1c692d3513f1a4b0ad047` | `46c80bc5bc8f57094828d7510904557478f1ae2f` |
+| #139 | #152 | `09ad1bf5d185ca62aee1c692d3513f1a4b0ad047` | `fe28e94349224ed4bdc95d40f8a75da78ba862ed` |
+| #139 | #157 | `09ad1bf5d185ca62aee1c692d3513f1a4b0ad047` | `6289749d8dbe22c2a8445b8822844ef84a9588ab` |
+| #141 | #142 | `46c80bc5bc8f57094828d7510904557478f1ae2f` | `25c56e95bd08dafadbf66048a9524aaa9dd65019` |
+| #142 | #143 | `25c56e95bd08dafadbf66048a9524aaa9dd65019` | `60505cc12a3e647306fbd5129b43eb8c7937924c` |
+| #142 | #144 | `25c56e95bd08dafadbf66048a9524aaa9dd65019` | `6d90c25801a4bb0c408b2e04c78f5f3f84f2bbc8` |
+| #143 | #145 | `60505cc12a3e647306fbd5129b43eb8c7937924c` | `ce3b671a5d766088a08924b1702dcd78464fb2fb` |
+| #145 | #146 | `ce3b671a5d766088a08924b1702dcd78464fb2fb` | `fcfd399f812486b25aa3445a0e60b68ed8cdbf3b` |
+| #145 | #151 | `ce3b671a5d766088a08924b1702dcd78464fb2fb` | `0dfe41bc19922b1beee7690aa2c8a8cb2435b463` |
+| #145 | #153 | `ce3b671a5d766088a08924b1702dcd78464fb2fb` | `612233c317e47e7d2e92ac3ac618d2413bccdf17` |
+| #146 | #147 | `fcfd399f812486b25aa3445a0e60b68ed8cdbf3b` | `56f6b62ad489354bbafb335da66f6b6b4756b0b7` |
+| #147 | #148 | `56f6b62ad489354bbafb335da66f6b6b4756b0b7` | `a8d099d09a4484faeed051502b823ddda62b1a4f` |
+| #147 | #150 | `56f6b62ad489354bbafb335da66f6b6b4756b0b7` | `b9dacb58d86c153eeb3453c30ce6742f2e0963c3` |
+| #151 | #155 | `0dfe41bc19922b1beee7690aa2c8a8cb2435b463` | `63c0b55e348c094d8a562bad430770a8174c33d5` |
+| #151 | #184 | `0dfe41bc19922b1beee7690aa2c8a8cb2435b463` | `4fbc20029a04f8d20c99da11c9cf77be0a3736ab` |
+| #154 | #156 | `7cd0150e0975ad2e6972f677758679b70ae93570` | `faf2a7e8b6561f1670e06f6fed46ec9b7984b55b` |
+| #155 | #158 | `63c0b55e348c094d8a562bad430770a8174c33d5` | `383362ba42eeb676f552ae54d6d291ef4698f9e2` |
+| #156 | #159 | `faf2a7e8b6561f1670e06f6fed46ec9b7984b55b` | `d369a02aa693da7d4c3e17f53789cdac47fa15ca` |
+| #157 | #160 | `6289749d8dbe22c2a8445b8822844ef84a9588ab` | `a39e948635b4472674d4119a404e1d133a26231a` |
+| #158 | #162 | `383362ba42eeb676f552ae54d6d291ef4698f9e2` | `8e43d43a263a126e4c80e5abb2db9bbc037a3486` |
+| #159 | #161 | `d369a02aa693da7d4c3e17f53789cdac47fa15ca` | `e91152a2096869189b66c3ce3d035576a8538631` |
+| #160 | #164 | `a39e948635b4472674d4119a404e1d133a26231a` | `7106cbb8202f88ae1d9bd2d00765f8a788073e1b` |
+| #160 | #166 | `a39e948635b4472674d4119a404e1d133a26231a` | `e409f576d207fa3fe0871bd7ed972d318be6275b` |
+| #162 | #165 | `8e43d43a263a126e4c80e5abb2db9bbc037a3486` | `ae32fc4eb18e2bf8390e603803046e48d8a68a3d` |
+| #164 | #167 | `7106cbb8202f88ae1d9bd2d00765f8a788073e1b` | `a32d3836b08bbe576f63ed01304f33ed7e85799c` |
+| #165 | #168 | `ae32fc4eb18e2bf8390e603803046e48d8a68a3d` | `305bcf1b879ec9119c9bd766458d62f6afcdc718` |
+| #167 | #169 | `a32d3836b08bbe576f63ed01304f33ed7e85799c` | `67b7cd137a21cc68c8887a5def9cf3a862c89392` |
+| #168 | #171 | `305bcf1b879ec9119c9bd766458d62f6afcdc718` | `2f2df6371a335d18874d27a89a8c6a78854286ec` |
+| #169 | #173 | `67b7cd137a21cc68c8887a5def9cf3a862c89392` | `978efefc7aa550b06cc7ee3dce719bd821d36a5b` |
+| #170 | #175 | `932ccf663db70aab91751646b099f7c322ca67a5` | `c685c57a62b7b89743b0b8cf343421372aafa3e5` |
+| #171 | #174 | `2f2df6371a335d18874d27a89a8c6a78854286ec` | `58d814e18870bea2f425633706973740c0d45b31` |
+| #173 | #180 | `978efefc7aa550b06cc7ee3dce719bd821d36a5b` | `1a9073b26dcd8dff6f25b5140d53398a2bced9ec` |
+| #174 | #178 | `58d814e18870bea2f425633706973740c0d45b31` | `149b6a8f3da2642a5df5cfda58a03fabb9b6a210` |
+| #175 | #177 | `c685c57a62b7b89743b0b8cf343421372aafa3e5` | `7550840e8a92f98f7a11ebe04e92ccbf2ad5e730` |
+| #177 | #179 | `7550840e8a92f98f7a11ebe04e92ccbf2ad5e730` | `cf875ce6d238e485cf7ff93ab6e9fe04f4b94307` |
+| #178 | #181 | `149b6a8f3da2642a5df5cfda58a03fabb9b6a210` | `f8a771f856b2f704c37f9c22dd1aa183478b35e8` |
+| #179 | #183 | `cf875ce6d238e485cf7ff93ab6e9fe04f4b94307` | `73fe1351c1369ed3dae72b974d8ceb4770aea44c` |
+| #180 | #182 | `1a9073b26dcd8dff6f25b5140d53398a2bced9ec` | `5fb27698f816505fe0d03dc8adad8edeeca90627` |
+| #182 | #185 | `5fb27698f816505fe0d03dc8adad8edeeca90627` | `a2d51392b335a5c448516ba82eae57de7a6af180` |
+| #183 | #186 | `73fe1351c1369ed3dae72b974d8ceb4770aea44c` | `53a9bc5c9159a2d2aad3dabd5bba932be384d77f` |
+| #185 | #190 | `a2d51392b335a5c448516ba82eae57de7a6af180` | `7fb45b6e2774b0514aec9da2c792dcb94b12a0ec` |
+| #185 | #197 | `a2d51392b335a5c448516ba82eae57de7a6af180` | `d7f9fa696f41dc95e49ea47bca9a3ff418cef87c` |
+| #186 | #187 | `53a9bc5c9159a2d2aad3dabd5bba932be384d77f` | `6f04c9cd97a315e067e3cee4776b1de575094d85` |
+| #187 | #191 | `6f04c9cd97a315e067e3cee4776b1de575094d85` | `a0453239972f0fa75cf55272ebfa2f358cd066da` |
+| #191 | #192 | `a0453239972f0fa75cf55272ebfa2f358cd066da` | `f94517eeee16bace259c322e8c0813f806b1b330` |
+| #192 | #189 | `f94517eeee16bace259c322e8c0813f806b1b330` | `0bf5fd032aee55a3eaf4040517f8115931f2a1ba` |
+
+The single clean integration PR #188 remains based on main SHA b714c7a6840ca05a1760b106e3437d2c2667beba and is not a descendant of these stacked source chains.
