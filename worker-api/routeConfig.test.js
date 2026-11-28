@@ -10,6 +10,8 @@ const baseEnv = {
   RECRUITOS_BACKUP_SIGNING_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
   CASHFREE_CLIENT_ID: 'test-cashfree-client',
   CASHFREE_CLIENT_SECRET: 'test-cashfree-secret',
+  RECRUITOS_PRIVACY_POLICY_VERSION: 'privacy-policy-v1',
+  RECRUITOS_PRIVACY_NOTICE_VERSION: 'privacy-notice-v1',
 };
 
 const routeCases = [
@@ -83,6 +85,15 @@ test('requires encryption and Cashfree credentials only for the route groups tha
   });
   assert.equal(cashfree.group, 'cashfree');
   assert.ok(cashfree.missingBindings.includes('CASHFREE_CLIENT_SECRET'));
+
+  const privacy = resolveEnabledRouteConfig({
+    pathname: '/api/privacy/requests',
+    method: 'POST',
+    env: { ...baseEnv, RECRUITOS_WORKER_PRIVACY_ROUTES_ENABLED: 'true', RECRUITOS_PRIVACY_NOTICE_VERSION: '' },
+    tenantId,
+  });
+  assert.equal(privacy.group, 'privacy');
+  assert.ok(privacy.missingBindings.includes('RECRUITOS_PRIVACY_NOTICE_VERSION'));
 });
 
 test('rejects malformed Supabase origins and tenant identifiers without exposing values', () => {
