@@ -512,3 +512,9 @@ After the explicit returned-tenant-ID check was added to `sessionStore.js`, the 
 - Synthetic bindings only; fallback disabled in preview.
 - Direct edge HTTP remains inaccessible to this execution client, so this is deployment/module-graph evidence only, not route-smoke acceptance.
 
+
+
+### Targeted local tests after membership tenant-ID hardening
+
+The exact committed Git blobs for `authorization.js`, `authorization.test.js`, `sessionStore.js` and `sessionStore.test.js` were copied into an isolated Node 22.16 test directory and their Git blob SHAs matched the PR files. `node --test authorization.test.js sessionStore.test.js` passed 13/13 tests, including active membership, missing/inactive membership, wrong-tenant membership rejection, token hashing, expiry and revocation. This is focused source-level testing only; the five route-handler suites and full repository tests/build/lint remain pending.
+

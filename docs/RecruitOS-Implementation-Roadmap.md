@@ -221,3 +221,8 @@ Keep all five native route flags default-off and keep Render service srv-dbuut5j
 - [ ] Repair the production deployment workflow's deleted `production-readiness` branch dependency.
 - [ ] Only after all above pass, disable fallback in controlled steps and verify rollback. Keep Render service active as standby.
 
+
+
+- [x] Execute exact-blob Node 22.16 tests for the shared strict-boolean authorization helper and membership-aware durable session repository: 13/13 passed.
+- [ ] Execute auth/session, team, workspace, settings and document route-handler suites plus full repository tests/build/lint in a complete checkout.
+

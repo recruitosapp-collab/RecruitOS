@@ -304,3 +304,9 @@ Live production Worker `recruitos` was read-only checked: `RECRUITOS_DISABLE_LEG
 
 The active-membership query now selects `tenant_id,user_id,status` and verifies both returned UUIDs exactly, in addition to PostgREST filters for tenant, user and `status=active`. A regression explicitly returns an active membership for a different tenant and verifies that session creation is rejected before any session insert. This is still application-level checking; atomic membership-disable/session-create concurrency must be proven in disposable PostgreSQL staging.
 
+
+
+### Focused test evidence
+
+Exact Git blob hashes were verified for `worker-api/authorization.js`, `authorization.test.js`, `sessionStore.js` and `sessionStore.test.js`. The isolated Node 22.16 run passed 13/13 tests across the strict-boolean helper and membership-aware session repository, including cross-tenant membership-row rejection. Route-handler suites, full repository tests, Vite build, oxlint and live edge E2E remain unverified.
+
