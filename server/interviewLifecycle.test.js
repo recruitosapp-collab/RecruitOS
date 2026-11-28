@@ -8,6 +8,10 @@ const at = '2026-11-26T09:00:00.000Z';
 const capturedConsent = (eventId = '4a20d13b-1e3d-4d7f-9f9d-43b0c2a3b781') => ({
   consentStatus: 'Captured',
   consentDate: '2026-11-20',
+  consentMethod: 'Email',
+  consentPurposes: ['recruitment_and_job_matching'],
+  consentNoticeVersion: 'privacy-notice-v1',
+  consentEvidenceReference: '',
   consentCapturedAt: '2026-11-20T09:00:00.000Z',
   consentCapturedBy: 'owner-1',
   consentHistory: [{
