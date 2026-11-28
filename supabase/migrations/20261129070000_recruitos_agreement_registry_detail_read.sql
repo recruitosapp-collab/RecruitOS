@@ -151,7 +151,13 @@ begin
     or v_agreement.annual_value_minor is distinct from public.recruitos_agreement_minor_units(v_source->>'value')
     or v_agreement.client_name_snapshot is distinct from coalesce(v_source->>'client', '')
     or v_agreement.client_address_snapshot is distinct from coalesce(v_source->>'clientAddress', '')
-    or v_agreement.client_gstin_snapshot is distinct from coalesce(v_source->>'clientGstin', '') then
+    or v_agreement.client_gstin_snapshot is distinct from coalesce(v_source->>'clientGstin', '')
+    or v_agreement.approved_at is distinct from nullif(v_source->>'approvedAt', '')::timestamptz
+    or v_agreement.approved_by is distinct from nullif(v_source->>'approvedById', '')
+    or v_agreement.created_at is distinct from nullif(v_source->>'createdAt', '')::timestamptz
+    or v_agreement.created_by is distinct from nullif(v_source->>'createdBy', '')
+    or v_agreement.updated_at is distinct from nullif(v_source->>'updatedAt', '')::timestamptz
+    or v_agreement.updated_by is distinct from nullif(v_source->>'updatedBy', '') then
     return jsonb_build_object('projection_ready', false, 'record', null);
   end if;
 
@@ -242,11 +248,11 @@ begin
         'payment_terms', version_rows.terms_snapshot->'paymentTerms',
         'replacement_days', version_rows.terms_snapshot->'replacementDays',
         'notice_period', version_rows.terms_snapshot->'noticePeriod',
-        'start_date', version_rows.terms_snapshot->'startDate',
-        'end_date', version_rows.terms_snapshot->'endDate',
+        'start_date', nullif(version_rows.terms_snapshot->>'startDate', ''),
+        'end_date', nullif(version_rows.terms_snapshot->>'endDate', ''),
         'annual_value', version_rows.terms_snapshot->'value',
         'currency', version_rows.terms_snapshot->'currency',
-        'status', version_rows.terms_snapshot->'status'
+        'status', coalesce(version_rows.terms_snapshot->'status', to_jsonb(version_rows.status))
       )
     ) order by version_rows.version_no asc
   ), '[]'::jsonb)
