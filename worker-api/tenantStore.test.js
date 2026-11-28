@@ -551,3 +551,49 @@ test('placement, agreement and finance registry RPC adapters pin every query to 
   assert.equal(calls[2].body.p_view, 'invoices');
   assert.equal(calls[3].body.p_view, 'collections');
 });
+
+
+test('reads the normalized client registry through the configured tenant RPC only', async () => {
+  let captured;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return Response.json({
+        rows: [{ id: 'client-1', clientCode: 'CLI-001', companyName: 'Acme India', name: 'Acme India', status: 'Active' }],
+        total: 1,
+        projection_ready: true,
+      });
+    },
+  });
+  const page = await repository.listClientRegistry({
+    page: 2, pageSize: 10, offset: 10, query: 'acme', status: 'Active',
+    leadStage: 'Qualified', ownerId: 'owner-1',
+    followUpFrom: '2026-11-01', followUpTo: '2026-11-30',
+  });
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_list_client_registry');
+  assert.equal(captured.init.method, 'POST');
+  const body = JSON.parse(captured.init.body);
+  assert.equal(body.p_tenant_id, config.tenantId);
+  assert.equal(body.p_query, 'acme');
+  assert.equal(body.p_status, 'Active');
+  assert.equal(body.p_lead_stage, 'Qualified');
+  assert.equal(body.p_owner_id, 'owner-1');
+  assert.equal(body.p_follow_up_from, '2026-11-01');
+  assert.equal(body.p_follow_up_to, '2026-11-30');
+  assert.equal(body.p_limit, 10);
+  assert.equal(body.p_offset, 10);
+  assert.equal(page.rows[0].companyName, 'Acme India');
+  assert.equal(page.projectionReady, true);
+});
+
+test('rejects invalid client registry query before calling Supabase', async () => {
+  let called = false;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => { called = true; return Response.json({ rows: [], total: 0, projection_ready: true }); },
+  });
+  await assert.rejects(repository.listClientRegistry({ page: 1, pageSize: 51, offset: 0 }), /query is invalid/);
+  await assert.rejects(repository.listClientRegistry({ page: 1, pageSize: 25, offset: 0, ownerId: 'x'.repeat(129) }), /query is invalid/);
+  assert.equal(called, false);
+});
