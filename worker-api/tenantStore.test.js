@@ -252,7 +252,7 @@ test('returns an optimistic conflict from the candidate pipeline RPC', async () 
   })
   assert.deepEqual(await repository.recordCandidatePipeline({
     expectedWorkspace: { candidates: [] }, workspace: { candidates: [], requirements: [] },
-    auditEvents: [], submissions: [], pipelineEvents: [{ id: 'event-1' }],
+    auditEvents: [], submissions: [], pipelineEvents: [{ id: '00000000-0000-4000-8000-000000000001' }],
   }), { saved: false, reason: 'conflict', duplicate: false })
 })
 
@@ -263,7 +263,7 @@ test('does not expose upstream response bodies or service credentials on candida
   })
   await assert.rejects(repository.recordCandidatePipeline({
     expectedWorkspace: {}, workspace: { candidates: [], requirements: [] },
-    auditEvents: [], submissions: [], pipelineEvents: [{ id: 'event-1' }],
+    auditEvents: [], submissions: [], pipelineEvents: [{ id: '00000000-0000-4000-8000-000000000001' }],
   }), (error) => {
     assert.match(error.message, /HTTP 500/)
     assert.doesNotMatch(error.message, /private pipeline SQL details|server-only-test-secret/)
@@ -345,7 +345,7 @@ test('records placement, offer-document and guarantee changes through the tenant
     interviews: [], interviewEvents: [],
     placementRows: [{ placement_id: 'placement-1', candidate_record_id: 'candidate-1' }],
     offerDocumentRows: [{ placement_id: 'placement-1', document_id: 'id-proof' }],
-    offerDocumentEvents: [{ event_id: 'event-1', placement_id: 'placement-1' }],
+    offerDocumentEvents: [{ event_id: '00000000-0000-4000-8000-000000000001', placement_id: 'placement-1' }],
     guaranteeRows: [{ placement_id: 'placement-1', status: 'Reported' }],
     guaranteeEvents: [{ event_id: 'event-2', placement_id: 'placement-1' }],
     deletedPlacementIds: [],
@@ -399,12 +399,12 @@ test('includes recruiter incentive rows and append-only events in the placement 
     placementRows: [], offerDocumentRows: [], offerDocumentEvents: [],
     guaranteeRows: [], guaranteeEvents: [], deletedPlacementIds: [],
     incentiveRows: [{ incentive_id: 'inc-1', placement_id: 'placement-1', amount_minor: 50000 }],
-    incentiveEvents: [{ event_id: 'event-1', incentive_id: 'inc-1', action: 'created' }],
+    incentiveEvents: [{ event_id: '00000000-0000-4000-8000-000000000001', incentive_id: 'inc-1', action: 'created' }],
   })
   const body = JSON.parse(captured.init.body)
   assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_record_placement_workflow')
   assert.equal(body.p_recruiter_incentives[0].incentive_id, 'inc-1')
-  assert.equal(body.p_recruiter_incentive_events[0].event_id, 'event-1')
+  assert.equal(body.p_recruiter_incentive_events[0].event_id, '00000000-0000-4000-8000-000000000001')
 })
 
 test('rejects mismatched recruiter incentive and event snapshots before RPC writes', async () => {
@@ -611,7 +611,7 @@ test('lists submissions through the fixed-tenant registry RPC and validates pipe
           candidateId: 'candidate-1', requirementId: 'requirement-1',
           stage: 'Screening', status: 'Screening',
           pipelineHistory: [{
-            eventId: 'event-1', fromStage: 'Submitted', toStage: 'Screening',
+            eventId: '00000000-0000-4000-8000-000000000001', fromStage: 'Submitted', toStage: 'Screening',
             action: 'stage_changed', occurredAt: '2026-11-27T10:00:00.000Z',
           }],
         }],
