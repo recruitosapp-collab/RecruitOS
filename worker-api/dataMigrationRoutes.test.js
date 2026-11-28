@@ -343,6 +343,25 @@ test('CSV relationship validation preserves physical line numbers after blank ro
   assert.equal(body.errors[0].field, 'candidateId');
 });
 
+test('CSV duplicate samples preserve the original physical source line after blank rows', async () => {
+  const h = harness({ workspace: {
+    clients: [], requirements: [],
+    candidates: [{ id: 'existing-1', name: 'Existing', email: 'asha@example.test' }],
+    interviews: [], workspaceData: {},
+  } });
+  const job = await createImportJob(h, 'csv', 'candidates');
+  await uploadText(h, job.id, 'id,name,email\n\nnew-id,Asha Duplicate,asha@example.test\n');
+  const preview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
+    h.deps,
+  );
+  const body = await preview.json();
+  assert.equal(preview.status, 200);
+  assert.equal(body.summary.duplicateRows, 1);
+  assert.equal(body.summary.duplicateSamples[0].row, 3);
+  assert.equal(body.duplicates[0].row, 3);
+});
+
 test('CSV import supports preview, duplicate detection and explicit atomic commit', async () => {
   const h = harness();
   const job = await createImportJob(h);
