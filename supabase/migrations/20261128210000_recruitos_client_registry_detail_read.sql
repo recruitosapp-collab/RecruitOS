@@ -35,7 +35,7 @@ begin
   end if;
   if p_tenant_id is null
      or p_record_id is null
-     or char_length(trim(p_record_id)) not between 1 and 128
+     or char_length(trim(p_record_id)) not between 1 and 120
      or p_record_id <> trim(p_record_id)
      or p_record_id ~ '[[:cntrl:]]' then
     raise exception using errcode = '22023', message = 'Client detail record ID is invalid.';
