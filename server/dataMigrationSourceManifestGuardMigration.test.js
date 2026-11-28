@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const baseSql = readFileSync(new URL('../supabase/migrations/20261128100000_recruitos_data_migration_jobs.sql', import.meta.url), 'utf8');
-const guardSql = readFileSync(new URL('../supabase/migrations/20261128130000_recruitos_data_migration_source_manifest_guard.sql', import.meta.url), 'utf8');
+const guardSql = readFileSync(new URL('../supabase/migrations/20261128210000_recruitos_data_migration_source_manifest_guard.sql', import.meta.url), 'utf8');
 
 test('new import jobs require a canonical bounded source manifest', () => {
   const start = guardSql.indexOf('create or replace function public.recruitos_guard_data_migration_source_manifest');
