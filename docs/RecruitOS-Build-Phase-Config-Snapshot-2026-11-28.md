@@ -65,3 +65,27 @@ Applied application migrations (10):
 - No Preview tenant data was copied to production.
 - No customer-data exporter/restore workflow was built; the owner confirmed no client/customer production data exists.
 - No secret values, user identities, document names or storage object keys were read.
+
+## Fresh read-only count check — 2026-11-28 13:00 IST
+
+Project `RecruitOS` (`smabksaqfsnycavanyyv`) is `ACTIVE_HEALTHY`, PostgreSQL 17.12, region `ap-south-1`. This update contains counts only; no row payloads, user identities, email addresses, file names, object keys or secret values were read.
+
+| Table | Rows |
+|---|---:|
+| `public.agencies` | 2 |
+| `public.workspace_stores` | 7 |
+| `public.ai_credit_ledger` | 0 |
+| `public.workspace_memberships` | 0 |
+| `public.platform_admins` | 1 (identity not read) |
+| `public.platform_admin_audit_events` | 0 |
+| `public.platform_workspace_controls` | 0 |
+| `public.recruitos_sessions` | 0 |
+| `auth.users` | 0 |
+| `auth.identities` | 0 |
+| `auth.sessions` | 0 |
+| `storage.buckets` | 1 |
+| `storage.objects` | 0 |
+
+Workspace-store row counts by key (no payloads read): `audit-events=1`, `roles=2`, `sessions=1`, `settings=1`, `users=1`, `workspace=1`; no `documents` store row. Ten application migrations are applied. No migration was applied during this check.
+
+No production writes, Preview data copies or data exports were performed. The owner-confirmed build-phase/no-customer-data scope remains in effect; the two agency rows and seven workspace-store rows were not inspected or classified by content.
