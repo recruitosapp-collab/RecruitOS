@@ -125,7 +125,8 @@ begin
 
   select * into v_agreement
   from public.agreements a
-  where a.tenant_id = p_tenant_id and a.agreement_id = p_agreement_id;
+  where a.tenant_id = p_tenant_id and a.agreement_id = p_agreement_id
+  for share;
 
   if not found
     or v_agreement.source_snapshot is distinct from v_source
