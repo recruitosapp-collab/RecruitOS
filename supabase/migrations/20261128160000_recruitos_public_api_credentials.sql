@@ -78,6 +78,7 @@ begin
   where tenant_id = p_tenant_id
     and user_id = p_actor_id::text
     and status = 'active'
+    and role_key = 'owner'
   for share;
   if not found then
     raise exception using errcode = '42501', message = 'active workspace membership is required';
