@@ -37,8 +37,8 @@ function cookieValue(request, name) {
   try { return decodeURIComponent(item.slice(name.length + 1)); } catch { return ''; }
 }
 
-async function readJson(request) {
-  const limited = await readRawBody(request, MAX_BODY_BYTES);
+async function readJson(request, maxBytes = MAX_BODY_BYTES) {
+  const limited = await readRawBody(request, maxBytes);
   if (limited.error) return limited;
   if (limited.bytes.byteLength === 0) return { value: {} };
   let raw;
@@ -324,6 +324,7 @@ export async function handleAiModelsRoute(request, {
   sessions,
   stores,
   provider,
+  capabilities = {},
   now = () => Date.now(),
 } = {}) {
   const url = new URL(request.url);
@@ -349,5 +350,110 @@ export async function handleAiModelsRoute(request, {
     provider: 'gemini',
     runtime: 'cloudflare-worker',
     configured: true,
+    capabilities: { resumeTextExtraction: capabilities.resumeTextExtraction === true },
+  });
+}
+
+
+const MAX_RESUME_EXTRACTION_BODY_BYTES = 280_000;
+const MAX_RESUME_TEXT_BYTES = 200_000;
+const TEXT_RESUME_DATA_URL = /^data:text\\/plain(?:;charset=utf-8)?;base64,([A-Za-z0-9+/]*={0,2})$/i;
+const INVALID_TEXT_CONTROL_CHARS = /[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/;
+
+/**
+ * Extracts only UTF-8 plain-text resumes inside the Worker. This is local
+ * decoding, not external AI processing: it stores no file, calls no provider,
+ * and reserves no AI credits. PDF/DOCX remain explicitly unsupported here.
+ */
+export async function handleAiResumeExtractionRoute(request, {
+  sessions,
+  stores,
+  now = () => Date.now(),
+} = {}) {
+  const url = new URL(request.url);
+  if (url.pathname !== '/api/ai/extract-resume') return null;
+  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+  if (!originAllowed(request, url)) return json({ error: 'Origin is not allowed.' }, 403);
+
+  const contentType = String(request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (contentType !== 'application/json') {
+    return json({ error: 'Resume extraction requires an application/json request.' }, 415);
+  }
+  if (!sessions || !stores) {
+    return json({ error: 'Worker resume extraction is not configured.', code: 'AI_RESUME_EXTRACTION_NOT_CONFIGURED' }, 503);
+  }
+
+  let auth;
+  try { auth = await authenticate(request, sessions, stores, now); }
+  catch { return json({ error: 'AI access could not be verified. Try again.' }, 503); }
+  if (auth.response) return auth.response;
+
+  let parsed;
+  try { parsed = await readJson(request, MAX_RESUME_EXTRACTION_BODY_BYTES); }
+  catch { return json({ error: 'Resume request could not be read.' }, 400); }
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+
+  const fileName = typeof parsed.value.fileName === 'string' ? parsed.value.fileName.trim() : '';
+  if (!fileName || fileName.length > 200 || /[\\\\/\\u0000-\\u001f\\u007f]/.test(fileName) || !/\\.txt$/i.test(fileName)) {
+    return json({ error: 'Cloudflare Worker resume extraction currently supports UTF-8 TXT files only.', code: 'AI_RESUME_FORMAT_UNSUPPORTED' }, 415);
+  }
+
+  const dataUrl = typeof parsed.value.dataUrl === 'string' ? parsed.value.dataUrl : '';
+  const match = TEXT_RESUME_DATA_URL.exec(dataUrl);
+  if (!match) {
+    return json({ error: 'Provide a valid base64 UTF-8 text resume.', code: 'AI_RESUME_DATA_URL_INVALID' }, 400);
+  }
+
+  const encoded = match[1];
+  if (!encoded || encoded.length > Math.ceil(MAX_RESUME_TEXT_BYTES / 3) * 4 || encoded.length % 4 !== 0) {
+    return json({ error: 'Resume text is empty or exceeds the 200 KB Worker limit.', code: 'AI_RESUME_TOO_LARGE' }, encoded ? 413 : 400);
+  }
+
+  let binary;
+  try {
+    binary = atob(encoded);
+    if (btoa(binary) !== encoded) throw new Error('non-canonical base64');
+  } catch {
+    return json({ error: 'Resume data is not valid canonical base64.', code: 'AI_RESUME_DATA_INVALID' }, 400);
+  }
+  if (binary.length > MAX_RESUME_TEXT_BYTES) {
+    return json({ error: 'Resume text exceeds the 200 KB Worker limit.', code: 'AI_RESUME_TOO_LARGE' }, 413);
+  }
+
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+  catch {
+    return json({ error: 'Resume TXT must contain valid UTF-8 text.', code: 'AI_RESUME_UTF8_INVALID' }, 400);
+  }
+  if (INVALID_TEXT_CONTROL_CHARS.test(text)) {
+    return json({ error: 'Resume TXT contains unsupported control characters.', code: 'AI_RESUME_TEXT_INVALID' }, 400);
+  }
+
+  text = text.replace(/\\r\\n?/g, '\\n').normalize('NFC').trim();
+  if (!text) return json({ error: 'Resume TXT is empty.' }, 400);
+  if (text.length > MAX_RESUME_TEXT_BYTES) {
+    return json({ error: 'Resume text exceeds the 200 KB Worker limit.', code: 'AI_RESUME_TOO_LARGE' }, 413);
+  }
+
+  let extractedAt;
+  try {
+    const timestamp = new Date(now());
+    if (!Number.isFinite(timestamp.getTime())) throw new Error('invalid clock');
+    extractedAt = timestamp.toISOString();
+  } catch {
+    return json({ error: 'Worker clock is unavailable.' }, 503);
+  }
+
+  return json({
+    text,
+    fileName,
+    format: 'txt',
+    warnings: [],
+    extractedAt,
+    stored: false,
+    processing: 'local-worker-text-decoding',
   });
 }
