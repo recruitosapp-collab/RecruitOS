@@ -71,7 +71,7 @@ test('job and chunk persistence use tenant RPCs and AES-GCM encrypt source bytes
   assert.equal(calls[1].url.pathname, '/rest/v1/rpc/recruitos_append_data_migration_chunk');
   assert.equal(calls[1].body.p_tenant_id, tenantId);
   assert.equal(calls[1].init.headers.Authorization, 'Bearer server-only');
-  assert.equal(encryptedPayload.encryptionVersion, 1);
+  assert.equal(encryptedPayload.encryptionVersion, 2);
   assert.equal(encryptedPayload.algorithm, 'AES-256-GCM');
   assert.notEqual(encryptedPayload.ciphertext, 'YWJj');
   const chunks = await repo.readChunks('00000000-0000-4000-8000-000000000001', 'source');
@@ -233,4 +233,53 @@ test('validation error report chunks are encrypted and checksum-verified on pagi
   assert.notEqual(encryptedPayload.ciphertext, JSON.stringify(items));
   const chunks = await repo.readChunks('00000000-0000-4000-8000-000000000001', 'errors', -1, 1);
   assert.deepEqual(chunks[0].payload, { items });
+});
+
+test('AES-GCM chunk authentication binds tenant, job, kind, index, checksum and encoding', async () => {
+  const jobId = '00000000-0000-4000-8000-000000000001';
+  let encryptedPayload;
+  const writer = repository(async (url, init) => {
+    if (new URL(url).pathname.endsWith('recruitos_append_data_migration_chunk')) {
+      encryptedPayload = JSON.parse(init.body).p_payload;
+      return Response.json({ stored: true });
+    }
+    return Response.json({});
+  });
+  await writer.appendChunk(jobId, 'source', 0, sourceChecksum, { base64: 'YWJj' });
+
+  const otherTenant = 'e0f9f9aa-c0c4-4e50-9c1f-c9f20f1a30c2';
+  const mismatches = [
+    { tenantId, jobId: '00000000-0000-4000-8000-000000000002', kind: 'source', index: 0, checksum: sourceChecksum },
+    { tenantId, jobId, kind: 'artifact', index: 0, checksum: sourceChecksum },
+    { tenantId, jobId, kind: 'source', index: 1, checksum: sourceChecksum },
+    { tenantId, jobId, kind: 'source', index: 0, checksum: '0'.repeat(64) },
+    { tenantId: otherTenant, jobId, kind: 'source', index: 0, checksum: sourceChecksum },
+  ];
+  for (const mismatch of mismatches) {
+    const reader = repository(async (url) => {
+      if (new URL(url).pathname.endsWith('recruitos_read_data_migration_chunks')) {
+        return Response.json([{ chunkIndex: mismatch.index, checksum: mismatch.checksum, payload: encryptedPayload }]);
+      }
+      return Response.json({});
+    }, { tenantId: mismatch.tenantId });
+    await assert.rejects(
+      () => reader.readChunks(mismatch.jobId, mismatch.kind),
+      /authenticated decryption/,
+      'must reject changed ' + JSON.stringify(mismatch),
+    );
+  }
+});
+
+test('repository rejects invalid chunk authentication context before persistence', async () => {
+  let calls = 0;
+  const repo = repository(async () => { calls += 1; return Response.json({}); });
+  await assert.rejects(
+    () => repo.appendChunk('not-a-uuid', 'source', 0, sourceChecksum, { base64: 'YWJj' }),
+    /authentication context/,
+  );
+  await assert.rejects(
+    () => repo.appendChunk('00000000-0000-4000-8000-000000000001', 'source', 1000, sourceChecksum, { base64: 'YWJj' }),
+    /authentication context/,
+  );
+  assert.equal(calls, 0);
 });
