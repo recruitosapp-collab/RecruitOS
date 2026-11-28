@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { createAiConsentRequestFingerprint, selectAiConsentIdempotencyKey } from './aiConsentIdempotency.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -11,6 +12,7 @@ export default function AiConsentPanel({ candidates = [] }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [pendingRequest, setPendingRequest] = useState(null)
   const candidateOptions = useMemo(() => candidates.filter((item) => UUID.test(String(item?.id || ''))), [candidates])
 
   const loadStatus = useCallback(async () => {
@@ -37,10 +39,15 @@ export default function AiConsentPanel({ candidates = [] }) {
     }
     setBusy(true); setError(''); setNotice('')
     try {
-      const idempotencyKey = crypto.randomUUID()
-      const body = {
+      const mutation = {
         scope, subjectRef: scope === 'candidate' ? subjectRef : null, action,
-        consentVersion: consentVersion.trim(), evidenceRef: evidenceRef.trim(), idempotencyKey,
+        consentVersion: consentVersion.trim(), evidenceRef: evidenceRef.trim(),
+      }
+      const fingerprint = createAiConsentRequestFingerprint(mutation)
+      const idempotencyKey = selectAiConsentIdempotencyKey(pendingRequest, fingerprint)
+      setPendingRequest({ fingerprint, key: idempotencyKey })
+      const body = {
+        ...mutation, idempotencyKey,
         confirm: action === 'grant' ? 'RECORD_AI_CONSENT' : 'WITHDRAW_AI_CONSENT',
       }
       const response = await fetch('/api/ai/consent', {
@@ -50,6 +57,7 @@ export default function AiConsentPanel({ candidates = [] }) {
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'AI consent could not be recorded.')
+      setPendingRequest(null)
       setNotice(data.duplicate ? 'This consent action was already recorded.' : 'Consent status updated and audited.')
       await loadStatus()
     } catch (saveError) { setError(saveError.message || 'AI consent could not be recorded.') }
