@@ -49,6 +49,7 @@ begin
   from public.workspace_memberships
   where tenant_id = p_tenant_id
     and user_id = p_actor_id::text
+    and role_key = 'owner'
     and status = 'active'
   for share;
   if not found then
