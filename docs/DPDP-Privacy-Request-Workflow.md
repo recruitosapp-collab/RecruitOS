@@ -1,6 +1,6 @@
 # RecruitOS privacy-request workflow foundation
 
-Status: the domain helper, Worker-only GET/POST/PATCH request API, tenant-scoped request/event tables and service-role RPCs are now in source behind `RECRUITOS_WORKER_PRIVACY_ROUTES_ENABLED`. The migration is not applied, the route is not deployed, and there is no privacy UI or Node/Render compatibility endpoint. Fulfilment remains fail-closed with HTTP 501 until the real consent, access, correction and erasure executors are connected. This is not yet a production DPDP workflow.
+Status: the domain helper, Worker-only GET/POST/PATCH request API, tenant-scoped request/event tables and service-role RPCs are now in source behind `RECRUITOS_WORKER_PRIVACY_ROUTES_ENABLED`; both `RECRUITOS_PRIVACY_POLICY_VERSION` and `RECRUITOS_PRIVACY_NOTICE_VERSION` must also be configured server-side. The migration is not applied, the route is not deployed, and there is no privacy UI or Node/Render compatibility endpoint. Fulfilment remains fail-closed with HTTP 501 until the real consent, access, correction and erasure executors are connected. This is not yet a production DPDP workflow.
 
 ## Scope
 
@@ -11,7 +11,7 @@ This slice provides a provider-independent workflow for access, correction, eras
 ## Controls implemented
 
 - Every request is tenant-bound and requires a durable Worker session. The tenant is injected from the Worker request context, never accepted from the browser. Candidate editors may receive a request and Candidate readers may see summaries; only the workspace owner may verify, review, approve, reject, cancel or manage legal holds in this first role mapping.
-- Requester and subject identifiers, evidence references and source references must be opaque IDs. Unknown request fields, email-like references, free-text reason codes and personal-value fields are rejected.
+- Requester and subject identifiers, evidence references and source references must be opaque IDs. Unknown request fields, email-like references, free-text reason codes and personal-value fields are rejected. The browser cannot choose request IDs, tenant IDs, policy/notice versions, status or received/due timestamps; versions come from Worker bindings and dueAt remains null until an approved policy integration supplies it.
 - Identity verification is a prerequisite for review and approval. Authorised representatives must provide an authority reference and use signed-authority or manual-review verification.
 - Request events are stored in a separate append-only `privacy_request_events` table and record actor, role, UTC timestamp, changed field names and bounded reason/evidence references. The request payload and event append are committed by one RPC with expected timestamp/event-count concurrency checks. API summaries omit subject/requester references.
 - Access export manifests are scoped to approved categories and contain record references only, never CV bytes or personal-data payloads. Encrypted delivery is required but payload creation and delivery are not implemented.
