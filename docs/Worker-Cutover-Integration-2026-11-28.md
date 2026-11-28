@@ -311,3 +311,8 @@ The Worker still contains https://recruitos-api.onrender.com as its hard-coded s
 ### Cutover decision
 
 Do not disable fallback yet. The full Worker route surface, authenticated CRUD, two-tenant isolation, billing/Cashfree, private documents, imports/exports where required, webhook egress safety, frontend E2E and rollback drill are not all proven. The exact Render service remains live as standby.
+
+
+### Read-only build-phase configuration snapshot
+
+The RecruitOS Supabase project was rechecked count-only: 2 agencies, 7 workspace-store rows, 0 memberships, 0 durable sessions, 0 AI credit ledger rows, 1 platform-admin allowlist row, 0 platform-admin audit events, 0 platform controls, 0 Auth users/identities/sessions, 1 Storage bucket and 0 Storage objects. Ten application migrations are applied; no development branches exist. The detailed non-secret inventory is preserved in docs/RecruitOS-Build-Phase-Config-Snapshot-2026-11-28.md. No production DB writes or migration applications occurred.
