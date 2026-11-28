@@ -488,3 +488,9 @@ The Worker team API now rejects non-boolean JSON values for role `canEdit` / `ca
 - [x] Run the focused Worker settings route and settings RPC/migration contract suites in an isolated Node 22.16 harness: 21/21 passed. The route handler, route tests, bounded JSON reader, migration and migration test files were checked against their exact committed Git blob IDs; the repository adapter method was exercised in a minimal isolated repository wrapper.
 - [ ] Run the complete repository `npm test`, Vite build and oxlint from a full checkout; execute the SQL migration in disposable PostgreSQL staging with rollback, concurrent-update and two-tenant tests.
 - [ ] Do not apply migration `20261128130000_recruitos_atomic_settings_store_audit.sql` to the shared RecruitOS project; the disposable Supabase branch remains blocked by its explicit compute-cost confirmation gate.
+
+## 2026-11-28 — Isolated settings Worker preview
+
+- [x] Deploy `recruitos-settings-atomic-smoke-20261128-r11` through the dedicated RecruitOS Cloudflare account with the committed settings route, bounded JSON reader and synthetic ten-case smoke harness; no bindings, secrets, Supabase or Render access.
+- [x] Enable observability with query-string redaction; deployment/version evidence is recorded in `docs/worker-settings-atomic-smoke-2026-11-28.md`.
+- [ ] Verify a real scheduled or direct HTTP edge invocation. The first scheduled-invocation GraphQL query returned no rows; do not count deployment acceptance or local tests as edge runtime success. Remove the temporary Cron schedule after the verification attempt.
