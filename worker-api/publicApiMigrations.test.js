@@ -67,6 +67,8 @@ test('webhook subscriptions and delivery claims are isolated by deployment envir
   assert.equal(webhooksSql.includes("environment text not null check (environment in ('production', 'preview'))"), true);
   assert.equal(webhooksSql.includes('p_environment text'), true);
   assert.equal(webhooksSql.includes('and s.environment = p_environment'), true);
+  assert.equal(webhooksSql.includes('update public.recruitos_webhook_deliveries d'), true);
+  assert.equal(webhooksSql.includes('from public.recruitos_webhook_subscriptions s'), true);
   assert.equal(webhooksSql.includes('recruitos_claim_due_webhook_deliveries(text, integer)'), true);
   assert.equal(webhooksSql.includes("p_environment text default 'production'"), false);
 });

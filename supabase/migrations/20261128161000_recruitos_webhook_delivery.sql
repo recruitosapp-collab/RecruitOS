@@ -332,9 +332,12 @@ begin
   if p_environment is null or p_environment not in ('production', 'preview') then
     raise exception using errcode = '22023', message = 'webhook delivery environment is invalid';
   end if;
-  update public.recruitos_webhook_deliveries
+  update public.recruitos_webhook_deliveries d
   set status = 'failed', last_error_code = 'CLAIM_EXPIRED_MAX_ATTEMPTS', claim_token = null, claimed_until = null, updated_at = now()
-  where status = 'processing' and claimed_until <= now() and attempt_count >= 8;
+  from public.recruitos_webhook_subscriptions s
+  where s.id = d.subscription_id and s.tenant_id = d.tenant_id
+    and s.environment = p_environment
+    and d.status = 'processing' and d.claimed_until <= now() and d.attempt_count >= 8;
 
   return query
   with due as (
