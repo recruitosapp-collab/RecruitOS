@@ -60,8 +60,8 @@ left join pg_proc p on p.proname = e.function_name and p.pronamespace = 'public'
 order by e.function_name;
 
 select
-  to_regclass('public.recruitos_workspace_webhook_outbox') is not null as workspace_outbox_trigger_present,
-  to_regclass('public.recruitos_revoke_integrations_on_membership_change') is not null as membership_revocation_trigger_function_present,
+  (select count(*) > 0 from pg_trigger t join pg_class c on c.oid = t.tgrelid where c.relname = 'workspace_stores' and t.tgname = 'recruitos_workspace_webhook_outbox' and not t.tgisinternal) as workspace_outbox_trigger_present,
+  (select count(*) > 0 from pg_proc p where p.proname = 'recruitos_revoke_integrations_on_membership_change' and p.pronamespace = 'public'::regnamespace) as membership_revocation_trigger_function_present,
   (select count(*) from pg_trigger t
    join pg_class c on c.oid = t.tgrelid
    where c.relname = 'workspace_stores' and t.tgname = 'recruitos_workspace_webhook_outbox' and not t.tgisinternal) as workspace_outbox_trigger_count,
