@@ -376,7 +376,7 @@ test('billing and webhook bodies are bounded before JSON/HMAC processing', async
   assert.equal(verified, 0);
 
   const hugeSubscription = new Request('https://api.example.test/api/billing/subscription', {
-    method: 'POST', headers: { cookie: 'recruitos_session=valid', 'Content-Type': 'application/json' },
+    method: 'POST', headers: { cookie: 'recruitos_session=valid', origin: 'https://api.example.test', 'Content-Type': 'application/json' },
     body: 'x'.repeat(16385),
   });
   const subscriptionResponse = await handleBillingLifecycleRoute(hugeSubscription, { sessions, stores, billing: baseBilling() });
@@ -679,7 +679,7 @@ test('subscription mutations reject invalid UTF-8 and malformed Content-Length b
   billing.startTrial = async () => { mutations += 1; return { ok: true }; };
   const invalidUtf8 = await handleBillingLifecycleRoute(new Request('https://api.example.test/api/billing/subscription', {
     method: 'POST',
-    headers: { cookie: 'recruitos_session=valid', 'Content-Type': 'application/json' },
+    headers: { cookie: 'recruitos_session=valid', origin: 'https://api.example.test', 'Content-Type': 'application/json' },
     body: new Uint8Array([0xff, 0xfe]),
   }), { sessions, stores, billing });
   assert.equal(invalidUtf8.status, 400);
@@ -691,6 +691,7 @@ test('subscription mutations reject invalid UTF-8 and malformed Content-Length b
     method: 'POST',
     headers: new Headers({
       cookie: 'recruitos_session=valid',
+      origin: 'https://api.example.test',
       'Content-Type': 'application/json',
       'Content-Length': '1e6',
     }),
