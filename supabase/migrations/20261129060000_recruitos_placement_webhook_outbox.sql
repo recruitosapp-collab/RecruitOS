@@ -8,7 +8,7 @@ begin
     or to_regclass('public.workspace_stores') is null
     or to_regclass('public.recruitos_webhook_events') is null
     or to_regclass('public.recruitos_webhook_deliveries') is null
-    or to_regprocedure('public.recruitos_enqueue_webhook_event(uuid,uuid,text,text,text,text,jsonb)') is null
+    or to_regprocedure('public.recruitos_enqueue_webhook_event(uuid,uuid,uuid,text,text,text,text,jsonb)') is null
     or to_regprocedure('public.recruitos_emit_interview_workspace_changes(uuid,timestamptz,jsonb,jsonb)') is null
     or to_regprocedure('public.recruitos_emit_submission_workspace_changes(uuid,timestamptz,jsonb,jsonb)') is null then
     raise exception 'RecruitOS placement webhook prerequisites are missing';
@@ -122,7 +122,7 @@ begin
     v_event_id := gen_random_uuid();
     v_idempotency_key := 'ws:' || md5(concat_ws(':', p_tenant_id::text, p_updated_at::text, v_id, v_event_type));
     perform public.recruitos_enqueue_webhook_event(
-      p_tenant_id, v_event_id, v_event_type, 'Placement', v_id, v_idempotency_key, v_payload
+      p_tenant_id, null::uuid, v_event_id, v_event_type, 'Placement', v_id, v_idempotency_key, v_payload
     );
   end loop;
 end;
@@ -213,7 +213,7 @@ begin
     md5(coalesce(new.snapshot, '{}'::jsonb)::text), v_event_type
   ));
   perform public.recruitos_enqueue_webhook_event(
-    new.tenant_id, v_event_id, v_event_type, 'Placement', new.placement_id, v_idempotency_key, v_payload
+    new.tenant_id, null::uuid, v_event_id, v_event_type, 'Placement', new.placement_id, v_idempotency_key, v_payload
   );
 
   return new;
