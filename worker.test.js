@@ -224,10 +224,11 @@ test('keeps auth routes on the legacy API until the explicit Worker auth rollout
   } finally { globalThis.fetch = originalFetch }
 })
 
-test('routes first-owner setup through the gated atomic Supabase RPC and creates a Worker session', async () => {
+test('routes first-owner setup and its audit event through one atomic Supabase RPC before creating a Worker session', async () => {
   const originalFetch = globalThis.fetch;
   const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
   const calls = [];
+  let createdUserId = null;
   globalThis.fetch = async (url, init) => {
     const target = new URL(url);
     calls.push({ target, init });
@@ -235,13 +236,16 @@ test('routes first-owner setup through the gated atomic Supabase RPC and creates
       const key = target.searchParams.get('store_key');
       if (key === 'eq.users') return Response.json([{ payload: [] }]);
       if (key === 'eq.roles') return Response.json([{ payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Dashboard'], canEdit: true, canManageTeam: true }] }]);
-      if (key === 'eq.audit-events') return Response.json([{ payload: [] }]);
     }
-    if (target.pathname === '/rest/v1/rpc/recruitos_bootstrap_workspace_owner') {
+    if (target.pathname === '/rest/v1/rpc/recruitos_bootstrap_workspace_owner_with_audit') {
       const body = JSON.parse(init.body);
+      createdUserId = body.p_user.id;
+      if (body.p_audit_event.actorId !== createdUserId || body.p_audit_event.entityType !== 'WorkspaceOwner') throw new Error('owner audit event is not bound to the owner');
       return Response.json({ created: true, users: [body.p_user] });
     }
-    if (target.pathname === '/rest/v1/workspace_stores' && init.method === 'POST') return new Response(null, { status: 204 });
+    if (target.pathname === '/rest/v1/workspace_memberships' && init.method === 'GET') {
+      return Response.json([{ tenant_id: tenantId, user_id: createdUserId, status: 'active' }]);
+    }
     if (target.pathname === '/rest/v1/recruitos_sessions' && init.method === 'POST') return new Response(null, { status: 201 });
     throw new Error('unexpected Supabase route');
   };
@@ -260,10 +264,14 @@ test('routes first-owner setup through the gated atomic Supabase RPC and creates
     });
     assert.equal(response.status, 201);
     assert.equal((await response.json()).user.email, 'owner@example.test');
-    assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/rpc/recruitos_bootstrap_workspace_owner'));
-    assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/recruitos_sessions' && call.init.method === 'POST'));
-    const rpc = calls.find((call) => call.target.pathname === '/rest/v1/rpc/recruitos_bootstrap_workspace_owner');
+    const rpc = calls.find((call) => call.target.pathname === '/rest/v1/rpc/recruitos_bootstrap_workspace_owner_with_audit');
+    assert.ok(rpc);
     assert.equal(JSON.parse(rpc.init.body).p_tenant_id, tenantId);
+    assert.equal(JSON.parse(rpc.init.body).p_audit_event.actorId, createdUserId);
+    assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/workspace_memberships' && call.init.method === 'GET'));
+    assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/recruitos_sessions' && call.init.method === 'POST'));
+    assert.equal(calls.some((call) => call.target.pathname === '/rest/v1/workspace_stores' && call.init.method === 'POST'), false);
+    assert.equal(calls.some((call) => call.target.pathname === '/rest/v1/workspace_stores' && call.target.searchParams.get('store_key') === 'eq.audit-events'), false);
   } finally { globalThis.fetch = originalFetch; }
 });
 
