@@ -837,7 +837,16 @@ export async function handleDataMigrationRoute(request, {
         errorChunks: errorParts.length,
       };
       const updated = await repository.updateJob(job.id, actor.id, 'previewed',
-        { ...summary, previewChunks, errorChunks: errorParts.length, sourceChunks: sourceChunks.length },
+        {
+          ...summary,
+          previewChunks,
+          errorChunks: errorParts.length,
+          sourceChunks: sourceChunks.length,
+          snapshotVersions: {
+            workspace: workspaceSnapshot.updatedAt ?? null,
+            documents: documentsSnapshot.updatedAt ?? null,
+          },
+        },
         errors.slice(0, 20), summary, 'import_previewed');
       return json({ job: updated, summary, duplicates: duplicates.slice(0, 200), errors: errors.slice(0, 20) });
     } catch (error) {
@@ -866,6 +875,15 @@ export async function handleDataMigrationRoute(request, {
         repository.readStoreSnapshot('documents'),
         repository.readStoreSnapshot('audit-events'),
       ]);
+      const previewVersions = job.progress?.snapshotVersions;
+      if (!previewVersions
+        || previewVersions.workspace !== (workspaceSnapshot.updatedAt ?? null)
+        || previewVersions.documents !== (documentsSnapshot.updatedAt ?? null)) {
+        const error = new Error('Workspace or document data changed after import preview. Create a fresh import job and run preview again.');
+        error.status = 409;
+        error.code = 'DATA_MIGRATION_PREVIEW_STALE';
+        throw error;
+      }
       let workspace = workspaceDefaults(workspaceSnapshot.payload);
       let documents = Array.isArray(documentsSnapshot.payload) ? [...documentsSnapshot.payload] : [];
       const counts = {};
