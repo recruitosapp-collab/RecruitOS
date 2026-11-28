@@ -1068,3 +1068,22 @@ test('JSON export emits one top-level submissions collection and stable candidat
   assert.equal(archive.records.candidates[0].submissions, undefined);
   assert.equal(archive.recordCounts.submissions, 1);
 });
+
+
+test('JSON archive rejects a nested submission linked to a different parent candidate', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'json', null);
+  await uploadText(h, job.id, JSON.stringify({ records: {
+    candidates: [{
+      id: 'candidate-1', name: 'Asha',
+      submissions: [{ id: 'submission-1', candidateId: 'candidate-2' }],
+    }],
+  } }));
+  const preview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps,
+  );
+  const body = await preview.json();
+  assert.notEqual(preview.status, 200);
+  assert.match(body.error, /does not match its parent candidate/);
+  assert.equal(h.storePayloads.workspace.candidates.length, 0);
+});
