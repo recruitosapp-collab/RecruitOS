@@ -364,7 +364,7 @@ export async function parseXlsx(bytes) {
       if (totalCells > MAX_CELLS) throw new Error('XLSX exceeds the 500,000 cell limit.');
       const attributes = cellMatch[1];
       const body = cellMatch[2];
-      const reference = attributes.match(/\br="([^"]+)"/i)?.[1] || 'A1';
+      const reference = attributes.match(/\sr="([^"]+)"/i)?.[1] || 'A1';
       const referenceMatch = /^([A-Z]{1,3})([1-9]\d*)$/i.exec(reference);
       if (!referenceMatch) throw new Error('XLSX contains an invalid cell reference.');
       const cellWorksheetRow = Number(referenceMatch[2]);
@@ -379,7 +379,7 @@ export async function parseXlsx(bytes) {
         throw new Error('XLSX exceeds the 256 column limit.');
       }
       if (cells.has(index)) throw new Error('XLSX contains a duplicate cell reference.');
-      const type = attributes.match(/\bt="([^"]+)"/i)?.[1] || '';
+      const type = attributes.match(/\st="([^"]+)"/i)?.[1] || '';
       let value = '';
       if (type === 'inlineStr') value = [...body.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/gi)].map((part) => decodeXml(part[1])).join('');
       else {
