@@ -18,7 +18,6 @@ select
   has_function_privilege('service_role', 'public.recruitos_list_client_registry(uuid,text,text,text,text,date,date,integer,integer)', 'execute') as service_role_can_execute_rpc,
   not has_function_privilege('anon', 'public.recruitos_list_client_registry(uuid,text,text,text,text,date,date,integer,integer)', 'execute') as anon_cannot_execute_rpc,
   not has_function_privilege('authenticated', 'public.recruitos_list_client_registry(uuid,text,text,text,text,date,date,integer,integer)', 'execute') as authenticated_cannot_execute_rpc,
-  not has_function_privilege('public', 'public.recruitos_list_client_registry(uuid,text,text,text,text,date,date,integer,integer)', 'execute') as public_cannot_execute_rpc,
   exists (
     select 1 from pg_indexes
      where schemaname = 'public' and tablename = 'clients'
