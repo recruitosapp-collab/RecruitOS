@@ -163,7 +163,7 @@ paths:
     get:
       tags: [ATS]
       operationId: listPlacements
-      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}]
+      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}, {$ref: '#/components/parameters/candidateId'}, {$ref: '#/components/parameters/requirementId'}, {$ref: '#/components/parameters/recruiterId'}, {$ref: '#/components/parameters/vendorId'}, {$ref: '#/components/parameters/caseStatus'}, {$ref: '#/components/parameters/dateFrom'}, {$ref: '#/components/parameters/dateTo'}]
       responses:
         '200': {$ref: '#/components/responses/Paginated'}
         '401': {$ref: '#/components/responses/Unauthorized'}
@@ -186,7 +186,7 @@ paths:
     get:
       tags: [Finance]
       operationId: listInvoices
-      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}]
+      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}, {$ref: '#/components/parameters/invoiceId'}, {$ref: '#/components/parameters/agreementId'}, {$ref: '#/components/parameters/candidateId'}, {$ref: '#/components/parameters/dateFrom'}, {$ref: '#/components/parameters/dateTo'}]
       responses:
         '200': {$ref: '#/components/responses/Paginated'}
         '401': {$ref: '#/components/responses/Unauthorized'}
@@ -209,7 +209,7 @@ paths:
     get:
       tags: [Finance]
       operationId: listCollections
-      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}]
+      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}, {$ref: '#/components/parameters/invoiceId'}, {$ref: '#/components/parameters/ownerId'}, {$ref: '#/components/parameters/owner'}, {$ref: '#/components/parameters/dateFrom'}, {$ref: '#/components/parameters/dateTo'}, {$ref: '#/components/parameters/followUpFrom'}, {$ref: '#/components/parameters/followUpTo'}]
       responses:
         '200': {$ref: '#/components/responses/Paginated'}
         '401': {$ref: '#/components/responses/Unauthorized'}
@@ -232,7 +232,7 @@ paths:
     get:
       tags: [CRM]
       operationId: listAgreements
-      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}]
+      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/agreementType'}, {$ref: '#/components/parameters/clientId'}, {$ref: '#/components/parameters/effectiveFrom'}, {$ref: '#/components/parameters/effectiveTo'}, {$ref: '#/components/parameters/expiryFrom'}, {$ref: '#/components/parameters/expiryTo'}]
       responses:
         '200': {$ref: '#/components/responses/Paginated'}
         '401': {$ref: '#/components/responses/Unauthorized'}
@@ -374,6 +374,54 @@ components:
       schema: { type: string, format: date }
     dateTo:
       name: date_to
+      in: query
+      schema: { type: string, format: date }
+    caseStatus:
+      name: case_status
+      in: query
+      schema: { type: string, enum: ['Not applicable', Reported, 'Under review', 'Replacement in progress', Resolved, Declined] }
+    agreementType:
+      name: type
+      in: query
+      schema: { type: string, enum: [MSA, NDA, SOW, Retainer, Contingency, 'Contract Staffing', Other] }
+    invoiceId:
+      name: invoice_id
+      in: query
+      schema: { type: string, maxLength: 128 }
+    agreementId:
+      name: agreement_id
+      in: query
+      schema: { type: string, maxLength: 128 }
+    ownerId:
+      name: owner_id
+      in: query
+      schema: { type: string, maxLength: 128 }
+    owner:
+      name: owner
+      in: query
+      schema: { type: string, maxLength: 128 }
+    effectiveFrom:
+      name: effective_from
+      in: query
+      schema: { type: string, format: date }
+    effectiveTo:
+      name: effective_to
+      in: query
+      schema: { type: string, format: date }
+    expiryFrom:
+      name: expiry_from
+      in: query
+      schema: { type: string, format: date }
+    expiryTo:
+      name: expiry_to
+      in: query
+      schema: { type: string, format: date }
+    followUpFrom:
+      name: follow_up_from
+      in: query
+      schema: { type: string, format: date }
+    followUpTo:
+      name: follow_up_to
       in: query
       schema: { type: string, format: date }
     id:

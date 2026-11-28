@@ -5,6 +5,9 @@ import { normalizeTenantId } from './requestTenant.js';
 import { listRequirementsFromWorkspace, parseRequirementListQuery } from '../server/requirementRegistryQuery.js';
 import { listCandidatesFromWorkspace, parseCandidateListQuery } from '../server/candidateRegistryQuery.js';
 import { listInterviewsFromWorkspace, parseInterviewListQuery } from '../server/interviewRegistryQuery.js';
+import { listPlacementsFromWorkspace, parsePlacementListQuery } from '../server/placementRegistryQuery.js';
+import { listAgreementsFromWorkspace, parseAgreementListQuery } from '../server/agreementRegistryQuery.js';
+import { listFinanceRegistryFromWorkspace, parseFinanceRegistryQuery } from '../server/financeRegistryQuery.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RESOURCE_DEFINITIONS = Object.freeze({
@@ -32,7 +35,7 @@ const RESOURCE_DEFINITIONS = Object.freeze({
   },
   placements: {
     module: 'Placements', scope: 'placements:read', store: 'Placements',
-    fields: ['id', 'placementCode', 'candidateId', 'requirementId', 'clientId', 'recruiterId', 'vendorId', 'status', 'offeredCtc', 'joiningDate', 'placementFee', 'currency', 'guaranteeEndDate', 'createdAt', 'updatedAt'],
+    fields: ['id', 'placementCode', 'candidateId', 'requirementId', 'clientId', 'recruiterId', 'vendorId', 'status', 'offeredCtc', 'offerDate', 'joiningDate', 'placementFee', 'currency', 'guaranteeDays', 'guaranteeEndDate', 'replacementCaseStatus', 'createdAt', 'updatedAt'],
   },
   invoices: {
     module: 'Invoices', scope: 'invoices:read', store: 'Invoices',
@@ -222,10 +225,10 @@ const RESOURCE_QUERY_KEYS = Object.freeze({
   candidates: ['q', 'page', 'per_page', 'status', 'recruiter_id', 'vendor_id'],
   submissions: ['q', 'page', 'per_page', 'status', 'client_id', 'requirement_id'],
   interviews: ['page', 'per_page', 'status', 'outcome', 'type', 'candidate_id', 'requirement_id', 'interviewer', 'date_from', 'date_to'],
-  placements: ['q', 'page', 'per_page', 'status', 'client_id'],
-  invoices: ['q', 'page', 'per_page', 'status', 'client_id'],
-  collections: ['q', 'page', 'per_page', 'status', 'client_id'],
-  agreements: ['q', 'page', 'per_page', 'status', 'client_id'],
+  placements: ['q', 'page', 'per_page', 'status', 'case_status', 'client_id', 'candidate_id', 'requirement_id', 'recruiter_id', 'vendor_id', 'date_from', 'date_to'],
+  invoices: ['q', 'page', 'per_page', 'status', 'client_id', 'invoice_id', 'agreement_id', 'candidate_id', 'date_from', 'date_to'],
+  collections: ['q', 'page', 'per_page', 'status', 'client_id', 'invoice_id', 'owner_id', 'owner', 'date_from', 'date_to', 'follow_up_from', 'follow_up_to'],
+  agreements: ['q', 'page', 'per_page', 'status', 'type', 'client_id', 'effective_from', 'effective_to', 'expiry_from', 'expiry_to'],
   recruiters: ['q', 'page', 'per_page', 'status'],
   vendors: ['q', 'page', 'per_page', 'status'],
 });
@@ -246,9 +249,29 @@ const REGISTRY_READERS = Object.freeze({
     parse: parseInterviewListQuery,
     fallback: listInterviewsFromWorkspace,
   },
+  placements: {
+    method: 'listPlacementRegistry',
+    parse: parsePlacementListQuery,
+    fallback: listPlacementsFromWorkspace,
+  },
+  agreements: {
+    method: 'listAgreementRegistry',
+    parse: parseAgreementListQuery,
+    fallback: listAgreementsFromWorkspace,
+  },
+  invoices: {
+    method: 'listFinanceRegistry',
+    parse: (params) => parseFinanceRegistryQuery(params, 'invoices'),
+    fallback: listFinanceRegistryFromWorkspace,
+  },
+  collections: {
+    method: 'listFinanceRegistry',
+    parse: (params) => parseFinanceRegistryQuery(params, 'collections'),
+    fallback: listFinanceRegistryFromWorkspace,
+  },
 });
 
-const PII_SEARCH_RESOURCES = new Set(['candidates', 'submissions']);
+const PII_SEARCH_RESOURCES = new Set(['candidates', 'submissions', 'placements', 'invoices']);
 
 function parseListQuery(url, resource) {
   const allowed = new Set(RESOURCE_QUERY_KEYS[resource] || ['q', 'page', 'per_page', 'status']);
@@ -280,18 +303,30 @@ function parseListQuery(url, resource) {
     vendorId: String(url.searchParams.get('vendor_id') || '').trim(),
     requirementId: String(url.searchParams.get('requirement_id') || '').trim(),
     candidateId: String(url.searchParams.get('candidate_id') || '').trim(),
+    invoiceId: String(url.searchParams.get('invoice_id') || '').trim(),
+    agreementId: String(url.searchParams.get('agreement_id') || '').trim(),
+    ownerId: String(url.searchParams.get('owner_id') || '').trim(),
+    owner: String(url.searchParams.get('owner') || '').trim(),
     outcome: String(url.searchParams.get('outcome') || '').trim(),
     type: String(url.searchParams.get('type') || '').trim(),
+    caseStatus: String(url.searchParams.get('case_status') || '').trim(),
     interviewer: String(url.searchParams.get('interviewer') || '').trim(),
     dueFrom: String(url.searchParams.get('due_from') || '').trim(),
     dueTo: String(url.searchParams.get('due_to') || '').trim(),
     dateFrom: String(url.searchParams.get('date_from') || '').trim(),
     dateTo: String(url.searchParams.get('date_to') || '').trim(),
+    followUpFrom: String(url.searchParams.get('follow_up_from') || '').trim(),
+    followUpTo: String(url.searchParams.get('follow_up_to') || '').trim(),
+    effectiveFrom: String(url.searchParams.get('effective_from') || '').trim(),
+    effectiveTo: String(url.searchParams.get('effective_to') || '').trim(),
+    expiryFrom: String(url.searchParams.get('expiry_from') || '').trim(),
+    expiryTo: String(url.searchParams.get('expiry_to') || '').trim(),
   };
   if (value.query.length > 120 || value.status.length > 64 || value.priority.length > 32
-    || [value.clientId, value.recruiterId, value.accountManagerId, value.vendorId, value.requirementId, value.candidateId].some((item) => item.length > 128)
-    || value.outcome.length > 32 || value.type.length > 32 || value.interviewer.length > 120
-    || [value.dueFrom, value.dueTo, value.dateFrom, value.dateTo].some((item) => item.length > 10)) {
+    || value.caseStatus.length > 64 || value.type.length > 64 || value.owner.length > 128
+    || [value.clientId, value.recruiterId, value.accountManagerId, value.vendorId, value.requirementId, value.candidateId, value.invoiceId, value.agreementId, value.ownerId].some((item) => item.length > 128)
+    || value.outcome.length > 32 || value.interviewer.length > 120
+    || [value.dueFrom, value.dueTo, value.dateFrom, value.dateTo, value.followUpFrom, value.followUpTo, value.effectiveFrom, value.effectiveTo, value.expiryFrom, value.expiryTo].some((item) => item.length > 10)) {
     return { error: 'A filter exceeds its length limit.' };
   }
   return { value };
@@ -327,7 +362,46 @@ function registrySearchParams(resource, filters) {
       dateFrom: filters.dateFrom,
       dateTo: filters.dateTo,
     },
+    placements: {
+      caseStatus: filters.caseStatus,
+      candidateId: filters.candidateId,
+      clientId: filters.clientId,
+      requirementId: filters.requirementId,
+      recruiterId: filters.recruiterId,
+      vendorId: filters.vendorId,
+      dateFrom: filters.dateFrom,
+      dateTo: filters.dateTo,
+    },
+    agreements: {
+      type: filters.type,
+      clientId: filters.clientId,
+      effectiveFrom: filters.effectiveFrom,
+      effectiveTo: filters.effectiveTo,
+      expiryFrom: filters.expiryFrom,
+      expiryTo: filters.expiryTo,
+    },
+    invoices: {
+      clientId: filters.clientId,
+      invoiceId: filters.invoiceId,
+      agreementId: filters.agreementId,
+      candidateId: filters.candidateId,
+      dateFrom: filters.dateFrom,
+      dateTo: filters.dateTo,
+    },
+    collections: {
+      clientId: filters.clientId,
+      invoiceId: filters.invoiceId,
+      ownerId: filters.ownerId,
+      owner: filters.owner,
+      dateFrom: filters.dateFrom,
+      dateTo: filters.dateTo,
+      followUpFrom: filters.followUpFrom,
+      followUpTo: filters.followUpTo,
+    },
   }[resource] || {};
+  if (resource === 'invoices' || resource === 'collections') {
+    params.set('view', resource);
+  }
   for (const [key, value] of Object.entries({ ...values, ...resourceValues })) {
     if (value !== '' && value != null) params.set(key, value);
   }
@@ -370,6 +444,24 @@ function normalizePublicRecord(row, resource) {
     normalized.code = normalized.code || normalized.recordCode || '';
   } else if (resource === 'interviews') {
     normalized.scheduledAt = normalized.scheduledAt || normalized.startAtUtc || null;
+  } else if (resource === 'placements') {
+    normalized.placementCode = normalized.placementCode || normalized.recordCode || '';
+    normalized.guaranteeEndDate = normalized.guaranteeEndDate || normalized.guaranteeUntil || null;
+  } else if (resource === 'agreements') {
+    normalized.agreementCode = normalized.agreementCode || normalized.recordCode || '';
+    normalized.name = normalized.name || normalized.agreement || '';
+    normalized.effectiveDate = normalized.effectiveDate || normalized.startDate || null;
+    normalized.expiryDate = normalized.expiryDate || normalized.endDate || null;
+    normalized.feePercent = normalized.feePercent ?? normalized.feeRate ?? null;
+  } else if (resource === 'invoices') {
+    normalized.invoiceNumber = normalized.invoiceNumber || normalized.invoice || '';
+    normalized.issueDate = normalized.issueDate || normalized.issued || null;
+  } else if (resource === 'collections') {
+    normalized.reference = normalized.reference || normalized.paymentReference || '';
+    normalized.amount = normalized.amount ?? normalized.received ?? null;
+    normalized.method = normalized.method || normalized.paymentMethod || '';
+    normalized.collectionOwnerId = normalized.collectionOwnerId || normalized.followUpOwnerId || normalized.ownerId || null;
+    normalized.nextFollowUpAt = normalized.nextFollowUpAt || normalized.followUpDate || null;
   }
   return normalized;
 }
@@ -512,7 +604,7 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
   const parsed = parseListQuery(url, resource);
   if (parsed.error) return errorResponse('INVALID_QUERY', parsed.error, 400, requestId, rateHeaders);
   if (parsed.value.query && PII_SEARCH_RESOURCES.has(resource) && !authenticated.scopes.includes('candidates:pii:read')) {
-    return errorResponse('PII_SEARCH_SCOPE_REQUIRED', 'Searching candidate names or interview/submission details requires candidates:pii:read.', 403, requestId, rateHeaders);
+    return errorResponse('PII_SEARCH_SCOPE_REQUIRED', 'Searching candidate-identifying fields requires candidates:pii:read.', 403, requestId, rateHeaders);
   }
 
   const registryReader = REGISTRY_READERS[resource];

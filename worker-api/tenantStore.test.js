@@ -488,3 +488,66 @@ test('rejects an inconsistent atomic ledger import RPC result', async () => {
   }
   await assert.rejects(repository.importAiCreditLedger([entry]), /result is invalid/i)
 })
+
+
+test('placement, agreement and finance registry RPC adapters pin every query to the configured tenant', async () => {
+  const calls = [];
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      const parsedUrl = new URL(url);
+      const body = JSON.parse(init.body);
+      calls.push({ path: parsedUrl.pathname, body });
+      if (parsedUrl.pathname.endsWith('/recruitos_list_placement_registry')) {
+        return Response.json({
+          projection_ready: true, total: 1,
+          rows: [{
+            id: 'placement-1', candidateId: 'candidate-1', clientId: 'client-1',
+            status: 'Joined', replacementCaseStatus: 'Not applicable',
+          }],
+        });
+      }
+      if (parsedUrl.pathname.endsWith('/recruitos_list_agreement_registry')) {
+        return Response.json({
+          projection_ready: true, total: 1,
+          rows: [{
+            id: 'agreement-1', agreement: 'MSA', type: 'MSA', status: 'Active',
+            currency: 'INR', currentVersion: 1,
+          }],
+        });
+      }
+      if (parsedUrl.pathname.endsWith('/recruitos_list_finance_workspace_registry')) {
+        return Response.json({
+          projection_ready: true, total: 1,
+          rows: body.p_view === 'invoices'
+            ? [{ id: 'invoice-1', invoice: 'INV-1', amount: 100, status: 'Sent' }]
+            : [{ id: 'collection-1', received: 50, status: 'Collected' }],
+        });
+      }
+      throw new Error('Unexpected registry RPC path.');
+    },
+  });
+  const page = { page: 1, pageSize: 25, offset: 0, query: '' };
+  const placement = await repository.listPlacementRegistry({ ...page, status: 'Joined' });
+  const agreement = await repository.listAgreementRegistry({ ...page, status: 'Active' });
+  const invoice = await repository.listFinanceRegistry({ ...page, view: 'invoices' });
+  const collection = await repository.listFinanceRegistry({ ...page, view: 'collections' });
+
+  assert.equal(placement.projectionReady, true);
+  assert.equal(agreement.projectionReady, true);
+  assert.equal(invoice.projectionReady, true);
+  assert.equal(collection.projectionReady, true);
+  assert.deepEqual(calls.map((call) => call.path.split('/').at(-1)), [
+    'recruitos_list_placement_registry',
+    'recruitos_list_agreement_registry',
+    'recruitos_list_finance_workspace_registry',
+    'recruitos_list_finance_workspace_registry',
+  ]);
+  for (const call of calls) {
+    assert.equal(call.body.p_tenant_id, config.tenantId);
+    assert.equal(call.body.p_limit, 25);
+    assert.equal(call.body.p_offset, 0);
+  }
+  assert.equal(calls[2].body.p_view, 'invoices');
+  assert.equal(calls[3].body.p_view, 'collections');
+});

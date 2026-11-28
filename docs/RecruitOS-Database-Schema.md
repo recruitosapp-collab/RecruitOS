@@ -263,3 +263,20 @@ The Admin > Integrations role selector reads the active tenant role catalog thro
 ## Public API v1 normalized ATS read adapters (2026-11-28)
 
 The public Worker API list endpoints use the existing tenant-scoped recruitos_list_requirement_registry, recruitos_list_candidate_registry and recruitos_list_interview_registry read RPCs for those three resources. Detail GET endpoints still use the complete workspace compatibility snapshot until normalized detail RPCs are added. The tenant is resolved from the verified API credential and supplied by the Worker-owned tenant store; no request field or header can override it. Each RPC retains its full workspace-ID-set reconciliation check and returns an explicit incomplete-projection marker. The API may use the complete compatibility workspace only for that marker; RPC failure, a missing adapter or an invalid page returns a safe 503. Candidate/submission full-text query search requires the separate candidates:pii:read scope because the underlying indexes include candidate-identifying fields. Public interview free-text search is disabled because its shared index also searches private feedback. These migrations remain source-only until disposable PostgreSQL replay, query-plan, rollback and two-tenant tests pass.
+
+
+## Public API registry read extensions — 2026-11-28
+
+The public API list adapters now cover the existing normalized requirement, candidate, interview, placement and agreement registries, plus bounded invoice/collection workspace reads.
+
+Source-only additive migrations:
+
+- `20261127073000_recruitos_placement_registry_read_api.sql`: tenant-scoped `recruitos_list_placement_registry`; reconciles every workspace placement ID against the relational placement register before returning rows.
+- `20261128010000_recruitos_agreement_registry_read_api.sql`: tenant-scoped `recruitos_list_agreement_registry`; reconciles the complete workspace agreement ID set, unique codes and current agreement versions against `agreements`, `agreement_versions` and `agreement_events`.
+- `20261127200000_recruitos_finance_workspace_registry_read.sql`: tenant-scoped `recruitos_list_finance_workspace_registry`; bounded, indexed JSONB reads for invoices and collections from the workspace compatibility store. This is not a normalized finance-table migration.
+
+All RPCs are SECURITY DEFINER, pin `search_path = pg_catalog, pg_temp`, require `service_role`, validate bounded filters and pagination, and are granted only to `service_role`. Placement/agreement projection mismatch returns an empty `projection_ready=false` marker; only that marker permits a complete compatibility-register fallback. RPC failure, malformed pages or missing adapters must return 503 without fallback. Finance pages are read and filtered inside the tenant-scoped RPC and return only the bounded page.
+
+The public API resolves tenant identity from the hashed API credential and passes that tenant through the Worker-owned repository closure. Candidate-identifying `q` searches for placements and invoices require `candidates:pii:read`; placement responses do not project candidate names.
+
+These migrations and postflight scripts are source-only and have not been applied. Disposable PostgreSQL replay/rollback, query-plan, concurrent-read and two-tenant signed-in Worker tests remain mandatory before any route flag is enabled.

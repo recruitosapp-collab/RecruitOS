@@ -343,3 +343,210 @@ test('integration role catalog rejects non-owner sessions and non-GET methods', 
   assert.equal(method.status, 405);
   assert.equal(method.headers.get('allow'), 'GET');
 });
+
+
+function makeRegistryContext({ scope, module, method, page, workspace = { workspaceData: {} } }) {
+  const context = makeContext();
+  context.repository.authenticateCredential = async () => ({
+    tenant_id: tenantId,
+    key_id: keyId,
+    scopes: [scope],
+    role_id: 'owner',
+    rate_limit_per_minute: 60,
+    environment: 'production',
+  });
+  context.registryQuery = null;
+  context.workspaceReads = 0;
+  context.createStoresForTenant = () => ({
+    readStore: async (key) => {
+      if (key === 'roles') return [{ id: 'owner', active: true, modules: [module] }];
+      if (key === 'settings') return {};
+      if (key === 'workspace') {
+        context.workspaceReads += 1;
+        return workspace;
+      }
+      return null;
+    },
+    [method]: async (query) => {
+      context.registryQuery = query;
+      if (page instanceof Error) throw page;
+      return page;
+    },
+  });
+  return context;
+}
+
+test('public v1 placement list uses the tenant registry and keeps candidate names out of the projection', async () => {
+  const context = makeRegistryContext({
+    scope: 'placements:read',
+    module: 'Placements',
+    method: 'listPlacementRegistry',
+    page: {
+      rows: [{
+        id: 'placement-1', recordCode: 'PLC-1', candidateId: 'candidate-1',
+        clientId: 'client-1', requirementId: 'requirement-1', recruiterId: 'recruiter-1',
+        vendorId: 'vendor-1', status: 'Joined', offerDate: '2026-01-01',
+        joiningDate: '2026-02-01', currency: 'INR', guaranteeDays: 90,
+        guaranteeUntil: '2026-05-02', replacementCaseStatus: 'Not applicable',
+        candidate: 'Private Candidate Name',
+      }],
+      total: 1, page: 1, pageSize: 25, projectionReady: true, source: 'relational',
+    },
+  });
+  const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/placements?status=Joined&case_status=Not%20applicable&client_id=client-1&candidate_id=candidate-1&date_from=2026-01-01&date_to=2026-12-31', {
+    headers: { Authorization: bearer },
+  }), context);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data[0].placementCode, 'PLC-1');
+  assert.equal(body.data[0].candidateId, 'candidate-1');
+  assert.equal(body.data[0].guaranteeEndDate, '2026-05-02');
+  assert.equal(body.data[0].candidate, undefined);
+  assert.equal(context.registryQuery.caseStatus, 'Not applicable');
+  assert.equal(context.registryQuery.candidateId, 'candidate-1');
+  assert.equal(context.registryQuery.clientId, 'client-1');
+  assert.equal(context.workspaceReads, 0);
+});
+
+test('public v1 agreement list uses the tenant registry and maps commercial fields', async () => {
+  const context = makeRegistryContext({
+    scope: 'agreements:read',
+    module: 'Agreements',
+    method: 'listAgreementRegistry',
+    page: {
+      rows: [{
+        id: 'agreement-1', recordCode: 'AGR-1', clientId: 'client-1', client: 'Client One',
+        agreement: 'Master Services Agreement', type: 'MSA', status: 'Active',
+        feeModel: 'percentage', feeRate: 8.33, fixedFee: 0, paymentTerms: '60 days',
+        replacementDays: 90, startDate: '2026-01-01', endDate: '2027-01-01',
+        currency: 'INR', currentVersion: 2, versionCount: 2, eventCount: 3,
+      }],
+      total: 1, page: 1, pageSize: 25, projectionReady: true, source: 'relational',
+    },
+  });
+  const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/agreements?status=Active&type=MSA&client_id=client-1&effective_from=2026-01-01&expiry_to=2027-12-31', {
+    headers: { Authorization: bearer },
+  }), context);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data[0].agreementCode, 'AGR-1');
+  assert.equal(body.data[0].name, 'Master Services Agreement');
+  assert.equal(body.data[0].feePercent, 8.33);
+  assert.equal(context.registryQuery.type, 'MSA');
+  assert.equal(context.registryQuery.clientId, 'client-1');
+  assert.equal(context.registryQuery.effectiveFrom, '2026-01-01');
+  assert.equal(context.registryQuery.expiryTo, '2027-12-31');
+  assert.equal(context.workspaceReads, 0);
+});
+
+test('public v1 invoice and collection lists use bounded finance registry views', async () => {
+  const invoiceContext = makeRegistryContext({
+    scope: 'invoices:read',
+    module: 'Invoices',
+    method: 'listFinanceRegistry',
+    page: {
+      rows: [{
+        id: 'invoice-1', invoice: 'INV-001', clientId: 'client-1', agreementId: 'agreement-1',
+        issued: '2026-01-01', dueDate: '2026-02-01', currency: 'INR',
+        subtotal: 1000, tax: 180, tds: 0, total: 1180, balance: 1180, status: 'Sent',
+      }],
+      total: 1, page: 1, pageSize: 25, projectionReady: true, source: 'workspace_jsonb',
+    },
+  });
+  const invoiceResponse = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/invoices?status=Sent&client_id=client-1&agreement_id=agreement-1&date_from=2026-01-01', {
+    headers: { Authorization: bearer },
+  }), invoiceContext);
+  assert.equal(invoiceResponse.status, 200);
+  const invoice = (await invoiceResponse.json()).data[0];
+  assert.equal(invoice.invoiceNumber, 'INV-001');
+  assert.equal(invoice.issueDate, '2026-01-01');
+  assert.equal(invoice.total, 1180);
+  assert.equal(invoiceContext.registryQuery.view, 'invoices');
+  assert.equal(invoiceContext.registryQuery.agreementId, 'agreement-1');
+  assert.equal(invoiceContext.workspaceReads, 0);
+
+  const collectionContext = makeRegistryContext({
+    scope: 'collections:read',
+    module: 'Collections',
+    method: 'listFinanceRegistry',
+    page: {
+      rows: [{
+        id: 'collection-1', invoiceId: 'invoice-1', clientId: 'client-1',
+        paymentReference: 'UTR-001', received: 500, currency: 'INR',
+        paymentMethod: 'Bank transfer', status: 'Collected', receivedAt: '2026-02-01',
+        followUpOwnerId: 'user-1', followUpDate: '2026-02-03',
+      }],
+      total: 1, page: 1, pageSize: 25, projectionReady: true, source: 'workspace_jsonb',
+    },
+  });
+  const collectionResponse = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/collections?status=Collected&invoice_id=invoice-1&owner_id=user-1&follow_up_from=2026-02-01', {
+    headers: { Authorization: bearer },
+  }), collectionContext);
+  assert.equal(collectionResponse.status, 200);
+  const collection = (await collectionResponse.json()).data[0];
+  assert.equal(collection.reference, 'UTR-001');
+  assert.equal(collection.amount, 500);
+  assert.equal(collection.method, 'Bank transfer');
+  assert.equal(collection.collectionOwnerId, 'user-1');
+  assert.equal(collection.nextFollowUpAt, '2026-02-03');
+  assert.equal(collectionContext.registryQuery.view, 'collections');
+  assert.equal(collectionContext.registryQuery.ownerId, 'user-1');
+  assert.equal(collectionContext.workspaceReads, 0);
+});
+
+test('placement and invoice free-text search requires candidate PII scope before any registry read', async () => {
+  for (const [resource, scope, module, method] of [
+    ['placements', 'placements:read', 'Placements', 'listPlacementRegistry'],
+    ['invoices', 'invoices:read', 'Invoices', 'listFinanceRegistry'],
+  ]) {
+    const context = makeRegistryContext({
+      scope, module, method,
+      page: { rows: [], total: 0, page: 1, pageSize: 25, projectionReady: true },
+    });
+    const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/' + resource + '?q=private-candidate', {
+      headers: { Authorization: bearer },
+    }), context);
+    assert.equal(response.status, 403, resource);
+    assert.equal((await response.json()).error.code, 'PII_SEARCH_SCOPE_REQUIRED', resource);
+    assert.equal(context.registryQuery, null, resource);
+  }
+});
+
+test('agreement list falls back only on an explicit empty incomplete-projection marker', async () => {
+  const context = makeRegistryContext({
+    scope: 'agreements:read',
+    module: 'Agreements',
+    method: 'listAgreementRegistry',
+    page: { rows: [], total: 0, page: 1, pageSize: 25, projectionReady: false },
+    workspace: {
+      workspaceData: {
+        Agreements: [{
+          id: 'agreement-legacy', recordCode: 'AGR-LEGACY', clientId: 'client-1',
+          name: 'Legacy MSA', type: 'MSA', status: 'Active', currency: 'INR',
+          startDate: '2026-01-01', endDate: '2027-01-01', currentVersion: 1,
+        }],
+      },
+    },
+  });
+  const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/agreements', {
+    headers: { Authorization: bearer },
+  }), context);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).data[0].name, 'Legacy MSA');
+  assert.equal(context.workspaceReads, 1);
+});
+
+test('agreement registry RPC failure returns 503 without reading a compatibility snapshot', async () => {
+  const context = makeRegistryContext({
+    scope: 'agreements:read',
+    module: 'Agreements',
+    method: 'listAgreementRegistry',
+    page: new Error('database unavailable'),
+  });
+  const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/agreements', {
+    headers: { Authorization: bearer },
+  }), context);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error.code, 'REGISTRY_UNAVAILABLE');
+  assert.equal(context.workspaceReads, 0);
+});
