@@ -110,3 +110,21 @@ test('preview public API accepts only a credential for its isolated preview tena
     assert.equal((await response.json()).error.code, 'TENANT_ENVIRONMENT_MISMATCH');
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('scheduled webhook dispatcher is inert until explicitly enabled', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; return Response.json([]); };
+  try {
+    let task;
+    await worker.scheduled({}, { ...baseEnv }, { waitUntil: (promise) => { task = promise; } });
+    assert.equal(calls, 0);
+    await worker.scheduled({}, {
+      ...baseEnv,
+      RECRUITOS_WEBHOOK_DELIVERY_ENABLED: 'true',
+      RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    }, { waitUntil: (promise) => { task = promise; } });
+    await task;
+    assert.equal(calls, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});
