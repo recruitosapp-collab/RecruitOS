@@ -561,7 +561,7 @@ export async function handleDataMigrationRoute(request, {
     return json({ job, idempotent: job.created === false });
   }
 
-  const match = path.match(/^\/api\/data-migration\/jobs\/([0-9a-f-]{36})(?:\/(chunks|preview|commit|download|cancel))?$/i);
+  const match = path.match(/^\/api\/data-migration\/jobs\/([0-9a-f-]{36})(?:\/(chunks|preview|commit|download|cancel|events))?$/i);
   if (!match) return json({ error: 'Data migration route was not found.' }, 404);
   const jobId = match[1].toLowerCase();
   const action = match[2] || '';
@@ -570,6 +570,11 @@ export async function handleDataMigrationRoute(request, {
   if (!job || String(job.tenant_id).toLowerCase() !== currentTenant) return json({ error: 'Data migration job was not found.' }, 404);
   if (String(job.actor_user_id) !== String(actor.id) && actor.isOwner !== true) return json({ error: 'Data migration job was not found.' }, 404);
   if (new Date(job.expires_at).getTime() <= now()) return json({ error: 'Data migration job has expired.' }, 410);
+
+  if (action === 'events' && request.method === 'GET') {
+    try { return json({ events: await repository.listEvents(job.id, Number(url.searchParams.get('limit')) || 100) }); }
+    catch { return json({ error: 'Could not load data migration audit history.' }, 503); }
+  }
 
   if (!action && request.method === 'GET') {
     const sourceCount = Number(job.progress?.sourceChunks || 0);
