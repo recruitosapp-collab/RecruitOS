@@ -86,6 +86,26 @@ export async function recordCloudCandidatePipeline({
   return { saved: data.saved, reason: data.reason || null, duplicate: data.duplicate === true }
 }
 
+
+export async function recordCloudCandidateConsentAndAudit({ expectedWorkspace, workspace, auditEvents, consentEvent }) {
+  if (!cloudPersistenceEnabled) throw new Error('RecruitOS candidate consent transaction is unavailable.');
+  if (!expectedWorkspace || typeof expectedWorkspace !== 'object' || Array.isArray(expectedWorkspace)
+    || !workspace || typeof workspace !== 'object' || Array.isArray(workspace)
+    || !Array.isArray(auditEvents) || !consentEvent || typeof consentEvent !== 'object' || Array.isArray(consentEvent)) {
+    throw new Error('RecruitOS candidate consent transaction payload is invalid.');
+  }
+  const { data, error } = await supabase.rpc('recruitos_record_candidate_consent', {
+    p_tenant_id: tenantId,
+    p_expected_workspace: expectedWorkspace,
+    p_workspace: workspace,
+    p_audit_events: auditEvents,
+    p_consent_event: consentEvent,
+  });
+  if (error) throw new Error('Could not atomically save candidate consent evidence and audit events.');
+  if (!data || typeof data.saved !== 'boolean') throw new Error('RecruitOS candidate consent RPC returned an invalid result.');
+  return { saved: data.saved, reason: data.reason || null, duplicate: data.duplicate === true };
+}
+
 export async function readCloudCandidateRegistry(query) {
   if (!cloudPersistenceEnabled) throw new Error('RecruitOS candidate registry read is unavailable without cloud persistence.')
   if (!query || typeof query !== 'object'
