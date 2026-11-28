@@ -91,16 +91,16 @@ begin
     cross join lateral jsonb_array_elements(
       case when pg_catalog.jsonb_typeof(ws.payload -> 'candidates') = 'array'
         then ws.payload -> 'candidates' else '[]'::jsonb end
-    ) c
+    ) as candidates(candidate)
     where ws.tenant_id = p_tenant_id and ws.store_key = 'workspace'
-      and lower(c ->> 'id') = lower(p_subject_ref::text)
+      and lower(candidates.candidate ->> 'id') = lower(p_subject_ref::text)
   ) then
     raise exception 'Candidate does not exist in this tenant workspace' using errcode = 'P0002';
   end if;
 
   v_status := case when p_action = 'grant' then 'granted' else 'withdrawn' end;
   if p_scope = 'tenant' then
-    insert into public.tenant_ai_processing_consents
+    insert into public.tenant_ai_processing_consents as existing_consent
       (tenant_id, purpose, status, consent_version, evidence_ref, actor_id, granted_at, withdrawn_at, updated_at)
     values (p_tenant_id, 'external_ai_processing', v_status, p_consent_version, p_evidence_ref, p_actor_id,
       case when p_action = 'grant' then v_now else null end,
@@ -108,10 +108,10 @@ begin
     on conflict (tenant_id, purpose) do update set
       status = excluded.status, consent_version = excluded.consent_version, evidence_ref = excluded.evidence_ref,
       actor_id = excluded.actor_id,
-      granted_at = case when excluded.status = 'granted' then v_now else public.tenant_ai_processing_consents.granted_at end,
+      granted_at = case when excluded.status = 'granted' then v_now else existing_consent.granted_at end,
       withdrawn_at = case when excluded.status = 'withdrawn' then v_now else null end, updated_at = v_now;
   else
-    insert into public.ai_processing_consents
+    insert into public.ai_processing_consents as existing_consent
       (tenant_id, subject_ref, purpose, status, consent_version, evidence_ref, actor_id, granted_at, withdrawn_at, updated_at)
     values (p_tenant_id, p_subject_ref, 'external_ai_processing', v_status, p_consent_version, p_evidence_ref, p_actor_id,
       case when p_action = 'grant' then v_now else null end,
@@ -119,7 +119,7 @@ begin
     on conflict (tenant_id, subject_ref, purpose) do update set
       status = excluded.status, consent_version = excluded.consent_version, evidence_ref = excluded.evidence_ref,
       actor_id = excluded.actor_id,
-      granted_at = case when excluded.status = 'granted' then v_now else public.ai_processing_consents.granted_at end,
+      granted_at = case when excluded.status = 'granted' then v_now else existing_consent.granted_at end,
       withdrawn_at = case when excluded.status = 'withdrawn' then v_now else null end, updated_at = v_now;
   end if;
 
@@ -201,9 +201,9 @@ begin
         cross join lateral jsonb_array_elements(
           case when pg_catalog.jsonb_typeof(ws.payload -> 'candidates') = 'array'
             then ws.payload -> 'candidates' else '[]'::jsonb end
-        ) c
+        ) as candidates(candidate)
         where ws.tenant_id = p_tenant_id and ws.store_key = 'workspace'
-          and lower(c ->> 'id') = lower(r.subject_ref::text)
+          and lower(candidates.candidate ->> 'id') = lower(r.subject_ref::text)
       )
     );
   end if;

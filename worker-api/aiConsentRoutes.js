@@ -27,7 +27,7 @@ async function authenticateOwner(request, sessions, stores, now) {
   const session = await sessions.get(token)
   if (!session || !Number.isFinite(session.expiresAt) || session.expiresAt <= now()) return { response: json({ error: 'Sign in required.' }, 401) }
   const actor = users.find((item) => item?.id === session.userId && item.active === true)
-  if (!actor) { await sessions.revoke(token); return { response: json({ error: 'Sign in required.' }, 401) }
+  if (!actor) { await sessions.revoke(token); return { response: json({ error: 'Sign in required.' }, 401) } }
   if (actor.isOwner !== true) return { response: json({ error: 'Only the workspace owner can manage external AI consent.' }, 403) }
   if (typeof actor.id !== 'string' || !actor.id.trim() || actor.id.length > 128) return { response: json({ error: 'Workspace user identity is invalid.' }, 503) }
   return { actor }
