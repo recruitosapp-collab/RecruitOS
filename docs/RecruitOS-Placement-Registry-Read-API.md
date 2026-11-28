@@ -1,6 +1,6 @@
 # RecruitOS Placement Registry Read API
 
-Status: list and detail source implementations are included in the Public API placement follow-up; migrations are not applied.
+Status: list and detail source implementations are included in Public API follow-up PR #224 (stacked on #222); migrations are not applied.
 
 ## Endpoints
 
