@@ -1,0 +1,165 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { resolveEnabledRouteConfig } from './routeConfig.js';
+
+const COMMON = {
+  SUPABASE_URL: 'https://recruitos-test.supabase.co',
+  SUPABASE_SECRET_KEY: 'test-service-role-key',
+  RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+};
+
+function enabled(flag, extra = {}) {
+  return { ...COMMON, [flag]: 'true', ...extra };
+}
+
+test('all current main route families are disabled by default', () => {
+  for (const pathname of [
+    '/api/auth/login',
+    '/api/documents',
+    '/api/workspace',
+    '/api/roles',
+    '/api/users/123',
+    '/api/audit',
+    '/api/settings',
+  ]) {
+    assert.equal(resolveEnabledRouteConfig({ pathname, method: 'GET', env: COMMON }), null, pathname);
+  }
+});
+
+test('auth routes resolve one family and enforce exact methods', () => {
+  const config = resolveEnabledRouteConfig({
+    pathname: '/api/auth/login',
+    method: 'POST',
+    env: enabled('RECRUITOS_WORKER_AUTH_ROUTES_ENABLED'),
+  });
+  assert.equal(config.group, 'auth-session');
+  assert.equal(config.ready, true);
+  assert.equal(config.pathSupported, true);
+  assert.equal(config.methodAllowed, true);
+
+  const unsupported = resolveEnabledRouteConfig({
+    pathname: '/api/auth/login',
+    method: 'GET',
+    env: enabled('RECRUITOS_WORKER_AUTH_ROUTES_ENABLED'),
+  });
+  assert.equal(unsupported.methodAllowed, false);
+  assert.deepEqual(unsupported.allowedMethods, ['POST']);
+});
+
+test('documents expose only Node-compatible methods for each path shape', () => {
+  const env = enabled('RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED', {
+    RECRUITOS_DOCUMENT_ENCRYPTION_KEY: 'test-document-key',
+  });
+  for (const [pathname, method, expected] of [
+    ['/api/documents', 'GET', true],
+    ['/api/documents', 'PUT', true],
+    ['/api/documents', 'POST', true],
+    ['/api/documents/abc/retention', 'PATCH', true],
+    ['/api/documents/abc', 'DELETE', true],
+    ['/api/documents/abc', 'GET', false],
+  ]) {
+    const config = resolveEnabledRouteConfig({ pathname, method, env });
+    assert.equal(config.group, 'documents');
+    assert.equal(config.methodAllowed, expected, pathname + ' ' + method);
+  }
+});
+
+test('documents fail closed when the encryption binding is absent', () => {
+  const config = resolveEnabledRouteConfig({
+    pathname: '/api/documents',
+    method: 'GET',
+    env: enabled('RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED'),
+  });
+  assert.equal(config.ready, false);
+  assert.deepEqual(config.missingBindings, ['RECRUITOS_DOCUMENT_ENCRYPTION_KEY']);
+});
+
+test('workspace and settings expose only GET and PUT', () => {
+  for (const [pathname, flag, group] of [
+    ['/api/workspace', 'RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED', 'workspace'],
+    ['/api/settings', 'RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED', 'settings'],
+  ]) {
+    const get = resolveEnabledRouteConfig({ pathname, method: 'GET', env: enabled(flag) });
+    const put = resolveEnabledRouteConfig({ pathname, method: 'PUT', env: enabled(flag) });
+    const post = resolveEnabledRouteConfig({ pathname, method: 'POST', env: enabled(flag) });
+    assert.equal(get.group, group);
+    assert.equal(get.methodAllowed, true);
+    assert.equal(put.methodAllowed, true);
+    assert.equal(post.methodAllowed, false);
+    assert.deepEqual(post.allowedMethods, ['GET', 'PUT']);
+  }
+});
+
+test('team route methods distinguish collection, item and audit endpoints', () => {
+  const env = enabled('RECRUITOS_WORKER_TEAM_ROUTES_ENABLED');
+  for (const [pathname, method, expected] of [
+    ['/api/roles', 'GET', true],
+    ['/api/roles', 'POST', true],
+    ['/api/roles/role-1', 'PATCH', true],
+    ['/api/roles/role-1', 'DELETE', true],
+    ['/api/users', 'GET', true],
+    ['/api/users/user-1', 'PATCH', true],
+    ['/api/audit', 'GET', true],
+    ['/api/audit', 'POST', false],
+  ]) {
+    const config = resolveEnabledRouteConfig({ pathname, method, env });
+    assert.equal(config.group, 'team');
+    assert.equal(config.methodAllowed, expected, pathname + ' ' + method);
+  }
+});
+
+test('unknown nested paths in an enabled family are captured as unsupported', () => {
+  const config = resolveEnabledRouteConfig({
+    pathname: '/api/documents/abc/unknown/extra',
+    method: 'GET',
+    env: enabled('RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED', {
+      RECRUITOS_DOCUMENT_ENCRYPTION_KEY: 'test-document-key',
+    }),
+  });
+  assert.equal(config.group, 'documents');
+  assert.equal(config.pathSupported, false);
+  assert.equal(config.methodAllowed, false);
+});
+
+test('encoded, case-variant and repeated-separator paths are recognized but noncanonical', () => {
+  const env = enabled('RECRUITOS_WORKER_AUTH_ROUTES_ENABLED');
+  for (const pathname of ['/API/AUTH/LOGIN', '/api/%61uth/login', '/api//auth/login', '/api\\auth\\login']) {
+    const config = resolveEnabledRouteConfig({ pathname, method: 'POST', env });
+    assert.equal(config.group, 'auth-session', pathname);
+    assert.equal(config.pathSupported, false, pathname);
+  }
+});
+
+test('path-family matching does not capture similarly named routes', () => {
+  const env = enabled('RECRUITOS_WORKER_TEAM_ROUTES_ENABLED');
+  for (const pathname of ['/api/roles-extra', '/api/usersx', '/api/audit-log']) {
+    assert.equal(resolveEnabledRouteConfig({ pathname, method: 'GET', env }), null, pathname);
+  }
+});
+
+test('feature flags must be the exact string true', () => {
+  for (const value of [true, 1, 'TRUE', '1', 'false', undefined]) {
+    const config = resolveEnabledRouteConfig({
+      pathname: '/api/workspace',
+      method: 'GET',
+      env: { ...COMMON, RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED: value },
+    });
+    assert.equal(config, null);
+  }
+});
+
+test('every route family has a single unambiguous dispatch group', () => {
+  const cases = [
+    ['/api/auth/session', 'RECRUITOS_WORKER_AUTH_ROUTES_ENABLED', 'auth-session'],
+    ['/api/documents', 'RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED', 'documents'],
+    ['/api/workspace', 'RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED', 'workspace'],
+    ['/api/users', 'RECRUITOS_WORKER_TEAM_ROUTES_ENABLED', 'team'],
+    ['/api/settings', 'RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED', 'settings'],
+  ];
+  for (const [pathname, flag, expectedGroup] of cases) {
+    const config = resolveEnabledRouteConfig({ pathname, method: 'GET', env: enabled(flag, {
+      RECRUITOS_DOCUMENT_ENCRYPTION_KEY: 'test-document-key',
+    }) });
+    assert.equal(config.group, expectedGroup);
+  }
+});
