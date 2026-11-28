@@ -103,3 +103,37 @@ This is an aggregate inventory only. No row payloads, user identities, secrets, 
 A count-only SQL check returned: Auth users 0; agencies 2; workspace-store rows 7; private Storage objects in `recruitos-private-documents` 0; development branches 0. Array counts by store key: audit-events 0, sessions 0, users 0, and roles 9 per tenant (two role-store rows). No user identities, row payloads, filenames or object metadata were read.
 
 Safe non-secret Worker flag values rechecked through the dedicated RecruitOS Cloudflare account: `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; no `RECRUITOS_WORKER_*` route flags are bound. Only this non-secret fallback flag value was read; secret binding values were not accessed.
+
+
+## Read-only refresh — 2026-11-28 03:43 UTC
+
+Count-only Supabase query against the RecruitOS project returned:
+- Auth users: 0.
+- Agencies: 2.
+- Workspace-store rows: 7.
+- Active workspace memberships: 0.
+- Durable RecruitOS sessions: 0.
+- Private objects in `recruitos-private-documents`: 0.
+- Platform-admin audit events: 0.
+- Development branches: 0.
+
+No identities, store payloads, filenames, object metadata, secrets or Preview tenant rows were read. The Preview agency remains separate; no Preview payload was copied.
+
+## Isolated generic workspace atomicity preview — 2026-11-28
+
+- Worker: `recruitos-workspace-atomic-smoke-20261128-r11`.
+- Deployment: `b8c675d4-b9d6-4323-a058-1ce87f320358`.
+- Version: `ac6e1342-fb2c-422d-97de-d98613d19d3b`.
+- Version tag: `279aa608d4f747b38161ca224ea1a810`.
+- Nineteen committed local JavaScript modules; `nodejs_compat`; zero bindings and secrets.
+- workers.dev enabled; Preview URLs disabled; no Supabase/R2/D1/KV/Render connection.
+- A temporary one-minute Cron schedule was removed; the schedules API returned an empty list.
+- Direct HTTP invocation was blocked before reaching the Worker, and Observability returned no matching invocation/log events. Deployment/module compilation is verified; runtime route execution remains unverified.
+
+## Proposed workspace migration
+
+- Source-only migration: `20261128140000_recruitos_atomic_workspace_store_audit.sql`.
+- Applied migrations remain 10; migrations applied in this run: 0.
+- No migration checksum exists because the migration has not been applied or compiled in PostgreSQL.
+- The production Worker `recruitos` and its bindings/deployment were not modified.
+- The exact RecruitOS Render service remains unchanged and active; no Render routing or deletion action was taken.
