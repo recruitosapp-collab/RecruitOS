@@ -10,7 +10,12 @@ const ENTITY_TYPES = [
 const CHUNK_BYTES = 256 * 1024
 
 function randomKey() {
-  return globalThis.crypto?.randomUUID?.() || 'migration-' + Date.now() + '-' + Math.random().toString(36).slice(2)
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
+  if (globalThis.crypto?.getRandomValues) {
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16))
+    return 'migration-' + [...bytes].map((value) => value.toString(16).padStart(2, '0')).join('')
+  }
+  throw new Error('Secure random generation is unavailable; migration jobs cannot be created.')
 }
 
 function base64(bytes) {
