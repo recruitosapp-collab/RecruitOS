@@ -223,10 +223,10 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       if (enforcementEnabled && !isModuleEnabled(entitlements, 'Candidates')) {
         return { status: 403, body: { error: 'Candidate consent management is not included in this workspace plan.' } };
       }
-      const consentResult = applyCandidateConsentAction(current, candidateId, parsed.value, actor, now, settings.timezone || 'Asia/Kolkata');
-      if (!consentResult.ok) return { status: consentResult.status || 400, body: { error: consentResult.error } };
       const instant = new Date(now());
       if (!Number.isFinite(instant.getTime())) return { status: 503, body: { error: 'Candidate consent clock is unavailable.' } };
+      const consentResult = applyCandidateConsentAction(current, candidateId, parsed.value, actor, () => instant.getTime(), settings.timezone || 'Asia/Kolkata');
+      if (!consentResult.ok) return { status: consentResult.status || 400, body: { error: consentResult.error } };
       let today;
       try { today = new Intl.DateTimeFormat('en-CA', { timeZone: settings.timezone || 'Asia/Kolkata' }).format(instant); }
       catch { return { status: 400, body: { error: 'Workspace time zone is invalid.' } }; }
