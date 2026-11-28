@@ -131,7 +131,21 @@ export function getDataMigrationTemplateMapping(sourceSystem, entityType) {
   return { ...(adapter.mappings[entityType] || {}) };
 }
 
+const GENERIC_ENTITY_HEADERS = Object.freeze({
+  clients: ['id','company','gstin','contact','email','phone','city','status'],
+  requirements: ['id','title','clientId','description','skills','location','status'],
+  candidates: ['id','name','email','phone','currentCompany','skills','clientId','requirementId','status'],
+  interviews: ['id','candidateId','requirementId','scheduledAt','round','interviewer','status'],
+  agreements: ['id','clientId','title','status','startDate','endDate'],
+  placements: ['id','candidateId','requirementId','clientId','recruiterId','joiningDate','status'],
+  invoices: ['id','clientId','invoiceNumber','amount','status','dueDate'],
+  collections: ['id','invoiceId','amount','collectedAt','status'],
+  recruiters: ['id','name','email','phone','department','designation','status'],
+  vendors: ['id','name','email','phone','status'],
+  documents: ['id','title','relatedType','relatedId','mimeType','fileSize'],
+});
+
 export function getDataMigrationTemplateHeaders(sourceSystem, entityType) {
   const mapping = getDataMigrationTemplateMapping(sourceSystem, entityType);
-  return Object.keys(mapping);
+  return Object.keys(mapping).length ? Object.keys(mapping) : [...(GENERIC_ENTITY_HEADERS[entityType] || ['id'])];
 }
