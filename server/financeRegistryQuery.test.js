@@ -45,7 +45,8 @@ test('parses collection invoice and follow-up filters', () => {
 test('rejects invalid view, status, date ranges, owner scope and excessive offsets', () => {
   assert.equal(parseFinanceRegistryQuery(new URLSearchParams(), 'payments').ok, false);
   assert.match(parseFinanceRegistryQuery(new URLSearchParams('status=Refunded'), 'invoices').error, /status filter is invalid/i);
-  assert.match(parseFinanceRegistryQuery(new URLSearchParams('status=Voided'), 'collections').error, /status filter is invalid/i);
+  assert.equal(parseFinanceRegistryQuery(new URLSearchParams('status=Voided'), 'collections').ok, true);
+  assert.equal(parseFinanceRegistryQuery(new URLSearchParams('status=Voided'), 'collections').value.status, 'Voided');
   assert.match(parseFinanceRegistryQuery(new URLSearchParams('dateFrom=2026-02-30'), 'invoices').error, /valid calendar date/i);
   assert.match(parseFinanceRegistryQuery(new URLSearchParams('dateFrom=2026-12-02&dateTo=2026-12-01'), 'invoices').error, /cannot be later/i);
   assert.match(parseFinanceRegistryQuery(new URLSearchParams('ownerId=finance-1'), 'invoices').error, /not valid for invoices/i);
