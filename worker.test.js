@@ -50,7 +50,7 @@ test('returns a no-store JSON gateway error when the API connection fails', asyn
   const originalFetch = globalThis.fetch
   globalThis.fetch = async () => { throw new Error('upstream connection refused') }
   try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/health'), { ASSETS: { fetch: () => Response.error() } })
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/legacy-gateway-error'), { ASSETS: { fetch: () => Response.error() } })
     assert.equal(response.status, 502)
     assert.equal(response.headers.get('cache-control'), 'no-store')
     assert.deepEqual(await response.json(), { error: 'RecruitOS API is temporarily unavailable.' })
@@ -83,7 +83,7 @@ test('uses an explicitly configured production API origin instead of the legacy 
   let target
   globalThis.fetch = async (request) => { target = new URL(request.url).origin; return Response.json({ ok: true }) }
   try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/health'), {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/legacy-origin-test'), {
       RECRUITOS_API_ORIGIN: 'https://api.recruitos.example',
       ASSETS: { fetch: () => Response.error() },
     })
@@ -98,7 +98,7 @@ test('rejects malformed or non-origin API configuration without making an upstre
   globalThis.fetch = async () => { called = true; return Response.json({ ok: true }) }
   try {
     for (const origin of ['javascript:alert(1)', 'https://user:pass@api.example.test', 'https://api.example.test/base']) {
-      const response = await worker.fetch(new Request('https://' + productionHost + '/api/health'), {
+      const response = await worker.fetch(new Request('https://' + productionHost + '/api/legacy-origin-test'), {
         RECRUITOS_API_ORIGIN: origin,
         ASSETS: { fetch: () => Response.error() },
       })
