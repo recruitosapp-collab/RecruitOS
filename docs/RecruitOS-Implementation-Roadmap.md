@@ -538,7 +538,7 @@ Implementation source is staged in the Open API & Webhooks branch. Delivered in 
 - Worker-native /api/v1 read-only resource discovery, list and detail routes for the ATS/CRM/finance resource set.
 - Hashed API credentials, role/scope checks, environment binding, expiry/revocation/rotation metadata, owner-only management endpoints and atomic per-key minute rate limits.
 - OAuth-compatible opaque Bearer credential introspection contract; OAuth authorization server/token issuance remains unimplemented.
-- Tenant-scoped webhook subscriptions, AES-GCM encrypted signing secrets, HMAC-SHA256 delivery signatures, event outbox, idempotency, delivery attempts, claim leases and bounded retry/backoff. Membership suspension/deletion automatically revokes that member's integration credentials and subscriptions.
+- Tenant-scoped webhook subscriptions, AES-GCM encrypted signing secrets, HMAC-SHA256 delivery signatures, event outbox, idempotency, delivery attempts, claim leases and bounded retry/backoff. Membership suspension/deletion automatically revokes that member's integration credentials and subscriptions. The workspace trigger currently covers generic snapshot writes only; direct event hooks for specialized normalized lifecycle RPCs remain a P0 completion item.
 - Workspace-store trigger emits minimized events in the same database transaction as the workspace write.
 - OpenAPI 3.1 spec and integration guide.
 
