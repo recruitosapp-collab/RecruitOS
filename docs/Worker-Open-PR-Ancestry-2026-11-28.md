@@ -233,3 +233,54 @@ PR #188 is now at `1c7746db58a3c4f93d441bf8ef61805a3d09bceb`, 45 commits ahead /
 
 
 Post-port source scan: `authSessionRoutes.js`, `documentRoutes.js`, `settingsRoutes.js`, `teamReadRoutes.js` and `workspaceRoutes.js` each have zero `request.text()` / `request.json()` calls and use the shared bounded reader.
+## Run 11 — refreshed ancestry and newest integration dependencies (2026-11-28 15:02 IST)
+
+The current Worker branch search returned 61 branches. All 61 were compared against main at b714c7a6840ca05a1760b106e3437d2c2667beba: 50 have that exact main merge base and zero commits behind; 11 remain diverged. The five additional main-ancestor branches verified in this run were:
+
+| Branch | Ahead | Behind | Merge base |
+|---|---:|---:|---|
+| codex/worker-ai-consent-grant-withdraw-20261128-r1 | 493 | 0 | b714c7a6840ca05a1760b106e3437d2c2667beba |
+| codex/worker-ai-credit-ledger-adjustment | 117 | 0 | b714c7a6840ca05a1760b106e3437d2c2667beba |
+| codex/worker-ai-entitlements-consent-integration-20261127 | 286 | 0 | b714c7a6840ca05a1760b106e3437d2c2667beba |
+| codex/worker-ai-resume-text-extraction-20261128-r1 | 488 | 0 | b714c7a6840ca05a1760b106e3437d2c2667beba |
+| codex/worker-billing-lifecycle-integrated-20261128 | 413 | 0 | b714c7a6840ca05a1760b106e3437d2c2667beba |
+
+### Newer public API and webhook chain — exact parent/head equality
+
+| PR | Base branch / SHA | Head branch / SHA | Decision |
+|---:|---|---|---|
+| #187 | #186 / 53a9bc5c9159a2d2aad3dabd5bba932be384d77f | codex/open-api-webhooks-worker-foundation-20261128 / 6f04c9cd97a315e067e3cee4776b1de575094d85 | Worker foundation; not yet ported |
+| #191 | #187 / 6f04c9cd97a315e067e3cee4776b1de575094d85 | codex/public-api-no-legacy-proxy-guard-20261128 / a0453239972f0fa75cf55272ebfa2f358cd066da | Path reservation |
+| #192 | #191 / a0453239972f0fa75cf55272ebfa2f358cd066da | codex/integrations-role-catalog-worker-20261128 / f94517eeee16bace259c322e8c0813f806b1b330 | Owner role catalog |
+| #189 | #192 / f94517eeee16bace259c322e8c0813f806b1b330 | codex/admin-integrations-ui-20261128 / 0bf5fd032aee55a3eaf4040517f8115931f2a1ba | Admin Integrations UI |
+| #193 | #189 / 0bf5fd032aee55a3eaf4040517f8115931f2a1ba | codex/public-api-validation-contracts-20261128 / 3aa758c0a29bda8e5904696fe9193d13efc866f2 | Query/webhook validation |
+| #195 | #193 / 3aa758c0a29bda8e5904696fe9193d13efc866f2 | codex/webhook-egress-allowlist-20261128 / 784510463a764c9a84f78470fc1a98acd82f9e53 | Exact-host egress gate |
+| #200 | #195 / 784510463a764c9a84f78470fc1a98acd82f9e53 | codex/webhook-node-receiver-reference-20261128 / af7cf9f1368072fd197b93c005f5ae91a2a1f035 | Node receiver example, not Worker dispatch |
+| #201 | #200 / af7cf9f1368072fd197b93c005f5ae91a2a1f035 | codex/webhook-receiver-transactional-inbox-20261128 / 2c09a797ce227d724496b1d83f97e71b7003281c | Consumer-side PostgreSQL inbox, not Worker dispatch |
+
+The exact equality of each child base SHA to its immediate parent head SHA was verified from live PR metadata. #200/#201 are useful receiver-contract examples but must not be added as duplicate Worker handlers. #195's exact-host allowlist is a required prerequisite for webhook egress.
+
+### Import/export chain — one candidate only
+
+| PR | Base SHA | Head SHA |
+|---:|---|---|
+| #194 | #189 head 0bf5fd032aee55a3eaf4040517f8115931f2a1ba | 034a1f59bf47aced920a73681ac1bee592a1cac2 |
+| #196 | #194 head 034a1f59bf47aced920a73681ac1bee592a1cac2 | 429ba57b12fcb23fee174f809e9dbb3be470e1e3 |
+| #198 | #196 head 429ba57b12fcb23fee174f809e9dbb3be470e1e3 | 52bf41d5c210fd0e38527561c38e278786300f9f |
+| #199 | #198 head 52bf41d5c210fd0e38527561c38e278786300f9f | b210777704f0294d068b220fa3692131751b7118 |
+
+#194/#196/#198/#199 is the preferred Admin Integrations path, subject to synthetic import/export E2E. #190 remains a separate competing implementation on an AI-extraction base and is not to be combined with #194. This is product import/export, not the heavyweight backup exporter that the owner has explicitly deprioritized.
+
+### Current clean integration checkpoint
+
+Live PR metadata confirms #188 remains Open/Draft/Mergeable, based directly on main SHA b714c7a6840ca05a1760b106e3437d2c2667beba, at head 9f16c897f5f8cbad9375cbfeda6a71787aae42fa (48 commits ahead, 0 behind). Earlier head values in this document are historical checkpoints.
+
+server/index.js was re-read at blob 3c88910bdd8b1a3c3adacecf091836c0f36818ec (1,350 lines). Main Node routes include health, auth/session, audit, roles, users, platform-admin, backup, billing/Cashfree, settings, AI models/generation, workspace and documents. Main Node workspace supports only GET/PUT on /api/workspace; registry view routes in sibling PRs are additional features, not part of this main baseline.
+
+### Render control-plane finding
+
+Render event evt-dc1ke660tbcc73arhrp0 at 2026-11-22T19:48:40.032239Z records branch_deleted with deletedBranch=production-readiness and newBranch=main. The current Render service is configured to main, but .github/workflows/cloudflare-production-deploy.yml still triggers on production-readiness and its job-level condition requires refs/heads/production-readiness. A live GitHub compare for production-readiness returned 404. This is a release-workflow blocker to repair only in the controlled release phase; the workflow was not changed.
+
+Render API request logs for /api/* from 2026-11-21 through 2026-11-28 returned no rows; HTTP request, latency, CPU, memory and instance metrics also returned no samples. This is an observability gap, not proof of zero upstream traffic. The exact service remains active, one instance, Node, branch main, auto-deploy off, not suspended and maintenance mode disabled. No Render setting was changed.
+
+The current PR #188 head has no GitHub combined status entries and no workflow runs. No Actions dispatch/rerun/retry was performed. No full repository test/build/lint claim is made. No production DB write, migration, production Worker change or Preview-to-production copy occurred.
