@@ -13,40 +13,45 @@
     "workspace_store_keys": [
       {
         "key": "audit-events",
-        "rows": 2,
+        "rows": 1,
         "payload_type": "array",
-        "payload_bytes_per_tenant": 2
+        "array_items": 0,
+        "max_payload_bytes": 2
       },
       {
         "key": "roles",
         "rows": 2,
         "payload_type": "array",
-        "payload_bytes_per_tenant": 2906,
-        "role_definitions_per_tenant": 9
+        "array_items": 18,
+        "max_payload_bytes": 2906
       },
       {
         "key": "sessions",
-        "rows": 2,
+        "rows": 1,
         "payload_type": "array",
-        "payload_bytes_per_tenant": 2
+        "array_items": 0,
+        "max_payload_bytes": 2
       },
       {
         "key": "settings",
-        "rows": 2,
+        "rows": 1,
         "payload_type": "object",
-        "payload_bytes_per_tenant": 419
+        "array_items": null,
+        "max_payload_bytes": 419
       },
       {
         "key": "users",
-        "rows": 2,
+        "rows": 1,
         "payload_type": "array",
-        "payload_bytes_per_tenant": 2
+        "array_items": 0,
+        "max_payload_bytes": 2
       },
       {
         "key": "workspace",
-        "rows": 2,
+        "rows": 1,
         "payload_type": "object",
-        "payload_bytes_per_tenant": 2
+        "array_items": null,
+        "max_payload_bytes": 2
       }
     ],
     "memberships": 0,
@@ -77,10 +82,12 @@
     "customer_data_exported": false
   },
   "notes": [
-    "The two agencies are not classified as Production or Preview by this snapshot.",
-    "Users and sessions JSON arrays are empty; workspace JSON objects are empty.",
-    "Private document bucket contains zero objects and is non-public.",
-    "The single platform-admin allowlist row is counted only; no identity is included.",
+    "Two agencies are present; this inventory does not classify either as Production or Preview.",
+    "The users and sessions JSON arrays contain zero entries; the workspace JSON object is empty.",
+    "The roles store contains 18 definitions across two rows; no role names or tenant identifiers are included.",
+    "The settings store contains one 419-byte object; contents are not included.",
+    "The private document bucket contains zero objects and is non-public.",
+    "One platform-admin allowlist row is counted only; no identity is included.",
     "This is a small configuration snapshot, not a data backup or restore artifact."
   ]
 }
