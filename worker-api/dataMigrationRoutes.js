@@ -763,7 +763,13 @@ export async function handleDataMigrationRoute(request, {
       const parsedImport = await parseImport(job, bytes, workspace, documents, isPreview, backupIntegrity);
       for (const [entityType, rows] of Object.entries(parsedImport.records)) {
         if (!DATA_MIGRATION_ENTITY_TYPES.includes(entityType) || !Array.isArray(rows)) throw new Error('Import contains an unsupported entity type.');
-        rows.forEach(rejectSensitive);
+        const allowAttachmentData = entityType === 'documents'
+          && job.options?.includeDocuments === true
+          && job.options?.includeAttachments === true
+          && job.options?.confirmSensitiveData === true;
+        rows.forEach((record, index) => rejectSensitive(
+          record, 'records.' + entityType + '[' + index + ']', 0, allowAttachmentData,
+        ));
       }
       const { accepted, duplicates } = detectDuplicates(parsedImport.records, workspace, documents);
       const relationshipErrors = validateRelationships(accepted, workspace, documents);

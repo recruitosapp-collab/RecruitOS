@@ -315,6 +315,7 @@ test('private attachment import requires explicit authorization and re-encrypts 
   };
   await uploadText(h, job.id, JSON.stringify(archive));
   const preview = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps);
+  assert.equal(preview.status, 200);
   assert.equal((await preview.json()).summary.errorRows, 0);
   const commit = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps);
   assert.equal(commit.status, 200);
@@ -515,4 +516,27 @@ test('duplicate candidate name and current company alone do not suppress distinc
   assert.equal(preview.status, 200);
   assert.equal(body.summary.duplicateRows, 0);
   assert.equal(body.summary.validRows, 2);
+});
+
+test('attachment authorization applies only to document records, never candidate fields', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'json', null, { includeDocuments: true, includeAttachments: true, confirmSensitiveData: true });
+  const archive = {
+    archiveType: 'recruitos-data-archive', schemaVersion: '1.0.0',
+    source: { system: 'RecruitOS', environment: 'production' },
+    records: {
+      clients: [], requirements: [],
+      candidates: [{ id: 'candidate-1', name: 'Asha', attachmentDataUrl: 'data:text/plain;base64,QQ==' }],
+      interviews: [],
+    },
+    documents: [],
+    integrity: { signature: 'test-signature' },
+  };
+  await uploadText(h, job.id, JSON.stringify(archive));
+  const response = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
+    h.deps,
+  );
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /Sensitive credential\/session or attachment field/);
 });
