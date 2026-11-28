@@ -58,6 +58,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const [consentError, setConsentError] = useState('')
   const [consentForm, setConsentForm] = useState({ action: 'capture' })
   const submissionRegistryEnabled = import.meta.env?.VITE_SUBMISSION_REGISTRY_SERVER_PAGINATION === 'true'
+  const consentLedgerEnabled = import.meta.env?.VITE_CANDIDATE_CONSENT_LEDGER_ENABLED === 'true'
   const [activeRegistry, setActiveRegistry] = useState('candidates')
 
   const counts = useMemo(() => ({
@@ -320,9 +321,11 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
               <div className="candidate-profile-top">
                 <div className="candidate-avatar">{selected.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</div>
                 <small role="status">{hasCurrentCandidateConsentEvidence(selected) ? 'Current consent evidence recorded' : 'Current consent evidence required'}</small>
-                <button className="text-button" onClick={() => openConsentDialog(hasCurrentCandidateConsentEvidence(selected) ? 'withdraw' : 'capture')}>
-                  {hasCurrentCandidateConsentEvidence(selected) ? 'Record withdrawal' : selected.consentStatus === 'Captured' ? 'Verify consent evidence' : 'Capture consent'}
-                </button>
+                {consentLedgerEnabled ? (
+                  <button className="text-button" onClick={() => openConsentDialog(hasCurrentCandidateConsentEvidence(selected) ? 'withdraw' : 'capture')}>
+                    {hasCurrentCandidateConsentEvidence(selected) ? 'Record withdrawal' : selected.consentStatus === 'Captured' ? 'Verify consent evidence' : 'Capture consent'}
+                  </button>
+                ) : <small role="status">Consent evidence actions are disabled until the ledger migration and Worker staging checks pass.</small>}
                 <button className="text-button" onClick={() => openForm(selected)}>Edit profile</button>
               </div>
               <h2>{selected.name}</h2><p className="candidate-role">{selected.role}</p>
