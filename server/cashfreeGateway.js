@@ -2,20 +2,22 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 
 const API_VERSION = process.env.CASHFREE_API_VERSION || '2025-01-01'
 const SANDBOX_BASE = 'https://sandbox.cashfree.com/pg'
-const PRODUCTION_BASE = 'https://api.cashfree.com/pg'
 
 export function cashfreeConfig(env = process.env) {
-  const mode = env.CASHFREE_ENV === 'production' ? 'production' : 'sandbox'
-  const clientId = env.CASHFREE_CLIENT_ID?.trim() || ''
-  const clientSecret = env.CASHFREE_CLIENT_SECRET?.trim() || ''
+  const configuredMode = String(env.CASHFREE_ENV ?? '').trim().toLowerCase()
+  const sandboxMode = configuredMode === 'sandbox'
+  const clientId = sandboxMode ? env.CASHFREE_CLIENT_ID?.trim() || '' : ''
+  const clientSecret = sandboxMode ? env.CASHFREE_CLIENT_SECRET?.trim() || '' : ''
+  const enabled = Boolean(sandboxMode && clientId && clientSecret)
   return {
-    enabled: Boolean(clientId && clientSecret),
-    mode,
+    enabled,
+    mode: sandboxMode ? 'sandbox' : configuredMode === 'production' ? 'production' : 'disabled',
     clientId,
     clientSecret,
     apiVersion: env.CASHFREE_API_VERSION || API_VERSION,
-    baseUrl: mode === 'production' ? PRODUCTION_BASE : SANDBOX_BASE,
-    webhookSecret: env.CASHFREE_WEBHOOK_SECRET?.trim() || clientSecret,
+    // Never allow environment configuration to select a production origin.
+    baseUrl: SANDBOX_BASE,
+    webhookSecret: enabled ? env.CASHFREE_WEBHOOK_SECRET?.trim() || clientSecret : '',
   }
 }
 
@@ -24,14 +26,14 @@ export function cashfreeConfig(env = process.env) {
  * It never returns credential values and never performs a network request.
  */
 export function cashfreeSandboxReadiness(env = process.env) {
-  const configuredMode = String(env.CASHFREE_ENV ?? 'sandbox').trim().toLowerCase() || 'sandbox'
+  const configuredMode = String(env.CASHFREE_ENV ?? '').trim().toLowerCase()
   if (configuredMode !== 'sandbox') {
     return {
       ready: false,
-      mode: configuredMode === 'production' ? 'production' : 'unsupported',
+      mode: configuredMode === 'production' ? 'production' : 'disabled',
       reason: configuredMode === 'production'
         ? 'PRODUCTION_MODE_NOT_ALLOWED_FOR_SANDBOX'
-        : 'UNSUPPORTED_CASHFREE_ENVIRONMENT',
+        : configuredMode ? 'UNSUPPORTED_CASHFREE_ENVIRONMENT' : 'SANDBOX_MODE_NOT_EXPLICIT',
       missing: [],
     }
   }
@@ -53,8 +55,10 @@ function headers(config, idempotencyKey) {
 }
 
 async function cashfreeRequest(config, path, { method = 'GET', body, idempotencyKey, fetchImpl = fetch } = {}) {
-  if (!config.enabled) throw Object.assign(new Error('Cashfree is not configured.'), { code: 'CASHFREE_NOT_CONFIGURED', status: 503 })
-  const response = await fetchImpl(config.baseUrl + path, {
+  if (!config?.enabled || config.mode !== 'sandbox' || !config.clientId?.trim() || !config.clientSecret?.trim()) {
+    throw Object.assign(new Error('Cashfree sandbox is not explicitly configured.'), { code: 'CASHFREE_NOT_CONFIGURED', status: 503 })
+  }
+  const response = await fetchImpl(SANDBOX_BASE + path, {
     method,
     headers: headers(config, idempotencyKey),
     ...(body ? { body: JSON.stringify(body) } : {}),
@@ -116,6 +120,7 @@ export function verifyCashfreeWebhook({ signature, timestamp, rawBody, secret })
 }
 
 export function verifyCashfreeWebhookFromConfig(config, headers, rawBody) {
+  if (!config?.enabled || config.mode !== 'sandbox' || !config.webhookSecret) return false
   return verifyCashfreeWebhook({
     signature: headers['x-webhook-signature'],
     timestamp: headers['x-webhook-timestamp'],
