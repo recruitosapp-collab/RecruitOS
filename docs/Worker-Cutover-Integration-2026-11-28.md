@@ -147,5 +147,5 @@ The branch heads above are snapshots at review time; if a source PR advances, re
 | #140 | `codex/recruitos-consolidation-2026-11-27` at `d3fff523ef4f3a681fb0dfec975b230d3a94681f` | `codex/cloudflare-route-parity-data-inventory-20261127` at `96ae3925b655a86c0202a6b16492080f35c10c74` | Separate inventory child of #115 |
 | #141 | `codex/worker-platform-admin-readonly-readiness-20261127` at `09ad1bf5d185ca62aee1c692d3513f1a4b0ad047` | `codex/exhaustive-worker-route-parity-and-tenant-inventory-20261127` at `46c80bc5bc8f57094828d7510904557478f1ae2f` | Child of #139 |
 | #142 | `codex/exhaustive-worker-route-parity-and-tenant-inventory-20261127` at `46c80bc5bc8f57094828d7510904557478f1ae2f` | `codex/fix-worker-route-parity-test-20261127` at `25c56e95bd08dafadbf66048a9524aaa9dd65019` | Child of #141 |
-| #188 | `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba` | `codex/worker-cutover-integration-main-20261128-r11` at `2d41a67b0d8eabd227785b4c97dc75d45063f7df` | This clean integration PR; one commit ahead after ancestry ledger update |
+| #188 | `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba` | `codex/worker-cutover-integration-main-20261128-r11` at `120fa5cf3af3cba1f9a9327e447b2396c1178794` | This clean integration PR; three commits ahead, zero behind |
 
