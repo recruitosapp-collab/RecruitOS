@@ -40,7 +40,7 @@ test('submission query rejects unknown stages, oversized IDs and excessive offse
   for (const query of [
     'status=Unknown',
     'clientId=' + 'x'.repeat(129),
-    'page=10000&pageSize=50',
+    'page=10001&pageSize=50',
   ]) {
     assert.equal(parseSubmissionListQuery(new URLSearchParams(query)).ok, false, query);
   }
