@@ -338,9 +338,24 @@ test('AI ledger GET returns tenant-scoped entries and a bounded summary even bef
   assert.equal(response.status, 200);
   const result = await response.json();
   assert.equal(result.entries.length, 1);
+  assert.equal(result.entries[0].type, 'usage');
+  assert.equal(result.entries[0].creditsDelta, -12);
   assert.equal(result.summary.usedCredits, 12);
+  assert.deepEqual(result.summary.balanceByBucket, result.summary.bucketBalances);
+  assert.equal(result.adjustmentContract, 'fifo-grant-revoke-v1');
+  assert.equal(result.runtime, 'cloudflare-worker');
   assert.equal(result.totalEntries, 1);
   assert.deepEqual(readInput, { actorId: owner.id, limit: 20 });
+});
+
+test('AI ledger read advertises a disabled adjustment contract until the Worker route flag is enabled', async () => {
+  const billing = baseBilling();
+  billing.readBillingSnapshot = async () => billingReadSnapshot();
+  const response = await handleBillingLifecycleRoute(request('/api/billing/ai-ledger?limit=20'), { sessions, stores, billing });
+  const result = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(result.runtime, 'cloudflare-worker');
+  assert.equal(result.adjustmentContract, null);
 });
 
 test('AI ledger writes remain unsupported and return 405 from the read handler', async () => {
