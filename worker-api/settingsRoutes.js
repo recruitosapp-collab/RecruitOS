@@ -1,3 +1,4 @@
+import { readJsonObject } from './readJsonBody.js';
 const SETTINGS_FIELDS = [
   'workspace', 'legalName', 'businessAddress', 'gstin', 'bankDetails', 'paymentTerms',
   'timezone', 'fiscalYear', 'currency', 'notifications', 'followUpReminder',
@@ -90,10 +91,9 @@ export async function handleSettingsRoute(request, { sessions, stores, now = () 
     }
 
     if (!actor.isOwner) return json({ error: 'Only the workspace owner can change agency defaults.' }, 403);
-    const raw = await request.text();
-    if (new TextEncoder().encode(raw).byteLength > 100_000) return json({ error: 'Request is too large.' }, 413);
-    let input;
-    try { input = raw ? JSON.parse(raw) : {}; } catch { return json({ error: 'Invalid JSON.' }, 400); }
+    const parsed = await readJsonObject(request, 100_000);
+    if (parsed.error) return json({ error: parsed.error }, parsed.status);
+    const input = parsed.value;
     const next = input.settings;
     if (!next || typeof next !== 'object' || Array.isArray(next)
       || SETTINGS_FIELDS.some((key) => key in next && (typeof next[key] !== 'string' || next[key].length > 2_000))) {

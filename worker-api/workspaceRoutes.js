@@ -1,3 +1,4 @@
+import { readJsonObject } from './readJsonBody.js';
 import { evaluateActiveJobLimit, isModuleEnabled, resolveWorkspaceEntitlements } from '../server/entitlementService.js';
 import { validateFinanceWorkspace } from '../server/financeValidation.js';
 
@@ -31,9 +32,7 @@ function cookieValue(request, name) {
 }
 
 async function readJson(request) {
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) return { error: 'Request is too large.', status: 413 };
-  try { return { value: raw ? JSON.parse(raw) : {} }; } catch { return { error: 'Invalid JSON.', status: 400 }; }
+  return readJsonObject(request, MAX_BODY_BYTES);
 }
 
 function roleFor(user, roles) {

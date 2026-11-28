@@ -1,3 +1,4 @@
+import { readJsonObject } from './readJsonBody.js';
 import { hashPassword, verifyPassword } from './passwordAuth.js';
 
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -49,9 +50,7 @@ function publicUser(user, roles) {
 }
 
 async function readJson(request, maxBytes = 16_384) {
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > maxBytes) return { error: 'Request is too large.', status: 413 };
-  try { return { value: raw ? JSON.parse(raw) : {} }; } catch { return { error: 'Invalid JSON.', status: 400 }; }
+  return readJsonObject(request, maxBytes);
 }
 
 

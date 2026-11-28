@@ -1,3 +1,4 @@
+import { readJsonObject } from './readJsonBody.js';
 const MAX_FILE_DATA_URL_CHARS = 22_000_000;
 const MAX_DOCUMENT_BODY_BYTES = 24_000_000;
 const candidateRetentionFields = ['retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason'];
@@ -22,9 +23,7 @@ function cookieValue(request, name) {
 }
 
 async function readJson(request, maxBytes = MAX_DOCUMENT_BODY_BYTES) {
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > maxBytes) return { error: 'Request is too large.', status: 413 };
-  try { return { value: raw ? JSON.parse(raw) : {} }; } catch { return { error: 'Invalid JSON.', status: 400 }; }
+  return readJsonObject(request, maxBytes);
 }
 
 function roleFor(user, roles) {

@@ -161,3 +161,19 @@ test('rejects stale concurrent user updates without overwriting newer data', asy
   assert.equal(response.status, 409);
   assert.equal(h.data.users.length, 1);
 });
+
+test('rejects oversized role and user mutation bodies before any persistence write', async () => {
+  const h = harness();
+  const cases = [
+    request('/api/roles', 'POST', { name: 'x'.repeat(20_000), modules: [] }),
+    request('/api/roles/recruiter', 'PATCH', { description: 'x'.repeat(20_000) }),
+    request('/api/users', 'POST', { name: 'x'.repeat(20_000), email: 'new@example.test', password: 'long-password-123', roleId: 'recruiter' }),
+  ];
+  for (const item of cases) {
+    const response = await handleTeamReadRoute(item, h);
+    assert.equal(response.status, 413);
+  }
+  assert.deepEqual(h.writes, []);
+  assert.equal(h.data.roles.length, 2);
+  assert.equal(h.data.users.length, 1);
+});

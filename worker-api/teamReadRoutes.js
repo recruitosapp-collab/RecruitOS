@@ -1,3 +1,4 @@
+import { readJsonObject } from './readJsonBody.js';
 import { hashPassword } from './passwordAuth.js';
 import { evaluateSeatLimit, resolveWorkspaceEntitlements } from '../server/entitlementService.js';
 
@@ -62,9 +63,7 @@ async function persistAudit(stores, events) {
 
 
 async function readJson(request) {
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > 16_384) return { error: 'Request is too large.', status: 413 };
-  try { return { value: raw ? JSON.parse(raw) : {} }; } catch { return { error: 'Invalid JSON.', status: 400 }; }
+  return readJsonObject(request, 16_384);
 }
 
 function validManager(users, managerId, targetUserId = null) {
@@ -265,8 +264,9 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
   if (request.method === 'GET' && url.pathname === '/api/roles') return json({ roles });
 
   if (request.method === 'POST' && url.pathname === '/api/roles') {
-    let input;
-    try { input = await request.json(); } catch { return json({ error: 'Invalid JSON.' }, 400); }
+    const parsed = await readJson(request);
+    if (parsed.error) return json({ error: parsed.error }, parsed.status);
+    const input = parsed.value;
     const name = String(input.name || '').trim().slice(0, 80);
     const modules = Array.isArray(input.modules) ? [...new Set(input.modules.filter((item) => allModules.includes(item)))] : [];
     if (!name || roles.some((role) => role.name.toLowerCase() === name.toLowerCase())) return json({ error: 'Enter a unique role name.' }, 400);
