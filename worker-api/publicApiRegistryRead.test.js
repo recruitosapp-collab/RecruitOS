@@ -165,11 +165,11 @@ test('interviews use the normalized registry with bounded relationship and date 
   assert.equal(h.reads.includes('workspace'), false);
 });
 
-test('interview candidate-name search requires the candidate PII scope', async () => {
-  const h = harness({ scopes: ['interviews:read'] });
+test('interview free-text search is not exposed while the registry index includes private feedback', async () => {
+  const h = harness({ scopes: ['interviews:read', 'candidates:read', 'candidates:pii:read'] });
   const response = await handlePublicApiRoute(request('/api/v1/interviews?q=asha'), h.context);
-  assert.equal(response.status, 403);
-  assert.equal((await response.json()).error.code, 'PII_SEARCH_SCOPE_REQUIRED');
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error.code, 'INVALID_QUERY');
   assert.equal(h.calls.interviews.length, 0);
 });
 
