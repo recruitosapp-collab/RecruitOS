@@ -149,3 +149,6 @@ The clean main-based PR still does not integrate the stacked Platform Admin, bac
 - PR #187 introduces a broader routeConfig.js on top of the Platform Foundation stack. Its AI-billing and billing-read route groups overlap on /api/billing/entitlements and /api/billing/ai-ledger; resolve one explicit owner/precedence contract before porting those groups.
 - PR #151 and #186 both change workspaceRoutes.js and tenantStore.js; preserve both Placement Registry reads and atomic Workspace+Audit persistence when the dependency chain is integrated.
 - PR #153 remains excluded until its current Worker entrypoint syntax/declaration-order defect is fixed.
+
+
+Build-phase configuration counts and applied migration versions are preserved in docs/RecruitOS-Build-Phase-Config-Snapshot-2026-11-28.md. The snapshot contains counts only; no row payloads, identities, filenames, object keys or secrets.
