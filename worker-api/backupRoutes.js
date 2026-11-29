@@ -40,7 +40,7 @@ function auditEvent(actor, now) {
   return {
     id: globalThis.crypto.randomUUID(),
     actorId: actor.id,
-    actorName: actor.name || 'Workspace member',
+    actorName: actor.name || 'System',
     action: 'exported',
     entityType: 'Workspace backup',
     entityId: 'main',
