@@ -234,6 +234,11 @@ function projectRecord(row, definition, allowPii) {
 function parseListQuery(url) {
   const allowed = new Set(['q', 'page', 'per_page', 'status', 'client_id', 'requirement_id']);
   for (const key of url.searchParams.keys()) if (!allowed.has(key)) return { error: 'Unsupported query parameter: ' + key };
+  for (const key of allowed) {
+    if (url.searchParams.getAll(key).length > 1) {
+      return { error: 'Query parameter must be provided only once: ' + key };
+    }
+  }
   const pageRaw = url.searchParams.get('page') || '1';
   const sizeRaw = url.searchParams.get('per_page') || '25';
   if (!/^[1-9]\d{0,5}$/.test(pageRaw) || !/^(?:[1-9]|[1-9]\d|100)$/.test(sizeRaw)) return { error: 'Pagination values are invalid.' };
