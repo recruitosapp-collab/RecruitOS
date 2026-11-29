@@ -177,7 +177,7 @@ The AI/Billing child integration registers the following specific groups before 
 | POST | `/api/billing/ai-credits/admin-adjustment` | `ai-credit-adjustment` | Owner session; explicit expiring grant/revoke RPC |
 | POST | `/api/billing/ai-credits/refund` | `ai-credit-refund` | Owner session; tenant-locked idempotent full refund |
 
-Each route group has its own Wrangler flag and every flag is explicitly `false` by default. Cashfree mode must equal `sandbox`; the provider origin is fixed to `https://sandbox.cashfree.com/pg`. Preview uses separate Preview-prefixed Cashfree and Gemini bindings, and rejects Production binding presence/collisions. No real payment or Gemini request was made.
+Each route group has its own Wrangler flag and every flag is explicitly `false` by default. Cashfree mode must equal `sandbox`; the provider origin is fixed to `https://sandbox.cashfree.com/pg`. Preview uses its own Gemini key and rejects Production binding presence/collisions. Cashfree checkout and webhooks are disabled on Preview; any Preview Cashfree credential bindings are rejected. No real payment or Gemini request was made.
 
 Unimplemented AI/Billing paths are captured by `ai-billing-reserved` and return 503 while disabled rather than reaching the legacy Render API. The route groups do not overlap Public API or Data Migration; Data Migration remains ahead of the broad `/api/integrations` Public API matcher.
 
