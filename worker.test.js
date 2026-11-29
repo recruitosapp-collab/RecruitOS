@@ -975,3 +975,35 @@ test('Preview Data Migration rejects a production/Preview tenant binding collisi
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('Production Data Migration cannot select the isolated Preview tenant', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    throw new Error('Production must reject Preview tenant selection before storage access');
+  };
+  const productionTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const previewTenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/integrations/data-migration/jobs', {
+      headers: { 'x-recruitos-tenant-id': previewTenantId },
+    }), {
+      RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED: 'true',
+      RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-production-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'production-test-service-role-key',
+      RECRUITOS_TENANT_ID: productionTenantId,
+      RECRUITOS_PREVIEW_TENANT_ID: previewTenantId,
+      RECRUITOS_DOCUMENT_ENCRYPTION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(1))),
+      RECRUITOS_BACKUP_SIGNING_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(2))),
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, 'PREVIEW_TENANT_SELECTOR_FORBIDDEN');
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
