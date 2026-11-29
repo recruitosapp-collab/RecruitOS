@@ -24,7 +24,7 @@ function request(path, method = 'GET', body, origin = 'https://recruitos.test') 
 }
 
 function routeHarness({ admin = true, repositoryOverrides = {} } = {}) {
-  const calls = { plan: [], trial: [] };
+  const calls = { plan: [], trial: [], credits: [] };
   const repository = {
     async isPlatformAdmin(email) { assert.equal(email, actor.email); return admin; },
     async updateWorkspacePlan(input) {
@@ -36,6 +36,11 @@ function routeHarness({ admin = true, repositoryOverrides = {} } = {}) {
       calls.trial.push(input);
       if (repositoryOverrides.manageWorkspaceTrial) return repositoryOverrides.manageWorkspaceTrial(input);
       return { result: { action: input.action, trialEndsAt: '2026-12-07T00:00:00.000Z', status: input.action === 'extend' ? 'trialing' : 'free', updatedAt: '2026-11-30T00:00:00.000Z' }, auditEventId };
+    },
+    async adjustWorkspaceCredits(input) {
+      calls.credits.push(input);
+      if (repositoryOverrides.adjustWorkspaceCredits) return repositoryOverrides.adjustWorkspaceCredits(input);
+      return { result: { duplicate: false, entry: { id: auditEventId, tenant_id: input.targetTenantId, entry_type: 'admin_adjustment', bucket: 'admin', credits_delta: Number(input.creditsDelta), reason: input.reason, actor_id: input.actorEmail } }, auditEventId };
     },
   };
   const sessions = {
@@ -191,4 +196,85 @@ test('repository preserves authorization failures from the atomic RPC without ex
   await assert.rejects(repository.updateWorkspacePlan({
     targetTenantId: tenantId, actorEmail: actor.email, planId: 'growth', reason: 'Approved plan change',
   }), (error) => error.status === 403 && !error.message.includes('private database detail'));
+});
+
+
+test('platform-admin credit route is POST-only and derives actor from the active session', async () => {
+  const path = '/api/platform-admin/workspaces/' + tenantId + '/credits';
+  const enabled = resolveEnabledRouteConfig({ pathname: path, method: 'POST', isPreview: true, env: { RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED: 'true' } });
+  assert.equal(enabled.group, 'platform-admin');
+  assert.equal(enabled.methodAllowed, true);
+  const wrong = resolveEnabledRouteConfig({ pathname: path, method: 'PATCH', isPreview: true, env: { RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED: 'true' } });
+  assert.equal(wrong.methodAllowed, false);
+  const h = routeHarness();
+  const response = await handlePlatformAdminRoute(request(path, 'POST', { creditsDelta: 500, reason: 'Preview credit grant' }), h);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).result.entry.credits_delta, 500);
+  assert.deepEqual(h.calls.credits, [{ targetTenantId: tenantId, actorEmail: actor.email, creditsDelta: 500, reason: 'Preview credit grant' }]);
+});
+
+test('platform-admin credit route rejects non-admins, cross-origin requests and client actor fields', async () => {
+  const denied = routeHarness({ admin: false });
+  const path = '/api/platform-admin/workspaces/' + tenantId + '/credits';
+  const deniedResponse = await handlePlatformAdminRoute(request(path, 'POST', { creditsDelta: 500, reason: 'Preview credit grant' }), denied);
+  assert.equal(deniedResponse.status, 403);
+  assert.equal(denied.calls.credits.length, 0);
+  const cross = routeHarness();
+  const crossResponse = await handlePlatformAdminRoute(request(path, 'POST', { creditsDelta: 500, reason: 'Preview credit grant' }, 'https://attacker.example'), cross);
+  assert.equal(crossResponse.status, 403);
+  assert.equal(cross.calls.credits.length, 0);
+  const extra = routeHarness();
+  const extraResponse = await handlePlatformAdminRoute(request(path, 'POST', { creditsDelta: 500, reason: 'Preview credit grant', actorEmail: actor.email }), extra);
+  assert.equal(extraResponse.status, 400);
+  assert.equal(extra.calls.credits.length, 0);
+});
+
+test('platform-admin credit repository uses a server-generated idempotency key and validates the atomic audit result', async () => {
+  const generatedId = '44444444-4444-4444-8444-444444444444';
+  const auditEventId = '33333333-3333-4333-8333-333333333333';
+  const entryId = '55555555-5555-4555-8555-555555555555';
+  let captured;
+  const repository = createPlatformAdminRepository({
+    supabaseUrl: 'https://recruitos-preview.supabase.co',
+    serviceRoleKey: 'server-only-test-key',
+    tenantId,
+    cryptoImpl: { randomUUID: () => generatedId },
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return Response.json({
+        duplicate: false,
+        auditEventId,
+        entry: {
+          id: entryId, tenant_id: tenantId, entry_type: 'admin_adjustment', bucket: 'admin',
+          credits_delta: 500, reason: 'Preview credit grant', actor_id: actor.email,
+          idempotency_key: 'platform-admin:' + generatedId,
+        },
+      });
+    },
+  });
+  const result = await repository.adjustWorkspaceCredits({
+    targetTenantId: tenantId, actorEmail: actor.email, creditsDelta: 500, reason: 'Preview credit grant',
+  });
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_platform_admin_adjust_workspace_ai_credits');
+  assert.equal(JSON.parse(captured.init.body).p_idempotency_key, 'platform-admin:' + generatedId);
+  assert.equal(result.auditEventId, auditEventId);
+  assert.equal(result.result.entry.id, entryId);
+});
+
+test('platform-admin credit repository rejects invalid deltas before database access', async () => {
+  let calls = 0;
+  const repository = createPlatformAdminRepository({
+    supabaseUrl: 'https://recruitos-preview.supabase.co',
+    serviceRoleKey: 'server-only-test-key',
+    tenantId,
+    cryptoImpl: { randomUUID: () => '44444444-4444-4444-8444-444444444444' },
+    fetchImpl: async () => { calls += 1; return Response.json({}); },
+  });
+  await assert.rejects(repository.adjustWorkspaceCredits({
+    targetTenantId: tenantId, actorEmail: actor.email, creditsDelta: 0, reason: 'Invalid zero',
+  }), /non-zero integer/);
+  await assert.rejects(repository.adjustWorkspaceCredits({
+    targetTenantId: tenantId, actorEmail: actor.email, creditsDelta: -10001, reason: 'Too much',
+  }), /between -10,000 and 10,000/);
+  assert.equal(calls, 0);
 });

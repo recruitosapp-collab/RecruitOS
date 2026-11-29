@@ -20,7 +20,7 @@ function projectOrigin(value) {
 }
 
 /** Read-only, service-role access to the global RecruitOS platform-admin registry. */
-export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, tenantId, fetchImpl = globalThis.fetch } = {}) {
+export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, tenantId, fetchImpl = globalThis.fetch, cryptoImpl = globalThis.crypto } = {}) {
   const origin = projectOrigin(supabaseUrl);
   const secret = String(serviceRoleKey || '').trim();
   if (!secret || secret.length > 4096 || /[\r\n]/.test(secret)) {
@@ -427,6 +427,55 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, ten
     });
   }
 
+  async function adjustWorkspaceCredits({ targetTenantId, actorEmail, creditsDelta, reason } = {}) {
+    const id = String(targetTenantId || '').trim();
+    const actor = String(actorEmail || '').trim().toLowerCase();
+    const delta = typeof creditsDelta === 'number' || typeof creditsDelta === 'string' ? Number(creditsDelta) : NaN;
+    const cleanReason = typeof reason === 'string' ? reason.trim() : '';
+    if (!UUID_PATTERN.test(id)) throw new TypeError('Invalid workspace ID.');
+    if (!actor || actor.length > 254 || !EMAIL_PATTERN.test(actor)) throw new TypeError('Invalid platform-admin actor email.');
+    if (!Number.isSafeInteger(delta) || delta === 0 || Math.abs(delta) > 10_000) {
+      throw new TypeError('Credit adjustment must be a non-zero integer between -10,000 and 10,000.');
+    }
+    if (cleanReason.length < 3 || cleanReason.length > 300
+      || Array.from(cleanReason).some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+      throw new TypeError('A reason between 3 and 300 characters is required.');
+    }
+    if (typeof cryptoImpl?.randomUUID !== 'function') throw new Error('RecruitOS platform credit idempotency is unavailable.');
+    const idempotencyKey = 'platform-admin:' + cryptoImpl.randomUUID();
+    const response = await fetchImpl(new URL('/rest/v1/rpc/recruitos_platform_admin_adjust_workspace_ai_credits', origin), {
+      method: 'POST',
+      headers: { apikey: secret, Authorization: 'Bearer ' + secret, Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        p_actor_email: actor,
+        p_target_tenant_id: id,
+        p_credits_delta: delta,
+        p_reason: cleanReason,
+        p_idempotency_key: idempotencyKey,
+      }),
+    });
+    if (!response?.ok) {
+      const error = new Error('RecruitOS platform AI credit adjustment failed.');
+      error.status = Number(response?.status) || 503;
+      throw error;
+    }
+    let payload;
+    try { payload = await response.json(); }
+    catch { throw new Error('RecruitOS platform AI credit adjustment returned invalid JSON.'); }
+    const entry = payload?.entry;
+    const auditEventId = String(payload?.auditEventId || '');
+    if (typeof payload?.duplicate !== 'boolean' || !entry || typeof entry !== 'object' || Array.isArray(entry)
+      || String(entry.tenant_id || '').toLowerCase() !== id.toLowerCase()
+      || entry.entry_type !== 'admin_adjustment' || entry.bucket !== 'admin'
+      || Number(entry.credits_delta) !== delta || String(entry.reason || '') !== cleanReason
+      || String(entry.actor_id || '').trim().toLowerCase() !== actor
+      || entry.idempotency_key !== idempotencyKey
+      || !UUID_PATTERN.test(String(entry.id || '')) || !UUID_PATTERN.test(auditEventId)) {
+      throw new Error('RecruitOS platform AI credit adjustment returned an unexpected result.');
+    }
+    return { result: { duplicate: payload.duplicate, entry }, auditEventId };
+  }
+
   async function listWorkspaces() {
     const [agencies, stores, memberships] = await Promise.all([
       readRows('agencies', 'id,name,created_at,updated_at', 'created_at.desc'),
@@ -519,6 +568,7 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, ten
     updateWorkspaceControls,
     updateWorkspacePlan,
     manageWorkspaceTrial,
+    adjustWorkspaceCredits,
     recordWorkspaceControlsAudit,
     listWorkspaceAudit,
     getWorkspaceDetails,

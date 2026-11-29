@@ -33,21 +33,24 @@ export async function handlePlatformAdminRoute(request, { sessions, stores, repo
   const auditMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/audit$/i.exec(url.pathname);
   const detailsMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/details$/i.exec(url.pathname);
   const planMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/plan$/i.exec(url.pathname);
-  const trialMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/trial$/i.exec(url.pathname);
+  const trialMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/trial$/i.exec(url.pathname);
+  const creditsMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/credits$/i.exec(url.pathname);
   const isWorkspaceControlsPatch = Boolean(controlsMatch) && request.method === 'PATCH';
   const isWorkspaceControlsRoute = Boolean(controlsMatch) && ['GET', 'PATCH'].includes(request.method);
   const isWorkspacePlanPatch = Boolean(planMatch) && request.method === 'PATCH';
   const isWorkspaceTrialPatch = Boolean(trialMatch) && request.method === 'PATCH';
+  const isWorkspaceCreditsPost = Boolean(creditsMatch) && request.method === 'POST';
   if ((controlsMatch && !isWorkspaceControlsRoute)
     || (planMatch && !isWorkspacePlanPatch)
-    || (trialMatch && !isWorkspaceTrialPatch)) return json({ error: 'Method not allowed.' }, 405);
-  if ((isWorkspaceControlsPatch || isWorkspacePlanPatch || isWorkspaceTrialPatch) && !origin) {
+    || (trialMatch && !isWorkspaceTrialPatch)
+    || (creditsMatch && !isWorkspaceCreditsPost)) return json({ error: 'Method not allowed.' }, 405);
+  if ((isWorkspaceControlsPatch || isWorkspacePlanPatch || isWorkspaceTrialPatch || isWorkspaceCreditsPost) && !origin) {
     return json({ error: 'Origin is not allowed.' }, 403);
   }
   const isWorkspaceAuditRoute = Boolean(auditMatch) && request.method === 'GET';
   const isWorkspaceDetailsRoute = Boolean(detailsMatch) && request.method === 'GET';
   if (!isStatusRoute && !isWorkspaceListRoute && !isWorkspaceControlsRoute
-    && !isWorkspacePlanPatch && !isWorkspaceTrialPatch
+    && !isWorkspacePlanPatch && !isWorkspaceTrialPatch && !isWorkspaceCreditsPost
     && !isWorkspaceAuditRoute && !isWorkspaceDetailsRoute) return json({ error: 'Not found.' }, 404);
 
   const token = cookieValue(request, 'recruitos_session');
@@ -117,6 +120,29 @@ export async function handlePlatformAdminRoute(request, { sessions, stores, repo
           ? Number(error.status)
           : error instanceof TypeError ? 400 : 503;
         return json({ error: 'Workspace trial could not be updated.', code: 'PLATFORM_WORKSPACE_TRIAL_UPDATE_FAILED' }, status);
+      }
+    }
+
+    if (isWorkspaceCreditsPost) {
+      const parsed = await readJsonObject(request, 8_192);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const input = parsed.value;
+      if (Object.keys(input).some((key) => !['creditsDelta', 'reason'].includes(key))) {
+        return json({ error: 'Unsupported workspace credit fields.' }, 400);
+      }
+      try {
+        const outcome = await repository.adjustWorkspaceCredits({
+          targetTenantId: creditsMatch[1],
+          actorEmail: actor.email,
+          creditsDelta: input.creditsDelta,
+          reason: input.reason,
+        });
+        return json({ result: outcome.result });
+      } catch (error) {
+        const status = [400, 401, 403, 404, 409].includes(Number(error?.status))
+          ? Number(error.status)
+          : error instanceof TypeError ? 400 : 503;
+        return json({ error: 'Workspace AI credits could not be adjusted.', code: 'PLATFORM_WORKSPACE_CREDITS_ADJUST_FAILED' }, status);
       }
     }
 

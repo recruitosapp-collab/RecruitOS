@@ -63,12 +63,13 @@ function platformAdminMethods(path) {
     '/api/platform-admin/workspaces': ['GET'],
   };
   if (methods[path]) return methods[path];
-  const match = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/(controls|audit|details|plan|trial)$/i.exec(path);
+  const match = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/(controls|audit|details|plan|trial|credits)$/i.exec(path);
   if (!match) return null;
   switch (match[2].toLowerCase()) {
     case 'controls': return ['GET', 'PATCH'];
     case 'plan':
     case 'trial': return ['PATCH'];
+    case 'credits': return ['POST'];
     default: return ['GET'];
   }
 }
