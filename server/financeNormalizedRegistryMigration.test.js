@@ -29,6 +29,19 @@ test('unrelated workspace writes advance the projection watermark without taking
   assert.doesNotMatch(migration, /perform 1 from public\.agencies where id = p_tenant_id for update/i);
 });
 
+test('finance reads lock workspace then projection state to match the write-trigger order', () => {
+  assert.match(migration, /select updated_at into v_workspace_updated_at from public\.workspace_stores[\s\S]*for share/i);
+  assert.match(migration, /select workspace_updated_at into v_state_updated_at from public\.recruitos_finance_registry_state[\s\S]*for share/i);
+  assert.doesNotMatch(migration, /for share of ws,s/i);
+});
+
+test('normalized public list projections omit client names, candidate identifiers and follow-up notes', () => {
+  const listStart = migration.indexOf('create or replace function public.recruitos_list_finance_workspace_registry');
+  const detailStart = migration.indexOf('create or replace function public.recruitos_get_finance_workspace_record');
+  const listSql = migration.slice(listStart, detailStart);
+  assert.doesNotMatch(listSql, /'client',page\.client_name_snapshot|'candidateIds'|'followUpOwner',|'followUpNote',/i);
+});
+
 test('payment allocations gain a validated tenant-aware invoice foreign key', () => {
   assert.match(migration, /foreign key \(tenant_id,invoice_id\) references public\.invoices\(tenant_id,invoice_id\)/i);
   assert.match(migration, /validate constraint payment_allocations_invoice_fk/i);
