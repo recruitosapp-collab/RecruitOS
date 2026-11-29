@@ -363,3 +363,16 @@ The earlier 3/3 static migration-contract result applies to the prior three-argu
 - [ ] Implement an OAuth authorization/token issuer before describing client-credentials or OAuth issuance as available.
 - [ ] Add Admin > Integrations UI only after the API and route branch is merged and the owner/session membership model is accepted; the current increment exposes owner-only management APIs only.
 - [ ] Keep `RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED` and `RECRUITOS_WEBHOOK_DELIVERY_ENABLED` off in production until every acceptance gate is evidenced. Keep Render standby unchanged until the complete Cloudflare cutover gate passes.
+
+
+## Run 11 follow-up — durable Node AI credit reservations (2026-11-29)
+
+- [x] Replace the Node cloud fallback's post-generation-only `recruitos_ai_credit_record_usage` call with a tenant-pinned `recruitos_ai_credit_reserve` before local Ollama and `recruitos_ai_credit_settle_reservation` for success/failure.
+- [x] Bind the RPC client to the configured tenant; preserve explicit `null` unlimited entitlements; reject malformed RPC results and fail closed before provider execution.
+- [x] Require matching header/body generation idempotency keys, reject duplicate reserved/settled generations before Ollama, and retain a local-only in-process duplicate guard.
+- [x] Add draft migrations `20261127110000` and `20261127133000`; the latter uses `NOT VALID` so legacy ledger rows are not rewritten or validated during rollout.
+- [x] Add RPC-client, cloud-lifecycle and migration source-contract tests plus Node reservation documentation.
+- [ ] Execute the authored Node tests in a complete local checkout; run full `npm test`, Vite build and oxlint when local repository dependencies are available. Do not dispatch duplicate GitHub Actions runs while the runner/CI capacity hold remains unresolved.
+- [ ] Replay both migrations in disposable PostgreSQL; test concurrent reservations, same-key retries, success/failure settlement, expired reservations, RLS/grants and rollback. Do not apply to Production.
+- [ ] Integrate Worker-native Gemini, immutable plan-version snapshots and tenant/candidate consent separately; the Node path in this increment contacts only local Ollama.
+- [ ] Integrate purchased/admin FIFO grant allocations, owner adjustment RPCs, Cashfree AI top-ups, subscription lifecycle and refund reconciliation in dependency order. No commercial packages or prices are seeded; Cashfree remains explicit sandbox-only.
