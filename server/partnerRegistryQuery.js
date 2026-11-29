@@ -138,7 +138,7 @@ export function normalizePartnerRegistryPage(result, query) {
       codes.add(key);
     }
   }
-  return { rows, total: result.total, page: query.page, pageSize: query.pageSize, projectionReady: true, source: 'workspace_jsonb' };
+  return { rows, total: result.total, page: query.page, pageSize: query.pageSize, projectionReady: true, source: 'relational' };
 }
 
 /** Normalizes a single bounded recruiter/vendor detail RPC response. */
