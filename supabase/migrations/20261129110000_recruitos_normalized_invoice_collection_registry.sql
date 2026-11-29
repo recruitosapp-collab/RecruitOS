@@ -422,6 +422,10 @@ begin
         or char_length(coalesce(nullif(btrim(value ->> 'id'),''),'candidate:'||btrim(value ->> 'candidateId'))) > 120
     ) or exists (
       select 1 from jsonb_array_elements(v_lines) item(value)
+      group by coalesce(nullif(btrim(value ->> 'id'),''),'candidate:'||md5(btrim(value ->> 'candidateId')))
+      having count(*) > 1
+    ) or exists (
+      select 1 from jsonb_array_elements(v_lines) item(value)
       group by btrim(value ->> 'candidateId') having count(*) > 1
     ) then
       raise exception using errcode = '23514', message = 'Invoice candidate line items must have unique candidate IDs.';
@@ -469,6 +473,16 @@ begin
     v_adjustments := coalesce(v_invoice -> 'adjustments','[]'::jsonb);
     if jsonb_typeof(v_adjustments) is distinct from 'array' or jsonb_array_length(v_adjustments) > 200 then
       raise exception using errcode = '22023', message = 'Invoice adjustments must be a bounded array.';
+    end if;
+    if exists (
+      select 1 from jsonb_array_elements(v_adjustments) item(value)
+      group by nullif(btrim(value ->> 'id'),'') having count(*) > 1
+    ) or exists (
+      select 1 from jsonb_array_elements(v_adjustments) item(value)
+      where nullif(btrim(value ->> 'number'),'') is not null
+      group by lower(btrim(value ->> 'number')) having count(*) > 1
+    ) then
+      raise exception using errcode = '23505', message = 'Invoice adjustment IDs and numbers must be unique.';
     end if;
     for v_note in select value from jsonb_array_elements(v_adjustments)
     loop
