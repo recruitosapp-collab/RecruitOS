@@ -13,7 +13,7 @@ test('owner membership verifier reuses the canonical owner guard and is executab
   assert.match(ownerMembershipSql, /perform public\.recruitos_assert_integration_owner\(p_tenant_id, p_actor_id\)/i);
   assert.match(ownerMembershipSql, /when insufficient_privilege then\s+return false/i);
   assert.match(ownerMembershipSql, /revoke all on function public\.recruitos_verify_integration_owner\(uuid, uuid\)\s+from public, anon, authenticated, service_role/i);
-  assert.match(ownerMembershipSql, /grant execute on function public\.recruitos_verify_integration_owner\(uuid, uuid\) to service_role/i);
+  assert.match(ownerMembershipSql, /grant execute on function public\.recruitos_verify_integration_owner\(uuid, uuid\)\s+to service_role/i);
 });
 
 test('API credentials schema stores only hashes, scopes and bounded rate-limit metadata', () => {
