@@ -127,8 +127,8 @@ function validClaim(row) {
 }
 
 /**
- * Cron-safe bounded webhook delivery worker. It never logs request bodies,
- * signing secrets, endpoint query strings or provider response bodies.
+ * Bounded webhook delivery engine for an explicitly approved dispatcher. It
+ * never logs request bodies, signing secrets, endpoint query strings or provider response bodies.
  */
 export async function deliverDueWebhooks({
   repository,
