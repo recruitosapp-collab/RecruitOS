@@ -94,3 +94,18 @@ test('Gemini generation allows only POST and does not broaden the route path', (
   assert.equal(path.group, 'ai-billing-reserved');
   assert.equal(path.pathSupported, false);
 });
+
+
+test('Gemini model discovery is GET-only and requires the same server-side key', () => {
+  const env = {
+    ...PRODUCTION,
+    RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED: 'true',
+    GEMINI_API_KEY: 'server-only-test-key',
+  };
+  const models = resolveEnabledRouteConfig({ pathname: '/api/ai/models', method: 'GET', env });
+  assert.equal(models.group, 'ai-generation');
+  assert.equal(models.ready, true);
+  assert.equal(models.methodAllowed, true);
+  const wrongMethod = resolveEnabledRouteConfig({ pathname: '/api/ai/models', method: 'POST', env });
+  assert.equal(wrongMethod.methodAllowed, false);
+});
