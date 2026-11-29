@@ -420,7 +420,9 @@ function oauthError(error, description, status, headers = {}) {
 }
 
 function parseOAuthClientBasic(request) {
-  const match = String(request.headers.get('authorization') || '').match(/^Basic ([A-Za-z0-9+/]+={0,2})$/);
+  const authorization = String(request.headers.get('authorization') || '');
+  if (authorization.length > 256) return null;
+  const match = authorization.match(/^Basic ([A-Za-z0-9+/]+={0,2})$/);
   if (!match) return null;
   let decoded;
   try { decoded = atob(match[1]); } catch { return null; }
@@ -552,6 +554,8 @@ async function handleOAuthTokenRequest(request, context) {
       'Retry-After': String(retryAfter),
       'X-RateLimit-Limit': String(Number(issued.limit) || 60),
       'X-RateLimit-Remaining': String(Math.max(0, Number(issued.remaining) || 0)),
+      ...(issued.reset_at && Number.isFinite(Date.parse(issued.reset_at))
+        ? { 'X-RateLimit-Reset': String(Math.floor(Date.parse(issued.reset_at) / 1000)) } : {}),
     });
   }
   if (!issued || typeof issued !== 'object' || !Array.isArray(issued.scopes)) {
@@ -560,10 +564,12 @@ async function handleOAuthTokenRequest(request, context) {
     });
   }
   const expiresAt = Date.parse(issued.expires_at);
-  const expiresIn = Math.floor((expiresAt - now()) / 1000);
-  if (!Number.isFinite(expiresAt) || !Number.isInteger(expiresIn) || expiresIn < 1 || expiresIn > 3600) {
+  const expiresInRaw = Math.floor((expiresAt - now()) / 1000);
+  if (!Number.isFinite(expiresAt) || !Number.isInteger(expiresInRaw) || expiresInRaw < 1) {
     return oauthError('temporarily_unavailable', 'OAuth token expiry could not be verified.', 503);
   }
+  // Clamp the advertised lifetime to one hour even if Worker and database clocks differ slightly.
+  const expiresIn = Math.min(3600, expiresInRaw);
   const rateHeaders = {
     'Pragma': 'no-cache',
     'X-RateLimit-Limit': String(Number(issued.rate_limit_per_minute) || 60),

@@ -67,6 +67,8 @@ paths:
           description: Invalid request, unsupported grant type or scope outside the client grant.
         '401':
           description: Invalid, expired, revoked or inactive client credential.
+          headers:
+            WWW-Authenticate: { schema: { type: string } }
         '429': {$ref: '#/components/responses/RateLimited'}
         '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1:

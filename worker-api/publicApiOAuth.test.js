@@ -154,6 +154,44 @@ test('OAuth maps inactive clients and rate limiting without exposing credentials
   assert.equal(limitedResponse.headers.get('retry-after'), '18');
 });
 
+test('OAuth enforces the bounded form body, content type and query-free endpoint', async () => {
+  const wrongType = await handlePublicApiRoute(request('grant_type=client_credentials', { 'Content-Type': 'application/json' }), makeContext());
+  assert.equal(wrongType.status, 400);
+
+  const oversized = await handlePublicApiRoute(request('x'.repeat(5000)), makeContext());
+  assert.equal(oversized.status, 413);
+
+  const query = new Request('https://api.recruitos.test/api/integrations/oauth/token?scope=requirements%3Aread', {
+    method: 'POST',
+    headers: { Authorization: basic(), 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'grant_type=client_credentials',
+  });
+  const queryResponse = await handlePublicApiRoute(query, makeContext());
+  assert.equal(queryResponse.status, 400);
+});
+
+test('OAuth token lifetime follows the database/client expiry and Preview binding', async () => {
+  const shortLived = makeContext({
+    repository: {
+      issueOAuthAccessToken: async (input) => ({
+        id: input.tokenId,
+        scopes: ['requirements:read'],
+        expires_at: new Date(nowValue + 15 * 60 * 1000).toISOString(),
+        rate_limit_per_minute: 60,
+        remaining: 59,
+      }),
+    },
+  });
+  const shortResponse = await handlePublicApiRoute(request(), shortLived);
+  assert.equal(shortResponse.status, 200);
+  assert.equal((await shortResponse.json()).expires_in, 900);
+
+  const preview = makeContext({ isPreview: true });
+  const previewResponse = await handlePublicApiRoute(request(), preview);
+  assert.equal(previewResponse.status, 200);
+  assert.equal(preview.calls.issue.environment, 'preview');
+});
+
 test('OAuth persistence failure fails closed with a non-sensitive server error', async () => {
   const context = makeContext({ repository: { issueOAuthAccessToken: async () => { throw new Error('secret must not escape'); } } });
   const response = await handlePublicApiRoute(request(), context);
@@ -205,6 +243,11 @@ test('OAuth migration binds access tokens to their client and cascades client re
   assert.match(migration, /client_key_id = new\.id/);
   assert.match(migration, /credential_type = 'api_key'/);
   assert.match(migration, /secret_hash/);
+  assert.match(migration, /v_client\.scopes @> v_scopes/);
+  assert.match(migration, /role_key = 'owner'/);
+  assert.match(migration, /client\.environment = k\.environment/);
+  assert.match(migration, /client\.created_by = k\.created_by/);
+  assert.match(migration, /now\(\) \+ interval '1 hour'/);
 });
 
 test('OAuth repository adapter only exposes the dedicated token issuance RPC', async () => {

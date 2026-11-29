@@ -163,8 +163,7 @@ begin
     or p_token_id is null or p_token_id = p_client_id
     or p_token_secret_hash is null or p_token_secret_hash !~ '^[0-9a-f]{64}$'
     or p_environment is null or p_environment not in ('production', 'preview')
-    or p_expires_at is null or p_expires_at <= now()
-    or p_expires_at > now() + interval '1 hour' then
+    or p_expires_at is null or p_expires_at <= now() then
     return null;
   end if;
 
@@ -211,7 +210,11 @@ begin
     return jsonb_build_object('error', 'invalid_scope');
   end if;
 
-  v_expires_at := least(p_expires_at, coalesce(v_client.expires_at, p_expires_at));
+  v_expires_at := least(
+    p_expires_at,
+    now() + interval '1 hour',
+    coalesce(v_client.expires_at, now() + interval '1 hour')
+  );
   if v_expires_at <= now() then return null; end if;
 
   -- The client key's existing atomic minute bucket also limits token issuance.
@@ -294,6 +297,9 @@ begin
         where client.id = k.client_key_id
           and client.tenant_id = k.tenant_id
           and client.credential_type = 'api_key'
+          and client.environment = k.environment
+          and client.created_by = k.created_by
+          and client.scopes @> k.scopes
           and client.revoked_at is null
           and (client.expires_at is null or client.expires_at > now())
       )

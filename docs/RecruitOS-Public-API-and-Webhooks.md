@@ -54,7 +54,18 @@ The Worker parses the credential ID and computes SHA-256 of the random 256-bit s
 
 The credential table supports hashed api_key and oauth_access_token records. API keys remain valid opaque Bearer credentials and can also act as confidential OAuth clients. The Worker now implements the OAuth 2.0 client_credentials grant at POST /api/integrations/oauth/token. The API-key UUID is the client_id and the 43-character random secret portion of the one-time ros_live_/ros_test_ token is the client_secret. Send those values using HTTP Basic authentication; never put the client secret in the form body.
 
-The token endpoint accepts application/x-www-form-urlencoded grant_type=client_credentials and an optional space-separated scope subset. It returns an opaque ros_oauth_ Bearer token with a maximum lifetime of 3600 seconds, further capped by the client API key expiry. The token secret is stored only as SHA-256, and the token inherits the client's tenant, environment, role and per-minute limit. Token issuance consumes the client key's atomic rate-limit bucket. Refresh tokens, authorization-code grants and a separate client-registration UI are not implemented; rotate/revoke the parent API key to invalidate every derived access token.
+The token endpoint accepts application/x-www-form-urlencoded grant_type=client_credentials and an optional space-separated scope subset. It returns an opaque ros_oauth_ Bearer token with a maximum lifetime of 3600 seconds, further capped by the client API key expiry. The token secret is stored only as SHA-256, and the token inherits the client's tenant, environment, role and per-minute limit. Token issuance consumes the client key's atomic rate-limit bucket. Refresh tokens, authorization-code grants and a separate client-registration UI are not implemented; rotate/revoke the parent API key to invalidate every derived access token. The endpoint is server-to-server and rejects browser Origin headers, query parameters, repeated form fields, body secrets and form bodies larger than 4 KiB.
+
+Example (keep the values in a server-side secret manager):
+
+```bash
+curl --request POST \
+  --url https://recruitos.recruitos-app.workers.dev/api/integrations/oauth/token \
+  --user "$CLIENT_ID:$CLIENT_SECRET" \
+  --header 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'grant_type=client_credentials' \
+  --data-urlencode 'scope=requirements:read candidates:read'
+```
 
 ### Scopes
 
