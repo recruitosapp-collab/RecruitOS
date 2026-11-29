@@ -285,7 +285,7 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
     if (hasText(env[cashfreeBindings.mode]) && env[cashfreeBindings.mode] !== 'sandbox') {
       invalidBindings.push('CASHFREE_ENV_MUST_BE_SANDBOX');
     }
-    if (hasText(env[cashfreeBindings.apiVersion]) && !/^\\d{4}-\\d{2}-\\d{2}$/.test(env[cashfreeBindings.apiVersion])) {
+    if (hasText(env[cashfreeBindings.apiVersion]) && !/^\d{4}-\d{2}-\d{2}$/.test(env[cashfreeBindings.apiVersion])) {
       invalidBindings.push('CASHFREE_API_VERSION_INVALID');
     }
   }
