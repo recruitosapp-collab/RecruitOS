@@ -6,7 +6,8 @@
   "compatibility_date": "2026-11-19",
   "vars": {
     "RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED": "false",
-    "RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED": "false"
+    "RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED": "false",
+    "RECRUITOS_DATA_MIGRATION_RETENTION_ENVIRONMENT": "disabled"
   },
   "triggers": {
     "crons": ["0 * * * *"]
