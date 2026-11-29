@@ -9,6 +9,8 @@ import { handleDocumentRoute } from './worker-api/documentRoutes.js'
 import { handleWorkspaceRoute } from './worker-api/workspaceRoutes.js'
 import { handleTeamReadRoute } from './worker-api/teamReadRoutes.js'
 import { handleSettingsRoute } from './worker-api/settingsRoutes.js'
+import { createPlatformAdminRepository } from './worker-api/platformAdminRepository.js'
+import { handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
 import { isApiRequestPath, legacyApiFallbackDisabledResponse } from './worker-api/legacyFallback.js'
 import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
 import { resolveRequestTenant } from './worker-api/requestTenant.js'
@@ -328,6 +330,11 @@ export default {
           case 'settings':
             nativeResponse = await handleSettingsRoute(request, { sessions, stores });
             break;
+          case 'platform-admin': {
+            const repository = createPlatformAdminRepository(repositoryConfig);
+            nativeResponse = await handlePlatformAdminRoute(request, { sessions, stores, repository });
+            break;
+          }
           case 'ai-generation': {
             const credits = createAiCreditReservationRepository(repositoryConfig);
             const provider = createGeminiProvider({
