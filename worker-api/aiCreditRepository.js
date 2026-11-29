@@ -24,10 +24,21 @@ export function createAiCreditReservationRepository({ supabaseUrl, serviceRoleKe
   if (!cryptoImpl?.subtle?.digest) throw new Error('RecruitOS AI-consent hashing is unavailable.');
   async function rpc(name, payload) {
     const response = await fetchImpl(new URL('/rest/v1/rpc/' + name, origin), { method: 'POST', headers: { apikey: secret, Authorization: 'Bearer ' + secret, Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-    if (!response?.ok) throw new Error('RecruitOS AI-credit RPC failed (HTTP ' + (Number(response?.status) || 502) + ').');
+    if (!response?.ok) {
+      const error = new Error('RecruitOS AI-credit RPC failed (HTTP ' + (Number(response?.status) || 502) + ').');
+      error.status = Number(response?.status) || 502;
+      throw error;
+    }
+    if (response.status === 204) return null;
     try { return await response.json(); } catch { throw new Error('RecruitOS AI-credit RPC returned invalid JSON.'); }
   }
   return Object.freeze({
+    async assertOwner({ actorId }) {
+      const actor = boundedText(actorId, 'AI owner actor ID', 128);
+      if (!UUID.test(actor)) throw new TypeError('AI owner actor ID must be a UUID.');
+      await rpc('recruitos_assert_ai_consent_owner', { p_tenant_id: tenant, p_actor_id: actor });
+      return { allowed: true };
+    },
     async getAiCreditSnapshot({ actorId, generationId, month }) {
       const actor = boundedText(actorId, 'AI actor ID', 128);
       const generation = boundedText(generationId, 'AI generation ID', 128);
