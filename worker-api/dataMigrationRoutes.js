@@ -639,6 +639,20 @@ function splitErrorReport(errors) {
   return parts;
 }
 
+async function assertExportSnapshotUnchanged(repository, workspaceSnapshot, documentsSnapshot, actorUserId) {
+  const [workspaceCurrent, documentsCurrent] = await Promise.all([
+    repository.readStoreSnapshot('workspace', actorUserId),
+    repository.readStoreSnapshot('documents', actorUserId),
+  ]);
+  if ((workspaceCurrent.updatedAt ?? null) !== (workspaceSnapshot.updatedAt ?? null)
+    || (documentsCurrent.updatedAt ?? null) !== (documentsSnapshot.updatedAt ?? null)) {
+    const error = new Error('Workspace or document data changed while the export was being assembled. Create a new export job to obtain a consistent snapshot.');
+    error.status = 409;
+    error.code = 'DATA_MIGRATION_EXPORT_SNAPSHOT_STALE';
+    throw error;
+  }
+}
+
 async function buildExport(job, repository, stores, files, isPreview, backupIntegrity, actorUserId) {
   const [workspaceSnapshot, documentsSnapshot] = await Promise.all([
     repository.readStoreSnapshot('workspace', actorUserId),
@@ -711,6 +725,7 @@ async function buildExport(job, repository, stores, files, isPreview, backupInte
     }
   }
 
+  await assertExportSnapshotUnchanged(repository, workspaceSnapshot, documentsSnapshot, actorUserId);
   if (bytes.length > MAX_FILE_BYTES) throw new Error('Export exceeds the 50 MB artifact limit.');
   const chunks = Math.ceil(bytes.length / CHUNK_BYTES);
   if (chunks > MAX_CHUNKS) throw new Error('Export exceeds the resumable chunk limit.');
