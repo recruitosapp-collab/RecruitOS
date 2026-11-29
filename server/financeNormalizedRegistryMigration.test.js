@@ -82,7 +82,7 @@ test('collection follow-ups are tied to immutable normalized payments', () => {
 test('list and detail RPCs read normalized tables and fail closed on stale projection state', () => {
   assert.match(migration, /from public\.invoices i/i);
   assert.match(migration, /from public\.payments p/i);
-  assert.match(migration, /join public\.recruitos_finance_registry_state/i);
+  assert.match(migration, /from public\.recruitos_finance_registry_state/i);
   assert.match(migration, /return jsonb_build_object\('projection_ready',false/i);
   assert.match(migration, /recruitos_get_finance_workspace_record/i);
   assert.match(migration, /p_view is null/i);
