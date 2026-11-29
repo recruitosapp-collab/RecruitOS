@@ -1,0 +1,7 @@
+-- Version marker for the former duplicate 20261128120000 migration prefix.
+-- The two original migration bodies were moved to unique versions:
+--   20261128121000_recruitos_atomic_team_store_audit.sql
+--   20261128122000_recruitos_data_migration_commit_reconciliation.sql
+-- Keeping one marker preserves compatibility with any environment that may
+-- already have recorded version 20261128120000. The moved migrations are
+-- idempotent CREATE OR REPLACE / privilege operations and safely re-apply.

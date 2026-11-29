@@ -8,7 +8,7 @@ test('Supabase migration version prefixes are unique', async () => {
   const files = (await readdir(migrationsDirectory)).filter((name) => name.endsWith('.sql'));
   const byVersion = new Map();
   for (const name of files) {
-    const match = name.match(/^(\\d{14})_/);
+    const match = name.match(/^(\d{14})_/);
     assert.ok(match, 'Migration filename must start with a 14-digit version: ' + name);
     const names = byVersion.get(match[1]) || [];
     names.push(name);

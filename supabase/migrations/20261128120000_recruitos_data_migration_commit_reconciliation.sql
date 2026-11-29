@@ -1,4 +1,0 @@
--- Version marker retained for any environment that already recorded 20261128120000.
--- The reconciliation function was moved to the unique version
--- 20261128121000_recruitos_data_migration_commit_reconciliation.sql.
--- This file intentionally performs no DDL or DML.
