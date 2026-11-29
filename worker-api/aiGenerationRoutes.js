@@ -70,13 +70,14 @@ async function authenticate(request, sessions, stores, now) {
   }
   const role = roles.find((item) => item?.id === actor.roleId)
     || roles.find((item) => item?.name === actor.role);
-  const canUseAi = Boolean(actor.isOwner)
+  const isOwnerSnapshot = actor.isOwner === true || actor.isOwner === 'true';
+  const canUseAi = isOwnerSnapshot
     || (role?.canEdit === true && Array.isArray(role.modules) && role.modules.includes('AI Assistant'));
   if (!canUseAi) return { response: json({ error: 'Your role cannot use AI Assistant.' }, 403) };
   if (typeof actor.id !== 'string' || !actor.id.trim() || actor.id.length > 128) {
     return { response: json({ error: 'Workspace user identity is invalid.' }, 503) };
   }
-  return { actor, role };
+  return { actor, role, isOwnerSnapshot };
 }
 
 const GEMINI_GENERATE_PATH = '/api/ai/gemini/generate';
@@ -136,8 +137,22 @@ export async function handleAiGenerationRoute(request, {
   catch { return json({ error: 'AI access could not be verified. Try again.' }, 503); }
   if (auth.response) return auth.response;
 
+  // A cached users.isOwner snapshot is only a routing hint. Confirm active
+  // owner membership and the matching owner snapshot in one database RPC
+  // before allowing owner-only consent or owner permission bypasses.
+  if (auth.isOwnerSnapshot) {
+    if (typeof credits.assertOwner !== 'function') {
+      return json({ error: 'Current workspace owner membership verification is unavailable.', code: 'AI_OWNER_AUTHORIZATION_UNAVAILABLE' }, 503);
+    }
+    try { await credits.assertOwner({ actorId: auth.actor.id }); }
+    catch (error) {
+      const status = [400, 401, 403, 404].includes(Number(error?.status)) ? 403 : 503;
+      return json({ error: 'Current workspace owner membership could not be verified.', code: 'AI_OWNER_AUTHORIZATION_FAILED' }, status);
+    }
+  }
+
   if (isConsent) {
-    if (auth.actor.isOwner !== true) return json({ error: 'Only the active workspace owner can manage external AI consent.' }, 403);
+    if (!auth.isOwnerSnapshot) return json({ error: 'Only the active workspace owner can manage external AI consent.' }, 403);
     if (request.method === 'GET') {
       if (typeof consent?.readConsent !== 'function') {
         return json({ error: 'Tenant AI consent management is not configured.', code: 'AI_CONSENT_NOT_CONFIGURED' }, 503);
@@ -204,7 +219,7 @@ export async function handleAiGenerationRoute(request, {
       code: 'GEMINI_CANDIDATE_TASKS_DISABLED',
     }, 409);
   }
-  if (auth.actor.isOwner !== true && !(Array.isArray(auth.role?.modules) && auth.role.modules.includes('Requirements'))) {
+  if (!auth.isOwnerSnapshot && !(Array.isArray(auth.role?.modules) && auth.role.modules.includes('Requirements'))) {
     return json({ error: 'Your role cannot access tenant requirements for Gemini generation.', code: 'GEMINI_REQUIREMENT_PERMISSION_REQUIRED' }, 403);
   }
   if (['prompt', 'subjectRefs', 'candidateIds', 'jobTitle', 'skills', 'experience', 'location'].some((key) => input[key] !== undefined)) {
