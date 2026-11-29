@@ -922,7 +922,7 @@ export function createTenantStoreRepository({
         || String(query.status || '').length > 64) {
         throw new Error('RecruitOS partner registry query is invalid.');
       }
-      const response = await request('/rest/v1/rpc/recruitos_list_partner_workspace_registry', {
+      const response = await request('/rest/v1/rpc/recruitos_list_partner_registry', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -945,7 +945,7 @@ export function createTenantStoreRepository({
         || !id || id.length > 128 || id !== id.trim()) {
         throw new Error('RecruitOS partner detail query is invalid.');
       }
-      const response = await request('/rest/v1/rpc/recruitos_get_partner_workspace_record', {
+      const response = await request('/rest/v1/rpc/recruitos_get_partner_registry_record', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -956,7 +956,7 @@ export function createTenantStoreRepository({
       });
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS partner detail returned an invalid response.'); }
-      return normalizePartnerRegistryRecord(result, view);
+      return normalizePartnerRegistryRecord(result, view, id);
     },
 
     async writeStore(storeKey, payload) {

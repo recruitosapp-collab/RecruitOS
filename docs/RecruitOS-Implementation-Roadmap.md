@@ -756,3 +756,16 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [x] Suppress the generic workspace invoice event when the precise event is already queued; replace only same-transaction generic deliveries that have no attempts or claims.
 - [ ] Replay the ordered finance/webhook migrations, exercise both write orderings and concurrent dispatch, then run rollback only in disposable PostgreSQL.
 - [ ] Verify signed webhook receiver delivery, retries and two-tenant Cloudflare Worker isolation before enabling any production flag.
+
+
+## 2026-11-29 Normalized Recruiter/Vendor ownership
+
+- [x] Add tenant-scoped `recruiters` and `vendors` relational master projections for non-contact Public API fields.
+- [x] Synchronize both partner registers transactionally from the workspace compatibility source, with a source watermark/digest and fail-closed readiness marker.
+- [x] Preserve historical references as archived tombstones and add tenant-composite foreign keys for candidates, submissions, placements, requirements and recruiter incentive records.
+- [x] Reject new or changed assignments to archived partners while allowing unchanged historical attribution.
+- [x] Route Public API partner list/detail reads through new relational RPCs and verify the requested detail ID in the Worker adapter.
+- [ ] Apply migration only in disposable PostgreSQL/Supabase staging; validate backfill, foreign keys, assignment guards, both transaction orderings and rollback.
+- [ ] Run full repository tests/build/lint and signed-in two-tenant Cloudflare E2E before parent-first integration.
+
+The migration is source-only and has not been applied to shared or production databases. Contact/tax PII remains outside these master projections; owner-facing profile editing continues to use the existing workspace compatibility source until a separate PII/consent design is approved.

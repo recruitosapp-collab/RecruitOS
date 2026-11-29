@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { listPartnerRegistryFromWorkspace, normalizePartnerRegistryPage, parsePartnerRegistryQuery } from './partnerRegistryQuery.js';
+import { listPartnerRegistryFromWorkspace, normalizePartnerRegistryPage, normalizePartnerRegistryRecord, parsePartnerRegistryQuery } from './partnerRegistryQuery.js';
 
 const recruiters = [
   { id: 'recruiter-1', recruiterCode: 'REC-001', name: 'Private Recruiter Name', email: 'private@example.test', status: 'Active', specialties: ['SaaS', 'BFSI'], target: 8, updatedAt: '2026-11-27T10:00:00.000Z' },
@@ -66,7 +66,7 @@ test('normalizes a safe database page and derives bounded pagination metadata', 
   const query = parsePartnerRegistryQuery(new URLSearchParams('page=2'), 'recruiters').value;
   const page = normalizePartnerRegistryPage({ projection_ready: true, total: 30, rows: [{ id: 'recruiter-1', recruiterCode: 'REC-001', status: 'Active', specialties: ['SaaS'], target: 8 }] }, query);
   assert.equal(page.projectionReady, true);
-  assert.equal(page.source, 'workspace_jsonb');
+  assert.equal(page.source, 'relational');
   assert.equal(page.page, 2);
   assert.equal(page.pageSize, 25);
   assert.equal(page.total, 30);
@@ -95,4 +95,14 @@ test('returns a deterministic newest-first page with an ID tie breaker', () => {
     { id: 'a-vendor', vendorCode: 'VEN-A', companyName: 'Alpha', updatedAt: '2026-11-27T10:00:00.000Z' },
   ];
   assert.equal(listPartnerRegistryFromWorkspace({ workspaceData: { Vendors: rows } }, query).rows[0].id, 'a-vendor');
+});
+
+
+test('rejects a normalized partner detail response for a different record ID', () => {
+  const result = {
+    projection_ready: true,
+    total: 1,
+    rows: [{ id: 'vendor-foreign', vendorCode: 'VEN-X', companyName: 'Foreign', status: 'Active', specialty: 'IT', commissionPercent: 50, createdAt: null, updatedAt: null }],
+  };
+  assert.throws(() => normalizePartnerRegistryRecord(result, 'vendors', 'vendor-expected'), /mismatched record ID/i);
 });
