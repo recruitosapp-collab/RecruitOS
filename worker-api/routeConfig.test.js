@@ -22,6 +22,8 @@ test('all current main route families are disabled by default', () => {
     '/api/users/123',
     '/api/audit',
     '/api/settings',
+    '/api/v1',
+    '/api/integrations/api-keys',
   ]) {
     assert.equal(resolveEnabledRouteConfig({ pathname, method: 'GET', env: COMMON }), null, pathname);
   }
