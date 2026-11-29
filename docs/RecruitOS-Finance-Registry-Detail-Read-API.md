@@ -29,7 +29,7 @@ Migration \`20261129110000_recruitos_normalized_invoice_collection_registry.sql\
 
 An AFTER INSERT/UPDATE trigger projects the workspace compatibility write into normalized finance rows in the same transaction. It rejects missing/duplicate invoice IDs/numbers, invalid amounts/tax snapshots, unlinked payment receipts and payment/allocation mismatches. Issued invoice commercial facts and lines are immutable. Credit/debit notes follow Draft → Pending Approval → Approved → Issued and issued notes cannot be changed or removed.
 
-The service-role-only \`recruitos_list_finance_workspace_registry\` and \`recruitos_get_finance_workspace_record\` RPCs now read normalized tables. They verify the tenant, require the service role and compare the workspace timestamp to \`recruitos_finance_registry_state\`. A stale or missing projection returns an explicit incomplete marker; finance detail routes return HTTP 503 and never load the full workspace as a fallback.
+The service-role-only \`recruitos_list_finance_workspace_registry\` and \`recruitos_get_finance_workspace_record\` RPCs now read normalized tables. They verify the tenant, require the service role and compare the workspace timestamp to \`recruitos_finance_registry_state\`. A stale or missing projection returns an explicit incomplete marker; finance list and detail routes return HTTP 503 and never load the full workspace as a fallback.
 
 ## Migration and verification
 
