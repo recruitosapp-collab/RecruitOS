@@ -27,7 +27,7 @@ function harness({ actor = member, failLedger = false, session: sessionOverride,
       throw new Error('Unexpected subscription mutation in this test.');
     },
   };
-  const sessions = { async get() { calls.sessionReads += 1; return sessionOverride === undefined ? { userId: actor.id, expiresAt: Date.now() + 60_000 } : sessionOverride; }, async revoke() {} };
+  const sessions = { async get() { calls.sessionReads += 1; return sessionOverride === undefined ? { userId: actor.id, expiresAt: Date.parse('2030-01-01T00:00:00.000Z') } : sessionOverride; }, async revoke() {} };
   const aiCredits = {
     async readLedger({ limit }) { if (failLedger) throw new Error('ledger unavailable'); assert.equal(limit, 10_000); return ledger; },
     async adjustLedger(input) { calls.adjustments ||= []; calls.adjustments.push(input); return { duplicate: false, entry: { id: '55555555-5555-4555-8555-555555555555', ...input } }; },

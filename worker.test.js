@@ -335,7 +335,7 @@ test('fails closed when production legacy API fallback has no explicit origin bi
   } finally { globalThis.fetch = originalFetch }
 })
 
-test('routes first-owner setup and its audit event through one atomic Supabase RPC before creating a Worker session', async () => {
+test('routes first-owner setup, audit, membership and Worker session through one atomic Supabase RPC', async () => {
   const originalFetch = globalThis.fetch;
   const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
   const calls = [];
@@ -352,12 +352,11 @@ test('routes first-owner setup and its audit event through one atomic Supabase R
       const body = JSON.parse(init.body);
       createdUserId = body.p_user.id;
       if (body.p_audit_event.actorId !== createdUserId || body.p_audit_event.entityType !== 'WorkspaceOwner') throw new Error('owner audit event is not bound to the owner');
+      if (!body.p_session || !/^[a-f0-9]{64}$/.test(body.p_session.token_hash) || !Number.isFinite(Date.parse(body.p_session.expires_at))) {
+        throw new Error('owner session was not included in the atomic bootstrap');
+      }
       return Response.json({ created: true, session_created: true, users: [body.p_user] });
     }
-    if (target.pathname === '/rest/v1/workspace_memberships' && (!init.method || init.method === 'GET')) {
-      return Response.json([{ tenant_id: tenantId, user_id: createdUserId, status: 'active' }]);
-    }
-    if (target.pathname === '/rest/v1/recruitos_sessions' && init.method === 'POST') return new Response(null, { status: 201 });
     throw new Error('unexpected Supabase route');
   };
   try {
@@ -379,8 +378,12 @@ test('routes first-owner setup and its audit event through one atomic Supabase R
     assert.ok(rpc);
     assert.equal(JSON.parse(rpc.init.body).p_tenant_id, tenantId);
     assert.equal(JSON.parse(rpc.init.body).p_audit_event.actorId, createdUserId);
-    // The atomic owner-bootstrap RPC creates the membership; no follow-up read is required.
-    assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/recruitos_sessions' && call.init.method === 'POST'));
+    const rpcBody = JSON.parse(rpc.init.body);
+    assert.match(rpcBody.p_session.token_hash, /^[a-f0-9]{64}$/);
+    assert.ok(Number.isFinite(Date.parse(rpcBody.p_session.expires_at)));
+    // The atomic owner-bootstrap RPC persists the session and membership; no separate writes are allowed.
+    assert.equal(calls.some((call) => call.target.pathname === '/rest/v1/recruitos_sessions'), false);
+    assert.equal(calls.some((call) => call.target.pathname === '/rest/v1/workspace_memberships'), false);
     assert.equal(calls.some((call) => call.target.pathname === '/rest/v1/workspace_stores' && call.init.method === 'POST'), false);
     assert.equal(calls.some((call) => call.target.pathname === '/rest/v1/workspace_stores' && call.target.searchParams.get('store_key') === 'eq.audit-events'), false);
   } finally { globalThis.fetch = originalFetch; }

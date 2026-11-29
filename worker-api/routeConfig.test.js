@@ -648,16 +648,26 @@ test('platform-admin read routes are opt-in and unported paths are reserved', ()
   assert.equal(details.pathSupported, true);
   assert.equal(details.methodAllowed, true);
 
-  const notYetPorted = resolveEnabledRouteConfig({
+  const planMutation = resolveEnabledRouteConfig({
     pathname: '/api/platform-admin/workspaces/11111111-1111-4111-8111-111111111111/plan',
     method: 'PATCH',
     env: enabled('RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED'),
   });
+  assert.equal(planMutation.group, 'platform-admin');
+  assert.equal(planMutation.pathSupported, true);
+  assert.equal(planMutation.methodAllowed, true);
+
+  const notYetPorted = resolveEnabledRouteConfig({
+    pathname: '/api/platform-admin/workspaces/11111111-1111-4111-8111-111111111111/secrets',
+    method: 'GET',
+    env: enabled('RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED'),
+  });
   assert.equal(notYetPorted.group, 'platform-admin');
   assert.equal(notYetPorted.pathSupported, false);
+  assert.equal(notYetPorted.methodAllowed, false);
 });
 
-test('billing reads stay on Node while disabled; AI-ledger POST is reserved and enabled only with the billing flag', () => {
+test('billing reads and owner subscription mutations are gated; AI-ledger POST is reserved', () => {
   for (const pathname of ['/api/billing/entitlements', '/api/billing/subscription']) {
     assert.equal(resolveEnabledRouteConfig({ pathname, method: 'GET', env: COMMON }), null);
     const ready = resolveEnabledRouteConfig({
@@ -667,13 +677,31 @@ test('billing reads stay on Node while disabled; AI-ledger POST is reserved and 
     assert.equal(ready.pathSupported, true);
     assert.equal(ready.methodAllowed, true);
     assert.equal(ready.ready, true);
-    const unsupported = resolveEnabledRouteConfig({
-      pathname, method: 'POST', env: enabled('RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED'),
-    });
-    assert.equal(unsupported.group, 'billing-read');
-    assert.equal(unsupported.pathSupported, true);
-    assert.equal(unsupported.methodAllowed, false);
   }
+
+  const unsupportedEntitlementsPost = resolveEnabledRouteConfig({
+    pathname: '/api/billing/entitlements',
+    method: 'POST',
+    env: enabled('RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED'),
+  });
+  assert.equal(unsupportedEntitlementsPost.group, 'billing-read');
+  assert.equal(unsupportedEntitlementsPost.pathSupported, true);
+  assert.equal(unsupportedEntitlementsPost.methodAllowed, false);
+
+  assert.equal(resolveEnabledRouteConfig({
+    pathname: '/api/billing/subscription',
+    method: 'POST',
+    env: COMMON,
+  }), null);
+  const subscriptionMutation = resolveEnabledRouteConfig({
+    pathname: '/api/billing/subscription',
+    method: 'POST',
+    env: enabled('RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED'),
+  });
+  assert.equal(subscriptionMutation.group, 'billing-read');
+  assert.equal(subscriptionMutation.pathSupported, true);
+  assert.equal(subscriptionMutation.methodAllowed, true);
+  assert.equal(subscriptionMutation.ready, true);
 
   const ledgerPath = '/api/billing/ai-ledger';
   assert.equal(resolveEnabledRouteConfig({ pathname: ledgerPath, method: 'GET', env: COMMON }), null);
