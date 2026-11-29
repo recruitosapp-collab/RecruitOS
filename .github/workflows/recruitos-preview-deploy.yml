@@ -12,6 +12,7 @@ concurrency:
 
 jobs:
   deploy-preview:
+    if: github.ref == 'refs/heads/codex/recruitos-clean-consolidation-20261129'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,6 +23,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm test
+      - run: npm run lint
       - run: npm run build
       - name: Deploy to the single stable Preview Worker
         run: npx --yes wrangler@4 deploy --config wrangler.preview.jsonc
