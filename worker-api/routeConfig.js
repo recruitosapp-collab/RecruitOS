@@ -20,6 +20,10 @@ function isFamilyPath(path, root) {
   return path === root || path.startsWith(root + '/');
 }
 
+function healthMethods(path) {
+  return path === '/api/health' ? ['GET'] : null;
+}
+
 function authMethods(path) {
   const methods = {
     '/api/auth/setup': ['POST'],
@@ -60,6 +64,13 @@ function teamMethods(path) {
 }
 
 const ROUTES = Object.freeze([
+  {
+    group: 'health',
+    flag: 'RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED',
+    matchesPath: (path) => path === '/api/health',
+    methodsForPath: healthMethods,
+    requiredBindings: [],
+  },
   {
     group: 'auth-session',
     flag: 'RECRUITOS_WORKER_AUTH_ROUTES_ENABLED',
@@ -124,8 +135,14 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
     && !hasPercentEncoding
     && Array.isArray(allowedMethods);
   const safeAllowedMethods = pathSupported ? [...allowedMethods] : [];
+  const environmentBindings = route.group === 'health'
+    ? [
+      isPreview ? 'RECRUITOS_PREVIEW_TENANT_ID' : 'RECRUITOS_TENANT_ID',
+      isPreview ? 'RECRUITOS_PREVIEW_ALLOWED_ORIGINS' : 'RECRUITOS_ALLOWED_ORIGINS',
+    ]
+    : (isPreview ? PREVIEW_BINDINGS : PRODUCTION_BINDINGS);
   const requiredBindings = [
-    ...(isPreview ? PREVIEW_BINDINGS : PRODUCTION_BINDINGS),
+    ...environmentBindings,
     ...route.requiredBindings,
   ];
   if (route.group === 'documents') {
@@ -134,7 +151,7 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
   if (route.group === 'auth-session' && canonicalPath === '/api/auth/setup' && String(method).toUpperCase() === 'POST') {
     requiredBindings.push(isPreview ? 'RECRUITOS_PREVIEW_SETUP_TOKEN' : 'RECRUITOS_SETUP_TOKEN');
   }
-  if (!isPreview && env.RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED === 'true') {
+  if (route.group !== 'health' && !isPreview && env.RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED === 'true') {
     requiredBindings.push('RECRUITOS_PREVIEW_TENANT_ID');
   }
   const missingBindings = [...new Set(requiredBindings)].filter((name) => !hasText(env[name]));
