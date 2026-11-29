@@ -179,3 +179,13 @@ Migration `20261129170000_recruitos_data_migration_atomic_owner_guard.sql` close
 The Worker repository pins the tenant and validates the actor UUID before calling the wrappers. Job creation, job reads, lists, audit reads, source/preview/error/artifact chunk writes and reads, store snapshots, import commit, and commit reconciliation all carry the authenticated actor. The route-level owner assertion remains as an early fail-closed check, while the database wrapper is the transaction-level authorization boundary.
 
 This migration is source-only and unapplied. Verify it after the existing Public API owner assertion migration in a disposable PostgreSQL database, including a concurrent owner-revocation test that attempts revocation while an import commit is holding the owner-membership lock. Do not enable Data Migration routes or apply this migration to Production until replay, rollback and authenticated two-tenant staging pass.
+
+## Resumable private attachment staging
+
+Private attachment imports persist an encrypted, tenant/job-bound `attachments` manifest chunk before writing any object to Supabase Storage. Each entry binds the stable document ID, a SHA-256 digest of the immutable preview data URL, and a caller-generated private object UUID. The manifest is encrypted with the same tenant/job/kind/index/checksum AES-GCM context as other migration chunks.
+
+Storage writes use the manifest UUID with upsert enabled, so a Worker restart or a lost Storage response can retry the same object without creating an untracked random object. A changed attachment payload for an existing document ID is rejected rather than overwriting the staged object.
+
+Retryable commit failures retain the encrypted manifest and staged private objects for same-job retry. They are not eagerly deleted after a failed commit because another concurrent commit may still be able to complete. Cancelling the import first makes the job terminal, then removes every manifest object; missing objects count as already cleaned, and a failed cleanup can be resumed by repeating cancellation. Completed jobs never delete manifest objects because they may be referenced by committed document metadata.
+
+The manifest contains storage object IDs but no attachment bytes; the bytes remain in the separately encrypted preview chunks until normal job expiry. Manifest chunks are private to the owner-authorized migration repository and are never returned in Admin job responses.
