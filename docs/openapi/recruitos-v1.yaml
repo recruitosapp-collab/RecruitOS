@@ -815,6 +815,7 @@ components:
         - invoice.created
         - invoice.updated
         - invoice.status_changed
+        - invoice.adjustment.status_changed
         - collection.received
         - collection.voided
         - recruiter.updated
