@@ -52,7 +52,7 @@ function makeContext(overrides = {}) {
   return {
     repository, sessions, stores: ownerStores, tenantId, runtimeTenantId: tenantId,
     createStoresForTenant: () => workspaceStores,
-    isPreview: false, env: { RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'hooks.example.com' },
+    isPreview: false, env: { RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'hooks.acmeintegration.com' },
     cryptoImpl: globalThis.crypto, now: () => Date.now(), calls,
     ...overrides,
   };
@@ -168,7 +168,7 @@ test('webhook subscription encrypts its signing secret and only returns it once'
   const response = await handlePublicApiRoute(new Request('https://app.recruitos.test/api/integrations/webhooks', {
     method: 'POST',
     headers: { Cookie: 'recruitos_session=' + 's'.repeat(43), Origin: 'https://app.recruitos.test', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'ERP events', url: 'https://hooks.example.com/recruitos', events: ['requirement.created', 'candidate.updated'] }),
+    body: JSON.stringify({ name: 'ERP events', url: 'https://hooks.acmeintegration.com/recruitos', events: ['requirement.created', 'candidate.updated'] }),
   }), context);
   assert.equal(response.status, 201);
   const body = await response.json();
@@ -179,7 +179,7 @@ test('webhook subscription encrypts its signing secret and only returns it once'
 });
 
 test('webhook endpoint validation rejects private, localhost and non-HTTPS destinations', async () => {
-  for (const url of ['http://hooks.example.com', 'https://localhost/hook', 'https://127.0.0.1/hook', 'https://169.254.169.254/latest/meta-data', 'https://8.8.8.8/hook', 'https://hooks.example.com/hook?token=secret']) {
+  for (const url of ['http://hooks.acmeintegration.com', 'https://localhost/hook', 'https://127.0.0.1/hook', 'https://169.254.169.254/latest/meta-data', 'https://8.8.8.8/hook', 'https://hooks.acmeintegration.com/hook?token=secret']) {
     const response = await handlePublicApiRoute(new Request('https://app.recruitos.test/api/integrations/webhooks', {
       method: 'POST',
       headers: { Cookie: 'recruitos_session=' + 's'.repeat(43), Origin: 'https://app.recruitos.test', 'Content-Type': 'application/json' },
@@ -234,7 +234,7 @@ test('webhook subscriptions inherit the trusted Worker environment, not request 
   const response = await handlePublicApiRoute(new Request('https://app.recruitos.test/api/integrations/webhooks', {
     method: 'POST',
     headers: { Cookie: 'recruitos_session=' + 's'.repeat(43), Origin: 'https://app.recruitos.test', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'Preview receiver', url: 'https://hooks.example.com/recruitos', events: ['test.ping'], environment: 'production' }),
+    body: JSON.stringify({ name: 'Preview receiver', url: 'https://hooks.acmeintegration.com/recruitos', events: ['test.ping'], environment: 'production' }),
   }), context);
   assert.equal(response.status, 201);
   assert.equal(context.calls.createWebhook.environment, 'preview');
@@ -245,7 +245,7 @@ test('webhook destinations must match the exact environment allowlist', async ()
   const response = await handlePublicApiRoute(new Request('https://app.recruitos.test/api/integrations/webhooks', {
     method: 'POST',
     headers: { Cookie: 'recruitos_session=' + 's'.repeat(43), Origin: 'https://app.recruitos.test', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'Unapproved', url: 'https://other.example.com/recruitos', events: ['test.ping'] }),
+    body: JSON.stringify({ name: 'Unapproved', url: 'https://other-acmeintegration.com/recruitos', events: ['test.ping'] }),
   }), makeContext());
   assert.equal(response.status, 400);
 });
@@ -254,7 +254,7 @@ test('webhook creation fails closed when the platform egress allowlist is malfor
   const response = await handlePublicApiRoute(new Request('https://app.recruitos.test/api/integrations/webhooks', {
     method: 'POST',
     headers: { Cookie: 'recruitos_session=' + 's'.repeat(43), Origin: 'https://app.recruitos.test', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'Bad policy', url: 'https://hooks.example.com/recruitos', events: ['test.ping'] }),
+    body: JSON.stringify({ name: 'Bad policy', url: 'https://hooks.acmeintegration.com/recruitos', events: ['test.ping'] }),
   }), makeContext({ env: {
     RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
     RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'localhost',
