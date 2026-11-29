@@ -19,7 +19,8 @@ test('migration creates tenant-scoped job, chunk and append-only event tables', 
     assert.ok(sql.includes('alter table public.' + table + ' force row level security'));
     assert.ok(sql.includes('revoke all on table public.' + table + ' from public, anon, authenticated, service_role'));
   }
-  assert.ok(sql.includes('unique (tenant_id, idempotency_key)'));
+  assert.ok(sql.includes('create unique index if not exists data_migration_jobs_tenant_idempotency_uidx'));
+  assert.ok(sql.includes('on public.data_migration_jobs (tenant_id, idempotency_key)'));
   assert.ok(sql.includes('foreign key (tenant_id, job_id) references public.data_migration_jobs(tenant_id, id)'));
 });
 
