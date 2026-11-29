@@ -356,3 +356,10 @@ Migration 20261129040000_recruitos_submission_webhook_outbox.sql adds an AFTER I
 - 20261129080000_recruitos_agreement_webhook_outbox.sql adds an AFTER INSERT/UPDATE trigger on public.agreements and replaces the agreement branch of the workspace outbox trigger. It emits agreement.created, agreement.updated and agreement.status_changed transactionally, replacing/suppressing unattempted generic workspace duplicates in both write orderings.
 - The agreement detail RPC and trigger helpers use SECURITY DEFINER where required, pin search_path = pg_catalog, pg_temp, revoke direct application execution and grant the detail RPC only to service_role.
 - Both migrations are source-only. Do not mark them applied until disposable PostgreSQL replay/rollback, both webhook orderings, duplicate-delivery behavior and two-tenant isolation tests pass.
+
+
+## Recruiter/vendor integration lifecycle (source-only)
+
+The current recruiter and vendor profile source remains the tenant workspace JSONB register. Public API list/detail RPCs return a bounded non-contact projection only: recruiter code/status/specialties/target, and vendor code/company/status/specialty/commission percentage. Personal names, email, phone, GSTIN, addresses, contact details and notes are excluded. Normalized recruiter/vendor master tables and tenant-aware assignment foreign keys remain a future migration increment; recruiter incentive and vendor payout ledgers continue to hold workspace record IDs as text.
+
+Migration `20261129140000_recruitos_partner_lifecycle_webhooks.sql` adds precise `recruiter.created`, `recruiter.updated`, `recruiter.status_changed`, `recruiter.archived`, `vendor.created`, `vendor.updated`, `vendor.status_changed` and `vendor.archived` event types. It uses an explicit public projection and deterministic idempotency keys inside the existing workspace transaction/outbox. No profile/contact values or actor identity are copied into webhook payloads. The migration is source-only and unapplied; PostgreSQL replay, rollback, delivery idempotency and two-tenant validation remain release gates.
