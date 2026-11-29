@@ -532,11 +532,11 @@ function exportRows(workspace, documents, entityType) {
   return getRows(workspace, documents, entityType).map((record) => encodeDownloadRecord(record, entityType));
 }
 
-async function assembleChunks(repository, jobId, kind) {
+async function assembleChunks(repository, jobId, kind, actorUserId) {
   const chunks = [];
   let after = -1;
   while (true) {
-    const batch = await repository.readChunks(jobId, kind, after, 100);
+    const batch = await repository.readChunks(jobId, kind, after, 100, actorUserId);
     if (!batch.length) break;
     for (const chunk of batch) chunks.push(chunk);
     after = batch[batch.length - 1].chunkIndex;
@@ -565,10 +565,10 @@ function splitErrorReport(errors) {
   return parts;
 }
 
-async function buildExport(job, repository, stores, files, isPreview, backupIntegrity) {
+async function buildExport(job, repository, stores, files, isPreview, backupIntegrity, actorUserId) {
   const [workspaceSnapshot, documentsSnapshot] = await Promise.all([
-    repository.readStoreSnapshot('workspace'),
-    repository.readStoreSnapshot('documents'),
+    repository.readStoreSnapshot('workspace', actorUserId),
+    repository.readStoreSnapshot('documents', actorUserId),
   ]);
   const workspace = workspaceDefaults(workspaceSnapshot.payload);
   const documents = Array.isArray(documentsSnapshot.payload) ? documentsSnapshot.payload : [];
@@ -642,13 +642,13 @@ async function buildExport(job, repository, stores, files, isPreview, backupInte
   if (chunks > MAX_CHUNKS) throw new Error('Export exceeds the resumable chunk limit.');
   for (let index = 0; index < chunks; index += 1) {
     const part = bytes.slice(index * CHUNK_BYTES, Math.min(bytes.length, (index + 1) * CHUNK_BYTES));
-    await repository.appendChunk(job.id, 'artifact', index, await sha256(part), { base64: toBase64(part) });
+    await repository.appendChunk(job.id, 'artifact', index, await sha256(part), { base64: toBase64(part) }, actorUserId);
   }
   const result = {
     fileName, contentType, totalBytes: bytes.length, sha256: await sha256(bytes),
     chunkCount: chunks, recordCount, entityType: job.entity_type || null,
   };
-  await repository.updateJob(job.id, job.actor_user_id, 'completed',
+  await repository.updateJob(job.id, actorUserId, 'completed',
     { artifactChunks: chunks, totalBytes: bytes.length, recordCount },
     [], result, 'export_completed');
   return result;
@@ -766,7 +766,7 @@ export async function handleDataMigrationRoute(request, {
   const path = url.pathname;
 
   if (path === '/api/integrations/data-migration/jobs' && request.method === 'GET') {
-    try { return json({ jobs: await repository.listJobs(Number(url.searchParams.get('limit')) || 25) }); }
+    try { return json({ jobs: await repository.listJobs(Number(url.searchParams.get('limit')) || 25, actor.id) }); }
     catch { return json({ error: 'Could not load data migration jobs.' }, 503); }
   }
 
@@ -834,8 +834,8 @@ export async function handleDataMigrationRoute(request, {
     }
     if (operation === 'export' && job.status !== 'completed') {
       try {
-        const result = await buildExport(job, repository, stores, files, isPreview, backupIntegrity);
-        job = await repository.getJob(job.id);
+        const result = await buildExport(job, repository, stores, files, isPreview, backupIntegrity, actor.id);
+        job = await repository.getJob(job.id, actor.id);
         return json({ job, download: result });
       } catch (error) {
         await repository.updateJob(job.id, actor.id, 'failed', job.progress || {}, [{ message: error.message || 'Export failed.' }], {}, 'export_failed').catch(() => {});
@@ -850,7 +850,7 @@ export async function handleDataMigrationRoute(request, {
   const jobId = match[1].toLowerCase();
   const action = match[2] || '';
   let job;
-  try { job = await repository.getJob(jobId); } catch { return json({ error: 'Could not load data migration job.' }, 503); }
+  try { job = await repository.getJob(jobId, actor.id); } catch { return json({ error: 'Could not load data migration job.' }, 503); }
   if (!job || String(job.tenant_id).toLowerCase() !== currentTenant) return json({ error: 'Data migration job was not found.' }, 404);
   if (String(job.actor_user_id) !== String(actor.id) && actor.isOwner !== true) return json({ error: 'Data migration job was not found.' }, 404);
   if (new Date(job.expires_at).getTime() <= now()) return json({ error: 'Data migration job has expired.' }, 410);
@@ -865,7 +865,7 @@ export async function handleDataMigrationRoute(request, {
     const errorChunkCount = Number(job.progress?.errorChunks || 0);
     if (errorChunkCount <= 0) return json({ errors: Array.isArray(job.error_report) ? job.error_report : [], nextAfter: after, done: true, totalErrors });
     try {
-      const chunks = await repository.readChunks(job.id, 'errors', after, limit);
+      const chunks = await repository.readChunks(job.id, 'errors', after, limit, actor.id);
       let expectedIndex = after + 1; const errors = [];
       for (const chunk of chunks) {
         if (chunk.chunkIndex !== expectedIndex || !Array.isArray(chunk.payload?.items)) throw new Error('Validation error report pages are incomplete.');
@@ -878,7 +878,7 @@ export async function handleDataMigrationRoute(request, {
   }
 
   if (action === 'events' && request.method === 'GET') {
-    try { return json({ events: await repository.listEvents(job.id, Number(url.searchParams.get('limit')) || 100) }); }
+    try { return json({ events: await repository.listEvents(job.id, Number(url.searchParams.get('limit')) || 100, actor.id) }); }
     catch { return json({ error: 'Could not load data migration audit history.' }, 503); }
   }
 
@@ -920,7 +920,7 @@ export async function handleDataMigrationRoute(request, {
     }
     if (parsed.value.sha256 && String(parsed.value.sha256).toLowerCase() !== checksum) return json({ error: 'Chunk checksum does not match its content.' }, 400);
     try {
-      const result = await repository.appendChunk(job.id, 'source', chunkIndex, checksum, { base64: contentBase64 });
+      const result = await repository.appendChunk(job.id, 'source', chunkIndex, checksum, { base64: contentBase64 }, actor.id);
       return json(result, result.duplicate ? 200 : 201);
     } catch (error) { return json({ error: error.message || 'Chunk could not be stored.' }, error.status || 503); }
   }
@@ -933,7 +933,7 @@ export async function handleDataMigrationRoute(request, {
     const sourceManifest = normalizeSourceManifest(job.options?.sourceManifest);
     if (!sourceManifest) return json({ error: 'This import job has no valid immutable source manifest. Create a new job before previewing.', code: 'DATA_MIGRATION_SOURCE_MANIFEST_REQUIRED' }, 409);
     let sourceChunks;
-    try { sourceChunks = await assembleChunks(repository, job.id, 'source'); }
+    try { sourceChunks = await assembleChunks(repository, job.id, 'source', actor.id); }
     catch {
       return json({ error: 'Import chunks are incomplete or out of order. Resume the upload before previewing.', code: 'DATA_MIGRATION_SOURCE_UPLOAD_INCOMPLETE' }, 409);
     }
@@ -952,7 +952,7 @@ export async function handleDataMigrationRoute(request, {
         throw Object.assign(new Error('Uploaded file does not match the immutable source manifest.'), { status: 400, code: 'DATA_MIGRATION_SOURCE_FILE_MISMATCH' });
       }
       const [workspaceSnapshot, documentsSnapshot] = await Promise.all([
-        repository.readStoreSnapshot('workspace'), repository.readStoreSnapshot('documents'),
+        repository.readStoreSnapshot('workspace', actor.id), repository.readStoreSnapshot('documents', actor.id),
       ]);
       const workspace = workspaceDefaults(workspaceSnapshot.payload);
       const documents = Array.isArray(documentsSnapshot.payload) ? documentsSnapshot.payload : [];
@@ -995,13 +995,13 @@ export async function handleDataMigrationRoute(request, {
       const previewChunks = previewParts.length;
       for (let index = 0; index < previewParts.length; index += 1) {
         const part = previewParts[index];
-        await repository.appendChunk(job.id, 'preview', index, await sha256(new TextEncoder().encode(canonicalJson(part))), { items: part });
+        await repository.appendChunk(job.id, 'preview', index, await sha256(new TextEncoder().encode(canonicalJson(part))), { items: part }, actor.id);
       }
       const errorParts = splitErrorReport(errors);
       for (let index = 0; index < errorParts.length; index += 1) {
         const part = errorParts[index];
         await repository.appendChunk(job.id, 'errors', index,
-          await sha256(new TextEncoder().encode(canonicalJson(part))), { items: part });
+          await sha256(new TextEncoder().encode(canonicalJson(part))), { items: part }, actor.id);
       }
       const counts = Object.fromEntries(Object.entries(parsedImport.records).map(([key, rows]) => [key, rows.length]));
       const duplicateSamples = duplicates.slice(0, 200).map(({ row, entityType, id, action }) => ({ row, entityType, id, action }));
@@ -1052,13 +1052,13 @@ export async function handleDataMigrationRoute(request, {
     const stagedFiles = [];
     let applyStarted = false;
     try {
-      const previewChunks = await assembleChunks(repository, job.id, 'preview');
+      const previewChunks = await assembleChunks(repository, job.id, 'preview', actor.id);
       const previewItems = previewChunks.flatMap((chunk) => Array.isArray(chunk.payload.items) ? chunk.payload.items : []);
       if (!previewItems.length && Number(job.progress?.previewChunks || 0) > 0) throw new Error('Import preview chunks are incomplete.');
       const [workspaceSnapshot, documentsSnapshot, auditSnapshot] = await Promise.all([
-        repository.readStoreSnapshot('workspace'),
-        repository.readStoreSnapshot('documents'),
-        repository.readStoreSnapshot('audit-events'),
+        repository.readStoreSnapshot('workspace', actor.id),
+        repository.readStoreSnapshot('documents', actor.id),
+        repository.readStoreSnapshot('audit-events', actor.id),
       ]);
       const previewVersions = job.progress?.snapshotVersions;
       if (!previewVersions
@@ -1147,7 +1147,7 @@ export async function handleDataMigrationRoute(request, {
         // This RPC takes the same tenant advisory lock as applyImport. It waits
         // for any in-flight transaction to commit or roll back before exposing
         // the authoritative job state; an ordinary SELECT can observe stale data.
-        try { reconciliation = await repository.reconcileImportCommit(job.id); } catch {}
+        try { reconciliation = await repository.reconcileImportCommit(job.id, actor.id); } catch {}
         reconciledJob = reconciliation?.job || null;
         if (reconciledJob?.status === 'completed') {
           return json({
@@ -1200,7 +1200,7 @@ export async function handleDataMigrationRoute(request, {
     const requestedAfter = Number(url.searchParams.get('after'));
     const after = Number.isInteger(requestedAfter) ? Math.max(-1, requestedAfter) : -1;
     try {
-      const chunks = await repository.readChunks(job.id, 'artifact', after, 10);
+      const chunks = await repository.readChunks(job.id, 'artifact', after, 10, actor.id);
       return json({ jobId: job.id, chunks, nextAfter: chunks.length ? chunks[chunks.length - 1].chunkIndex : after, done: chunks.length < 10 });
     } catch { return json({ error: 'Export download chunk is unavailable.' }, 503); }
   }

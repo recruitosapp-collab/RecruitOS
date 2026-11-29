@@ -168,3 +168,14 @@ The trigger is source-only and must be replayed after the base data-migration jo
 ## Authorization invariant
 
 Every Data Migration request requires both the existing authenticated owner session and a fresh database assertion through `recruitos_assert_integration_owner`. The assertion is tenant-pinned by the Worker repository and requires an active `workspace_memberships` row with `role_key = 'owner'` plus the matching active owner snapshot in that same tenant. A stale `users.isOwner` value cannot preserve migration access after owner membership revocation. Missing RPC/configuration fails closed with 503; an inactive or non-owner membership is denied with 403. Public API bearer credentials do not satisfy this owner-session requirement.
+
+
+## Atomic owner authorization for every persistence operation
+
+The Worker performs an early `recruitos_assert_integration_owner` check to return a clear authorization response, but that check alone is not the authorization boundary: its row lock ends when that RPC transaction finishes. A membership could otherwise be revoked between the preflight and the subsequent job/chunk/store RPC.
+
+Migration `20261129170000_recruitos_data_migration_atomic_owner_guard.sql` closes that gap. Every customer-facing Data Migration persistence operation now calls an `*_authorized` RPC with the authenticated actor UUID. Each wrapper invokes `recruitos_assert_integration_owner` and delegates to the existing operation in the same database transaction, keeping the active owner-membership row lock until the read or write completes. Direct service-role execution of the unguarded customer-facing RPCs is revoked; only the wrappers remain executable by `service_role`. The platform-only expired-payload purge remains a separate maintenance RPC and is not exposed to workspace sessions.
+
+The Worker repository pins the tenant and validates the actor UUID before calling the wrappers. Job creation, job reads, lists, audit reads, source/preview/error/artifact chunk writes and reads, store snapshots, import commit, and commit reconciliation all carry the authenticated actor. The route-level owner assertion remains as an early fail-closed check, while the database wrapper is the transaction-level authorization boundary.
+
+This migration is source-only and unapplied. Verify it after the existing Public API owner assertion migration in a disposable PostgreSQL database, including a concurrent owner-revocation test that attempts revocation while an import commit is holding the owner-membership lock. Do not enable Data Migration routes or apply this migration to Production until replay, rollback and authenticated two-tenant staging pass.
