@@ -350,6 +350,7 @@ The earlier 3/3 static migration-contract result applies to the prior three-argu
 - [x] Port the hashed API credential, owner-only key lifecycle, rate-limit RPC adapter, webhook subscription, HMAC delivery, retry/backoff and metadata-only delivery-log foundation onto the current Platform Foundation Worker branch.
 - [x] Register `public-api` in the single canonical route-family registry and dispatch it from the existing Worker switch; keep `/api/v1` and `/api/integrations` reserved as Worker-only paths when the flag is off (501, zero legacy proxy calls).
 - [x] Add exact method/path validation for versioned read routes and owner integration management routes.
+- [x] Reject repeated Public API v1 list query parameters and keep the Worker event registry, SQL allowlists, minimized outbox projection and integration guide in contract-test parity.
 - [x] Keep production and Preview Supabase credentials, webhook encryption keys and allowed-host lists separate; reject Preview binding collisions.
 - [ ] Add a scheduled dispatcher only in a separately reviewed maintenance release with an operational owner and verified production-only bindings; Platform Foundation explicitly defers the Worker scheduled handler and Cron trigger in this integration branch.
 - [x] Require an exact environment-specific hostname allowlist at subscription creation and dispatch; remove actor identity from test webhook payloads.
