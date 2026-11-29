@@ -1,6 +1,7 @@
 name: RecruitOS Stable Preview Deploy
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - codex/worker-cutover-integration-main-20261128-r11
