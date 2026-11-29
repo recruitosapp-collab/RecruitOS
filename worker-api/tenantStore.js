@@ -269,36 +269,6 @@ export function createTenantStoreRepository({
       return { saved: true, reason: null, subscription };
     },
 
-    async updateSubscriptionWithAudit(action, planId, auditEvent) {
-      if (!['start_trial', 'switch_to_free'].includes(action)
-        || (action === 'start_trial' && !['starter', 'growth', 'professional'].includes(planId))
-        || (action === 'switch_to_free' && planId !== null && planId !== undefined)) {
-        throw new Error('RecruitOS subscription mutation action is invalid.');
-      }
-      if (!auditEvent || typeof auditEvent !== 'object' || Array.isArray(auditEvent)) {
-        throw new Error('RecruitOS subscription audit event is invalid.');
-      }
-      const actorId = String(auditEvent.actorId || '').trim().toLowerCase();
-      if (!UUID_PATTERN.test(actorId)) throw new Error('RecruitOS subscription audit actor ID is invalid.');
-      const response = await request('/rest/v1/rpc/recruitos_owner_update_workspace_subscription', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_tenant_id: tenantId, p_actor_id: actorId, p_action: action, p_plan_id: action === 'start_trial' ? planId : null, p_audit_event: auditEvent }),
-      });
-      let result;
-      try { result = await response.json(); }
-      catch { throw new Error('RecruitOS atomic subscription update returned an invalid response.'); }
-      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS atomic subscription update returned an unexpected result.');
-      if (!result.saved) return { saved: false, reason: result.reason || 'conflict', subscription: null };
-      const subscription = result.subscription;
-      if (!subscription || typeof subscription !== 'object' || Array.isArray(subscription)
-        || (action === 'start_trial' && (subscription.status !== 'trialing' || subscription.planId !== planId))
-        || (action === 'switch_to_free' && (subscription.status !== 'free' || subscription.planId !== 'free'))) {
-        throw new Error('RecruitOS atomic subscription update returned an unexpected subscription.');
-      }
-      return { saved: true, reason: null, subscription };
-    },
-
     async writeStore(storeKey, payload) {
       validateStoreKey(storeKey);
       const url = new URL('/rest/v1/workspace_stores', projectUrl);

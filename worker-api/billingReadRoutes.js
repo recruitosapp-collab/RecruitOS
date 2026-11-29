@@ -154,55 +154,6 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
       }
     }
 
-    if (subscriptionMutationRequest) {
-      const parsed = await readJsonObject(request, MAX_ADJUSTMENT_BODY_BYTES);
-      if (parsed.error) return json({ error: parsed.error }, parsed.status);
-      const input = parsed.value;
-      if (Object.keys(input).some((key) => !['action', 'planId'].includes(key))) return json({ error: 'Unsupported subscription mutation fields.' }, 400);
-      const action = typeof input.action === 'string' ? input.action.trim() : '';
-      const settings = await stores.readStore('settings') ?? {};
-      const billing = settings.billing || {};
-      const current = billing.subscription || { status: 'free', planId: billing.planId || 'free', trialUsed: false };
-      let mutation;
-      if (action === 'start_trial') {
-        const planId = typeof input.planId === 'string' && input.planId.trim() ? input.planId.trim() : 'growth';
-        const trial = startTrial(current, planId, new Date(now()));
-        if (!trial.ok) return json(trial, 409);
-        mutation = { action: 'start_trial', planId, status: 201, auditAction: 'started', entityType: 'Subscription trial', entityId: planId, changedFields: ['status', 'planId', 'trialStartedAt', 'trialEndsAt'] };
-      } else if (action === 'switch_to_free' || (action === 'change_plan' && input.planId === 'free')) {
-        mutation = { action: 'switch_to_free', planId: null, status: 200, auditAction: 'changed', entityType: 'Subscription', entityId: 'workspace', changedFields: ['status', 'planId'] };
-      } else if (action === 'start_checkout') {
-        return json({ error: 'Paid checkout must use the Cashfree sandbox checkout route.', code: 'CASHFREE_CHECKOUT_ROUTE_REQUIRED', checkoutRoute: '/api/billing/cashfree/checkout' }, 409);
-      } else if (action === 'verify_checkout' || action === 'change_plan') {
-        return json({ error: 'Paid plan activation requires a verified Cashfree payment.', code: 'CHECKOUT_REQUIRED' }, 409);
-      } else return json({ error: 'Unsupported subscription action.' }, 400);
-      if (typeof cryptoImpl?.randomUUID !== 'function') return json({ error: 'Subscription audit event creation is unavailable.', code: 'SUBSCRIPTION_AUDIT_UNAVAILABLE' }, 503);
-      const at = new Date(now()).toISOString();
-      const auditEvent = {
-        id: cryptoImpl.randomUUID(), actorId: auth.actor.id,
-        actorName: String(auth.actor.name || auth.actor.email || 'Workspace owner').slice(0, 100),
-        action: mutation.auditAction, entityType: mutation.entityType, entityId: mutation.entityId,
-        changedFields: mutation.changedFields, at,
-      };
-      try {
-        if (typeof stores.updateSubscriptionWithAudit !== 'function') return json({ error: 'Atomic owner-authorized subscription persistence is not configured.', code: 'SUBSCRIPTION_PERSISTENCE_UNAVAILABLE' }, 503);
-        const saved = await stores.updateSubscriptionWithAudit(mutation.action, mutation.planId, auditEvent);
-        if (!saved.saved) {
-          const code = saved.reason === 'trial_already_used' ? 'TRIAL_ALREADY_USED' : 'SUBSCRIPTION_CONFLICT';
-          return json({ ok: false, error: 'Subscription could not be updated because its current state changed.', code }, 409);
-        }
-        const updatedSettings = { ...settings, billing: { ...billing, subscription: saved.subscription, planId: saved.subscription.planId } };
-        if (mutation.action === 'start_trial') {
-          const { plan, entitlements } = resolveWorkspaceEntitlements(updatedSettings, new Date(now()));
-          return json({ ok: true, subscription: subscriptionSummary(saved.subscription, new Date(now())), plan: { id: plan.id, name: plan.name }, entitlements }, 201);
-        }
-        return json({ ok: true, subscription: saved.subscription, plan: { id: 'free', name: 'Free' } });
-      } catch (error) {
-        const status = [400, 401, 403, 404, 409].includes(Number(error?.status)) ? Number(error.status) : 503;
-        return json({ error: 'Subscription could not be updated.', code: 'SUBSCRIPTION_UPDATE_UNAVAILABLE' }, status);
-      }
-    }
-
     if (url.pathname === AI_LEDGER_PATH && adjustmentRequest) {
       const parsed = await readJsonObject(request, MAX_ADJUSTMENT_BODY_BYTES);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
