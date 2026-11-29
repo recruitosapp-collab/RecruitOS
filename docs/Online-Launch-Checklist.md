@@ -10,6 +10,7 @@ Last source audit: 2026-11-29. Scope: RecruitOS only. This is a release-gate che
 - [x] New integration commits are confined to the clean branch; the old PR #188 branch receives no new commits.
 - [x] PR #188 and dependency PRs #276–#280 were re-audited by exact base/head SHA and diff. Useful work already present in the clean branch was preserved; no source PR was closed or merged.
 - [x] The clean branch includes the owner-authorized Data Migration RPC wrappers, attachment manifest, export snapshot consistency, Gemini/AI billing work, shared Cashfree webhook validation and webhook delivery claim finalization.
+- [x] CI push trigger is restricted to `main`; Production deploy is manual, main-only and requires explicit confirmation; Preview deploy is manual and restricted to the clean branch.
 - [x] The clean branch uses the granted `recruitos_verify_integration_owner` preflight RPC; it does not port PR #276's older direct call to the revoked `recruitos_assert_integration_owner` RPC.
 - [x] Supabase migration directory contains 34 unique version prefixes. This is a source audit only; no migration was applied.
 
