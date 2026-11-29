@@ -974,7 +974,6 @@ test('native API health carries a Cloudflare execution marker for release smoke 
   assert.deepEqual(await response.json(), { status: 'ok' });
 });
 
-
 test('Node/Render fallback health cannot satisfy the native Cloudflare release marker', async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json({ status: 'ok' });
