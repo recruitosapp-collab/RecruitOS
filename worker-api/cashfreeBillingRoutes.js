@@ -56,8 +56,9 @@ async function authenticateOwner(request, { sessions, stores, repository, now })
   }
   try {
     await repository.assertOwner({ actorId: actor.id });
-  } catch {
-    return { response: json({ error: 'Current workspace owner membership could not be verified.', code: 'BILLING_OWNER_AUTHORIZATION_UNAVAILABLE' }, 503) };
+  } catch (error) {
+    const status = [400, 401, 403, 404].includes(Number(error?.status)) ? 403 : 503;
+    return { response: json({ error: 'Current workspace owner membership could not be verified.', code: 'BILLING_OWNER_AUTHORIZATION_UNAVAILABLE' }, status) };
   }
   return { actor };
 }
