@@ -6,7 +6,9 @@
   "compatibility_date": "2026-11-19",
   "vars": {
     "RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED": "false",
-    "RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED": "false"
+    "RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED": "false",
+    "RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED": "false",
+    "RECRUITOS_WORKER_AI_BILLING_ROUTES_ENABLED": "false"
   },
   "assets": {
     "directory": "./dist",
