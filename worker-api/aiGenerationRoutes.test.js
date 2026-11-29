@@ -123,10 +123,28 @@ function harness(overrides = {}) {
 
 const jdInput = (overrides = {}) => ({ task: 'jd', requirementId: 'req-1', idempotencyKey: generationId, ...overrides });
 
-test('unmatched paths and the legacy local Ollama endpoint are not handled by Gemini', async () => {
+test('local Ollama compatibility routes authenticate and fail closed without invoking a provider or reserving credits', async () => {
   const h = harness();
-  assert.equal(await handleAiGenerationRoute(request({}, {}, '/api/ai/models'), h), null);
-  assert.equal(await handleAiGenerationRoute(request({}, {}, '/api/ai/generate'), h), null);
+  const models = await handleAiGenerationRoute(request(undefined, {}, '/api/ai/models', 'GET'), h);
+  assert.equal(models.status, 503);
+  assert.equal((await models.json()).code, 'LOCAL_AI_PROVIDER_UNAVAILABLE');
+
+  const generate = await handleAiGenerationRoute(request({ model: 'llama3', task: 'match', prompt: 'synthetic prompt' }, {}, '/api/ai/generate'), h);
+  assert.equal(generate.status, 503);
+  assert.equal((await generate.json()).code, 'LOCAL_AI_PROVIDER_UNAVAILABLE');
+  assert.equal(h.events.includes('reserve'), false);
+  assert.equal(h.events.includes('provider:generate'), false);
+});
+
+test('local Ollama compatibility routes still require an active session and AI permission', async () => {
+  const signedOut = harness({ session: null });
+  const response = await handleAiGenerationRoute(request(undefined, {}, '/api/ai/models', 'GET'), signedOut);
+  assert.equal(response.status, 401);
+
+  const member = { id: ownerId, isOwner: false, roleId: 'viewer', active: true };
+  const denied = harness({ actor: member, roles: [{ id: 'viewer', modules: ['Candidates'], canEdit: false }] });
+  const deniedResponse = await handleAiGenerationRoute(request(undefined, {}, '/api/ai/models', 'GET'), denied);
+  assert.equal(deniedResponse.status, 403);
 });
 
 test('Gemini generation requires POST and same-origin requests', async () => {
