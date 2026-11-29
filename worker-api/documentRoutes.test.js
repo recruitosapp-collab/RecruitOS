@@ -17,13 +17,13 @@ function request(path, method = 'GET', body, headers = {}) {
   });
 }
 
-function harness({ actor = owner, users = [owner], docs = [], workspace = { candidates: [] }, initialRoles = roles } = {}) {
+function harness({ actor = owner, users = [owner], docs = [], workspace = { candidates: [] }, initialRoles = roles, failStoreWriteKey = null } = {}) {
   const data = { users, roles: initialRoles, documents: docs, workspace, 'audit-events': [] };
   const writes = [];
   const fileCalls = { write: [], read: [], remove: [] };
   const stores = {
     async readStore(key) { return data[key] ?? null; },
-    async writeStore(key, value) { data[key] = value; writes.push({ key, value }); },
+    async writeStore(key, value) { if (key === failStoreWriteKey) throw new Error('injected store write failure'); data[key] = value; writes.push({ key, value }); },
   };
   const sessions = {
     async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; },
@@ -73,6 +73,50 @@ test('POST encrypts file data and persists only private metadata plus audit even
   assert.equal(stored.fileData, undefined);
   assert.equal(stored.privateFileKey, '9d2aa51c-c29c-4602-8d2c-60a19c482218');
   assert.equal(h.data['audit-events'][0].entityType, 'Document');
+});
+
+test('POST removes a newly uploaded private file when document metadata persistence fails', async () => {
+  const h = harness({ failStoreWriteKey: 'documents' });
+  const response = await handleDocumentRoute(request('/api/documents', 'POST', {
+    document: { id: 'doc-failed', title: 'Candidate CV', type: 'Candidate CV', fileData: 'data:text/plain;base64,aGVsbG8=' },
+  }), h);
+  assert.equal(response.status, 503);
+  assert.equal(h.data.documents.length, 0);
+  assert.deepEqual(h.fileCalls.remove, ['9d2aa51c-c29c-4602-8d2c-60a19c482218']);
+  assert.deepEqual(h.writes, []);
+});
+
+test('PUT removes uploaded files when initial legacy document migration cannot persist metadata', async () => {
+  const h = harness({ failStoreWriteKey: 'documents' });
+  h.data.documents = null;
+  const response = await handleDocumentRoute(request('/api/documents', 'PUT', {
+    documents: [{ id: 'legacy-doc', title: 'Legacy CV', type: 'Candidate CV', fileData: 'data:text/plain;base64,aGVsbG8=' }],
+  }), h);
+  assert.equal(response.status, 503);
+  assert.equal(h.data.documents, null);
+  assert.deepEqual(h.fileCalls.remove, ['9d2aa51c-c29c-4602-8d2c-60a19c482218']);
+  assert.deepEqual(h.writes, []);
+});
+
+test('PUT waits for all parallel uploads and cleans successful objects when another upload fails', async () => {
+  const h = harness();
+  h.data.documents = null;
+  let writeCount = 0;
+  h.files.write = async (value) => {
+    h.fileCalls.write.push(value);
+    writeCount += 1;
+    if (writeCount === 2) throw new Error('injected storage upload failure');
+    return { privateFile: true, privateFileKey: 'private-upload-one', fileSize: 5, mimeType: 'text/plain' };
+  };
+  const response = await handleDocumentRoute(request('/api/documents', 'PUT', {
+    documents: [
+      { id: 'legacy-one', title: 'Legacy CV One', type: 'Candidate CV', fileData: 'data:text/plain;base64,one=' },
+      { id: 'legacy-two', title: 'Legacy CV Two', type: 'Candidate CV', fileData: 'data:text/plain;base64,two=' },
+    ],
+  }), h);
+  assert.equal(response.status, 503);
+  assert.deepEqual(h.fileCalls.remove, ['private-upload-one']);
+  assert.equal(h.data.documents, null);
 });
 
 test('rejects a client-supplied private storage reference for a new document', async () => {
