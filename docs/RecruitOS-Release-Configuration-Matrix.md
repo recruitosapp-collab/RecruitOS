@@ -1,7 +1,7 @@
 # RecruitOS Release / Configuration Matrix
 
 Canonical source branch: `codex/recruitos-clean-consolidation-20261129`  
-Run 11 source snapshot: `f93e2a3ea2719da5e97cd72c32fe0947f5ff7bac` (113 commits ahead of `main`, 0 behind).  
+Current source snapshot: `4fdd2bae1d056593e04f395bdff955bf43b35125` (132 commits ahead of `main`, 0 behind).  
 Production branch: `main` only.
 
 ## Production vs Preview
@@ -23,6 +23,7 @@ Production branch: `main` only.
 | Auth / documents / workspace / team / settings | Production live flags not freshly inspected | Not enabled by checked-in Preview vars; do not assume usable |
 | Data Migration / Public API | Production live flags not freshly inspected | Not enabled by checked-in Preview vars |
 | Gemini / Cashfree | Production live flags not freshly inspected | Both explicitly false; no real payment/webhook |
+| Local Ollama compatibility | Explicitly unavailable on edge; no local provider | Explicitly reserved and fail-closed; no Render fallback for these two routes |
 | Production database | No change in this run | No Production DB access or data copy permitted |
 
 ## Preview source vars
@@ -33,6 +34,8 @@ Production branch: `main` only.
 - `RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED=true`
 - `RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED=false`
 - `RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED=false`
+- `RECRUITOS_WORKER_BACKUP_READ_ROUTES_ENABLED=false`
+- `RECRUITOS_WORKER_LOCAL_AI_COMPAT_ROUTES_ENABLED=false`
 - `RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED=false`
 - `RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED=false`
 - `RECRUITOS_PREVIEW_ALLOWED_ORIGINS=https://recruitos-platform-preview.recruitos-app.workers.dev`
@@ -44,7 +47,7 @@ No secret values belong in this file or in chat. Inspect existing bindings in th
 ## Worker and document safety
 
 - One `worker.js` dispatcher and one canonical `worker-api/routeConfig.js`.
-- Twelve native route groups; 32/43 Node method/path combinations have native Worker registrations; 11 remain. Billing-read routes are opt-in, GET-only, tenant-bound and disabled in both source configs; subscription and AI-ledger reads require the active workspace owner.
+- Fourteen canonical route groups. There are 33 fully functional native Worker parity registrations out of 43 Node method/path combinations, two additional edge-only local-Ollama fail-closed handlers, and eight remaining functional/cutover gaps. The signed owner-only `GET /api/backup` export is native and opt-in; `POST /api/backup/restore` remains withheld. Billing-read routes are opt-in, GET-only, tenant-bound and disabled in both source configs; subscription and AI-ledger reads require the active workspace owner.
 - `worker-api/apiOriginPolicy.js` requires explicit HTTPS origin/host allowlisting and blocks Render-hosted Preview origins.
 - The legacy fallback remains generic and guarded for unported Node routes; it does not infer or default to Render.
 - `worker-api/documentRoutes.js` tracks new private uploads, compensates when metadata persistence fails, verifies ambiguous writes against the tenant document snapshot, and retains objects if the write outcome cannot be verified.
