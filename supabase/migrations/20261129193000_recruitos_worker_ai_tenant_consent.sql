@@ -102,7 +102,9 @@ declare
 begin
   if p_tenant_id is null
     or p_actor_id is null or char_length(btrim(p_actor_id)) not between 1 and 128
-    or p_scope is distinct from 'tenant' or p_subject_ref is not null
+    or p_scope is null or p_scope not in ('tenant', 'candidate')
+    or (p_scope = 'tenant' and p_subject_ref is not null)
+    or (p_scope = 'candidate' and p_subject_ref is null)
     or p_action is null or p_action not in ('grant', 'withdraw')
     or p_consent_version is null or p_consent_version !~ '^[A-Za-z0-9._:-]{1,64}$'
     or p_evidence_ref is null or p_evidence_ref !~ '^[A-Za-z0-9._:-]{3,128}$'
@@ -131,33 +133,54 @@ begin
     );
   end if;
 
+  if p_scope = 'candidate' and not exists (
+    select 1
+    from public.workspace_stores ws
+    cross join lateral jsonb_array_elements(
+      case when pg_catalog.jsonb_typeof(ws.payload -> 'candidates') = 'array'
+        then ws.payload -> 'candidates' else '[]'::jsonb end
+    ) as candidates(candidate)
+    where ws.tenant_id = p_tenant_id and ws.store_key = 'workspace'
+      and lower(candidates.candidate ->> 'id') = lower(p_subject_ref::text)
+  ) then
+    raise exception 'Candidate does not exist in this tenant workspace' using errcode = 'P0002';
+  end if;
+
   v_status := case when p_action = 'grant' then 'granted' else 'withdrawn' end;
-  insert into public.tenant_ai_processing_consents as existing_consent
-    (tenant_id, purpose, status, consent_version, evidence_ref, actor_id, granted_at, withdrawn_at, updated_at)
-  values (
-    p_tenant_id, 'external_ai_processing', v_status, p_consent_version, p_evidence_ref, p_actor_id,
-    case when p_action = 'grant' then v_now else null end,
-    case when p_action = 'withdraw' then v_now else null end, v_now
-  )
-  on conflict (tenant_id, purpose) do update set
-    status = excluded.status,
-    consent_version = excluded.consent_version,
-    evidence_ref = excluded.evidence_ref,
-    actor_id = excluded.actor_id,
-    granted_at = case when excluded.status = 'granted' then v_now else existing_consent.granted_at end,
-    withdrawn_at = case when excluded.status = 'withdrawn' then v_now else null end,
-    updated_at = v_now;
+  if p_scope = 'tenant' then
+    insert into public.tenant_ai_processing_consents as existing_consent
+      (tenant_id, purpose, status, consent_version, evidence_ref, actor_id, granted_at, withdrawn_at, updated_at)
+    values (p_tenant_id, 'external_ai_processing', v_status, p_consent_version, p_evidence_ref, p_actor_id,
+      case when p_action = 'grant' then v_now else null end,
+      case when p_action = 'withdraw' then v_now else null end, v_now)
+    on conflict (tenant_id, purpose) do update set
+      status = excluded.status, consent_version = excluded.consent_version, evidence_ref = excluded.evidence_ref,
+      actor_id = excluded.actor_id,
+      granted_at = case when excluded.status = 'granted' then v_now else existing_consent.granted_at end,
+      withdrawn_at = case when excluded.status = 'withdrawn' then v_now else null end, updated_at = v_now;
+  else
+    insert into public.ai_processing_consents as existing_consent
+      (tenant_id, subject_ref, purpose, status, consent_version, evidence_ref, actor_id, granted_at, withdrawn_at, updated_at)
+    values (p_tenant_id, p_subject_ref, 'external_ai_processing', v_status, p_consent_version, p_evidence_ref, p_actor_id,
+      case when p_action = 'grant' then v_now else null end,
+      case when p_action = 'withdraw' then v_now else null end, v_now)
+    on conflict (tenant_id, subject_ref, purpose) do update set
+      status = excluded.status, consent_version = excluded.consent_version, evidence_ref = excluded.evidence_ref,
+      actor_id = excluded.actor_id,
+      granted_at = case when excluded.status = 'granted' then v_now else existing_consent.granted_at end,
+      withdrawn_at = case when excluded.status = 'withdrawn' then v_now else null end, updated_at = v_now;
+  end if;
 
   insert into public.ai_processing_consent_events
     (tenant_id, scope, subject_ref, purpose, action, status, consent_version, evidence_ref_hash, actor_id, idempotency_key, request_hash)
   values (
-    p_tenant_id, 'tenant', null, 'external_ai_processing', p_action, v_status,
+    p_tenant_id, p_scope, p_subject_ref, 'external_ai_processing', p_action, v_status,
     p_consent_version, p_evidence_ref_hash, p_actor_id, p_idempotency_key, p_request_hash
   )
   returning * into v_event;
 
   return jsonb_build_object(
-    'allowed', true, 'duplicate', false, 'scope', v_event.scope, 'subjectRef', null,
+    'allowed', true, 'duplicate', false, 'scope', v_event.scope, 'subjectRef', v_event.subject_ref,
     'status', v_event.status, 'consentVersion', v_event.consent_version,
     'auditReference', v_event.id, 'recordedAt', v_event.created_at
   );
