@@ -525,7 +525,7 @@ test('Preview AI generation requires a dedicated Preview Gemini secret', () => {
   assert.deepEqual(ready.missingBindings, []);
 });
 
-test('platform-admin status is a single opt-in native GET route', () => {
+test('platform-admin read routes are opt-in and unported paths are reserved', () => {
   const disabled = resolveEnabledRouteConfig({
     pathname: '/api/platform-admin/status',
     method: 'GET',

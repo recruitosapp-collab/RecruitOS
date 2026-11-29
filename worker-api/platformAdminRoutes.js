@@ -13,7 +13,7 @@ function expiredCookie() {
   return 'recruitos_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0; Secure';
 }
 
-/** Read-only platform-admin status; membership/session checks run before the global registry lookup. */
+/** Read-only platform-admin status and workspace views; tenant session and global-admin checks precede cross-tenant reads. */
 export async function handlePlatformAdminRoute(request, { sessions, stores, repository, now = () => Date.now() } = {}) {
   const url = new URL(request.url);
   const origin = request.headers.get('origin');
