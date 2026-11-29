@@ -19,10 +19,10 @@ test('integration UI uses same-origin owner management routes and never persists
     '/api/integrations/webhooks/events',
     '/api/integrations/webhooks',
   ]) assert.ok(panel.includes(route), route)
-  assert.match(panel, /credentials:\\s*'same-origin'/)
-  assert.match(panel, /setOneTimeSecret\\(/)
+  assert.match(panel, /credentials:\s*'same-origin'/)
+  assert.match(panel, /setOneTimeSecret\(/)
   assert.doesNotMatch(panel, /localStorage|sessionStorage/)
-  assert.doesNotMatch(panel, /console\\.(log|error)\\([^)]*(token|secret)/i)
+  assert.doesNotMatch(panel, /console\.(log|error)\([^)]*(token|secret)/i)
 })
 
 test('webhook test UI distinguishes queueing from successful delivery', () => {
