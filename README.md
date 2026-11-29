@@ -14,13 +14,14 @@ The local API binds to `127.0.0.1:4174`; Vite proxies `/api` requests to it. Sto
 
 ## Current online deployment boundary
 
-- Cloudflare Worker `recruitos` serves the frontend assets and SPA routes.
-- The Worker proxies `/api` and `/api/*` to an upstream API.
-- The current production Worker source still has a Render API origin fallback (`https://recruitos-api.onrender.com`). Therefore, the project has **not** completed its Render-to-Cloudflare backend migration.
-- The RecruitOS Supabase project is active and has an initial database foundation, but the full tenant registry, durable session and vendor portal schema remains under review/staging validation.
-- PR #4 (Cloudflare proxy fix) is merged. PR #3 (tenant isolation foundation) remains open/draft and must not be treated as production-ready.
+- Production is served by the Cloudflare Worker `recruitos`; `main` is the sole Production branch.
+- The Worker handles native API route families first. The remaining Node-parity routes retain a guarded legacy fallback only when an explicit HTTPS `RECRUITOS_API_ORIGIN` and exact `RECRUITOS_API_ORIGIN_ALLOWED_HOST` are configured.
+- The Worker no longer has a hard-coded Render API origin. Preview rejects Render-hosted API origins and disables legacy fallback in its checked-in configuration.
+- Render service `recruitos-api` remains active as standby until Preview, data/auth parity and rollback gates pass. It is not the default Worker origin.
+- The clean integration branch is `codex/recruitos-clean-consolidation-20261129`; it is not Production and has no release PR yet.
+- The RecruitOS Supabase migrations and Worker modules are under isolated Preview/PostgreSQL validation. Do not infer production readiness from source-level coverage alone.
 
-Do not infer production readiness from the Cloudflare frontend being available. Backend runtime migration, schema reconciliation, tenant authorization/RLS validation, private-file storage, backup/restore and end-to-end release checks remain required.
+Do not infer production readiness from the Cloudflare frontend being available. Nineteen Node method/path combinations still need native Worker parity, and authentication, tenant isolation, private-file storage, billing, imports/exports, full frontend E2E and rollback remain release gates.
 
 ## Local data and documents
 
