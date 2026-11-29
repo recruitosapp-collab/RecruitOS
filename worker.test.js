@@ -1004,7 +1004,7 @@ test('Worker reserves Gemini generation and fails closed while its route flag is
       RECRUITOS_API_ORIGIN_ALLOWED_HOST: 'api.example.test',
     });
     assert.equal(response.status, 501);
-    assert.equal((await response.json()).code, 'AI_GENERATION_ROUTES_DISABLED');
+    assert.equal((await response.json()).code, 'GEMINI_ROUTES_DISABLED');
     assert.equal(upstreamCalls, 0);
   } finally { globalThis.fetch = originalFetch; }
 });
