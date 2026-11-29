@@ -179,7 +179,11 @@ const ROUTES = Object.freeze([
   {
     group: 'cashfree-billing',
     flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED',
-    reserveWhenDisabled: true,
+    // Checkout and top-up are Worker-only. The exact webhook path has an
+    // existing sandbox-only Node parity handler and remains on that guarded
+    // fallback until the native Worker flag is explicitly enabled.
+    reserveWhenDisabled: (path) => isFamilyPath(path, '/api/billing/cashfree')
+      && path !== '/api/billing/cashfree/webhook',
     matchesPath: (path) => isFamilyPath(path, '/api/billing/cashfree'),
     methodsForPath: cashfreeMethods,
     requiredBindings: [],
@@ -203,8 +207,9 @@ const ROUTES = Object.freeze([
 
 /**
  * The single route-family registry for the current canonical Worker integration branch.
- * A disabled flag returns null so the explicit legacy rollback path remains
- * available. Once enabled, known paths with unsupported methods or malformed
+ * A disabled flag normally returns null so the explicit legacy rollback path
+ * remains available; a route may reserve all or selected paths while disabled.
+ * Once enabled, known paths with unsupported methods or malformed
  * path shapes are captured and cannot fall through to the upstream proxy.
  */
 export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, isPreview = false } = {}) {
@@ -212,7 +217,10 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
   const route = ROUTES.find((candidate) => candidates.some(candidate.matchesPath));
   if (!route) return null;
   const routeEnabled = env[route.flag] === 'true';
-  if (!routeEnabled && !route.reserveWhenDisabled) return null;
+  const reservedWhenDisabled = typeof route.reserveWhenDisabled === 'function'
+    ? candidates.some(route.reserveWhenDisabled)
+    : route.reserveWhenDisabled === true;
+  if (!routeEnabled && !reservedWhenDisabled) return null;
 
   // Match families against normalized candidates, but validate methods against
   // the original-case path. Node accepts case-sensitive user/role IDs, so
