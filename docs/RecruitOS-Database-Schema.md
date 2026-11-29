@@ -219,3 +219,23 @@ These migrations are source-only and unapplied. Replay and rollback in disposabl
 - `recruitos_ai_credit_reserve` and `recruitos_ai_credit_settle_reservation` share the tenant advisory-lock namespace, pin tenant identity in the server adapter, reserve before local Ollama generation, and commit/release idempotently by generation ID.
 - The ledger semantics check is installed `NOT VALID`: new writes are constrained while existing history is left untouched pending separate read-only reconciliation. Do not validate or rewrite legacy rows as part of this migration rollout.
 - Purchased/admin FIFO allocations, immutable plan-version snapshots, Gemini consent and Cashfree top-ups remain separate dependent increments; this Node reservation change does not claim those lifecycles are complete.
+
+
+### Worker AI/Billing lifecycle schema (draft migrations, 2026-11-29)
+
+The following source migrations are staged but have not been applied to any database:
+
+1. `20261127110000` — tenant-scoped AI reservations and reserve/settle RPCs.
+2. `20261127133000` — bounded ledger event semantics; the constraint is `NOT VALID` to preserve existing history until separately reconciled.
+3. `20261127200000` — immutable plan versions, subscriptions, entitlement snapshots, versioned AI reservation links and metadata-only AI authorization tables.
+4. `20261127210000` — tenant-locked subscription lifecycle and Cashfree sandbox order/webhook intent persistence.
+5. `20261128010000` — owner-only tenant-locked billing/AI-credit read projection.
+6. `20261128030000` — FIFO included/purchased/admin reservation allocations, explicit lot expiry and owner grant/revoke RPCs.
+7. `20261128040000` — versioned AI top-up packages, tenant order intents, purchase events and verified-payment grant RPCs; no package or price rows are seeded.
+8. `20261128050000` — idempotent tenant/candidate AI consent grant/withdraw and authorization audit lifecycle.
+
+Additional tenant-scoped tables include `cashfree_order_intents`, `cashfree_webhook_events`, `ai_credit_reservation_entitlement_links`, `ai_credit_reservation_audit_events`, `ai_credit_reservation_allocations`, `ai_credit_topup_package_versions`, `cashfree_ai_credit_topup_order_intents`, `ai_credit_purchases`, `ai_credit_purchase_events`, and `ai_processing_consent_events`. These histories use RLS + FORCE RLS, direct browser grants are revoked, and mutation is restricted to reviewed service-role RPCs.
+
+The FIFO reservation policy consumes included credits first, then unexpired purchased grants, then unexpired admin grants. Purchased/admin lots require explicit expiry and stable FIFO ordering; unlinked historical usage fails closed. Consent audit rows store bounded references/hashes and authorization metadata, never prompts or document content. Cashfree top-ups grant credits only after a verified sandbox payment; missing sandbox configuration or secrets must disable provider operations.
+
+This is a database/RPC source foundation only. Worker Gemini, consent, subscription, billing-read, credit-adjustment and Cashfree top-up routes/UI still require selective current-Worker integration and authenticated staging. Do not seed commercial packages/prices, apply these migrations to Production, or treat source-contract tests as PostgreSQL validation.
