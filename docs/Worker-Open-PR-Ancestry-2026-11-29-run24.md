@@ -589,3 +589,8 @@ AI/billing follow-ups #248, #250 and #252 remain separate; they were not folded 
 - Full `npm test`, Vite build, oxlint and disposable PostgreSQL replay/rollback remain pending.
 - No GitHub Actions workflow was manually dispatched or rerun.
 - No production DB write/migration or Preview-to-production data copy occurred.
+
+
+## Post-snapshot status update — 2026-11-29 05:39:20 UTC
+
+GitHub now records PR #245 as merged by `recruitosapp-collab` at `2026-11-29T05:39:20Z`, with merge commit/head `a53e2d11101265868e45b8adf9facaa5c6f7ed25`. This commit was already an ancestor of the integration branch after the Run 24 fast-forward to #249; this automation run did not call a PR merge operation. The #245 source PR is therefore no longer open. PRs #246, #247, #249 and #251 remain open and Draft. No other source PR was closed by this run.
