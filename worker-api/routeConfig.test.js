@@ -444,16 +444,16 @@ test('Public API webhook creation and rotation require environment-specific encr
 });
 
 test('AI generation is reserved when disabled and exposes only POST', () => {
-  const disabled = resolveEnabledRouteConfig({ pathname: '/api/ai/generate', method: 'POST', env: COMMON });
+  const disabled = resolveEnabledRouteConfig({ pathname: '/api/ai/gemini/generate', method: 'POST', env: COMMON });
   assert.equal(disabled.group, 'ai-generation');
   assert.equal(disabled.enabled, false);
   assert.equal(disabled.pathSupported, true);
   assert.equal(disabled.methodAllowed, true);
 
   const unsupported = resolveEnabledRouteConfig({
-    pathname: '/api/ai/generate',
+    pathname: '/api/ai/gemini/generate',
     method: 'GET',
-    env: enabled('RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED', { GEMINI_API_KEY: 'test-gemini-key' }),
+    env: enabled('RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED', { GEMINI_API_KEY: 'test-gemini-key' }),
   });
   assert.equal(unsupported.group, 'ai-generation');
   assert.equal(unsupported.pathSupported, true);
@@ -461,19 +461,37 @@ test('AI generation is reserved when disabled and exposes only POST', () => {
   assert.deepEqual(unsupported.allowedMethods, ['POST']);
 });
 
-test('production AI generation requires a Gemini secret and tenant-bound Supabase configuration', () => {
-  const missing = resolveEnabledRouteConfig({
+test('Gemini consent routes do not require a Gemini provider secret and do not reserve the local Ollama path', () => {
+  const consent = resolveEnabledRouteConfig({
+    pathname: '/api/ai/gemini/consent',
+    method: 'GET',
+    env: enabled('RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED'),
+  });
+  assert.equal(consent.group, 'ai-generation');
+  assert.equal(consent.ready, true);
+  assert.deepEqual(consent.missingBindings, []);
+
+  const local = resolveEnabledRouteConfig({
     pathname: '/api/ai/generate',
     method: 'POST',
-    env: enabled('RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED'),
+    env: enabled('RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED', { GEMINI_API_KEY: 'test-gemini-key' }),
+  });
+  assert.equal(local, null);
+});
+
+test('production AI generation requires a Gemini secret and tenant-bound Supabase configuration', () => {
+  const missing = resolveEnabledRouteConfig({
+    pathname: '/api/ai/gemini/generate',
+    method: 'POST',
+    env: enabled('RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED'),
   });
   assert.equal(missing.ready, false);
   assert.ok(missing.missingBindings.includes('GEMINI_API_KEY'));
 
   const ready = resolveEnabledRouteConfig({
-    pathname: '/api/ai/generate',
+    pathname: '/api/ai/gemini/generate',
     method: 'POST',
-    env: enabled('RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED', { GEMINI_API_KEY: 'test-gemini-key' }),
+    env: enabled('RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED', { GEMINI_API_KEY: 'test-gemini-key' }),
   });
   assert.equal(ready.ready, true);
   assert.deepEqual(ready.missingBindings, []);
@@ -481,19 +499,19 @@ test('production AI generation requires a Gemini secret and tenant-bound Supabas
 
 test('Preview AI generation requires a dedicated Preview Gemini secret', () => {
   const preview = {
-    RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED: 'true',
     RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
     RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
     RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
   };
   const missing = resolveEnabledRouteConfig({
-    pathname: '/api/ai/generate', method: 'POST', env: { ...preview, GEMINI_API_KEY: 'production-key' }, isPreview: true,
+    pathname: '/api/ai/gemini/generate', method: 'POST', env: { ...preview, GEMINI_API_KEY: 'production-key' }, isPreview: true,
   });
   assert.equal(missing.ready, false);
   assert.ok(missing.missingBindings.includes('RECRUITOS_PREVIEW_GEMINI_API_KEY'));
 
   const ready = resolveEnabledRouteConfig({
-    pathname: '/api/ai/generate', method: 'POST',
+    pathname: '/api/ai/gemini/generate', method: 'POST',
     env: { ...preview, RECRUITOS_PREVIEW_GEMINI_API_KEY: 'preview-gemini-key' }, isPreview: true,
   });
   assert.equal(ready.ready, true);
