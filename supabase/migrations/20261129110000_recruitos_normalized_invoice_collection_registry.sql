@@ -372,7 +372,7 @@ begin
           v_subtotal_minor,v_tax_minor,v_tds_minor,v_amount_minor) then
       raise exception using errcode = '55000', message = 'Issued invoice identity and tax facts are immutable; use a credit or debit note.';
     end if;
-    insert into public.invoices (
+    insert into public.invoices as current_invoice (
       tenant_id,invoice_id,invoice_number,client_id,client_name_snapshot,agreement_id,issue_date,due_date,currency,
       subtotal_minor,tax_minor,tds_minor,total_minor,status,created_at,created_by,updated_at,updated_by,source_digest,archived_at
     ) values (
@@ -384,7 +384,7 @@ begin
       agreement_id=excluded.agreement_id,issue_date=excluded.issue_date,due_date=excluded.due_date,currency=excluded.currency,
       subtotal_minor=excluded.subtotal_minor,tax_minor=excluded.tax_minor,tds_minor=excluded.tds_minor,total_minor=excluded.total_minor,
       status=excluded.status,updated_at=excluded.updated_at,updated_by=excluded.updated_by,source_digest=excluded.source_digest,archived_at=null
-    where public.invoices.source_digest is distinct from excluded.source_digest or public.invoices.archived_at is not null;
+    where current_invoice.source_digest is distinct from excluded.source_digest or current_invoice.archived_at is not null;
 
     v_event_id := md5(p_tenant_id::text || ':' || v_invoice_id || ':' || v_digest)::uuid;
     v_changed_fields := case when v_found then array_remove(array[
@@ -443,12 +443,12 @@ begin
             and old.item_id=v_line_id and old.source_digest<>v_digest)) then
         raise exception using errcode = '55000', message = 'Issued invoice line items are immutable.';
       end if;
-      insert into public.invoice_items(tenant_id,invoice_id,item_id,candidate_id,description,amount_minor,source_digest,archived_at)
+      insert into public.invoice_items as current_item(tenant_id,invoice_id,item_id,candidate_id,description,amount_minor,source_digest,archived_at)
       values(p_tenant_id,v_invoice_id,v_line_id,v_candidate_id,v_description,v_line_amount_minor,v_digest,null)
       on conflict(tenant_id,invoice_id,item_id) do update set
         candidate_id=excluded.candidate_id,description=excluded.description,amount_minor=excluded.amount_minor,
         source_digest=excluded.source_digest,archived_at=null
-      where public.invoice_items.source_digest is distinct from excluded.source_digest or public.invoice_items.archived_at is not null;
+      where current_item.source_digest is distinct from excluded.source_digest or current_item.archived_at is not null;
     end loop;
     if v_found and v_existing.status in ('Sent','Partially Paid','Paid','Overdue','Credited')
       and exists (select 1 from public.invoice_items old where old.tenant_id=p_tenant_id and old.invoice_id=v_invoice_id
@@ -528,7 +528,7 @@ begin
           raise exception using errcode = '55000', message = 'An adjustment under approval cannot change its financial terms.';
         end if;
       end if;
-      insert into public.invoice_adjustments(
+      insert into public.invoice_adjustments as current_adjustment(
         tenant_id,invoice_id,adjustment_id,adjustment_number,kind,reason,amount_minor,adjustment_date,status,
         issued_at,created_at,created_by,updated_at,updated_by,source_digest,archived_at
       ) values (
@@ -541,7 +541,7 @@ begin
         adjustment_number=excluded.adjustment_number,kind=excluded.kind,reason=excluded.reason,amount_minor=excluded.amount_minor,
         adjustment_date=excluded.adjustment_date,status=excluded.status,issued_at=excluded.issued_at,
         updated_at=excluded.updated_at,updated_by=excluded.updated_by,source_digest=excluded.source_digest,archived_at=null
-      where public.invoice_adjustments.source_digest is distinct from excluded.source_digest or public.invoice_adjustments.archived_at is not null;
+      where current_adjustment.source_digest is distinct from excluded.source_digest or current_adjustment.archived_at is not null;
 
       v_history := coalesce(v_note -> 'history','[]'::jsonb);
       if jsonb_typeof(v_history) is distinct from 'array' or jsonb_array_length(v_history)>100 then
@@ -639,7 +639,7 @@ begin
     select * into v_existing_followup from public.collection_followups
       where tenant_id=p_tenant_id and payment_id=v_payment_id for update;
     v_found := found;
-    insert into public.collection_followups(
+    insert into public.collection_followups as current_followup(
       tenant_id,payment_id,client_id,owner_id,owner_name_snapshot,follow_up_date,follow_up_note,outcome,
       collection_status,next_follow_up_at,source_digest,created_at,updated_at,updated_by,archived_at
     ) values (
@@ -651,7 +651,7 @@ begin
       follow_up_date=excluded.follow_up_date,follow_up_note=excluded.follow_up_note,outcome=excluded.outcome,
       collection_status=excluded.collection_status,next_follow_up_at=excluded.next_follow_up_at,
       source_digest=excluded.source_digest,updated_at=excluded.updated_at,updated_by=excluded.updated_by,archived_at=null
-    where public.collection_followups.source_digest is distinct from excluded.source_digest or public.collection_followups.archived_at is not null;
+    where current_followup.source_digest is distinct from excluded.source_digest or current_followup.archived_at is not null;
     if not v_found or v_existing_followup.source_digest is distinct from v_digest then
       v_event_id := md5(p_tenant_id::text || ':' || v_payment_id || ':' || v_digest)::uuid;
       v_changed_fields := case when v_found then array_remove(array[
