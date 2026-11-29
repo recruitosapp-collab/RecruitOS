@@ -44,7 +44,9 @@ The Preview URL is configured in source, but its live homepage and API health ha
 - [ ] Reconcile all 34 checked-in migration versions with a disposable Preview PostgreSQL schema.
 - [ ] Validate RLS, grants, tenant membership, owner revocation and same-transaction Data Migration authorization.
 - [ ] Test migration rollback and concurrent operations.
-- [ ] Verify existing password hash compatibility and durable Worker session migration.
+- [x] Source-reviewed Worker password compatibility: 16-byte hex salt and 64-byte scrypt digest match the legacy Node record format; focused tests exist.
+- [x] Source-reviewed durable session scoping: token digests and session reads/revocations include the configured tenant; membership revocation is checked.
+- [ ] Validate existing password login and durable session migration against isolated Preview PostgreSQL and the live Worker.
 - [ ] Verify encrypted document upload/read/replacement/delete and tenant-scoped Storage.
 - [x] Add compensating cleanup for private uploads when document metadata writes fail.
 - [x] Add ambiguous-write verification: if the Supabase write response is lost, read the tenant document snapshot before deleting uploaded objects; retain objects if the outcome cannot be verified.
