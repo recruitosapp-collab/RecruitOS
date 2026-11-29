@@ -39,12 +39,12 @@ export async function handlePlatformAdminRoute(request, { sessions, stores, repo
   if (!token) return json({ error: 'Sign in required.' }, 401);
 
   try {
-    const users = await stores.readStore('users');
-    if (!Array.isArray(users)) return json({ error: 'Workspace user store is unavailable.' }, 503);
     const session = await sessions.get(token);
     if (!session || !Number.isFinite(session.expiresAt) || session.expiresAt <= now()) {
       return json({ error: 'Sign in required.' }, 401, { 'Set-Cookie': expiredCookie() });
     }
+    const users = await stores.readStore('users');
+    if (!Array.isArray(users)) return json({ error: 'Workspace user store is unavailable.' }, 503);
     const actor = users.find((user) => user?.id === session.userId && user.active !== false);
     if (!actor) {
       await sessions.revoke(token);

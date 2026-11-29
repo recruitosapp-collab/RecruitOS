@@ -6,10 +6,13 @@ const tenantId = '11111111-1111-4111-8111-111111111111';
 const owner = { id: '22222222-2222-4222-8222-222222222222', name: 'Owner', email: 'owner@example.test', active: true, isOwner: true, roleId: 'owner', createdAt: '2026-11-01T00:00:00Z' };
 const member = { id: '33333333-3333-4333-8333-333333333333', name: 'Member', email: 'member@example.test', active: true, isOwner: false, roleId: 'viewer' };
 const roles = [{ id: 'owner', name: 'Owner', modules: ['Requirements'], canEdit: true, canManageTeam: true }, { id: 'viewer', name: 'Viewer', modules: [], canEdit: false, canManageTeam: false }];
-function harness({ actor = owner, large = false } = {}) {
+function harness({ actor = owner, large = false, session: sessionOverride } = {}) {
   const writes = [];
+  const calls = { storeReads: 0, sessionReads: 0 };
+  const session = sessionOverride === undefined ? { userId: actor.id, expiresAt: Date.now() + 60_000 } : sessionOverride;
   const stores = {
     async readStore(key) {
+      calls.storeReads += 1;
       if (key === 'users') return [owner, member];
       if (key === 'workspace') return { clients: [], requirements: [{ id: 'job-1' }], candidates: [], interviews: [], workspaceData: {} };
       if (key === 'documents') return [{ id: 'doc-1', title: 'Agreement', type: 'Client Agreement', privateFile: true, privateFileKey: '44444444-4444-4444-8444-444444444444', mimeType: 'application/pdf' }];
@@ -20,11 +23,11 @@ function harness({ actor = owner, large = false } = {}) {
     },
     async writeStore(key, value) { writes.push({ key, value }); },
   };
-  const sessions = { async get() { return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {} };
+  const sessions = { async get() { calls.sessionReads += 1; return session; }, async revoke() {} };
   const files = { async read() { return large ? 'data:application/pdf;base64,' + 'A'.repeat(50_000_100) : 'data:application/pdf;base64,JVBERi0='; } };
   const aiCredits = { async readLedger() { return [{ id: 'ledger-1', type: 'grant', bucket: 'included', creditsDelta: 10, month: '2026-11', idempotencyKey: 'grant:1' }]; } };
   const backupIntegrity = { async sign(payload) { return { algorithm: 'HMAC-SHA-256', keyVersion: 1, signature: 'signature', tenantId: payload.tenantId }; } };
-  return { stores, sessions, files, aiCredits, backupIntegrity, tenantId, writes };
+  return { stores, sessions, files, aiCredits, backupIntegrity, tenantId, writes, calls };
 }
 function request(origin = 'https://recruitos.example') { return new Request('https://recruitos.example/api/backup', { headers: { Cookie: 'recruitos_session=valid', Origin: origin } }); }
 
@@ -42,6 +45,15 @@ test('backup export is owner-only, tenant-bound, signed and includes hydrated pr
   assert.equal(h.writes.length, 1);
   assert.equal(h.writes[0].key, 'audit-events');
   assert.equal(backup.auditEvents[0].action, 'exported');
+});
+
+test('backup export rejects missing durable sessions before reading tenant users or workspace data', async () => {
+  const h = harness({ session: null });
+  const response = await handleBackupRoute(request(), h);
+  assert.equal(response.status, 401);
+  assert.equal(h.calls.sessionReads, 1);
+  assert.equal(h.calls.storeReads, 0);
+  assert.equal(h.writes.length, 0);
 });
 
 test('backup export denies non-owner and cross-origin requests before reading workspace data', async () => {

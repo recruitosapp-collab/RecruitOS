@@ -109,6 +109,17 @@ test('expires missing or expired durable sessions without querying platform admi
   const response = await handlePlatformAdminRoute(request(), h);
   assert.equal(response.status, 401);
   assert.match(response.headers.get('set-cookie'), /Max-Age=0/);
+  assert.equal(h.calls.storeReads, 0);
+  assert.equal(h.calls.sessionReads, 1);
+  assert.equal(h.calls.registry.length, 0);
+});
+
+test('does not read the tenant user store when the durable session lookup misses', async () => {
+  const h = harness({ session: null });
+  const response = await handlePlatformAdminRoute(request(), h);
+  assert.equal(response.status, 401);
+  assert.equal(h.calls.sessionReads, 1);
+  assert.equal(h.calls.storeReads, 0);
   assert.equal(h.calls.registry.length, 0);
 });
 
