@@ -15,7 +15,7 @@ Status: current-foundation integration branch / Draft PR. Not enabled in Product
 
 ## Data boundary
 
-Gemini currently accepts only a tenant-owned requirement ID. The Worker re-reads the authenticated tenant workspace and builds the prompt from that requirement's role, skills, experience, location and role description. The browser cannot submit a free-form `prompt`, candidate references, candidate IDs or replacement job-description fields. The Worker rejects obvious email/phone contact data found in the stored requirement fields.
+Gemini currently accepts only a tenant-owned requirement ID. The Worker re-reads the authenticated tenant workspace and builds the prompt from that requirement's role, skills, experience, location and role description. The browser cannot submit a free-form `prompt`, candidate references, candidate IDs or replacement job-description fields. Non-owner users must also have the Requirements module; the Worker rejects requests before reading the workspace when that permission is absent. The Worker rejects obvious email/phone contact data found in the stored requirement fields.
 
 Candidate matching, CV parsing and recruitment email generation remain local-only. They are intentionally rejected by the Gemini route until candidate prompts can be built from tenant-owned server records and tied to a verified candidate-consent workflow. This avoids letting a client label arbitrary candidate data with an unrelated consent reference.
 
