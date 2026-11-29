@@ -38,7 +38,7 @@ The current read adapter uses the tenant-scoped Supabase workspace_stores compat
 
 ### Data minimization
 
-Candidate name, email and phone are omitted by default. They require the separate candidates:pii:read scope, in addition to candidates:read. Resume/document content, passwords, private storage keys, GSTIN, billing addresses, webhook secrets and internal source snapshots are not part of the public projection.
+Candidate name, email and phone are omitted by default. They require the separate candidates:pii:read scope, in addition to candidates:read. Resume/document content, passwords, private storage keys, GSTIN, billing addresses, webhook secrets and internal source snapshots are not part of the public projection. Candidate and submission `q` searches require the same PII scope because normalized search indexes can include candidate-identifying fields. List query parameters are validated before any tenant store read; unsupported or repeated parameters are rejected without loading tenant records.
 
 The public API currently supports GET only. Write scopes and CRUD routes are not issued or advertised until the relevant domain transaction, idempotency, consent, ownership and audit paths are available.
 
