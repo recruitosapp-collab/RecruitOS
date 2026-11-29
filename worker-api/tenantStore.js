@@ -956,7 +956,7 @@ export function createTenantStoreRepository({
       });
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS partner detail returned an invalid response.'); }
-      return normalizePartnerRegistryRecord(result, view);
+      return normalizePartnerRegistryRecord(result, view, id);
     },
 
     async writeStore(storeKey, payload) {
