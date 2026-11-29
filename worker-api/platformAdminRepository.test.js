@@ -151,3 +151,52 @@ test('workspace listing accepts exactly 10,000 rows and rejects any additional r
   });
   await assert.rejects(() => overflow.listWorkspaces(), /exceeded the supported row limit/);
 });
+
+test('reads workspace controls only after validating the target and returns Node-compatible defaults', async () => {
+  const calls = [];
+  const repository = createPlatformAdminRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      const parsed = new URL(url); calls.push({ url: parsed, init });
+      if (parsed.pathname === '/rest/v1/agencies') return Response.json([{ id: '11111111-1111-4111-8111-111111111111' }]);
+      if (parsed.pathname === '/rest/v1/platform_workspace_controls') return Response.json([]);
+      throw new Error('Unexpected path');
+    },
+  });
+  const controls = await repository.getWorkspaceControls('11111111-1111-4111-8111-111111111111');
+  assert.deepEqual(controls, {
+    tenant_id: '11111111-1111-4111-8111-111111111111',
+    status: 'active', feature_overrides: {}, reason: null, suspended_at: null, suspended_by_email: null,
+  });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].url.searchParams.get('id'), 'eq.11111111-1111-4111-8111-111111111111');
+  assert.equal(calls[1].url.searchParams.get('tenant_id'), 'eq.11111111-1111-4111-8111-111111111111');
+});
+
+test('workspace controls return null for a missing workspace and reject invalid IDs before network access', async () => {
+  let called = false;
+  const repository = createPlatformAdminRepository({
+    ...config,
+    fetchImpl: async () => { called = true; return Response.json([]); },
+  });
+  assert.equal(await repository.getWorkspaceControls('11111111-1111-4111-8111-111111111111'), null);
+  called = false;
+  await assert.rejects(() => repository.getWorkspaceControls('../other'), /Invalid workspace ID/);
+  assert.equal(called, false);
+});
+
+test('workspace controls audit records target tenant and normalized actor', async () => {
+  let captured;
+  const repository = createPlatformAdminRepository({
+    ...config,
+    fetchImpl: async (url, init) => { captured = { url: new URL(url), init }; return new Response(null, { status: 201 }); },
+  });
+  assert.equal(await repository.recordWorkspaceControlsAudit({
+    actorEmail: ' OWNER@EXAMPLE.TEST ', targetTenantId: '11111111-1111-4111-8111-111111111111',
+  }), true);
+  assert.equal(captured.url.pathname, '/rest/v1/platform_admin_audit_events');
+  assert.deepEqual(JSON.parse(captured.init.body), {
+    actor_email: 'owner@example.test', action: 'view_workspace_controls', entity_type: 'WorkspaceControls',
+    entity_id: '11111111-1111-4111-8111-111111111111', target_tenant_id: '11111111-1111-4111-8111-111111111111', details: {},
+  });
+});

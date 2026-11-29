@@ -27,7 +27,9 @@ export async function handlePlatformAdminRoute(request, { sessions, stores, repo
 
   const isStatusRoute = url.pathname === '/api/platform-admin/status' && request.method === 'GET';
   const isWorkspaceListRoute = url.pathname === '/api/platform-admin/workspaces' && request.method === 'GET';
-  if (!isStatusRoute && !isWorkspaceListRoute) return json({ error: 'Not found.' }, 404);
+  const controlsMatch = /^\\/api\\/platform-admin\\/workspaces\\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\\/controls$/i.exec(url.pathname);
+  const isWorkspaceControlsRoute = Boolean(controlsMatch) && request.method === 'GET';
+  if (!isStatusRoute && !isWorkspaceListRoute && !isWorkspaceControlsRoute) return json({ error: 'Not found.' }, 404);
 
   const token = cookieValue(request, 'recruitos_session');
   if (!token) return json({ error: 'Sign in required.' }, 401);
@@ -48,9 +50,16 @@ export async function handlePlatformAdminRoute(request, { sessions, stores, repo
     if (isStatusRoute) return json({ enabled: true, isPlatformAdmin, email: actor.email });
     if (!isPlatformAdmin) return json({ error: 'Platform administrator access is required.' }, 403);
 
-    const workspaces = await repository.listWorkspaces();
-    await repository.recordWorkspaceListAudit({ actorEmail: actor.email, count: workspaces.length });
-    return json({ workspaces });
+    if (isWorkspaceListRoute) {
+      const workspaces = await repository.listWorkspaces();
+      await repository.recordWorkspaceListAudit({ actorEmail: actor.email, count: workspaces.length });
+      return json({ workspaces });
+    }
+    const targetTenantId = controlsMatch[1];
+    const controls = await repository.getWorkspaceControls(targetTenantId);
+    if (!controls) return json({ error: 'Workspace not found.' }, 404);
+    await repository.recordWorkspaceControlsAudit({ actorEmail: actor.email, targetTenantId });
+    return json({ controls });
   } catch {
     return json({ error: 'Platform admin status could not be verified.' }, 503);
   }

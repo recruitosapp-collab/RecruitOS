@@ -62,7 +62,9 @@ function platformAdminMethods(path) {
     '/api/platform-admin/status': ['GET'],
     '/api/platform-admin/workspaces': ['GET'],
   };
-  return methods[path] || null;
+  if (methods[path]) return methods[path];
+  const controls = /^\\/api\\/platform-admin\\/workspaces\\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\\/controls$/i.exec(path);
+  return controls ? ['GET'] : null;
 }
 
 function documentMethods(path) {

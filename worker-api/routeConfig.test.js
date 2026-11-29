@@ -569,9 +569,27 @@ test('platform-admin status is a single opt-in native GET route', () => {
   assert.equal(unsupportedMethod.pathSupported, true);
   assert.equal(unsupportedMethod.methodAllowed, false);
 
-  const notYetPorted = resolveEnabledRouteConfig({
+  const controls = resolveEnabledRouteConfig({
     pathname: '/api/platform-admin/workspaces/11111111-1111-4111-8111-111111111111/controls',
     method: 'GET',
+    env: enabled('RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED'),
+  });
+  assert.equal(controls.group, 'platform-admin');
+  assert.equal(controls.pathSupported, true);
+  assert.equal(controls.methodAllowed, true);
+
+  const controlsWrite = resolveEnabledRouteConfig({
+    pathname: '/api/platform-admin/workspaces/11111111-1111-4111-8111-111111111111/controls',
+    method: 'PATCH',
+    env: enabled('RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED'),
+  });
+  assert.equal(controlsWrite.group, 'platform-admin');
+  assert.equal(controlsWrite.pathSupported, true);
+  assert.equal(controlsWrite.methodAllowed, false);
+
+  const notYetPorted = resolveEnabledRouteConfig({
+    pathname: '/api/platform-admin/workspaces/11111111-1111-4111-8111-111111111111/plan',
+    method: 'PATCH',
     env: enabled('RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED'),
   });
   assert.equal(notYetPorted.group, 'platform-admin');

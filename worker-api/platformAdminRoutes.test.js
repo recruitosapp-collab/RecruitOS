@@ -14,7 +14,7 @@ function harness({
   failList = false,
   failAudit = false,
 } = {}) {
-  const calls = { storeReads: 0, sessionReads: 0, revoked: [], registry: [], workspaceLists: 0, audits: [] };
+  const calls = { storeReads: 0, sessionReads: 0, revoked: [], registry: [], workspaceLists: 0, audits: [], controls: [], controlsAudits: [] };
   return {
     calls,
     sessions: {
@@ -37,6 +37,15 @@ function harness({
       },
       async recordWorkspaceListAudit(input) {
         calls.audits.push(input);
+        if (failAudit) throw new Error('audit unavailable');
+        return true;
+      },
+      async getWorkspaceControls(targetTenantId) {
+        calls.controls.push(targetTenantId);
+        return { tenant_id: targetTenantId, status: 'active', feature_overrides: {} };
+      },
+      async recordWorkspaceControlsAudit(input) {
+        calls.controlsAudits.push(input);
         if (failAudit) throw new Error('audit unavailable');
         return true;
       },
@@ -134,4 +143,33 @@ test('fails closed when workspace listing or audit persistence is unavailable', 
   const auditResponse = await handlePlatformAdminRoute(request('/api/platform-admin/workspaces'), auditFailure);
   assert.equal(auditResponse.status, 503);
   assert.equal(auditFailure.calls.workspaceLists, 1);
+});
+
+test('reads workspace controls only for a platform admin and records the view', async () => {
+  const h = harness();
+  const response = await handlePlatformAdminRoute(request('/api/platform-admin/workspaces/11111111-1111-4111-8111-111111111111/controls'), h);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { controls: {
+    tenant_id: '11111111-1111-4111-8111-111111111111', status: 'active', feature_overrides: {},
+  } });
+  assert.deepEqual(h.calls.controls, ['11111111-1111-4111-8111-111111111111']);
+  assert.deepEqual(h.calls.controlsAudits, [{
+    actorEmail: actor.email, targetTenantId: '11111111-1111-4111-8111-111111111111',
+  }]);
+});
+
+test('denies non-platform-admin before reading workspace controls', async () => {
+  const h = harness({ isPlatformAdmin: false });
+  const response = await handlePlatformAdminRoute(request('/api/platform-admin/workspaces/11111111-1111-4111-8111-111111111111/controls'), h);
+  assert.equal(response.status, 403);
+  assert.equal(h.calls.controls.length, 0);
+  assert.equal(h.calls.controlsAudits.length, 0);
+});
+
+test('returns not found for a missing workspace without writing an audit event', async () => {
+  const h = harness();
+  h.repository.getWorkspaceControls = async () => null;
+  const response = await handlePlatformAdminRoute(request('/api/platform-admin/workspaces/11111111-1111-4111-8111-111111111111/controls'), h);
+  assert.equal(response.status, 404);
+  assert.equal(h.calls.controlsAudits.length, 0);
 });
