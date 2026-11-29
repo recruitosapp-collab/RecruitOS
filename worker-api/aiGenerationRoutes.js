@@ -82,6 +82,9 @@ async function authenticate(request, sessions, stores, now) {
 
 const GEMINI_GENERATE_PATH = '/api/ai/gemini/generate';
 const GEMINI_CONSENT_PATH = '/api/ai/gemini/consent';
+const LOCAL_AI_MODELS_PATH = '/api/ai/models';
+const LOCAL_AI_GENERATE_PATH = '/api/ai/generate';
+const LOCAL_AI_UNAVAILABLE_MESSAGE = 'Local Ollama cannot run inside a Cloudflare Worker or reach your device. Use the separately consented Gemini job-description flow, or run RecruitOS with a local backend and Ollama.';
 const CURRENT_TENANT_CONSENT_VERSION = 'recruitos-external-ai-v1';
 
 function safeJobDescriptionField(value, name, max, required = false) {
@@ -119,11 +122,16 @@ export async function handleAiGenerationRoute(request, {
   const url = new URL(request.url);
   const isGenerate = url.pathname === GEMINI_GENERATE_PATH;
   const isConsent = url.pathname === GEMINI_CONSENT_PATH;
-  if (!isGenerate && !isConsent) return null;
+  const isLocalModels = url.pathname === LOCAL_AI_MODELS_PATH;
+  const isLocalGenerate = url.pathname === LOCAL_AI_GENERATE_PATH;
+  const isLocalCompatibility = isLocalModels || isLocalGenerate;
+  if (!isGenerate && !isConsent && !isLocalCompatibility) return null;
 
-  const methodAllowed = isGenerate
+  const methodAllowed = isGenerate || isLocalGenerate
     ? request.method === 'POST'
-    : ['GET', 'POST'].includes(request.method);
+    : isLocalModels
+      ? request.method === 'GET'
+      : ['GET', 'POST'].includes(request.method);
   if (!methodAllowed) return json({ error: 'Method not allowed.' }, 405);
   if (!originAllowed(request, url) || (request.method === 'POST' && !request.headers.get('origin'))) {
     return json({ error: 'A same-origin request is required.' }, 403);
@@ -149,6 +157,15 @@ export async function handleAiGenerationRoute(request, {
       const status = [400, 401, 403, 404].includes(Number(error?.status)) ? 403 : 503;
       return json({ error: 'Current workspace owner membership could not be verified.', code: 'AI_OWNER_AUTHORIZATION_FAILED' }, status);
     }
+  }
+
+  if (isLocalCompatibility) {
+    return json({
+      error: LOCAL_AI_UNAVAILABLE_MESSAGE,
+      code: 'LOCAL_AI_PROVIDER_UNAVAILABLE',
+      provider: 'local-ollama',
+      edgeRuntime: true,
+    }, 503);
   }
 
   if (isConsent) {
