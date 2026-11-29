@@ -1400,3 +1400,19 @@ test('nested document attachment payloads are rejected even when top-level attac
   assert.match(body.error, /attachment field/);
   assert.equal(h.storePayloads.documents.length, 0);
 });
+
+
+test('a migration job from another tenant is indistinguishable from a missing job', async () => {
+  const h = harness();
+  const job = await createImportJob(h);
+  h.jobs.get(job.id).tenant_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+  const response = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id),
+    h.deps,
+  );
+
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error: 'Data migration job was not found.' });
+  assert.deepEqual(h.storePayloads.workspace.candidates, []);
+});
