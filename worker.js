@@ -123,7 +123,7 @@ export default {
       const isolationError = previewBindingCollision(env);
       if (isolationError) {
         return Response.json({
-          error: 'Preview must not use the production API origin, tenant, Supabase, document-encryption, setup or webhook-encryption credentials.',
+          error: 'Preview must not use Production API, tenant, Supabase, document-encryption, setup, webhook, Gemini or Cashfree credentials.',
           code: isolationError,
         }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
       }
@@ -241,6 +241,8 @@ export default {
           error: 'The enabled Worker API route is missing required runtime configuration.',
           code: 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE',
           routeGroup: routeConfig.group,
+          missingBindings: routeConfig.missingBindings,
+          invalidBindings: routeConfig.invalidBindings,
         }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
       }
 
