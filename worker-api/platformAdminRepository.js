@@ -11,7 +11,7 @@ function projectOrigin(value) {
 }
 
 /** Read-only, service-role access to the global RecruitOS platform-admin registry. */
-export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, fetchImpl = globalThis.fetch } = {}) {
+export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, tenantId, fetchImpl = globalThis.fetch } = {}) {
   const origin = projectOrigin(supabaseUrl);
   const secret = String(serviceRoleKey || '').trim();
   if (!secret || secret.length > 4096 || /[\\r\\n]/.test(secret)) {
