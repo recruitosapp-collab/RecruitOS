@@ -27,7 +27,7 @@ test('Cashfree routes are reserved but disabled by default', () => {
   assert.equal(result.ready, false);
 });
 
-test('Cashfree sandbox routes require explicit flag, sandbox mode and all dedicated credentials', () => {
+test('Cashfree sandbox routes require explicit flag, sandbox mode and required credentials', () => {
   const result = resolveEnabledRouteConfig({
     pathname: '/api/billing/cashfree/checkout',
     method: 'POST',
