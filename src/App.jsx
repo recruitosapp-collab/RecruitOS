@@ -297,7 +297,7 @@ const convertToClient = (id) => {
     ...invoices.flatMap((invoice) => (invoice.approvalHistory || []).map((item) => ({ id: `${invoice.id}-${item.at}`, title: `Invoice ${String(item.status || 'updated').toLowerCase()}`, detail: `${invoice.invoice} · ${invoice.client}`, at: item.at, icon: '₹' }))),
     ...(workspaceData.Agreements || []).flatMap((agreement) => (agreement.approvalHistory || []).map((item) => ({ id: `${agreement.id}-${item.at}`, title: `Agreement ${String(item.status || 'updated').toLowerCase()}`, detail: `${agreement.agreement} · ${agreement.client}`, at: item.at, icon: '▤' }))),
   ].filter((item) => item.at && Number.isFinite(new Date(item.at).getTime()))
-    .map((item) => [item.id || `${item.title}-${item.at}`, item]));
+    .map((item) => [`${item.id || ''}|${item.title}|${item.detail}|${item.at}`, item]));
   const recentActivities = [...recentActivityMap.values()].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 5)
   const dashboardStats = [
     { label: 'Total Clients', page: 'Clients', value: clients.length.toLocaleString('en-IN'), change: clients.filter((client) => client.status === 'Active').length + ' active', icon: '▣', tone: 'blue' },
