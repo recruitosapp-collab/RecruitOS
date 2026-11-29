@@ -1,0 +1,57 @@
+# RecruitOS AI/Billing RPC lifecycle — draft integration contract
+
+## Scope
+
+This document records the database/RPC foundation staged on the current RecruitOS integration chain. The SQL files are source-only drafts; none has been applied to Preview or Production. No plan packages, prices, credit quantities, subscriptions, customer rows or payment records are seeded.
+
+## Migration order
+
+Apply only in a disposable non-production PostgreSQL database, in this exact order:
+
+1. `20261127110000_recruitos_ai_credit_reservations.sql`
+2. `20261127133000_recruitos_ai_credit_ledger_semantics.sql`
+3. `20261127200000_recruitos_worker_ai_entitlement_consent.sql`
+4. `20261127210000_recruitos_worker_subscription_cashfree_lifecycle.sql`
+5. `20261128010000_recruitos_worker_billing_read_projection.sql`
+6. `20261128030000_recruitos_ai_credit_fifo_admin_adjustments.sql`
+7. `20261128040000_recruitos_cashfree_ai_credit_topups.sql`
+8. `20261128050000_recruitos_ai_processing_consent_lifecycle.sql`
+
+Each later migration has a preflight dependency check. Do not skip or reorder these migrations. The ledger semantics check is `NOT VALID`: new writes are constrained, while legacy rows are not rewritten or validated during rollout.
+
+## Tenant and credit invariants
+
+- Every write RPC accepts an explicit tenant ID and takes the shared `ai-credit-ledger:<tenant UUID>` advisory transaction lock before reservation, settlement, grant, revoke, refund or related ledger mutation.
+- Node/Worker repositories pin tenant identity from the authenticated runtime; browser payloads cannot choose a tenant.
+- Direct table access is revoked from `public`, `anon` and `authenticated`; protected tables use RLS + FORCE RLS and reviewed service-role RPCs.
+- Generation IDs and provider/event idempotency keys are unique within tenant scope. Ambiguous retries return the existing durable outcome or fail closed; they do not create a second debit/grant.
+- FIFO reservation order is included credits, then unexpired purchased lots, then unexpired admin lots. Purchased/admin lots require an explicit expiry and deterministic `expires_at, created_at, id` ordering.
+- Expired reservations and lots cannot settle as successful usage. Refunds must reference the original committed usage and cannot restore expired grant value.
+- Existing unlinked historical usage that cannot be reconciled to a reservation/grant lot is not silently allocated.
+
+## RPC families
+
+- **AI reservation:** `recruitos_ai_credit_reserve`, `recruitos_ai_credit_settle_reservation`.
+- **Plan/version snapshot and external-AI authorization:** `recruitos_get_ai_credit_snapshot`, `recruitos_authorize_ai_processing`, `recruitos_ai_credit_reserve_versioned`, `recruitos_ai_credit_settle_versioned`, `recruitos_ai_credit_refund`.
+- **Subscription/Cashfree lifecycle:** `recruitos_assert_subscription_owner`, `recruitos_subscription_read`, `recruitos_subscription_start_trial`, `recruitos_subscription_cancel`, `recruitos_subscription_switch_free`, `recruitos_subscription_reconcile_expiry`, `recruitos_cashfree_create_order_intent`, `recruitos_cashfree_attach_provider_order`, `recruitos_cashfree_resolve_webhook_order`, `recruitos_cashfree_apply_payment_event`.
+- **Billing projection and FIFO grants:** `recruitos_billing_read`, `recruitos_ai_credit_grant_available`, `recruitos_ai_credit_grant_admin`, `recruitos_ai_credit_revoke_admin`.
+- **AI top-ups:** `recruitos_cashfree_create_ai_credit_topup_intent`, `recruitos_cashfree_attach_ai_credit_topup_provider_order`, `recruitos_cashfree_resolve_webhook_order`, `recruitos_cashfree_apply_ai_credit_topup_payment_event`.
+- **Consent lifecycle:** `recruitos_set_ai_processing_consent`, `recruitos_read_ai_processing_consent`, `recruitos_authorize_ai_processing`.
+
+All provider settlement is separate from order-intent creation. Browser-supplied price/credit amounts are ignored; immutable published plan/package versions determine amounts and validity. Top-up grants occur only after the verified Cashfree sandbox payment event is accepted by the tenant-locked RPC.
+
+## Safety and current integration limits
+
+- Cashfree provider operations remain explicit sandbox-only; missing sandbox mode, credentials, safe URLs or required bindings disable operations. No real payments are allowed.
+- Consent audit stores bounded evidence references/hashes and authorization metadata, not prompt or document contents.
+- The Node AI path in the current increment contacts only local Ollama and uses durable reserve-before-generation settlement. Worker-native Gemini route/consent UI, subscription/Cashfree routes, billing reads, credit adjustment UI and top-up UI still require selective integration into the canonical current Worker route registry.
+- All Worker flags remain default-off. Public API bearer keys must not gain owner-only billing, consent, migration or private-document access.
+- No Production migration, Preview-to-Production copy, customer-data mutation, provider request, secret change or deployment is authorized by these source changes.
+
+## Required release gates
+
+1. Run all Node tests, Vite build and oxlint in a complete checkout.
+2. Replay the eight migrations in order in disposable PostgreSQL; test rollback/reapply, RLS/FORCE RLS, grants, no-seed assertions and tenant isolation.
+3. Exercise concurrent reserve/settle/refund/grant/revoke and Cashfree webhook replay under two synthetic tenants.
+4. Integrate routes with owner-session auth and verify separate Preview credentials/tenant bindings.
+5. Keep all flags off until authenticated Cloudflare Preview E2E and rollback evidence exist.
