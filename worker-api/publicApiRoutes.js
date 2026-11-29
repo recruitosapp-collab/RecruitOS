@@ -49,8 +49,8 @@ const RESOURCE_DEFINITIONS = Object.freeze({
   },
   invoices: {
     module: 'Invoices', scope: 'invoices:read', store: 'Invoices',
-    fields: ['id', 'invoiceNumber', 'clientId', 'agreementId', 'issueDate', 'dueDate', 'currency', 'subtotal', 'tax', 'tds', 'total', 'balance', 'status', 'createdAt', 'updatedAt'],
-    detailFields: ['id', 'invoiceNumber', 'clientId', 'agreementId', 'issueDate', 'dueDate', 'currency', 'subtotal', 'tax', 'tds', 'total', 'balance', 'status', 'lineItemCount', 'adjustmentCount', 'createdAt', 'updatedAt'],
+    fields: ['id', 'invoiceNumber', 'clientId', 'agreementId', 'issueDate', 'dueDate', 'currency', 'subtotal', 'tax', 'tds', 'total', 'balance', 'creditBalance', 'status', 'createdAt', 'updatedAt'],
+    detailFields: ['id', 'invoiceNumber', 'clientId', 'agreementId', 'issueDate', 'dueDate', 'currency', 'subtotal', 'tax', 'tds', 'total', 'balance', 'creditBalance', 'status', 'lineItemCount', 'adjustmentCount', 'createdAt', 'updatedAt'],
   },
   collections: {
     module: 'Collections', scope: 'collections:read', store: 'Collections',
