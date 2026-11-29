@@ -33,7 +33,7 @@ The portable contract deliberately excludes user accounts, password hashes, sess
 - `documents`: optional metadata and, only with explicit authorization, attachment data URLs
 - `integrity`: HMAC signature over the complete archive manifest and records
 
-RecruitOS-origin archives must have a valid signature and a recognized source environment; provenance rejects extra fields so tenant/user/actor identifiers cannot be exported. A signed Preview-origin archive is rejected by a production Worker. Production-to-production tenant migration is owner-authorized and still writes only to the currently authenticated target tenant.
+RecruitOS-origin archives must have a valid signature and a recognized source environment; provenance rejects extra fields so tenant/user/actor identifiers cannot be exported. Cross-environment imports are rejected in both directions: Preview-origin archives cannot enter Production, and Production-origin archives cannot enter Preview. Same-environment tenant migration is owner-authorized and still writes only to the currently authenticated target tenant.
 
 ### CSV and XLSX
 
@@ -128,7 +128,7 @@ Before enabling `RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED`:
 4. Verify authenticated Cloudflare staging with isolated tenant data and private document storage.
 5. Coordinate route registration and public API/webhook namespace ownership with Platform Foundation and the public API teammate.
 
-Never import a signed Preview-origin archive into production.
+Never import a signed archive across environments; Preview archives are accepted only by Preview Workers and Production archives only by Production Workers.
 
 
 ## Encrypted chunk context binding
