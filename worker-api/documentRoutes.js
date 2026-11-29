@@ -133,6 +133,27 @@ async function protectDocumentFile(document, existing, files) {
   return protectedDocument;
 }
 
+function documentStoreWriteCommitted(persisted, expected, createdKeys = []) {
+  if (!Array.isArray(persisted) || !Array.isArray(expected) || persisted.length !== expected.length) return false;
+  const actualById = new Map(persisted.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
+  const persistedPrivateKeys = new Set(persisted
+    .filter((document) => document?.privateFile)
+    .map((document) => String(document.privateFileKey || document.id)));
+  if (!createdKeys.every((key) => persistedPrivateKeys.has(String(key)))) return false;
+  return expected.every((document) => {
+    const actual = actualById.get(String(document.id));
+    return actual
+      && actual.title === document.title
+      && actual.type === document.type
+      && actual.privateFile === document.privateFile
+      && actual.privateFileKey === document.privateFileKey
+      && actual.content === document.content
+      && actual.fileName === document.fileName
+      && actual.fileSize === document.fileSize
+      && actual.mimeType === document.mimeType;
+  });
+}
+
 async function secureDocumentList(documents, files) {
   const results = await Promise.allSettled(documents.map((document) => protectDocumentFile(document, null, files)));
   const failed = results.find((result) => result.status === 'rejected');
@@ -211,6 +232,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       if (!Array.isArray(parsed.value.documents)) return json({ error: 'Document list is invalid.' }, 400);
       if (parsed.value.documents.some((document) => typeof document?.fileData === 'string' && document.fileData.length > MAX_FILE_DATA_URL_CHARS)) return json({ error: 'Uploaded file exceeds the 15 MB limit.' }, 413);
       if (parsed.value.documents.some((document) => !existingPrivateReferenceAllowed(document, documents))) return json({ error: 'Private document references can only be retained from an existing document.' }, 400);
+      let expectedNext = null;
       const { next } = await withPrivateFileWriteRollback(files, async (trackedFiles) => {
         let next;
         if (current == null) {
@@ -229,8 +251,12 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
           const retained = preserved.filter((document) => !documentAllowed(document, actor, roles, 'write') || !allowedIds.has(String(document.id)));
           next = [...allowed, ...retained];
         }
+        expectedNext = next;
         await stores.writeStore('documents', next);
         return { next };
+      }, async (createdKeys) => {
+        const persisted = await stores.readStore('documents');
+        return { committed: documentStoreWriteCommitted(persisted, expectedNext, createdKeys), value: { next: expectedNext } };
       });
       await deleteRemovedFiles(documents, next, files);
       await persistAudit(stores, documentAuditDiff(documents, next, actor));
@@ -250,11 +276,18 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       if (document.type === 'Candidate CV' && !isWorkspaceOwner(actor) && candidateRetentionFields.some((field) => JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null))) {
         return json({ error: 'Only the workspace owner can update candidate CV retention reviews.' }, 403);
       }
+      let expectedSafe = null;
+      let expectedNext = null;
       const { safe, next } = await withPrivateFileWriteRollback(files, async (trackedFiles) => {
         const safe = await protectDocumentFile(preserveCandidateRetentionFields(document, existing, actor), existing, trackedFiles);
         const next = [safe, ...documents.filter((item) => String(item.id) !== String(document.id))];
+        expectedSafe = safe;
+        expectedNext = next;
         await stores.writeStore('documents', next);
         return { safe, next };
+      }, async (createdKeys) => {
+        const persisted = await stores.readStore('documents');
+        return { committed: documentStoreWriteCommitted(persisted, expectedNext, createdKeys), value: { safe: expectedSafe, next: expectedNext } };
       });
       await deleteRemovedFiles(documents, next, files);
       await persistAudit(stores, documentAuditDiff(documents, next, actor));
