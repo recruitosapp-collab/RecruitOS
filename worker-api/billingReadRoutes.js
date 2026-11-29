@@ -1,7 +1,7 @@
 import { countActiveJobs, getFeatureAccess, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from '../server/entitlementService.js';
 import { getAiCreditLedgerBalances, normalizeAiCreditLedger } from '../server/aiCreditLedger.js';
 import { getAiUsageMonth } from '../server/aiCreditUsage.js';
-import { expireTrial, startTrial, subscriptionSummary } from '../server/subscriptionLifecycle.js';
+import { startTrial, subscriptionSummary } from '../server/subscriptionLifecycle.js';
 import { readJsonObject } from './readJsonBody.js';
 
 const ENTITLEMENTS_PATH = '/api/billing/entitlements';
