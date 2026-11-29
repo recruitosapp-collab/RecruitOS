@@ -80,7 +80,7 @@ begin
     pg_catalog.jsonb_build_object('kind',p_chunk_kind,'index',p_chunk_index,'checksum',p_checksum));
   return pg_catalog.jsonb_build_object('stored',v_inserted=1,'duplicate',false,'chunkIndex',p_chunk_index);
 end;
-$;
+$$;
 
 -- The authorized wrapper is the only service-role entry point. Remove the legacy
 -- six-argument overload so chunk audit events always carry the current actor.
