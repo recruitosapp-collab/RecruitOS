@@ -15,6 +15,7 @@ function enabled(flag, extra = {}) {
 test('all current main route families are disabled by default', () => {
   for (const pathname of [
     '/api/auth/login',
+    '/api/health',
     '/api/documents',
     '/api/workspace',
     '/api/roles',
@@ -288,4 +289,59 @@ test('production tenant selector rollout requires the Preview tenant exclusion b
   });
   assert.ok(config.missingBindings.includes('RECRUITOS_PREVIEW_TENANT_ID'));
   assert.equal(config.ready, false);
+});
+
+
+test('health is opt-in and requires only the configured tenant and explicit allowed origins', () => {
+  const production = resolveEnabledRouteConfig({
+    pathname: '/api/health',
+    method: 'GET',
+    env: {
+      RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
+      RECRUITOS_TENANT_ID: COMMON.RECRUITOS_TENANT_ID,
+      RECRUITOS_ALLOWED_ORIGINS: 'https://app.example.test',
+    },
+  });
+  assert.equal(production.group, 'health');
+  assert.equal(production.pathSupported, true);
+  assert.equal(production.methodAllowed, true);
+  assert.equal(production.ready, true);
+  assert.deepEqual(production.missingBindings, []);
+
+  const preview = resolveEnabledRouteConfig({
+    pathname: '/api/health',
+    method: 'GET',
+    env: {
+      RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+      RECRUITOS_PREVIEW_ALLOWED_ORIGINS: 'https://preview.example.test',
+    },
+    isPreview: true,
+  });
+  assert.equal(preview.ready, true);
+  assert.deepEqual(preview.missingBindings, []);
+
+  const missingOrigins = resolveEnabledRouteConfig({
+    pathname: '/api/health',
+    method: 'GET',
+    env: {
+      RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
+      RECRUITOS_TENANT_ID: COMMON.RECRUITOS_TENANT_ID,
+    },
+  });
+  assert.equal(missingOrigins.ready, false);
+  assert.deepEqual(missingOrigins.missingBindings, ['RECRUITOS_ALLOWED_ORIGINS']);
+
+  const unsupported = resolveEnabledRouteConfig({
+    pathname: '/api/health',
+    method: 'POST',
+    env: {
+      RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
+      RECRUITOS_TENANT_ID: COMMON.RECRUITOS_TENANT_ID,
+      RECRUITOS_ALLOWED_ORIGINS: 'https://app.example.test',
+    },
+  });
+  assert.equal(unsupported.pathSupported, true);
+  assert.equal(unsupported.methodAllowed, false);
+  assert.deepEqual(unsupported.allowedMethods, ['GET']);
 });
