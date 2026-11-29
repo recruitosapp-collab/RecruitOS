@@ -229,11 +229,11 @@ export async function handleAiGenerationRoute(request, {
   let location;
   let description;
   try {
-    jobTitle = safeJobDescriptionField(String(requirement.role || requirement.title || ''), 'Job title', 200, true);
-    const skillValue = Array.isArray(requirement.skills) ? requirement.skills.join(', ') : String(requirement.skills || '');
+    jobTitle = safeJobDescriptionField(requirement.role || requirement.title || '', 'Job title', 200, true);
+    const skillValue = Array.isArray(requirement.skills) ? requirement.skills.join(', ') : (requirement.skills || '');
     skills = safeJobDescriptionField(skillValue, 'Skills', 3_000);
-    experience = safeJobDescriptionField(String(requirement.experience || ''), 'Experience', 200);
-    location = safeJobDescriptionField(String(requirement.location || ''), 'Location', 200);
+    experience = safeJobDescriptionField(requirement.experience || '', 'Experience', 200);
+    location = safeJobDescriptionField(requirement.location || '', 'Location', 200);
     description = safeRequirementDescription(requirement.description || '');
   } catch {
     return json({ error: 'The selected requirement contains invalid or personal contact data and cannot be sent to Gemini.' }, 400);
