@@ -516,33 +516,42 @@ test('stable Preview API health is served natively with its isolated tenant and 
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test('Preview edge-config health reports non-secret binding readiness without exposing values', async () => {
+test('Preview edge-config health reports non-secret binding readiness without exposing values or making network/asset calls', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  let assetCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; throw new Error('Preview diagnostics must not contact an upstream'); };
   const tenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
   const productionTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
   const previewOrigin = 'https://' + stablePreviewHost;
   const secret = 'preview-service-role-do-not-return';
-  const response = await worker.fetch(new Request(previewOrigin + '/api/edge-config-health'), {
-    RECRUITOS_PREVIEW_TENANT_ID: tenantId,
-    RECRUITOS_TENANT_ID: productionTenantId,
-    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://preview-project.supabase.co',
-    RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: secret,
-    RECRUITOS_PREVIEW_ALLOWED_ORIGINS: previewOrigin,
-    RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
-    RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
-    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
-  });
-  assert.equal(response.status, 200);
-  const body = await response.json();
-  assert.equal(body.runtime, 'cloudflare-workers');
-  assert.equal(body.tenantSource, 'preview');
-  assert.equal(body.tenantIsolationReady, true);
-  assert.equal(body.healthReady, true);
-  assert.equal(body.authReady, true);
-  assert.equal(body.supabaseUrlValid, true);
-  assert.equal(body.allowedOriginConfigured, true);
-  assert.equal(body.legacyFallbackDisabled, true);
-  assert.equal(JSON.stringify(body).includes(secret), false);
-  assert.equal(JSON.stringify(body).includes('preview-project.supabase.co'), false);
+  try {
+    const response = await worker.fetch(new Request(previewOrigin + '/api/edge-config-health'), {
+      RECRUITOS_PREVIEW_TENANT_ID: tenantId,
+      RECRUITOS_TENANT_ID: productionTenantId,
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://preview-project.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: secret,
+      RECRUITOS_PREVIEW_ALLOWED_ORIGINS: previewOrigin,
+      RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
+      RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+      RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+      ASSETS: { fetch: async () => { assetCalls += 1; return new Response('asset'); } },
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.runtime, 'cloudflare-workers');
+    assert.equal(body.tenantSource, 'preview');
+    assert.equal(body.tenantIsolationReady, true);
+    assert.equal(body.healthReady, true);
+    assert.equal(body.authReady, true);
+    assert.equal(body.supabaseUrlValid, true);
+    assert.equal(body.allowedOriginConfigured, true);
+    assert.equal(body.legacyFallbackDisabled, true);
+    assert.equal(JSON.stringify(body).includes(secret), false);
+    assert.equal(JSON.stringify(body).includes('preview-project.supabase.co'), false);
+    assert.equal(upstreamCalls, 0);
+    assert.equal(assetCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
 });
 
 test('Preview diagnostics keep liveness ready but tenant-backed routes blocked without a production tenant reference', async () => {
