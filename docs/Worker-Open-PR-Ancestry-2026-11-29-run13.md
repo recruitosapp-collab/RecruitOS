@@ -52,7 +52,7 @@ The large 190-behind group shares the older merge base `49da3a27bcbf6578707fc375
 
 | PR | Base SHA | Head SHA | Relationship |
 |---|---|---|---|
-| #269 | `dff287bc0527034171720f20397907ffa10b2061` | `0094bb907267c2cee92581fab922dfeff2b967de` | Based on an older #188 head; current #188 is 26 commits beyond that base |
+| #269 | `dff287bc0527034171720f20397907ffa10b2061` | `0094bb907267c2cee92581fab922dfeff2b967de` | Based on an older #188 head; at the ancestry-snapshot time #188 was 26 commits beyond that base; two later [skip ci] audit-document commits followed |
 | #270 | `0094bb907267c2cee92581fab922dfeff2b967de` | `218b33782eeb457b24fc6c09e953d2fc813ec9b4` | Exact child of #269 |
 | #272 | `218b33782eeb457b24fc6c09e953d2fc813ec9b4` | `c130d8a711b1e1eb04cdbdfc012d86b8f005871f` | Exact child of #270 |
 | #273 | `218b33782eeb457b24fc6c09e953d2fc813ec9b4` | `366beaaec78b8647adcd24c3f2ad73763801bc12` | Exact child of #270 |
