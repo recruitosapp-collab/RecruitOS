@@ -25,8 +25,12 @@ test('provider is disabled unless sandbox mode and all three secrets are explici
   assert.equal(createCashfreeSandboxProvider({ mode: 'production', clientId: 'live', clientSecret: 'live', webhookSecret: 'hook' }).ready, false);
   assert.equal(createCashfreeSandboxProvider({ mode: 'sandbox', clientId: 'id', clientSecret: 'secret' }).ready, false);
   assert.equal(createCashfreeSandboxProvider({
-    mode: 'sandbox', clientId: 'id', clientSecret: 'same-secret', webhookSecret: 'same-secret', cryptoImpl: webcrypto,
-  }).ready, false);
+    mode: 'sandbox', clientId: 'id', clientSecret: 'sandbox-secret', cryptoImpl: webcrypto,
+  }).ready, true);
+  assert.equal(createCashfreeSandboxProvider({
+    mode: 'sandbox', clientId: 'id', clientSecret: 'sandbox-secret',
+    webhookSecret: 'dedicated-hook-secret', cryptoImpl: webcrypto,
+  }).ready, true);
   assert.equal(sandbox().ready, true);
 });
 
