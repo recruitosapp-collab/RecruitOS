@@ -105,7 +105,7 @@ A database trigger on the tenant's workspace snapshot emits minimized events int
 - GET /api/integrations/webhooks/{id}/deliveries
 - DELETE /api/integrations/webhooks/{id}
 
-Only HTTPS destinations on port 443 are accepted. URL credentials, query strings, fragments, localhost, local/internal/test names and all IP literals are rejected. Redirects are not followed. This is a useful SSRF baseline, not a substitute for a production outbound egress allowlist: DNS rebinding cannot be fully ruled out by URL parsing alone. Add a verified destination/egress policy before enabling subscriptions for untrusted tenant owners.
+Only HTTPS destinations on port 443 whose exact hostname appears in the environment-specific `RECRUITOS_WEBHOOK_ALLOWED_HOSTS` allowlist are accepted. URL credentials, query strings, fragments, localhost, local/internal/test names and all IP literals are rejected. Redirects are not followed. The exact-host allowlist is a necessary baseline, not complete DNS-rebinding protection: a hostname can resolve to a private address after validation. A Cloudflare-controlled egress gateway that resolves and pins approved public IPs, rejects private/reserved ranges and revalidates redirects/DNS is still a release blocker before untrusted tenant subscriptions are enabled.
 
 Every subscription stores an explicit `production` or `preview` environment derived from the trusted Worker host, never from request JSON. The delivery claim RPC filters by that environment; production Cron cannot claim Preview deliveries and Preview subscriptions cannot be selected from the production Worker. The production request-tenant resolver also rejects a Preview tenant header and fails closed if the configured production and Preview tenant IDs collide.
 
@@ -142,11 +142,13 @@ Transient network failures, timeouts, HTTP 408/425/429 and 5xx are retried with 
 ## Worker bindings and release gates
 
 - RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED=true — enables /api/v1 and owner integration routes.
-- RECRUITOS_WEBHOOK_ENCRYPTION_KEY — secret, 32 bytes canonical base64; required for webhook management.
+- RECRUITOS_WEBHOOK_ENCRYPTION_KEY — production-only secret, canonical base64 for 32 bytes; required for production webhook create/rotate and delivery.
+- RECRUITOS_WEBHOOK_ALLOWED_HOSTS — production-only comma-separated exact public hostnames; required for production subscription creation and delivery.
+- Preview uses separate `RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY` and `RECRUITOS_PREVIEW_WEBHOOK_ALLOWED_HOSTS`; never copy the production encryption key into a Preview deployment.
 - RECRUITOS_WEBHOOK_DELIVERY_ENABLED=true — enables the scheduled dispatcher; leave unset/false until staging acceptance.
 - RECRUITOS_WEBHOOK_DELIVERY_ENVIRONMENT=production|preview — required exact environment for scheduled claims; missing/invalid values leave the dispatcher inert. Set `production` only on the production deployment; use `preview` only on an isolated Preview dispatcher.
-- Existing SUPABASE_URL and SUPABASE_SECRET_KEY are server-side bindings only.
-- The Wrangler config schedules one-minute Cron invocations; the handler is inert unless the delivery flag, explicit delivery environment and required bindings are present.
+- Existing SUPABASE_URL and SUPABASE_SECRET_KEY are server-side bindings only. Preview must use `RECRUITOS_PREVIEW_SUPABASE_URL` and `RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY` with its own tenant binding.
+- The canonical Wrangler config schedules one-minute Cron invocations; the handler is inert unless the delivery flag, explicit delivery environment, environment-matched Supabase credentials, encryption key and exact-host allowlist are present. Preview dispatch additionally rejects any production Supabase or webhook-encryption binding collision.
 
 When the public API flag is off, /api/v1 and /api/integrations return HTTP 501 inside the Worker and do not proxy to Render. When enabled but bindings are missing/invalid, they return 503.
 
@@ -171,3 +173,14 @@ Before enabling the feature:
 ## Admin UI
 
 No Admin > Integrations UI is included in this increment. The owner-only management API is implemented first to avoid conflicting with parallel Worker entrypoint/UI branches. A later UI can consume these routes without exposing the service-role key or raw secrets after creation.
+
+
+## Current canonical Worker integration
+
+The Public API and owner-only integration routes are registered as the `public-api` family in `worker-api/routeConfig.js` and dispatched by the existing `worker.js` switch. No second Worker entrypoint or Node/Render route is registered. The Worker-only legacy reservation remains active when the feature flag is off and returns 501 without proxying these paths to the legacy API. Enabled paths validate canonical segments and methods before handler execution.
+
+The route family is default-off. API data requests resolve tenant identity from the authenticated credential row; `x-recruitos-tenant-id` and tenant-selector query parameters are rejected by the public API. Owner management requests use the Worker-bound tenant session and require an active owner membership. The current build-phase configuration has no active workspace memberships, so credential/subscription management must remain unenabled until the isolated owner-bootstrap fixture and membership tests pass.
+
+The dispatcher uses separate production and Preview Supabase bindings, webhook encryption keys and exact-host allowlists. It records only a fixed batch-failure code on an unexpected scheduled error. No request bodies, secrets, provider response bodies or destination query strings are logged.
+
+The current Public API read adapter still uses tenant-scoped `workspace_stores` compatibility snapshots with explicit field projections. Normalized resource-specific detail RPCs and direct outbox hooks for specialized lifecycle transactions are subsequent parity work; the generic workspace outbox must not be described as complete coverage of every specialized ATS/CRM write.
