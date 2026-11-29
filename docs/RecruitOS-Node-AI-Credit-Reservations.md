@@ -26,6 +26,6 @@ The non-production database must have the AI credit reservation migrations appli
 
 ## Production tenant binding
 
-The Node API is intentionally one configured tenant per process. Production startup now requires an explicitly configured, valid `RECRUITOS_TENANT_ID`; it never falls back to the development fixture tenant. Client-supplied `x-tenant-id` values must still match the server-pinned tenant and cannot select another workspace. The reservation client also requires the authenticated actor ID to be a UUID before calling the tenant-pinned RPC.
+The Node API is intentionally one configured tenant per process. Every cloud-backed process (including Preview/staging) and every Production process now requires an explicitly configured, valid `RECRUITOS_TENANT_ID`; only local-file development may fall back to the development fixture tenant. Client-supplied `x-tenant-id` values must still match the server-pinned tenant and cannot select another workspace. The reservation client also requires the authenticated actor ID to be a UUID before calling the tenant-pinned RPC.
 
 This is a fail-closed startup requirement. Configure `RECRUITOS_TENANT_ID` for each isolated Node process before deployment; do not copy a Preview tenant ID or use a shared default for multiple tenants.
