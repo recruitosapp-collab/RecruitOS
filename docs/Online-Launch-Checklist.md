@@ -64,7 +64,7 @@ The Preview URL is configured in source, but its live homepage and API health ha
 
 ## Tests and release
 
-- [x] Focused Node 22.16.0 tests run locally for API-origin policy and private-file rollback: 10/10 passed.
+- [x] Focused Node 22.16.0 tests run locally for API-origin policy, private-file rollback and legacy scrypt password compatibility: 13/13 passed.
 - [ ] Run full `npm test`.
 - [ ] Run `npm run lint`.
 - [ ] Run `npm run build`.
