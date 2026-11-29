@@ -19,7 +19,7 @@ Production Worker environment (still sandbox only):
 - `CASHFREE_ENV=sandbox`
 - `CASHFREE_CLIENT_ID`
 - `CASHFREE_CLIENT_SECRET`
-- `CASHFREE_WEBHOOK_SECRET`
+- optional `CASHFREE_WEBHOOK_SECRET` override (otherwise Cashfree's required `CASHFREE_CLIENT_SECRET` is used for webhook HMAC verification)
 - optional `CASHFREE_API_VERSION` (defaults to `2025-01-01`)
 
 Preview uses separate bindings:
@@ -27,21 +27,21 @@ Preview uses separate bindings:
 - `RECRUITOS_PREVIEW_CASHFREE_ENV=sandbox`
 - `RECRUITOS_PREVIEW_CASHFREE_CLIENT_ID`
 - `RECRUITOS_PREVIEW_CASHFREE_CLIENT_SECRET`
-- `RECRUITOS_PREVIEW_CASHFREE_WEBHOOK_SECRET`
+- optional `RECRUITOS_PREVIEW_CASHFREE_WEBHOOK_SECRET` override (otherwise the Preview `RECRUITOS_PREVIEW_CASHFREE_CLIENT_SECRET` is used)
 - optional `RECRUITOS_PREVIEW_CASHFREE_API_VERSION`
 
 Enable only in an isolated, authenticated sandbox staging deployment with:
 
 `RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED=true`
 
-The flag is absent/false by default. The route is reserved while disabled so it cannot fall through to the legacy Node/Render proxy. Missing credentials, a non-sandbox mode, or invalid API version returns a configuration failure before any provider request.
+The flag is absent/false by default. The route is reserved while disabled so it cannot fall through to the legacy Node/Render proxy. Missing sandbox mode, client ID, client secret, a non-sandbox mode, or invalid API version returns a configuration failure before any provider request. The optional webhook-secret override is not required; the Cashfree App Secret is the fallback signing secret.
 
 Preview must not inherit Production Cashfree bindings or reuse any Production Cashfree credential. Preview/Production collisions fail closed.
 
 ## Webhook behavior
 
 - Reads and verifies the exact raw body using HMAC-SHA256 over timestamp + body.
-- Uses the dedicated webhook secret; it does not fall back to the API client secret.
+- Uses an explicit webhook-secret override when configured, otherwise the required Cashfree API client secret. The fallback matches Cashfree's PG webhook-verification tool, which accepts App ID, Secret Key and the webhook signature/timestamp headers.
 - Resolves the order server-side and obtains its tenant from the stored order.
 - Verifies the provider order reference when present, amount in paise and INR currency.
 - Uses a stable provider event key and payload SHA-256 for idempotent SQL reconciliation.
