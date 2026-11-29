@@ -962,3 +962,29 @@ test('Preview API origin requires an exact Preview host allowlist', async () => 
     assert.equal(called, false);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('native API health carries a Cloudflare execution marker for release smoke checks', async () => {
+  const response = await worker.fetch(new Request('https://' + productionHost + '/api/health'), {
+    RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
+    RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+    RECRUITOS_ALLOWED_ORIGINS: 'https://app.example.test',
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('x-recruitos-api-runtime'), 'cloudflare-worker');
+  assert.deepEqual(await response.json(), { status: 'ok' });
+});
+
+test('Node/Render fallback health cannot satisfy the native Cloudflare release marker', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ status: 'ok' });
+  try {
+    const response = await worker.fetch(
+      new Request('https://' + productionHost + '/api/health'),
+      { ASSETS: { fetch: () => Response.error() } },
+    );
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('x-recruitos-api-runtime'), null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
