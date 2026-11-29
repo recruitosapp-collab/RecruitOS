@@ -488,7 +488,8 @@ export default {
 
     if (isApiPath && !configuredApiOrigin) {
       return Response.json({
-        error: 'This RecruitOS preview is not connected to an isolated test API yet. Production API access is intentionally blocked.',
+        error: 'This RecruitOS deployment has no explicitly configured API origin. Legacy API proxying is blocked.',
+        code: 'LEGACY_API_ORIGIN_MISSING',
       }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
 
