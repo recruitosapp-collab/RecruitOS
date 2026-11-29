@@ -48,7 +48,7 @@ The response retains the existing allowlisted Public API fields and pagination c
 
 ## Migration and acceptance
 
-Migration: 20261129150000_recruitos_normalized_partner_ownership.sql
+Migration: 20261129150000_recruitos_normalized_partner_ownership.sql. It takes a SHARE ROW EXCLUSIVE lock on workspace_stores across the backfill and trigger installation so a concurrent workspace write cannot land between the snapshot copy and sync trigger. Schedule this only in a controlled disposable staging window and review lock duration before any production proposal.
 
 Read-only preflight/postflight and a disposable-staging-only rollback script are under supabase/verification/.
 
