@@ -303,7 +303,6 @@ as $function$
 declare
   v_invoice public.invoices%rowtype;
   v_adjustment public.invoice_adjustments%rowtype;
-  v_previous_status text;
 begin
   select i.* into v_invoice
   from public.invoices i
@@ -319,14 +318,6 @@ begin
   if not found then
     raise exception using errcode = '23503', message = 'Invoice adjustment history has no matching tenant adjustment.';
   end if;
-
-  select e.status into v_previous_status
-  from public.invoice_adjustment_events e
-  where e.tenant_id = new.tenant_id and e.invoice_id = new.invoice_id
-    and e.adjustment_id = new.adjustment_id and e.event_id <> new.event_id
-  order by e.occurred_at desc, e.event_id desc
-  limit 1;
-  if v_previous_status is not null and v_previous_status = new.status then return new; end if;
 
   perform public.recruitos_replace_generic_invoice_webhook_events(new.tenant_id, new.invoice_id);
   perform public.recruitos_enqueue_webhook_event(
