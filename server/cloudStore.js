@@ -1,4 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
+import { createAiCreditReservationClient } from './aiCreditReservationClient.js'
+import { resolveConfiguredTenantId } from './tenantIsolation.js'
 import { basename, resolve } from 'node:path'
 
 const defaultTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
@@ -14,19 +16,24 @@ const storeKeyByFileName = new Map([
 
 const projectUrl = process.env.SUPABASE_URL?.trim()
 const secretKey = process.env.SUPABASE_SECRET_KEY?.trim()
-export const tenantId = process.env.RECRUITOS_TENANT_ID?.trim() || defaultTenantId
-export const privateDocumentsBucket = process.env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET?.trim() || 'recruitos-private-documents'
 export const cloudPersistenceEnabled = Boolean(projectUrl && secretKey)
+export const tenantId = resolveConfiguredTenantId(process.env.RECRUITOS_TENANT_ID, {
+  nodeEnv: process.env.NODE_ENV,
+  defaultTenantId,
+  requireExplicit: cloudPersistenceEnabled,
+})
+export const privateDocumentsBucket = process.env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET?.trim() || 'recruitos-private-documents'
 
 if (process.env.NODE_ENV === 'production' && !cloudPersistenceEnabled) {
   throw new Error('Production requires SUPABASE_URL and SUPABASE_SECRET_KEY; local file persistence is disabled.')
 }
-if (process.env.NODE_ENV === 'production' && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tenantId)) {
-  throw new Error('RECRUITOS_TENANT_ID must be a valid UUID.')
-}
 
 export const supabase = cloudPersistenceEnabled
   ? createClient(projectUrl, secretKey, { auth: { autoRefreshToken: false, persistSession: false } })
+  : null
+
+const aiCreditReservationClient = cloudPersistenceEnabled
+  ? createAiCreditReservationClient({ tenantId, rpc: (name, payload) => supabase.rpc(name, payload) })
   : null
 
 export function storeKeyForFile(filePath) {
@@ -99,18 +106,14 @@ export async function readCloudAiCreditLedger(limit = 10_000) {
   return (data || []).map(aiCreditLedgerEntryFromCloud)
 }
 
-export async function recordCloudAiCreditUsage({ month, task, generationId, includedCredits, priorUsageCredits, enforcementEnabled }) {
-  const { data, error } = await supabase.rpc('recruitos_ai_credit_record_usage', {
-    p_tenant_id: tenantId,
-    p_month: month,
-    p_task: task,
-    p_generation_id: generationId,
-    p_included_credits: includedCredits,
-    p_prior_usage_credits: priorUsageCredits,
-    p_enforcement_enabled: enforcementEnabled === true,
-  })
-  if (error) throw new Error(`Could not atomically record RecruitOS AI credit usage: ${error.message}`)
-  return { ...data, entry: data?.entry ? aiCreditLedgerEntryFromCloud(data.entry) : null }
+export async function reserveCloudAiCredit(input) {
+  if (!aiCreditReservationClient) throw new Error('Durable RecruitOS AI credit reservations are unavailable.')
+  return await aiCreditReservationClient.reserve(input)
+}
+
+export async function settleCloudAiCreditReservation(input) {
+  if (!aiCreditReservationClient) throw new Error('Durable RecruitOS AI credit reservations are unavailable.')
+  return await aiCreditReservationClient.settle(input)
 }
 
 export async function adjustCloudAiCreditLedger({ creditsDelta, reason, actorId, idempotencyKey }) {

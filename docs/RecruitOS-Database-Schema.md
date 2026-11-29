@@ -212,3 +212,7 @@ Functions use SECURITY DEFINER with pinned `search_path = pg_catalog, pg_temp`, 
 4. `20261129160000_recruitos_integration_owner_membership_check.sql`
 
 These migrations are source-only and unapplied. Replay and rollback in disposable PostgreSQL, then verify RLS/grants, membership locking, key rotation atomicity, rate-limit concurrency, outbox rollback, delivery leases and two-tenant isolation before any environment flag is enabled. The current generic outbox trigger observes workspace snapshot writes only; specialized normalized lifecycle transactions require their own direct outbox hooks.
+
+## Durable AI credit reservations
+
+`ai_credit_reservations` is tenant-scoped by `(tenant_id, generation_id)`. Reservation identity (tenant, generation key, task, actor, bucket, expiry and creation time) is immutable; only a reserved row can transition once to committed, released or expired. The reservation and usage ledger share the tenant advisory-lock namespace so concurrent API instances cannot reserve the same generation twice. A committed reservation references its tenant-matched ledger entry.
