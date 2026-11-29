@@ -362,21 +362,31 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
     }
   }
 
+  // Validate list filters before creating a tenant store or reading any tenant data.
+  // Candidate/submission text search may match identifying fields in normalized
+  // indexes, so it requires the explicit PII scope even when the response omits PII.
+  const parsed = detailId === null ? parseListQuery(url) : null;
+  if (parsed?.error) return errorResponse('INVALID_QUERY', parsed.error, 400, requestId, rateHeaders);
+  const allowPii = ['candidates', 'submissions'].includes(resource) && authenticated.scopes.includes('candidates:pii:read');
+  if (detailId === null && ['candidates', 'submissions'].includes(resource)
+    && parsed.value.query && !allowPii) {
+    return errorResponse('INSUFFICIENT_SCOPE', 'Candidate and submission text search requires candidates:pii:read.', 403, requestId, rateHeaders);
+  }
+
   let stores;
   let roles;
   let workspace;
   let settings;
   try {
     stores = createStoresForTenant(tenantId);
-    [roles, workspace, settings] = await Promise.all([
+    [roles, settings] = await Promise.all([
       stores.readStore('roles'),
-      stores.readStore('workspace'),
       stores.readStore('settings'),
     ]);
   } catch {
     return errorResponse('TENANT_DATA_UNAVAILABLE', 'Tenant data could not be loaded.', 503, requestId, rateHeaders);
   }
-  if (!Array.isArray(roles) || !workspace || typeof workspace !== 'object' || Array.isArray(workspace)) {
+  if (!Array.isArray(roles)) {
     return errorResponse('TENANT_DATA_UNAVAILABLE', 'Tenant workspace is not initialized for API access.', 503, requestId, rateHeaders);
   }
   const role = roles.find((item) => item?.id === authenticated.role_id && item.active !== false);
@@ -387,16 +397,21 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
   if (settings?.billing?.enforcementEnabled === true && !isModuleEnabled(plan.entitlements, definition.module)) {
     return errorResponse('PLAN_RESTRICTED', 'This module is not available on the tenant plan.', 403, requestId, rateHeaders);
   }
+
+  try { workspace = await stores.readStore('workspace'); }
+  catch {
+    return errorResponse('TENANT_DATA_UNAVAILABLE', 'Tenant resource data could not be loaded.', 503, requestId, rateHeaders);
+  }
+  if (!workspace || typeof workspace !== 'object' || Array.isArray(workspace)) {
+    return errorResponse('TENANT_DATA_UNAVAILABLE', 'Tenant workspace is not initialized for API access.', 503, requestId, rateHeaders);
+  }
   const allRows = resourceRows(workspace, definition);
-  const allowPii = ['candidates', 'submissions'].includes(resource) && authenticated.scopes.includes('candidates:pii:read');
   const projected = allRows.map((row) => projectRecord(row, definition, allowPii));
   if (detailId !== null) {
     const record = projected.find((row) => String(row.id || row.submissionId || '') === detailId);
     if (!record) return errorResponse('NOT_FOUND', 'Resource was not found.', 404, requestId, rateHeaders);
     return json({ version: 'v1', data: record, request_id: requestId }, 200, rateHeaders);
   }
-  const parsed = parseListQuery(url);
-  if (parsed.error) return errorResponse('INVALID_QUERY', parsed.error, 400, requestId, rateHeaders);
   const filtered = projected.filter((row) => matchesFilters(row, parsed.value));
   const offset = (parsed.value.page - 1) * parsed.value.perPage;
   if (!Number.isSafeInteger(offset) || offset > 500_000) return errorResponse('INVALID_QUERY', 'Requested page exceeds the supported range.', 400, requestId, rateHeaders);
