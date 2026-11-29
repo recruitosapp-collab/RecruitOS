@@ -89,7 +89,7 @@ test('delivers signed webhook and records a successful attempt without following
     now: () => Date.parse('2026-11-28T04:01:00.000Z'),
     fetchImpl: async (url, init) => {
       request = { url, init };
-      return new Response('', { status: 204 });
+      return new Response(null, { status: 204 });
     },
   });
   assert.deepEqual(result, { claimed: 1, delivered: 1, retrying: 0, failed: 0 });
