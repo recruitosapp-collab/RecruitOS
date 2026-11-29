@@ -60,9 +60,9 @@ create index if not exists recruiters_tenant_status_updated_idx
   on public.recruiters(tenant_id,status,updated_at desc,recruiter_id) where is_archived=false;
 create index if not exists vendors_tenant_status_updated_idx
   on public.vendors(tenant_id,status,updated_at desc,vendor_id) where is_archived=false;
-create index if not exists placements_tenant_recruiter_vendor_idx
+create index if not exists placements_tenant_partner_assignment_registry_idx
   on public.placements(tenant_id,recruiter_id,vendor_id);
-create index if not exists recruiter_incentive_events_tenant_recruiter_idx
+create index if not exists recruiter_incentive_events_tenant_partner_registry_idx
   on public.recruiter_incentive_events(tenant_id,recruiter_record_id,occurred_at desc);
 
 create table if not exists public.recruitos_partner_registry_state (
