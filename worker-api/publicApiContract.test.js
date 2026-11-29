@@ -126,3 +126,31 @@ test('public API still accepts a valid single-valued filter set', async () => {
   assert.equal(body.pagination.total, 1);
   assert.equal(body.data[0].id, 'req-1');
 });
+
+
+test('public API detail routes reject unsupported query parameters and malformed path identifiers', async () => {
+  const keyId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const bearer = 'Bearer ros_live_' + keyId + '_' + 'a'.repeat(43);
+
+  const validDetail = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/requirements/req-1', {
+    headers: { Authorization: bearer },
+  }), apiContext());
+  assert.equal(validDetail.status, 200);
+  assert.equal((await validDetail.json()).data.id, 'req-1');
+
+  for (const query of ['?include=contacts', '?status=Open', '?page=1&page=2']) {
+    const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/requirements/req-1' + query, {
+      headers: { Authorization: bearer },
+    }), apiContext());
+    assert.equal(response.status, 400, query);
+    assert.equal((await response.json()).error.code, 'INVALID_QUERY', query);
+  }
+
+  for (const identifier of ['%2F..%2Fsecret', '%5C..%5Csecret', '%00', 'a'.repeat(257)]) {
+    const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/requirements/' + identifier, {
+      headers: { Authorization: bearer },
+    }), apiContext());
+    assert.equal(response.status, 400, identifier.slice(0, 40));
+    assert.equal((await response.json()).error.code, 'INVALID_ID', identifier.slice(0, 40));
+  }
+});
