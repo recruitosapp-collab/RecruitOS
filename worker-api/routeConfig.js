@@ -118,8 +118,9 @@ function dataMigrationMethods(path) {
 }
 
 function aiGenerationMethods(path) {
-  if (path === '/api/ai/gemini/generate') return ['POST'];
+  if (path === '/api/ai/gemini/generate' || path === '/api/ai/generate') return ['POST'];
   if (path === '/api/ai/gemini/consent') return ['GET', 'POST'];
+  if (path === '/api/ai/models') return ['GET'];
   return null;
 }
 
@@ -224,6 +225,14 @@ const ROUTES = Object.freeze([
     flag: 'RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED',
     reserveWhenDisabled: true,
     matchesPath: (path) => path === '/api/ai/gemini/generate' || path === '/api/ai/gemini/consent',
+    methodsForPath: aiGenerationMethods,
+    requiredBindings: [],
+  },
+  {
+    group: 'local-ai-compat',
+    flag: 'RECRUITOS_WORKER_LOCAL_AI_COMPAT_ROUTES_ENABLED',
+    reserveWhenDisabled: true,
+    matchesPath: (path) => path === '/api/ai/models' || path === '/api/ai/generate',
     methodsForPath: aiGenerationMethods,
     requiredBindings: [],
   },
