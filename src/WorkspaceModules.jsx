@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { scheduledInterviewsInPeriod } from './interviewMetrics'
 import { InlineDocumentActions } from './Documents'
 import InvoiceAdjustments from './InvoiceAdjustments'
 import { invoiceAdjustedTotal } from './invoiceTotals'
@@ -445,7 +446,7 @@ function ReportsPanel({ requirements, candidates, interviews, placements, invoic
     const date = new Date(String(value).slice(0, 10) + 'T00:00:00')
     return !Number.isNaN(date.getTime()) && date >= reportBounds.start && date < reportBounds.end
   }
-  const periodInterviews = interviews.filter((item) => String(item.status || '').toLowerCase() === 'scheduled' && inPeriod(item.date || item.scheduledAt || item.interviewDate))
+  const periodInterviews = scheduledInterviewsInPeriod(interviews, inPeriod)
   const periodPlacements = placements.filter((item) => item.status === 'Joined' && inPeriod(item.joiningDate))
   const periodInvoices = invoices.filter((item) => inPeriod(item.issued))
   const periodCollections = collections.filter((item) => inPeriod(item.receivedDate || item.createdAt))
