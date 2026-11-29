@@ -590,25 +590,6 @@ begin
       and old.status='Draft'
       and not exists (select 1 from jsonb_array_elements(v_invoices) incoming(value) where incoming.value ->> 'id'=old.invoice_id);
 
-  if exists (
-    select 1 from public.invoices i
-    where i.tenant_id=p_tenant_id and i.archived_at is null
-      and coalesce((select sum(case when n.kind='Debit' then n.amount_minor else -n.amount_minor end)
-        from public.invoice_adjustments n where n.tenant_id=i.tenant_id and n.invoice_id=i.invoice_id
-          and n.status='Issued' and n.archived_at is null),0) + i.total_minor < 0
-  ) or exists (
-    select 1 from public.invoices i
-    where i.tenant_id=p_tenant_id and i.archived_at is null
-      and coalesce((select sum(a.amount_minor) from public.payment_allocations a
-        join public.payments p on p.tenant_id=a.tenant_id and p.payment_id=a.payment_id and p.status='Recorded'
-        where a.tenant_id=i.tenant_id and a.invoice_id=i.invoice_id),0)
-      > greatest(0,i.total_minor + coalesce((select sum(case when n.kind='Debit' then n.amount_minor else -n.amount_minor end)
-        from public.invoice_adjustments n where n.tenant_id=i.tenant_id and n.invoice_id=i.invoice_id
-          and n.status='Issued' and n.archived_at is null),0))
-  ) then
-    raise exception using errcode = '23514', message = 'Issued invoice adjustments and active payment allocations do not reconcile.';
-  end if;
-
   select count(*)::integer, count(distinct nullif(btrim(value ->> 'id'), ''))::integer
     into v_collection_count, v_line_count
   from jsonb_array_elements(v_collections) item(value);
@@ -860,6 +841,7 @@ begin
       'subtotal',round(page.subtotal_minor::numeric/100,2),'tax',round(page.tax_minor::numeric/100,2),
       'tds',round(page.tds_minor::numeric/100,2),'amount',round(page.total_minor::numeric/100,2),
       'total',round(page.total_minor::numeric/100,2),'balance',round(page.balance_minor::numeric/100,2),
+      'creditBalance',round(greatest(0,-(page.total_minor+page.adjustment_minor))::numeric/100,2),
       'status',page.status,'lineItemCount',page.line_count,'adjustmentCount',page.adjustment_count,
       'candidateIds',coalesce((select jsonb_agg(li.candidate_id order by li.candidate_id) from public.invoice_items li
         where li.tenant_id=page.tenant_id and li.invoice_id=page.invoice_id and li.archived_at is null),'[]'::jsonb),
@@ -939,6 +921,7 @@ declare
   v_payment public.payments%rowtype;
   v_adjustment_minor bigint;
   v_allocated_minor bigint;
+  v_credit_balance_minor bigint;
   v_line_count integer;
   v_adjustment_count integer;
   v_allocation_count integer;
@@ -966,6 +949,7 @@ begin
     select coalesce(sum(case when kind='Debit' then amount_minor else -amount_minor end),0)::bigint
       into v_adjustment_minor from public.invoice_adjustments
       where tenant_id=p_tenant_id and invoice_id=p_record_id and status='Issued' and archived_at is null;
+    v_credit_balance_minor := greatest(0,-(v_invoice.total_minor+v_adjustment_minor));
     select coalesce(sum(a.amount_minor),0)::bigint into v_allocated_minor
       from public.payment_allocations a join public.payments p on p.tenant_id=a.tenant_id and p.payment_id=a.payment_id
       where a.tenant_id=p_tenant_id and a.invoice_id=p_record_id and p.status='Recorded';
@@ -977,6 +961,7 @@ begin
       'subtotal',round(v_invoice.subtotal_minor::numeric/100,2),'tax',round(v_invoice.tax_minor::numeric/100,2),
       'tds',round(v_invoice.tds_minor::numeric/100,2),'total',round(v_invoice.total_minor::numeric/100,2),
       'balance',round(greatest(0,v_invoice.total_minor+v_adjustment_minor-v_allocated_minor)::numeric/100,2),
+      'creditBalance',round(v_credit_balance_minor::numeric/100,2),
       'status',v_invoice.status,'lineItemCount',v_line_count,'adjustmentCount',v_adjustment_count,
       'createdAt',v_invoice.created_at,'updatedAt',v_invoice.updated_at
     );
