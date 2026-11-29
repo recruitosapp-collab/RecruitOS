@@ -348,6 +348,85 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, ten
     return { controls, auditEventId };
   }
 
+  async function mutateWorkspaceSubscription({ targetTenantId, actorEmail, action, planId = null, days = null, reason } = {}) {
+    const id = String(targetTenantId || '').trim();
+    const actor = String(actorEmail || '').trim().toLowerCase();
+    const cleanReason = typeof reason === 'string' ? reason.trim() : '';
+    if (!UUID_PATTERN.test(id)) throw new TypeError('Invalid workspace ID.');
+    if (!actor || actor.length > 254 || !EMAIL_PATTERN.test(actor)) throw new TypeError('Invalid platform-admin actor email.');
+    if (cleanReason.length < 3 || cleanReason.length > 300
+      || Array.from(cleanReason).some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+      throw new TypeError('A reason between 3 and 300 characters is required.');
+    }
+    if (!['set_plan', 'extend_trial', 'end_trial'].includes(action)) throw new TypeError('Unsupported workspace subscription action.');
+    if (action === 'set_plan' && !['free', 'starter', 'growth', 'professional', 'enterprise'].includes(planId)) {
+      throw new TypeError('Choose a valid RecruitOS plan.');
+    }
+    const trialDays = Number(days);
+    if (action === 'extend_trial' && (!Number.isInteger(trialDays) || trialDays < 1 || trialDays > 30)) {
+      throw new TypeError('Trial extension must be 1 to 30 days.');
+    }
+    if (action !== 'extend_trial' && days !== null && days !== undefined) throw new TypeError('Trial days are not accepted for this action.');
+    if (action !== 'set_plan' && planId !== null && planId !== undefined) throw new TypeError('Plan ID is not accepted for this action.');
+
+    const response = await fetchImpl(new URL('/rest/v1/rpc/recruitos_platform_admin_update_workspace_subscription', origin), {
+      method: 'POST',
+      headers: { apikey: secret, Authorization: 'Bearer ' + secret, Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        p_actor_email: actor,
+        p_target_tenant_id: id,
+        p_action: action,
+        p_plan_id: action === 'set_plan' ? planId : null,
+        p_trial_days: action === 'extend_trial' ? trialDays : null,
+        p_reason: cleanReason,
+      }),
+    });
+    if (!response?.ok) {
+      const error = new Error('RecruitOS platform workspace subscription mutation failed.');
+      error.status = Number(response?.status) || 503;
+      throw error;
+    }
+    let payload;
+    try { payload = await response.json(); }
+    catch { throw new Error('RecruitOS platform workspace subscription mutation returned invalid JSON.'); }
+    const result = payload?.result;
+    const auditEventId = String(payload?.auditEventId || '');
+    if (!result || typeof result !== 'object' || Array.isArray(result) || !UUID_PATTERN.test(auditEventId)) {
+      throw new Error('RecruitOS platform workspace subscription mutation returned an unexpected result.');
+    }
+    if (action === 'set_plan') {
+      if (result.planId !== planId || !['free', 'active'].includes(result.subscriptionStatus)
+        || !Number.isFinite(Date.parse(result.updatedAt || ''))) {
+        throw new Error('RecruitOS platform workspace plan mutation returned an unexpected result.');
+      }
+    } else if (action === 'extend_trial') {
+      if (result.action !== 'extend' || result.status !== 'trialing'
+        || !Number.isFinite(Date.parse(result.trialEndsAt || ''))
+        || !Number.isFinite(Date.parse(result.updatedAt || ''))) {
+        throw new Error('RecruitOS platform workspace trial extension returned an unexpected result.');
+      }
+    } else if (result.action !== 'end' || result.status !== 'free'
+      || !Number.isFinite(Date.parse(result.updatedAt || ''))) {
+      throw new Error('RecruitOS platform workspace trial end returned an unexpected result.');
+    }
+    return { result, auditEventId };
+  }
+
+  async function updateWorkspacePlan(input = {}) {
+    return mutateWorkspaceSubscription({ ...input, action: 'set_plan' });
+  }
+
+  async function manageWorkspaceTrial({ targetTenantId, actorEmail, action, days, reason } = {}) {
+    if (!['extend', 'end'].includes(action)) throw new TypeError('Choose extend or end.');
+    return mutateWorkspaceSubscription({
+      targetTenantId,
+      actorEmail,
+      action: action === 'extend' ? 'extend_trial' : 'end_trial',
+      days: action === 'extend' ? days : null,
+      reason,
+    });
+  }
+
   async function listWorkspaces() {
     const [agencies, stores, memberships] = await Promise.all([
       readRows('agencies', 'id,name,created_at,updated_at', 'created_at.desc'),
@@ -438,6 +517,8 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, ten
     recordWorkspaceListAudit,
     getWorkspaceControls,
     updateWorkspaceControls,
+    updateWorkspacePlan,
+    manageWorkspaceTrial,
     recordWorkspaceControlsAudit,
     listWorkspaceAudit,
     getWorkspaceDetails,
