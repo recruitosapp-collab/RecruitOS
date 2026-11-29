@@ -2,7 +2,7 @@
 
 **Snapshot:** PR #188 integration branch after the 2026-11-29 opt-in native health-parity implementation. Node source remains `main`; Worker blob is recorded below.  
 **Node source:** `server/index.js`, blob `885d5dd34fe1cff049478f4972e070bdd52223ec`.  
-**Worker source:** `worker.js`, blob `a4e60f1011e408d172b60bf369f7f230216a8179` (opt-in Node-compatible health handler and Preview isolation).  
+**Worker source:** `worker.js`, blob `857c5e5c3fe88ce1a6be393e03905705e670ec7d` (opt-in Node-compatible health handler and Preview isolation).  
 **Route registry:** `worker-api/routeConfig.js`, blob `77114d5fef58288e01978d330fa2459cf8d5d680`.  
 **Tenant resolution:** `worker-api/requestTenant.js`, Preview-only Supabase credentials and tenant bindings are now enforced before native repository construction.  
 **Path reservation/normalization:** `worker-api/legacyFallback.js`, blob `494fbf9c9c0a6c989fae21fdbf9c560a419ae102`.  
@@ -122,3 +122,10 @@ The health route is now part of the single canonical Worker registry:
 - Until the flag and bindings are configured, the route resolver returns null and the existing guarded Node/Render fallback remains authoritative.
 
 Current inventory: **24/43 native registrations (55.8%)**; **19 missing** Platform Admin (9), backup/restore (2), billing/Cashfree (6), AI (2). Production has not enabled the health flag.
+
+
+## Run 22 live binding verification — 2026-11-29
+
+Read-only Cloudflare settings for production Worker `recruitos` show version 27 (deployed 2026-11-25 08:04 UTC), ASSETS present, and `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false` (fallback permitted). No `RECRUITOS_WORKER_*` native route flags or `RECRUITOS_ALLOWED_ORIGINS` binding are present. Therefore the native health flag is not ready to enable; production `/api/health` remains Node/Render-backed. The existing PR #188 preview script has synthetic production-named bindings, an invalid Supabase host, no secrets and no ASSETS, so it is not a valid authenticated staging environment. Do not use it to claim CRUD or frontend acceptance.
+
+The Run 22 exact Worker source blob is `857c5e5c3fe88ce1a6be393e03905705e670ec7d`; route registry blob remains `77114d5fef58288e01978d330fa2459cf8d5d680`. See [Run 22 ancestry and cutover evidence](Worker-Open-PR-Ancestry-2026-11-29-run22.md) for the 223-open-PR graph, 75-branch ancestry matrix and current Render/Cloudflare snapshots.
