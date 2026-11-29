@@ -136,8 +136,8 @@ export default {
     }
     if (routeConfig?.group === 'ai-generation' && !routeConfig.enabled) {
       return Response.json({
-        error: 'RecruitOS Gemini generation Worker routes are disabled.',
-        code: 'AI_GENERATION_ROUTES_DISABLED',
+        error: 'RecruitOS Gemini Worker routes are disabled.',
+        code: 'GEMINI_ROUTES_DISABLED',
       }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
     }
 
