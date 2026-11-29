@@ -683,6 +683,38 @@ test('lists Recruiters and Vendors through the fixed-tenant partner registry RPC
   assert.equal(calls[1].body.p_view, 'vendors');
 });
 
+test('reads exact recruiter/vendor detail through the normalized tenant RPC', async () => {
+  let captured;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { path: new URL(url).pathname, body: JSON.parse(init.body) };
+      return Response.json({
+        projection_ready: true,
+        total: 1,
+        rows: [{ id: 'recruiter-1', recruiterCode: 'REC-001', status: 'Active', specialties: ['SaaS'], target: 8, createdAt: null, updatedAt: null }],
+      });
+    },
+  });
+  const result = await repository.getPartnerRegistryRecord('recruiters', 'recruiter-1');
+  assert.equal(captured.path, '/rest/v1/rpc/recruitos_get_partner_registry_record');
+  assert.deepEqual(captured.body, { p_tenant_id: config.tenantId, p_view: 'recruiters', p_record_id: 'recruiter-1' });
+  assert.equal(result.record.id, 'recruiter-1');
+  assert.equal(result.projectionReady, true);
+});
+
+test('rejects a partner detail RPC response whose ID differs from the requested ID', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json({
+      projection_ready: true,
+      total: 1,
+      rows: [{ id: 'another-recruiter', recruiterCode: 'REC-X', status: 'Active', specialties: [], target: null, createdAt: null, updatedAt: null }],
+    }),
+  });
+  await assert.rejects(repository.getPartnerRegistryRecord('recruiters', 'recruiter-1'), /mismatched record ID/i);
+});
+
 test('rejects invalid partner registry bounds and view before calling Supabase', async () => {
   let called = false;
   const repository = createTenantStoreRepository({
