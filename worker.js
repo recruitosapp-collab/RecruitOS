@@ -9,7 +9,7 @@ import { handleDocumentRoute } from './worker-api/documentRoutes.js'
 import { handleWorkspaceRoute } from './worker-api/workspaceRoutes.js'
 import { handleTeamReadRoute } from './worker-api/teamReadRoutes.js'
 import { handleSettingsRoute } from './worker-api/settingsRoutes.js'
-import { legacyApiFallbackDisabledResponse } from './worker-api/legacyFallback.js'
+import { isApiRequestPath, legacyApiFallbackDisabledResponse } from './worker-api/legacyFallback.js'
 import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
 import { resolveRequestTenant } from './worker-api/requestTenant.js'
 import { createPublicApiRepository } from './worker-api/publicApiRepository.js'
@@ -84,6 +84,21 @@ function previewBindingCollision(env) {
 export default {
   async fetch(request, env) {
     const incomingUrl = new URL(request.url);
+    const isApiPath = isApiRequestPath(incomingUrl.pathname);
+
+    // Treat encoded, case-variant and repeated-separator API prefixes as API
+    // requests, then reject them before either the legacy proxy or SPA assets.
+    // This prevents malformed API paths from being served as a successful HTML page.
+    if (isApiPath && (
+      incomingUrl.pathname !== incomingUrl.pathname.toLowerCase()
+      || incomingUrl.pathname.includes('//')
+      || /%[0-9a-f]{2}/i.test(incomingUrl.pathname)
+    )) {
+      return Response.json({ error: 'API path must use its canonical encoding.' }, {
+        status: 404,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    }
     const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev')
       && incomingUrl.hostname !== PRODUCTION_HOST;
 
@@ -359,21 +374,21 @@ export default {
       ? env.RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST
       : (env.RECRUITOS_API_ORIGIN_ALLOWED_HOST || new URL(PRODUCTION_API_ORIGIN).hostname);
 
-    if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && configuredApiOrigin && !validApiOrigin(configuredApiOrigin, allowedApiHost)) {
+    if (isApiPath && configuredApiOrigin && !validApiOrigin(configuredApiOrigin, allowedApiHost)) {
       return Response.json({ error: 'RecruitOS API origin is misconfigured.' }, {
         status: 503,
         headers: { 'Cache-Control': 'no-store' },
       });
     }
 
-    if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && !configuredApiOrigin) {
+    if (isApiPath && !configuredApiOrigin) {
       return Response.json({
         error: 'This RecruitOS preview is not connected to an isolated test API yet. Production API access is intentionally blocked.',
       }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
 
     let previewTenantId = '';
-    if (isPreviewHost && (incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/'))) {
+    if (isPreviewHost && isApiPath) {
       previewTenantId = String(env.RECRUITOS_PREVIEW_TENANT_ID || '').trim();
       if (!previewTenantId) {
         return Response.json({
@@ -391,7 +406,7 @@ export default {
       }
     }
 
-    if (incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) {
+    if isApiPath {
       const upstreamUrl = new URL(incomingUrl.pathname + incomingUrl.search, configuredApiOrigin);
 
       try {

@@ -988,3 +988,34 @@ test('Node/Render fallback health cannot satisfy the native Cloudflare release m
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('rejects noncanonical API path prefixes before legacy proxying or SPA assets', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  let assetCalls = 0;
+  globalThis.fetch = async () => {
+    upstreamCalls += 1;
+    return Response.json({ ok: true });
+  };
+  try {
+    for (const pathname of [
+      '/API/not-yet-native',
+      '/%61pi/not-yet-native',
+      '/api%2fnot-yet-native',
+      '/api//not-yet-native',
+    ]) {
+      const response = await worker.fetch(new Request('https://' + productionHost + pathname), {
+        RECRUITOS_API_ORIGIN: 'https://api.recruitos.example',
+        RECRUITOS_API_ORIGIN_ALLOWED_HOST: 'api.recruitos.example',
+        ASSETS: { fetch: async () => { assetCalls += 1; return new Response('SPA asset'); } },
+      });
+      assert.equal(response.status, 404, pathname);
+      assert.equal(response.headers.get('cache-control'), 'no-store', pathname);
+    }
+    assert.equal(upstreamCalls, 0);
+    assert.equal(assetCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
