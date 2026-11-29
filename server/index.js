@@ -15,6 +15,8 @@ import { cashfreeConfig, createCashfreeOrder, fetchCashfreeOrder, fetchCashfreeP
 import { quotePaidPlan, matchVerifiedCashfreePayment } from './cashfreeSubscriptionService.js'
 import { activatePaidSubscription, createBillingInvoice } from './billingLifecycle.js'
 import { allModules, createDefaultRoles } from '../shared/defaultRoles.js'
+import { validateCashfreeWebhookEvent } from '../shared/cashfreeWebhook.js'
+import { readCashfreeRawBody } from './cashfreeWebhookBody.js'
 import { bootstrapPlatformAdmins, syncCurrentTenantMemberships, platformAdminForEmail, listPlatformWorkspaces, getPlatformWorkspaceDetails, getPlatformWorkspaceControls, updatePlatformWorkspaceControls, setPlatformWorkspacePlan, managePlatformWorkspaceTrial, adjustPlatformWorkspaceCredits, listPlatformWorkspaceAudit, writePlatformAdminAudit } from './platformAdmin.js'
 
 const scrypt = promisify(scryptCallback)
@@ -495,15 +497,6 @@ async function finalizeCashfreeSubscriptionPayment(saved, pendingPayment, verifi
   return { alreadyPaid: false, pendingPayment: updatedPending, subscription: activated.subscription, plan: { id: plan.id, name: plan.name }, entitlements, invoice }
 }
 
-async function rawBodyOf(request, maxBytes = 512_000) {
-  let body = ''
-  for await (const chunk of request) {
-    body += chunk
-    if (body.length > maxBytes) throw Object.assign(new Error('Request is too large.'), { status: 413 })
-  }
-  return body
-}
-
 const server = createServer(async (request, response) => {
   const url = new URL(request.url, `http://${request.headers.host || 'localhost'}`)
   if (!url.pathname.startsWith('/api/')) return send(response, 404, { error: 'Not found.' })
@@ -856,12 +849,18 @@ const server = createServer(async (request, response) => {
     if (request.method === 'POST' && url.pathname === '/api/billing/cashfree/webhook') {
       const config = cashfreeConfig()
       if (!config.enabled) return send(response, 503, { error: 'Cashfree is not configured.', code: 'CASHFREE_NOT_CONFIGURED' })
-      const rawBody = await rawBodyOf(request)
+      const rawBody = await readCashfreeRawBody(request, 128_000)
       if (!verifyCashfreeWebhookFromConfig(config, request.headers, rawBody)) return send(response, 401, { error: 'Invalid Cashfree webhook signature.' })
       let event
-      try { event = JSON.parse(rawBody) } catch { return send(response, 400, { error: 'Invalid webhook JSON.' }) }
-      const orderId = event?.data?.order?.order_id || event?.data?.order_id
-      if (!orderId) return send(response, 400, { error: 'Webhook order ID is missing.' })
+      try {
+        const decodedBody = new TextDecoder('utf-8', { fatal: true }).decode(rawBody)
+        event = JSON.parse(decodedBody)
+      } catch {
+        return send(response, 400, { error: 'Invalid webhook JSON or UTF-8 body.' })
+      }
+      const validation = validateCashfreeWebhookEvent(event)
+      if (!validation.ok) return send(response, 400, { error: validation.error })
+      const orderId = validation.orderId
       const next = subscriptionQueue.then(async () => {
         const saved = await readStore(settingsFile) || {}
         const pendingPayment = saved.billing?.pendingPayments?.find((item) => item.orderId === String(orderId))

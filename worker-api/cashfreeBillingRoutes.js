@@ -1,10 +1,11 @@
+import { validateCashfreeWebhookEvent } from '../shared/cashfreeWebhook.js'
+
 const CHECKOUT_PATH = '/api/billing/cashfree/checkout';
 const TOPUP_PATH = '/api/billing/cashfree/ai-topups';
 const WEBHOOK_PATH = '/api/billing/cashfree/webhook';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_CHECKOUT_BODY = 16_000;
 const MAX_WEBHOOK_BODY = 128_000;
-const EVENT_TYPES = new Set(['PAYMENT_SUCCESS', 'PAYMENT_FAILED', 'PAYMENT_USER_DROPPED']);
 
 function json(body, status = 200) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -212,23 +213,6 @@ async function createCheckout(request, {
   }, intent.duplicate === true ? 200 : 201);
 }
 
-function normalizeEventType(event) {
-  const hasDirectType = event !== null && typeof event === 'object'
-    && Object.prototype.hasOwnProperty.call(event, 'type');
-  if (hasDirectType && (typeof event.type !== 'string' || !event.type.trim())) return '';
-  const direct = hasDirectType ? event.type.trim() : '';
-  const status = String(event?.data?.payment?.payment_status || '').trim().toUpperCase();
-  const fromStatus = status === 'SUCCESS' ? 'PAYMENT_SUCCESS'
-    : status === 'FAILED' ? 'PAYMENT_FAILED'
-      : status === 'USER_DROPPED' ? 'PAYMENT_USER_DROPPED' : '';
-
-  // Cashfree's event name and payment status are two representations of the
-  // same transition. Never let an unsupported or contradictory event name
-  // fall back to a success-looking payment status.
-  if (hasDirectType) return EVENT_TYPES.has(direct) && direct === fromStatus ? direct : '';
-  return fromStatus;
-}
-
 async function handleWebhook(request, { repository, provider }) {
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   if (!provider?.ready || provider.mode !== 'sandbox') {
@@ -245,22 +229,9 @@ async function handleWebhook(request, { repository, provider }) {
   try { event = JSON.parse(rawBody); }
   catch { return json({ error: 'Invalid webhook JSON.' }, 400); }
 
-  const eventType = normalizeEventType(event);
-  const orderId = String(event?.data?.order?.order_id || event?.data?.order_id || '').trim();
-  const payment = event?.data?.payment;
-  const paymentId = String(payment?.cf_payment_id ?? payment?.payment_id ?? '').trim();
-  const amount = Number(payment?.payment_amount);
-  const currency = String(payment?.payment_currency || '').trim();
-  const amountPaise = Math.round(amount * 100);
-  if (!EVENT_TYPES.has(eventType) || !/^rco_[0-9a-f-]{36}$/i.test(orderId)
-    || !paymentId || paymentId.length > 128 || !Number.isFinite(amount)
-    || !Number.isSafeInteger(amountPaise) || Math.abs(amount * 100 - amountPaise) > 0.000001
-    || currency !== 'INR') {
-    return json({ error: 'Cashfree payment event is incomplete or invalid.' }, 400);
-  }
-  if (eventType === 'PAYMENT_SUCCESS' && String(payment?.payment_status || '').toUpperCase() !== 'SUCCESS') {
-    return json({ error: 'Cashfree success event does not contain a successful payment.' }, 400);
-  }
+  const validation = validateCashfreeWebhookEvent(event);
+  if (!validation.ok) return json({ error: validation.error }, 400);
+  const { eventType, orderId, paymentId, amountPaise, currency } = validation;
 
   let resolved;
   try { resolved = await repository.resolveWebhookOrder({ orderId }); }
