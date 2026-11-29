@@ -47,10 +47,10 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
       setModels(data.models || [])
       setModel((current) => (data.models || []).includes(current) ? current : data.models?.[0] || '')
       setModelStatus(data.models?.length ? `${data.models.length} local model${data.models.length === 1 ? '' : 's'} available` : 'Ollama is running, but no model is installed.')
-    } catch {
+    } catch (loadError) {
       setModels([])
       setModel('')
-      setModelStatus('Local model unavailable')
+      setModelStatus(loadError?.message || 'Local model unavailable')
     }
   }, [])
 
