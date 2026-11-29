@@ -120,7 +120,7 @@ Not yet verified:
 - Production Worker `recruitos`: untouched.
 - Production database and RLS: untouched; no migrations or customer-data copies.
 - DNS and traffic: untouched.
-- Render service `recruitos-api` (`srv-dbuut5jl550s73bocf9g`): no changes in this run; retain as standby.
+- Render standby `recruitos-api` (`srv-dbuut5jl550s73bocf9g`): freshly verified active/not suspended, Free plan, `main`, one instance, auto-deploy off, maintenance off; latest deployment `dep-dc09s6l6e07s73c4e5pg` remains Live. No service settings or deployments were changed.
 - GitHub Actions: no dispatch, retry or rerun.
 - No real payment/webhook, no paid plan, no new spend.
 
