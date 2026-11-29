@@ -1151,3 +1151,34 @@ test('stable Preview liveness works before tenant and Supabase provisioning whil
   }
 });
 
+
+test('local Ollama compatibility routes never proxy to a configured legacy upstream', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => {
+    upstreamCalls += 1;
+    throw new Error('Local Ollama compatibility routes must never reach the legacy upstream.');
+  };
+  const env = {
+    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'false',
+    RECRUITOS_API_ORIGIN: 'https://api.example.test',
+    RECRUITOS_API_ORIGIN_ALLOWED_HOST: 'api.example.test',
+    RECRUITOS_WORKER_LOCAL_AI_COMPAT_ROUTES_ENABLED: 'false',
+  };
+  try {
+    const models = await worker.fetch(new Request('https://' + productionHost + '/api/ai/models'), env);
+    assert.equal(models.status, 503);
+    assert.equal((await models.json()).code, 'LOCAL_AI_PROVIDER_UNAVAILABLE');
+
+    const generate = await worker.fetch(new Request('https://' + productionHost + '/api/ai/generate', {
+      method: 'POST',
+      headers: { Origin: 'https://' + productionHost, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'llama3', task: 'match', prompt: 'synthetic prompt' }),
+    }), env);
+    assert.equal(generate.status, 503);
+    assert.equal((await generate.json()).code, 'LOCAL_AI_PROVIDER_UNAVAILABLE');
+    assert.equal(upstreamCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
