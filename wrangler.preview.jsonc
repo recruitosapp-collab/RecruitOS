@@ -2,6 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "recruitos-platform-preview",
   "main": "worker.js",
+  "keep_vars": true,
   "compatibility_date": "2026-11-27",
   "vars": {
     "RECRUITOS_DISABLE_LEGACY_API_FALLBACK": "true",
@@ -10,6 +11,7 @@
     "RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED": "false",
     "RECRUITOS_WORKER_BACKUP_READ_ROUTES_ENABLED": "false",
     "RECRUITOS_WORKER_LOCAL_AI_COMPAT_ROUTES_ENABLED": "false",
+    "RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED": "false",
     "RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED": "false",
     "RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED": "false",
     "RECRUITOS_PREVIEW_ALLOWED_ORIGINS": "https://recruitos-platform-preview.recruitos-app.workers.dev",
