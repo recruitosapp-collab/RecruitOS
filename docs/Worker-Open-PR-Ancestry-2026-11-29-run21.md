@@ -270,10 +270,10 @@ This graph is ancestry evidence only. It does not establish semantic compatibili
 
 ## Render standby and fallback
 
-- Service `recruitos-api`, ID `srv-dbuut5jl550s73bocf9g`, was freshly read as Node / `main` / one instance / unsuspended / maintenance off / auto-deploy off.
-- Latest live deployment remains `dep-dc09s6l6e07s73c4e5pg`, commit `f39904e4f33bd94b488033fe808fb56ef0f3e59a`.
+- Last verified prior snapshot (Run 20) recorded service `recruitos-api`, ID `srv-dbuut5jl550s73bocf9g`, as Node / `main` / one instance / unsuspended / maintenance off / auto-deploy off. This service state was **not re-read in Run 21** because no Render workspace was selected.
+- Last recorded live deployment is `dep-dc09s6l6e07s73c4e5pg`, commit `f39904e4f33bd94b488033fe808fb56ef0f3e59a`; it was not re-verified in Run 21.
 - Six historical 2026-11-18 deploy attempts for `49da3a27bcbf6578707fc375585223d3f5024480` ended `update_failed` after successful builds; a later attempt for the same commit succeeded. Failure-window logs are unavailable, so the exact process exit cause is unknown.
-- Render log/metric access was not attempted in this run because no workspace was selected; do not infer zero traffic.
+- Render logs/metrics were not queried in this run because no workspace was selected; do not infer zero traffic or current service health.
 - No Render service settings or deployments were changed.
 - The last recorded production Cloudflare snapshot (2026-11-29 Run 20) had `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`, no native route flags, and production still on the 2026-11-25 Worker deployment. These Cloudflare bindings were not freshly re-read in Run 21.
 - No current-head authenticated Cloudflare edge test, two-tenant CRUD, billing, documents, import/export or frontend E2E is accepted. The PR #240 preview URL could not be fetched by the available web client.
