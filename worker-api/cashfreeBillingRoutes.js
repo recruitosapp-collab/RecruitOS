@@ -213,7 +213,10 @@ async function createCheckout(request, {
 }
 
 function normalizeEventType(event) {
-  const direct = typeof event?.type === 'string' ? event.type.trim() : '';
+  const hasDirectType = event !== null && typeof event === 'object'
+    && Object.prototype.hasOwnProperty.call(event, 'type');
+  if (hasDirectType && (typeof event.type !== 'string' || !event.type.trim())) return '';
+  const direct = hasDirectType ? event.type.trim() : '';
   const status = String(event?.data?.payment?.payment_status || '').trim().toUpperCase();
   const fromStatus = status === 'SUCCESS' ? 'PAYMENT_SUCCESS'
     : status === 'FAILED' ? 'PAYMENT_FAILED'
@@ -222,7 +225,7 @@ function normalizeEventType(event) {
   // Cashfree's event name and payment status are two representations of the
   // same transition. Never let an unsupported or contradictory event name
   // fall back to a success-looking payment status.
-  if (direct) return EVENT_TYPES.has(direct) && direct === fromStatus ? direct : '';
+  if (hasDirectType) return EVENT_TYPES.has(direct) && direct === fromStatus ? direct : '';
   return fromStatus;
 }
 
