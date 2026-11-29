@@ -199,3 +199,85 @@ test('webhook rejects amount and provider-order mismatches before the apply RPC'
   assert.equal(response.status, 409);
   assert.equal(h.events.some(([name]) => name === 'applyPaymentEvent'), false);
 });
+
+
+test('webhook rejects an event name that contradicts the signed payment status before resolving an order', async () => {
+  const h = harness();
+  const payload = {
+    type: 'PAYMENT_FAILED',
+    data: {
+      order: { order_id: orderId },
+      payment: { cf_payment_id: 'payment-mismatch', payment_status: 'SUCCESS', payment_amount: 1769, payment_currency: 'INR' },
+    },
+  };
+  const req = new Request('https://recruitos-preview.recruitos-app.workers.dev/api/billing/cashfree/webhook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  const response = await handleCashfreeBillingRoute(req, h);
+  assert.equal(response.status, 400);
+  assert.equal(h.events.some(([name]) => name === 'resolveWebhookOrder'), false);
+  assert.equal(h.events.some(([name]) => name === 'applyPaymentEvent'), false);
+});
+
+test('webhook rejects an unsupported event name instead of falling back to a successful payment status', async () => {
+  const h = harness();
+  const payload = {
+    type: 'REFUND_SUCCESS',
+    data: {
+      order: { order_id: orderId },
+      payment: { cf_payment_id: 'payment-unsupported', payment_status: 'SUCCESS', payment_amount: 1769, payment_currency: 'INR' },
+    },
+  };
+  const req = new Request('https://recruitos-preview.recruitos-app.workers.dev/api/billing/cashfree/webhook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  const response = await handleCashfreeBillingRoute(req, h);
+  assert.equal(response.status, 400);
+  assert.equal(h.events.some(([name]) => name === 'resolveWebhookOrder'), false);
+});
+
+test('checkout rejects an oversized declared body before creating a billing intent', async () => {
+  const h = harness();
+  const req = request('/api/billing/cashfree/checkout', {
+    planVersionId, billingInterval: 'monthly', idempotencyKey: 'checkout-key-123', customerPhone: '9876543210',
+  }, 'POST', { Cookie: 'recruitos_session=valid', 'Content-Length': '16001' });
+  const response = await handleCashfreeBillingRoute(req, h);
+  assert.equal(response.status, 413);
+  assert.equal(h.events.some(([name]) => name === 'createSubscriptionOrderIntent'), false);
+});
+
+test('webhook enforces its byte ceiling while reading a chunked body', async () => {
+  const h = harness();
+  let cancelled = false;
+  const stream = new ReadableStream({
+    pull(controller) {
+      controller.enqueue(new Uint8Array(64 * 1024));
+      if (cancelled) controller.close();
+    },
+    cancel() { cancelled = true; },
+  });
+  const req = new Request('https://recruitos-preview.recruitos-app.workers.dev/api/billing/cashfree/webhook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: stream, duplex: 'half',
+  });
+  const response = await handleCashfreeBillingRoute(req, h);
+  assert.equal(response.status, 413);
+  assert.equal(h.events.some(([name]) => name === 'resolveWebhookOrder'), false);
+});
+
+
+test('webhook rejects a malformed non-string event type even when payment status is successful', async () => {
+  const h = harness();
+  const payload = {
+    type: 123,
+    data: {
+      order: { order_id: orderId },
+      payment: { cf_payment_id: 'payment-malformed-type', payment_status: 'SUCCESS', payment_amount: 1769, payment_currency: 'INR' },
+    },
+  };
+  const req = new Request('https://recruitos-preview.recruitos-app.workers.dev/api/billing/cashfree/webhook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  const response = await handleCashfreeBillingRoute(req, h);
+  assert.equal(response.status, 400);
+  assert.equal(h.events.some(([name]) => name === 'resolveWebhookOrder'), false);
+});
