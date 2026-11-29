@@ -427,10 +427,14 @@ function mapArchiveRecords(records, documents, mapping, sourceSystem, options = 
   }
   if (topLevelSubmissions !== undefined || nestedSubmissions.length) {
     const fieldMapping = resolveDataMigrationFieldMapping(sourceSystem, 'submissions', mapping);
-    normalized.submissions = [
+    const mappedSubmissions = [
       ...(Array.isArray(topLevelSubmissions) ? topLevelSubmissions : []),
       ...nestedSubmissions,
     ].map((record) => makeRecord(record, fieldMapping, sourceSystem, true, false, 'submissions'));
+    // Normalize the legacy nested and current top-level representations before
+    // duplicate detection. Identical IDs merge only when populated fields agree;
+    // conflicting representations must fail closed instead of silently skipping one.
+    normalized.submissions = mergeSubmissionRows(mappedSubmissions);
   }
   if (documents.length) {
     const fieldMapping = resolveDataMigrationFieldMapping(sourceSystem, 'documents', mapping);
