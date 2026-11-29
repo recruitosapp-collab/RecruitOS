@@ -48,14 +48,15 @@ create table if not exists public.cashfree_ai_credit_topup_order_intents (
   status text not null default 'intent' check (status in ('intent','provider_created','paid','failed','expired')),
   created_at timestamptz not null default statement_timestamp(),
   updated_at timestamptz not null default statement_timestamp(),
-  unique (tenant_id, idempotency_key)
+  unique (tenant_id, idempotency_key),
+  unique (tenant_id, order_id)
 );
 
 create table if not exists public.ai_credit_purchases (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references public.agencies(id) on delete restrict,
   actor_id text not null,
-  order_id text not null unique references public.cashfree_ai_credit_topup_order_intents(order_id) on delete restrict,
+  order_id text not null,
   package_version_id uuid not null references public.ai_credit_topup_package_versions(id) on delete restrict,
   package_code text not null,
   package_version integer not null,
@@ -64,14 +65,18 @@ create table if not exists public.ai_credit_purchases (
   currency text not null default 'INR' check (currency = 'INR'),
   status text not null default 'pending' check (status in ('pending','paid','failed','refunded','expired')),
   payment_id text,
-  ledger_entry_id uuid references public.ai_credit_ledger(id) on delete restrict,
+  ledger_entry_id uuid,
   expires_at timestamptz,
   invoice_reference text,
   created_at timestamptz not null default statement_timestamp(),
   updated_at timestamptz not null default statement_timestamp(),
   unique (tenant_id, id),
   unique (tenant_id, order_id),
-  unique (ledger_entry_id)
+  unique (ledger_entry_id),
+  foreign key (tenant_id, order_id)
+    references public.cashfree_ai_credit_topup_order_intents(tenant_id, order_id) on delete restrict,
+  foreign key (tenant_id, ledger_entry_id)
+    references public.ai_credit_ledger(tenant_id, id) on delete restrict
 );
 
 create table if not exists public.ai_credit_purchase_events (
